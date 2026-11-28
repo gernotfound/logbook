@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { verifyNoZoneWorkerRoutes } from './verify-cloudflare-zone-routes.mjs';
 
 const WORKER = 'thelogbook-cf03-kinde-http-isolated';
 const GATE = 'thelogbook-cf03-auth-gate-isolated';
@@ -33,6 +34,7 @@ export async function verifyPrivateKindeWorker({ account, bearer, request = fetc
   assert.deepEqual(schedule?.schedules, [], 'Kinde private Worker unexpected scheduled trigger');
   assert.ok(Array.isArray(domains) && domains.every(domain => typeof domain?.service === 'string'),
     'Kinde private Worker domain inventory unavailable');
+  await verifyNoZoneWorkerRoutes({ domains, bearer, request });
   assert.ok(!domains.some(domain => domain.service === WORKER),
     'Kinde private Worker public custom domain attached');
   const bindings = settings?.bindings;
@@ -78,5 +80,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     bearer: process.env.CLOUDFLARE_API_TOKEN,
     requireConfiguredOAuth: process.argv.includes('--require-configured-oauth'),
   });
-  console.log('Kinde HTTP Worker verified: private bindings, no public domains, schedules, workers.dev or preview');
+  console.log('Kinde HTTP Worker verified: private bindings, no Workers Routes, domains, schedules, workers.dev or preview');
 }

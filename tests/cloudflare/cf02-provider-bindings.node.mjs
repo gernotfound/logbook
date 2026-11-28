@@ -7,6 +7,8 @@ const db = '9aa51833-8adc-495f-bdfc-93b5542e8023';
 const registry = '19dad53f-0dda-4503-b161-758ac8cb7b21';
 const gate = 'thelogbook-cf03-auth-gate-isolated';
 const dataWorker = 'thelogbook-api-isolated';
+const zone = 'abcdef0123456789abcdef0123456789';
+const routesPath = '/client/v4/zones/' + zone + '/workers/routes';
 const legal = [
   { name: 'API_ORIGIN', type: 'plain_text', text: 'https://thelogbook.me' },
   { name: 'CONSENT_PRIVACY_VERSION', type: 'plain_text', text: '1.3.9' },
@@ -35,7 +37,8 @@ function cloudflareMock(overrides = {}) {
     const worker = path.includes('/workers/scripts/' + gate + '/')
       ? gate : dataWorker;
     const result = path.endsWith('/workers/domains')
-      ? [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me' }]
+      ? [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me', zone_id: zone }]
+      : path === routesPath ? []
       : path.endsWith('/settings') ? settings[worker]
         : path.endsWith('/schedules') ? { schedules: [] }
           : { enabled: false, previews_enabled: false };
@@ -54,8 +57,9 @@ function args(mock) {
 void test('verifies real Worker binding shapes and uses no D1 SQL permissions', async () => {
   const mock = cloudflareMock();
   await verifyPrivateWorkerBindings(args(mock));
-  assert.equal(mock.calls.length, 7);
+  assert.equal(mock.calls.length, 8);
   assert.equal(mock.calls.filter(call => call.path.endsWith('/workers/domains')).length, 1);
+  assert.equal(mock.calls.filter(call => call.path === routesPath).length, 1);
   assert.ok(mock.calls.every(call => call.method === 'GET'));
   assert.ok(mock.calls.every(call => call.headers.Authorization === 'Bearer synthetic-test'));
 });
@@ -153,7 +157,8 @@ void test('refuses custom-domain exposure, scheduled jobs and missing account-wi
   const prefix = '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/';
   for (const name of [gate, dataWorker]) {
     const custom = cloudflareMock({ [prefix + 'domains']: { success: true,
-      result: [{ service: name, hostname: 'unapproved.example' }] } });
+      result: [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me', zone_id: zone },
+        { service: name, hostname: 'unapproved.example' }] } });
     await assert.rejects(verifyPrivateWorkerBindings(args(custom)), /public custom domain/);
     const scheduled = cloudflareMock({ [prefix + 'scripts/' + name + '/schedules']: { success: true,
       result: { schedules: [{ cron: '* * * * *' }] } } });
@@ -169,6 +174,31 @@ void test('refuses custom-domain exposure, scheduled jobs and missing account-wi
     success: true, result: {},
   } });
   await assert.rejects(verifyPrivateWorkerBindings(args(missingSchedule)), /scheduled trigger/);
+});
+
+void test('rejects zone Workers Routes and unprovable canonical zone inventory', async () => {
+  for (const routes of [
+    [{ id: 'route1', pattern: 'thelogbook.me/api/*', script: dataWorker }],
+    [{ id: 'route2', pattern: 'thelogbook.me/*', script: null }],
+  ]) {
+    const injected = cloudflareMock({ [routesPath]: { success: true, result: routes } });
+    await assert.rejects(verifyPrivateWorkerBindings(args(injected)), /unapproved public Workers Route/);
+  }
+  for (const result of [null, {}, { routes: [] }]) {
+    const missing = cloudflareMock({ [routesPath]: { success: true, result } });
+    await assert.rejects(verifyPrivateWorkerBindings(args(missing)), /Routes inventory unavailable/);
+  }
+  const denied = cloudflareMock({ [routesPath]: { success: false, httpStatus: 403 } });
+  await assert.rejects(verifyPrivateWorkerBindings(args(denied)), /Routes readback HTTP 403/);
+  const domainsPath = '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/domains';
+  for (const domains of [
+    [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me' }],
+    [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me', zone_id: 'invalid' }],
+    [{ service: 'thelogbook-frontend', hostname: 'other.example', zone_id: zone }],
+  ]) {
+    const invalid = cloudflareMock({ [domainsPath]: { success: true, result: domains } });
+    await assert.rejects(verifyPrivateWorkerBindings(args(invalid)), /frontend|zone id/);
+  }
 });
 
 void test('rejects extra, duplicate or changed legal/version bindings in private API and gate', async () => {

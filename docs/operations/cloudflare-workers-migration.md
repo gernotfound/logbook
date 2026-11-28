@@ -2,6 +2,25 @@
 
 > **26/11/2026:** consultare prima il [quadro operativo corrente](cloudflare-current-state.md), che sostituisce gli snapshot storici come fonte di stato. Il ledger remoto più recente è riportato soltanto nel quadro operativo e va verificato sul provider prima di ogni operazione; non dedurlo dal codice candidato. Non confondere build/deploy con applicazione schema. La decisione atomica di inattività e lo scheduler enqueue persistente 0017 sono candidati; il nuovo ingresso scheduled `inactivity-enqueue` richiede un secondo opt-in distinto da quello generale e il pin recovery esterno. Il manifesto non configura flag, cron o route. La regressione quota D1 per ogni boundary SQL verifica fail-closed e ripresa sintetica, non il consumo live; per il GO restano misure righe/CPU, policy di budget per cron e preflight quota. Il dispatcher account ha backoff SQL per owner nella 0020, ancora senza collaudo provider. Il boundary marker HTTP è candidato, non chiamato dal browser. Nessun cron attivo.
 
+## CF-02 — Controllo Workers Routes della zona pubblica (28/11/2026)
+
+L'isolamento dei Worker D1/Auth privati richiede tre inventari separati:
+`workers.dev`/preview per script, Custom Domains dell'account e **Workers
+Routes della zona**. Una Workers Route può pubblicare un Worker anche quando
+gli altri due inventari risultano privati. I preflight/postflight read-only
+`verify-cloudflare-api-provider.mjs` e `verify-cloudflare-kinde-private-provider.mjs`
+derivano l'ID della zona dal Custom Domain canonico del frontend e richiedono
+che `GET /zones/{zone_id}/workers/routes` restituisca una lista vuota. Il
+token CI deve poter leggere le Workers Routes della zona; errore/403, lista
+mancante o route inattesa bloccano il deploy. Il readback separato del provider
+del 28/11 ha trovato zero Workers Routes nella sola zona dell'account,
+`thelogbook.me`.
+
+Questa prova non verifica le route di eventuali altre zone aggiunte in futuro,
+non impedisce modifiche manuali successive e non dimostra Auth, consenso,
+sync/ACK, restore o GO fitness. Un'eventuale nuova route richiede decisione
+esplicita e aggiornamento del contratto di esposizione.
+
 ## CF-06 — Verificare lo schema candidato di cancellazione account
 
 - Il workflow applicativo manuale `cloudflare-d1-isolated-migrations.yml`

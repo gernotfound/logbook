@@ -149,6 +149,8 @@ void test('private Worker deployments also observe package metadata and their pr
   }
   assert.ok(apiPaths.includes('scripts/verify-cloudflare-api-provider.mjs'));
   assert.ok(kindePaths.includes('scripts/verify-cloudflare-kinde-private-provider.mjs'));
+  assert.ok(apiPaths.includes('scripts/verify-cloudflare-zone-routes.mjs'));
+  assert.ok(kindePaths.includes('scripts/verify-cloudflare-zone-routes.mjs'));
 });
 
 void test('version-only releases skip private redeploy, but dependency or imported-code changes do not', () => {
@@ -163,7 +165,7 @@ void test('version-only releases skip private redeploy, but dependency or import
   for (const file of ['cloudflare/api/worker.mjs', 'cloudflare/recovery/runtime-sync-fence.mjs',
     'cloudflare/api-route-policy.mjs',
     'cloudflare/jobs/kinde-erasure-intent.mjs', 'cloudflare/jobs/kinde-inactivity-time.mjs',
-    'scripts/verify-cloudflare-api-provider.mjs']) {
+    'scripts/verify-cloudflare-api-provider.mjs', 'scripts/verify-cloudflare-zone-routes.mjs']) {
     assert.equal(mustDeployPrivateWorker({ ...base, changed: [...base.changed, file] }), true);
   }
   assert.equal(mustDeployPrivateWorker({ ...base, currentPackage: {
