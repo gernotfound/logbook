@@ -1,7 +1,7 @@
 import { expect, test } from '../fixtures';
 import {
     acceptKindeReplicaInitialConsent, loadKindeReplica, mountKindePlanning, readKindeSealedArchive,
-    withKindeReplicaDevices,
+    withdrawKindeReplicaHealthConsent, withKindeReplicaDevices,
 } from './kindeReplicaFixture';
 import type { DomainOperation } from '../../src/lib/sync/domainOperations';
 
@@ -101,6 +101,54 @@ test('fences the old Kinde session while preserving and recovering its encrypted
         expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.neck))
             .toBeUndefined();
     }, { initialConsent: false });
+});
+
+test('never replays an offline Kinde journal after trusted health withdrawal on the other device', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeReplicaDevices(browser, async ({
+        first, second, receipts, firstCommitStatuses, allowFirstCommit,
+    }) => {
+        await expect(loadKindeReplica(first)).rejects.toThrow();
+        expect(await acceptKindeReplicaInitialConsent(first)).toMatchObject({
+            kind: 'consent-confirmed', principal: { healthConsentRevision: 1, fenceEpoch: 1 },
+        });
+        await loadKindeReplica(first);
+        await loadKindeReplica(second);
+        allowFirstCommit();
+
+        await first.context().setOffline(true);
+        await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '188' },
+        }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
+        const sealed = await readKindeSealedArchive(first);
+        expect(sealed).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+        expect(receipts()).toBe(0);
+
+        // The second authenticated session performs a real consent withdrawal
+        // through Worker/AuthGate/SQL, not a fixture-side status override.
+        expect(await withdrawKindeReplicaHealthConsent(second)).toMatchObject({
+            kind: 'withdrawal-recorded', deletionStatus: 'pending',
+        });
+        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
+        await expect(second.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { neck: '40' },
+        }))).rejects.toThrow();
+
+        // An offline device cannot learn about a remote revocation until it
+        // reconnects. Its old ciphertext must NOT be acknowledged or erased.
+        await first.context().setOffline(false);
+        await expect(first.evaluate(() => window.kindeReplicaFixture!.refresh())).rejects.toThrow();
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
+        expect(await readKindeSealedArchive(first)).toBe(sealed);
+        expect(receipts()).toBe(0);
+        expect(firstCommitStatuses).toEqual([]);
+
+        await first.reload();
+        await expect(loadKindeReplica(first)).rejects.toThrow();
+        expect(await readKindeSealedArchive(first)).toBe(sealed);
+        expect(receipts()).toBe(0);
+    }, { initialConsent: false, enableWithdrawal: true });
 });
 
 test('recovers the original D1 receipt after both the commit reply and immediate receipt readback fail', async ({ browser }) => {

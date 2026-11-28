@@ -15,9 +15,10 @@ import type { KindeCandidateFitnessRealm } from '../../src/lib/auth/kindeCandida
 import { createCloudKeyHttpFixture, ORIGIN } from '../../tests/cloudflare/cloud-key-http-fixture.mjs';
 
 const uid = 'k_' + 'T'.repeat(43);
-const expected = { uid, fenceEpoch: 1, healthConsentRevision: 1 };
+const expected = { uid, fenceEpoch: 1, healthConsentRevision: 1 } as const;
 const modulePath = '/kinde-replica-fixture.mjs';
 const consentModulePath = '/kinde-consent-fixture.mjs';
+const withdrawalModulePath = '/kinde-withdrawal-fixture.mjs';
 const planningModulePath = '/kinde-planning-fixture.mjs';
 const planningStylePath = '/kinde-planning-fixture.css';
 
@@ -25,12 +26,14 @@ declare global {
     interface Window { kindeReplicaFixture?: KindeCandidateFitnessRealm }
 }
 
-async function buildClient(kind: 'fitness' | 'planning' | 'consent') {
+async function buildClient(kind: 'fitness' | 'planning' | 'consent' | 'withdrawal') {
     const entry = kind === 'planning'
         ? new URL('./kindePlanningBrowserEntry.ts', import.meta.url)
         : kind === 'consent'
             ? new URL('../../src/lib/auth/kindeCandidateConsent.ts', import.meta.url)
-            : new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url);
+            : kind === 'withdrawal'
+                ? new URL('../../src/lib/auth/kindeCandidateWithdrawal.ts', import.meta.url)
+                : new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url);
     const output = await build({
         configFile: false, envDir: false, publicDir: false, logLevel: 'error',
         define: {
@@ -98,6 +101,16 @@ export async function acceptKindeReplicaInitialConsent(page: Page) {
     }, { absoluteModule: new URL(consentModulePath, page.url()).href, owner: { uid, fenceEpoch: 1 } });
 }
 
+export async function withdrawKindeReplicaHealthConsent(page: Page) {
+    return page.evaluate(async ({ absoluteModule, principal }) => {
+        const { withdrawKindeCandidateHealthConsent } = await import(absoluteModule) as
+            typeof import('../../src/lib/auth/kindeCandidateWithdrawal');
+        return withdrawKindeCandidateHealthConsent({
+            confirmsErasure: true, expected: principal, stillCurrent: () => true,
+        });
+    }, { absoluteModule: new URL(withdrawalModulePath, page.url()).href, principal: expected });
+}
+
 export async function mountKindePlanning(page: Page) {
     await page.evaluate(async absoluteModule => {
         await import(absoluteModule);
@@ -162,14 +175,16 @@ export async function withKindeReplicaDevices<T>(
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
     }) => Promise<T>,
-    { planningUi = false, foregroundActivity = false, initialConsent = true, loseCommitAndReceiptReadback = false }: {
+    { planningUi = false, foregroundActivity = false, initialConsent = true, loseCommitAndReceiptReadback = false,
+        enableWithdrawal = false }: {
         planningUi?: boolean; foregroundActivity?: boolean; initialConsent?: boolean;
-        loseCommitAndReceiptReadback?: boolean;
+        loseCommitAndReceiptReadback?: boolean; enableWithdrawal?: boolean;
     } = {},
 ): Promise<T> {
     const client = await buildClient('fitness');
     const planningClient = planningUi ? await buildClient('planning') : null;
     const consentClient = initialConsent ? null : await buildClient('consent');
+    const withdrawalClient = enableWithdrawal ? await buildClient('withdrawal') : null;
     const fixture = await createCloudKeyHttpFixture([uid]);
     const contexts: Awaited<ReturnType<Browser['newContext']>>[] = [];
     let server: Awaited<ReturnType<typeof startHttpsFixture>> | undefined;
@@ -222,6 +237,8 @@ export async function withKindeReplicaDevices<T>(
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(client.code);
                 } else if (url.pathname === consentModulePath && consentClient !== null) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(consentClient.code);
+                } else if (url.pathname === withdrawalModulePath && withdrawalClient !== null) {
+                    outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(withdrawalClient.code);
                 } else if (url.pathname === planningModulePath && planningClient !== null) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(planningClient.code);
                 } else if (url.pathname === planningStylePath && planningClient?.css) {
