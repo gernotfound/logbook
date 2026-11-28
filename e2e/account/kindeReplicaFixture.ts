@@ -122,6 +122,7 @@ export async function withKindeReplicaDevices<T>(
     run: (devices: {
         first: Page; second: Page; receipts: () => number;
         firstCommitStatuses: number[]; allowFirstCommit: () => void;
+        dropNextFirstCommitResponse: () => void;
         beforeFirstDocumentRead: (action: () => Promise<void>) => void;
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
@@ -137,6 +138,7 @@ export async function withKindeReplicaDevices<T>(
     const contexts: Awaited<ReturnType<Browser['newContext']>>[] = [];
     let server: Awaited<ReturnType<typeof startHttpsFixture>> | undefined;
     let refuseFirstCommit = true;
+    let dropNextFirstCommit = false;
     const firstCommitStatuses: number[] = [];
     const beforeFirstReads: Array<() => Promise<void>> = [];
     const receipts = () => {
@@ -220,6 +222,13 @@ export async function withKindeReplicaDevices<T>(
                     D1_API: { fetch: (input: Request) => api.fetch(input, env) },
                 });
             if (commit) firstCommitStatuses.push(response.status);
+            if (commit && dropNextFirstCommit && response.ok) {
+                // D1 has already committed. Destroy only the browser reply so
+                // recovery must use the immutable batch receipt after reload.
+                dropNextFirstCommit = false;
+                outgoing.destroy();
+                return;
+            }
             const bytes = Buffer.from(await response.arrayBuffer());
             outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(bytes);
         });
@@ -244,6 +253,7 @@ export async function withKindeReplicaDevices<T>(
         return await run({
             first, second, receipts, firstCommitStatuses,
             allowFirstCommit: () => { refuseFirstCommit = false; },
+            dropNextFirstCommitResponse: () => { dropNextFirstCommit = true; },
             beforeFirstDocumentRead: action => { beforeFirstReads.push(action); },
             additionalDevice: async () => {
                 const label = `additional-${sessions.size}`;
