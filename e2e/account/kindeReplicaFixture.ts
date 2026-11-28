@@ -59,14 +59,26 @@ async function buildClient(kind: 'fitness' | 'planning' | 'consent') {
     return { code: file.code, css };
 }
 
-export async function loadKindeReplica(page: Page) {
-    await page.evaluate(async ({ absoluteModule, principal }) => {
+export async function loadKindeReplica(page: Page, { loseFirstCommitReply = false } = {}) {
+    await page.evaluate(async ({ absoluteModule, principal, loseFirstCommitReply }) => {
         const { openKindeCandidateFitnessRealm } = await import(absoluteModule) as
             typeof import('../../src/lib/auth/kindeCandidateFitnessRealm');
+        let dropReply = loseFirstCommitReply;
+        const send: typeof fetch = async (input, init) => {
+            const response = await fetch(input, init);
+            if (dropReply && input === '/v1/sync/commit' && response.status === 200) {
+                // The real Worker and SQL fixture have completed the commit.
+                // Drop the result at the fetch adapter, independent of a
+                // browser's transparent network retry after socket resets.
+                dropReply = false;
+                throw new TypeError('Committed D1 response lost before client readback');
+            }
+            return response;
+        };
         window.kindeReplicaFixture = await openKindeCandidateFitnessRealm({
-            expected: principal, stillCurrent: () => true,
+            expected: principal, stillCurrent: () => true, send,
         });
-    }, { absoluteModule: new URL(modulePath, page.url()).href, principal: expected });
+    }, { absoluteModule: new URL(modulePath, page.url()).href, principal: expected, loseFirstCommitReply });
 }
 
 export async function acceptKindeReplicaInitialConsent(page: Page) {
@@ -126,8 +138,9 @@ export async function withKindeReplicaDevices<T>(
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
     }) => Promise<T>,
-    { planningUi = false, foregroundActivity = false, initialConsent = true }: {
+    { planningUi = false, foregroundActivity = false, initialConsent = true, loseFirstCommitReply = false }: {
         planningUi?: boolean; foregroundActivity?: boolean; initialConsent?: boolean;
+        loseFirstCommitReply?: boolean;
     } = {},
 ): Promise<T> {
     const client = await buildClient('fitness');
@@ -239,7 +252,7 @@ export async function withKindeReplicaDevices<T>(
         const second = await createDevice('second');
         if (initialConsent) {
             await loadKindeReplica(second);
-            if (!planningUi) await loadKindeReplica(first);
+            if (!planningUi) await loadKindeReplica(first, { loseFirstCommitReply });
         }
         return await run({
             first, second, receipts, firstCommitStatuses,

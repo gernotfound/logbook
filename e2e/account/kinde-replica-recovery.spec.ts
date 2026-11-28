@@ -76,17 +76,6 @@ test('recovers the original ciphertext-bound receipt after D1 commits but the br
         first, second, receipts, firstCommitStatuses, allowFirstCommit,
     }) => {
         allowFirstCommit();
-        let responseLost = false;
-        await first.route('**/v1/sync/commit', async route => {
-            if (responseLost) return route.continue();
-            // The request reaches the actual Worker and SQL fixture. Abort
-            // delivery to the browser only AFTER the server has returned 200;
-            // socket resets alone can be transparently retried by WebKit.
-            const committed = await route.fetch();
-            expect(committed.status()).toBe(200);
-            responseLost = true;
-            await route.abort('failed');
-        });
         expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { height: '186' },
         }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
@@ -94,7 +83,6 @@ test('recovers the original ciphertext-bound receipt after D1 commits but the br
         // The SQL commit succeeded, but the caller has not observed an ACK.
         expect(firstCommitStatuses).toEqual([200]);
         expect(receipts()).toBe(1);
-        expect(responseLost).toBe(true);
         expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
             .toBe('186');
@@ -115,7 +103,7 @@ test('recovers the original ciphertext-bound receipt after D1 commits but the br
         expect(receipts()).toBe(2);
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
             .toMatchObject({ height: '186', neck: '38' });
-    });
+    }, { loseFirstCommitReply: true });
 });
 
 test('enforces four, five and six independent Kinde browser replicas, including a refused retry after reload', async ({ browser }) => {
