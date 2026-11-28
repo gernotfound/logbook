@@ -73,10 +73,20 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
 test('recovers the original ciphertext-bound receipt after D1 commits but the browser reply is lost', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
-        first, second, receipts, firstCommitStatuses, allowFirstCommit, dropNextFirstCommitResponse,
+        first, second, receipts, firstCommitStatuses, allowFirstCommit,
     }) => {
         allowFirstCommit();
-        dropNextFirstCommitResponse();
+        let responseLost = false;
+        await first.route('**/v1/sync/commit', async route => {
+            if (responseLost) return route.continue();
+            // The request reaches the actual Worker and SQL fixture. Abort
+            // delivery to the browser only AFTER the server has returned 200;
+            // socket resets alone can be transparently retried by WebKit.
+            const committed = await route.fetch();
+            expect(committed.status()).toBe(200);
+            responseLost = true;
+            await route.abort('failed');
+        });
         expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { height: '186' },
         }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
@@ -84,6 +94,7 @@ test('recovers the original ciphertext-bound receipt after D1 commits but the br
         // The SQL commit succeeded, but the caller has not observed an ACK.
         expect(firstCommitStatuses).toEqual([200]);
         expect(receipts()).toBe(1);
+        expect(responseLost).toBe(true);
         expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
             .toBe('186');
