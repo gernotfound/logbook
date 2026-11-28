@@ -43,6 +43,12 @@ test('starts a Kinde cycle routine, restores the timer and device edits, and adv
         await workout.getByPlaceholder('Kg', { exact: true }).fill('55.5');
         await workout.getByPlaceholder('Reps', { exact: true }).fill('8');
         await expect(workout.getByPlaceholder('Kg', { exact: true })).toHaveValue('55.5');
+        // Shared navigation preserves the active workout and unsent device draft.
+        await first.getByRole('tab', { name: 'Nutrizione', exact: true }).click();
+        await expect(workout).toBeHidden();
+        await first.getByRole('tab', { name: 'Allenamento', exact: true }).click();
+        await expect(workout.getByPlaceholder('Kg', { exact: true })).toHaveValue('55.5');
+        await expect(workout.getByPlaceholder('Reps', { exact: true })).toHaveValue('8');
         expect(receipts()).toBe(before + 1);
         expect(await first.evaluate(() => Object.keys(localStorage).some(key =>
             key.includes('draft:buffered:') || key === 'logbook:v2:guest:sealed:timer'))).toBe(false);

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateBiometry } from '../Data/KindeCandidateBiometry';
@@ -14,13 +14,22 @@ import { KindeCandidateTrainingCycles } from '../Training/KindeCandidateTraining
 import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
 import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
+import SubNav from './SubNav';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
+const SECTIONS = [
+    { id: 'training', label: 'Allenamento' },
+    { id: 'nutrition', label: 'Nutrizione' },
+    { id: 'data', label: 'Dati' },
+] as const;
+type Section = typeof SECTIONS[number]['id'];
 
 /** Mounted only by the isolated account entry after consent. */
 export function KindeCandidateFitnessPanel({ session, management }: { session: Session; management: ReactNode }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
     const [failed, setFailed] = useState(false);
+    const [section, setSection] = useState<Section>('training');
+    const navigationId = useId();
     const { phase } = realm.state;
     const run = (action: () => Promise<void>) => {
         setFailed(false);
@@ -50,19 +59,35 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         }}>Torna alla gestione account</button>
                     )}
                     <KindeCandidateJournalStatus state={realm.state} />
-                    {phase !== 'unavailable' && <>
-                        <KindeCandidateBiometry realm={realm} />
-                        {phase === 'ready' && <KindeCandidateMeasurements realm={realm} />}
-                        {phase === 'ready' && <KindeCandidateMeasurementHistory realm={realm} />}
-                        {phase === 'ready' && <KindeCandidateSleep realm={realm} />}
-                        <KindeCandidateActivity realm={realm} />
-                        {phase === 'ready' && <KindeCandidateNutritionPlanning realm={realm} />}
-                        <KindeCandidateNutritionMeals realm={realm} />
-                        <KindeCandidateWorkout realm={realm} />
-                        {phase === 'ready' && <KindeCandidateTrainingHistory realm={realm} />}
-                        {phase === 'ready' && <KindeCandidateTrainingCycles realm={realm} />}
-                        {phase === 'ready' && <KindeCandidateRoutines realm={realm} />}
-                        {phase === 'ready' && <KindeCandidateExercises realm={realm} />}
+                    {phase === 'ready' && <>
+                        <SubNav id={navigationId} label="Sezioni archivio account" items={SECTIONS}
+                            value={section} onChange={setSection} />
+                        {/* Keep every editor mounted while changing sections: local workout
+                            drafts, timers and unsent inputs must not be discarded by navigation. */}
+                        <div id={`${navigationId}-panel-training`} role="tabpanel"
+                            aria-labelledby={`${navigationId}-tab-training`}
+                            style={{ display: section === 'training' ? 'block' : 'none' }}>
+                            <KindeCandidateWorkout realm={realm} />
+                            <KindeCandidateTrainingHistory realm={realm} />
+                            <KindeCandidateTrainingCycles realm={realm} />
+                            <KindeCandidateRoutines realm={realm} />
+                            <KindeCandidateExercises realm={realm} />
+                        </div>
+                        <div id={`${navigationId}-panel-nutrition`} role="tabpanel"
+                            aria-labelledby={`${navigationId}-tab-nutrition`}
+                            style={{ display: section === 'nutrition' ? 'block' : 'none' }}>
+                            <KindeCandidateNutritionPlanning realm={realm} />
+                            <KindeCandidateNutritionMeals realm={realm} />
+                        </div>
+                        <div id={`${navigationId}-panel-data`} role="tabpanel"
+                            aria-labelledby={`${navigationId}-tab-data`}
+                            style={{ display: section === 'data' ? 'block' : 'none' }}>
+                            <KindeCandidateBiometry realm={realm} />
+                            <KindeCandidateMeasurements realm={realm} />
+                            <KindeCandidateMeasurementHistory realm={realm} />
+                            <KindeCandidateSleep realm={realm} />
+                            <KindeCandidateActivity realm={realm} />
+                        </div>
                     </>}
                 </>
             )}
