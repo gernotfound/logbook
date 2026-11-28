@@ -388,9 +388,9 @@ describe('retired replica encrypted transfer draft, not claim or ACK', () => {
         expect(revision).toBe(before.revision + 1);
         const ciphertext = await get<string>(storageKey);
         expect(ciphertext).not.toBe(snapshot);
-        expect(ciphertext).not.toContain('height');
-        expect(ciphertext).not.toContain('171');
-        expect(ciphertext).not.toContain('retiredReplicaTransferDraft');
+        // Random base64url ciphertext can contain ordinary short text by chance.
+        // Assert the sealed wire format, then verify authenticated reopen below.
+        expect(ciphertext).toMatch(/^tlb-sealed:v1:[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]+$/);
         const saved = (await readLocal(owner))!;
         expect(saved.retiredReplicaTransferDraft).toEqual(plan);
         expect(saved.data).toEqual(before.data);
