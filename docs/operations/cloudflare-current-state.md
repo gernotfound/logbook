@@ -1,6 +1,39 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-## Priorità attive e limite del rilascio (audit 28/11/2026)
+## Ultimo checkpoint verificato · 28 novembre 2026 · CF-04 / v2.797.0
+
+**PARZIALE / NO-GO fitness pubblico.** [PR #1536](https://github.com/gernotfound/logbook/pull/1536)
+integrata in [`main` `f0826021156592b338cfbd06e412c8746c51c122`](https://github.com/gernotfound/logbook/commit/f0826021156592b338cfbd06e412c8746c51c122),
+tree `9ef562eba6110f53d60d3a6d2ae3f8736095a027` identico al candidato
+exact-SHA `090dd85d9e73e8d7955aa712fb1b953a41e7ee04`.
+[PR Canonical/CodeQL, otto shard browser](https://github.com/gernotfound/logbook/actions/runs/46185403925),
+[Main Release Gate/CodeQL](https://github.com/gernotfound/logbook/actions/runs/46185810612)
+e [Static Assets/smoke HTTPS](https://github.com/gernotfound/logbook/actions/runs/46186115103)
+**success** sul rispettivo commit. Readback Cloudflare successivo allo smoke:
+`thelogbook-frontend` deployment `2d2d6a5b-9085-41b5-a7b2-46b5fd2a3817`,
+versione `c35cc5cc-126e-41e7-9e08-81ae23e9d4dd` al **100%**;
+solo `APP_ORIGIN`, `ASSETS`, `KINDE_HTTP`, **nessun `D1_API`**. I workflow
+[Kinde HTTP privato](https://github.com/gernotfound/logbook/actions/runs/46186115110),
+[D1/API privati](https://github.com/gernotfound/logbook/actions/runs/46186115134)
+e [Firestore](https://github.com/gernotfound/logbook/actions/runs/46186115119)
+sono verdi, ma i loro passi di deploy sono stati **saltati**: il diff
+modifica solo regression test e versione.
+
+La regressione Playwright della #1536 esercita la revoca di consenso trusted
+dal secondo contesto browser mentre il primo conserva un journal sanitario
+cifrato offline. Il Worker/AuthGate/SQL del candidato registra la revoca
+e accoda erasure **pending**; al reconnect il primo non può rileggere né
+inviare il journal, non ottiene ACK/receipt e conserva byte-identico il
+ciphertext dopo reload. Sessioni e SQLite sono **sintetici**: non provano
+OAuth Kinde vero, cancellazione completata, D1 live, due dispositivi fisici,
+Safari/iOS standalone o un GO. Per contratto, residui e sequenza corrente
+consultare [#1058](https://github.com/gernotfound/logbook/issues/1058),
+la [cabina di regia #1053](https://github.com/gernotfound/logbook/issues/1053)
+e [#1063](https://github.com/gernotfound/logbook/issues/1063). Il device
+offline può apprendere la revoca solo quando torna online; la copia sigillata
+richiede un percorso trusted per la cancellazione.
+
+## Priorità della tranche precedente (checkpoint storico 28/11/2026)
 
 Alla base GitHub `main` `042cd9a19d3fb444c8c9341588abf87dc4b98e56`
 (v2.793.0, [PR #1532](https://github.com/gernotfound/logbook/pull/1532))
@@ -32,7 +65,7 @@ dati Production, attivazione fitness, DNS, billing o dismissione è autorizzato
 da questo ordine. Lo stato provider sotto è un readback datato e non è stato
 ricalcolato per la presente tranche.
 
-**Prova verticale sintetica aggiuntiva in sviluppo:**
+**Prova verticale sintetica precedente, integrata nella #1533:**
 `e2e/account/kinde-replica-recovery.spec.ts` esercita ora, tramite due
 profili browser TLS isolati, anche il primo consenso HTTP del candidato
 (non un inserimento diretto SQL), la creazione di vault indipendenti,
@@ -43,7 +76,7 @@ sono quelli del candidato. **Non testa l'OIDC reale Kinde, D1 Cloudflare
 live, due dispositivi fisici o Safari/iOS fisico.** Prima di attribuire
 una prova eseguita consultare la CI exact-SHA della PR relativa.
 
-**Ultimo rilascio funzionale verificato, 28/11/2026, CF-04 [PR #1528](https://github.com/gernotfound/logbook/pull/1528):**
+**Checkpoint funzionale storico, 28/11/2026, CF-04 [PR #1528](https://github.com/gernotfound/logbook/pull/1528):**
 [`main` `e95523747c178317c35d6b021962083ee43e99cf`](https://github.com/gernotfound/logbook/commit/e95523747c178317c35d6b021962083ee43e99cf),
 v2.789.0, tree `b7c5d62fa62ee38286cdac9ec279caf21166574b`
 identico al candidato PR exact-SHA `6c3957e672d3236aaeab6ce96fbb21d0153c0eb9`.

@@ -2,6 +2,30 @@
 
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
+## CF-04 · Ultimo readback dopo revoca sintetica · 28 novembre 2026
+
+[PR #1536](https://github.com/gernotfound/logbook/pull/1536) integrata su
+[`main` `f0826021156592b338cfbd06e412c8746c51c122`](https://github.com/gernotfound/logbook/commit/f0826021156592b338cfbd06e412c8746c51c122),
+v2.797.0; tree `9ef562eba6110f53d60d3a6d2ae3f8736095a027`
+identico al candidato PR `090dd85d9e73e8d7955aa712fb1b953a41e7ee04`.
+[CI PR esatta](https://github.com/gernotfound/logbook/actions/runs/46185403925),
+[gate main/CodeQL](https://github.com/gernotfound/logbook/actions/runs/46185810612)
+e [Static Assets/smoke HTTPS](https://github.com/gernotfound/logbook/actions/runs/46186115103)
+**success**. Readback diretto Cloudflare: frontend deployment
+`2d2d6a5b-9085-41b5-a7b2-46b5fd2a3817`, Worker version
+`c35cc5cc-126e-41e7-9e08-81ae23e9d4dd` **100%**, con soli binding
+`APP_ORIGIN`, `ASSETS`, `KINDE_HTTP`, **nessun `D1_API`**. Workflow
+[Kinde HTTP privato](https://github.com/gernotfound/logbook/actions/runs/46186115110),
+[D1/API privati](https://github.com/gernotfound/logbook/actions/runs/46186115134)
+e [Firestore](https://github.com/gernotfound/logbook/actions/runs/46186115119)
+success; passi di deploy effettivo **skipped** per diff test-only.
+La regressione su due contesti browser sintetici verifica che la revoca
+trusted non rilasci ACK e non ripubblichi il journal sanitario cifrato
+pendente offline, ma erasure resta solo **pending**, non completata.
+Nessun nuovo servizio/binding pubblico, migrazione, dato salute Production
+o GO. Il perimetro e i residui sono in [#1058](https://github.com/gernotfound/logbook/issues/1058)
+e [#1063](https://github.com/gernotfound/logbook/issues/1063).
+
 ## CF-04 · Frontend identity-only verificato · 28 novembre 2026
 
 **Readback verificato dopo [PR #1528](https://github.com/gernotfound/logbook/pull/1528):**
