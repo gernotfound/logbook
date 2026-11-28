@@ -2,12 +2,12 @@
 
 ## Priorità attive e limite del rilascio (audit 28/11/2026)
 
-Alla base GitHub `main` `6155875eca53c783f084acaba9ab3527c917c44d`
-(v2.792.0, [PR #1531](https://github.com/gernotfound/logbook/pull/1531))
+Alla base GitHub `main` `042cd9a19d3fb444c8c9341588abf87dc4b98e56`
+(v2.793.0, [PR #1532](https://github.com/gernotfound/logbook/pull/1532))
 il frontend mantiene il ramo Kinde `identityOnly`, mentre il candidato
-fitness è isolato. La #1531 ha aggiunto il controllo fail-closed delle
-Workers Routes nel deploy privato: **non** equivale ad abilitare `D1_API`,
-a un salvataggio reale fitness verificato né a un GO.
+fitness è isolato. La #1532 ha convergito la navigazione delle tre sezioni
+fitness sul componente comune, con regression test e senza abilitare
+`D1_API`: **non** equivale a un salvataggio fitness live o a un GO.
 
 Ordine di lavoro per ridurre la distanza dal prodotto completo:
 
@@ -31,6 +31,17 @@ registrare prove per SHA e ambiente. Nessun deploy non-main o test con
 dati Production, attivazione fitness, DNS, billing o dismissione è autorizzato
 da questo ordine. Lo stato provider sotto è un readback datato e non è stato
 ricalcolato per la presente tranche.
+
+**Prova verticale sintetica aggiuntiva in sviluppo:**
+`e2e/account/kinde-replica-recovery.spec.ts` esercita ora, tramite due
+profili browser TLS isolati, anche il primo consenso HTTP del candidato
+(non un inserimento diretto SQL), la creazione di vault indipendenti,
+un edit offline sigillato in IndexedDB, il replay con ricevuta D1 esatta
+e la lettura dalla seconda replica. Sessioni email-verificate e backend
+SQLite sono sintetici, ma routing, Worker, boundary browser e protocollo
+sono quelli del candidato. **Non testa l'OIDC reale Kinde, D1 Cloudflare
+live, due dispositivi fisici o Safari/iOS fisico.** Prima di attribuire
+una prova eseguita consultare la CI exact-SHA della PR relativa.
 
 **Ultimo rilascio funzionale verificato, 28/11/2026, CF-04 [PR #1528](https://github.com/gernotfound/logbook/pull/1528):**
 [`main` `e95523747c178317c35d6b021962083ee43e99cf`](https://github.com/gernotfound/logbook/commit/e95523747c178317c35d6b021962083ee43e99cf),
