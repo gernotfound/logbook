@@ -59,18 +59,23 @@ async function buildClient(kind: 'fitness' | 'planning' | 'consent') {
     return { code: file.code, css };
 }
 
-export async function loadKindeReplica(page: Page, { loseFirstCommitReply = false } = {}) {
-    await page.evaluate(async ({ absoluteModule, principal, loseFirstCommitReply }) => {
+export async function loadKindeReplica(page: Page, { loseCommitAndReceiptReadback = false } = {}) {
+    await page.evaluate(async ({ absoluteModule, principal, loseCommitAndReceiptReadback }) => {
         const { openKindeCandidateFitnessRealm } = await import(absoluteModule) as
             typeof import('../../src/lib/auth/kindeCandidateFitnessRealm');
-        let dropReply = loseFirstCommitReply;
+        let dropReply = loseCommitAndReceiptReadback;
+        let receiptUnavailable = false;
         const send: typeof fetch = async (input, init) => {
+            if (receiptUnavailable && input === '/v1/sync/receipt') {
+                throw new TypeError('D1 receipt readback temporarily unavailable');
+            }
             const response = await fetch(input, init);
             if (dropReply && input === '/v1/sync/commit' && response.status === 200) {
-                // The real Worker and SQL fixture have completed the commit.
-                // Drop the result at the fetch adapter, independent of a
-                // browser's transparent network retry after socket resets.
+                // The real Worker and SQL fixture have committed. The client
+                // must preserve the batch if its follow-up receipt read also
+                // fails; a lost 200 alone can be recovered immediately.
                 dropReply = false;
+                receiptUnavailable = true;
                 throw new TypeError('Committed D1 response lost before client readback');
             }
             return response;
@@ -78,7 +83,7 @@ export async function loadKindeReplica(page: Page, { loseFirstCommitReply = fals
         window.kindeReplicaFixture = await openKindeCandidateFitnessRealm({
             expected: principal, stillCurrent: () => true, send,
         });
-    }, { absoluteModule: new URL(modulePath, page.url()).href, principal: expected, loseFirstCommitReply });
+    }, { absoluteModule: new URL(modulePath, page.url()).href, principal: expected, loseCommitAndReceiptReadback });
 }
 
 export async function acceptKindeReplicaInitialConsent(page: Page) {
@@ -138,9 +143,9 @@ export async function withKindeReplicaDevices<T>(
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
     }) => Promise<T>,
-    { planningUi = false, foregroundActivity = false, initialConsent = true, loseFirstCommitReply = false }: {
+    { planningUi = false, foregroundActivity = false, initialConsent = true, loseCommitAndReceiptReadback = false }: {
         planningUi?: boolean; foregroundActivity?: boolean; initialConsent?: boolean;
-        loseFirstCommitReply?: boolean;
+        loseCommitAndReceiptReadback?: boolean;
     } = {},
 ): Promise<T> {
     const client = await buildClient('fitness');
@@ -252,7 +257,7 @@ export async function withKindeReplicaDevices<T>(
         const second = await createDevice('second');
         if (initialConsent) {
             await loadKindeReplica(second);
-            if (!planningUi) await loadKindeReplica(first, { loseFirstCommitReply });
+            if (!planningUi) await loadKindeReplica(first, { loseCommitAndReceiptReadback });
         }
         return await run({
             first, second, receipts, firstCommitStatuses,

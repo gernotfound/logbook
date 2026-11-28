@@ -70,7 +70,7 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
     }, { initialConsent: false });
 });
 
-test('recovers the original ciphertext-bound receipt after D1 commits but the browser reply is lost', async ({ browser }) => {
+test('recovers the original D1 receipt after both the commit reply and immediate receipt readback fail', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
         first, second, receipts, firstCommitStatuses, allowFirstCommit,
@@ -80,7 +80,8 @@ test('recovers the original ciphertext-bound receipt after D1 commits but the br
             type: 'profile.patch', patch: { height: '186' },
         }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
 
-        // The SQL commit succeeded, but the caller has not observed an ACK.
+        // SQL committed, but neither the reply nor the immediate receipt
+        // readback reached the caller. The original journal stays durable.
         expect(firstCommitStatuses).toEqual([200]);
         expect(receipts()).toBe(1);
         expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
@@ -103,7 +104,7 @@ test('recovers the original ciphertext-bound receipt after D1 commits but the br
         expect(receipts()).toBe(2);
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
             .toMatchObject({ height: '186', neck: '38' });
-    }, { loseFirstCommitReply: true });
+    }, { loseCommitAndReceiptReadback: true });
 });
 
 test('enforces four, five and six independent Kinde browser replicas, including a refused retry after reload', async ({ browser }) => {
