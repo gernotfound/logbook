@@ -17,6 +17,7 @@ import { createCloudKeyHttpFixture, ORIGIN } from '../../tests/cloudflare/cloud-
 const uid = 'k_' + 'T'.repeat(43);
 const expected = { uid, fenceEpoch: 1, healthConsentRevision: 1 };
 const modulePath = '/kinde-replica-fixture.mjs';
+const consentModulePath = '/kinde-consent-fixture.mjs';
 const planningModulePath = '/kinde-planning-fixture.mjs';
 const planningStylePath = '/kinde-planning-fixture.css';
 
@@ -24,10 +25,12 @@ declare global {
     interface Window { kindeReplicaFixture?: KindeCandidateFitnessRealm }
 }
 
-async function buildClient(planningUi: boolean) {
-    const entry = planningUi
+async function buildClient(kind: 'fitness' | 'planning' | 'consent') {
+    const entry = kind === 'planning'
         ? new URL('./kindePlanningBrowserEntry.ts', import.meta.url)
-        : new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url);
+        : kind === 'consent'
+            ? new URL('../../src/lib/auth/kindeCandidateConsent.ts', import.meta.url)
+            : new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url);
     const output = await build({
         configFile: false, envDir: false, publicDir: false, logLevel: 'error',
         define: {
@@ -40,7 +43,7 @@ async function buildClient(planningUi: boolean) {
                 entry: fileURLToPath(entry),
                 formats: ['es'],
             },
-            ...(planningUi ? { rolldownOptions: { output: { codeSplitting: false } } } : {}),
+            ...(kind === 'planning' ? { rolldownOptions: { output: { codeSplitting: false } } } : {}),
         },
     });
     const builds = Array.isArray(output) ? output : [output];
@@ -64,6 +67,18 @@ export async function loadKindeReplica(page: Page) {
             expected: principal, stillCurrent: () => true,
         });
     }, { absoluteModule: new URL(modulePath, page.url()).href, principal: expected });
+}
+
+export async function acceptKindeReplicaInitialConsent(page: Page) {
+    return page.evaluate(async ({ absoluteModule, owner }) => {
+        const { acceptKindeCandidateInitialConsent } = await import(absoluteModule) as
+            typeof import('../../src/lib/auth/kindeCandidateConsent');
+        const result = await acceptKindeCandidateInitialConsent({
+            expectedOwner: owner, stillCurrent: () => true,
+            decision: { acceptedHealthData: true, acceptedTerms: true, confirmsOver18: true },
+        });
+        return { kind: result.kind, principal: result.principal };
+    }, { absoluteModule: new URL(consentModulePath, page.url()).href, owner: { uid, fenceEpoch: 1 } });
 }
 
 export async function mountKindePlanning(page: Page) {
@@ -111,10 +126,13 @@ export async function withKindeReplicaDevices<T>(
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
     }) => Promise<T>,
-    { planningUi = false, foregroundActivity = false }: { planningUi?: boolean; foregroundActivity?: boolean } = {},
+    { planningUi = false, foregroundActivity = false, initialConsent = true }: {
+        planningUi?: boolean; foregroundActivity?: boolean; initialConsent?: boolean;
+    } = {},
 ): Promise<T> {
-    const client = await buildClient(false);
-    const planningClient = planningUi ? await buildClient(true) : null;
+    const client = await buildClient('fitness');
+    const planningClient = planningUi ? await buildClient('planning') : null;
+    const consentClient = initialConsent ? null : await buildClient('consent');
     const fixture = await createCloudKeyHttpFixture([uid]);
     const contexts: Awaited<ReturnType<Browser['newContext']>>[] = [];
     let server: Awaited<ReturnType<typeof startHttpsFixture>> | undefined;
@@ -135,7 +153,7 @@ export async function withKindeReplicaDevices<T>(
     };
 
     try {
-        await fixture.consent(uid);
+        if (initialConsent) await fixture.consent(uid);
         const firstCookies: string[] = (await issueVerifiedSession(fixture.db, uid)).setCookies;
         const secondCookies: string[] = (await issueVerifiedSession(fixture.db, uid)).setCookies;
         const firstSession = firstCookies[0].split(';')[0];
@@ -164,6 +182,8 @@ export async function withKindeReplicaDevices<T>(
                         .end(`<!doctype html><title>Kinde replica fixture</title>${styles}<body${foregroundActivity ? ' data-candidate-activity' : ''}>`);
                 } else if (url.pathname === modulePath) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(client.code);
+                } else if (url.pathname === consentModulePath && consentClient !== null) {
+                    outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(consentClient.code);
                 } else if (url.pathname === planningModulePath && planningClient !== null) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(planningClient.code);
                 } else if (url.pathname === planningStylePath && planningClient?.css) {
@@ -217,8 +237,10 @@ export async function withKindeReplicaDevices<T>(
         }
         const first = await createDevice('first');
         const second = await createDevice('second');
-        await loadKindeReplica(second);
-        if (!planningUi) await loadKindeReplica(first);
+        if (initialConsent) {
+            await loadKindeReplica(second);
+            if (!planningUi) await loadKindeReplica(first);
+        }
         return await run({
             first, second, receipts, firstCommitStatuses,
             allowFirstCommit: () => { refuseFirstCommit = false; },

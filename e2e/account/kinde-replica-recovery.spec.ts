@@ -1,6 +1,74 @@
 import { expect, test } from '../fixtures';
-import { loadKindeReplica, mountKindePlanning, withKindeReplicaDevices } from './kindeReplicaFixture';
+import {
+    acceptKindeReplicaInitialConsent, loadKindeReplica, mountKindePlanning, withKindeReplicaDevices,
+} from './kindeReplicaFixture';
 import type { DomainOperation } from '../../src/lib/sync/domainOperations';
+
+test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and a second browser profile', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeReplicaDevices(browser, async ({
+        first, second, receipts, replicaCount, firstCommitStatuses, allowFirstCommit,
+    }) => {
+        expect(receipts()).toBe(0);
+        expect(replicaCount()).toBe(0);
+        await expect(loadKindeReplica(first)).rejects.toThrow();
+        expect(replicaCount()).toBe(0);
+
+        expect(await acceptKindeReplicaInitialConsent(first)).toMatchObject({
+            kind: 'consent-confirmed', principal: { healthConsentRevision: 1, fenceEpoch: 1 },
+        });
+        await loadKindeReplica(first);
+        await loadKindeReplica(second);
+        expect(replicaCount()).toBe(2);
+        const vaultControlKey = 'logbook:v2:user:k_' + 'T'.repeat(43) + ':secure-vault-control';
+        const firstVault = await first.evaluate(key => localStorage.getItem(key), vaultControlKey);
+        const secondVault = await second.evaluate(key => localStorage.getItem(key), vaultControlKey);
+        expect(firstVault).toEqual(expect.any(String));
+        expect(secondVault).toEqual(expect.any(String));
+        expect(secondVault).not.toBe(firstVault);
+        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height))
+            .toBeUndefined();
+
+        allowFirstCommit();
+        await first.context().setOffline(true);
+        await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '182' },
+        }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
+        expect(firstCommitStatuses).toEqual([]);
+        expect(receipts()).toBe(0);
+        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
+            .toBeUndefined();
+
+        const raw = await first.evaluate(async () => {
+            const database = await new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open('keyval-store');
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            try {
+                const transaction = database.transaction('keyval', 'readonly');
+                return await new Promise<unknown>((resolve, reject) => {
+                    const request = transaction.objectStore('keyval').get('logbook:v2:user:k_' + 'T'.repeat(43));
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+            } finally { database.close(); }
+        });
+        expect(raw).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+
+        await first.context().setOffline(false);
+        await first.reload();
+        expect(await first.evaluate(() => window.kindeReplicaFixture)).toBeUndefined();
+        await loadKindeReplica(first);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height))
+            .toBe('182');
+        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
+            .toBe('182');
+        expect(firstCommitStatuses).toEqual([200]);
+        expect(receipts()).toBe(1);
+    }, { initialConsent: false });
+});
 
 test('enforces four, five and six independent Kinde browser replicas, including a refused retry after reload', async ({ browser }) => {
     test.setTimeout(90_000);
