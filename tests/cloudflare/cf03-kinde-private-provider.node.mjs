@@ -8,6 +8,8 @@ const account = '0123456789abcdef0123456789abcdef';
 const worker = 'thelogbook-cf03-kinde-http-isolated';
 const prefix = '/client/v4/accounts/' + account + '/workers/scripts/' + worker;
 const domainsPath = '/client/v4/accounts/' + account + '/workers/domains';
+const zone = 'abcdef0123456789abcdef0123456789';
+const routesPath = '/client/v4/zones/' + zone + '/workers/routes';
 const id = '9aa51833-8adc-495f-bdfc-93b5542e8023';
 const bindings = [
   { name: 'DB', type: 'd1', id, database_id: id },
@@ -22,7 +24,8 @@ function fakeClient(changes = {}) {
     const path = new URL(url).pathname;
     calls.push({ path, init });
     const item = changes[path] ?? { success: true, result: path === domainsPath
-      ? [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me' }]
+      ? [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me', zone_id: zone }]
+      : path === routesPath ? []
       : path.endsWith('/settings') ? { bindings }
         : path.endsWith('/schedules') ? { schedules: [] }
           : { enabled: false, previews_enabled: false } };
@@ -38,7 +41,7 @@ void test('reads exact private binding set and URL isolation, without SQL writes
   const client = fakeClient();
   await verifyPrivateKindeWorker(args(client));
   assert.deepEqual(client.calls.map(c => c.path).sort(),
-    [prefix + '/settings', prefix + '/subdomain', prefix + '/schedules', domainsPath].sort());
+    [prefix + '/settings', prefix + '/subdomain', prefix + '/schedules', domainsPath, routesPath].sort());
   assert.ok(client.calls.every(c => c.init.method === 'GET'
     && c.init.headers.Authorization === 'Bearer synthetic-bearer'));
 });
@@ -101,6 +104,15 @@ void test('fails closed on an attached domain, scheduled trigger or missing prov
   }
   const denied = fakeClient({ [domainsPath]: { status: 403, success: false } });
   await assert.rejects(verifyPrivateKindeWorker(args(denied)), /HTTP 403/);
+});
+
+void test('Kinde preflight refuses any Workers Route and unverified route permission', async () => {
+  const publicRoute = fakeClient({ [routesPath]: { success: true, result: [
+    { pattern: 'thelogbook.me/api/auth/*', script: worker },
+  ] } });
+  await assert.rejects(verifyPrivateKindeWorker(args(publicRoute)), /unapproved public Workers Route/);
+  const denied = fakeClient({ [routesPath]: { status: 403, success: false } });
+  await assert.rejects(verifyPrivateKindeWorker(args(denied)), /Routes readback HTTP 403/);
 });
 
 void test('deployment changes only Kinde Worker after exact-main verification and no public route', () => {

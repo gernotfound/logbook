@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { verifyNoZoneWorkerRoutes } from './verify-cloudflare-zone-routes.mjs';
 
 const DB_ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
 const RECOVERY_DB_ID = '19dad53f-0dda-4503-b161-758ac8cb7b21';
@@ -34,6 +35,7 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
   assert.ok(Array.isArray(domains), 'Cloudflare Worker domains inventory missing');
   assert.ok(domains.every(domain => typeof domain?.service === 'string'),
     'Cloudflare Worker domains inventory malformed');
+  await verifyNoZoneWorkerRoutes({ domains, bearer, request });
 
   for (const name of [GATE_NAME, DATA_WORKER_NAME]) {
     assert.ok(!domains.some(domain => domain.service === name), name + ': public custom domain attached');
@@ -91,5 +93,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     account: process.env.CLOUDFLARE_ACCOUNT_ID,
     bearer: process.env['CLOUDFLARE_API_TOKEN'],
   });
-  console.log('Cloudflare provider verified private API/Auth Gate bindings, no custom domains, schedules or public URLs');
+  console.log('Cloudflare provider verified private API/Auth Gate bindings, no custom domains, Workers Routes, schedules or public URLs');
 }
