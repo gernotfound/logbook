@@ -1,6 +1,7 @@
 import { expect, test } from '../fixtures';
 import {
-    acceptKindeReplicaInitialConsent, loadKindeReplica, mountKindePlanning, withKindeReplicaDevices,
+    acceptKindeReplicaInitialConsent, loadKindeReplica, mountKindePlanning, readKindeSealedArchive,
+    withKindeReplicaDevices,
 } from './kindeReplicaFixture';
 import type { DomainOperation } from '../../src/lib/sync/domainOperations';
 
@@ -40,21 +41,7 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
             .toBeUndefined();
 
-        const raw = await first.evaluate(async () => {
-            const database = await new Promise<IDBDatabase>((resolve, reject) => {
-                const request = indexedDB.open('keyval-store');
-                request.onsuccess = () => resolve(request.result);
-                request.onerror = () => reject(request.error);
-            });
-            try {
-                const transaction = database.transaction('keyval', 'readonly');
-                return await new Promise<unknown>((resolve, reject) => {
-                    const request = transaction.objectStore('keyval').get('logbook:v2:user:k_' + 'T'.repeat(43));
-                    request.onsuccess = () => resolve(request.result);
-                    request.onerror = () => reject(request.error);
-                });
-            } finally { database.close(); }
-        });
+        const raw = await readKindeSealedArchive(first);
         expect(raw).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
 
         await first.context().setOffline(false);
@@ -67,6 +54,52 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
             .toBe('182');
         expect(firstCommitStatuses).toEqual([200]);
         expect(receipts()).toBe(1);
+    }, { initialConsent: false });
+});
+
+test('fences the old Kinde session while preserving and recovering its encrypted pending edit after same-owner reauthentication', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeReplicaDevices(browser, async ({
+        first, second, receipts, firstCommitStatuses, allowFirstCommit, renewFirstSession,
+    }) => {
+        await expect(loadKindeReplica(first)).rejects.toThrow();
+        expect(await acceptKindeReplicaInitialConsent(first)).toMatchObject({
+            kind: 'consent-confirmed', principal: { healthConsentRevision: 1, fenceEpoch: 1 },
+        });
+        await loadKindeReplica(first);
+        await loadKindeReplica(second);
+
+        // The rejected cloud write must leave one encrypted operation in the
+        // original device journal before another session receives a new cookie.
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '187' },
+        }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
+        expect(firstCommitStatuses).toEqual([429]);
+        expect(receipts()).toBe(0);
+        const sealed = await readKindeSealedArchive(first);
+        expect(sealed).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+
+        await renewFirstSession();
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.isCurrent())).toBe(false);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
+        await expect(first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { neck: '39' },
+        }))).rejects.toThrow();
+        expect(await readKindeSealedArchive(first)).toBe(sealed);
+        expect(receipts()).toBe(0);
+
+        // The replacement session must revalidate consent/ADK, then replay
+        // the saved journal rather than recreating the previous UI intent.
+        allowFirstCommit();
+        await loadKindeReplica(first);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile))
+            .toMatchObject({ height: '187' });
+        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
+            .toMatchObject({ height: '187' });
+        expect(firstCommitStatuses).toEqual([429, 200]);
+        expect(receipts()).toBe(1);
+        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.neck))
+            .toBeUndefined();
     }, { initialConsent: false });
 });
 

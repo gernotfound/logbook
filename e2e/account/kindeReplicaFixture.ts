@@ -104,6 +104,24 @@ export async function mountKindePlanning(page: Page) {
     }, new URL(planningModulePath, page.url()).href);
 }
 
+export async function readKindeSealedArchive(page: Page): Promise<unknown> {
+    return page.evaluate(async () => {
+        const database = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open('keyval-store');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        try {
+            const transaction = database.transaction('keyval', 'readonly');
+            return await new Promise<unknown>((resolve, reject) => {
+                const request = transaction.objectStore('keyval').get('logbook:v2:user:k_' + 'T'.repeat(43));
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        } finally { database.close(); }
+    });
+}
+
 async function startHttpsFixture(serve: (request: IncomingMessage, response: ServerResponse) => Promise<void>) {
     const work = await mkdtemp(join(tmpdir(), 'kinde-replica-e2e-'));
     try {
@@ -140,6 +158,7 @@ export async function withKindeReplicaDevices<T>(
         first: Page; second: Page; receipts: () => number;
         firstCommitStatuses: number[]; allowFirstCommit: () => void;
         beforeFirstDocumentRead: (action: () => Promise<void>) => void;
+        renewFirstSession: () => Promise<void>;
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
     }) => Promise<T>,
@@ -175,6 +194,7 @@ export async function withKindeReplicaDevices<T>(
         const firstCookies: string[] = (await issueVerifiedSession(fixture.db, uid)).setCookies;
         const secondCookies: string[] = (await issueVerifiedSession(fixture.db, uid)).setCookies;
         const firstSession = firstCookies[0].split(';')[0];
+        const firstSessions = new Set([firstSession]);
         const sessions = new Map([['first', firstCookies], ['second', secondCookies]]);
         // Use Set-Cookie over actual loopback TLS so WebKit and Chromium apply
         // their own host-only Secure/HttpOnly rules. The synthetic sign-in is
@@ -221,7 +241,8 @@ export async function withKindeReplicaDevices<T>(
             let body = '';
             incoming.setEncoding('utf8');
             for await (const chunk of incoming) body += chunk;
-            const isFirst = (headers.get('cookie') ?? '').split('; ').includes(firstSession);
+            const browserCookies = (headers.get('cookie') ?? '').split('; ');
+            const isFirst = browserCookies.some(cookie => firstSessions.has(cookie));
             if (isFirst && url.pathname === '/v1/sync/read') {
                 // Interleave only the first profile's reads. The callback can
                 // complete a real commit from the second profile meanwhile.
@@ -263,6 +284,18 @@ export async function withKindeReplicaDevices<T>(
             first, second, receipts, firstCommitStatuses,
             allowFirstCommit: () => { refuseFirstCommit = false; },
             beforeFirstDocumentRead: action => { beforeFirstReads.push(action); },
+            renewFirstSession: async () => {
+                const label = `renewed-first-${sessions.size}`;
+                const cookies = (await issueVerifiedSession(fixture.db, uid)).setCookies;
+                sessions.set(label, cookies);
+                firstSessions.add(cookies[0].split(';')[0]);
+                const before = await first.evaluate(() => document.cookie);
+                await first.evaluate(async path => {
+                    await fetch(path, { credentials: 'same-origin', redirect: 'manual' });
+                }, `/session/${label}`);
+                const after = await first.evaluate(() => document.cookie);
+                if (before === after) throw new Error('The browser did not adopt the new Kinde session cookie');
+            },
             additionalDevice: async () => {
                 const label = `additional-${sessions.size}`;
                 const cookies = (await issueVerifiedSession(fixture.db, uid)).setCookies;
