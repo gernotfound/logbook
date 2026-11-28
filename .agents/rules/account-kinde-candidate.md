@@ -8,6 +8,21 @@
 
 ## Integrazioni candidate e checkpoint datati
 
+### CF-03/04 — Navigazione delle sezioni fitness candidate (28/11/2026)
+
+`KindeCandidateFitnessPanel` riusa il `SubNav` della PWA per Allenamento,
+Nutrizione e Dati, senza adottare i writer guest. Cambiare sezione nasconde
+solo il contenuto: i pannelli già pronti rimangono montati nello stesso
+realm per preservare timer e bozze non inviate. Il recheck di una ricevuta
+nasconde i dati e conserva montati **solo** i componenti che devono mantenere
+timer/bozze o tab interno; gli altri editor (inclusa pianificazione) sono
+rimontati dopo una nuova readiness per azzerare gli stati `local-pending`
+obsoleti. La perdita di sessione/owner smonta l'intero pannello. Nessuno
+snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
+è globale all'archivio, non alla
+sezione selezionata. Questa convergenza di presentazione è parziale;
+`KindeAccountSessionProvider` e `App.tsx` pubblici restano `identityOnly`.
+
 ### CF-03 — Orologio D1 per sessione e consenso
 
 Le scritture D1 dei timestamp di identità, sessione, logout e consenso

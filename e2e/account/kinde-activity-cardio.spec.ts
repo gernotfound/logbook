@@ -24,6 +24,7 @@ test('recovers cardio on the selected day and retains the draft of a session rem
         const open = async () => {
             await mountKindePlanning(first);
             await first.getByRole('button', { name: 'Apri archivio account' }).click();
+            await first.getByRole('tab', { name: 'Dati', exact: true }).click();
             await datePicker.fill(date);
         };
 

@@ -1,5 +1,39 @@
 # CF-01 / ADR-4 — confini fra dominio, vault e provider
 
+## Convergenza progressiva della shell (28/11/2026)
+
+Il percorso candidato Kinde dispone ora di una navigazione a sezioni
+**Allenamento / Nutrizione / Dati** basata sul `SubNav` già usato dalle viste
+guest. Questa è **parità di navigazione parziale**, non un secondo writer né
+una shell account pronta al GO. I tre pannelli restano nello stesso realm
+Kinde verificato e rimangono montati quando si cambia sezione per non perdere
+bozze o timer; durante il recheck i dati restano invisibili, mentre solo i
+componenti con draft/tab da preservare restano montati. Gli altri editor,
+come la pianificazione, vengono rimontati dopo la nuova readiness per non
+trattenere stati `local-pending` obsoleti. Alla perdita della sessione/owner
+l'intero pannello viene smontato. Il pubblico resta
+`identityOnly` e non installa permessi account fitness.
+
+**Prossimo taglio integrativo, senza saltare i gate:**
+
+1. Eseguire in isolamento il percorso rappresentativo sessione Kinde →
+   consenso trusted → vault/ADK indipendenti → operazione dominio e journal
+   IndexedDB → Worker/D1 → receipt verificata e ACK → secondo browser/device.
+   Verificare nello stesso percorso il rifiuto, il lost ACK, la revoca,
+   il cambio owner/epoch e il recupero senza replay duplicato.
+2. Usare gli stessi componenti di presentazione e lo stesso dominio per
+   guest/account, con adapter owner-scoped separati per **lettura e scrittura**.
+   Misurare una funzione per volta la parità e l'assenza di dipendenze Firebase
+   nel percorso Kinde; nessun mount guest dei writer account o viceversa.
+3. Solo dopo il percorso integrato, misurare #1054 con le operazioni reali,
+   collaudare Safari/PWA fisici, backup/restore, diritti/erasure e gate legali
+   #1063. Il risultato determina l'eventuale proposta di attivazione pubblica,
+   che richiede GO distinto del product owner.
+
+La CI sintetica a due contesti browser (inclusa la preservazione delle bozze
+quando si cambia sezione) controlla un candidato: **non** attesta il provider
+live, un secondo dispositivo fisico o l'intera matrice funzionale.
+
 **Stato:** decisione di struttura per la baseline candidata Workers/D1, non attivazione del fitness account. Audit del `main` `a9a734e4` (26/11/2026), da riverificare sullo SHA di ogni implementazione. Coordina [#1055](https://github.com/gernotfound/logbook/issues/1055), [#1309](https://github.com/gernotfound/logbook/issues/1309), [#1057](https://github.com/gernotfound/logbook/issues/1057), [#1058](https://github.com/gernotfound/logbook/issues/1058) e [ADR-3](cloudflare-contract-evolution.md). **Nessun** client, account, migration, binding, route o Worker è abilitato da questo documento.
 
 ## Censimento: comportamento osservabile e sostituibilità

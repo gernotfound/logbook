@@ -1,5 +1,37 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Priorità attive e limite del rilascio (audit 28/11/2026)
+
+Alla base GitHub `main` `6155875eca53c783f084acaba9ab3527c917c44d`
+(v2.792.0, [PR #1531](https://github.com/gernotfound/logbook/pull/1531))
+il frontend mantiene il ramo Kinde `identityOnly`, mentre il candidato
+fitness è isolato. La #1531 ha aggiunto il controllo fail-closed delle
+Workers Routes nel deploy privato: **non** equivale ad abilitare `D1_API`,
+a un salvataggio reale fitness verificato né a un GO.
+
+Ordine di lavoro per ridurre la distanza dal prodotto completo:
+
+1. **P0 — percorso unico verificabile** Kinde/consenso → vault → journal
+   durevole → Worker/D1 → receipt/ACK → secondo device, con rifiuti,
+   lost ACK, crash, cambio owner e revoca (proprietà #1057/#1058/#1059;
+   accettazione integrativa #1063). I test attuali con browser/SQL sintetici
+   sono regressioni utili, ma non dimostrano il percorso sul provider live.
+2. **P1 — shell condivisa** a parità di funzioni (#1309): presentazione
+   riusata, adapter guest e Kinde separati, un writer per owner. La
+   navigazione del candidato può convergere senza concedere accesso account
+   nel ramo pubblico. Nessun toggle `identityOnly` come scorciatoia.
+3. **P0 pre-GO — prove esterne**: quote/costi Free (#1054), offline,
+   Safari/iOS e PWA su dispositivi, backup/restore, erasure e privacy
+   (#1062/#824/#835), sicurezza e rollback (#1061/#1063). Solo dopo un
+   flusso rappresentativo misurare il benchmark completo 100/500/1.000
+   utenti, come già deciso in #1054.
+
+**Decisione operativa:** non chiudere le issue per il numero di test o PR;
+registrare prove per SHA e ambiente. Nessun deploy non-main o test con
+dati Production, attivazione fitness, DNS, billing o dismissione è autorizzato
+da questo ordine. Lo stato provider sotto è un readback datato e non è stato
+ricalcolato per la presente tranche.
+
 **Ultimo rilascio funzionale verificato, 28/11/2026, CF-04 [PR #1528](https://github.com/gernotfound/logbook/pull/1528):**
 [`main` `e95523747c178317c35d6b021962083ee43e99cf`](https://github.com/gernotfound/logbook/commit/e95523747c178317c35d6b021962083ee43e99cf),
 v2.789.0, tree `b7c5d62fa62ee38286cdac9ec279caf21166574b`

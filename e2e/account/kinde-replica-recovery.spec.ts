@@ -69,6 +69,7 @@ test('reads and deletes only the confirmed Kinde measurement, keeping meals and 
         const history = first.getByRole('region', { name: 'Storico rilevazioni account' });
         await expect(history).toHaveCount(0);
         await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await first.getByRole('tab', { name: 'Dati', exact: true }).click();
         await expect(history.getByRole('heading', { name: 'Storico Dati' })).toBeVisible();
         await expect(history.locator('.history-calendar-grid')).toHaveCSS('display', 'grid');
         await history.getByRole('button', { name: 'Apri dettaglio del 17/10/2026' }).click();
@@ -389,6 +390,7 @@ test('keeps a biometric edit pending until the Kinde journal is verified', async
         await expect(height).toHaveCount(0);
         await expect(restore).toBeVisible();
         await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await first.getByRole('tab', { name: 'Dati', exact: true }).click();
         await height.fill('184');
         await expect(restore).toHaveCount(0);
         // The other device changes a different biometric field after the first
@@ -433,6 +435,7 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
         await expect(save).toHaveCount(0);
         await expect(restore).toBeVisible();
         await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await first.getByRole('tab', { name: 'Nutrizione', exact: true }).click();
         await first.getByLabel(/Giorni ON/).fill('3');
         await expect(restore).toHaveCount(0);
         await first.getByRole('textbox', { name: /Note/ }).fill('Pianificazione sintetica');
@@ -480,6 +483,7 @@ test('adds, edits and removes a meal through the Kinde diary on the selected day
         const diary = first.getByRole('region', { name: 'Diario pasti' });
         await expect(diary).toHaveCount(0);
         await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await first.getByRole('tab', { name: 'Nutrizione', exact: true }).click();
         await diary.getByRole('button', { name: /Giorno precedente/ }).click();
         await diary.getByRole('searchbox', { name: 'Cerca alimento' }).fill(foodName);
         await diary.getByRole('button', { name: `Aggiungi ${foodName} a Pranzo` }).click();
@@ -532,6 +536,7 @@ test('reads Kinde meal history and opens the selected day without a write', asyn
         const diary = first.getByRole('region', { name: 'Diario pasti' });
         await expect(diary).toHaveCount(0);
         await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await first.getByRole('tab', { name: 'Nutrizione', exact: true }).click();
         await diary.getByRole('tab', { name: 'Storico' }).click();
         const days = diary.getByRole('button', { name: /^Apri il diario del/ });
         await expect(days).toHaveCount(2);
@@ -567,6 +572,7 @@ test('manages supplements and dated intakes through the Kinde archive', async ({
         const diary = first.getByRole('region', { name: 'Diario pasti' });
         await expect(diary).toHaveCount(0);
         await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await first.getByRole('tab', { name: 'Nutrizione', exact: true }).click();
         await diary.getByRole('tab', { name: 'Integratori' }).click();
         const panel = diary.getByRole('tabpanel', { name: 'Integratori' });
         await panel.getByRole('button', { name: /Giorno precedente/ }).click();
@@ -630,6 +636,7 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         const diary = first.getByRole('region', { name: 'Diario pasti' });
         await expect(diary).toHaveCount(0);
         await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await first.getByRole('tab', { name: 'Nutrizione', exact: true }).click();
         await diary.getByRole('tab', { name: 'Alimenti' }).click();
         const archive = diary.getByRole('tabpanel', { name: 'Alimenti' });
         const row = archive.getByRole('article', { name, exact: true });
