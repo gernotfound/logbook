@@ -13,9 +13,11 @@
 `KindeCandidateFitnessPanel` riusa il `SubNav` della PWA per Allenamento,
 Nutrizione e Dati, senza adottare i writer guest. Cambiare sezione nasconde
 solo il contenuto: i pannelli già pronti rimangono montati nello stesso
-realm per preservare timer e bozze non inviate. La sospensione/recheck del
-realm smonta invece le sezioni, impedendo che un vecchio owner resti
-visibile. Lo stato di receipt/pending è globale all'archivio, non alla
+realm per preservare timer e bozze non inviate. Il recheck di una ricevuta
+nasconde i dati, ma mantiene montati gli editor per conservare le selezioni
+locali; la perdita di sessione/owner smonta l'intero pannello. Nessuno
+snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
+è globale all'archivio, non alla
 sezione selezionata. Questa convergenza di presentazione è parziale;
 `KindeAccountSessionProvider` e `App.tsx` pubblici restano `identityOnly`.
 

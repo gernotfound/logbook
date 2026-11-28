@@ -59,14 +59,16 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         }}>Torna alla gestione account</button>
                     )}
                     <KindeCandidateJournalStatus state={realm.state} />
-                    {phase === 'ready' && <>
-                        <SubNav id={navigationId} label="Sezioni archivio account" items={SECTIONS}
-                            value={section} onChange={setSection} />
-                        {/* Keep every editor mounted while changing sections: local workout
-                            drafts, timers and unsent inputs must not be discarded by navigation. */}
+                    {phase === 'ready' && <SubNav id={navigationId}
+                        label="Sezioni archivio account" items={SECTIONS}
+                        value={section} onChange={setSection} />}
+                    {phase !== 'unavailable' && <>
+                        {/* Keep editors mounted across section changes and receipt rechecks.
+                            Recheck hides plaintext, but remounting would drop active drafts,
+                            timers and the selected nested diary tab before recovery. */}
                         <div id={`${navigationId}-panel-training`} role="tabpanel"
                             aria-labelledby={`${navigationId}-tab-training`}
-                            style={{ display: section === 'training' ? 'block' : 'none' }}>
+                            style={{ display: phase === 'ready' && section === 'training' ? 'block' : 'none' }}>
                             <KindeCandidateWorkout realm={realm} />
                             <KindeCandidateTrainingHistory realm={realm} />
                             <KindeCandidateTrainingCycles realm={realm} />
@@ -75,13 +77,13 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         </div>
                         <div id={`${navigationId}-panel-nutrition`} role="tabpanel"
                             aria-labelledby={`${navigationId}-tab-nutrition`}
-                            style={{ display: section === 'nutrition' ? 'block' : 'none' }}>
+                            style={{ display: phase === 'ready' && section === 'nutrition' ? 'block' : 'none' }}>
                             <KindeCandidateNutritionPlanning realm={realm} />
                             <KindeCandidateNutritionMeals realm={realm} />
                         </div>
                         <div id={`${navigationId}-panel-data`} role="tabpanel"
                             aria-labelledby={`${navigationId}-tab-data`}
-                            style={{ display: section === 'data' ? 'block' : 'none' }}>
+                            style={{ display: phase === 'ready' && section === 'data' ? 'block' : 'none' }}>
                             <KindeCandidateBiometry realm={realm} />
                             <KindeCandidateMeasurements realm={realm} />
                             <KindeCandidateMeasurementHistory realm={realm} />
