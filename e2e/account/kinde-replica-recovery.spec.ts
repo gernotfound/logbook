@@ -70,6 +70,43 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
     }, { initialConsent: false });
 });
 
+test('recovers the original D1 receipt after both the commit reply and immediate receipt readback fail', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeReplicaDevices(browser, async ({
+        first, second, receipts, firstCommitStatuses, allowFirstCommit,
+    }) => {
+        allowFirstCommit();
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '186' },
+        }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
+
+        // SQL committed, but neither the reply nor the immediate receipt
+        // readback reached the caller. The original journal stays durable.
+        expect(firstCommitStatuses).toEqual([200]);
+        expect(receipts()).toBe(1);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
+        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
+            .toBe('186');
+
+        await first.reload();
+        expect(await first.evaluate(() => window.kindeReplicaFixture)).toBeUndefined();
+        await loadKindeReplica(first);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height))
+            .toBe('186');
+        expect(receipts()).toBe(1);
+        expect(firstCommitStatuses).toEqual([200]);
+
+        // A subsequent distinct edit must use a NEW batch, not replay the
+        // original semantic operation after its receipt has been recovered.
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { neck: '38' },
+        }))).toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+        expect(receipts()).toBe(2);
+        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
+            .toMatchObject({ height: '186', neck: '38' });
+    }, { loseCommitAndReceiptReadback: true });
+});
+
 test('enforces four, five and six independent Kinde browser replicas, including a refused retry after reload', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
