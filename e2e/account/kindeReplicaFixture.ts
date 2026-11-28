@@ -15,7 +15,7 @@ import type { KindeCandidateFitnessRealm } from '../../src/lib/auth/kindeCandida
 import { createCloudKeyHttpFixture, ORIGIN } from '../../tests/cloudflare/cloud-key-http-fixture.mjs';
 
 const uid = 'k_' + 'T'.repeat(43);
-const expected = { uid, fenceEpoch: 1, healthConsentRevision: 1 };
+const expected = { uid, fenceEpoch: 1, healthConsentRevision: 1 } as const;
 const modulePath = '/kinde-replica-fixture.mjs';
 const consentModulePath = '/kinde-consent-fixture.mjs';
 const withdrawalModulePath = '/kinde-withdrawal-fixture.mjs';
