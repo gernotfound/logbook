@@ -63,31 +63,31 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         label="Sezioni archivio account" items={SECTIONS}
                         value={section} onChange={setSection} />}
                     {phase !== 'unavailable' && <>
-                        {/* Keep editors mounted across section changes and receipt rechecks.
-                            Recheck hides plaintext, but remounting would drop active drafts,
-                            timers and the selected nested diary tab before recovery. */}
+                        {/* Section changes preserve all editors. During receipt recheck,
+                            preserve only the original mounted components that retain
+                            device drafts or nested tabs; others must reset pending UI. */}
                         <div id={`${navigationId}-panel-training`} role="tabpanel"
                             aria-labelledby={`${navigationId}-tab-training`}
                             style={{ display: phase === 'ready' && section === 'training' ? 'block' : 'none' }}>
                             <KindeCandidateWorkout realm={realm} />
-                            <KindeCandidateTrainingHistory realm={realm} />
-                            <KindeCandidateTrainingCycles realm={realm} />
-                            <KindeCandidateRoutines realm={realm} />
-                            <KindeCandidateExercises realm={realm} />
+                            {phase === 'ready' && <KindeCandidateTrainingHistory realm={realm} />}
+                            {phase === 'ready' && <KindeCandidateTrainingCycles realm={realm} />}
+                            {phase === 'ready' && <KindeCandidateRoutines realm={realm} />}
+                            {phase === 'ready' && <KindeCandidateExercises realm={realm} />}
                         </div>
                         <div id={`${navigationId}-panel-nutrition`} role="tabpanel"
                             aria-labelledby={`${navigationId}-tab-nutrition`}
                             style={{ display: phase === 'ready' && section === 'nutrition' ? 'block' : 'none' }}>
-                            <KindeCandidateNutritionPlanning realm={realm} />
+                            {phase === 'ready' && <KindeCandidateNutritionPlanning realm={realm} />}
                             <KindeCandidateNutritionMeals realm={realm} />
                         </div>
                         <div id={`${navigationId}-panel-data`} role="tabpanel"
                             aria-labelledby={`${navigationId}-tab-data`}
                             style={{ display: phase === 'ready' && section === 'data' ? 'block' : 'none' }}>
                             <KindeCandidateBiometry realm={realm} />
-                            <KindeCandidateMeasurements realm={realm} />
-                            <KindeCandidateMeasurementHistory realm={realm} />
-                            <KindeCandidateSleep realm={realm} />
+                            {phase === 'ready' && <KindeCandidateMeasurements realm={realm} />}
+                            {phase === 'ready' && <KindeCandidateMeasurementHistory realm={realm} />}
+                            {phase === 'ready' && <KindeCandidateSleep realm={realm} />}
                             <KindeCandidateActivity realm={realm} />
                         </div>
                     </>}

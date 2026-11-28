@@ -7,9 +7,11 @@ Il percorso candidato Kinde dispone ora di una navigazione a sezioni
 guest. Questa è **parità di navigazione parziale**, non un secondo writer né
 una shell account pronta al GO. I tre pannelli restano nello stesso realm
 Kinde verificato e rimangono montati quando si cambia sezione per non perdere
-bozze o timer; durante il recheck restano montati ma invisibili, con la
-lettura del realm invalidata fino alla ricevuta verificata. Alla perdita
-della sessione/owner l'intero pannello viene smontato. Il pubblico resta
+bozze o timer; durante il recheck i dati restano invisibili, mentre solo i
+componenti con draft/tab da preservare restano montati. Gli altri editor,
+come la pianificazione, vengono rimontati dopo la nuova readiness per non
+trattenere stati `local-pending` obsoleti. Alla perdita della sessione/owner
+l'intero pannello viene smontato. Il pubblico resta
 `identityOnly` e non installa permessi account fitness.
 
 **Prossimo taglio integrativo, senza saltare i gate:**

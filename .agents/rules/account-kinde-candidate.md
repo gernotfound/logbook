@@ -14,8 +14,10 @@
 Nutrizione e Dati, senza adottare i writer guest. Cambiare sezione nasconde
 solo il contenuto: i pannelli già pronti rimangono montati nello stesso
 realm per preservare timer e bozze non inviate. Il recheck di una ricevuta
-nasconde i dati, ma mantiene montati gli editor per conservare le selezioni
-locali; la perdita di sessione/owner smonta l'intero pannello. Nessuno
+nasconde i dati e conserva montati **solo** i componenti che devono mantenere
+timer/bozze o tab interno; gli altri editor (inclusa pianificazione) sono
+rimontati dopo una nuova readiness per azzerare gli stati `local-pending`
+obsoleti. La perdita di sessione/owner smonta l'intero pannello. Nessuno
 snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
 è globale all'archivio, non alla
 sezione selezionata. Questa convergenza di presentazione è parziale;
