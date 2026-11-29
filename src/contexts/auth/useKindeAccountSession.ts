@@ -17,7 +17,7 @@ type AccountStatus = 'email-unverified' | 'identity-verified' | 'consent-require
 type Principal = Exclude<Awaited<ReturnType<typeof readKindeCandidateIdentity>>,
     { kind: 'signed-out' }>['principal'];
 type View = { phase: Status; generation: number }
-    | { phase: 'unavailable'; generation: number; allowLocalGuest: boolean }
+    | { phase: 'unavailable'; generation: number; allowLocalGuest: boolean; rateLimited?: boolean }
     | { phase: AccountStatus; generation: number; principal: Principal };
 type Decision = Parameters<typeof acceptKindeCandidateInitialConsent>[0]['decision'];
 type PresenceFence = ReturnType<typeof captureKindeCandidatePresenceFence>;
@@ -69,6 +69,10 @@ export function useKindeAccountSession({
     }, []);
 
     const refresh = useCallback(async () => {
+        // A foreground event during an unresolved read must not create another
+        // pair of rate-limited session requests for the same cookie. A changed
+        // cookie still invalidates the old read and starts a new generation.
+        if (published.current.phase === 'checking' && observed.current?.stillCurrent()) return;
         const token = ++generation.current;
         observed.current = null;
         if (guestArchivePresent) {
@@ -114,11 +118,12 @@ export function useKindeAccountSession({
                         : access.kind === 'legal-update-required' ? 'legal-update-required' : 'consent-suspended',
                 generation: token, principal,
             });
-        } catch {
+        } catch (error) {
             if (current()) {
                 const observation = observed.current;
                 publish({ phase: 'unavailable', generation: token,
-                    allowLocalGuest: observation?.csrfToken === null && observation.stillCurrent() });
+                    allowLocalGuest: observation?.csrfToken === null && observation.stillCurrent(),
+                    rateLimited: error instanceof KindeCandidateBoundaryError && error.status === 429 });
             }
         }
     }, [guestArchivePresent, identityOnly, publish]);
@@ -145,6 +150,10 @@ export function useKindeAccountSession({
             && document.visibilityState !== 'hidden';
         const scheduleRecheck = () => {
             if (queued || !canRefresh()) return;
+            // Rate limit is a stop signal, not a retry instruction. Wait for
+            // explicit user action unless the browser session changed.
+            if (published.current.phase === 'unavailable' && published.current.rateLimited
+                && observed.current?.stillCurrent()) return;
             queued = true;
             queueMicrotask(() => {
                 queued = false;
@@ -215,13 +224,13 @@ export function useKindeAccountSession({
         }
     };
 
-    const signIn = () => {
+    const signIn = (mode: 'login' | 'register' = 'login') => {
         if (!canAct() || (view.phase !== 'signed-out' && !(identityOnly && view.phase === 'unavailable'))) return;
         try {
             if (view.phase === 'signed-out' && !observed.current?.stillCurrent()) {
                 throw new KindeCandidateBoundaryError();
             }
-            submitKindeHostedSignIn(document, viewIsCurrent);
+            submitKindeHostedSignIn(document, viewIsCurrent, mode);
         } catch { failAction(); }
     };
 

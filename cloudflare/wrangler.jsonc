@@ -9,6 +9,7 @@
     "not_found_handling": "404-page",
     "run_worker_first": [
       "/api/auth/kinde/start",
+      "/api/auth/kinde/register",
       "/api/auth/kinde/callback",
       "/api/auth/session",
       "/api/auth/logout",
@@ -50,8 +51,6 @@
     }
   ],
   "vars": {
-    "APP_ORIGIN": "https://thelogbook.me",
-    "D1_GATEWAY_ENABLED": "enabled",
-    "D1_TEST_EXPIRES_AT": "2026-12-02T00:00:00Z"
+    "APP_ORIGIN": "https://thelogbook.me"
   }
 }

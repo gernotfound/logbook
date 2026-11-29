@@ -11,17 +11,11 @@ const sw = readFileSync('src/sw.ts', 'utf8');
 const productionWorkflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
 
 const authorizedWorkerFirst = [
-  '/api/auth/kinde/start', '/api/auth/kinde/callback',
+  '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
   '/api/auth/session', '/api/auth/logout',
   ...PUBLIC_D1_ROUTES,
 ];
-const reviewedTestGate = wrangler.vars?.D1_GATEWAY_ENABLED === 'enabled'
-  && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(wrangler.vars?.D1_TEST_EXPIRES_AT ?? '')
-  && Number.isFinite(Date.parse(wrangler.vars.D1_TEST_EXPIRES_AT))
-  && new Date(wrangler.vars.D1_TEST_EXPIRES_AT).toISOString().replace('.000Z', 'Z') ===
-    wrangler.vars.D1_TEST_EXPIRES_AT
-  && Object.keys(wrangler.vars ?? {}).sort().join(',') ===
-    'APP_ORIGIN,D1_GATEWAY_ENABLED,D1_TEST_EXPIRES_AT';
+const reviewedTestGate = Object.keys(wrangler.vars ?? {}).join(',') === 'APP_ORIGIN';
 if (new Set(PUBLIC_D1_ROUTES).size !== PUBLIC_D1_ROUTES.length ||
     CANDIDATE_API_ROUTE_PATHS.filter(path => candidateApiRoutePolicy(path)?.public).sort().join(',') !==
       [...PUBLIC_D1_ROUTES].sort().join(',')) {

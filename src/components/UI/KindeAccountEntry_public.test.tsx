@@ -3,10 +3,26 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { REPLACEMENT_CSRF, browserWitness, principal, verified, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
-import { readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
+import { KindeCandidateBoundaryError, readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 
 describe('public Kinde identity-only entry boundary', () => {
+    it('does not automatically replay a rate-limited identity check on focus or reconnect', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockRejectedValueOnce(new KindeCandidateBoundaryError(429))
+            .mockResolvedValue({ kind: 'signed-out' });
+        render(<KindeAccountEntry identityOnly />);
+        await screen.findByText(/Troppe verifiche della sessione/);
+        await act(async () => {
+            window.dispatchEvent(new Event('focus'));
+            window.dispatchEvent(new Event('online'));
+            await Promise.resolve();
+        });
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Riprova la verifica' }));
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
+    });
+
     it('revalidates a changed session cookie while the tab stays visible', async () => {
         vi.useFakeTimers();
         try {
@@ -18,7 +34,7 @@ describe('public Kinde identity-only entry boundary', () => {
             expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
             browserWitness.csrf = REPLACEMENT_CSRF;
             await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-            expect(screen.getByRole('button', { name: 'Accedi o registrati' })).toBeDefined();
+            expect(screen.getByRole('button', { name: 'Accedi con Kinde' })).toBeDefined();
             expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
             expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         } finally { vi.useRealTimers(); }
@@ -61,7 +77,7 @@ describe('public Kinde identity-only entry boundary', () => {
         await act(async () => { await Promise.resolve(); });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
         await act(async () => { finishLogout(); });
-        await screen.findByRole('button', { name: 'Accedi o registrati' });
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
     });
 
@@ -99,7 +115,7 @@ describe('public Kinde identity-only entry boundary', () => {
         render(<KindeAccountEntry identityOnly />);
         await screen.findByText(/Sessione Kinde verificata/);
         await act(async () => { window.dispatchEvent(new Event('focus')); });
-        await screen.findByRole('button', { name: 'Accedi o registrati' });
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
@@ -117,7 +133,7 @@ describe('public Kinde identity-only entry boundary', () => {
             window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
         });
 
-        await screen.findByRole('button', { name: 'Accedi o registrati' });
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
     });
@@ -131,8 +147,11 @@ describe('public Kinde identity-only entry boundary', () => {
         await screen.findByText(/Sessione Kinde verificata/);
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2));
+        // A second observation is necessary only once the browser session
+        // witness changes. The same witness must coalesce pending probes.
+        browserWitness.csrf = REPLACEMENT_CSRF;
         await act(async () => { window.dispatchEvent(new Event('online')); });
-        await screen.findByRole('button', { name: 'Accedi o registrati' });
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
         await act(async () => { releaseOld(verified); });
         expect(screen.queryByText(/Sessione Kinde verificata/)).toBeNull();
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(3);
@@ -141,7 +160,7 @@ describe('public Kinde identity-only entry boundary', () => {
 
     it('coalesces focus and visibility events, and never probes a blocked guest archive', async () => {
         const view = render(<KindeAccountEntry identityOnly />);
-        await screen.findByRole('button', { name: 'Accedi o registrati' });
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
         await act(async () => {
             window.dispatchEvent(new Event('focus'));
             document.dispatchEvent(new Event('visibilitychange'));

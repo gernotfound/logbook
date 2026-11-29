@@ -111,23 +111,15 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         expect(screen.queryByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeNull();
     });
 
-    it('exposes only the isolated owner trial on its exact URL and closes it on expiry', () => {
+    it('does not reopen retired fitness trial through its former query parameter', () => {
         authState.isGuest = false;
         window.history.replaceState({}, '', '/?collaudo-kinde=1');
-        const clock = vi.spyOn(Date, 'now');
-        clock.mockReturnValue(Date.parse('2026-12-01T22:00:00Z'));
         render(<App />);
         const entry = screen.getByTestId('kinde-identity-entry');
-        expect(entry.getAttribute('data-candidate-mode')).toBe('fitness');
-        expect(entry.getAttribute('data-lifecycle')).toBe('true');
-        expect(entry.closest('.auth-entry--trial')).not.toBeNull();
-        expect(screen.getByText('Torna all’accesso normale')).toBeTruthy();
-
-        clock.mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
-        act(() => { window.dispatchEvent(new Event('focus')); });
-        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('true');
-        expect(screen.getByTestId('kinde-identity-entry').closest('.auth-entry--trial')).toBeNull();
-        expect(screen.getByText(/La finestra del collaudo è scaduta/)).toBeTruthy();
+        expect(entry.getAttribute('data-candidate-mode')).toBe('');
+        expect(entry.getAttribute('data-identity-only')).toBe('true');
+        expect(entry.getAttribute('data-lifecycle')).toBe('false');
+        expect(screen.queryByText('Torna all’accesso normale')).toBeNull();
     });
 
     it('keeps the public identity-only path for other query strings and guest mode', () => {

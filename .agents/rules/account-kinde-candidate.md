@@ -6,15 +6,18 @@
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); verificare [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
-**Eccezione di collaudo candidata (29/11/2026, v2.806.0):** la schermata
-normale di `/` resta `identityOnly`. Solo `/?collaudo-kinde=1`, prima della
-scadenza test del 02/12/2026 00:00 UTC, monta separatamente il candidato
-fitness/revoca già esistente; il link diagnostico compare dopo una lettura
-D1 positiva. L'URL non è un grant: il gateway Cloudflare verifica il solo
-UID di prova contro il digest segreto e la sessione a ogni richiesta, poi
-consenso/epoch/replica sono verificati dal percorso trusted. La UI candidata
-si smonta a scadenza. **Non equivale a GO fitness pubblico o test live
-completato**; i checkpoint sottostanti descrivono i rispettivi SHA storici.
+**Contratto Production dopo il ritiro del collaudo (candidato 29/11/2026):**
+`/` monta un solo ingresso Kinde `identityOnly`. L'utente sceglie
+«Accedi» o «Registrati», che inviano un POST vuoto ai percorsi first-party
+distinti `/api/auth/kinde/start` e `/api/auth/kinde/register`:
+solo il Worker Kinde compone rispettivamente il login hosted o
+`prompt=create`, con state, nonce, PKCE, binding browser e rate limit.
+Le credenziali non passano dalla PWA. Il vecchio `/?collaudo-kinde=1`
+non monta più fitness/consenso; ogni `/v1/*` candidato resta 404
+nel Worker pubblico anche se flag di test obsoleti sono presenti.
+Kinde identity-only **non concede accesso salute**, e il recovery D1
+resta sigillato. I checkpoint sottostanti sono storici e non autorizzano
+la riapertura dell'ambiente di prova.
 
 ## Integrazioni candidate e checkpoint datati
 

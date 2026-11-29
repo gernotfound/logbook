@@ -6,14 +6,17 @@
 
 **Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md) e [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
-**Eccezione candidata test-only (29/11/2026):** `/?collaudo-kinde=1`
-monta consenso e revoca espliciti soltanto nella finestra temporanea e
-dietro autorizzazione server D1 limitata all'owner di prova. Il percorso
-normale rimane `identityOnly`. La revoca non può essere automatizzata da
-un link o da un test: il titolare decide con conferma separata, il marker
-locale blocca prima del POST e soltanto una prova SQL terminale più il
-registro indipendente possono attestare l'erasure. La PR/CI non sono prova
-del funzionamento reale su Cloudflare; [quadro operativo](../../docs/operations/cloudflare-current-state.md).
+**Stato dopo il ritiro del collaudo (candidato 29/11/2026):** il percorso
+pubblico rimane `identityOnly`: nessun parametro, compreso il precedente
+`/?collaudo-kinde=1`, monta consenso, revoca, fitness o dati salute.
+Il Worker pubblico respinge i percorsi `/v1/*` candidati; l'eventuale
+presenza di un segreto test residuo non ripristina l'accesso. Il consenso
+e la revoca restano implementazioni candidate non pubblicate. La revoca
+non può essere automatizzata da un link o da un test: il titolare decide
+con conferma separata, il marker locale blocca prima del POST e soltanto
+una prova SQL terminale più il registro indipendente possono attestare
+l'erasure. La PR/CI non sono prova del runtime Cloudflare; vedere il
+[quadro operativo](../../docs/operations/cloudflare-current-state.md).
 
 ## CF-06 — Confine fra revoca salute e cancellazione account
 

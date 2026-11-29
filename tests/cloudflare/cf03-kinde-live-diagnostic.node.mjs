@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { probeD1TestConnection, probeKindeSession, revokeKindeDiagnosticSession } from '../../public/verifica-accesso.js';
+import { probeKindeSession, revokeKindeDiagnosticSession } from '../../public/verifica-accesso.js';
 
 const page = readFileSync('public/verifica-accesso.html', 'utf8');
 const script = readFileSync('public/verifica-accesso.js', 'utf8');
@@ -28,22 +28,17 @@ void test('first-party diagnostic is an inert, noindex, password-free OAuth laun
   // A native form POST under no-referrer sends Origin: null and is correctly denied by the CSRF gate.
   assert.match(page, /<meta name="referrer" content="same-origin">/);
   assert.match(page, /<form method="post" action="\/api\/auth\/kinde\/start" autocomplete="off">/);
+  assert.match(page, /<form method="post" action="\/api\/auth\/kinde\/register" autocomplete="off">/);
   assert.match(page, /<script type="module" src="\/verifica-accesso\.js"><\/script>/);
   assert.match(page, /id="check-session"/);
   assert.match(page, /id="end-session" hidden/);
-  assert.match(page, /id="check-d1" hidden disabled/);
-  assert.match(page, /id="d1-result" role="status" aria-live="polite"/);
-  assert.match(page, /href="\/\?collaudo-kinde=1" id="start-test" hidden/);
-  assert.match(script, /trialLink\.hidden = disabled \|\| !verified \|\| !d1Authorized/);
-  assert.match(script, /d1Authorized = state === 'unregistered' \|\| state === 'connected'/);
-  assert.match(script, /d1Check\.addEventListener/);
+  assert.doesNotMatch(page, /collaudo-kinde|check-d1|d1-result|start-test/);
+  assert.doesNotMatch(script, /\/v1\/|probeD1TestConnection|trialLink|d1Check/);
   assert.match(script, /logout.addEventListener/);
   assert.match(script, /document.cookie/);
   assert.match(page, /id="session-result" role="status" aria-live="polite"/);
-  assert.match(page, /reindirizzato alla pagina iniziale della PWA/);
-  assert.match(page, /verificare la sessione senza usare Firebase/);
-  assert.match(page, /ospite con dati salvati sul dispositivo/);
-  assert.match(page, /le funzioni fitness dell'account Cloudflare\/Kinde restano disabilitate nell'accesso normale/);
+  assert.match(page, /Dopo l'accesso tornerai alla PWA/);
+  assert.match(page, /consenso, cifratura e sincronizzazione richiedono controlli separati/);
   assert.doesNotMatch(page, /La normale PWA utilizza ancora Firebase/);
   assert.doesNotMatch(script, /La PWA e i dati salute rimangono disabilitati/);
   assert.match(script, /Nessuna sessione applicativa TheLogBook attiva/);
@@ -57,49 +52,6 @@ void test('first-party diagnostic is an inert, noindex, password-free OAuth laun
   for (const path of ['/verifica-accesso', '/verifica-accesso.html', '/verifica-accesso.js']) {
     assert.ok(headers.includes(path + '\n  Cache-Control: no-cache, no-store, must-revalidate'));
   }
-});
-
-void test('test-only D1 diagnostic reads consent status with current browser session, no body or sensitive headers', async () => {
-  let call;
-  const result = await probeD1TestConnection(async (path, options) => {
-    call = { path, options };
-    return json(200, { uid: WHO, status: 'unregistered', revision: 0, fenceEpoch: 1 }, {
-      'Cache-Control': 'no-store',
-    });
-  });
-  assert.equal(result, 'unregistered');
-  assert.equal(call.path, '/v1/consent/status');
-  assert.equal(call.options.method, 'POST');
-  assert.equal(call.options.credentials, 'same-origin');
-  assert.equal(call.options.mode, 'same-origin');
-  assert.equal(call.options.cache, 'no-store');
-  assert.equal(call.options.redirect, 'error');
-  assert.deepEqual(call.options.headers, { Accept: 'application/json' });
-  assert.ok(call.options.signal);
-  assert.equal('body' in call.options, false);
-});
-
-void test('D1 diagnostic fails closed for denied owner, malformed evidence, caching and uncertain replies', async () => {
-  const good = { uid: WHO, status: 'unregistered', revision: 0, fenceEpoch: 1 };
-  const safe = { 'Cache-Control': 'no-store' };
-  assert.equal(await probeD1TestConnection(async () => new Response(null, { status: 404,
-    headers: safe })), 'not-authorized');
-  for (const response of [
-    json(200, good),
-    json(200, { ...good, uid: 'foreign' }, safe),
-    json(200, { ...good, revision: 1 }, safe),
-    json(200, { ...good, extra: true }, safe),
-    json(200, { ...good, status: 'pending' }, safe),
-    json(200, good, { ...safe, 'Set-Cookie': 'untrusted=1' }),
-    json(200, good, { ...safe, 'Content-Length': '10000' }),
-    json(429, { error: 'rate-limited' }, safe),
-    new Response('<html>ok</html>', { status: 200, headers: safe }),
-    new Response(null, { status: 302, headers: { Location: '/login' } }),
-  ]) assert.equal(await probeD1TestConnection(async () => response), 'unavailable');
-  assert.equal(await probeD1TestConnection(async () => { throw Error('network lost'); }), 'unavailable');
-  assert.equal(await probeD1TestConnection(async () => json(200, {
-    uid: WHO, status: 'active', revision: 1, fenceEpoch: 1,
-  }, safe)), 'connected');
 });
 
 void test('session diagnostic never requests health endpoints or forwards account credentials', async () => {

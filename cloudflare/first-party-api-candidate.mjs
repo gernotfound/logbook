@@ -6,6 +6,7 @@ import { candidateApiRoutePolicy } from './api-route-policy.mjs';
 
 const KINDE_ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
+  ['/api/auth/kinde/register', 'POST'],
   ['/api/auth/kinde/callback', 'GET'],
   ['/api/auth/session', 'POST'],
   ['/api/auth/logout', 'POST'],
@@ -88,11 +89,8 @@ export async function routeCandidateFirstPartyApi(request, env) {
   }
   let response;
   try {
-    // The public test release may impose an additional owner fence. Validate
-    // the request before spending a private identity lookup or D1 quota.
-    if (route.binding === 'D1_API' && typeof env.authorizeD1 === 'function'
-      && await env.authorizeD1(request) !== true) return denied(404);
-    if (callback || url.pathname === '/api/auth/kinde/start') {
+    if (callback || url.pathname === '/api/auth/kinde/start'
+      || url.pathname === '/api/auth/kinde/register') {
       // Only this gateway may set the private rate bucket. The allowlist
       // above already dropped any client version of that header.
       const bucket = await edgeOAuthRateBucket(request);

@@ -40,36 +40,6 @@ const BACKGROUND_VIEW_PRELOAD_ORDER = [
 ] as const;
 
 const GUEST_LOGIN_OVERLAY_SESSION_KEY = 'logbook_guest_login_overlay';
-const KINDE_OWNER_TRIAL_ROUTE = '/?collaudo-kinde=1';
-const KINDE_OWNER_TRIAL_EXPIRES_AT_MS = Date.parse('2026-12-02T00:00:00Z');
-
-// This URL selects a test UI, never an authorization. The D1 gateway still
-// verifies the Kinde session against its server-side single-owner allowlist.
-function useKindeOwnerTrialWindow(): { requested: boolean; open: boolean } {
-  const [requested] = useState(() => typeof window !== 'undefined'
-    && window.location.pathname + window.location.search === KINDE_OWNER_TRIAL_ROUTE);
-  const [open, setOpen] = useState(() => requested && Date.now() < KINDE_OWNER_TRIAL_EXPIRES_AT_MS);
-  useEffect(() => {
-    if (!requested || !open) return;
-    const remaining = KINDE_OWNER_TRIAL_EXPIRES_AT_MS - Date.now();
-    const monotonicDeadline = performance.now() + Math.max(0, remaining);
-    const closeIfExpired = () => {
-      if (Date.now() >= KINDE_OWNER_TRIAL_EXPIRES_AT_MS
-        || performance.now() >= monotonicDeadline) setOpen(false);
-    };
-    const timer = window.setTimeout(() => setOpen(false), Math.max(0, remaining));
-    window.addEventListener('focus', closeIfExpired);
-    window.addEventListener('pageshow', closeIfExpired);
-    document.addEventListener('visibilitychange', closeIfExpired);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('focus', closeIfExpired);
-      window.removeEventListener('pageshow', closeIfExpired);
-      document.removeEventListener('visibilitychange', closeIfExpired);
-    };
-  }, [requested, open]);
-  return { requested, open };
-}
 
 function readStartupTabShortcut(): string | null {
   if (typeof window === 'undefined') return null;
@@ -110,7 +80,6 @@ function App() {
 
 function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
   const { currentUser, loading, isGuest, guestMigrationStatus, retryGuestMigration, emailVerificationRequired, loginAsGuest } = useAuth();
-  const ownerTrial = useKindeOwnerTrialWindow();
   const healthConsentStatus = useSyncExternalStore(subscribeHealthConsent, () => currentUser ? currentHealthConsentStatus(currentUser.uid) : isGuest ? getGuestHealthConsentStatus() : currentHealthConsentStatus(undefined), () => 'checking' as const);
   useEffect(() => {
     if (!currentUser || isGuest || emailVerificationRequired) return;
@@ -318,19 +287,9 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
     return (
       <div id="auth-overlay" className="auth-entry-overlay">
         <GlobalDialog />
-        <div className={ownerTrial.open ? 'auth-entry auth-entry--trial' : 'auth-entry'}>
+        <div className="auth-entry">
           <h1 className="auth-entry-title">TheLogBook</h1>
-          {ownerTrial.open ? <>
-            <p role="status">Collaudo temporaneo riservato all’account di prova autorizzato.
-              Usa soltanto dati fittizi. L’accesso a D1 è verificato dal server
-              e si chiude il 2 dicembre 2026 alle 01:00 (ora italiana).</p>
-            <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />
-            <a href="/">Torna all’accesso normale</a>
-          </> : <>
-            <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />
-            {ownerTrial.requested && <p role="status">La finestra del collaudo è scaduta.
-              Le funzioni fitness dell’account restano bloccate.</p>}
-          </>}
+          <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />
         </div>
       </div>
     );

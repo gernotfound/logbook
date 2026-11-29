@@ -4,6 +4,25 @@ import { createHash } from 'node:crypto';
 import { createKindeOAuthFlow } from '../../cloudflare/auth/kinde-oauth-flow.mjs';
 import { appOrigin, createKindeOAuthFixture as fixture } from './kinde-oauth-flow-fixture.mjs';
 
+void test('signup uses hosted Kinde create screen with the same browser-bound OAuth protections', async () => {
+  const f = await fixture();
+  try {
+    const registration = await f.start('', 'register');
+    assert.equal(registration.auth.searchParams.get('prompt'), 'create');
+    assert.equal(registration.auth.searchParams.get('max_age'), null);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
+    assert.equal((await f.oauth.complete(f.db, f.callback(registration, 'registered'))).status, 303);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
+    assert.equal((await f.oauth.complete(f.db, f.callback(registration, 'registered'))).status, 400);
+    for (const path of ['/api/auth/kinde/register?next=/', '/api/auth/kinde/register?prompt=none']) {
+      const attempted = new Request(appOrigin + path, { method: 'POST',
+        headers: { origin: appOrigin, 'sec-fetch-site': 'same-origin' } });
+      assert.equal((await f.oauth.start(f.db, attempted)).status, 403);
+    }
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
+  } finally { f.close(); }
+});
+
 void test('origin mismatch, unavailable rate gate and malformed request fail without D1 writes', async () => {
   const f = await fixture();
   try {

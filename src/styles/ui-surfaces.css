@@ -77,9 +77,33 @@
     padding: 1.25rem;
     text-align: center;
 }
-.auth-entry--trial .auth-login-card { max-width: 68rem; text-align: left; }
-.auth-entry--trial > p { max-width: 68rem; text-align: center; }
-.auth-entry--trial > a { margin-top: 1rem; }
+.auth-mode-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+    padding: 0.25rem;
+    margin-bottom: 1rem;
+    border-radius: 0.75rem;
+    background: var(--surface-light);
+    border: 1px solid var(--glass-border);
+}
+.auth-mode-switch button {
+    min-width: 0;
+    min-height: 2.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.auth-mode-switch button[aria-pressed="true"] {
+    background: var(--surface-color);
+    color: var(--text-main);
+    border-color: var(--glass-border);
+}
+.auth-mode-switch button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .auth-guest-action {
     flex-direction: column;
     gap: 0.25rem;

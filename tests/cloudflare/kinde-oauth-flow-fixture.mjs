@@ -110,13 +110,13 @@ export async function createKindeOAuthFixture() {
   };
   const oauth = createKindeOAuthFlow(config, dependencies);
   const deletion = createKindeDeletionOAuthFlow(config, dependencies);
-  function startRequest(cookie = '') {
-    return new Request(appOrigin + '/api/auth/kinde/start', {
+  function startRequest(cookie = '', mode = 'login') {
+    return new Request(appOrigin + (mode === 'register' ? '/api/auth/kinde/register' : '/api/auth/kinde/start'), {
       method: 'POST', headers: { origin: appOrigin, 'sec-fetch-site': 'same-origin', cookie },
     });
   }
-  async function start(cookie = '') {
-    const response = await oauth.start(db, startRequest(cookie));
+  async function start(cookie = '', mode = 'login') {
+    const response = await oauth.start(db, startRequest(cookie, mode));
     assert.equal(response.status, 303);
     const auth = new URL(response.headers.get('Location'));
     const boundCookie = response.headers.getSetCookie()[0].split(';')[0];
@@ -131,6 +131,7 @@ export async function createKindeOAuthFixture() {
     assert.equal(auth.searchParams.get('code_challenge').length, 43);
     assert.equal(auth.searchParams.has('client_secret'), false);
     assert.equal(auth.searchParams.has('code_verifier'), false);
+    assert.equal(auth.searchParams.get('prompt'), mode === 'register' ? 'create' : null);
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     return { auth, cookie: boundCookie, state: auth.searchParams.get('state'), nonce: auth.searchParams.get('nonce') };
   }
