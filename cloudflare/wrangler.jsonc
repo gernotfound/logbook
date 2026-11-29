@@ -51,6 +51,7 @@
   ],
   "vars": {
     "APP_ORIGIN": "https://thelogbook.me",
-    "D1_GATEWAY_ENABLED": "disabled"
+    "D1_GATEWAY_ENABLED": "enabled",
+    "D1_TEST_EXPIRES_AT": "2026-12-02T00:00:00Z"
   }
 }

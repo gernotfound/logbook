@@ -2,6 +2,23 @@
 
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
+## CF-04 · Finestra di test D1 con identità limitata · 29 novembre 2026
+
+Readback provider: D1 isolata con **1 principal attivo e verificato,
+1 sessione**, zero soggetti fitness, documenti e chiavi cloud. Ledger
+applicativa 20/20 e recovery 5/5. Il frontend ha ricevuto il solo digest
+SHA-256 dell'UID test in un **secret binding Cloudflare**
+`D1_TEST_OWNER_SHA256` (`secret_text`), senza valori nel repository.
+Deployment di preparazione `ad402d62-674d-4a3c-aef5-22383d78346d`,
+versione `0a1c8c91-07a5-410a-b731-688904543179` 100%; al readback
+`D1_GATEWAY_ENABLED=disabled`. Il candidato v2.802.0 abilita solamente
+una finestra **a scadenza 02/12/2026 00:00 UTC**, con controllo Kinde live
+e ulteriore autorizzazione del Worker API privato; dopo CI/merge/deploy
+serviranno readback e probe HTTPS D1 dal browser autorizzato. Il fitness
+pubblico rimane escluso; il cron di erasure non è presente nei quattro
+Worker live (zero schedule). Non cancellare dati reali o dichiarare un
+GO salute sulla base di questo test.
+
 ## CF-04 · Binding D1 pubblico predisposto, gateway chiuso · 29 novembre 2026
 
 [PR #1539](https://github.com/gernotfound/logbook/pull/1539),

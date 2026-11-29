@@ -15,6 +15,13 @@ const authorizedWorkerFirst = [
   '/api/auth/session', '/api/auth/logout',
   ...PUBLIC_D1_ROUTES,
 ];
+const reviewedTestGate = wrangler.vars?.D1_GATEWAY_ENABLED === 'enabled'
+  && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(wrangler.vars?.D1_TEST_EXPIRES_AT ?? '')
+  && Number.isFinite(Date.parse(wrangler.vars.D1_TEST_EXPIRES_AT))
+  && new Date(wrangler.vars.D1_TEST_EXPIRES_AT).toISOString().replace('.000Z', 'Z') ===
+    wrangler.vars.D1_TEST_EXPIRES_AT
+  && Object.keys(wrangler.vars ?? {}).sort().join(',') ===
+    'APP_ORIGIN,D1_GATEWAY_ENABLED,D1_TEST_EXPIRES_AT';
 if (new Set(PUBLIC_D1_ROUTES).size !== PUBLIC_D1_ROUTES.length ||
     CANDIDATE_API_ROUTE_PATHS.filter(path => candidateApiRoutePolicy(path)?.public).sort().join(',') !==
       [...PUBLIC_D1_ROUTES].sort().join(',')) {
@@ -29,8 +36,7 @@ if (wrangler.main !== './auth-proxy.mjs' || wrangler.assets?.directory !== '../d
     wrangler.services[1]?.binding !== 'D1_API' ||
     wrangler.services[1]?.service !== 'thelogbook-api-isolated' ||
     wrangler.vars?.APP_ORIGIN !== 'https://thelogbook.me' ||
-    wrangler.vars?.D1_GATEWAY_ENABLED !== 'disabled' ||
-    Object.keys(wrangler.vars ?? {}).sort().join(',') !== 'APP_ORIGIN,D1_GATEWAY_ENABLED') {
+    !reviewedTestGate) {
   failures.push('Frontend must expose only the reviewed OAuth and private-D1 paths via exact bindings');
 }
 if (wrangler.workers_dev !== false || wrangler.preview_urls !== false ||

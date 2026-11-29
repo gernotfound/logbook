@@ -51,7 +51,9 @@ void test('frontend mounts only enumerated Kinde and private D1 routes, never a 
   }, {
     binding: 'D1_API', service: 'thelogbook-api-isolated',
   }]);
-  assert.deepEqual(config.vars, { APP_ORIGIN: ORIGIN, D1_GATEWAY_ENABLED: 'disabled' });
+  assert.deepEqual(config.vars, { APP_ORIGIN: ORIGIN, D1_GATEWAY_ENABLED: 'enabled',
+    D1_TEST_EXPIRES_AT: '2026-12-02T00:00:00Z' });
+  assert.equal('D1_TEST_OWNER_SHA256' in config.vars, false);
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
   assert.equal(config.routes.length, 1);

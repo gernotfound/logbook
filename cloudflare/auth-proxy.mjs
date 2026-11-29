@@ -19,6 +19,8 @@ async function authorizedTestOwner(request, env) {
     || typeof env.D1_TEST_EXPIRES_AT !== 'string'
     || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(env.D1_TEST_EXPIRES_AT)) return false;
   const expiry = Date.parse(env.D1_TEST_EXPIRES_AT);
+  if (!Number.isFinite(expiry) ||
+    new Date(expiry).toISOString().replace('.000Z', 'Z') !== env.D1_TEST_EXPIRES_AT) return false;
   const remaining = expiry - Date.now();
   if (!Number.isFinite(remaining) || remaining <= 0 || remaining > 7 * 24 * 60 * 60 * 1000) return false;
   try {

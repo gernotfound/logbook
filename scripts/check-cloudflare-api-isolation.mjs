@@ -105,8 +105,13 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
     && frontend.services[1]?.binding === 'D1_API'
     && frontend.services[1]?.service === 'thelogbook-api-isolated'
     && frontend?.vars?.APP_ORIGIN === ORIGIN
-    && frontend?.vars?.D1_GATEWAY_ENABLED === 'disabled'
-    && Object.keys(frontend?.vars ?? {}).sort().join(',') === 'APP_ORIGIN,D1_GATEWAY_ENABLED',
+    && frontend?.vars?.D1_GATEWAY_ENABLED === 'enabled'
+    && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(frontend?.vars?.D1_TEST_EXPIRES_AT ?? '')
+    && Number.isFinite(Date.parse(frontend.vars.D1_TEST_EXPIRES_AT))
+    && new Date(frontend.vars.D1_TEST_EXPIRES_AT).toISOString().replace('.000Z', 'Z') ===
+      frontend.vars.D1_TEST_EXPIRES_AT
+    && Object.keys(frontend?.vars ?? {}).sort().join(',') ===
+      'APP_ORIGIN,D1_GATEWAY_ENABLED,D1_TEST_EXPIRES_AT',
   'kinde: frontend reviewed first-party route or binding mismatch');
   return errors;
 }
