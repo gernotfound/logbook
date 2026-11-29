@@ -49,6 +49,18 @@ await test('all 25 migrations are pinned to the reviewed SQL bytes', () => {
     /unreviewed D1 migration source/);
 });
 
+await test('sync state is per-owner and remains empty before enrollment', () => {
+  const sql = readFileSync(new URL('../../cloudflare/api/migrations/0001_encrypted_replica.sql',
+    import.meta.url), 'utf8');
+  assert.match(sql, /CREATE TABLE sync_state\s*\(\s*uid TEXT PRIMARY KEY REFERENCES sync_subjects/);
+  assert.equal(TARGETS.app.singleton.includes('sync_state'), false);
+  const { inventory, migrations } = snapshot(TARGETS.app);
+  assert.equal(inventory.counts.sync_state, 0);
+  assert.throws(() => verifyFreshstartInventory({ ...inventory, counts: {
+    ...inventory.counts, sync_state: 1,
+  } }, migrations), /contains data/);
+});
+
 for (const target of [TARGETS.app, TARGETS.recovery]) {
   await test(`uninitialized ${target.name} permits bootstrap without a migration ledger`, () => {
     const { inventory, migrations } = snapshot(target, 'before');

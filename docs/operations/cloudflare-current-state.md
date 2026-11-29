@@ -1,5 +1,18 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## D1 fresh start · bootstrap remoto e correzione del verificatore (29 novembre 2026)
+
+Il workflow manuale #5 sul main `f355646` ha applicato **20 migrazioni
+applicative e 5 recovery** alle due nuove D1 EU non collegate. La verifica
+`after recovery` è riuscita; la verifica finale applicativa è fallita
+perché il verificatore assumeva erroneamente un singleton in `sync_state`.
+L'inventario SQL diretto ha confermato ledger 20/20, 0 principal, sessioni,
+consensi, chiavi e documenti; `sync_state` è una tabella per UID e resta
+vuota finché non viene registrato un owner. La correzione candidate rimuove
+questa falsa aspettativa e aggiunge una regressione legata al DDL reale.
+Il workflow deve ancora essere rieseguito dopo il gate del nuovo SHA:
+**NON dichiarare completato il bootstrap dal solo tentativo fallito**.
+
 ## Fresh start D1/Kinde · preparazione live del 29 novembre 2026
 
 **PARZIALE; nessun cutover, reset o cancellazione utenti completati.**
