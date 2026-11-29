@@ -2,6 +2,24 @@
 
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
+## D1 · Preparazione fresh start autorizzata · 29 novembre 2026
+
+Il proprietario ha autorizzato l'azzeramento delle due D1 TheLogBook e la
+cancellazione degli utenti applicativi Kinde Production. **Readback Cloudflare:**
+create due nuove D1 indipendenti con `jurisdiction=eu`, replica disabilitata,
+Time Travel disponibile e nessuna tabella applicativa; la coppia precedente
+resta collegata ai Worker, con 20/20 + 5/5 migrazioni e un solo principal
+di prova. Il nuovo paio è **non collegato e privo di migrazioni**: la creazione
+non costituisce reset o rilascio. Il censimento Kinde mostra tre utenti nel
+tenant `thelogbook`; nessuno è ancora stato eliminato. La base D1 del
+progetto Piantee nello stesso account Cloudflare è fuori perimetro.
+
+Il bootstrap deve passare da workflow manuale su `main` verificato,
+schema/ledger SQL bloccati e readback indipendente; il successivo cutover
+richiederà il coordinamento di AuthGate, Kinde HTTP, API, Worker di erasure
+e delle protezioni recovery. Nessuna apertura automatica del registro o
+abilitazione fitness generale è implicita.
+
 ## CF-06 · Attivazione limitata ai dati di prova · 29 novembre 2026
 
 **Installato e pianificato, non collaudato con un job reale.**
