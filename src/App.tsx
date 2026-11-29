@@ -57,11 +57,7 @@ function useKindeOwnerTrialWindow(): { requested: boolean; open: boolean } {
       if (Date.now() >= KINDE_OWNER_TRIAL_EXPIRES_AT_MS
         || performance.now() >= monotonicDeadline) setOpen(false);
     };
-    if (remaining <= 0) {
-      setOpen(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setOpen(false), remaining);
+    const timer = window.setTimeout(() => setOpen(false), Math.max(0, remaining));
     window.addEventListener('focus', closeIfExpired);
     window.addEventListener('pageshow', closeIfExpired);
     document.addEventListener('visibilitychange', closeIfExpired);
