@@ -1,6 +1,36 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-## Ultimo checkpoint provider · 29 novembre 2026 · CF-04 / v2.800.0
+## Collaudo reale D1 con un account test · 29 novembre 2026 · candidata v2.802.0
+
+**PARZIALE / NO-GO fitness pubblico.** Dopo la schermata di login Kinde
+verificata dall'owner, readback diretto sulla D1 isolata: **un solo
+`auth_principals` attivo/verificato, una sola sessione non revocata**, zero
+`sync_subjects`, zero `sync_documents` e zero `cloud_account_keys`.
+Migrazioni applicate 20/20 sulla D1 applicativa e 5/5 sul registro di
+recupero. Non pubblicare UID, email né altri identificativi personali.
+
+L'impronta SHA-256 dell'UID autorizzato è stata provisionata sul Worker
+frontend come **binding Cloudflare `secret_text` `D1_TEST_OWNER_SHA256`**,
+con readback successivo che ne conferma esclusivamente nome e tipo.
+L'operazione ha creato il deployment Cloudflare
+`ad402d62-674d-4a3c-aef5-22383d78346d` (versione
+`0a1c8c91-07a5-410a-b731-688904543179` al 100%). In tale readback
+`D1_GATEWAY_ENABLED` risultava ancora **`disabled`**, con `D1_API` verso
+`thelogbook-api-isolated`: nessuna esposizione anticipata.
+
+**Candidato in verifica, non ancora deploy osservato:** la configurazione
+esplicita `D1_GATEWAY_ENABLED=enabled` e scadenza irrevocabile via codice
+`2026-12-02T00:00:00Z` per l'unico UID corrispondente al digest secret.
+Ogni richiesta D1 richiede preflight Kinde con email verificata; il Worker
+privato ricontrolla in modo indipendente sessione, consenso, CSRF, fence e
+owner. La pagina di diagnostica `/verifica-accesso` aggiunge un controllo
+**solo lettura** di `/v1/consent/status`, senza esporre UID o scrivere
+consenso/dati salute. È una prova tecnica, non l'apertura della normale UI
+fitness né la verifica di due dispositivi fisici. Il cron CF-06 per erasure
+non è installato (inventario live: quattro Worker, zero schedule): nessun
+GO generale prima di cancellazione completata e recovery verificati.
+
+## Checkpoint provider precedente · 29 novembre 2026 · CF-04 / v2.800.0
 
 **PARZIALE / NO-GO fitness pubblico.** Il proprietario ha dato il GO al
 **solo collaudo D1 controllato con account e dati di prova**, non al rilascio

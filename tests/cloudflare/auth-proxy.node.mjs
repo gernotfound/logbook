@@ -50,7 +50,9 @@ void test('public Worker code and routing configuration contain no retired Fireb
     '/api/auth/kinde/start', '/api/auth/kinde/callback',
     '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES,
   ]);
-  assert.equal(config.vars.D1_GATEWAY_ENABLED, 'disabled');
+  assert.equal(config.vars.D1_GATEWAY_ENABLED, 'enabled');
+  assert.equal(config.vars.D1_TEST_EXPIRES_AT, '2026-12-02T00:00:00Z');
+  assert.equal('D1_TEST_OWNER_SHA256' in config.vars, false);
   assert.deepEqual([...PUBLIC_D1_ROUTES].sort(), CANDIDATE_API_ROUTE_PATHS
     .filter(path => candidateApiRoutePolicy(path)?.public).sort());
 });
@@ -135,6 +137,8 @@ void test('controlled D1 activation rejects missing, expired, unverified or mism
     { ...base, D1_TEST_OWNER_SHA256: 'not-a-hash' },
     { ...base, D1_TEST_OWNER_SHA256: '0'.repeat(64) },
     { ...base, D1_TEST_EXPIRES_AT: undefined },
+    { ...base, D1_TEST_EXPIRES_AT: '2026-11-31T00:00:00Z' },
+    { ...base, D1_TEST_EXPIRES_AT: '2026-12-01T24:00:00Z' },
     { ...base, D1_TEST_EXPIRES_AT: new Date(Date.now() - 1_000).toISOString().replace(/\.\d{3}Z$/, 'Z') },
     { ...base, D1_TEST_EXPIRES_AT: new Date(Date.now() + 8 * 86_400_000).toISOString().replace(/\.\d{3}Z$/, 'Z') },
   ];
