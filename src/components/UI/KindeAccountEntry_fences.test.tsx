@@ -28,6 +28,24 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
     });
 
+    it('keeps the three required consents separate and keyboard-accessible', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        render(<KindeAccountEntry candidateMode="fitness" />);
+        const consentGroup = await screen.findByRole('group', { name: 'Conferme obbligatorie' });
+        const boxes = Array.from(consentGroup.querySelectorAll('input[type="checkbox"]'));
+        expect(boxes).toHaveLength(3);
+        expect(screen.getByLabelText('Confermo di avere almeno 18 anni.')).toBe(boxes[0]);
+        expect(screen.getByLabelText('Ho letto e accetto i Termini e Condizioni.')).toBe(boxes[1]);
+        expect(screen.getByLabelText('Acconsento esplicitamente al trattamento dei dati sanitari per il servizio.')).toBe(boxes[2]);
+        const accept = screen.getByRole('button', { name: 'Conferma consenso' });
+        expect(accept).toHaveProperty('disabled', true);
+        fireEvent.click(boxes[0]);
+        fireEvent.click(boxes[1]);
+        expect(accept).toHaveProperty('disabled', true);
+        fireEvent.click(boxes[2]);
+        expect(accept).toHaveProperty('disabled', false);
+    });
+
     it('reports pending or failed candidate setup without a false ready or fitness grant', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             kind: 'email-verified',
