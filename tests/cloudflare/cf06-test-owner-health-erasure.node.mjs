@@ -76,7 +76,7 @@ const env = f => ({
   CF06_TEST_OWNER_UID: A, CF06_RECOVERY_GENERATION: '2', CF06_TEST_EXPIRES_AT: future(),
 });
 
-void test('test-only manifest is a private, expiring, owner-secret, health-only scheduled Worker', () => {
+void test('retired test-only manifest has no cron and is disabled even if manually invoked', () => {
   const c = JSON.parse(readFileSync('cloudflare/jobs/wrangler.test-owner.jsonc', 'utf8'));
   const general = JSON.parse(readFileSync('cloudflare/jobs/wrangler.isolated.jsonc', 'utf8'));
   assert.notEqual(c.name, general.name);
@@ -87,9 +87,9 @@ void test('test-only manifest is a private, expiring, owner-secret, health-only 
   assert.equal(c.main, './health-erasure-test-owner-worker.mjs');
   assert.equal(c.workers_dev, false);
   assert.equal(c.preview_urls, false);
-  assert.deepEqual(c.triggers, { crons: ['*/5 * * * *'] });
+  assert.deepEqual(c.triggers, { crons: [] });
   assert.equal(c.vars.CF06_TEST_MODE, 'health-only');
-  assert.equal(c.vars.CF06_TEST_ENABLED, 'enabled');
+  assert.equal(c.vars.CF06_TEST_ENABLED, 'disabled');
   assert.equal(c.vars.CF06_TEST_EXPIRES_AT, '2026-12-02T00:00:00Z');
   assert.equal(c.vars.CF06_RECOVERY_GENERATION, '2');
   assert.deepEqual(Object.keys(c.vars).sort(), [

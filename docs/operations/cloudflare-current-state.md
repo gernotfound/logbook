@@ -1,5 +1,27 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Fresh start D1/Kinde · preparazione live del 29 novembre 2026
+
+**PARZIALE; nessun cutover, reset o cancellazione utenti completati.**
+Inventario provider: due nuove D1 `eu` vuote e non collegate, preparate su
+GO specifico del proprietario. Le due D1 precedenti restano attive nei
+binding; il database applicativo conteneva un principal, due sessioni,
+un consenso, una chiave e **zero documenti fitness**. Il registro
+indipendente conteneva un owner `open`/generazione 2. Kinde Production
+mostrava tre utenti; l'eventuale cancellazione segue il reset coordinato
+ed è distinta dalla rimozione del tenant o del progetto Cloudflare.
+Il Cron Trigger test-only CF-06 `*/5 * * * *` è stato **disattivato
+manualmente su Cloudflare** dopo verifica di zero job/finalizzazioni;
+il readback successivo ha restituito l'elenco schedule vuoto. Il manifesto
+test-owner **in questo candidato** imposta cron vuota e flag disabilitato;
+il merge e un eventuale nuovo deploy/readback del Worker restano prove
+separate e non sono impliciti nel solo cambio di configurazione.
+
+La prima fase in preparazione è un bootstrap manuale dello schema 20/20
+e 5/5 sui soli database nuovi e ancora scollegati. Le verifiche locali
+non provano applicazione di migrazioni, rebind Worker, logout Kinde,
+PWA offline, ripristino o nuovo GO fitness Production.
+
 ## CF-03/04/05 · Ingresso di collaudo owner-only · 29 novembre 2026 · candidata v2.806.0
 
 **CRITICAL · candidato in PR; non ancora prova di deploy o di percorso reale.**
