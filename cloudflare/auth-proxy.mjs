@@ -58,7 +58,9 @@ export default {
     });
     // The public Static Assets release is automatic after an approved main
     // merge. Shipping a reviewed binding must not itself activate health APIs.
-    if (PUBLIC_D1_ROUTES.includes(url.pathname) && env?.D1_GATEWAY_ENABLED !== 'enabled') {
+    // An anonymous wrong-method probe must not reveal newly enabled D1 routes.
+    if (PUBLIC_D1_ROUTES.includes(url.pathname)
+      && (env?.D1_GATEWAY_ENABLED !== 'enabled' || request.method !== 'POST')) {
       return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
     return routeCandidateFirstPartyApi(request, {

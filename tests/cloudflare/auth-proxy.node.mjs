@@ -104,7 +104,7 @@ void test('public Worker sends only enumerated D1 POSTs to the private binding',
     assert.equal(request.headers.has('cf-connecting-ip'), false);
   }
   assert.equal((await handler.fetch(req('/v1/auth/logout', { method: 'POST', headers: { Origin: ORIGIN } }), env)).status, 404);
-  assert.equal((await handler.fetch(req('/v1/sync/control', { method: 'GET' }), env)).status, 405);
+  assert.equal((await handler.fetch(req('/v1/sync/control', { method: 'GET' }), env)).status, 404);
   assert.equal((await handler.fetch(req('/v1/sync/control', {
     method: 'POST', headers: { Origin: 'https://attacker.invalid' },
   }), env)).status, 403);
@@ -165,6 +165,25 @@ void test('controlled D1 activation rejects missing, expired, unverified or mism
   status = authorizedSession;
   assert.equal((await handler.fetch(request(), base)).status, 204);
   assert.equal(d1Calls, 1);
+});
+
+void test('enabled D1 gateway conceals every wrong-method route without Kinde or D1 work', async () => {
+  let upstreamCalls = 0;
+  const forbiddenUpstream = { fetch: async () => { upstreamCalls++; throw Error('unexpected private call'); } };
+  const env = {
+    APP_ORIGIN: ORIGIN, D1_GATEWAY_ENABLED: 'enabled',
+    D1_TEST_OWNER_SHA256: TEST_HASH, D1_TEST_EXPIRES_AT: futureExpiry(),
+    KINDE_HTTP: forbiddenUpstream, D1_API: forbiddenUpstream,
+  };
+  for (const path of PUBLIC_D1_ROUTES) {
+    for (const method of ['GET', 'HEAD', 'OPTIONS', 'DELETE']) {
+      const response = await handler.fetch(req(path, { method }), env);
+      assert.equal(response.status, 404, `${method} ${path}`);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.has('location'), false);
+    }
+  }
+  assert.equal(upstreamCalls, 0);
 });
 
 void test('deployed default denies every D1 route before reaching a private binding', async () => {
