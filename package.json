@@ -77,7 +77,7 @@
     "fuse.js": "^7.5.0",
     "idb-keyval": "^6.3.0",
     "jose": "6.2.18",
-    "lucide-react": "^1.76.0",
+    "lucide-react": "^1.81.0",
     "react": "^19.3.1",
     "react-chartjs-2": "^5.3.1",
     "react-dom": "^19.3.1",
