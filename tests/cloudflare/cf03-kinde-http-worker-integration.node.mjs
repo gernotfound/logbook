@@ -131,6 +131,116 @@ void test('Kinde signed subjects retain separate D1 consent and replica register
   } finally { f.close(); }
 });
 
+void test('two OAuth-issued sessions share owner-scoped D1 data with independent replicas across logout', async () => {
+  const f = await fixture();
+  try {
+    const first = await f.login();
+    const second = await f.login();
+    const firstSession = await (await f.handler(f.post(SESSION, first.cookie), f.env)).json();
+    const secondSession = await (await f.handler(f.post(SESSION, second.cookie), f.env)).json();
+    assert.equal(firstSession.uid, secondSession.uid);
+    assert.notEqual(first.cookie, second.cookie);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 2);
+
+    const gateway = {
+      APP_ORIGIN: ORIGIN,
+      KINDE_HTTP: { fetch: request => f.handler(request, f.env) },
+      D1_API: { fetch: request => apiWorker.fetch(request, { ...f.env, API_ORIGIN: ORIGIN }) },
+    };
+    const send = async (login, path, data) => {
+      const headers = { origin: ORIGIN, 'sec-fetch-site': 'same-origin', cookie: login.cookie,
+        'x-csrf-token': login.csrf };
+      if (data !== undefined) headers['content-type'] = 'application/json';
+      const response = await routeCandidateFirstPartyApi(new Request(ORIGIN + path, {
+        method: 'POST',
+        headers,
+        ...(data === undefined ? {} : { body: JSON.stringify(data) }),
+      }), gateway);
+      return { status: response.status, body: await response.json() };
+    };
+    assert.equal((await send(second, '/v1/sync/control', {})).status, 401);
+    assert.equal((await send(first, '/v1/consent/initial', acceptance)).status, 200);
+    assert.equal((await send(second, '/v1/sync/control', {})).status, 200);
+
+    // The two independently issued sessions recover the same owner ADK;
+    // neither client supplies a UID or receives permission before consent.
+    const keyA = await send(first, '/v1/cloud-key/sync');
+    const keyB = await send(second, '/v1/cloud-key/sync');
+    assert.equal(keyA.status, 200);
+    assert.equal(keyB.status, 200);
+    assert.equal(keyA.body.key, keyB.body.key);
+
+    const replica = { slot: 's00', replicaId: 'oauth-owner-device-a-0001', generation: 1 };
+    const claimA = {
+      mutationId: 'oauth-owner-claim-a-0001', expectedRevision: 0,
+      expectedFenceEpoch: 1, consentRevision: 1,
+      candidateReplicaId: replica.replicaId, currentReplica: null, checkpointClock: {},
+    };
+    const registered = await send(first, '/v1/sync/replica/claim', claimA);
+    assert.equal(registered.status, 200);
+    assert.equal(registered.body.replica.slot, replica.slot);
+    // This opaque fixture is intentionally not an AEAD oracle: the browser
+    // suite independently checks seal/open with the production cipher.
+    const document = {
+      _schemaVersion: 1,
+      _sync: { protocolVersion: 3, clock: { s00: 1 }, fields: {},
+        writer: { ...replica, seq: 1, consentRevision: 1 } },
+      _sealed: { format: 'thelogbook-cloud-document', version: 1,
+        nonce: 'A'.repeat(32), ciphertext: 'B'.repeat(48) },
+    };
+    const commit = {
+      batchId: 'oauth-owner-batch-a-0001', expectedRevision: 1,
+      expectedFenceEpoch: 1, consentRevision: 1,
+      replica, lastSeq: 1, documents: [{ path: '', document }],
+    };
+    const committed = await send(first, '/v1/sync/commit', commit);
+    assert.equal(committed.status, 200);
+    assert.equal(committed.body.revision, 2);
+    assert.equal(committed.body.replayed, false);
+
+    const observed = await send(second, '/v1/sync/read', { paths: [''] });
+    assert.deepEqual(observed, { status: 200, body: {
+      revision: 2, fenceEpoch: 1, consentRevision: 1,
+      documents: [{ path: '', revision: 2, document }],
+    } });
+    const claimB = await send(second, '/v1/sync/replica/claim', {
+      mutationId: 'oauth-owner-claim-b-0001', expectedRevision: 2,
+      expectedFenceEpoch: 1, consentRevision: 1,
+      candidateReplicaId: 'oauth-owner-device-b-0001', currentReplica: null,
+      checkpointClock: { s00: 1 },
+    });
+    assert.equal(claimB.status, 200);
+    assert.equal(claimB.body.replica.slot, 's01');
+    assert.equal((await send(first, '/v1/sync/commit', commit)).body.replayed, true);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_receipts').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_documents').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replicas').get().n, 2);
+
+    assert.equal((await f.handler(f.post(LOGOUT, first.cookie, first.csrf), f.env)).status, 200);
+    assert.equal((await send(first, '/v1/sync/read', { paths: [''] })).status, 401);
+    const secondDocument = {
+      ...document,
+      _sync: { ...document._sync, clock: { s00: 1, s01: 1 },
+        writer: { slot: 's01', replicaId: 'oauth-owner-device-b-0001',
+          generation: 1, seq: 1, consentRevision: 1 } },
+    };
+    const secondCommit = await send(second, '/v1/sync/commit', {
+      batchId: 'oauth-owner-batch-b-0001', expectedRevision: 3,
+      expectedFenceEpoch: 1, consentRevision: 1,
+      replica: { slot: 's01', replicaId: 'oauth-owner-device-b-0001', generation: 1 },
+      lastSeq: 1, documents: [{ path: '', document: secondDocument }],
+    });
+    assert.equal(secondCommit.status, 200);
+    assert.equal(secondCommit.body.revision, 4);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_receipts').get().n, 2);
+    const surviving = await send(second, '/v1/sync/read', { paths: [''] });
+    assert.equal(surviving.status, 200);
+    assert.equal(surviving.body.revision, 4);
+    assert.deepEqual(surviving.body.documents[0].document, secondDocument);
+  } finally { f.close(); }
+});
+
 void test('first-party gateway completes synthetic Kinde → consent → ADK → D1 → logout with production Workers', async () => {
   const f = await fixture();
   try {
