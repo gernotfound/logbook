@@ -95,7 +95,16 @@ void test('retired test-only manifest has no cron and is disabled even if manual
   assert.deepEqual(Object.keys(c.vars).sort(), [
     'CF06_RECOVERY_GENERATION', 'CF06_TEST_ENABLED', 'CF06_TEST_EXPIRES_AT', 'CF06_TEST_MODE',
   ]);
-  assert.deepEqual(c.d1_databases, general.d1_databases);
+  // The disabled test-owner Worker must not silently follow the new
+  // production D1 pair while its old live script awaits retirement.
+  assert.deepEqual(c.d1_databases.map(db => db.database_id), [
+    '9aa51833-8adc-495f-bdfc-93b5542e8023',
+    '19dad53f-0dda-4503-b161-758ac8cb7b21',
+  ]);
+  assert.deepEqual(general.d1_databases.map(db => db.database_id), [
+    '347ead53-e44d-4507-8c8f-94d1d3bf1fd5',
+    'b06447f8-47f2-476e-9772-332af43f1c29',
+  ]);
   for (const field of ['route', 'routes', 'assets', 'services', 'unsafe', 'secrets']) {
     assert.equal(Object.hasOwn(c, field), false, field);
   }

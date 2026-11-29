@@ -2,12 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { verifyExistingTestUpgradeSql, verifyInactivityMigrationSql, verifySchedulerMigrationSql, verifyDispatchMigrationSql, verifyScanMigrationSql, verifyEnqueueMigrationSql, verifyCapacityMigrationSql, verifyRetirementMigrationSql, verifyRetryMigrationSql, verifyLocalMigrationTarget, verifyMigrationLedger,
-  verifyRemoteIsolatedD1, MIGRATIONS } from '../../scripts/verify-cloudflare-isolated-d1-schema.mjs';
+  verifyRemoteIsolatedD1 as verifyOperator, MIGRATIONS } from '../../scripts/verify-cloudflare-isolated-d1-schema.mjs';
 import { D1_NOW_MS } from '../../cloudflare/sql/d1-time.mjs';
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
 const ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
-const config = JSON.parse(readFileSync(new URL('../../cloudflare/api/wrangler.isolated.jsonc', import.meta.url), 'utf8'));
+// The legacy operator verifies the retired test schema, not the currently
+// deployed API manifest. Its real provider workflow still fails closed if
+// invoked against a different binding; the fixture preserves its old contract.
+const config = JSON.parse(readFileSync(new URL('./fixtures/legacy-d1-api-config.json', import.meta.url), 'utf8'));
+const verifyRemoteIsolatedD1 = options => verifyOperator({ ...options, configOverride: config });
+const activeConfig = JSON.parse(readFileSync(new URL('../../cloudflare/api/wrangler.isolated.jsonc', import.meta.url), 'utf8'));
 const names = readdirSync(new URL('../../cloudflare/api/migrations/', import.meta.url))
   .filter(n => n.endsWith('.sql')).sort();
 const ledger = (count = 8) => MIGRATIONS.slice(0, count).map((name, i) => ({ id: i + 1, name }));
@@ -190,6 +195,13 @@ void test('only approved isolated D1 with exactly reviewed SQL files is eligible
     { ...config.d1_databases[0], database_id: 'unexpected' },
   ] }, names));
   assert.throws(() => verifyLocalMigrationTarget(config, [...names, '0016_unknown.sql']));
+});
+
+void test('legacy operator CLI rejects the new production API manifest before contacting D1', async () => {
+  assert.throws(() => verifyLocalMigrationTarget(activeConfig, names), { code: 'ERR_ASSERTION' });
+  await assert.rejects(verifyOperator({ phase: 'before', account: ACCOUNT, token: 'synthetic',
+    request: () => { throw Error('provider-read-must-not-run'); },
+  }), { code: 'ERR_ASSERTION' });
 });
 
 void test('the known contiguous migration prefixes may resume; completion requires 0020', () => {

@@ -37,6 +37,14 @@ API in uso dipende più dalle sessioni nei D1 precedenti. Il contenuto dei
 vecchi D1 non viene migrato. La PR di cutover non certifica da sola
 backend runtime, account deletion, consenso, login o PWA su dispositivi.
 
+La prima CI della PR #1562 ha trovato test degli operatori di migrazione
+storici accoppiati al manifesto API corrente. I test ora usano una fixture
+esplicita del vecchio target, mentre il comando operativo senza override
+continua a rifiutare un manifesto diverso. Il candidato CF-06 generale,
+non schedulato né distribuito, usa i nuovi D1; il Worker CF-06 test-owner
+già presente sul provider mantiene invece i vecchi binding con cron vuota
+fino alla dismissione separata. Nessun provider è stato scritto da questo fix.
+
 ## Fresh start D1/Kinde · preparazione live del 29 novembre 2026
 
 **PARZIALE; nessun cutover, reset o cancellazione utenti completati.**
