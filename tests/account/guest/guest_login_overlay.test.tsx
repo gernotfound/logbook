@@ -48,7 +48,10 @@ vi.mock('../../../src/components/UI/ConsentOverlay', () => ({
 }));
 
 vi.mock('../../../src/components/UI/KindeAccountEntry', () => ({
-    KindeAccountEntry: () => <div data-testid="kinde-identity-entry" />,
+    KindeAccountEntry: ({ identityOnly, candidateMode, candidateLifecycleEnabled }: {
+        identityOnly?: boolean; candidateMode?: string; candidateLifecycleEnabled?: boolean;
+    }) => <div data-testid="kinde-identity-entry" data-identity-only={String(Boolean(identityOnly))}
+        data-candidate-mode={candidateMode ?? ''} data-lifecycle={String(Boolean(candidateLifecycleEnabled))} />,
 }));
 
 vi.mock('../../../src/components/Home/HomeView', () => ({
@@ -74,6 +77,8 @@ const OVERLAY_SESSION_KEY = 'logbook_guest_login_overlay';
 
 describe('guest login overlay presentation only (useAuth mocked; not a Firebase lifecycle test)', () => {
     beforeEach(() => {
+        window.history.replaceState({}, '', '/');
+        vi.restoreAllMocks();
         localStorage.clear();
         sessionStorage.clear();
         authState.currentUser = null;
@@ -102,8 +107,34 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         authState.isGuest = false;
         render(<App />);
         expect(screen.getByTestId('global-dialog')).toBeTruthy();
-        expect(screen.getByTestId('kinde-identity-entry')).toBeTruthy();
+        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('true');
         expect(screen.queryByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeNull();
+    });
+
+    it('exposes only the isolated owner trial on its exact URL and closes it on expiry', () => {
+        authState.isGuest = false;
+        window.history.replaceState({}, '', '/?collaudo-kinde=1');
+        const clock = vi.spyOn(Date, 'now');
+        clock.mockReturnValue(Date.parse('2026-12-01T22:00:00Z'));
+        render(<App />);
+        const entry = screen.getByTestId('kinde-identity-entry');
+        expect(entry.getAttribute('data-candidate-mode')).toBe('fitness');
+        expect(entry.getAttribute('data-lifecycle')).toBe('true');
+        expect(entry.closest('.auth-entry--trial')).not.toBeNull();
+        expect(screen.getByText('Torna all’accesso normale')).toBeTruthy();
+
+        clock.mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
+        act(() => { window.dispatchEvent(new Event('focus')); });
+        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('true');
+        expect(screen.getByTestId('kinde-identity-entry').closest('.auth-entry--trial')).toBeNull();
+        expect(screen.getByText(/La finestra del collaudo è scaduta/)).toBeTruthy();
+    });
+
+    it('keeps the public identity-only path for other query strings and guest mode', () => {
+        authState.isGuest = false;
+        window.history.replaceState({}, '', '/?collaudo-kinde=1&altro=1');
+        render(<App />);
+        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-candidate-mode')).toBe('');
     });
 
     it('blocks bottom navigation, survives account transition, then closes after migration settles', async () => {

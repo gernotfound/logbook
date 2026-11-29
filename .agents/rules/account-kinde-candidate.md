@@ -6,6 +6,16 @@
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); verificare [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
+**Eccezione di collaudo candidata (29/11/2026, v2.806.0):** la schermata
+normale di `/` resta `identityOnly`. Solo `/?collaudo-kinde=1`, prima della
+scadenza test del 02/12/2026 00:00 UTC, monta separatamente il candidato
+fitness/revoca già esistente; il link diagnostico compare dopo una lettura
+D1 positiva. L'URL non è un grant: il gateway Cloudflare verifica il solo
+UID di prova contro il digest segreto e la sessione a ogni richiesta, poi
+consenso/epoch/replica sono verificati dal percorso trusted. La UI candidata
+si smonta a scadenza. **Non equivale a GO fitness pubblico o test live
+completato**; i checkpoint sottostanti descrivono i rispettivi SHA storici.
+
 ## Integrazioni candidate e checkpoint datati
 
 ### CF-03/04 — Navigazione delle sezioni fitness candidate (28/11/2026)

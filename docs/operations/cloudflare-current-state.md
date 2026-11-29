@@ -1,5 +1,34 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-03/04/05 · Ingresso di collaudo owner-only · 29 novembre 2026 · candidata v2.806.0
+
+**CRITICAL · candidato in PR; non ancora prova di deploy o di percorso reale.**
+L'interfaccia ordinaria rimane Kinde `identityOnly`. La diagnostica
+`/verifica-accesso` mostra il collegamento al percorso separato
+`/?collaudo-kinde=1` solo dopo sessione verificata e risposta autenticata
+positiva da `/v1/consent/status`. Il percorso test monta il candidato già
+esistente di consenso esplicito, archivio cifrato, workout, journal,
+ricevute D1, backup facoltativo e revoca salute, senza installare i writer
+Firebase/guest. La decisione di consenso e quella di revoca sono **sempre
+gesti distinti dell'utente**, mai SQL o attivazione automatica.
+
+**Barriera server indispensabile:** la query URL è solo selezione della
+schermata, **non** autenticazione o autorizzazione. Il gateway D1 deve
+continuare a verificare a ogni richiesta sessione Kinde live, email
+verificata, digest secret dell'unico UID di prova e scadenza
+`2026-12-02T00:00:00Z`; Worker API/AuthGate e D1 verificano inoltre
+consenso, epoch, replica e recovery. Se il gateway non è disponibile,
+la lettura trusted fallisce chiusa e non mostra l'archivio. L'interfaccia
+di prova si smonta a scadenza anche al ritorno da background.
+
+**Da verificare dopo la PR:** gate exact-SHA/CodeQL/E2E, deployment
+Static Assets e smoke HTTPS, readback del gateway/cron, login e consenso
+esplicito sul browser del titolare, ciphertext/journal/receipt D1, lettura
+su secondo dispositivo e revoca con ricevuta terminale D1 + cutoff
+indipendente. La cron health-only test-owner è già schedulata ma non
+provata su un job reale. **NO-GO generale**: non attivare altri account,
+inattività, account deletion, cutover o dismissioni.
+
 ## CF-06 · Cron sanitario test-only installato · 29 novembre 2026 · main v2.804.0
 
 **PARZIALE / GO limitato al collaudo, non GO fitness.** Dopo il consenso

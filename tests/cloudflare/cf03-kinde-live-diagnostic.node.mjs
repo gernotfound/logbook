@@ -33,6 +33,9 @@ void test('first-party diagnostic is an inert, noindex, password-free OAuth laun
   assert.match(page, /id="end-session" hidden/);
   assert.match(page, /id="check-d1" hidden disabled/);
   assert.match(page, /id="d1-result" role="status" aria-live="polite"/);
+  assert.match(page, /href="\/\?collaudo-kinde=1" id="start-test" hidden/);
+  assert.match(script, /trialLink\.hidden = disabled \|\| !verified \|\| !d1Authorized/);
+  assert.match(script, /d1Authorized = state === 'unregistered' \|\| state === 'connected'/);
   assert.match(script, /d1Check\.addEventListener/);
   assert.match(script, /logout.addEventListener/);
   assert.match(script, /document.cookie/);
@@ -40,7 +43,7 @@ void test('first-party diagnostic is an inert, noindex, password-free OAuth laun
   assert.match(page, /reindirizzato alla pagina iniziale della PWA/);
   assert.match(page, /verificare la sessione senza usare Firebase/);
   assert.match(page, /ospite con dati salvati sul dispositivo/);
-  assert.match(page, /le funzioni fitness dell'account Cloudflare\/Kinde restano disabilitate/);
+  assert.match(page, /le funzioni fitness dell'account Cloudflare\/Kinde restano disabilitate nell'accesso normale/);
   assert.doesNotMatch(page, /La normale PWA utilizza ancora Firebase/);
   assert.doesNotMatch(script, /La PWA e i dati salute rimangono disabilitati/);
   assert.match(script, /Nessuna sessione applicativa TheLogBook attiva/);

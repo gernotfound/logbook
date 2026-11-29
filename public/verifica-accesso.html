@@ -16,7 +16,7 @@
 <main id="contenuto">
 <div class="kicker">Verifica autenticazione · Fase di migrazione</div>
 <h1>Collaudo controllato dell'accesso Kinde</h1>
-<p class="lead">Questa pagina verifica la sessione Kinde e, soltanto per l'account di prova autorizzato, il collegamento D1 in sola lettura. Non abilita allenamenti, dati salute, consenso o sincronizzazione.</p>
+<p class="lead">Questa pagina verifica la sessione Kinde e, soltanto per l'account di prova autorizzato, il collegamento D1 in sola lettura. Dopo la verifica puoi aprire separatamente il collaudo guidato. Nessun consenso o dato salute viene creato da questa pagina.</p>
 <section aria-labelledby="inizia">
 <h2 id="inizia">1. Avvia l'accesso</h2>
 <p>Utilizza soltanto un account di prova. L'indirizzo email, la password e l'eventuale accesso Google vengono gestiti sulle pagine ospitate da Kinde, non qui.</p>
@@ -36,10 +36,11 @@
 <p>Questo controllo legge soltanto lo stato del consenso sul database Cloudflare. Non registra un consenso, non apre l'archivio e non invia dati sanitari.</p>
 <div class="actions"><button type="button" id="check-d1" hidden disabled>Verifica collegamento D1</button></div>
 <p id="d1-result" role="status" aria-live="polite">Collegamento D1 non verificato.</p>
+<p><a href="/?collaudo-kinde=1" id="start-test" hidden>Apri il collaudo guidato dell’account di prova</a></p>
 </section>
 <section aria-labelledby="limiti">
 <h2 id="limiti">Limiti del collaudo</h2>
-<p>La sessione Kinde e la lettura D1 sono verifiche distinte. La PWA pubblica permette di proseguire come ospite con dati salvati sul dispositivo oppure di accedere con Kinde; le funzioni fitness dell'account Cloudflare/Kinde restano disabilitate. Consenso, cifratura, sincronizzazione, revoca e cancellazione richiedono collaudi separati.</p>
+<p>La sessione Kinde e la lettura D1 sono verifiche distinte. La PWA pubblica permette di proseguire come ospite con dati salvati sul dispositivo oppure di accedere con Kinde; le funzioni fitness dell'account Cloudflare/Kinde restano disabilitate nell'accesso normale. Il collaudo separato è limitato dal server all'unico account autorizzato e scade il 2 dicembre 2026 alle 01:00 (ora italiana). Usa soltanto dati fittizi; la sincronizzazione, la revoca e la cancellazione richiedono prove effettive, non bastano queste schermate.</p>
 </section>
 </main><footer class="foot"><span>TheLogBook · Diagnostica temporanea</span><a href="/privacy">Informativa sulla privacy</a></footer>
 </div>

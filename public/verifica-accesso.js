@@ -148,20 +148,24 @@ if (typeof document !== 'undefined') {
   const logout = document.getElementById('end-session');
   const d1Check = document.getElementById('check-d1');
   const d1Result = document.getElementById('d1-result');
+  const trialLink = document.getElementById('start-test');
   if (check instanceof HTMLButtonElement && result instanceof HTMLElement
     && logout instanceof HTMLButtonElement && d1Check instanceof HTMLButtonElement
-    && d1Result instanceof HTMLElement) {
+    && d1Result instanceof HTMLElement && trialLink instanceof HTMLAnchorElement) {
     let busy = false;
+    let d1Authorized = false;
     const controls = (disabled, verified) => {
       check.disabled = disabled;
       logout.disabled = disabled;
       logout.hidden = !verified;
       d1Check.disabled = disabled || !verified;
       d1Check.hidden = !verified;
+      trialLink.hidden = disabled || !verified || !d1Authorized;
     };
     const verify = async () => {
       if (busy) return;
       busy = true;
+      d1Authorized = false;
       controls(true, false);
       d1Result.textContent = 'Collegamento D1 non verificato per questa sessione.';
       result.textContent = 'Verifica della sessione in corso…';
@@ -182,6 +186,7 @@ if (typeof document !== 'undefined') {
     const end = async () => {
       if (busy || logout.hidden) return;
       busy = true;
+      d1Authorized = false;
       controls(true, false);
       d1Result.textContent = 'Collegamento D1 non verificato dopo la disconnessione.';
       result.textContent = 'Chiusura della sessione in corso…';
@@ -202,6 +207,7 @@ if (typeof document !== 'undefined') {
       d1Result.textContent = 'Lettura D1 in corso…';
       try {
         const state = await probeD1TestConnection();
+        d1Authorized = state === 'unregistered' || state === 'connected';
         d1Result.textContent = {
           unregistered: 'D1 collegato: lettura autenticata confermata. Il consenso salute non è ancora registrato.',
           connected: 'D1 collegato: risposta di sola lettura confermata. Questo non autorizza le funzioni fitness.',
