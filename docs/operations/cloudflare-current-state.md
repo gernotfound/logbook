@@ -10,7 +10,12 @@ un consenso, una chiave e **zero documenti fitness**. Il registro
 indipendente conteneva un owner `open`/generazione 2. Kinde Production
 mostrava tre utenti; l'eventuale cancellazione segue il reset coordinato
 ed è distinta dalla rimozione del tenant o del progetto Cloudflare.
-Il Cron Trigger test-only CF-06 `*/5 * * * *` resta da disattivare.
+Il Cron Trigger test-only CF-06 `*/5 * * * *` è stato **disattivato
+manualmente su Cloudflare** dopo verifica di zero job/finalizzazioni;
+il readback successivo ha restituito l'elenco schedule vuoto. Il manifesto
+test-owner **in questo candidato** imposta cron vuota e flag disabilitato;
+il merge e un eventuale nuovo deploy/readback del Worker restano prove
+separate e non sono impliciti nel solo cambio di configurazione.
 
 La prima fase in preparazione è un bootstrap manuale dello schema 20/20
 e 5/5 sui soli database nuovi e ancora scollegati. Le verifiche locali

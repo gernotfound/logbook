@@ -14,6 +14,12 @@ non costituisce reset o rilascio. Il censimento Kinde mostra tre utenti nel
 tenant `thelogbook`; nessuno è ancora stato eliminato. La base D1 del
 progetto Piantee nello stesso account Cloudflare è fuori perimetro.
 
+La schedulazione del Worker sanitario **test-only** è stata rimossa
+tramite API Cloudflare dopo aver verificato zero job/finalizzazioni:
+readback schedule `[]`. È un intervento provider distinto dal codice:
+questo candidato aggiorna il manifesto a `crons: []` e flag disabilitato,
+ma il solo file Git non prova un successivo redeploy del Worker.
+
 Il bootstrap deve passare da workflow manuale su `main` verificato,
 schema/ledger SQL bloccati e readback indipendente; il successivo cutover
 richiederà il coordinamento di AuthGate, Kinde HTTP, API, Worker di erasure

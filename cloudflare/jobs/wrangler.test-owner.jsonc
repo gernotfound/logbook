@@ -19,10 +19,10 @@
     }
   ],
   "triggers": {
-    "crons": ["*/5 * * * *"]
+    "crons": []
   },
   "vars": {
-    "CF06_TEST_ENABLED": "enabled",
+    "CF06_TEST_ENABLED": "disabled",
     "CF06_TEST_MODE": "health-only",
     "CF06_RECOVERY_GENERATION": "2",
     "CF06_TEST_EXPIRES_AT": "2026-12-02T00:00:00Z"
