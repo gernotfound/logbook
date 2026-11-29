@@ -2,6 +2,28 @@
 
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
+## CF-06 · Attivazione limitata ai dati di prova · 29 novembre 2026
+
+**Installato e pianificato, non collaudato con un job reale.**
+[PR #1543](https://github.com/gernotfound/logbook/pull/1543), `main`
+`12388187a10bd737e3ac6c0711549789f9e67776` e gate di PR/main
+con CodeQL verdi. Il nuovo Worker privato
+`thelogbook-cf06-health-erasure-test-isolated` (deployment
+`8a689355-1555-426b-bd5c-52beecd371f3`, versione
+`399ad10e-ea84-4cad-b538-c0fd42aa939c` 100%) è separato dai quattro
+Worker preesistenti: nessun endpoint/preview, codice confrontato col
+bundle locale tramite SHA-256, due binding D1 isolati, cron UTC ogni
+5 minuti, flag di sola cancellazione salute, UID owner conservato
+esclusivamente come `secret_text`, pin recovery `2`, scadenza
+02/12/2026 00:00 UTC. Recovery D1 letto e aperto da `sealed`/1 ad
+`open`/2 dopo verifiche: 5/5 migration e zero owner/cutoff/deny;
+D1 app 20/20 con un solo account verificato e zero dati salute/jobs.
+L'installazione non prova un tick Cloudflare né una cancellazione dopo
+revoca: il collaudo terminale rimane in #1059/#1060 e il coordinamento
+in #1053. **Alla scadenza rimuovere il cron**; nessuna attivazione di
+account deletion/inattività, fitness pubblico, altri owner o prodotti
+a pagamento.
+
 ## CF-06 · Autorizzazione specifica al collaudo distruttivo test-only · 29 novembre 2026
 
 Il proprietario ha dato il GO a predisporre e, **dopo preflight di

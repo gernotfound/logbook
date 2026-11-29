@@ -4,6 +4,17 @@
 
 **Non inferire:** il codice candidato o un job accettato non prova cron attivo, cleanup completo o GO Production.
 
+**Checkpoint live test-only 29/11/2026 (non generale):** dopo
+[#1543](https://github.com/gernotfound/logbook/pull/1543), il Worker
+separato `thelogbook-cf06-health-erasure-test-isolated` ha script
+verificato, secret UID unico, due D1 indipendenti, schedule UTC 5 minuti,
+expiry 02/12 e recovery `open`/generazione 2 in Cloudflare. Nessun job
+o consenso esisteva al preflight; l'esecuzione cron e la finalizzazione
+reale non sono ancora provate. Questa eccezione **non** abilita il
+manifesto CF-06 generale, account deletion o inattività. Prima del
+test di revoca conservare gate su owner, prove e quote; alla scadenza
+rimuovere la schedule e verificare il registro.
+
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); lo [stato Cloudflare](../../docs/operations/cloudflare-current-state.md) prevale sui checkpoint datati per l'ultimo readback documentato.
 
 ## Contratto e checkpoint del candidato
