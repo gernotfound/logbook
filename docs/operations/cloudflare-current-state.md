@@ -1,5 +1,50 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-06 · Cron sanitario test-only installato · 29 novembre 2026 · main v2.804.0
+
+**PARZIALE / GO limitato al collaudo, non GO fitness.** Dopo il consenso
+esplicito del proprietario alla cancellazione irreversibile dei **soli dati
+di prova**, [PR #1543](https://github.com/gernotfound/logbook/pull/1543)
+integrata in `main` allo SHA
+`12388187a10bd737e3ac6c0711549789f9e67776` (tree
+`2316e138c9df3eb97354b40ff51bb7ac5882db02`, identico alla
+candidata), [CI PR/CodeQL/E2E](https://github.com/gernotfound/logbook/actions/runs/46251924077)
+e [Main Release Gate/CodeQL](https://github.com/gernotfound/logbook/actions/runs/46252182155)
+sono **success** sugli SHA rispettivi.
+
+**Readback Cloudflare effettuato:** Worker separato
+`thelogbook-cf06-health-erasure-test-isolated` installato con deployment
+`8a689355-1555-426b-bd5c-52beecd371f3`, versione
+`399ad10e-ea84-4cad-b538-c0fd42aa939c` al 100%; script bundled
+sha256 `689eed81064b01aa771a40ce548580e3cb408efffb938bd9902e22a5bf2ba388`
+ricavato dal tree candidato e confrontato **byte per byte** col modulo
+restituito dal provider (29.418 byte). `workers.dev` e URL preview sono
+**disabilitati**; nessuna route pubblica e nessun handler `fetch`.
+Binding `DB` e `RECOVERY_DB` alle due D1 *diverse* (`jurisdiction=eu`,
+repliche disabilitate), flag `enabled`, mode `health-only`, generazione
+pin `2`, scadenza `2026-12-02T00:00:00Z`; secret_text
+`CF06_TEST_OWNER_UID` provisionato dal solo principal Kinde verificato,
+senza esporne il valore. Schedule Cloudflare `*/5 * * * *` letta dopo
+la scrittura; **nessun cron** aggiunto ai Worker CF-06 generali.
+
+**Preflight e apertura controllata:** D1 applicativa migration 20/20,
+un principal verificato/una sessione, zero consensi, subject, documenti,
+repliche, receipt, mutazioni, chiavi, job, finalizzazioni e richieste di
+cancellazione account. Recovery 5/5, zero owner/cutoff/deny; transizione
+atomica `recovery_control` da `sealed`/generazione 1 a `open`/generazione
+2 con predicati di continuità, seguito da **readback `open`/2**.
+Nessun dato salute cancellato o consenso creato con questa attivazione.
+
+**Prova runtime ancora necessaria:** un cron registrato non certifica
+un'invocazione eseguita (propagazione Cloudflare fino a 15 minuti) e un
+tick senza job non certifica erasure. Leggere metriche Workers per
+status/CPU; con consenso e revoca espliciti del titolare ottenere
+ricevuta terminale SQL + cutoff indipendente e controllare owner/chiavi.
+Interfaccia pubblica tuttora `identityOnly`; nessuna prova di due device
+fisici, Safari/iPhone o rilascio fitness. Alla scadenza il Worker pausa
+prima di D1, ma **la schedule va rimossa** e il registro recovery
+riesaminato con i relativi owner prima di qualsiasi seal/restore.
+
 ## CF-06 · Esecutore sanitario ristretto al solo account di prova · 29 novembre 2026 · candidata v2.804.0
 
 **CRITICAL · candidato, non ancora attestato su Cloudflare.** Il proprietario
