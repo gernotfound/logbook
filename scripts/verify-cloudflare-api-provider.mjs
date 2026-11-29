@@ -3,8 +3,13 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyNoZoneWorkerRoutes } from './verify-cloudflare-zone-routes.mjs';
 
-const DB_ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
-const RECOVERY_DB_ID = '19dad53f-0dda-4503-b161-758ac8cb7b21';
+const DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
+const PRIOR_DB_ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
+const PRIOR_RECOVERY_DB_ID = '19dad53f-0dda-4503-b161-758ac8cb7b21';
+// A two-Worker rollout can stop after Auth Gate moves. The cutover-only
+// preflight admits either complete known pair; the final readback admits
+// only the newly bootstrapped pair and never a cross-database combination.
 const GATE_NAME = 'thelogbook-cf03-auth-gate-isolated';
 const DATA_WORKER_NAME = 'thelogbook-api-isolated';
 const LEGAL_BINDINGS = [
@@ -16,7 +21,8 @@ const LEGAL_BINDINGS = [
 // The deploy token is scoped to Workers only. D1 schema and jurisdiction
 // require an independently authorized provider readback, not a broader
 // deployment credential with permission to execute remote SQL.
-export async function verifyPrivateWorkerBindings({ account, bearer, request = fetch }) {
+export async function verifyPrivateWorkerBindings({ account, bearer, request = fetch,
+  allowPriorPair = false }) {
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account id');
   assert.ok(typeof bearer === 'string' && bearer.length > 0, 'missing Cloudflare token');
 
@@ -60,16 +66,19 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
       assert.ok(binding.type === 'plain_text' && binding.text === value,
         name + ': origin or legal version mismatch');
     }
-    assert.ok(bindings.some(binding => binding.name === 'DB' &&
-      binding.type === 'd1' && binding.id === DB_ID &&
-      (!binding.database_id || binding.database_id === DB_ID)),
+    const appBinding = bindings.find(binding => binding.name === 'DB');
+    const eligibleAppIds = allowPriorPair ? [DB_ID, PRIOR_DB_ID] : [DB_ID];
+    assert.ok(appBinding?.type === 'd1' && eligibleAppIds.includes(appBinding.id)
+      && (!appBinding.database_id || appBinding.database_id === appBinding.id),
       name + ': D1 UUID binding absent or incorrect');
     if (name === DATA_WORKER_NAME) {
       const recovery = bindings.filter(binding => binding.name === 'RECOVERY_DB');
       assert.equal(recovery.length, 1, 'private API must bind exactly one independent recovery D1');
-      assert.ok(recovery[0].type === 'd1' && recovery[0].id === RECOVERY_DB_ID
-        && (!recovery[0].database_id || recovery[0].database_id === RECOVERY_DB_ID)
-        && recovery[0].id !== DB_ID,
+      const expectedRecoveryId = appBinding.id === PRIOR_DB_ID
+        ? PRIOR_RECOVERY_DB_ID : RECOVERY_DB_ID;
+      assert.ok(recovery[0].type === 'd1' && recovery[0].id === expectedRecoveryId
+        && (!recovery[0].database_id || recovery[0].database_id === expectedRecoveryId)
+        && recovery[0].id !== appBinding.id,
       'private API independent erasure D1 binding absent or incorrect');
       assert.ok(bindings.some(binding => binding.name === 'AUTH_GATE' &&
         binding.type === 'service' && binding.service === GATE_NAME),
@@ -92,6 +101,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   await verifyPrivateWorkerBindings({
     account: process.env.CLOUDFLARE_ACCOUNT_ID,
     bearer: process.env['CLOUDFLARE_API_TOKEN'],
+    allowPriorPair: process.argv.includes('--allow-prior-pair'),
   });
   console.log('Cloudflare provider verified private API/Auth Gate bindings, no custom domains, Workers Routes, schedules or public URLs');
 }

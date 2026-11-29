@@ -85,7 +85,7 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth
+        run: node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth --allow-prior-db
       - name: Confirm exact-main lease immediately before provider write
         if: steps.relevance.outputs.required == 'true'
         shell: bash

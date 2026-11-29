@@ -5,14 +5,18 @@ import { verifyNoZoneWorkerRoutes } from './verify-cloudflare-zone-routes.mjs';
 
 const WORKER = 'thelogbook-cf03-kinde-http-isolated';
 const GATE = 'thelogbook-cf03-auth-gate-isolated';
-const DB_ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
+const DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+const PRIOR_DB_ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
+// Allow the previous binding only for the deploy's preparatory readback;
+// the completed Kinde Worker must target the fresh app D1.
 const CORE_BINDINGS = ['APP_ORIGIN', 'AUTH_GATE', 'AUTH_RATE_LIMITER', 'DB'];
 const OAUTH_SECRETS = [
   'KINDE_ISSUER', 'KINDE_CLIENT_ID', 'KINDE_CLIENT_SECRET',
   'KINDE_API_AUDIENCE', 'KINDE_ID_TOKEN_AUDIENCE',
 ];
 
-export async function verifyPrivateKindeWorker({ account, bearer, request = fetch, requireConfiguredOAuth = false }) {
+export async function verifyPrivateKindeWorker({ account, bearer, request = fetch,
+  requireConfiguredOAuth = false, allowPriorDb = false }) {
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account id');
   assert.ok(typeof bearer === 'string' && bearer.length > 0, 'missing Cloudflare token');
   const accountBase = 'https://api.cloudflare.com/client/v4/accounts/' + account;
@@ -58,8 +62,9 @@ export async function verifyPrivateKindeWorker({ account, bearer, request = fetc
       'Kinde OAuth not provisioned: refusing to expose browser route');
   }
   const binding = name => bindings.find(item => item.name === name);
-  assert.ok(binding('DB')?.type === 'd1' && binding('DB').id === DB_ID
-    && (!binding('DB').database_id || binding('DB').database_id === DB_ID),
+  assert.ok(binding('DB')?.type === 'd1'
+    && (binding('DB').id === DB_ID || (allowPriorDb && binding('DB').id === PRIOR_DB_ID))
+    && (!binding('DB').database_id || binding('DB').database_id === binding('DB').id),
   'Kinde private Worker D1 UUID does not match isolated schema');
   assert.ok(binding('AUTH_GATE')?.type === 'service'
     && binding('AUTH_GATE').service === GATE,
@@ -79,6 +84,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     account: process.env.CLOUDFLARE_ACCOUNT_ID,
     bearer: process.env.CLOUDFLARE_API_TOKEN,
     requireConfiguredOAuth: process.argv.includes('--require-configured-oauth'),
+    allowPriorDb: process.argv.includes('--allow-prior-db'),
   });
   console.log('Kinde HTTP Worker verified: private bindings, no Workers Routes, domains, schedules, workers.dev or preview');
 }

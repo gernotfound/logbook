@@ -10,7 +10,8 @@ const prefix = '/client/v4/accounts/' + account + '/workers/scripts/' + worker;
 const domainsPath = '/client/v4/accounts/' + account + '/workers/domains';
 const zone = 'abcdef0123456789abcdef0123456789';
 const routesPath = '/client/v4/zones/' + zone + '/workers/routes';
-const id = '9aa51833-8adc-495f-bdfc-93b5542e8023';
+const id = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+const priorId = '9aa51833-8adc-495f-bdfc-93b5542e8023';
 const bindings = [
   { name: 'DB', type: 'd1', id, database_id: id },
   { name: 'AUTH_GATE', type: 'service', service: 'thelogbook-cf03-auth-gate-isolated' },
@@ -146,6 +147,16 @@ void test('deployment changes only Kinde Worker after exact-main verification an
   const deploy = yml.indexOf('name: Deploy only the unrouted Kinde HTTP Worker');
   assert.ok(preflight > 0 && preflight < lease && lease < deploy);
   assert.doesNotMatch(yml, /route:|routes:|workers_dev: true|preview_urls: true|secret put/);
+});
+
+void test('only explicit cutover preflight tolerates prior app D1; post-deploy remains new-only', async () => {
+  const previous = bindings.map(binding => binding.name === 'DB'
+    ? { ...binding, id: priorId, database_id: priorId } : binding);
+  const client = fakeClient({ [prefix + '/settings']: {
+    success: true, result: { bindings: previous },
+  } });
+  await assert.rejects(verifyPrivateKindeWorker(args(client)), /D1 UUID/);
+  await verifyPrivateKindeWorker({ ...args(client), allowPriorDb: true });
 });
 
 void test('OAuth secrets are accepted only when all five names exist as server-only secrets', async () => {
