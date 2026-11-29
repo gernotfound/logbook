@@ -53,7 +53,7 @@ async function fixture() {
     API_RATE_LIMITER: {
       async limit({ key }) {
         rateChecks += 1;
-        assert.equal(key, 'sync:' + await hashSessionSecret(token));
+        assert.equal(key, 'api:' + await hashSessionSecret(token));
         return { success: true };
       },
     },
@@ -63,7 +63,7 @@ async function fixture() {
 
 function makeRequest({ route = '/v1/sync/control', cookie = token, csrfValue, origin = ORIGIN,
   method = 'POST', url = 'https://auth-gate.internal/__internal/authorize',
-  originalMethod = 'POST', body } = {}) {
+  originalMethod = 'POST', purpose, body } = {}) {
   const headers = new Headers({
     origin,
     'x-original-method': originalMethod,
@@ -71,12 +71,38 @@ function makeRequest({ route = '/v1/sync/control', cookie = token, csrfValue, or
   });
   if (cookie !== null) headers.set('cookie', '__Host-logbook_session=' + cookie);
   if (csrfValue !== undefined) headers.set('x-csrf-token', csrfValue);
+  if (purpose !== undefined) headers.set('x-private-session-purpose', purpose);
   return new Request(url, { method, headers, ...(body === undefined ? {} : { body }) });
 }
 
 async function status(env, props = {}) {
   return gate.fetch(makeRequest(props), env);
 }
+
+void test('private session-purpose marker cannot authorize another route or bypass the session fence', async () => {
+  const { sqlite, env } = await fixture();
+  try {
+    const keys = [];
+    env.API_RATE_LIMITER = { async limit({ key }) {
+      keys.push(key);
+      return { success: true };
+    } };
+    const digest = await hashSessionSecret(token);
+    for (const purpose of ['owner-preflight', 'browser-session']) {
+      const result = await status(env, { route: '/v1/consent/status', purpose });
+      assert.equal(result.status, 200);
+      assert.equal(keys.at(-1), (purpose === 'owner-preflight' ? 'owner:' : 'session:') + digest);
+      assert.equal((await status(env, { route: '/v1/sync/control', purpose })).status, 403);
+    }
+    for (const invalid of ['', 'api', 'owner:', 'owner-preflight, browser-session']) {
+      assert.equal((await status(env, { route: '/v1/consent/status', purpose: invalid })).status, 403);
+    }
+    assert.deepEqual(keys, ['owner:' + digest, 'session:' + digest]);
+    sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms = ? WHERE uid = ?')
+      .run(Date.now(), 'account-a');
+    assert.equal((await status(env, { route: '/v1/consent/status', purpose: 'owner-preflight' })).status, 401);
+  } finally { sqlite.close(); }
+});
 
 void test('route policy covers the exact trusted D1 surface with independent authorization expectations', async () => {
   // This fixture is intentionally independent of the production manifest:

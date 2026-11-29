@@ -28,6 +28,7 @@ async function authorizedTestOwner(request, env) {
       method: 'POST', redirect: 'manual', headers: {
         origin: env.APP_ORIGIN,
         'sec-fetch-site': 'same-origin',
+        'x-logbook-owner-preflight': '1',
         cookie: request.headers.get('cookie') ?? '',
       },
     }));

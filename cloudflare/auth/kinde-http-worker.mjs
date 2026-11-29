@@ -59,6 +59,8 @@ async function sessionStatus(request, env) {
         origin: env.APP_ORIGIN,
         'x-original-method': 'POST',
         'x-original-route': '/v1/consent/status',
+        'x-private-session-purpose': request.headers.get('x-logbook-owner-preflight') === '1'
+          ? 'owner-preflight' : 'browser-session',
         cookie: request.headers.get('cookie') ?? '',
       },
     }));

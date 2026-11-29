@@ -73,6 +73,11 @@ async function authorize(request, env) {
   if (!policy) {
     return json({ error: 'unauthorized' }, 403);
   }
+  const purpose = request.headers.get('x-private-session-purpose');
+  if (purpose !== null && (route !== '/v1/consent/status'
+    || (purpose !== 'browser-session' && purpose !== 'owner-preflight'))) {
+    return json({ error: 'unauthorized' }, 403);
+  }
   const identityOnly = policy.identityOnly;
   const token = cookieToken(request.headers.get('cookie'));
   if (!token) return json({ error: 'unauthorized' }, 401);
@@ -90,10 +95,14 @@ async function authorize(request, env) {
     return json({ error: 'unavailable' }, 503);
   }
   const tokenHash = await hashSessionSecret(token);
-  // Approximate per-location protection against accidental/abusive session
-  // traffic, not a globally strict login/email abuse quota. CF-07 still needs
-  // WAF/edge protections against random-token floods before D1.
-  const limited = await env.API_RATE_LIMITER.limit({ key: 'sync:' + tokenHash });
+  // A candidate archive read requires three independent, authenticated
+  // authorizations. Sharing one 60/min bucket makes a normal read self-throttle.
+  // The private Kinde Worker distinguishes browser and owner preflight; the
+  // private API retains its own cap. None of these keys grant authorization.
+  // Edge protections against random-token floods remain a separate CF-07 gate.
+  const budget = purpose === 'owner-preflight' ? 'owner:'
+    : purpose === 'browser-session' ? 'session:' : 'api:';
+  const limited = await env.API_RATE_LIMITER.limit({ key: budget + tokenHash });
   if (!limited || limited.success !== true) return json({ error: 'rate-limited' }, 429);
 
   // Consent bootstrap must authenticate an account with *no* consent row.

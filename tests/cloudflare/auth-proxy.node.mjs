@@ -91,6 +91,7 @@ void test('public Worker sends only enumerated D1 POSTs to the private binding',
     assert.equal(request.redirect, 'manual');
     assert.equal(request.headers.get('origin'), ORIGIN);
     assert.equal(request.headers.get('sec-fetch-site'), 'same-origin');
+    assert.equal(request.headers.get('x-logbook-owner-preflight'), '1');
     assert.equal(request.headers.get('cookie'), '__Host-logbook_session=synthetic');
     assert.equal(request.headers.has('authorization'), false);
     assert.equal(request.headers.has('x-csrf-token'), false);
