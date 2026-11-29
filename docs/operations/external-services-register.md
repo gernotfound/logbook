@@ -2,6 +2,47 @@
 
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
+## Stato fresh start Production verificato · 29 novembre 2026
+
+**ACTIVE — Cloudflare:** dopo [PR #1559](https://github.com/gernotfound/logbook/pull/1559),
+[#1561](https://github.com/gernotfound/logbook/pull/1561) e
+[#1562](https://github.com/gernotfound/logbook/pull/1562), `main`
+`1f37875b0f1f547eae850e26f7e1def4c9d5ce8c`, il bootstrap D1
+[46290657608](https://github.com/gernotfound/logbook/actions/runs/46290657608)
+e i deploy privati
+[API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/46292001478)
+e [Kinde HTTP](https://github.com/gernotfound/logbook/actions/runs/46292001488)
+sono riusciti. Il readback dei binding API/AuthGate/Kinde HTTP conferma
+la nuova D1 applicativa EU
+`347ead53-e44d-4507-8c8f-94d1d3bf1fd5` e, per API,
+la nuova recovery EU `b06447f8-47f2-476e-9772-332af43f1c29`.
+Ledger 20/20 e 5/5; zero owner/dati applicativi; recovery
+**`sealed`/generazione 1**, quindi fitness **NO-GO**.
+
+**RETIRED — test:** eliminati con GO esplicito e inventario live i due
+D1 TheLogBook precedenti (`9aa51833-8adc-495f-bdfc-93b5542e8023`,
+`19dad53f-0dda-4503-b161-758ac8cb7b21`) e il Worker
+`thelogbook-cf06-health-erasure-test-isolated`, senza cron attivi.
+Il readback Cloudflare mostra quattro Worker e tre D1 totali: le due
+nuove TheLogBook e il database separato `piantee-db`, **intatto**.
+
+**ACTIVE — Kinde Production:** tenant/app TheLogBook conservati, ma
+tre account di prova eliminati definitivamente dopo conferma diretta
+del proprietario. Verifica nella lista utenti e dashboard: **0 utenti**.
+Verifica, reset, iscrizione/login di un nuovo account e policy runtime
+devono essere ricollaudati: l'eliminazione non prova che il self-signup
+sia attivo. Non sono state rimosse credenziali OAuth/secret di Kinde.
+
+**VERIFY-LIVE / residui:** CI PR [46291400313](https://github.com/gernotfound/logbook/actions/runs/46291400313)
+e main [46291696695](https://github.com/gernotfound/logbook/actions/runs/46291696695)
+verdi non provano consenso/fitness, journal cifrato, offline/Safari,
+sincronizzazione, cancellazione/restore e quote. Nessun GO funzionale.
+I dettagli e le evidenze provider sono nel [quadro operativo](cloudflare-current-state.md)
+e nell'[issue coordinamento #1053](https://github.com/gernotfound/logbook/issues/1053).
+
+Le voci che seguono sono **storico datato**; frasi sui vecchi D1
+collegati e sui tre account ancora presenti non descrivono più il live.
+
 ## D1 · Preparazione fresh start autorizzata · 29 novembre 2026
 
 Il proprietario ha autorizzato l'azzeramento delle due D1 TheLogBook e la

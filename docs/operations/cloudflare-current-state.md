@@ -1,5 +1,58 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Fresh start Production · readback dopo cutover e cleanup (29 novembre 2026)
+
+**INFRASTRUTTURA VERIFICATA; PWA FITNESS NO-GO.** Lo stato attuale
+supera i checkpoint storici riportati nelle sezioni successive. Dopo
+[PR #1559](https://github.com/gernotfound/logbook/pull/1559),
+[#1561](https://github.com/gernotfound/logbook/pull/1561) e
+[#1562](https://github.com/gernotfound/logbook/pull/1562), `main` è
+`1f37875b0f1f547eae850e26f7e1def4c9d5ce8c`. La
+[CI PR](https://github.com/gernotfound/logbook/actions/runs/46291400313), il
+[Main Release Gate/CodeQL](https://github.com/gernotfound/logbook/actions/runs/46291696695) e i
+deploy privati
+[API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/46292001478) e
+[Kinde HTTP](https://github.com/gernotfound/logbook/actions/runs/46292001488)
+sono `success`; workflow verde e deploy non provano la UX end-to-end.
+
+Readback Cloudflare D1 dopo
+[bootstrap manuale #6](https://github.com/gernotfound/logbook/actions/runs/46290657608):
+
+- **App attiva:** `thelogbook-prod-app-eu-fresh-20261129`,
+  `347ead53-e44d-4507-8c8f-94d1d3bf1fd5`, `jurisdiction=eu`,
+  replica disabilitata, schema 20/20. Zero principal, sessioni,
+  consensi, chiavi, documenti e receipt al readback.
+- **Recovery attiva:** `thelogbook-prod-recovery-eu-fresh-20261129`,
+  `b06447f8-47f2-476e-9772-332af43f1c29`, stesso vincolo EU,
+  schema 5/5, zero owner, registro **`sealed`/generazione 1**.
+- **Worker:** `thelogbook-api-isolated` usa le nuove app e recovery;
+  `thelogbook-cf03-auth-gate-isolated` e
+  `thelogbook-cf03-kinde-http-isolated` usano la nuova app. I binding
+  segreti previsti risultano presenti per nome/tipo, senza lettura dei
+  valori. `thelogbook-frontend` conserva i service binding privati.
+- **Dismissioni verificate:** rimosso il Worker di collaudo
+  `thelogbook-cf06-health-erasure-test-isolated` (schedule già vuota)
+  e le due D1 precedenti (`9aa51833-8adc-495f-bdfc-93b5542e8023`,
+  `19dad53f-0dda-4503-b161-758ac8cb7b21`). Inventario risultante:
+  quattro Worker, due D1 TheLogBook nuove più `piantee-db` estraneo
+  e non modificato.
+- **Kinde Production:** eliminati i tre utenti di prova dopo conferma
+  esplicita dell'owner. Lista utenti **0**, dashboard amministrativa
+  **Total users Current 0**. Tenant e applicazione conservati.
+
+**Residui:** la registrazione/login di nuovi utenti non è collaudata
+dopo il reset; non presumere attivo il self-signup. Recovery sigillata,
+consenso, cifratura, sync, offline/Safari, backup/restore, revoca ed
+erasure non hanno una prova runtime completa sulla nuova baseline.
+Non aprire automaticamente il recovery né interpretare il vecchio
+`/?collaudo-kinde=1` come accesso fitness autorizzato. La giurisdizione
+EU dei D1 non dimostra residenza dei Worker, log, OAuth o conformità
+GDPR. Il coordinamento con prove e residui è anche in
+[#1053](https://github.com/gernotfound/logbook/issues/1053).
+
+Le sezioni sottostanti sono **checkpoint storici**, non istruzioni per
+riattivare database, sessioni o Worker di prova dismessi.
+
 ## D1 fresh start · bootstrap remoto e correzione del verificatore (29 novembre 2026)
 
 Il workflow manuale #5 sul main `f355646` ha applicato **20 migrazioni
