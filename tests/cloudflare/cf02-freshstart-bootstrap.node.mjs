@@ -30,7 +30,7 @@ function snapshot(target, phase = 'after') {
   };
 }
 
-test('fresh-start migration config is non-public, exact and independent of live D1', () => {
+await test('fresh-start migration config is non-public, exact and independent of live D1', () => {
   verifyFreshstartConfig(config);
   assert.notEqual(config.d1_databases[0].database_id,
     '9aa51833-8adc-495f-bdfc-93b5542e8023');
@@ -42,7 +42,7 @@ test('fresh-start migration config is non-public, exact and independent of live 
   ] }));
 });
 
-test('all 25 migrations are pinned to the reviewed SQL bytes', () => {
+await test('all 25 migrations are pinned to the reviewed SQL bytes', () => {
   assert.equal(verifyPinnedMigrationSource(TARGETS.app).length, 20);
   assert.equal(verifyPinnedMigrationSource(TARGETS.recovery).length, 5);
   assert.throws(() => verifyPinnedMigrationSource({ ...TARGETS.app, hash: 'wrong' }),
@@ -50,7 +50,7 @@ test('all 25 migrations are pinned to the reviewed SQL bytes', () => {
 });
 
 for (const target of [TARGETS.app, TARGETS.recovery]) {
-  test(`uninitialized ${target.name} permits bootstrap without a migration ledger`, () => {
+  await test(`uninitialized ${target.name} permits bootstrap without a migration ledger`, () => {
     const { inventory, migrations } = snapshot(target, 'before');
     inventory.objects = [{ name: '_cf_KV', type: 'table' }];
     inventory.ledger = undefined;
@@ -63,7 +63,7 @@ for (const target of [TARGETS.app, TARGETS.recovery]) {
     assert.throws(() => verifyFreshstartInventory({ ...inventory, bookmark: null }, migrations));
   });
 
-  test(`completed ${target.name} can be safely verified and retried`, () => {
+  await test(`completed ${target.name} can be safely verified and retried`, () => {
     const { inventory, migrations } = snapshot(target);
     assert.deepEqual(verifyFreshstartInventory(inventory, migrations),
       { state: 'migrated-empty', tables: target.tables.length });
@@ -83,7 +83,7 @@ for (const target of [TARGETS.app, TARGETS.recovery]) {
   });
 }
 
-test('recovery cannot be opened or have its generation reset during bootstrap', () => {
+await test('recovery cannot be opened or have its generation reset during bootstrap', () => {
   const { inventory, migrations } = snapshot(TARGETS.recovery);
   assert.throws(() => verifyFreshstartInventory({ ...inventory,
     control: [{ mode: 'open', generation: 1 }] }, migrations), /sealed/);
