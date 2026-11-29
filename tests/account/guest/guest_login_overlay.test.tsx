@@ -120,11 +120,13 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         const entry = screen.getByTestId('kinde-identity-entry');
         expect(entry.getAttribute('data-candidate-mode')).toBe('fitness');
         expect(entry.getAttribute('data-lifecycle')).toBe('true');
+        expect(entry.closest('.auth-entry--trial')).not.toBeNull();
         expect(screen.getByText('Torna all’accesso normale')).toBeTruthy();
 
         clock.mockReturnValue(Date.parse('2026-12-02T00:00:00Z'));
         act(() => { window.dispatchEvent(new Event('focus')); });
         expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('true');
+        expect(screen.getByTestId('kinde-identity-entry').closest('.auth-entry--trial')).toBeNull();
         expect(screen.getByText(/La finestra del collaudo è scaduta/)).toBeTruthy();
     });
 

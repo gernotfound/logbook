@@ -318,7 +318,7 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
     return (
       <div id="auth-overlay" className="auth-entry-overlay">
         <GlobalDialog />
-        <div className="auth-entry">
+        <div className={ownerTrial.open ? 'auth-entry auth-entry--trial' : 'auth-entry'}>
           <h1 className="auth-entry-title">TheLogBook</h1>
           {ownerTrial.open ? <>
             <p role="status">Collaudo temporaneo riservato all’account di prova autorizzato.

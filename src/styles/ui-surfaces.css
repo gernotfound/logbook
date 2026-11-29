@@ -77,6 +77,9 @@
     padding: 1.25rem;
     text-align: center;
 }
+.auth-entry--trial .auth-login-card { max-width: 68rem; text-align: left; }
+.auth-entry--trial > p { max-width: 68rem; text-align: center; }
+.auth-entry--trial > a { margin-top: 1rem; }
 .auth-guest-action {
     flex-direction: column;
     gap: 0.25rem;
