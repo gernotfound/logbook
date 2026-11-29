@@ -210,12 +210,15 @@ export async function verifyRemoteIsolatedD1({
   priorInventory,
   request = fetch,
   token,
+  configOverride,
 }) {
   assert.ok(phase === 'before' || phase === 'after', 'invalid verification phase');
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account');
   assert.ok(typeof token === 'string' && token.length > 0, 'missing D1 access token');
 
-  const config = JSON.parse(readFileSync(
+  // Historical synthetic tests pin the retired pair explicitly. The live CLI
+  // never passes an override and must reject that pair after API cutover.
+  const config = configOverride ?? JSON.parse(readFileSync(
     new URL('../cloudflare/api/wrangler.isolated.jsonc', import.meta.url), 'utf8'));
   const names = readdirSync(MIGRATION_DIR)
     .filter(name => name.endsWith('.sql')).sort();

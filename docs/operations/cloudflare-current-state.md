@@ -10,8 +10,40 @@ L'inventario SQL diretto ha confermato ledger 20/20, 0 principal, sessioni,
 consensi, chiavi e documenti; `sync_state` è una tabella per UID e resta
 vuota finché non viene registrato un owner. La correzione candidate rimuove
 questa falsa aspettativa e aggiunge una regressione legata al DDL reale.
-Il workflow deve ancora essere rieseguito dopo il gate del nuovo SHA:
-**NON dichiarare completato il bootstrap dal solo tentativo fallito**.
+La correzione è stata integrata su main `0b21233` (PR #1561) con
+Main Release Gate e CodeQL verdi. Il workflow manuale #6
+(`46290657608`) ha completato correttamente il secondo bootstrap.
+Readback D1 indipendente: ledger app 20/20, zero principal/sessioni/
+consensi/chiavi/subject/documenti/receipt/sync_state; recovery 5/5,
+zero owner, `sealed`/generazione 1. **Bootstrap completato; i Worker
+non sono ancora ricollegati da questa operazione.**
+## Cutover D1 Production · candidato dopo #1559 e #1561 (29 novembre 2026)
+
+**CANDIDATO / NON DISTRIBUITO.** Il passaggio dei Worker privati API,
+Auth Gate e Kinde HTTP alla nuova coppia EU segue il bootstrap D1 manuale
+su `main` e la sua verifica live. I due workflow di deploy conservano
+controlli sui secret (`CLOUD_ACCOUNT_KEK_V1` e cinque credenziali Kinde),
+origine, URL privati e rate limiter. Il preflight transitorio accetta
+soltanto i binding precedenti noti oppure quelli nuovi; l'API richiede
+sempre una coppia applicazione/recovery coerente. I readback conclusivi
+devono invece attestare **esclusivamente** i nuovi D1. In caso di deploy
+parziale, l'accesso deve fallire chiuso fino alla riconciliazione: un
+Worker Kinde o Auth Gate temporaneamente non allineato non è una sessione
+nuova autorizzata. La D1 recovery nuova rimane `sealed` e non autorizza
+fitness fino a un'apertura distinta e verificata.
+
+La rimozione dei tre account Kinde di prova avverrà solo dopo che nessuna
+API in uso dipende più dalle sessioni nei D1 precedenti. Il contenuto dei
+vecchi D1 non viene migrato. La PR di cutover non certifica da sola
+backend runtime, account deletion, consenso, login o PWA su dispositivi.
+
+La prima CI della PR #1562 ha trovato test degli operatori di migrazione
+storici accoppiati al manifesto API corrente. I test ora usano una fixture
+esplicita del vecchio target, mentre il comando operativo senza override
+continua a rifiutare un manifesto diverso. Il candidato CF-06 generale,
+non schedulato né distribuito, usa i nuovi D1; il Worker CF-06 test-owner
+già presente sul provider mantiene invece i vecchi binding con cron vuota
+fino alla dismissione separata. Nessun provider è stato scritto da questo fix.
 
 ## Fresh start D1/Kinde · preparazione live del 29 novembre 2026
 

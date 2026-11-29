@@ -769,7 +769,7 @@ void test('operator census accepts 512 covered owners and rejects the 513th', as
 
 void test('recovery operator pins isolation and additive migration set', () => {
   const config = JSON.parse(readFileSync(
-    new URL('../../cloudflare/api/wrangler.isolated.jsonc', import.meta.url), 'utf8'));
+    new URL('./fixtures/legacy-d1-api-config.json', import.meta.url), 'utf8'));
   assert.doesNotThrow(() => verifyLocalRecoveryTarget(config, RECOVERY_MIGRATIONS));
   assert.throws(() => verifyLocalRecoveryTarget(config, [...RECOVERY_MIGRATIONS, '0006_unknown.sql']));
   assert.throws(() => verifyLocalRecoveryTarget({
