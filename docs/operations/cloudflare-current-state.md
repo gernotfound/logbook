@@ -1,6 +1,38 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-## Ultimo checkpoint verificato · 28 novembre 2026 · CF-04 / v2.797.0
+## Ultimo checkpoint provider · 29 novembre 2026 · CF-04 / v2.800.0
+
+**PARZIALE / NO-GO fitness pubblico.** Il proprietario ha dato il GO al
+**solo collaudo D1 controllato con account e dati di prova**, non al rilascio
+generale. [PR #1539](https://github.com/gernotfound/logbook/pull/1539)
+integrata su [`main` `9c84357202ef1b37ab02b495a76171fc122db4fa`](https://github.com/gernotfound/logbook/commit/9c84357202ef1b37ab02b495a76171fc122db4fa),
+tree `ff652b2db53ec727c519e6f69ee9265eebdd102f` uguale alla PR
+`385cd20f00a34c205ab34b67f596cdac58b46869`.
+[CI PR Canonical/CodeQL/8 shard](https://github.com/gernotfound/logbook/actions/runs/46245381302),
+[Main Release Gate/CodeQL](https://github.com/gernotfound/logbook/actions/runs/46246233839)
+e [Static Assets con smoke](https://github.com/gernotfound/logbook/actions/runs/46246451738)
+`success` sul relativo SHA. Readback Cloudflare dopo il deploy:
+`thelogbook-frontend` deployment `661db420-6919-4378-8bd0-d1a229feb5e6`,
+Worker version `678cf42f-cbeb-4e1f-a754-f8c441e52501` al 100%; binding
+`APP_ORIGIN`, `ASSETS`, `KINDE_HTTP`, **`D1_API` presente verso
+`thelogbook-api-isolated`**, ma `D1_GATEWAY_ENABLED=disabled`.
+HTTP reale `POST https://thelogbook.me/v1/consent/status` con Origin corretto:
+**404, Cache-Control: no-store**, nessuna attivazione dell'API fitness.
+Inventario read-only D1 applicativa: **zero `auth_principals`** al momento
+del controllo. Non è ancora stato creato/verificato un account test sul
+provider; nessun accesso D1 autenticato, consenso, commit/ACK, revoca o
+secondo dispositivo fisico è stato osservato.
+
+**Prossimo passaggio:** attivare una finestra temporanea *solo dopo*
+l'identificazione di un account Kinde di prova verificato, con controllo
+server-side dell'identità e data di scadenza; poi testare i percorsi di
+consenso, cifratura, sincronizzazione e ripristino con due device reali.
+La routine CF-06 che completa l'erasure non ha ancora un cron abilitato
+nel runtime osservato: la revoca sintetica accoda un job `pending`, non
+prova cancellazione conclusa. Vietato presentare il fitness pubblico come
+pronto o effettuare test distruttivi su dati non di prova.
+
+## Checkpoint storico · 28 novembre 2026 · CF-04 / v2.797.0
 
 **PARZIALE / NO-GO fitness pubblico.** [PR #1536](https://github.com/gernotfound/logbook/pull/1536)
 integrata in [`main` `f0826021156592b338cfbd06e412c8746c51c122`](https://github.com/gernotfound/logbook/commit/f0826021156592b338cfbd06e412c8746c51c122),

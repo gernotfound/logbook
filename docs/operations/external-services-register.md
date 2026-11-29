@@ -2,7 +2,25 @@
 
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
-## CF-04 · Ultimo readback dopo revoca sintetica · 28 novembre 2026
+## CF-04 · Binding D1 pubblico predisposto, gateway chiuso · 29 novembre 2026
+
+[PR #1539](https://github.com/gernotfound/logbook/pull/1539),
+`main` `9c84357202ef1b37ab02b495a76171fc122db4fa`,
+[gate main](https://github.com/gernotfound/logbook/actions/runs/46246233839) e
+[deploy Static Assets](https://github.com/gernotfound/logbook/actions/runs/46246451738)
+`success`. Cloudflare letto dopo il deploy: frontend deployment
+`661db420-6919-4378-8bd0-d1a229feb5e6`, versione
+`678cf42f-cbeb-4e1f-a754-f8c441e52501` 100%, binding
+`APP_ORIGIN`, `ASSETS`, `KINDE_HTTP`, `D1_API` →
+`thelogbook-api-isolated`, `D1_GATEWAY_ENABLED=disabled`.
+POST reale a `/v1/consent/status` → `404` e `no-store`; D1 live
+`auth_principals=0`. GO del proprietario circoscritto a account/dati test.
+Prima di abilitare l'API servono il filtro di identità test a scadenza,
+una sessione Kinde provata e collaudo dei diritti; nessun GO fitness o
+prova multi-device. CF-06 erasure senza cron abilitato: revoca solo
+`pending`, non cancellazione completata.
+
+## CF-04 · Readback storico dopo revoca sintetica · 28 novembre 2026
 
 [PR #1536](https://github.com/gernotfound/logbook/pull/1536) integrata su
 [`main` `f0826021156592b338cfbd06e412c8746c51c122`](https://github.com/gernotfound/logbook/commit/f0826021156592b338cfbd06e412c8746c51c122),
