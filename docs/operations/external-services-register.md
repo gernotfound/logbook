@@ -2,6 +2,21 @@
 
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
+## CF-06 · Autorizzazione specifica al collaudo distruttivo test-only · 29 novembre 2026
+
+Il proprietario ha dato il GO a predisporre e, **dopo preflight di
+sicurezza**, attivare la cancellazione sanitaria soltanto per il proprio
+account di prova. Non autorizza job Kinde Management, cancellazione di
+account inattivi, dati altrui o un rilascio fitness generale. Il Worker
+di prova è un nuovo script privato separato, con binding alle due D1 già
+attive, intervallo di 5 minuti, pin esterno e scadenza temporanea;
+`CF06_TEST_OWNER_UID` resta un `secret_text`, mai nel manifest o nelle
+issue. La scelta dei Cron Triggers riusa Workers e D1 esistenti, senza
+nuovi prodotti a pagamento. La sola presenza della configurazione in Git
+non prova deploy, schedule, segreto, modalità open del registro o job
+effettivamente eseguiti. Readback e residui sono nel [quadro operativo](cloudflare-current-state.md)
+e nella [CF-06 #1060](https://github.com/gernotfound/logbook/issues/1060).
+
 ## CF-04 · Checkpoint deploy con smoke non conforme · 29 novembre 2026
 
 PR [#1541](https://github.com/gernotfound/logbook/pull/1541) integrata

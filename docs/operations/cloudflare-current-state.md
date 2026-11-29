@@ -1,5 +1,33 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-06 · Esecutore sanitario ristretto al solo account di prova · 29 novembre 2026 · candidata v2.804.0
+
+**CRITICAL · candidato, non ancora attestato su Cloudflare.** Il proprietario
+ha autorizzato esplicitamente il collaudo con cancellazione irreversibile
+dei **soli dati di prova** dopo revoca, non la cancellazione automatica
+generale, inattività o account deletion. Baseline verificata `main`
+`ec052930c7c36d68ea44ede95c7057d754cc2ebf`. Il nuovo Worker
+`cloudflare/jobs/health-erasure-test-owner-worker.mjs` ha un manifesto
+dedicato con schedule quinqueminutale UTC, nessun URL pubblico, un solo
+percorso `health-only`, un segreto provider `CF06_TEST_OWNER_UID` non
+presente nel repository, un pin recovery e scadenza 02/12/2026 00:00 UTC.
+Se manca uno dei gate il tick non legge le D1. La selezione SQL del lease
+e la riconciliazione dei cutoff indipendenti filtrano **entrambi** il solo
+UID previsto, anche in presenza di altri owner con lavoro più vecchio.
+L'esecutore account/inattività generale resta distinto e non schedulato.
+
+**Inventario provider prima dell'intervento, solo lettura:** D1 applicativa
+con un principal/sessione non revocata, zero subject, consensi, documenti,
+chiavi e job sanitari; D1 recovery indipendente con zero owner/cutoff e
+`recovery_control=sealed`, generazione `1`. I quattro Worker esistenti
+avevano zero schedule; il Worker CF-06 dedicato non esisteva. Le migrazioni
+20/20 e 5/5 sono un checkpoint precedente da rivalidare prima di scrivere.
+Non aprire il recovery gate o installare schedule prima del gate PR,
+readback e preflight di continuità/quote; un worker installato e un tick
+senza job non provano cancellazione, che richiede prova terminale su D1
+applicativa e recovery indipendente. UI pubblica ancora identity-only;
+nessun consenso sanitario è stato registrato.
+
 ## Riconciliazione smoke pubblico D1 · 29 novembre 2026 · candidata v2.803.0
 
 **PARZIALE / HANDOFF dopo PR #1541.** La PR

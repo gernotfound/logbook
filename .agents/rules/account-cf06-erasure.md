@@ -26,5 +26,19 @@ L'attività online candidata usa `recordKindeForegroundActivity` dopo Auth Gate,
 
 **Pin recovery comune agli ingressi scheduled CF-06 (candidato 26/11/2026):** la generazione catturata dalla scansione account e dalle lane sanitarie deriva ora obbligatoriamente da `CF06_RECOVERY_GENERATION`, non soltanto dallo stato `open` leggibile nel registro recovery ripristinabile. Il pin è decimale canonico, positivo e safe integer; sua assenza o malformazione pausa prima di leggere D1, mentre il pin obsoleto fallisce chiuso prima dell'assegnazione del turno e dei lease applicativi. Vale anche per dry-run ed enqueue inattività, senza più una variabile separata. Per continuare dopo seal/restore/reopen serve una nuova autorizzazione operativa esterna e la verifica di quiescenza/continuità; cambiare il numero da solo non abilita alcun job. Manifesto, cron e provider restano disabilitati; non è prova di GO.
 
+**Ingresso aggiuntivo di collaudo limitato (29/11/2026):** il manifesto
+`cloudflare/jobs/wrangler.test-owner.jsonc` e l'entrypoint
+`health-erasure-test-owner-worker.mjs` sono **separati** dal candidato
+generale. Il proprietario ne ha autorizzato l'attivazione solo per il
+suo account di prova e dopo preflight. Il loro unico tick `health-only`
+richiede il secret `CF06_TEST_OWNER_UID`, la modalità e il flag esatti,
+pin recovery esterno e scadenza breve: assenza/malformed/expiry pausa
+prima di D1. Entrambe le selezioni, job sanitario e retry del cutoff
+indipendente, sono limitate per UID **nella SQL**, non tramite una verifica
+successiva al DELETE. Non avviano erasure account o inattività; nessuna
+nuova route pubblica. Il `wrangler.isolated.jsonc` generale rimane
+unscheduled. La configurazione Git non prova installazione, esecuzione
+o cancellazione live; dopo scadenza togliere la schedule con readback.
+
 L'[inventario D1](../../docs/operations/cloudflare-d1-data-inventory.json) classifica le tabelle applicative e recovery, distingue cancellazione fisica, prove mantenute e controlli di restore. La suite `cf06-d1-data-inventory.node.mjs` applica tutte le migrazioni, confronta le tabelle effettive e le allowlist esplicite di erasure, e rifiuta nuove tabelle non classificate. Classificare non autorizza DELETE; la durata delle prove e la minimizzazione rimangono soggette a revisione privacy #824/#835. Non usare questo inventario per generare cancellazioni.
 
