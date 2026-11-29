@@ -12,7 +12,7 @@ export const TARGETS = Object.freeze({
     id: '347ead53-e44d-4507-8c8f-94d1d3bf1fd5',
     dir: new URL('../cloudflare/api/migrations/', import.meta.url),
     hash: '5e7196f3439ca7ca7d4ee74e2eea94b2ec5ed3c0ca42c955e7ff67a4fd92ac7e',
-    singleton: ['sync_state', 'kinde_inactivity_control',
+    singleton: ['kinde_inactivity_control',
       'kinde_account_erasure_scheduler', 'erasure_dispatch_control',
       'kinde_inactivity_scan_checkpoint', 'kinde_inactivity_enqueue_checkpoint'],
     guards: ['auth_principal_fence', 'cloud_key_no_update',
