@@ -1,5 +1,34 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Login/registrazione Production · candidato successivo al fresh start (29 novembre 2026)
+
+**CANDIDATO DI CODICE, NON ANCORA PROVA RUNTIME.** Il programma di prove
+quotidiane utilizza `https://thelogbook.me` e la PWA Production: nessun
+ambiente di collaudo fitness separato. La modifica candidata prevede:
+
+- su `/`, scelta esplicita «Accedi»/«Registrati»; il browser raggiunge le
+  pagine hosted Kinde mediante POST origin-bound, senza credenziali nella PWA;
+  `/api/auth/kinde/register` aggiunge `prompt=create` sul server, con le
+  stesse protezioni OAuth/CSRF e limiti del login;
+- un solo osservatore condiviso della sessione e coalescenza dei controlli
+  pendenti, con errore 429 reso comprensibile senza retry automatici;
+- abolizione del montaggio fitness da `/?collaudo-kinde=1` e ritiro
+  della diagnostica D1 di prova. Il Worker pubblico respinge sempre le API
+  `/v1/*` candidate, anche con vecchie variabili di test iniettate;
+- Recovery D1 ancora **sealed/gen1** e nessun consenso, archivio o sync
+  account sbloccato da un login riuscito. Guest locale preservato.
+
+**Policy Kinde verificata nella dashboard Production il 29/11:**
+«Allow self-sign up» attiva; nella configurazione di autenticazione
+risultano email/password e Google. È una prova di configurazione,
+**non** una prova end-to-end di registrazione, password reset o sessione
+post-deploy. Dopo il rilascio serviranno readback esatto del deploy e
+prove manuali dell'owner (Chrome, PWA installata e Safari/iOS), con
+registrazione delle anomalie e degli errori console.
+
+La sezione seguente conserva l'ultimo inventario Production verificato,
+non la prova che il candidato sia già stato distribuito.
+
 ## Fresh start Production · readback dopo cutover e cleanup (29 novembre 2026)
 
 **INFRASTRUTTURA VERIFICATA; PWA FITNESS NO-GO.** Lo stato attuale

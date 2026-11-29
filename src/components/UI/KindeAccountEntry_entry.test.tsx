@@ -10,11 +10,22 @@ import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBo
 describe('Kinde candidate entry: identity and verified consent', () => {
     it('offers only hosted sign-in after a trusted signed-out read', async () => {
         render(<KindeAccountEntry />);
-        const start = await screen.findByRole('button', { name: 'Accedi o registrati' });
+        const start = await screen.findByRole('button', { name: 'Accedi con Kinde' });
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         fireEvent.click(start);
         expect(submitKindeHostedSignIn).toHaveBeenCalledTimes(1);
         expect(screen.queryByText(/Identità e consenso verificati/)).toBeNull();
+    });
+
+    it('explicitly switches to signup without opening health or guest account data', async () => {
+        render(<KindeAccountEntry identityOnly />);
+        const register = await screen.findByRole('button', { name: 'Registrati', pressed: false });
+        fireEvent.click(register);
+        expect(screen.getByRole('button', { name: 'Registrati', pressed: true })).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: 'Registrati con Kinde' }));
+        expect(submitKindeHostedSignIn).toHaveBeenCalledWith(document, expect.any(Function), 'register');
+        expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
     });
 
     it('a missing backend is an explicit blocked state, never a guest or fitness success', async () => {
@@ -25,7 +36,7 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         fireEvent.click(screen.getByRole('button', { name: 'Riprova la verifica' }));
-        await screen.findByRole('button', { name: 'Accedi o registrati' });
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
     });
 
     it('an unverified email cannot start consent or fitness, but can revoke its session', async () => {
@@ -38,7 +49,7 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
         await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
-        await screen.findByRole('button', { name: 'Accedi o registrati' });
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
     });
 
     it('requires all three separate decisions and only trusts the consent readback helper', async () => {

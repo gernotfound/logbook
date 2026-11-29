@@ -1,5 +1,23 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+## Piano operativo autenticazione Production · 29 novembre 2026
+
+**Kinde Production:** self-signup verificato attivo nella dashboard,
+metodi email/password e Google configurati; utenti iniziali 0 dopo
+pulizia autorizzata. Non equiparare queste impostazioni a una
+registrazione end-to-end già collaudata. Il flusso pubblico candidato
+espone «Accedi» e «Registrati» con avvii OAuth first-party distinti,
+mentre mantiene l'accesso fitness chiuso.
+
+**Cloudflare Production:** l'obiettivo del rilascio candidato è rimuovere
+la vecchia finestra test-only nel frontend e negare sempre le API `/v1/*`
+pubbliche; i Worker privati e le nuove D1 EU restano vincolati agli stessi
+binding verificati nell'inventario sottostante. Recovery resta sigillata.
+La rimozione da codice delle variabili di collaudo non certifica la
+cancellazione di eventuali segreti ancora registrati nel provider:
+eseguire readback/inventario e dismissione separata se autorizzata.
+Nessun cambio DNS, OAuth secret, billing o database è richiesto qui.
+
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
 ## Stato fresh start Production verificato · 29 novembre 2026

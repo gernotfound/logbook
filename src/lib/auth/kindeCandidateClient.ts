@@ -472,14 +472,15 @@ export async function revokeKindeCandidateSession({
  * supplied by the app. Call only after an explicit, session-fenced user action;
  * guest->account intent and vault barriers must be handled by the eventual UI.
  */
-export function submitKindeHostedSignIn(documentRef: Document, stillCurrent: () => boolean): void {
+export function submitKindeHostedSignIn(documentRef: Document, stillCurrent: () => boolean,
+    mode: 'login' | 'register' = 'login'): void {
     assertCurrent(stillCurrent);
     if (!documentRef?.body || typeof documentRef.createElement !== 'function') {
         throw new KindeCandidateBoundaryError();
     }
     const form = documentRef.createElement('form');
     form.method = 'POST';
-    form.action = '/api/auth/kinde/start';
+    form.action = mode === 'register' ? '/api/auth/kinde/register' : '/api/auth/kinde/start';
     form.enctype = 'application/x-www-form-urlencoded';
     form.hidden = true;
     documentRef.body.appendChild(form);

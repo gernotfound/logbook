@@ -495,7 +495,7 @@ describe('candidate first-party Kinde client boundary', () => {
         expect(send).toHaveBeenCalledTimes(1);
     });
 
-    it('initiates OAuth only through an empty same-origin native POST navigation', () => {
+    it('initiates login or registration only through fixed, empty same-origin native POST navigation', () => {
         let posted: HTMLFormElement | null = null;
         vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
             posted = this;
@@ -507,6 +507,10 @@ describe('candidate first-party Kinde client boundary', () => {
         expect(new URL(posted!.action).origin).toBe(window.location.origin);
         expect(posted!.querySelectorAll('input').length).toBe(0);
         const ownFormCount = document.querySelectorAll('form[action$="/api/auth/kinde/start"]').length;
+        submitKindeHostedSignIn(document, () => true, 'register');
+        expect(new URL(posted!.action).pathname).toBe('/api/auth/kinde/register');
+        expect(posted!.querySelectorAll('input').length).toBe(0);
+        expect(new URL(posted!.action).search).toBe('');
         expect(() => submitKindeHostedSignIn(document, () => false)).toThrow(KindeCandidateBoundaryError);
         expect(document.querySelectorAll('form[action$="/api/auth/kinde/start"]').length).toBe(ownFormCount);
     });

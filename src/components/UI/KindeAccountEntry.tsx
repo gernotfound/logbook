@@ -151,6 +151,7 @@ function KindeAccountEntryView({
 }: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'onLocalGuest'> & { session: Session }) {
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
+    const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
     const showFitnessEntry = candidateEnabled && candidateMode === 'fitness' && phase === 'consent-confirmed';
     const titleId = useId();
@@ -187,9 +188,19 @@ function KindeAccountEntryView({
             )}
             {phase === 'signed-out' && (
                 <>
-                    <p>Accedi o registrati tramite il servizio di identità Kinde. Nessuna password viene inserita in TheLogBook.</p>
-                    <button type="button" className="btn btn-primary" onClick={signIn}>
-                        Accedi o registrati
+                    <div className="auth-mode-switch" role="group" aria-label="Tipo di accesso">
+                        <button type="button" aria-pressed={authMode === 'login'} disabled={busy}
+                            onClick={() => setAuthMode('login')}>Accedi</button>
+                        <button type="button" aria-pressed={authMode === 'register'} disabled={busy}
+                            onClick={() => setAuthMode('register')}>Registrati</button>
+                    </div>
+                    <p>{authMode === 'login'
+                        ? 'Accedi con email e password oppure con Google.'
+                        : 'Crea un account con email e password oppure con Google.'}
+                        {' '}Le credenziali vengono gestite da Kinde, non da TheLogBook.</p>
+                    <button type="button" className="btn btn-primary" disabled={busy}
+                        onClick={() => signIn(authMode)}>
+                        {authMode === 'login' ? 'Accedi con Kinde' : 'Registrati con Kinde'}
                     </button>
                     {onLocalGuest && <button type="button" className="btn auth-guest-action" disabled={busy}
                         onClick={() => { void enterGuest(onLocalGuest); }}>
@@ -204,7 +215,9 @@ function KindeAccountEntryView({
             )}
             {phase !== 'checking' && phase !== 'signed-out' && phase !== 'consent-required'
                 && phase !== 'guest-blocked' && (
-                    <p role="status">{showFitnessEntry ? 'Identità e consenso verificati.' : copy[phase]}</p>
+                    <p role="status">{phase === 'unavailable' && view.rateLimited
+                        ? 'Troppe verifiche della sessione in poco tempo. Attendi circa un minuto, poi riprova.'
+                        : showFitnessEntry ? 'Identità e consenso verificati.' : copy[phase]}</p>
                 )}
             {candidateEnabled && phase === 'consent-confirmed' && 'principal' in view && (
                 <div key={String(view.generation) + ':' + view.principal.uid + ':'
@@ -246,7 +259,7 @@ function KindeAccountEntryView({
                     <button type="button" className="btn" disabled={busy}
                         onClick={() => { void retry(); }}>Riprova la verifica</button>
                     {identityOnly && <button type="button" className="btn btn-primary" disabled={busy}
-                        onClick={signIn}>Avvia un nuovo accesso con Kinde</button>}
+                        onClick={() => signIn('login')}>Avvia un nuovo accesso con Kinde</button>}
                     {onLocalGuest && view.allowLocalGuest && (
                         <>
                             <button type="button" className="btn auth-guest-action" disabled={busy}

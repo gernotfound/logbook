@@ -6,7 +6,7 @@ import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
 const paths = [
-  '/api/auth/kinde/start', '/api/auth/kinde/callback',
+  '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
   '/api/auth/session', '/api/auth/logout',
 ];
 
@@ -51,8 +51,7 @@ void test('frontend mounts only enumerated Kinde and private D1 routes, never a 
   }, {
     binding: 'D1_API', service: 'thelogbook-api-isolated',
   }]);
-  assert.deepEqual(config.vars, { APP_ORIGIN: ORIGIN, D1_GATEWAY_ENABLED: 'enabled',
-    D1_TEST_EXPIRES_AT: '2026-12-02T00:00:00Z' });
+  assert.deepEqual(config.vars, { APP_ORIGIN: ORIGIN });
   assert.equal('D1_TEST_OWNER_SHA256' in config.vars, false);
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
@@ -82,16 +81,29 @@ void test('OAuth start passes only first-party headers and preserves browser 303
   assert.equal(requests[0].redirect, 'manual');
 });
 
+void test('signup forwards the distinct fixed route without redirect parameters or bypassing CSRF', async () => {
+  const { env, requests } = harness();
+  const response = await frontend.fetch(post(paths[1], { Authorization: 'Bearer no' }), env);
+  assert.equal(response.status, 303);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, ORIGIN + '/api/auth/kinde/register');
+  assert.equal(requests[0].headers.has('authorization'), false);
+  assert.equal((await frontend.fetch(get(paths[1]), env)).status, 405);
+  assert.equal((await frontend.fetch(post(paths[1] + '?next=/'), env)).status, 400);
+  assert.equal((await frontend.fetch(post(paths[1], { Origin: 'https://evil.invalid' }), env)).status, 403);
+  assert.equal(requests.length, 1);
+});
+
 void test('OAuth callback accepts cross-site navigation while preserving state and original cookies', async () => {
   const { env, requests } = harness();
   const query = '?code=synthetic&scope=openid%20email%20profile&state=' + 'A'.repeat(43);
-  const response = await frontend.fetch(get(paths[1] + query, {
+  const response = await frontend.fetch(get(paths[2] + query, {
     'Sec-Fetch-Site': 'cross-site',
     Cookie: '__Host-logbook_oauth=synthetic',
   }), env);
   assert.equal(response.status, 303);
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, ORIGIN + paths[1] + query);
+  assert.equal(requests[0].url, ORIGIN + paths[2] + query);
   assert.equal(requests[0].headers.get('cookie'), '__Host-logbook_oauth=synthetic');
   assert.equal(requests[0].headers.get('sec-fetch-site'), 'cross-site');
 });
@@ -131,7 +143,7 @@ void test('missing service, wrong site, denied origins and unsupported methods n
   }), env)).status, 403);
   assert.equal((await frontend.fetch(get(paths[0]), env)).status, 405);
   assert.equal((await frontend.fetch(post(paths[0] + '?next=/'), env)).status, 400);
-  assert.equal((await frontend.fetch(get(paths[1], { 'Sec-Fetch-Site': 'cross-site' }), env)).status, 303);
+  assert.equal((await frontend.fetch(get(paths[2], { 'Sec-Fetch-Site': 'cross-site' }), env)).status, 303);
   assert.equal(requests.length, 1);
 });
 
@@ -148,7 +160,7 @@ void test('frontend preserves only non-sensitive callback phase after a private 
   const { env } = harness(async () => Response.json({
     error: 'authentication-unavailable', phase: 'id-claims',
   }, { status: 503, headers: { 'Cache-Control': 'no-store' } }));
-  const response = await frontend.fetch(get(paths[1] +
+  const response = await frontend.fetch(get(paths[2] +
     '?code=synthetic-opaque-code&scope=openid%20email%20profile&state=' + 'A'.repeat(43), {
     Cookie: '__Host-logbook_oauth=synthetic-browser',
     'Sec-Fetch-Site': 'cross-site',

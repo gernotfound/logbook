@@ -5,6 +5,7 @@ import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
 
 const START_PATH = '/api/auth/kinde/start';
+const REGISTER_PATH = '/api/auth/kinde/register';
 const CALLBACK_PATH = '/api/auth/kinde/callback';
 const DELETION_START_PATH = '/api/auth/kinde/deletion/start';
 const DELETION_CALLBACK_PATH = '/api/auth/kinde/deletion/callback';
@@ -215,7 +216,7 @@ async function requireProviderAuthenticationTime(config, fetchImpl) {
   }
 }
 
-function authorizeUrl(config, { state, nonce, codeChallenge }, reauthenticate = false) {
+function authorizeUrl(config, { state, nonce, codeChallenge }, prompt = null) {
   const authorize = new URL(config.issuer + '/oauth2/auth');
   for (const [name, value] of Object.entries({
     response_type: 'code', client_id: config.clientId,
@@ -223,9 +224,11 @@ function authorizeUrl(config, { state, nonce, codeChallenge }, reauthenticate = 
     audience: config.apiAudience, state, nonce,
     code_challenge: codeChallenge, code_challenge_method: 'S256',
   })) authorize.searchParams.set(name, value);
-  if (reauthenticate) {
+  if (prompt === 'login') {
     authorize.searchParams.set('prompt', 'login');
     authorize.searchParams.set('max_age', '0');
+  } else if (prompt === 'create') {
+    authorize.searchParams.set('prompt', 'create');
   }
   return authorize;
 }
@@ -272,7 +275,8 @@ export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fet
   const provision = createKindePrincipalProvisioner(config, keySet);
 
   async function start(db, request) {
-    const url = requestUrl(request, config.appOrigin, START_PATH, 'POST');
+    const url = requestUrl(request, config.appOrigin, START_PATH, 'POST')
+      ?? requestUrl(request, config.appOrigin, REGISTER_PATH, 'POST');
     if (!url || url.search || request.headers.get('origin') !== config.appOrigin
       || (request.headers.has('sec-fetch-site')
         && request.headers.get('sec-fetch-site') !== 'same-origin')) return denied(403);
@@ -305,7 +309,8 @@ export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fet
       ).bind(stateHash, browserHash, verifier, nonce, now, now + STATE_LIFETIME_MS).run();
       if (inserted?.success !== true || inserted.meta?.changes !== 1) throw new KindeOAuthError();
 
-      const authorize = authorizeUrl(config, { state, nonce, codeChallenge });
+      const authorize = authorizeUrl(config, { state, nonce, codeChallenge },
+        url.pathname === REGISTER_PATH ? 'create' : null);
       const headers = noStoreHeaders();
       headers.set('Location', authorize.href);
       headers.append('Set-Cookie', OAUTH_COOKIE + '=' + browser +
@@ -421,7 +426,7 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       if (!saved) return denied(403);
       const codeChallenge = await pkceChallenge(verifier);
       const headers = noStoreHeaders();
-      headers.set('Location', authorizeUrl(config, { state, nonce, codeChallenge }, true).href);
+      headers.set('Location', authorizeUrl(config, { state, nonce, codeChallenge }, 'login').href);
       headers.append('Set-Cookie', DELETION_BROWSER_COOKIE + '=' + browser +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300');
       return new Response(null, { status: 303, headers });

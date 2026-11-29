@@ -75,6 +75,8 @@ void test('enumerated frontend rejects wrong D1 routes and unapproved service or
     { ...frontend, vars: { ...frontend.vars, D1_TEST_EXPIRES_AT: 'not-a-date' } },
     { ...frontend, vars: { ...frontend.vars, D1_TEST_EXPIRES_AT: '2026-02-30T00:00:00Z' } },
     { ...frontend, vars: { ...frontend.vars, D1_GATEWAY_ENABLED: 'true' } },
+    { ...frontend, assets: { ...frontend.assets, run_worker_first:
+      frontend.assets.run_worker_first.filter(path => path !== '/api/auth/kinde/register') } },
     { ...frontend, assets: { ...frontend.assets, run_worker_first: [
       ...frontend.assets.run_worker_first, '/v1/consent/*',
     ] } },

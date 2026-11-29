@@ -8,6 +8,7 @@ import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 
 const ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
+  ['/api/auth/kinde/register', 'POST'],
   ['/api/auth/kinde/callback', 'GET'],
   ['/api/auth/session', 'POST'],
   ['/api/auth/logout', 'POST'],
@@ -131,7 +132,7 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
     if (callback && request.body !== null) return json('origin-or-input-rejected', 403);
     if (!callback && request.body !== null) {
       if (!await strictlyEmptyPost(request)) return json('origin-or-input-rejected', 403);
-      // All three POST routes require an actually empty body. Reconstruct the
+      // All first-party POST routes require an actually empty body. Reconstruct the
       // request so downstream guards do not misread a drained stream as input.
       request = new Request(request.url, { method: 'POST', headers: request.headers });
     }

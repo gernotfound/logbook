@@ -97,7 +97,7 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
   check(frontend?.name === 'thelogbook-frontend'
     && frontend?.main === './auth-proxy.mjs'
     && frontend?.assets?.run_worker_first?.join(',') ===
-      ['/api/auth/kinde/start', '/api/auth/kinde/callback', '/api/auth/session',
+      ['/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback', '/api/auth/session',
         '/api/auth/logout', ...PUBLIC_D1_ROUTES].join(',')
     && frontend?.services?.length === 2
     && frontend.services[0]?.binding === 'KINDE_HTTP'
@@ -105,13 +105,7 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
     && frontend.services[1]?.binding === 'D1_API'
     && frontend.services[1]?.service === 'thelogbook-api-isolated'
     && frontend?.vars?.APP_ORIGIN === ORIGIN
-    && frontend?.vars?.D1_GATEWAY_ENABLED === 'enabled'
-    && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(frontend?.vars?.D1_TEST_EXPIRES_AT ?? '')
-    && Number.isFinite(Date.parse(frontend.vars.D1_TEST_EXPIRES_AT))
-    && new Date(frontend.vars.D1_TEST_EXPIRES_AT).toISOString().replace('.000Z', 'Z') ===
-      frontend.vars.D1_TEST_EXPIRES_AT
-    && Object.keys(frontend?.vars ?? {}).sort().join(',') ===
-      'APP_ORIGIN,D1_GATEWAY_ENABLED,D1_TEST_EXPIRES_AT',
+    && Object.keys(frontend?.vars ?? {}).join(',') === 'APP_ORIGIN',
   'kinde: frontend reviewed first-party route or binding mismatch');
   return errors;
 }

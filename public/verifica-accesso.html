@@ -14,35 +14,31 @@
 <div class="wrap">
 <header class="top"><a class="brand" href="/">TheLogBook</a><nav aria-label="Navigazione principale"><a href="/">Sito</a><a href="/privacy">Privacy</a></nav></header>
 <main id="contenuto">
-<div class="kicker">Verifica autenticazione · Fase di migrazione</div>
-<h1>Collaudo controllato dell'accesso Kinde</h1>
-<p class="lead">Questa pagina verifica la sessione Kinde e, soltanto per l'account di prova autorizzato, il collegamento D1 in sola lettura. Dopo la verifica puoi aprire separatamente il collaudo guidato. Nessun consenso o dato salute viene creato da questa pagina.</p>
+<div class="kicker">Diagnostica dell'autenticazione</div>
+<h1>Verifica accesso Kinde</h1>
+<p class="lead">Questa pagina controlla soltanto la sessione applicativa. Non registra consensi e non concede accesso ai dati salute.</p>
 <section aria-labelledby="inizia">
 <h2 id="inizia">1. Avvia l'accesso</h2>
-<p>Utilizza soltanto un account di prova. L'indirizzo email, la password e l'eventuale accesso Google vengono gestiti sulle pagine ospitate da Kinde, non qui.</p>
+<p>Email, password e accesso Google sono gestiti dalle pagine ospitate da Kinde.</p>
 <form method="post" action="/api/auth/kinde/start" autocomplete="off">
 <div class="actions"><button class="primary" type="submit">Avvia accesso con Kinde</button></div>
+</form>
+<form method="post" action="/api/auth/kinde/register" autocomplete="off">
+<div class="actions"><button type="submit">Registrati con Kinde</button></div>
 </form>
 </section>
 <section aria-labelledby="controlla">
 <h2 id="controlla">2. Controlla la sessione</h2>
-<p>Dopo l'accesso Kinde verrai reindirizzato alla pagina iniziale della PWA. Puoi tornare qui per verificare la sessione senza usare Firebase. Non inserire credenziali in questa pagina.</p>
+<p>Dopo l'accesso tornerai alla PWA. Puoi verificare la sessione senza inserire credenziali su questa pagina.</p>
 <div class="actions"><button type="button" id="check-session">Verifica sessione Kinde</button><button type="button" id="end-session" hidden>Termina sessione TheLogBook</button></div>
 <p id="session-result" role="status" aria-live="polite">Verifica della sessione in corso…</p>
 <p>La disconnessione termina soltanto la sessione applicativa D1. Non chiude la sessione SSO Kinde né cancella i dati locali.</p>
 </section>
-<section aria-labelledby="d1-test">
-<h2 id="d1-test">3. Verifica D1 (solo account di prova)</h2>
-<p>Questo controllo legge soltanto lo stato del consenso sul database Cloudflare. Non registra un consenso, non apre l'archivio e non invia dati sanitari.</p>
-<div class="actions"><button type="button" id="check-d1" hidden disabled>Verifica collegamento D1</button></div>
-<p id="d1-result" role="status" aria-live="polite">Collegamento D1 non verificato.</p>
-<p><a href="/?collaudo-kinde=1" id="start-test" hidden>Apri il collaudo guidato dell’account di prova</a></p>
-</section>
 <section aria-labelledby="limiti">
-<h2 id="limiti">Limiti del collaudo</h2>
-<p>La sessione Kinde e la lettura D1 sono verifiche distinte. La PWA pubblica permette di proseguire come ospite con dati salvati sul dispositivo oppure di accedere con Kinde; le funzioni fitness dell'account Cloudflare/Kinde restano disabilitate nell'accesso normale. Il collaudo separato è limitato dal server all'unico account autorizzato e scade il 2 dicembre 2026 alle 01:00 (ora italiana). Usa soltanto dati fittizi; la sincronizzazione, la revoca e la cancellazione richiedono prove effettive, non bastano queste schermate.</p>
+<h2 id="limiti">Limiti della verifica</h2>
+<p>Una sessione Kinde valida non autorizza automaticamente il fitness: consenso, cifratura e sincronizzazione richiedono controlli separati. La modalità senza account della PWA resta locale al dispositivo.</p>
 </section>
-</main><footer class="foot"><span>TheLogBook · Diagnostica temporanea</span><a href="/privacy">Informativa sulla privacy</a></footer>
+</main><footer class="foot"><span>TheLogBook · Diagnostica accesso</span><a href="/privacy">Informativa sulla privacy</a></footer>
 </div>
 </body>
 </html>
