@@ -6,6 +6,15 @@
 
 **Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md) e [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
+**Eccezione candidata test-only (29/11/2026):** `/?collaudo-kinde=1`
+monta consenso e revoca espliciti soltanto nella finestra temporanea e
+dietro autorizzazione server D1 limitata all'owner di prova. Il percorso
+normale rimane `identityOnly`. La revoca non può essere automatizzata da
+un link o da un test: il titolare decide con conferma separata, il marker
+locale blocca prima del POST e soltanto una prova SQL terminale più il
+registro indipendente possono attestare l'erasure. La PR/CI non sono prova
+del funzionamento reale su Cloudflare; [quadro operativo](../../docs/operations/cloudflare-current-state.md).
+
 ## CF-06 — Confine fra revoca salute e cancellazione account
 
 La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scrittura terminale (#1403), non un controllo antecedente; in caso di lease scaduto non distruggere ADK né produrre ricevute. La pipeline account candidata (#1404/#1405) aggiunge deny indipendente e prova Kinde-last; non confondere la ricevuta di revoca o la finalizzazione dei soli dati salute con cancellazione account completa. Il marker attività dell'account non è prova di consenso. Il percorso account, incluso enqueue inattività e cron, non è attivato: vedere [Ciclo account](account-lifecycle.md) e [CF-06](https://github.com/gernotfound/logbook/issues/1060).
