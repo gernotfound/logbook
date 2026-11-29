@@ -2,6 +2,21 @@
 
 **Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
 
+## CF-04 · Checkpoint deploy con smoke non conforme · 29 novembre 2026
+
+PR [#1541](https://github.com/gernotfound/logbook/pull/1541) integrata
+allo SHA `9e31382ab3e40a7e6be2825908e058d47eec9487`: gate CI,
+Main Release Gate e CodeQL verdi. Deploy frontend Cloudflare
+`6ade86ca-06b0-4611-8aee-7ab6f9c937cc`, versione
+`a86145c7-e53b-457a-b44f-666cef012abe` 100%, binding privato
+`D1_API`, flag test-only enabled, scadenza 02/12/2026 e secret digest
+ancora presente (solo nome/tipo verificati). **Run smoke 46249262925
+fallita:** GET anonimo su rotta D1 nota ha restituito 405 anziché 404;
+POST anonimo di status ha restituito 404/no-store. Candidato v2.803.0
+limita al bordo i metodi D1 non-POST senza consultare servizi privati.
+Ripetere CI, deploy e smoke: nessuna prova di lettura D1 da browser
+autenticato ancora disponibile. NO-GO fitness/cancellazione salute.
+
 ## CF-04 · Finestra di test D1 con identità limitata · 29 novembre 2026
 
 Readback provider: D1 isolata con **1 principal attivo e verificato,

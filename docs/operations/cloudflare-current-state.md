@@ -1,5 +1,30 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Riconciliazione smoke pubblico D1 · 29 novembre 2026 · candidata v2.803.0
+
+**PARZIALE / HANDOFF dopo PR #1541.** La PR
+[#1541](https://github.com/gernotfound/logbook/pull/1541), integrata in
+`main` allo SHA `9e31382ab3e40a7e6be2825908e058d47eec9487`, ha
+superato CI PR e Main Release Gate + CodeQL sul nuovo SHA. Il frontend
+Cloudflare è stato effettivamente distribuito (deployment
+`6ade86ca-06b0-4611-8aee-7ab6f9c937cc`, versione
+`a86145c7-e53b-457a-b44f-666cef012abe` 100%); readback provider:
+`D1_API` verso l'API isolata, flag `D1_GATEWAY_ENABLED=enabled`, scadenza
+`2026-12-02T00:00:00Z`, binding secret_text
+`D1_TEST_OWNER_SHA256` presente, senza rivelarne il valore.
+
+**Anomalia verificata:** lo smoke post-deploy della run GitHub
+`46249262925` è **fallito**: `GET /v1/cloud-key/sync` senza sessione
+restituiva `405`, mentre il contratto di non enumerabilità richiede `404`.
+La risposta anonima `POST /v1/consent/status` è stata osservata in HTTPS
+come **404 / no-store**, e la nuova diagnostica è servita dalla pagina
+pubblica; questi risultati non sanano lo smoke fallito. Causa: il gateway
+riusabile valuta il metodo prima del preflight Kinde; la candidata
+v2.803.0 rende tutte le richieste pubbliche D1 non-POST **404 al bordo**
+senza toccare Kinde/D1, conservando il routing OAuth. Necessario nuovo
+gate exact-SHA, deploy, smoke e readback. Non ancora osservata la lettura
+autenticata dell'owner né due dispositivi; **NO-GO fitness**.
+
 ## Collaudo reale D1 con un account test · 29 novembre 2026 · candidata v2.802.0
 
 **PARZIALE / NO-GO fitness pubblico.** Dopo la schermata di login Kinde
