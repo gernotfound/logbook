@@ -33,12 +33,25 @@ function renderAccount(isGuest = false) {
 }
 
 describe('shared Kinde session → candidate account entry', () => {
+    it('keeps the signed-out login controls and the single app heading contract', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        renderAccount();
+        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        expect(screen.getByRole('main').id).toBe('auth-kinde-entry');
+        expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
+        expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+        expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+    });
+
     it('reads identity and consent exactly once, then requires explicit legal choices', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
         vi.mocked(readKindeCandidateAccess).mockResolvedValue(required);
         vi.mocked(acceptKindeCandidateInitialConsent).mockResolvedValue(confirmed);
         renderAccount();
         const submit = await screen.findByRole('button', { name: 'Conferma consenso' });
+        expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
+        expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+        expect(screen.getByRole('main').id).toBe('auth-kinde-entry');
         expect(submit).toHaveProperty('disabled', true);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
@@ -47,6 +60,7 @@ describe('shared Kinde session → candidate account entry', () => {
         for (const checkbox of screen.getAllByRole('checkbox')) fireEvent.click(checkbox);
         fireEvent.click(submit);
         await screen.findByTestId('verified-fitness-realm-entry');
+        expect(screen.getByRole('main').getAttribute('data-fitness-ready')).toBe('true');
         expect(acceptKindeCandidateInitialConsent).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
     });

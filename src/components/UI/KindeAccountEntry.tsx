@@ -172,17 +172,16 @@ function KindeAccountEntryView({
     );
 
     return (
-        <main id={identityOnly ? 'auth-kinde-entry' : undefined}
+        <main id="auth-kinde-entry"
             onClickCapture={candidateEnabled && candidateActivityEnabled ? event => {
                 // Keyboard activation also produces a click. Never inspect the
                 // clicked content or treat focus/network availability as use.
                 if (event.isTrusted) void session.reportInteraction();
             } : undefined}
-            className={`auth-login-card ui-login-box-1${showFitnessEntry ? ' auth-fitness-card' : ''}`}
+            className="auth-login-card ui-login-box-1"
+            data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
-            {identityOnly
-                ? <h2 id={titleId}>Accesso con Kinde</h2>
-                : <h1 id={titleId}>TheLogBook · Accesso Kinde</h1>}
+            <h2 id={titleId}>Accesso con Kinde</h2>
             {phase === 'checking' && <p role="status">Verifica della sessione…</p>}
             {phase === 'guest-blocked' && (
                 <p role="alert">È presente un archivio ospite. Il trasferimento verso Kinde non è ancora abilitato: i tuoi dati locali sono conservati. Resta nella modalità locale.</p>
