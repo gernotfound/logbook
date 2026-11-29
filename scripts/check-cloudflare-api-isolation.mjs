@@ -4,10 +4,10 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
 
-const DB_ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
-const DB_NAME = 'thelogbook-cf02-eu-isolated-20261113';
-const RECOVERY_DB_ID = '19dad53f-0dda-4503-b161-758ac8cb7b21';
-const RECOVERY_DB_NAME = 'thelogbook-cf08-fence-eu-isolated-20261116';
+const DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+const DB_NAME = 'thelogbook-prod-app-eu-fresh-20261129';
+const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
+const RECOVERY_DB_NAME = 'thelogbook-prod-recovery-eu-fresh-20261129';
 const GATE = 'thelogbook-cf03-auth-gate-isolated';
 const WORKER_NAME = 'thelogbook-api-isolated';
 const ORIGIN = 'https://thelogbook.me';

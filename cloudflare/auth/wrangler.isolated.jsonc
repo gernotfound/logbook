@@ -7,8 +7,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "thelogbook-cf02-eu-isolated-20261113",
-      "database_id": "9aa51833-8adc-495f-bdfc-93b5542e8023",
+      "database_name": "thelogbook-prod-app-eu-fresh-20261129",
+      "database_id": "347ead53-e44d-4507-8c8f-94d1d3bf1fd5",
       "migrations_dir": "../api/migrations"
     }
   ],

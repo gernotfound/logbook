@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { verifyPrivateWorkerBindings } from '../../scripts/verify-cloudflare-api-provider.mjs';
 
-const db = '9aa51833-8adc-495f-bdfc-93b5542e8023';
-const registry = '19dad53f-0dda-4503-b161-758ac8cb7b21';
+const db = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+const registry = 'b06447f8-47f2-476e-9772-332af43f1c29';
+const priorDb = '9aa51833-8adc-495f-bdfc-93b5542e8023';
+const priorRegistry = '19dad53f-0dda-4503-b161-758ac8cb7b21';
 const gate = 'thelogbook-cf03-auth-gate-isolated';
 const dataWorker = 'thelogbook-api-isolated';
 const zone = 'abcdef0123456789abcdef0123456789';
@@ -128,7 +130,7 @@ void test('fails closed when KEK is missing, plaintext, duplicated or provider p
 void test('private Worker deployment preflights and rechecks the KEK after exact-main gate', () => {
   const yml = readFileSync(new URL('../../.github/workflows/cloudflare-api-isolated.yml', import.meta.url), 'utf8');
   const verify = 'run: node scripts/verify-cloudflare-api-provider.mjs';
-  const preflight = yml.indexOf(verify);
+  const preflight = yml.indexOf(verify + ' --allow-prior-pair');
   const mainLease = yml.indexOf('name: Verify main lease again immediately before provider writes');
   const deployAuth = yml.indexOf('name: Deploy private auth gate');
   const secondLease = yml.indexOf('name: Verify main lease before second provider write');
@@ -139,6 +141,29 @@ void test('private Worker deployment preflights and rechecks the KEK after exact
     && preflight < mainLease && mainLease < deployAuth
     && deployAuth < secondLease && secondLease < deployApi && deployApi < postDeploy);
   assert.doesNotMatch(yml, /secret put|CLOUD_ACCOUNT_KEK_V1\s*:/);
+});
+
+void test('cutover preflight accepts only a known, correctly paired old D1 without relaxing final attestation', async () => {
+  const prefix = '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/';
+  const gatePrior = settings[gate].bindings.map(binding => binding.name === 'DB'
+    ? { ...binding, id: priorDb, database_id: priorDb } : binding);
+  const apiPrior = settings[dataWorker].bindings.map(binding => binding.name === 'DB'
+    ? { ...binding, id: priorDb, database_id: priorDb }
+    : binding.name === 'RECOVERY_DB'
+      ? { ...binding, id: priorRegistry, database_id: priorRegistry } : binding);
+  const old = cloudflareMock({
+    [prefix + gate + '/settings']: { success: true, result: { bindings: gatePrior } },
+    [prefix + dataWorker + '/settings']: { success: true, result: { bindings: apiPrior } },
+  });
+  await assert.rejects(verifyPrivateWorkerBindings(args(old)), /D1 UUID/);
+  await verifyPrivateWorkerBindings({ ...args(old), allowPriorPair: true });
+  const mixedRecovery = apiPrior.map(binding => binding.name === 'RECOVERY_DB'
+    ? { ...binding, id: registry, database_id: registry } : binding);
+  const inconsistent = cloudflareMock({ [prefix + dataWorker + '/settings']: {
+    success: true, result: { bindings: mixedRecovery },
+  } });
+  await assert.rejects(verifyPrivateWorkerBindings({ ...args(inconsistent), allowPriorPair: true }),
+    /independent erasure D1/);
 });
 
 void test('rejects substituted or main-DB alias recovery bindings', async () => {
