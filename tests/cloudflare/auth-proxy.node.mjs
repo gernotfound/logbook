@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import handler from '../../cloudflare/auth-proxy.mjs';
+import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy } from '../../cloudflare/api-route-policy.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
 const req = (path, init) => new Request(ORIGIN + path, init);
@@ -17,8 +19,8 @@ void test('retired Firebase Hosting helpers and all other unsupported URLs never
   try {
     for (const path of [
       '/__/auth', '/__/auth/', '/__/auth/iframe', '/__/auth/handler?code=synthetic',
-      '/__/authx/iframe', '/__/unrelated', '/v1/sync/control',
-      '/v1/cloud-key/sync', '/api/auth/kinde/unknown', '/api/auth/session/extra',
+      '/__/authx/iframe', '/__/unrelated', '/v1/sync/unknown',
+      '/v1/cloud-key/unknown', '/v1/auth/logout', '/api/auth/kinde/unknown', '/api/auth/session/extra',
       '/assets/missing.js',
     ]) {
       const response = await handler.fetch(req(path), env);
@@ -38,8 +40,68 @@ void test('public Worker code and routing configuration contain no retired Fireb
   assert.ok(config.assets.run_worker_first.every(route => !route.startsWith('/__/')));
   assert.deepEqual(config.assets.run_worker_first, [
     '/api/auth/kinde/start', '/api/auth/kinde/callback',
-    '/api/auth/session', '/api/auth/logout',
+    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES,
   ]);
+  assert.equal(config.vars.D1_GATEWAY_ENABLED, 'disabled');
+  assert.deepEqual([...PUBLIC_D1_ROUTES].sort(), CANDIDATE_API_ROUTE_PATHS
+    .filter(path => candidateApiRoutePolicy(path)?.public).sort());
+});
+
+void test('public Worker sends only enumerated D1 POSTs to the private binding', async () => {
+  const calls = [];
+  const env = {
+    APP_ORIGIN: ORIGIN,
+    D1_GATEWAY_ENABLED: 'enabled',
+    KINDE_HTTP: { fetch: async () => { throw Error('OAuth must not receive fitness'); } },
+    D1_API: { async fetch(request) {
+      calls.push(request);
+      return Response.json({ error: 'not-signed-in' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+    } },
+  };
+  for (const path of PUBLIC_D1_ROUTES) {
+    const response = await handler.fetch(req(path, {
+      method: 'POST', headers: { Origin: ORIGIN, 'Sec-Fetch-Site': 'same-origin',
+        Cookie: '__Host-logbook_session=synthetic', 'x-csrf-token': 'synthetic',
+        Authorization: 'Bearer never-forward', 'cf-connecting-ip': '203.0.113.10' },
+    }), env);
+    assert.equal(response.status, 401, path);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+  assert.equal(calls.length, PUBLIC_D1_ROUTES.length);
+  for (const request of calls) {
+    assert.equal(request.method, 'POST');
+    assert.equal(request.redirect, 'manual');
+    assert.equal(request.headers.get('cookie'), '__Host-logbook_session=synthetic');
+    assert.equal(request.headers.get('x-csrf-token'), 'synthetic');
+    assert.equal(request.headers.has('authorization'), false);
+    assert.equal(request.headers.has('cf-connecting-ip'), false);
+  }
+  assert.equal((await handler.fetch(req('/v1/auth/logout', { method: 'POST', headers: { Origin: ORIGIN } }), env)).status, 404);
+  assert.equal((await handler.fetch(req('/v1/sync/control', { method: 'GET' }), env)).status, 405);
+  assert.equal((await handler.fetch(req('/v1/sync/control', {
+    method: 'POST', headers: { Origin: 'https://attacker.invalid' },
+  }), env)).status, 403);
+  assert.equal(calls.length, PUBLIC_D1_ROUTES.length);
+  assert.equal((await handler.fetch(req('/v1/sync/control', {
+    method: 'POST', headers: { Origin: ORIGIN },
+  }), { APP_ORIGIN: ORIGIN, D1_GATEWAY_ENABLED: 'enabled', KINDE_HTTP: env.KINDE_HTTP })).status, 503);
+});
+
+void test('deployed default denies every D1 route before reaching a private binding', async () => {
+  let forwarded = 0;
+  const backend = { fetch: async () => { forwarded++; return new Response(null, {
+    status: 204, headers: { 'Cache-Control': 'no-store' },
+  }); } };
+  for (const flag of [undefined, 'disabled', 'true', 'Enabled']) {
+    for (const path of PUBLIC_D1_ROUTES) {
+      const response = await handler.fetch(req(path, {
+        method: 'POST', headers: { Origin: ORIGIN },
+      }), { APP_ORIGIN: ORIGIN, D1_GATEWAY_ENABLED: flag, D1_API: backend });
+      assert.equal(response.status, 404, path + ' flag=' + flag);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+  }
+  assert.equal(forwarded, 0);
 });
 
 void test('Kinde OAuth is still forwarded solely over private binding with no external fetch', async () => {

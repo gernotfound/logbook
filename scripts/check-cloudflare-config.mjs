@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy } from '../cloudflare/api-route-policy.mjs';
 
 const failures = [];
 const wrangler = JSON.parse(readFileSync('cloudflare/wrangler.jsonc', 'utf8'));
@@ -11,16 +13,25 @@ const productionWorkflow = readFileSync('.github/workflows/cloudflare-candidate.
 const authorizedWorkerFirst = [
   '/api/auth/kinde/start', '/api/auth/kinde/callback',
   '/api/auth/session', '/api/auth/logout',
+  ...PUBLIC_D1_ROUTES,
 ];
+if (new Set(PUBLIC_D1_ROUTES).size !== PUBLIC_D1_ROUTES.length ||
+    CANDIDATE_API_ROUTE_PATHS.filter(path => candidateApiRoutePolicy(path)?.public).sort().join(',') !==
+      [...PUBLIC_D1_ROUTES].sort().join(',')) {
+  failures.push('D1 gateway paths must match exactly the reviewed public Auth Gate policy');
+}
 if (wrangler.main !== './auth-proxy.mjs' || wrangler.assets?.directory !== '../dist' ||
     wrangler.assets?.binding !== 'ASSETS' || wrangler.assets?.not_found_handling !== '404-page' ||
     JSON.stringify(wrangler.assets?.run_worker_first) !== JSON.stringify(authorizedWorkerFirst) ||
-    wrangler.services?.length !== 1 ||
+    wrangler.services?.length !== 2 ||
     wrangler.services[0]?.binding !== 'KINDE_HTTP' ||
     wrangler.services[0]?.service !== 'thelogbook-cf03-kinde-http-isolated' ||
+    wrangler.services[1]?.binding !== 'D1_API' ||
+    wrangler.services[1]?.service !== 'thelogbook-api-isolated' ||
     wrangler.vars?.APP_ORIGIN !== 'https://thelogbook.me' ||
-    Object.keys(wrangler.vars ?? {}).join(',') !== 'APP_ORIGIN') {
-  failures.push('Frontend must expose only explicit OAuth/session paths to the isolated Kinde Worker');
+    wrangler.vars?.D1_GATEWAY_ENABLED !== 'disabled' ||
+    Object.keys(wrangler.vars ?? {}).sort().join(',') !== 'APP_ORIGIN,D1_GATEWAY_ENABLED') {
+  failures.push('Frontend must expose only the reviewed OAuth and private-D1 paths via exact bindings');
 }
 if (wrangler.workers_dev !== false || wrangler.preview_urls !== false ||
     JSON.stringify(wrangler.routes) !== JSON.stringify([{ pattern: 'thelogbook.me', custom_domain: true }]) ||

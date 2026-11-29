@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import frontend from '../../cloudflare/auth-proxy.mjs';
+import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
 const paths = [
@@ -38,17 +39,19 @@ function get(path, headers = {}) {
   return new Request(ORIGIN + path, { headers });
 }
 
-void test('frontend mounts only four exact Kinde routes, never a wildcard or D1 health API', () => {
+void test('frontend mounts only enumerated Kinde and private D1 routes, never a wildcard', () => {
   const config = JSON.parse(readFileSync(
     new URL('../../cloudflare/wrangler.jsonc', import.meta.url), 'utf8',
   ));
   assert.deepEqual(config.assets.run_worker_first, [
-    ...paths,
+    ...paths, ...PUBLIC_D1_ROUTES,
   ]);
   assert.deepEqual(config.services, [{
     binding: 'KINDE_HTTP', service: 'thelogbook-cf03-kinde-http-isolated',
+  }, {
+    binding: 'D1_API', service: 'thelogbook-api-isolated',
   }]);
-  assert.deepEqual(config.vars, { APP_ORIGIN: ORIGIN });
+  assert.deepEqual(config.vars, { APP_ORIGIN: ORIGIN, D1_GATEWAY_ENABLED: 'disabled' });
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
   assert.equal(config.routes.length, 1);
@@ -91,13 +94,13 @@ void test('OAuth callback accepts cross-site navigation while preserving state a
   assert.equal(requests[0].headers.get('sec-fetch-site'), 'cross-site');
 });
 
-void test('all session/health/API boundaries fail closed when not explicitly mounted', async () => {
+void test('all unrecognized session/health/API boundaries fail closed', async () => {
   const { env, requests } = harness(async () => new Response('denied', {
     status: 401, headers: { 'Cache-Control': 'no-store' },
   }));
   for (const bad of [
-    '/v1/sync/commit', '/v1/consent/status', '/v1/cloud-key/sync',
-    '/v1/cloud-key/recovery-inspect',
+    '/v1/sync/unknown', '/v1/consent/unknown', '/v1/cloud-key/unknown',
+    '/v1/auth/logout',
     '/api/auth/kinde/unapproved', '/api/auth/kinde/start/extra',
     '/api/auth/provider', '/api/session',
   ]) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
 
 const DB_ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
 const DB_NAME = 'thelogbook-cf02-eu-isolated-20261113';
@@ -61,8 +62,8 @@ export function validateIsolatedWorkers(api, gate) {
   return errors;
 }
 
-// Keep the Kinde Worker privately isolated even when the public frontend
-// exposes only four authentication endpoints for controlled OAuth testing.
+// Keep the Kinde Worker privately isolated even while the public frontend
+// stages an explicitly disabled D1 gateway for a later approved cutover.
 export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
   const errors = [];
   const check = (ok, message) => { if (!ok) errors.push(message); };
@@ -96,13 +97,17 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
   check(frontend?.name === 'thelogbook-frontend'
     && frontend?.main === './auth-proxy.mjs'
     && frontend?.assets?.run_worker_first?.join(',') ===
-      '/api/auth/kinde/start,/api/auth/kinde/callback,/api/auth/session,/api/auth/logout'
-    && frontend?.services?.length === 1
+      ['/api/auth/kinde/start', '/api/auth/kinde/callback', '/api/auth/session',
+        '/api/auth/logout', ...PUBLIC_D1_ROUTES].join(',')
+    && frontend?.services?.length === 2
     && frontend.services[0]?.binding === 'KINDE_HTTP'
     && frontend.services[0]?.service === 'thelogbook-cf03-kinde-http-isolated'
+    && frontend.services[1]?.binding === 'D1_API'
+    && frontend.services[1]?.service === 'thelogbook-api-isolated'
     && frontend?.vars?.APP_ORIGIN === ORIGIN
-    && Object.keys(frontend?.vars ?? {}).join(',') === 'APP_ORIGIN',
-  'kinde: frontend OAuth-only route or binding mismatch');
+    && frontend?.vars?.D1_GATEWAY_ENABLED === 'disabled'
+    && Object.keys(frontend?.vars ?? {}).sort().join(',') === 'APP_ORIGIN,D1_GATEWAY_ENABLED',
+  'kinde: frontend reviewed first-party route or binding mismatch');
   return errors;
 }
 

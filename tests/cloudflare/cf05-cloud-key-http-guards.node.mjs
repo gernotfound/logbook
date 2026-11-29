@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { ORIGIN, SYNC, INSPECT, RIGHTS, createCloudKeyHttpFixture as fixture,
   renewSessionWithoutEmail } from './cloud-key-http-fixture.mjs';
 
@@ -292,15 +293,17 @@ void test('independent cutoff blocks rights ciphertext even while restored appli
   } finally { f.close(); }
 });
 
-void test('candidate route is private in the published frontend configuration', () => {
+void test('reviewed cloud-key routes use only a private Worker service binding', () => {
   const config = JSON.parse(readFileSync(new URL('../../cloudflare/wrangler.jsonc', import.meta.url), 'utf8'));
   assert.equal(config.main, './auth-proxy.mjs');
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
-  assert.deepEqual(config.assets.run_worker_first, ['/api/auth/kinde/start', '/api/auth/kinde/callback', '/api/auth/session', '/api/auth/logout']);
+  assert.deepEqual(config.assets.run_worker_first, ['/api/auth/kinde/start', '/api/auth/kinde/callback', '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES]);
   assert.equal(config.d1_databases, undefined);
   assert.deepEqual(config.services, [{
     binding: 'KINDE_HTTP', service: 'thelogbook-cf03-kinde-http-isolated',
+  }, {
+    binding: 'D1_API', service: 'thelogbook-api-isolated',
   }]);
-  assert.equal(config.services.find(item => item.binding === 'D1_API'), undefined);
+  assert.equal(config.services.find(item => item.binding === 'D1_API')?.service, 'thelogbook-api-isolated');
 });
