@@ -131,7 +131,7 @@ void test('Kinde signed subjects retain separate D1 consent and replica register
   } finally { f.close(); }
 });
 
-void test('two OAuth-issued sessions share one owner-scoped D1 replica and survive a sibling logout', async () => {
+void test('two OAuth-issued sessions share owner-scoped D1 data with independent replicas across logout', async () => {
   const f = await fixture();
   try {
     const first = await f.login();
