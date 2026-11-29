@@ -4,6 +4,7 @@ import test from 'node:test';
 import kindeHttpWorker from '../../cloudflare/auth/kinde-http-worker.mjs';
 import apiWorker from '../../cloudflare/api/worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { fixture, ORIGIN, ISSUER, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptance } from './kinde-http-worker-fixture.mjs';
 
 void test('Kinde callback crosses consent and D1 replica gates only after explicit verified acceptance', async () => {
@@ -353,7 +354,7 @@ void test('first-party gateway completes synthetic Kinde → consent → ADK →
   } finally { f.close(); }
 });
 
-void test('private Kinde Worker remains unrouted while frontend exposes only four OAuth endpoints', () => {
+void test('private Kinde Worker stays unrouted with OAuth paths and a disabled D1 gateway', () => {
   const here = new URL('../../cloudflare/auth/', import.meta.url);
   const read = name => JSON.parse(readFileSync(new URL(name, here), 'utf8'));
   const candidate = read('wrangler.kinde.local.jsonc');
@@ -372,7 +373,7 @@ void test('private Kinde Worker remains unrouted while frontend exposes only fou
   assert.equal(candidate.d1_databases[0].database_name, gate.d1_databases[0].database_name);
   assert.equal(candidate.services[0].service, gate.name);
   assert.equal(candidate.ratelimits[0].name, 'AUTH_RATE_LIMITER');
-  assert.deepEqual(publicFrontend.assets.run_worker_first, ['/api/auth/kinde/start', '/api/auth/kinde/callback', '/api/auth/session', '/api/auth/logout']);
+  assert.deepEqual(publicFrontend.assets.run_worker_first, ['/api/auth/kinde/start', '/api/auth/kinde/callback', '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES]);
   assert.equal(publicFrontend.main, './auth-proxy.mjs');
 });
 

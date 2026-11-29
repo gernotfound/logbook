@@ -1,14 +1,15 @@
 import { routeCandidateFirstPartyApi } from './first-party-api-candidate.mjs';
+import { PUBLIC_D1_ROUTES } from './public-d1-route-list.mjs';
 
-// TheLogBook's public edge exposes only explicitly reviewed Kinde OAuth
-// and session endpoints. Removed Firebase Hosting's /__/auth/* helper proxy:
-// no request, redirect or fallback may reach the retired external provider.
+// Only explicitly reviewed paths can reach the appropriate private Worker.
+// No wildcard, asset fallback or legacy Firebase /__/auth/* proxy is allowed.
 const KINDE_AUTH_ROUTES = new Set([
   '/api/auth/kinde/start',
   '/api/auth/kinde/callback',
   '/api/auth/session',
   '/api/auth/logout',
 ]);
+const FIRST_PARTY_ROUTES = new Set([...KINDE_AUTH_ROUTES, ...PUBLIC_D1_ROUTES]);
 
 export default {
   async fetch(request, env) {
@@ -16,12 +17,18 @@ export default {
     try { url = new URL(request.url); } catch { return new Response(null, {
       status: 404, headers: { 'Cache-Control': 'no-store' },
     }); }
-    if (!KINDE_AUTH_ROUTES.has(url.pathname)) return new Response(null, {
+    if (!FIRST_PARTY_ROUTES.has(url.pathname)) return new Response(null, {
       status: 404, headers: { 'Cache-Control': 'no-store' },
     });
+    // The public Static Assets release is automatic after an approved main
+    // merge. Shipping a reviewed binding must not itself activate health APIs.
+    if (PUBLIC_D1_ROUTES.includes(url.pathname) && env?.D1_GATEWAY_ENABLED !== 'enabled') {
+      return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
     return routeCandidateFirstPartyApi(request, {
       APP_ORIGIN: env?.APP_ORIGIN,
       KINDE_HTTP: env?.KINDE_HTTP,
+      D1_API: env?.D1_API,
     });
   },
 };

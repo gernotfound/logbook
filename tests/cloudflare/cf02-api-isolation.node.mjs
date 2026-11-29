@@ -64,11 +64,12 @@ void test('pre-activation Kinde rejects public routes, wrong storage, no rate li
   }), []);
 });
 
-void test('OAuth-only frontend rejects extra D1 routes and unapproved service or secret bindings', () => {
+void test('enumerated frontend rejects wrong D1 routes and unapproved service or secret bindings', () => {
   for (const wrong of [
     { ...frontend, services: [] },
     { ...frontend, services: [{ binding: 'KINDE_HTTP', service: 'untrusted' }] },
-    { ...frontend, services: [...frontend.services, { binding: 'D1_API', service: 'thelogbook-api-isolated' }] },
+    { ...frontend, services: [...frontend.services, { binding: 'D1_API', service: 'untrusted' }] },
+    { ...frontend, services: frontend.services.map(s => s.binding === 'D1_API' ? { ...s, service: 'untrusted' } : s) },
     { ...frontend, vars: { ...frontend.vars, KINDE_CLIENT_SECRET: 'forbidden' } },
     { ...frontend, assets: { ...frontend.assets, run_worker_first: [
       ...frontend.assets.run_worker_first, '/v1/consent/*',

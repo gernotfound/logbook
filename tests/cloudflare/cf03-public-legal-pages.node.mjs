@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const about = readFileSync('public/about.html', 'utf8');
 const privacy = readFileSync('public/privacy.html', 'utf8');
@@ -31,7 +32,7 @@ void test('public documents are static, correctly labeled and linked for Google 
 void test('public pages bypass Workers API and unknown paths remain 404', () => {
   assert.equal(config.assets.not_found_handling, '404-page');
   assert.equal(config.assets.html_handling ?? 'auto-trailing-slash', 'auto-trailing-slash');
-  assert.deepEqual(config.assets.run_worker_first, ['/api/auth/kinde/start', '/api/auth/kinde/callback', '/api/auth/session', '/api/auth/logout']);
+  assert.deepEqual(config.assets.run_worker_first, ['/api/auth/kinde/start', '/api/auth/kinde/callback', '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES]);
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
 });

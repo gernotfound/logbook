@@ -1,4 +1,4 @@
-// Unmounted first-party boundary for the future Kinde/D1 cutover. Its callers
+// First-party boundary for the staged Kinde/D1 cutover. Its callers
 // must be deliberately enabled in the frontend Worker configuration after GO.
 // Never fall back to Static Assets for recognized API paths.
 import { edgeOAuthRateBucket, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
@@ -45,8 +45,8 @@ function permittedRoute(path) {
 /**
  * Candidate service-binding gateway; it does not create identity, grant consent,
  * decrypt an ADK or acknowledge a journal. Private Workers independently check
- * AuthGate, CSRF, owner, consent and D1. Only KINDE_HTTP is publicly
- * bound for OAuth/session; the D1_API fitness binding remains absent.
+ * AuthGate, CSRF, owner, consent and D1. Public D1_API binding must be
+ * separately approved and verified; this module alone grants no cutover.
  *
  * OAuth callback is the only GET and may arrive from a cross-site Kinde 303.
  * Every POST requires a same-origin Origin and browser fetch-site boundary.
