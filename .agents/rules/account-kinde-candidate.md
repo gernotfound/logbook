@@ -6,6 +6,18 @@
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); verificare [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
+**Integrazione React candidata post-v2.812.0 (29/11):** il branch di
+integrazione monta `KindeAccountEntry candidateMode="fitness"` da `App`
+e riusa l'unico observer `KindeAccountSessionProvider mode="fitness"`.
+Il mount non è autorizzazione: il realm si apre soltanto dopo consenso
+trusted, sessione/epoch e readiness cifrata; Kinde non diventa un finto
+`currentUser` Firebase e nessun writer guest può essere riusato.
+Il codice non è Production e non deve essere integrato/rilasciato prima di
+chiudere i gate in [stato Cloudflare](../../docs/operations/cloudflare-current-state.md):
+recovery D1 `sealed`/gen1 verificata, API `/v1/*` pubbliche 404, lifecycle
+account e aggiornamento PWA non ancora completi. Preservare i test del
+percorso identity-only e del candidato isolato fino al cutover provato.
+
 **Contratto Production dopo il ritiro del collaudo (candidato 29/11/2026):**
 `/` monta un solo ingresso Kinde `identityOnly`. L'utente sceglie
 «Accedi» o «Registrati», che inviano un POST vuoto ai percorsi first-party

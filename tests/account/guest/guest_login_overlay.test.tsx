@@ -103,11 +103,14 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         expect(screen.getByTestId('global-dialog')).toBeTruthy();
     });
 
-    it('mounts the identity-only Kinde boundary for unauthenticated visitors', () => {
+    it('mounts the owner-scoped Kinde account entry for unauthenticated visitors', () => {
         authState.isGuest = false;
         render(<App />);
         expect(screen.getByTestId('global-dialog')).toBeTruthy();
-        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('true');
+        const entry = screen.getByTestId('kinde-identity-entry');
+        expect(entry.getAttribute('data-identity-only')).toBe('false');
+        expect(entry.getAttribute('data-candidate-mode')).toBe('fitness');
+        expect(entry.getAttribute('data-lifecycle')).toBe('true');
         expect(screen.queryByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeNull();
     });
 
@@ -116,17 +119,17 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         window.history.replaceState({}, '', '/?collaudo-kinde=1');
         render(<App />);
         const entry = screen.getByTestId('kinde-identity-entry');
-        expect(entry.getAttribute('data-candidate-mode')).toBe('');
-        expect(entry.getAttribute('data-identity-only')).toBe('true');
-        expect(entry.getAttribute('data-lifecycle')).toBe('false');
+        expect(entry.getAttribute('data-candidate-mode')).toBe('fitness');
+        expect(entry.getAttribute('data-identity-only')).toBe('false');
+        expect(entry.getAttribute('data-lifecycle')).toBe('true');
         expect(screen.queryByText('Torna all’accesso normale')).toBeNull();
     });
 
-    it('keeps the public identity-only path for other query strings and guest mode', () => {
+    it('ignores test query strings and always selects the same account entry', () => {
         authState.isGuest = false;
         window.history.replaceState({}, '', '/?collaudo-kinde=1&altro=1');
         render(<App />);
-        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-candidate-mode')).toBe('');
+        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-candidate-mode')).toBe('fitness');
     });
 
     it('blocks bottom navigation, survives account transition, then closes after migration settles', async () => {

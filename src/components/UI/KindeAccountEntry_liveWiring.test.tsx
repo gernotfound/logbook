@@ -1,0 +1,82 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { AuthContext, defaultAuthContext } from '../../contexts/AuthContextDef';
+import { KindeAccountSessionProvider } from '../../contexts/auth/KindeAccountSessionProvider';
+import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
+import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
+import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
+import { verified, required, confirmed } from './KindeAccountEntryTestFixture';
+import { KindeAccountEntry } from './KindeAccountEntry';
+
+vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
+    readKindeCandidateIdentity: vi.fn(),
+}));
+vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => ({
+    ...await importOriginal(),
+    readKindeCandidateAccess: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
+    acceptKindeCandidateInitialConsent: vi.fn(),
+}));
+vi.mock('./KindeCandidateFitnessPanel', () => ({
+    KindeCandidateFitnessPanel: () => <div data-testid="verified-fitness-realm-entry" />,
+}));
+
+function renderAccount(isGuest = false) {
+    return render(
+        <AuthContext.Provider value={{ ...defaultAuthContext, isGuest }}>
+            <KindeAccountSessionProvider mode="fitness">
+                <KindeAccountEntry candidateMode="fitness" candidateActivityEnabled candidateLifecycleEnabled />
+            </KindeAccountSessionProvider>
+        </AuthContext.Provider>,
+    );
+}
+
+describe('shared Kinde session → candidate account entry', () => {
+    it('reads identity and consent exactly once, then requires explicit legal choices', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(required);
+        vi.mocked(acceptKindeCandidateInitialConsent).mockResolvedValue(confirmed);
+        renderAccount();
+        const submit = await screen.findByRole('button', { name: 'Conferma consenso' });
+        expect(submit).toHaveProperty('disabled', true);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+
+        for (const checkbox of screen.getAllByRole('checkbox')) fireEvent.click(checkbox);
+        fireEvent.click(submit);
+        await screen.findByTestId('verified-fitness-realm-entry');
+        expect(acceptKindeCandidateInitialConsent).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+    });
+
+    it('never requests account identity, consent or fitness while a local guest owns the device', async () => {
+        renderAccount(true);
+        await screen.findByText(/archivio ospite/);
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect(readKindeCandidateIdentity).not.toHaveBeenCalled();
+        expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+    });
+
+    it('does not show health data when the independent D1 gate rejects consent status', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        vi.mocked(readKindeCandidateAccess).mockRejectedValue(new Error('recovery sealed'));
+        renderAccount();
+        await screen.findByRole('button', { name: 'Riprova la verifica' });
+        expect(screen.queryByRole('button', { name: 'Conferma consenso' })).toBeNull();
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not unlock the archive from verified identity alone', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(required);
+        renderAccount();
+        await screen.findByRole('button', { name: 'Conferma consenso' });
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+    });
+});

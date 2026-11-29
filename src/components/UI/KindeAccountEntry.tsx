@@ -178,7 +178,8 @@ function KindeAccountEntryView({
                 // clicked content or treat focus/network availability as use.
                 if (event.isTrusted) void session.reportInteraction();
             } : undefined}
-            className="auth-login-card ui-login-box-1" aria-labelledby={titleId}>
+            className={`auth-login-card ui-login-box-1${showFitnessEntry ? ' auth-fitness-card' : ''}`}
+            aria-labelledby={titleId}>
             {identityOnly
                 ? <h2 id={titleId}>Accesso con Kinde</h2>
                 : <h1 id={titleId}>TheLogBook · Accesso Kinde</h1>}
@@ -294,14 +295,16 @@ function StandaloneKindeAccountEntry({
 }
 
 /**
- * The public application shares one session observer with its React runtime.
- * An isolated entry is still available for consent testing, but the live
- * identity-only path never starts a second probe or imports Firebase Auth.
+ * The application shares one session observer with its React runtime.
+ * Standalone instances remain available for isolated boundary tests; a second
+ * live observer must not compete with the first for the session rate budget.
  */
 export function KindeAccountEntry(props: EntryProps) {
     const shared = useSharedKindeAccountSession();
-    if (shared && props.identityOnly && !props.guestArchivePresent) {
-        return <KindeAccountEntryView session={shared} identityOnly onLocalGuest={props.onLocalGuest} />;
+    if (shared && !props.guestArchivePresent) {
+        return <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
+            candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
+            candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />;
     }
     return <StandaloneKindeAccountEntry {...props} />;
 }

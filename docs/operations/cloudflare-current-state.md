@@ -1,5 +1,31 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Integrazione React account Kinde · candidato non pubblicato (29 novembre 2026)
+
+**CRITICAL — SOLO BRANCH / NO-GO FITNESS.** Il candidato successivo alla
+v2.812.0 collega l'entrypoint React della PWA al lifecycle Kinde già isolato:
+un solo osservatore della sessione, primo consenso esplicito, pannello
+Allenamento/Nutrizione/Dati alimentato dal realm cifrato Kinde e accesso
+separato alla gestione di backup/revoca. Il mount non costruisce un utente
+Firebase, non attribuisce dati guest e non interpreta una sessione Kinde
+come permesso di leggere dati salute. Il vecchio parametro `collaudo-kinde`
+non concede accessi aggiuntivi.
+
+**Blocco reale verificato su Cloudflare:** il 29/11 la D1 Recovery Production
+`thelogbook-prod-recovery-eu-fresh-20261129` ha restituito in sola lettura
+`recovery_control.mode=sealed`, `generation=1`. Il Worker pubblico continua
+a respingere `/v1/*` con 404. Nessuna route, schema, segreto, registro o
+database è stato modificato per questa integrazione. Un eventuale merge
+del solo frontend sarebbe insufficiente e mostrerebbe una verifica non
+disponibile: **non distribuire senza gate Cloudflare e GO specifico**.
+
+Prima dell'attivazione servono il ciclo account Kinde completo (inclusi
+diritti e cancellazione), parità della normale PWA oltre ai pannelli
+candidati (Home, Impostazioni, catalogo e portabilità), barriera update/
+reload e recovery dei journal, quota/antiabuso e prove E2E con provider,
+due dispositivi e Safari/iOS. Solo il server, con consenso/ADK/owner,
+registro indipendente e ricevute valide, può autorizzare fitness e sync.
+
 ## Login/registrazione Production · candidato successivo al fresh start (29 novembre 2026)
 
 **CANDIDATO DI CODICE, NON ANCORA PROVA RUNTIME.** Il programma di prove

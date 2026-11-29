@@ -63,6 +63,14 @@ privilegi e le API fitness D1 pubbliche rimangono chiuse. Ogni giornata di
 prove manuali della PWA può produrre anomalie da diagnosticare nella console,
 senza considerarle automaticamente risolte né autorizzare il GO salute.
 
+**Candidato integrazione UI account (non rilasciato):** il ramo Kinde
+`candidateMode="fitness"` può sostituire l'ingresso identity-only solo
+dopo aver dimostrato l'equivalenza del lifecycle account, l'isolamento
+guest, il consenso/ADK/realm cifrato, la sicurezza del reload PWA e la
+disponibilità autorizzata di D1/Recovery. Il solo wiring React non
+autorizza il merge né il GO Production; verificare il registro live e
+la checklist in [stato Cloudflare](docs/operations/cloudflare-current-state.md).
+
 **Fresh start Cloudflare (decisione del proprietario):** non ci sono account o dati applicativi da trasferire nel nuovo backend. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute Firebase/Vercel. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; D1 sintetica è una sandbox.
 
 - **MUST:** proteggere guest locale, account, consenso, cifratura, journal, offline, multitab/multi-device, crash recovery, import/export, revoca, cancellazione e update PWA della baseline realmente supportata.

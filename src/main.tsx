@@ -230,7 +230,7 @@ export const initApp = async () => {
       <StrictMode>
         <ErrorBoundary>
           <GuestOnlyAuthProvider>
-            <KindeAccountSessionProvider>
+            <KindeAccountSessionProvider mode="fitness">
               <ReloadPrompt />
               <App />
             </KindeAccountSessionProvider>
