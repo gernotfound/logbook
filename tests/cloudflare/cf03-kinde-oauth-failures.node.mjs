@@ -23,6 +23,38 @@ void test('OIDC body reading shares the transport deadline even if a provider st
   assert.deepEqual(valid, { ok: true });
 });
 
+void test('OIDC JSON accepts 256 payload fragments but rejects a 257th even when empty', async () => {
+  const expected = { p: 'x'.repeat(248) };
+  const encoded = new TextEncoder().encode(JSON.stringify(expected));
+  assert.equal(encoded.byteLength, 256);
+  const fragments = Array.from(encoded, (_, index) => encoded.subarray(index, index + 1));
+  function streamed(extra = []) {
+    const chunks = [...fragments, ...extra];
+    let index = 0;
+    let cancelled = false;
+    const body = new ReadableStream({
+      pull(controller) {
+        if (index === chunks.length) controller.close();
+        else controller.enqueue(chunks[index++]);
+      },
+      cancel() { cancelled = true; },
+    }, { highWaterMark: 0 });
+    return {
+      response: new Response(body, { headers: { 'Content-Type': 'application/json' } }),
+      stats: () => ({ index, cancelled }),
+    };
+  }
+
+  const allowed = streamed();
+  assert.deepEqual(await boundedProviderJson(allowed.response, new AbortController().signal), expected);
+  assert.equal(allowed.stats().index, 256);
+
+  const excess = streamed([new Uint8Array()]);
+  await assert.rejects(boundedProviderJson(excess.response, new AbortController().signal),
+    /kinde-oauth-unavailable/);
+  assert.equal(excess.stats().cancelled, true);
+});
+
 void test('provider failure or malformed token response consumes state, never returns cookies', async () => {
   const f = await fixture();
   try {
