@@ -6,6 +6,13 @@
 
 **Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md) e [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
+**Stato infrastrutturale 30/11/2026:** il frontend Production ha già il
+service binding `D1_API`, ma il bootstrap pubblico resta identity-only e il
+percorso fitness non ha GO. Le note datate qui sotto descrivono incrementi
+candidati: la precedente assenza del binding non è più una condizione live.
+Nessun ambiente D1 di prova remoto va ricreato; simulazioni locali/CI e
+collaudo finale integrato seguono [#1053](https://github.com/gernotfound/logbook/issues/1053).
+
 **Stato dopo il ritiro del collaudo (candidato 29/11/2026):** il percorso
 pubblico rimane `identityOnly`: nessun parametro, compreso il precedente
 `/?collaudo-kinde=1`, monta consenso, revoca, fitness o dati salute.
@@ -67,7 +74,7 @@ sanitario reale, una prova di KEK recovery o un GO.
 
 Il solo percorso candidato `withKindeCandidateRightsCheckpoint()` può recuperare documenti **ancora cifrati** di un account che ha revocato il consenso ma ha un job sanitario `pending|processing`. Il suo trasporto usa esclusivamente `POST /v1/rights/scan`, mai `/v1/sync/*`, senza commit, ACK, riapertura del vault locale o installazione di un owner fitness. Il Worker richiede sessione Auth D1 attuale, cookie CSRF valido, owner derivato dalla sessione (mai dal body), consenso originale, revoca SQL e job non completato, oltre al registro `RECOVERY_DB` indipendente ancora aperto e senza cutoff; ricontrolla lo stato e il registro dopo la pagina prima di rispondere. Le pagine sono bounded (otto documenti), coerenti con una sola revisione e non possono diventare checkpoint incompleti o mescolati.
 
-Il client acquisisce temporaneamente la ADK per lo scopo `rights-export`, verifica AEAD per **tutti** i documenti e rimette a zero i byte della chiave al termine o al fallimento. L'email diventata successivamente non verificata non impedisce questo diritto se la sessione Auth resta valida; la stessa sessione non può però ottenere lo scope fitness. Un cutoff di cancellazione, una risposta non canonica, un cambio cookie/UID o la corruzione di un documento interrompono la lettura senza pubblicare un risultato parziale. Il callback consumer è soltanto **composizione per il futuro export**: non è un download JSON, un'esportazione completa e non include dati esclusivamente locali, journal pendenti o bozze device. Nessun diritto di cancellazione finale o GO pubblico è concesso da questo checkpoint. Il `KindeAccountSessionProvider` pubblico mantiene identity-only e la configurazione frontend continua a non esporre `D1_API`.
+Il client acquisisce temporaneamente la ADK per lo scopo `rights-export`, verifica AEAD per **tutti** i documenti e rimette a zero i byte della chiave al termine o al fallimento. L'email diventata successivamente non verificata non impedisce questo diritto se la sessione Auth resta valida; la stessa sessione non può però ottenere lo scope fitness. Un cutoff di cancellazione, una risposta non canonica, un cambio cookie/UID o la corruzione di un documento interrompono la lettura senza pubblicare un risultato parziale. Il callback consumer è soltanto **composizione per il futuro export**: non è un download JSON, un'esportazione completa e non include dati esclusivamente locali, journal pendenti o bozze device. Nessun diritto di cancellazione finale o GO pubblico è concesso da questo checkpoint. Il `KindeAccountSessionProvider` pubblico mantiene identity-only: il binding `D1_API` oggi presente non abilita questa UI.
 
 ## CF-05 — Riconciliazione read-only dopo risposta di revoca persa (19/11/2026)
 

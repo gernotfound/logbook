@@ -1,5 +1,14 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+**Readback Cloudflare 30/11/2026 (sola lettura):** restano solo le due D1
+TheLogBook **Production** app e Recovery EU. Sul Worker frontend il binding
+`D1_API` (`service`) è presente insieme al residuo `D1_TEST_OWNER_SHA256`
+(`secret_text`); non è prova di API fitness aperte, né autorizza l'uso del
+secret di collaudo. Nessun nuovo database o Worker di prova è richiesto.
+Il programma corrente è [#1053](https://github.com/gernotfound/logbook/issues/1053);
+i checkpoint seguenti conservano le prove alla loro data, senza prevalere
+sullo stato live da riverificare prima di operazioni.
+
 ## Piano operativo autenticazione Production · 29 novembre 2026
 
 **Kinde Production:** self-signup verificato attivo nella dashboard,

@@ -71,7 +71,17 @@ disponibilità autorizzata di D1/Recovery. Il solo wiring React non
 autorizza il merge né il GO Production; verificare il registro live e
 la checklist in [stato Cloudflare](docs/operations/cloudflare-current-state.md).
 
-**Fresh start Cloudflare (decisione del proprietario):** non ci sono account o dati applicativi da trasferire nel nuovo backend. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute Firebase/Vercel. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; D1 sintetica è una sandbox.
+**Destinazione e collaudo (decisione PO 29/11/2026):** unica PWA pubblica
+`thelogbook.me` e D1 **applicativa Production**; la D1 **Recovery Production**
+separata è un registro di protezione anti-resurrection, non un database di prova.
+Non creare né conservare nuove D1 remote test/staging o percorsi fitness di
+collaudo paralleli. Regressioni sintetiche e prove distruttive restano locali/CI;
+un'unica accettazione integrata con owner autorizzato e dati fittizi sul percorso
+reale segue i gate necessari. Non usare Production per stress, restore o reset
+di prova; il programma non concede GO a scritture, cron, cifratura/consenso
+salute o dismissioni senza verifiche e autorizzazioni specifiche.
+
+**Fresh start Cloudflare (decisione del proprietario):** non ci sono account o dati applicativi da trasferire nel nuovo backend. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute Firebase/Vercel. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
 
 - **MUST:** proteggere guest locale, account, consenso, cifratura, journal, offline, multitab/multi-device, crash recovery, import/export, revoca, cancellazione e update PWA della baseline realmente supportata.
 - **MUST:** dati corrotti, ciphertext orfani e versioni sconosciute non sono archivi vuoti; preservare la prova, fallire chiuso e non inventare owner, consenso o causalità.
@@ -115,7 +125,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Architettura e invarianti trasversali
 
-**Runtime e migrazione:** frontend React/Vite/TypeScript, Zustand, Zod e CSS nativo (niente Tailwind). Il bootstrap pubblico è guest + Kinde identity-only; fitness account Workers/D1 isolato. Firebase/Firestore/App Check e Vercel restano transitori nei chiamanti; non rimuoverli senza sostituti verificati. Verificare sempre codice, [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [stato operativo](docs/operations/cloudflare-current-state.md).
+**Runtime e migrazione:** frontend React/Vite/TypeScript, Zustand, Zod e CSS nativo (niente Tailwind). Il bootstrap pubblico è guest + Kinde identity-only; il fitness account è candidato nei Worker privati, non disponibile nel runtime pubblico. Il frontend ha già un binding `D1_API` verso il servizio privato (readback 30/11): il binding non apre route `/v1/*` né autorizza fitness. Firebase/Firestore/App Check e Vercel restano transitori nei chiamanti; non rimuoverli senza sostituti verificati. Verificare sempre codice, [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [stato operativo](docs/operations/cloudflare-current-state.md).
 
 **Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e restore richiedono evidenze indipendenti. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Verificare provider; [quadro operativo](docs/operations/cloudflare-current-state.md) e [runbook](docs/operations/cloudflare-workers-migration.md) sono checkpoint datati.
 

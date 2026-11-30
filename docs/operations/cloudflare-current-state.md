@@ -26,6 +26,25 @@ reload e recovery dei journal, quota/antiabuso e prove E2E con provider,
 due dispositivi e Safari/iOS. Solo il server, con consenso/ADK/owner,
 registro indipendente e ricevute valide, può autorizzare fitness e sync.
 
+## Inventario minimo confermato · 30 novembre 2026
+
+**Lettura Cloudflare, senza mutazioni:** due D1 TheLogBook, entrambe
+`jurisdiction=eu`: `thelogbook-prod-app-eu-fresh-20261129` (applicativa)
+e `thelogbook-prod-recovery-eu-fresh-20261129` (registro indipendente
+anti-resurrection). Il Worker `thelogbook-frontend` espone i binding
+`APP_ORIGIN` (`plain_text`), `ASSETS`, `KINDE_HTTP` e `D1_API` (entrambi
+`service`), oltre al residuo `D1_TEST_OWNER_SHA256` (`secret_text`);
+**nessun valore segreto letto**. Nessuna D1 di test TheLogBook è elencata.
+Il binding `D1_API` **non** dimostra autorizzazione o funzionamento delle
+route fitness; consenso, sessione/ADK, ACK, stato recovery e runtime HTTP
+sono prove autonome. Il sigillo Recovery `sealed`/generazione 1 è un
+readback SQL del **29/11**, non una nuova query SQL del 30/11.
+
+**Decisione attiva:** completare la PWA su `thelogbook.me` e D1 Production,
+senza ricreare database, Worker o UI di collaudo. Le regressioni sintetiche
+restano locali/CI; smoke/collaudo Production con owner e dati fittizi solo
+nei limiti dei GO previsti. [Piano #1053](https://github.com/gernotfound/logbook/issues/1053).
+
 ## Login/registrazione Production · candidato successivo al fresh start (29 novembre 2026)
 
 **CANDIDATO DI CODICE, NON ANCORA PROVA RUNTIME.** Il programma di prove
