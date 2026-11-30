@@ -18,6 +18,25 @@ L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recove
 
 ## Contratto e checkpoint del candidato
 
+**Enrollment del riferimento Kinde (candidato 30/11/2026):** il callback
+OAuth verificato può ora chiamare `createKindeErasureTargetWriter` prima di
+emettere la sessione, recuperando UID/epoch dalla lettura primaria del
+principal. Il Worker HTTP costruisce l'encoder AES-256-GCM non esportabile
+soltanto con `CF06_DELETION_ENROLLMENT_ENABLED=enabled`, `KINDE_ERASURE_KEY_B64`
+canonico e `KINDE_ERASURE_KEY_ID`; un errore di key/configurazione, readback,
+owner o riferimento già salvato impedisce il nuovo login. La chiave non viene
+esposta al client né salvata in D1; il subject cifrato è immutabile e vincolato
+alla coppia owner/tenant. **Il flag e il secret non sono nel manifesto Production:**
+il deploy esistente continua il login identity-only senza scrivere target.
+Questo step non implementa i percorsi pubblici di conferma/riautenticazione,
+la receipt di recovery, il job di cancellazione live o il cron. Prima di
+attivarli servono configurazione separata del secret, protezione delle rotazioni,
+prove di provider/Recovery e GO specifico.
+I trigger di deployment privato devono includere entrambe le dipendenze
+`kinde-erasure-target.mjs` e `kinde-erasure-target-store.mjs` nella closure
+statica del Kinde HTTP Worker; il controllo `cf02-api-isolation` e il piano
+di deployment main-only lo verificano su entrambi i Worker pertinenti.
+
 ### CF-06 — Cancellazione account e inattività candidate
 
 La cancellazione account è distinta dalla sola revoca salute. Riferimento Kinde da identità OIDC verificata, cifrato con chiave dedicata e vincolato all'owner; mai collegamento per email. La riautenticazione dedicata usa state/PKCE/nonce monouso, sessione/owner originari e prova temporale firmata effettiva: se discovery non attesta il supporto richiesto, negare, senza emissione di sessione normale. L'intento durevole precede il deny indipendente; la richiesta accettata blocca accesso e accoda erasure sanitaria se necessaria. Per la decisione manuale o da inattività e per la sua accettazione, un INSERT senza effetti richiede zero righe modificate e rilettura primaria senza la riga richiesta. Una scrittura dichiarata applicata seguita da una rilettura mancante o contraddittoria è un esito ambiguo; il recupero richiede la prova esatta. La prova di pulizia applicativa, ADK e floor indipendente precede l'eliminazione Kinde, sotto lease D1 corrente. ACK ambiguo o sola assenza non provano completamento. Pulire anche il marker attività del solo owner. Se il primo consenso ha committato solo nel D1 applicativo, il runner account riconcilia il floor indipendente `pending` direttamente a `blocked` (mai `active`) soltanto con richiesta esatta accettata, prova consenso, job sanitario della stessa generazione e deny indipendente esatto; readback dopo ACK incerto. Un registro sealed, mancante o incoerente resta bloccante. Le operazioni account catturano la generazione aperta del registro: deny e riconciliazione pending→blocked la verificano nel CAS e nel readback, i passi applicativi e le prove Management la confrontano prima degli effetti e prima di confermare. Un cambio invalida la prova, senza annullare un deny durevole o inventare un ACK provider. Un DELETE già inviato non può essere ritirato: se la risposta non è attestabile, conservare il target e lo stato non terminale. La quiescenza dei writer prima del restore rimane obbligatoria; non esiste una transazione cross-D1/provider. Il passo account seleziona la prima tabella auth non vuota dalla allowlist con un'unica lettura scoped e cancella al massimo un chunk: se concorrente e zero righe, retry senza attestare pulizia. Il floor terminale già esatto è provato dalla lettura primaria post-prova applicativa, sotto la generazione catturata dal chiamante; un avanzamento richiede invece CAS e nuova rilettura. La regressione del ciclo scheduler + GET/DELETE e finalizzazione conta le query su entrambe le D1 (budget candidato ≤45), non misura CPU, righe fatturate o runtime provider.

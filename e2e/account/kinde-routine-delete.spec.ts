@@ -1,5 +1,5 @@
 import { expect, test } from '../fixtures';
-import { mountKindePlanning, withKindeReplicaDevices } from './kindeReplicaFixture';
+import { mountKindePlanning, openKindeAccountArchive, withKindeReplicaDevices } from './kindeReplicaFixture';
 
 test('Kinde routine deletion requires confirmation and survives reload before its journal is acknowledged', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({
@@ -13,7 +13,7 @@ test('Kinde routine deletion requires confirmation and survives reload before it
 
         await first.bringToFront();
         await mountKindePlanning(first);
-        await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await openKindeAccountArchive(first);
         const library = first.getByRole('region', { name: 'Schede allenamento account' });
         await expect(library.getByText('Scheda da eliminare')).toBeVisible();
 
@@ -48,7 +48,7 @@ test('Kinde routine deletion requires confirmation and survives reload before it
         expect(receipts()).toBe(initialReceipts);
         allowFirstCommit();
         await mountKindePlanning(first);
-        await first.getByRole('button', { name: 'Apri archivio account' }).click();
+        await openKindeAccountArchive(first);
         await expect.poll(() => firstCommitStatuses, { timeout: 20_000 }).toEqual([429, 200]);
         await expect.poll(() => receipts(), { timeout: 20_000 }).toBe(initialReceipts + 1);
         await expect(library.getByText('Nessuna scheda creata.')).toBeVisible();

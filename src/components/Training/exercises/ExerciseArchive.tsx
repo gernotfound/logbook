@@ -16,6 +16,7 @@ const ARCHIVE_PAGE_SIZE = 50;
 interface ExerciseArchiveProps {
     library: readonly Exercise[];
     routines: readonly WorkoutRoutine[];
+    heading?: string;
     selectedExId: string | null;
     onSelectedExIdChange: (id: string | null) => void;
     onEditItem?: (exercise: Exercise) => void;
@@ -32,6 +33,7 @@ function TrackingIcon({ exercise }: { exercise: Exercise }) {
 export function ExerciseArchive({
     library,
     routines,
+    heading = 'La tua libreria',
     selectedExId,
     onSelectedExIdChange,
     onEditItem,
@@ -133,7 +135,7 @@ export function ExerciseArchive({
             </div>
 
             <div className="exercise-section-head">
-                <h3>La tua libreria</h3>
+                <h3>{heading}</h3>
                 <span>{filteredLibrary.length} {filteredLibrary.length === 1 ? 'esercizio' : 'esercizi'}</span>
             </div>
 

@@ -269,14 +269,15 @@ function exchangeCode(fetchImpl, config, code, verifier, signal) {
 /**
  * @param {{ issuer: string, clientId: string, clientSecret: string, apiAudience: string, appOrigin: string }} configuration
  * @param {{ rateLimit?: (request: Request) => Promise<boolean>, fetchImpl?: typeof fetch,
- * keySet?: (header: import('jose').JWSHeaderParameters, token: import('jose').FlattenedJWSInput) => Promise<CryptoKey | Uint8Array> }} [dependencies]
+ * keySet?: (header: import('jose').JWSHeaderParameters, token: import('jose').FlattenedJWSInput) => Promise<CryptoKey | Uint8Array>,
+ * ensureErasureTarget?: (db: any, owner: {uid: string, subject: string, authEpoch: number}) => Promise<void> }} [dependencies]
  */
-export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fetch, keySet } = {}) {
+export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fetch, keySet, ensureErasureTarget = null } = {}) {
   const config = requireConfiguration(configuration);
   if (typeof rateLimit !== 'function' || typeof fetchImpl !== 'function') {
     throw new TypeError('invalid-kinde-oauth-dependencies');
   }
-  const provision = createKindePrincipalProvisioner(config, keySet);
+  const provision = createKindePrincipalProvisioner(config, keySet, ensureErasureTarget);
 
   async function start(db, request) {
     const url = requestUrl(request, config.appOrigin, START_PATH, 'POST')

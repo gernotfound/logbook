@@ -22,7 +22,7 @@ export class KindePrincipalProvisionError extends Error {
  * unverified, client-provided UID or a race between separate identity tables.
  * Deleted/disabled principals are not recreated or reactivated on sign-in.
  */
-export function createKindePrincipalProvisioner(configuration, keySet) {
+export function createKindePrincipalProvisioner(configuration, keySet, ensureErasureTarget = null) {
   const verifyLoginProof = createKindeLoginProofVerifier(configuration, keySet);
   return async function provisionVerifiedPrincipal(db, oauthTokens, trustedNonce) {
     if (!db || typeof db.withSession !== 'function') {
@@ -68,6 +68,13 @@ export function createKindePrincipalProvisioner(configuration, keySet) {
         || !Number.isSafeInteger(principal.auth_epoch)
         || principal.auth_epoch < 1) {
         throw new Error('principal-not-active');
+      }
+      // The provider identity is recoverable for account deletion only after
+      // a verified OIDC callback. A required enrollment failure must prevent
+      // session issuance; never leave an authenticated owner undeletable.
+      if (ensureErasureTarget !== null) {
+        if (typeof ensureErasureTarget !== 'function') throw new Error('invalid-erasure-writer');
+        await ensureErasureTarget(db, { uid, subject: identity.subject, authEpoch: principal.auth_epoch });
       }
       return Object.freeze({ uid });
     } catch {

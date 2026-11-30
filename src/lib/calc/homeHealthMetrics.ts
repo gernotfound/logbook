@@ -7,6 +7,32 @@ import { parsePositiveWeight } from './workout';
 
 export type HomeWeightPeriod = '7d' | '30d' | '180d' | '365d';
 
+/** Shared chart projection: both account and guest use the same weight timeline. */
+export function buildHomeWeightChart(series: ReturnType<typeof calculateHomeWeightSeries>) {
+    const numDays = series.points.length;
+    return {
+        labels: series.dates.map(date => {
+            const parts = date.split('-');
+            return numDays <= 180
+                ? `${parts[2]}/${parts[1]}`
+                : `${parts[2]}/${parts[1]}/${parts[0].slice(2)}`;
+        }),
+        datasets: [{
+            label: 'Peso corporeo (kg)',
+            data: series.points,
+            tension: 0.35,
+            borderWidth: 2.5,
+            pointRadius: numDays <= 7 ? 5 : (numDays <= 30 ? 4 : (numDays <= 180 ? 3 : 2)),
+            pointHoverRadius: 7,
+            pointBorderWidth: 2,
+            pointHoverBackgroundColor: '#ffffff',
+            pointHoverBorderColor: '#38bdf8',
+            pointHoverBorderWidth: 3,
+            spanGaps: true,
+        }],
+    };
+}
+
 const DAYS_BY_PERIOD: Record<HomeWeightPeriod, number> = {
     '7d': 7, '30d': 30, '180d': 180, '365d': 365,
 };

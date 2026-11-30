@@ -131,6 +131,8 @@ void test('private main-only deployments cover every local module in their stati
     ['cloudflare/sql/**', 'cloudflare/sql/d1-time.mjs'],
     ['cloudflare/jobs/kinde-erasure-intent.mjs', 'cloudflare/jobs/kinde-erasure-intent.mjs'],
     ['cloudflare/jobs/kinde-inactivity-time.mjs', 'cloudflare/jobs/kinde-inactivity-time.mjs'],
+    ['cloudflare/jobs/kinde-erasure-target.mjs', 'cloudflare/jobs/kinde-erasure-target.mjs'],
+    ['cloudflare/jobs/kinde-erasure-target-store.mjs', 'cloudflare/jobs/kinde-erasure-target-store.mjs'],
     ['cloudflare/http/**', 'cloudflare/http/strict-empty-post.mjs'],
   ]) {
     assert.ok(apiSources.includes(source), source + ': no longer reached by private API');
@@ -138,6 +140,11 @@ void test('private main-only deployments cover every local module in their stati
   }
   assert.ok(kindeSources.includes('cloudflare/http/strict-empty-post.mjs'));
   assert.ok(kindeSources.includes('cloudflare/api-route-policy.mjs'));
+  for (const source of ['cloudflare/jobs/kinde-erasure-target.mjs',
+    'cloudflare/jobs/kinde-erasure-target-store.mjs']) {
+    assert.ok(kindeSources.includes(source));
+    assert.ok(missingPrivateSources(kindePaths.filter(path => path !== source), kindeSources).includes(source));
+  }
   assert.ok(missingPrivateSources(kindePaths.filter(path => path !== 'cloudflare/api-route-policy.mjs'),
     kindeSources).includes('cloudflare/api-route-policy.mjs'));
   assert.ok(missingPrivateSources(
@@ -172,6 +179,7 @@ void test('version-only releases skip private redeploy, but dependency or import
   for (const file of ['cloudflare/api/worker.mjs', 'cloudflare/recovery/runtime-sync-fence.mjs',
     'cloudflare/api-route-policy.mjs',
     'cloudflare/jobs/kinde-erasure-intent.mjs', 'cloudflare/jobs/kinde-inactivity-time.mjs',
+    'cloudflare/jobs/kinde-erasure-target.mjs', 'cloudflare/jobs/kinde-erasure-target-store.mjs',
     'scripts/verify-cloudflare-api-provider.mjs', 'scripts/verify-cloudflare-zone-routes.mjs']) {
     assert.equal(mustDeployPrivateWorker({ ...base, changed: [...base.changed, file] }), true);
   }

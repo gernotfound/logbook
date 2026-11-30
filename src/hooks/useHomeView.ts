@@ -1,37 +1,11 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import type { Exercise, NutritionDay, WorkoutSession } from '../types';
-import { calculateHomeWeightSeries, selectLatestHomeMeasurements, summarizeHomeNutrition, type HomeWeightPeriod, type HomeWeightStats } from '../lib/calc/homeHealthMetrics';
+import { buildHomeWeightChart, calculateHomeWeightSeries, selectLatestHomeMeasurements, summarizeHomeNutrition, type HomeWeightPeriod, type HomeWeightStats } from '../lib/calc/homeHealthMetrics';
 import { useAppStore } from '../store/useAppStore';
 import { getPainMuscleColors } from '../lib/calc/muscleMapPresentation';
 import { useLocalToday } from './useLocalToday';
+import { useHomeClock } from './useHomeClock';
 import { buildHomeMuscleExposureIndex, calculateHomeWorkoutStreak, getHomeWorkoutDate, getRecentHomeMuscles } from '../lib/calc/homeTrainingMetrics';
-
-const HOME_CLOCK_REFRESH_MS = 60 * 1000;
-
-function buildHomeWeightChart(series: ReturnType<typeof calculateHomeWeightSeries>) {
-    const numDays = series.points.length;
-    return {
-        labels: series.dates.map(date => {
-            const parts = date.split('-');
-            return numDays <= 180
-                ? `${parts[2]}/${parts[1]}`
-                : `${parts[2]}/${parts[1]}/${parts[0].slice(2)}`;
-        }),
-        datasets: [{
-            label: 'Peso corporeo (kg)',
-            data: series.points,
-            tension: 0.35,
-            borderWidth: 2.5,
-            pointRadius: numDays <= 7 ? 5 : (numDays <= 30 ? 4 : (numDays <= 180 ? 3 : 2)),
-            pointHoverRadius: 7,
-            pointBorderWidth: 2,
-            pointHoverBackgroundColor: '#ffffff',
-            pointHoverBorderColor: '#38bdf8',
-            pointHoverBorderWidth: 3,
-            spanGaps: true,
-        }],
-    };
-}
 
 export type HomeViewState = 
     | { loading: true }
@@ -76,48 +50,8 @@ export function useHomeView(isActive = true): HomeViewState {
     const activePains = useAppStore(state => state.userData?.activePains || EMPTY_PAINS);
     const dispatchDomainOperation = useAppStore(state => state.dispatchDomainOperation);
     const nutritionPlanning = useAppStore(state => state.userData?.nutritionPlanning);
-    const [homeClockNow, setHomeClockNow] = useState(() => Date.now());
+    const homeClockNow = useHomeClock(isActive);
     const homeDay = useLocalToday();
-
-    useEffect(() => {
-        if (!isActive) return;
-        let timeoutId: ReturnType<typeof setTimeout> | null = null;
-        let immediateId: ReturnType<typeof setTimeout> | null = null;
-        let active = true;
-
-        const scheduleNextRefresh = () => {
-            if (!active || document.visibilityState !== 'visible') return;
-            timeoutId = setTimeout(() => {
-                if (!active || document.visibilityState !== 'visible') return;
-                setHomeClockNow(Date.now());
-                scheduleNextRefresh();
-            }, HOME_CLOCK_REFRESH_MS);
-        };
-
-        const handleVisibilityChange = () => {
-            if (timeoutId) clearTimeout(timeoutId);
-            timeoutId = null;
-            if (document.visibilityState === 'visible') {
-                setHomeClockNow(Date.now());
-                scheduleNextRefresh();
-            }
-        };
-
-        // Timestamps remain authoritative while the document is hidden.
-        if (document.visibilityState === 'visible') {
-            immediateId = setTimeout(() => {
-                if (active) setHomeClockNow(Date.now());
-            }, 0);
-            scheduleNextRefresh();
-        }
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-        return () => {
-            active = false;
-            if (timeoutId) clearTimeout(timeoutId);
-            if (immediateId) clearTimeout(immediateId);
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
-    }, [isActive]);
 
     const painColors = useMemo(() => getPainMuscleColors(activePains), [activePains]);
 

@@ -1,5 +1,5 @@
 import { expect, test } from '../fixtures';
-import { mountKindePlanning, withKindeReplicaDevices } from './kindeReplicaFixture';
+import { mountKindePlanning, openKindeAccountArchive, withKindeReplicaDevices } from './kindeReplicaFixture';
 
 test('starts a Kinde cycle routine, restores the timer and device edits, and advances the rotation', async ({ browser }) => {
     // Two reloads each re-establish the encrypted archive before the next commit.
@@ -24,7 +24,7 @@ test('starts a Kinde cycle routine, restores the timer and device edits, and adv
         const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
         const open = async () => {
             await mountKindePlanning(first);
-            await first.getByRole('button', { name: 'Apri archivio account' }).click();
+            await openKindeAccountArchive(first);
             await expect(workout).toBeVisible();
         };
         await open();
@@ -44,9 +44,9 @@ test('starts a Kinde cycle routine, restores the timer and device edits, and adv
         await workout.getByPlaceholder('Reps', { exact: true }).fill('8');
         await expect(workout.getByPlaceholder('Kg', { exact: true })).toHaveValue('55.5');
         // Shared navigation preserves the active workout and unsent device draft.
-        await first.getByRole('tab', { name: 'Nutrizione', exact: true }).click();
+        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Nutrizione', exact: true }).click();
         await expect(workout).toBeHidden();
-        await first.getByRole('tab', { name: 'Allenamento', exact: true }).click();
+        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Allenamento', exact: true }).click();
         await expect(workout.getByPlaceholder('Kg', { exact: true })).toHaveValue('55.5');
         await expect(workout.getByPlaceholder('Reps', { exact: true })).toHaveValue('8');
         expect(receipts()).toBe(before + 1);

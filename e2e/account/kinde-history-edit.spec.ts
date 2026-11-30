@@ -1,5 +1,5 @@
 import { expect, test } from '../fixtures';
-import { mountKindePlanning, withKindeReplicaDevices } from './kindeReplicaFixture';
+import { mountKindePlanning, openKindeAccountArchive, withKindeReplicaDevices } from './kindeReplicaFixture';
 
 test('recovers changes to Kinde history without replacing the current workout', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
@@ -17,7 +17,7 @@ test('recovers changes to Kinde history without replacing the current workout', 
         });
         const open = async () => {
             await mountKindePlanning(first);
-            await first.getByRole('button', { name: 'Apri archivio account' }).click();
+            await openKindeAccountArchive(first);
             await expect(card).toBeVisible();
         };
         await open();

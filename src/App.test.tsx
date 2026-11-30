@@ -2,7 +2,9 @@ import { render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 
 vi.mock('./components/UI/KindeAccountEntry', () => ({
-    KindeAccountEntry: () => <div data-testid="kinde-identity-entry" />,
+    KindeAccountEntry: ({ candidateMode, identityOnly }: { candidateMode?: string; identityOnly?: boolean }) =>
+        <div data-testid="kinde-identity-entry" data-mode={candidateMode}
+            data-identity-only={String(Boolean(identityOnly))} />,
 }));
 
 import App from './App';
@@ -12,4 +14,6 @@ test('shows the unauthenticated entry screen with the application heading', () =
     expect(container.querySelector('#auth-overlay')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'TheLogBook' })).toBeDefined();
     expect(screen.getByTestId('kinde-identity-entry')).toBeDefined();
+    expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-mode')).toBeNull();
+    expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('true');
 });
