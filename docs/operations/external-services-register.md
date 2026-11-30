@@ -17,17 +17,22 @@ richiederà un workflow dedicato main-only, inventario live, gate exact-SHA,
 preflight, readback e autorizzazione specifica. Nessun cambio Cloudflare
 o cancellazione del residuo `D1_TEST_OWNER_SHA256` è incluso qui (INFRA-2 #1056).
 
-## Piano operativo autenticazione Production · 29 novembre 2026
+## Autenticazione Production · rilascio e prove residue al 30 novembre 2026
 
 **Kinde Production:** self-signup verificato attivo nella dashboard,
 metodi email/password e Google configurati; utenti iniziali 0 dopo
 pulizia autorizzata. Non equiparare queste impostazioni a una
-registrazione end-to-end già collaudata. Il flusso pubblico candidato
-espone «Accedi» e «Registrati» con avvii OAuth first-party distinti,
-mentre mantiene l'accesso fitness chiuso.
+registrazione end-to-end già collaudata dopo il fresh start. La
+[PR #1564](https://github.com/gernotfound/logbook/pull/1564), integrata
+in `main` (`750a528837c71019d9c693b2bb2d9155bcdf8d45`) e distribuita,
+ha reso pubblici «Accedi» e «Registrati» con avvii OAuth first-party
+distinti; l'accesso fitness resta chiuso. Le prove del **27/11** di
+verifica email confermata dal proprietario, reset password con successivo
+login, Google e logout applicativo/rientro SSO sono valide come evidenze
+storiche, non come collaudo della baseline successiva al 29/11.
 
-**Cloudflare Production:** l'obiettivo del rilascio candidato è rimuovere
-la vecchia finestra test-only nel frontend e negare sempre le API `/v1/*`
+**Cloudflare Production:** il rilascio #1564 ha rimosso
+la vecchia finestra test-only nel frontend e nega le API `/v1/*`
 pubbliche; i Worker privati e le nuove D1 EU restano vincolati agli stessi
 binding verificati nell'inventario sottostante. Recovery resta sigillata.
 La rimozione da codice delle variabili di collaudo non certifica la
