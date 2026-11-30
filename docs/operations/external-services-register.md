@@ -1,5 +1,17 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+## CF-06 · Percorso di migrazione 0021 candidato (30/11/2026)
+
+Il branch di manutenzione prepara il dispatch main-only
+[`cloudflare-d1-production-migrations.yml`](../../.github/workflows/cloudflare-d1-production-migrations.yml)
+con SQL/hash, ledger 20→21, D1 e Recovery EU specifiche, PITR, gate
+`Main Release Gate`/CodeQL e readback. Richiede la credenziale GitHub
+dedicata `CLOUDFLARE_D1_MIGRATION_TOKEN` con permessi D1 minimi;
+non riusa il token di deploy Workers. **Non è una migrazione eseguita.**
+Non è stato richiesto al proprietario un nuovo login Kinde: il
+[preflight ordinato](cf06-deletion-receipt-and-reconciliation.md)
+richiede prima prove tecniche e isolamento dell'owner di prova.
+
 ## CF-06 · Prova Kinde firmata: codice distribuito, attivazione vietata senza GO · 30/11/2026
 
 La [PR #1579](https://github.com/gernotfound/logbook/pull/1579) ha integrato in
@@ -47,10 +59,11 @@ sullo stato live da riverificare prima di operazioni.
 
 **Manutenzione D1 (codice, 30/11):** i workflow manuali che nominavano le
 D1 di collaudo dismesse e il bootstrap Production una tantum sono ritirati;
-le migration e i test locali restano nel repository. Non esiste ora un
-percorso automatico per scrivere lo schema Production. Una nuova migrazione
-richiederà un workflow dedicato main-only, inventario live, gate exact-SHA,
-preflight, readback e autorizzazione specifica. Nessun cambio Cloudflare
+le migration e i test locali restano nel repository. Il solo percorso nuovo
+per `0021` è candidato e richiede verifiche/autorizzazioni prima di qualsiasi
+scrittura. Ogni successivo schema richiede revisione dei pin e dei gate
+nel percorso stabile di manutenzione, senza workflow temporanei paralleli.
+Nessun cambio Cloudflare
 o cancellazione del residuo `D1_TEST_OWNER_SHA256` è incluso qui (INFRA-2 #1056).
 
 ## CF-06 · Readback dopo il rilascio del codice · 30 novembre 2026
