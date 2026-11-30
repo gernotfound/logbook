@@ -172,16 +172,16 @@ function KindeAccountEntryView({
     );
 
     return (
-        <main id={identityOnly ? 'auth-kinde-entry' : undefined}
+        <main id="auth-kinde-entry"
             onClickCapture={candidateEnabled && candidateActivityEnabled ? event => {
                 // Keyboard activation also produces a click. Never inspect the
                 // clicked content or treat focus/network availability as use.
                 if (event.isTrusted) void session.reportInteraction();
             } : undefined}
-            className="auth-login-card ui-login-box-1" aria-labelledby={titleId}>
-            {identityOnly
-                ? <h2 id={titleId}>Accesso con Kinde</h2>
-                : <h1 id={titleId}>TheLogBook · Accesso Kinde</h1>}
+            className="auth-login-card ui-login-box-1"
+            data-fitness-ready={showFitnessEntry ? 'true' : undefined}
+            aria-labelledby={titleId}>
+            <h2 id={titleId}>Accesso con Kinde</h2>
             {phase === 'checking' && <p role="status">Verifica della sessione…</p>}
             {phase === 'guest-blocked' && (
                 <p role="alert">È presente un archivio ospite. Il trasferimento verso Kinde non è ancora abilitato: i tuoi dati locali sono conservati. Resta nella modalità locale.</p>
@@ -273,7 +273,7 @@ function KindeAccountEntryView({
                 </>
             )}
             {'principal' in view && (
-                <button type="button" className="btn" disabled={busy}
+                <button type="button" className="btn auth-logout-action" disabled={busy}
                     onClick={() => { void logout(); }}>Termina sessione TheLogBook</button>
             )}
         </main>
@@ -294,14 +294,16 @@ function StandaloneKindeAccountEntry({
 }
 
 /**
- * The public application shares one session observer with its React runtime.
- * An isolated entry is still available for consent testing, but the live
- * identity-only path never starts a second probe or imports Firebase Auth.
+ * The application shares one session observer with its React runtime.
+ * Standalone instances remain available for isolated boundary tests; a second
+ * live observer must not compete with the first for the session rate budget.
  */
 export function KindeAccountEntry(props: EntryProps) {
     const shared = useSharedKindeAccountSession();
-    if (shared && props.identityOnly && !props.guestArchivePresent) {
-        return <KindeAccountEntryView session={shared} identityOnly onLocalGuest={props.onLocalGuest} />;
+    if (shared && !props.guestArchivePresent) {
+        return <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
+            candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
+            candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />;
     }
     return <StandaloneKindeAccountEntry {...props} />;
 }

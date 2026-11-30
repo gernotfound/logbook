@@ -5,6 +5,8 @@ import { createKindeOAuthFlow } from './kinde-oauth-flow.mjs';
 import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
+import { createKindeErasureTargetCodec } from '../jobs/kinde-erasure-target.mjs';
+import { createKindeErasureTargetWriter } from '../jobs/kinde-erasure-target-store.mjs';
 
 const ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
@@ -49,6 +51,24 @@ function validateClaims(claims) {
     && Number.isSafeInteger(claims.healthConsentRevision)
     && claims.healthConsentRevision >= 0
     && typeof claims.sessionHash === 'string' && HASH.test(claims.sessionHash);
+}
+
+async function optionalErasureEnrollment(env) {
+  if (env.CF06_DELETION_ENROLLMENT_ENABLED !== 'enabled') return null;
+  const raw = env.KINDE_ERASURE_KEY_B64;
+  if (typeof raw !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(raw)) {
+    throw new Error('erasure-key-unavailable');
+  }
+  const bytes = Uint8Array.from(atob(raw), char => char.charCodeAt(0));
+  if (bytes.length !== 32 || btoa(String.fromCharCode(...bytes)) !== raw) {
+    throw new Error('erasure-key-unavailable');
+  }
+  try {
+    const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    return createKindeErasureTargetWriter(createKindeErasureTargetCodec({
+      issuer: env.KINDE_ISSUER, keyId: env.KINDE_ERASURE_KEY_ID, key,
+    }));
+  } finally { bytes.fill(0); }
 }
 
 async function sessionStatus(request, env) {
@@ -154,6 +174,7 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
         appOrigin: env.APP_ORIGIN,
       }, {
         fetchImpl, keySet,
+        ensureErasureTarget: await optionalErasureEnrollment(env),
         rateLimit: async candidate => {
           // The private binding accepts only gateway-derived attribution.
           // An old gateway or a request without attribution uses its own cap.

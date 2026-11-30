@@ -1,6 +1,7 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { KindeCandidateHome } from '../Home/KindeCandidateHome';
 import { KindeCandidateBiometry } from '../Data/KindeCandidateBiometry';
 import { KindeCandidateMeasurementHistory } from '../Data/KindeCandidateMeasurementHistory';
 import { KindeCandidateMeasurements } from '../Data/KindeCandidateMeasurements';
@@ -14,22 +15,19 @@ import { KindeCandidateTrainingCycles } from '../Training/KindeCandidateTraining
 import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
 import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
-import SubNav from './SubNav';
+import { BottomNavContent } from './BottomNavContent';
+import { KindeCandidateSettings } from './KindeCandidateSettings';
+import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
-const SECTIONS = [
-    { id: 'training', label: 'Allenamento' },
-    { id: 'nutrition', label: 'Nutrizione' },
-    { id: 'data', label: 'Dati' },
-] as const;
-type Section = typeof SECTIONS[number]['id'];
+type Section = 'home' | 'training' | 'nutrition' | 'data';
 
 /** Mounted only by the isolated account entry after consent. */
 export function KindeCandidateFitnessPanel({ session, management }: { session: Session; management: ReactNode }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
     const [failed, setFailed] = useState(false);
-    const [section, setSection] = useState<Section>('training');
-    const navigationId = useId();
+    const [section, setSection] = useState<Section>('home');
+    const [settingsOpen, setSettingsOpen] = useState(false);
     const { phase } = realm.state;
     const run = (action: () => Promise<void>) => {
         setFailed(false);
@@ -41,7 +39,11 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
             {phase === 'closed' ? (
                 <>
                     <button type="button" className="btn btn-primary" disabled={session.busy}
-                        onClick={() => run(realm.open)}>Apri archivio account</button>
+                        onClick={() => {
+                            setSection('home');
+                            setSettingsOpen(false);
+                            run(realm.open);
+                        }}>Apri archivio account</button>
                     {management}
                 </>
             ) : (
@@ -52,38 +54,52 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             Verifica salvataggio
                         </button>
                     )}
-                    {phase !== 'opening' && (
+                    {phase !== 'opening' && phase !== 'ready' && (
                         <button type="button" className="btn" onClick={() => {
                             setFailed(false);
+                            setSettingsOpen(false);
                             realm.suspend();
                         }}>Torna alla gestione account</button>
                     )}
                     <KindeCandidateJournalStatus state={realm.state} />
-                    {phase === 'ready' && <SubNav id={navigationId}
-                        label="Sezioni archivio account" items={SECTIONS}
-                        value={section} onChange={setSection} />}
+                    {phase === 'ready' && (
+                        <div className="kinde-candidate-app">
+                            <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>
+                                <div style={{ display: section === 'home' ? 'block' : 'none' }}>
+                                    <KindeCandidateHome realm={realm} isActive={!settingsOpen && section === 'home'}
+                                        onNavigate={setSection} onOpenSettings={() => setSettingsOpen(true)} />
+                                </div>
+                            </div>
+                            {settingsOpen && (
+                                <div className="kinde-candidate-app-content">
+                                    <KindeCandidateSettings management={management} busy={session.busy}
+                                        dataExports={<KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
+                                        onBack={() => setSettingsOpen(false)}
+                                        onCloseArchive={() => { setSettingsOpen(false); realm.suspend(); }}
+                                        onLogout={session.logout} />
+                                </div>
+                            )}
+                        </div>
+                    )}
                     {phase !== 'unavailable' && <>
                         {/* Section changes preserve all editors. During receipt recheck,
                             preserve only the original mounted components that retain
                             device drafts or nested tabs; others must reset pending UI. */}
-                        <div id={`${navigationId}-panel-training`} role="tabpanel"
-                            aria-labelledby={`${navigationId}-tab-training`}
-                            style={{ display: phase === 'ready' && section === 'training' ? 'block' : 'none' }}>
+                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione allenamento account"
+                            style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
                             <KindeCandidateWorkout realm={realm} />
                             {phase === 'ready' && <KindeCandidateTrainingHistory realm={realm} />}
                             {phase === 'ready' && <KindeCandidateTrainingCycles realm={realm} />}
                             {phase === 'ready' && <KindeCandidateRoutines realm={realm} />}
                             {phase === 'ready' && <KindeCandidateExercises realm={realm} />}
                         </div>
-                        <div id={`${navigationId}-panel-nutrition`} role="tabpanel"
-                            aria-labelledby={`${navigationId}-tab-nutrition`}
-                            style={{ display: phase === 'ready' && section === 'nutrition' ? 'block' : 'none' }}>
+                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione nutrizione account"
+                            style={{ display: phase === 'ready' && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
                             {phase === 'ready' && <KindeCandidateNutritionPlanning realm={realm} />}
                             <KindeCandidateNutritionMeals realm={realm} />
                         </div>
-                        <div id={`${navigationId}-panel-data`} role="tabpanel"
-                            aria-labelledby={`${navigationId}-tab-data`}
-                            style={{ display: phase === 'ready' && section === 'data' ? 'block' : 'none' }}>
+                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione dati account"
+                            style={{ display: phase === 'ready' && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
                             <KindeCandidateBiometry realm={realm} />
                             {phase === 'ready' && <KindeCandidateMeasurements realm={realm} />}
                             {phase === 'ready' && <KindeCandidateMeasurementHistory realm={realm} />}
@@ -91,6 +107,10 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             <KindeCandidateActivity realm={realm} />
                         </div>
                     </>}
+                    {phase === 'ready' && <BottomNavContent
+                        activeTab={settingsOpen ? 'home' : section}
+                        setActiveTab={tab => { setSettingsOpen(false); setSection(tab as Section); }}
+                        hasNutritionConflict={!!realm.state.snapshot.data.pendingConflicts?.nutritionPlanning} />}
                 </>
             )}
             {(failed || phase === 'unavailable') && (

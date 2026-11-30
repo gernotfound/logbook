@@ -63,6 +63,14 @@ privilegi e le API fitness D1 pubbliche rimangono chiuse. Ogni giornata di
 prove manuali della PWA può produrre anomalie da diagnosticare nella console,
 senza considerarle automaticamente risolte né autorizzare il GO salute.
 
+**Candidato integrazione UI account (non rilasciato):** il ramo Kinde
+`candidateMode="fitness"` può sostituire l'ingresso identity-only solo
+dopo aver dimostrato l'equivalenza del lifecycle account, l'isolamento
+guest, il consenso/ADK/realm cifrato, la sicurezza del reload PWA e la
+disponibilità autorizzata di D1/Recovery. Il solo wiring React non
+autorizza il merge né il GO Production; verificare il registro live e
+la checklist in [stato Cloudflare](docs/operations/cloudflare-current-state.md).
+
 **Destinazione e collaudo (decisione PO 29/11/2026):** unica PWA pubblica
 `thelogbook.me` e D1 **applicativa Production**; la D1 **Recovery Production**
 separata è un registro di protezione anti-resurrection, non un database di prova.

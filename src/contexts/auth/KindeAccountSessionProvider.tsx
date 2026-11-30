@@ -3,16 +3,19 @@ import { useAuth } from '../../hooks/useAuth';
 import { useKindeAccountSession } from './useKindeAccountSession';
 import { KindeAccountSessionContext } from './kindeAccountSessionContext';
 
-/**
- * Observes the Kinde browser session once per live React tree. This presence
- * witness must not install an owner reader, unlock a vault or grant fitness.
- */
-export function KindeAccountSessionProvider({ children }: { children: ReactNode }) {
+/** One observer for either view; selecting the account flow is not a grant.
+ * Its fitness realm still needs verified consent, owner, vault and replica. */
+export function KindeAccountSessionProvider({ children, mode = 'identity' }: {
+    children: ReactNode; mode?: 'identity' | 'fitness';
+}) {
     const { isGuest } = useAuth();
+    const identityOnly = mode === 'identity';
     const session = useKindeAccountSession({
         guestArchivePresent: isGuest,
-        identityOnly: true,
-        candidatePreparationEnabled: false,
+        identityOnly,
+        candidatePreparationEnabled: !identityOnly,
+        candidateLifecycleEnabled: !identityOnly,
+        candidateActivityEnabled: !identityOnly,
     });
     return (
         <KindeAccountSessionContext.Provider value={session}>

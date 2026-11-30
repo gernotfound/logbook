@@ -1,5 +1,57 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Integrazione React account Kinde · candidato non attivato (30 novembre 2026)
+
+**CRITICAL — NO-GO FITNESS.** Il candidato successivo alla
+v2.812.0 collega l'entrypoint React della PWA al lifecycle Kinde già isolato:
+un solo osservatore della sessione, primo consenso esplicito, barra
+Home/Allenamento/Nutrizione/Dati e Home alimentata solo dal realm cifrato
+Kinde: grafici, peso, readiness, recupero e modifica dei dolori attraverso
+il journal del solo owner. Le Impostazioni candidate includono tema locale,
+privacy/termini, aggiornamento PWA, backup/repliche/diritti, esportazione
+analitica CSV dal solo snapshot verificato e logout.
+Restano la cancellazione completa dell'account, altre funzioni della PWA e
+le verifiche end-to-end necessarie. Il mount non costruisce un utente
+Firebase, non attribuisce dati guest e non interpreta una sessione Kinde
+come permesso di leggere dati salute. Il vecchio parametro `collaudo-kinde`
+non concede accessi aggiuntivi. **Il wiring destinato al merge conserva
+`KindeAccountEntry identityOnly` in `src/App.tsx` e l'osservatore Kinde in
+modalità `identity` predefinita in `src/main.tsx`.** Le viste candidate
+restano accessibili soltanto ai test e ai montaggi isolati espliciti;
+la presenza del loro codice nel repository non attiva il fitness pubblico
+né sostituisce il GO.
+
+L'archivio esercizi candidato ora distingue personali/catalogo provenienti
+dallo stesso snapshot Kinde; duplica tramite il journal del realm e non
+consente di eliminare o alterare direttamente le voci globali.
+
+**Blocco reale verificato su Cloudflare:** il readback SQL del 30/11 sulla D1
+Recovery Production `thelogbook-prod-recovery-eu-fresh-20261129` ha restituito
+`recovery_control.mode=sealed`, `generation=1`; la D1 applicativa ha restituito
+**1 principal registrato** (conteggio, senza identificativi personali). Le due
+D1 sono le sole TheLogBook elencate, entrambe con `jurisdiction=eu`.
+Il Worker pubblico, all'ultimo readback documentato del 29/11, continua
+a respingere `/v1/*` con 404. Nessuna route, schema, segreto, registro o
+database è stato modificato per questa integrazione. Un eventuale merge
+con il candidato montato al posto di `identityOnly` sarebbe insufficiente
+e mostrerebbe una verifica non disponibile: **non attivare il fitness
+senza gate Cloudflare e GO specifico**.
+
+**Precondizione cancellazione CF-06 nel candidato:** il callback OIDC può
+memorizzare il riferimento Kinde esclusivamente cifrato, verificandolo prima
+dell'emissione della sessione. Questo percorso richiede opt-in server e
+chiave AES dedicata, assenti dai manifesti Production. La conferma con
+riautenticazione, la receipt, le route pubbliche e il worker di cancellazione
+non sono collegati. Nessuna cancellazione live viene effettuata o resa
+disponibile dalla PWA con questo passaggio.
+
+Prima dell'attivazione servono il ciclo account Kinde completo (inclusi
+diritti e cancellazione), parità della normale PWA oltre ai pannelli
+candidati (funzioni mancanti in Home/Impostazioni, catalogo e portabilità), barriera update/
+reload e recovery dei journal, quota/antiabuso e prove E2E con provider,
+due dispositivi e Safari/iOS. Solo il server, con consenso/ADK/owner,
+registro indipendente e ricevute valide, può autorizzare fitness e sync.
+
 ## Inventario minimo confermato · 30 novembre 2026
 
 **Lettura Cloudflare, senza mutazioni:** due D1 TheLogBook, entrambe

@@ -6,6 +6,20 @@
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); verificare [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
+**Integrazione React candidata post-v2.812.0 (29–30/11):** i test isolati
+montano `KindeAccountEntry candidateMode="fitness"` con l'unico observer
+`KindeAccountSessionProvider mode="fitness"`. Il codice destinato a `main`
+mantiene invece `KindeAccountEntry identityOnly` e il provider predefinito
+`identity`: la composizione candidata rimane non attivata nel pubblico.
+Il mount candidato non è autorizzazione: il realm si apre soltanto dopo consenso
+trusted, sessione/epoch e readiness cifrata; Kinde non diventa un finto
+`currentUser` Firebase e nessun writer guest può essere riusato.
+L'attivazione del candidato non deve essere rilasciata prima di
+chiudere i gate in [stato Cloudflare](../../docs/operations/cloudflare-current-state.md):
+recovery D1 `sealed`/gen1 verificata, API `/v1/*` pubbliche 404, lifecycle
+account e prove update PWA non ancora completi. Preservare i test del
+percorso identity-only e del candidato isolato fino al cutover provato.
+
 **Contratto Production dopo il ritiro del collaudo (candidato 29/11/2026):**
 `/` monta un solo ingresso Kinde `identityOnly`. L'utente sceglie
 «Accedi» o «Registrati», che inviano un POST vuoto ai percorsi first-party
@@ -21,10 +35,38 @@ la riapertura dell'ambiente di prova.
 
 ## Integrazioni candidate e checkpoint datati
 
-### CF-03/04 — Navigazione delle sezioni fitness candidate (28/11/2026)
+### CF-03/04 — Navigazione delle sezioni fitness candidate (30/11/2026)
 
-`KindeCandidateFitnessPanel` riusa il `SubNav` della PWA per Allenamento,
-Nutrizione e Dati, senza adottare i writer guest. Cambiare sezione nasconde
+Il branch candidato usa la presentazione `BottomNavContent` della PWA per
+Home, Allenamento, Nutrizione e Dati, senza sottoscrivere `useAppStore` guest:
+il vecchio `BottomNav` ne conserva l'adapter Zustand solo per il percorso
+locale. `KindeCandidateHome` presenta un riepilogo
+derivato esclusivamente dallo snapshot Kinde `ready`; non chiama gli hook
+legacy Home/Settings né i loro writer Firebase. Include grafici
+allenamento/calorie, trend peso, readiness e recupero muscolare. La modifica
+dei dolori usa `active-pains.set` esclusivamente nel journal cifrato del realm
+con witness sessione/owner e una sola mutazione alla volta, mai il guest writer.
+`KindeCandidateSettings` espone aspetto locale del dispositivo, privacy,
+termini, installazione, controllo aggiornamenti con la barriera PWA esistente,
+oltre alle funzioni Kinde già candidate (repliche, backup, diritti, logout).
+La vista aggiunge l'export CSV analitico dal solo snapshot del realm Kinde
+`ready`, con lo stesso serializzatore tipizzato della PWA locale: non legge
+`useAppStore` né apre nuove route. Prepara i Blob con BOM in modo esplicito,
+poi offre download separati per gesto dell'utente. Il testimone della sessione
+è ricontrollato alla preparazione e al click; i file temporanei in chiaro
+sono revocati su scarto, smontaggio e cambio snapshot/owner. Un CSV non è
+un backup completo, non conferma il salvataggio e non include copie ancora
+non riconciliate. Il pubblico rimane identity-only.
+L'archivio esercizi mostra separatamente le voci personali e il catalogo
+globale già presente nello snapshot, senza un secondo reader: il catalogo è
+consultabile/duplicabile, ma non cancellabile o modificabile nell'editor
+personale. Una duplicazione entra nel journal Kinde come nuovo esercizio
+personale. Se il catalogo non è stato caricato, la UI non ne inventa uno.
+Non trasferisce dati o preferenze business guest; la parità completa e la
+cancellazione account non sono dimostrate da questi pannelli.
+La UI a tutta larghezza e la barra fissa vengono mostrate solo quando
+il realm è verificato; consenso o identità da soli non bastano.
+Cambiare sezione nasconde
 solo il contenuto: i pannelli già pronti rimangono montati nello stesso
 realm per preservare timer e bozze non inviate. Il recheck di una ricevuta
 nasconde i dati e conserva montati **solo** i componenti che devono mantenere
@@ -33,8 +75,10 @@ rimontati dopo una nuova readiness per azzerare gli stati `local-pending`
 obsoleti. La perdita di sessione/owner smonta l'intero pannello. Nessuno
 snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
 è globale all'archivio, non alla
-sezione selezionata. Questa convergenza di presentazione è parziale;
-`KindeAccountSessionProvider` e `App.tsx` pubblici restano `identityOnly`.
+sezione selezionata. La perdita di readiness nasconde Home, impostazioni e
+barra; il realm deve essere riaperto o riverificato prima di ridisegnarli.
+Questa convergenza di presentazione è parziale; il codice candidato non
+è montato nel pubblico e il runtime Production resta `identityOnly`.
 
 ### CF-03 — Orologio D1 per sessione e consenso
 
