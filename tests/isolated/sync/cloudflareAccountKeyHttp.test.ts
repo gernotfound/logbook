@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { backup, DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import api from '../../../cloudflare/api/worker.mjs';
-import { createCloudKeyHttpFixture, ORIGIN, renewSessionWithoutEmail } from '../../cloudflare/cloud-key-http-fixture.mjs';
+import gate from '../../../cloudflare/auth/session-gate.mjs';
+import { createCloudKeyHttpFixture, D1, ORIGIN, renewSessionWithoutEmail } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { acquireCloudflareAccountKeyCandidate } from '../../../src/lib/sync/cloudflareAccountKeyCandidate';
 import { CloudKeyAccessUnavailableError } from '../../../src/lib/sync/cloudAccountKeyMaterial';
 import { CloudCiphertextError, openCloudDocument, sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
@@ -28,6 +33,90 @@ function requestKey(f: Fixture, uid: string, purpose: 'sync' | 'rights-export' =
 }
 
 describe('candidate browser → real Worker/AuthGate/SQLite key boundary', () => {
+    it('cold-restores persisted owner ciphertext with an independent synthetic KEK copy, without reissuance', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'cf05-crypto-restore-'));
+        const f = await createCloudKeyHttpFixture([A, B]);
+        let sourceClosed = false;
+        let restoredApp: DatabaseSync | undefined;
+        let restoredRecovery: DatabaseSync | undefined;
+        const keys: Uint8Array[] = [];
+        try {
+            await f.consent(A); await f.consent(B);
+            const keyA = await requestKey(f, A);
+            const keyB = await requestKey(f, B);
+            keys.push(keyA, keyB);
+            const metadata = { protocolVersion: 3 as const, clock: { s00: 1 }, fields: {},
+                writer: { slot: 's00' as const, replicaId: 'synthetic-restore-device',
+                    generation: 1, seq: 1, consentRevision: 1 } };
+            const documents = [
+                { uid: A, path: '', business: { profile: { height: '177' } }, key: keyA },
+                { uid: A, path: 'history_months/2026-11', business: { history: [{ id: 'synthetic-1' }] }, key: keyA },
+                { uid: B, path: 'nutrition_months/2026-11', business: { nutrition: { day: '2026-11-30' } }, key: keyB },
+            ];
+            for (const { uid, path, business, key } of documents) {
+                f.sqlite.prepare('INSERT INTO sync_documents(uid,path,envelope_json,revision) VALUES (?,?,?,1)')
+                    .run(uid, path, JSON.stringify(sealCloudDocument(key, uid, path, business, metadata)));
+            }
+            const rowsBefore = f.sqlite.prepare('SELECT * FROM cloud_account_keys ORDER BY uid').all();
+            const issuanceBefore = f.sqlite.prepare('SELECT * FROM cloud_key_issuance ORDER BY uid').all();
+            const ciphertextBefore = f.sqlite.prepare('SELECT * FROM sync_documents ORDER BY uid,path').all();
+
+            // Local/CI-only fixture: model separately stored custody, never a Production secret export.
+            const escrowFile = join(dir, 'synthetic-escrow-key');
+            writeFileSync(escrowFile, f.env.CLOUD_ACCOUNT_KEK_V1, { mode: 0o600 });
+            await backup(f.sqlite, join(dir, 'app.sqlite'));
+            await backup(f.registry, join(dir, 'recovery.sqlite'));
+            f.env.CLOUD_ACCOUNT_KEK_V1 = '';
+            for (const key of keys) key.fill(0);
+            f.close();
+            sourceClosed = true;
+
+            restoredApp = new DatabaseSync(join(dir, 'app.sqlite'));
+            restoredRecovery = new DatabaseSync(join(dir, 'recovery.sqlite'));
+            const primary = new D1(restoredApp);
+            const gateEnv = { ...f.gateEnv, DB: primary };
+            f.env = { ...f.env, DB: primary, RECOVERY_DB: new D1(restoredRecovery),
+                AUTH_GATE: { fetch: (request: Request) => gate.fetch(request, gateEnv) } };
+
+            for (const substitute of ['', Buffer.alloc(32, 19).toString('base64'), 'corrupted']) {
+                f.env.CLOUD_ACCOUNT_KEK_V1 = substitute;
+                for (const uid of [A, B]) {
+                    await expect(requestKey(f, uid)).rejects.toMatchObject({ code: 'cloud-key-unavailable' });
+                }
+                expect(restoredApp.prepare('SELECT * FROM cloud_account_keys ORDER BY uid').all()).toEqual(rowsBefore);
+                expect(restoredApp.prepare('SELECT * FROM cloud_key_issuance ORDER BY uid').all()).toEqual(issuanceBefore);
+                expect(restoredApp.prepare('SELECT * FROM sync_documents ORDER BY uid,path').all()).toEqual(ciphertextBefore);
+            }
+
+            f.env.CLOUD_ACCOUNT_KEK_V1 = readFileSync(escrowFile, 'utf8');
+            const recoveredA = await requestKey(f, A);
+            const recoveredB = await requestKey(f, B);
+            keys.push(recoveredA, recoveredB);
+            for (const { uid, path, business } of documents) {
+                const persisted = restoredApp.prepare('SELECT envelope_json FROM sync_documents WHERE uid=? AND path=?')
+                    .get(uid, path) as { envelope_json: string };
+                const sealed = JSON.parse(persisted.envelope_json) as unknown;
+                expect(openCloudDocument(uid === A ? recoveredA : recoveredB, uid, path, sealed).business).toEqual(business);
+                expect(() => openCloudDocument(uid === A ? recoveredB : recoveredA, uid, path, sealed))
+                    .toThrow(CloudCiphertextError);
+                const modified = structuredClone(sealed) as { _sealed: { ciphertext: string } };
+                modified._sealed.ciphertext = (modified._sealed.ciphertext[0] === 'A' ? 'B' : 'A')
+                    + modified._sealed.ciphertext.slice(1);
+                expect(() => openCloudDocument(uid === A ? recoveredA : recoveredB, uid, path, modified))
+                    .toThrow(CloudCiphertextError);
+            }
+            expect(restoredApp.prepare('SELECT * FROM cloud_account_keys ORDER BY uid').all()).toEqual(rowsBefore);
+            expect(restoredApp.prepare('SELECT * FROM cloud_key_issuance ORDER BY uid').all()).toEqual(issuanceBefore);
+            expect(restoredApp.prepare('SELECT * FROM sync_documents ORDER BY uid,path').all()).toEqual(ciphertextBefore);
+        } finally {
+            for (const key of keys) key.fill(0);
+            if (!sourceClosed) f.close();
+            restoredRecovery?.close();
+            restoredApp?.close();
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('uses the real wrapped winner across browser operations and authenticates owner-bound ciphertext', async () => {
         const f = await createCloudKeyHttpFixture([A, B]);
         const keys: Uint8Array[] = [];

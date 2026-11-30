@@ -29,7 +29,7 @@ class Statement {
     return { success: true, meta: { changes: r.changes } };
   }
 }
-class D1 {
+export class D1 {
   constructor(sqlite) { this.sqlite = sqlite; }
   prepare(sql) { return new Statement(this.sqlite, sql); }
   withSession(mode) { assert.equal(mode, 'first-primary'); return this; }
