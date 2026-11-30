@@ -14,7 +14,7 @@ export type KindeCandidateWithdrawalMarker = 'none' | 'staged' | 'pending' | 'wi
 /**
  * Owner-scoped local negative evidence. An unknown or unreadable value must
  * never become "no revocation" merely because the UI cannot parse it.
- * Only the trusted status reconciler can promote pending to withdrawn.
+ * Only trusted status evidence may promote staged or pending to withdrawn.
  */
 export function readKindeCandidateWithdrawalMarker(uid: string): KindeCandidateWithdrawalMarker {
     if (typeof uid !== 'string' || !/^k_[A-Za-z0-9_-]{43}$/.test(uid)) return 'invalid';
@@ -213,9 +213,9 @@ export async function withdrawKindeCandidateHealthConsent({
 
 
 /**
- * Read-only recovery for a lost withdrawal response. A pending local marker
- * cannot prove whether the destructive POST committed, and even a trusted
- * ACTIVE status must never silently undo the user's withdrawal decision.
+ * Read-only recovery for an offline staged decision or a lost withdrawal
+ * response. Pending cannot prove whether the destructive POST committed;
+ * neither marker is cleared by an ACTIVE SQL observation.
  * Only a revalidated SQL withdrawn state may advance the durable local fence.
  */
 export async function reconcileKindeCandidateWithdrawal({
