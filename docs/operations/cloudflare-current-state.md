@@ -1,28 +1,74 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-## CF-05 · Cold-restore e limiti export — candidato T3 (30/11/2026)
+## CF-05 · SEC-1: preflight KEK Production e stato T3 (30/11/2026)
 
-La [PR draft #1592](https://github.com/gernotfound/logbook/pull/1592)
-prepara due protezioni locali/CI distinte: recupero verificato di ADK e
-ciphertext già cifrati su backup separati delle due D1 con la **stessa KEK
-sintetica**, e budget cumulativo di 64 MiB durante le scansioni cloud di
-backup/diritti, con errore integrale al superamento invece di export parziale.
-L'export di evidenze pre-revoca ricontrolla anche le copie locali **dopo**
-la serializzazione: una bozza cambiata in ritardo blocca il file, senza
-pretendere atomicità fra schede, IndexedDB e D1.
-Il candidato T3 è stato riallineato al `main bc8e3ca80aece5090d312af5a63127e3e1695c95`
-(CF-03 #1596, CF-07 #1593 e CF-02 #1595 preservate) e richiede il bump
-applicativo 2.841.0 e una nuova verifica GitHub sull'esatto SHA.
-La regola `secure-storage.md` separa i moduli Firebase/Vercel **legacy**
-(backend sospeso, chiamanti ancora presenti) dalla custodia Kinde/Workers/D1.
-Nessuno dei due percorsi prova una copia indipendente della **KEK Production
-Cloudflare**: il precedente readback conferma soltanto il binding
-`CLOUD_ACCOUNT_KEK_V1` come `secret_text`, non la sua identità, l'integrità
-di una copia esterna o un cold-restore reale. Per quest'ultimo vale il
-[protocollo con STOP](cloudflare-d1-recovery.md), con GO Production specifico.
-Il merge su `main` attiva workflow automatici di deploy del frontend:
-la CI verde non autorizza da sola fitness, rotazione, lettura dei secret o
-scritture D1. **CF-05 resta PARZIALE / fitness NO-GO.**
+**Baseline GitHub:** la [PR #1592](https://github.com/gernotfound/logbook/pull/1592)
+è **integrata** in `main` al commit
+[`4c45c50c253a0ce7e59fb592aac1a0547f356895`](https://github.com/gernotfound/logbook/commit/4c45c50c253a0ce7e59fb592aac1a0547f356895),
+v2.841.0. Il candidato `797ad6700c90ced627e5c31292377983d446d41b`
+ha superato [Canonical Verification/CodeQL e otto shard E2E](https://github.com/gernotfound/logbook/actions/runs/46490007490);
+[Main Release Gate e CodeQL](https://github.com/gernotfound/logbook/actions/runs/46490993739)
+sul commit integrato sono riusciti. I workflow Cloudflare
+[API privata](https://github.com/gernotfound/logbook/actions/runs/46491605767),
+[Kinde privato](https://github.com/gernotfound/logbook/actions/runs/46491605851) e
+[frontend](https://github.com/gernotfound/logbook/actions/runs/46491605922)
+sono `success` sul medesimo SHA. CI, workflow e deploy **non** provano
+un cold-restore della KEK Production né autorizzano il fitness.
+
+**Codice e fixture:** le regressioni locali/CI dell'integrazione T3
+ripristinano copie SQLite indipendenti di D1 app e Recovery, riaprono
+ADK e ciphertext sintetici (root e shard) con la *stessa KEK sintetica*
+e negano il rilascio con secret assente/diverso/corrotto senza nuova
+issuance o perdita del ledger. Gli export candidati applicano budget
+cumulativo e finale di 64 MiB senza troncare, mentre il pre-withdrawal
+ricontrolla le evidenze locali dopo la serializzazione. Sono prove
+sintetiche, non di custodia esterna o di dati Production.
+
+**Inventario Cloudflare di sola lettura (30/11, snapshot, non stato continuo):**
+i binding e i deployment del Worker `thelogbook-api-isolated` sono stati
+riletti dal provider. `CLOUD_ACCOUNT_KEK_V1` compare *solo per nome e
+tipo* `secret_text`; il valore non è stato letto. `DB` punta alla D1
+Production applicativa `347ead53-e44d-4507-8c8f-94d1d3bf1fd5` e
+`RECOVERY_DB` alla D1 Production distinta
+`b06447f8-47f2-476e-9772-332af43f1c29`, entrambe con
+`jurisdiction=eu`. L'unico Custom Domain TheLogBook è
+`thelogbook.me` sul frontend; zero Workers Routes, nessun dominio dei
+Worker privati e `workers.dev`/preview disabilitati.
+
+| Boundary letto | Risultato SQL aggregato sul provider |
+| --- | --- |
+| Migrazioni D1 app | `0001–0021` presenti nel ledger; `0021` **applicata** |
+| Custodia/replica D1 app | `cloud_key_issuance=0`, `cloud_account_keys=0`, `sync_documents=0` |
+| Consenso e salute D1 app | `sync_subjects=0`, `health_consent_acceptances=0`, `health_erasure_jobs=0` |
+| Identità D1 app | `auth_principals=1`, `auth_sessions=1`: **non** chiamare la D1 vuota e non inferire l'identità di quei record |
+| Migrazioni D1 Recovery | `0001–0005` presenti nel ledger |
+| Controllo Recovery | `sealed`, generazione `1`; zero owner fence, cutoff e account deny |
+
+Le letture hanno usato solo metadata, elenco di oggetti e conteggi SQL:
+**nessun** valore di secret, UID, record sanitario o ciphertext è stato
+estratto. L'assenza di ADK/issuance esistenti impedisce oggi di provare
+il recupero di ciphertext Production preesistenti. La presenza di una
+sessione/principal non autorizza a usarli come identità di collaudo.
+
+**Matrice SEC-1 delle evidenze ancora assenti:**
+
+| Gate | Stato e limite |
+| --- | --- |
+| Identità/configurazione Worker, binding e due D1 | **Osservato** solo per metadati, tipo e stato al checkpoint; non attesta identità della KEK |
+| Ledger issuance e generazione Recovery | **Osservati** in sola lettura; nessuna ADK e nessun ciphertext attuali da recuperare |
+| Custodia indipendente della **stessa** KEK Production | **NON PROVATA**: serve attestazione del custode umano, senza condividere chiavi, password o fingerprint |
+| ADK e root/shard sintetici già emessi sulla baseline live | **ASSENTI** al checkpoint: creazione e selezione owner richiedono separato GO operativo nella sola campagna #1063 |
+| Cold-restore isolato con copia esterna, AEAD, ledger e negative test | **NON ESEGUITO** su Production: richiede precondizioni, operatore e GO specifico |
+| RPO/RTO, dati multi-device, revoca, Recovery e consenso integrati | **NON PROVATI** da questo preflight; competenze CF-03/04/06/08 e #1063 |
+
+**STOP:** non richiedere ora login o operazioni manuali di collaudo;
+non rigenerare una KEK o ADK, leggere/esportare/ruotare secret, effettuare
+scritture D1, restore, deploy o test distruttivi. In particolare,
+il binding `secret_text` non certifica una copia identica indipendente.
+La prova reale segue **esclusivamente** le precondizioni e gli STOP di
+[cloudflare-d1-recovery.md](cloudflare-d1-recovery.md), con un GO Production
+specifico quando esista un'azione rischiosa concretamente pronta.
+**CF-05 resta PARZIALE; fitness NO-GO.**
 
 ## CF-07 · Budget HTTP finiti e limiti dell'antiabuso (30/11/2026)
 
