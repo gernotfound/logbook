@@ -33,7 +33,7 @@ export async function preserveKindeCandidateRetiredReplicaTransferDraft({
             throw new KindeCandidateBoundaryError();
         }
         const sources = await captureKindeCandidatePreWithdrawalSources({
-            expected, stillCurrent: current, send, browserCookies, keyPurpose: 'recovery-inspect',
+            expected, stillCurrent: current, send, browserCookies,
         });
         const afterControl = await transport.control();
         if (!current() || !equal(beforeControl, afterControl)
