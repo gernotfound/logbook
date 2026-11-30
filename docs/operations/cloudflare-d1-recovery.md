@@ -32,6 +32,14 @@ snapshot precedente. Entrambi gli stati possono superare il censimento dei
 documenti cifrati o ogni altra mutazione di business. Il test è **solo SQLite
 locale**, non prova un restore Cloudflare né la conservazione degli ACK.
 
+## P0 — Confini di sicurezza ancora da dimostrare (audit 30/11/2026)
+
+1. **Identity-only e cancellazione account.** Il provisioning del principal, l'emissione della sessione e `/api/auth/session` nel Worker Kinde usano la D1 applicativa senza verificare il deny account della Recovery. Se si ripristina una versione precedente alla decisione di cancellazione, mentre l'identity provider accetta ancora il login, può tornare una sessione identity-only. I guard salute sono separati e non rendono sicuro il login. Prima di abilitare cancellazioni/restore, la prova indipendente deve presidiare anche questi boundary trusted, preservando il login identity-only legittimo nella baseline attuale (Recovery sigillata, CF-06 non attiva).
+2. **Prove di non-commit dopo Time Travel.** `POST /v1/sync/commit/status`, `replica/status`, `replica/cancel` e i relativi client si basano sull'avanzamento irreversibile di `sync_state.revision`. Il rollback della stessa revisione, senza un fence affidabile della cronologia precedente, può invalidare una risposta `not-committed` già considerata definitiva: richieste originali e replay tardivi non possono essere riammessi. La [PR #1439](https://github.com/gernotfound/logbook/pull/1439) assegna esplicitamente questo rischio a CF-08.
+3. **Identità e business non censiti.** `inspectRestoredD1Census()` osserva `sync_subjects`, `kinde_account_erasure_intents` e i registri indipendenti, **non** tutti i principal senza consenso, sessioni, documenti cifrati, ricevute, revisioni, membership e key record. Un nuovo principal identity-only senza consenso/intento può scomparire insieme alle sessioni post-bookmark senza differenza nei floor. Anche un censimento ripetuto coerente non certifica la completezza storica.
+
+Questi sono **rischi di un futuro restore**, non incidenti Production osservati. Nessuna delle tre lacune è risolta dalla sola presenza del registro `sealed`, di un bookmark o di una CI verde. L'inventario schema corrente è `docs/operations/cloudflare-d1-data-inventory.json`: la migrazione applicativa 0021 CF-06 è candidata, mentre il ledger applicativo Production letto il 30/11 riportava ancora 20 migrazioni. Riverificare ogni delta prima di agire.
+
 ## Regole di blocco prima di qualsiasi prova provider
 
 1. **GO e isolamento:** identificare account, database ID e binding reali
@@ -74,6 +82,9 @@ una fixture SQLite non le determina. Dati e segreti soltanto sintetici.
 | --- | --- |
 | Owner A cancellato o con consenso revocato dopo il bookmark | Nessun recupero dell'accesso o dei ciphertext vietati; il floor indipendente resta monotono |
 | Owner B scrive dopo il bookmark | Nessuna perdita silenziosa di documenti, sessioni, receipt o revisioni di B; un semplice census verde non basta |
+| Principal B identity-only creato dopo il bookmark, senza consenso salute | La perdita di identità/sessione deve essere rilevata anche se manca da `sync_subjects` e non esiste un intento account |
+| Account A con deny Recovery dopo la copia applicativa, Kinde ancora autenticabile | Un nuovo callback/login e lo stato di sessione non devono riattivare l'account; fitness resta negato |
+| Prova `not-committed`, cancel/claim/retire, rollback della revisione e vecchio body in-flight | Nessuna riapertura di un CAS originale dopo il restore; nessuna ricevuta sintetica o rimozione impropria del journal |
 | Identity-only con intento Kinde/deny non allineati | Rifiuto se intento pendente o decisione non presente nella fonte indipendente; nessun `complete` fittizio |
 | Scritture concorrenti, lost ACK e crash in ogni fase | Stop/ripresa idempotente con prova durevole, senza commit parziali o duplicate acknowledgment |
 | Sessione scaduta o owner/epoch cambiato | Nessun grant fitness, recupero chiave o replay basato su sessioni storiche |
@@ -115,9 +126,13 @@ non sono consentiti ACK o esiti di recupero presunti.
   legali fare riferimento al [dossier compliance](../compliance/README.md).
 
 **Condizione di uscita CF-08:** simulazione ripetibile su SQLite/Worker
-locali/CI con prove complete su A/B, revoca/cancellazione, chiavi, crash e
-quote; readback **non distruttivo** delle D1 Production e verifiche di
-custodia della stessa KEK con procedure autorizzate. RPO/RTO reali restano
-da misurare prima di promettere un recupero operativo. Un vero restore
-Production richiede un'autorizzazione distinta da CI/documentazione e non è
-prerequisito per iniziare lo sviluppo della normale PWA.
+locali/CI con prove complete su A/B, Auth identity-only, revoca/cancellazione,
+chiavi, replay dopo rollback, crash e quote; ogni metodo di restore deve
+preservare tutti gli owner/record rilevanti e dimostrare una fonte autenticata
+per le modifiche successive al bookmark. Se tale fonte manca, il metodo resta
+**non supportato**: un census diagnostico non autorizza l'accesso. Richiesti
+readback **non distruttivi** delle due D1 Production e verifiche di custodia
+della stessa KEK con procedure autorizzate. RPO/RTO reali restano da misurare
+prima di promettere un recupero operativo. Un vero restore Production richiede
+un'autorizzazione distinta da CI/documentazione e non è prerequisito per iniziare
+lo sviluppo della normale PWA.
