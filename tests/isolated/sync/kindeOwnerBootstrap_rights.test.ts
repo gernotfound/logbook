@@ -210,6 +210,28 @@ describe('Kinde synthetic owner: verified rights, withdrawal and privacy export'
             })).rejects.toThrow();
             expect((await readLocal(owner))?.pending).toHaveLength(2);
 
+            // A second tab can edit the device witness after the initial
+            // double read, while the JSON is being prepared for download.
+            const realEncode = TextEncoder.prototype.encode;
+            let injected = 0;
+            const lateWitness = vi.spyOn(TextEncoder.prototype, 'encode').mockImplementation(
+                function (this: TextEncoder, input?: string) {
+                    if (!injected && input?.includes('"thelogbook-prewithdrawal-evidence"')) {
+                        injected += 1;
+                        localStorage.setItem(draftKey, sealLocalText(
+                            requireUnlockedLocalKey(owner), owner, draftKey, '{"weight":"81"}',
+                        ));
+                    }
+                    return realEncode.call(this, input);
+                },
+            );
+            try {
+                await expect(prepareKindeCandidatePreWithdrawalJson({
+                    ...session, expected: principal,
+                })).rejects.toThrow();
+            } finally { lateWitness.mockRestore(); }
+            expect(injected).toBe(1);
+
             const clicked = vi.fn();
             const link = { href: '', download: '', style: { visibility: '' },
                 click: clicked, remove: vi.fn() };

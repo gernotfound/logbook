@@ -59,6 +59,7 @@ export async function captureKindeCandidatePreWithdrawalSources({
     check();
     const observed = await inspectKindeCandidateCloudCheckpoint({
         expected, stillCurrent: current, send, browserCookies, keyPurpose,
+        maxScanBytes: MAX_JSON_BYTES,
     });
     check();
     if (before && (before.consentRevision !== expected.healthConsentRevision
@@ -102,8 +103,8 @@ export async function prepareKindeCandidatePreWithdrawalJson(options: Options): 
     filename: string; json: string; cloudDocumentCount: number;
     deviceWitnessCount: number; pendingOperationCount: number;
 }> {
-    const { owner, envelope: before, witnesses, observed, isCurrent } =
-        await captureKindeCandidatePreWithdrawalSources(options);
+    const sources = await captureKindeCandidatePreWithdrawalSources(options);
+    const { owner, envelope: before, witnesses, observed, isCurrent } = sources;
     const exportedAt = new Date().toISOString();
     const cloudDocuments = formatKindeCandidateExportDocuments(observed.checkpoint);
     const payload = {
@@ -134,6 +135,7 @@ export async function prepareKindeCandidatePreWithdrawalJson(options: Options): 
     if (typeof json !== 'string'
         || new TextEncoder().encode(json).byteLength > MAX_JSON_BYTES
         || !isCurrent()) throw new KindeCandidateBoundaryError();
+    await assertKindeCandidatePreWithdrawalSourcesStable(sources);
     return {
         filename: 'thelogbook_prima_della_revoca_' + exportedAt.slice(0, 10) + '.json',
         json, cloudDocumentCount: cloudDocuments.length,
