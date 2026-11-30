@@ -10,7 +10,7 @@ const MAX_CHUNKS = 256;
  * Preserve non-2xx statuses for each caller's existing error contract.
  * @param {{fetch(request: Request): Promise<Response>}} service
  * @param {Request} request
- * @returns {Promise<{status: number, claims: unknown}>}
+ * @returns {Promise<{status: number, claims: any}>}
  */
 export async function fetchPrivateAuthGate(service, request) {
   const controller = new AbortController();
