@@ -2,6 +2,28 @@
 
 **Quando leggere:** configurazione Kinde, email/password, Google, OAuth/sessioni, callback e collaudi del provider. **Non inferire:** prove datate di login non attestano fitness account, consenso, recupero, email reset o Safari; lo stato live richiede readback competente.
 
+**Checkpoint CF-03 T2, 30/11/2026:** la [PR #1591](https://github.com/gernotfound/logbook/pull/1591)
+è integrata in `main 9e4c9eec221b199461522e5765da1991f1d84c19`
+(v2.837.0): replay OAuth concorrente e cambio owner A→B→A sono regressioni
+superate su SQLite/Worker reali in fixture sintetiche, con [CI exact-SHA](https://github.com/gernotfound/logbook/actions/runs/46472949732)
+e CodeQL verdi. Non sono test del tenant Kinde Production, non avviano il
+fitness pubblico e non introducono una politica di sessione unica. La
+sessione D1 nel codice scade a **7 giorni fissi** senza rinnovo per attività;
+il limite assoluto di 30 giorni è un secondo tetto, non un'estensione.
+
+**Vincoli Kinde Free da attestare nel tenant:** la documentazione ufficiale
+prevede [OTP a sei cifre, con scadenza predefinita di 120 minuti](https://docs.kinde.com/testing/playwright/test-passwordless-flows/);
+[modificarne la durata richiede Scale](https://docs.kinde.com/build/set-up-options/access-policies/).
+Il minimo password Kinde di base è otto caratteri: il workflow TheLogBook da
+15 code point per iscrizione/reset è presente e testato nel repository, ma
+non è provato live nella nuova baseline. Per [Google social](https://docs.kinde.com/authenticate/about-auth/identity-and-verification/),
+il provider usa la configurazione di trust dell'email: `Verify, then trust`
+era stato dichiarato salvato dal proprietario, non verificato con readback
+indipendente dopo il fresh start. Non cambiare il piano, il tenant o il
+linking sulla sola base dei default documentati. Signup, email non
+verificata, reset, OTP monouso, logout SSO, `auth_time` di cancellazione e
+Safari/iOS devono ancora essere provati con un collaudo autorizzato.
+
 **Readback Cloudflare 30/11/2026:** `D1_API` è già presente come service binding
 su `thelogbook-frontend`; l'accesso utente rimane identity-only e questa
 configurazione non autorizza consenso, ADK o API fitness. Il programma
