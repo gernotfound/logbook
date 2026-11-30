@@ -10,8 +10,9 @@ type Phase = 'idle' | 'working' | 'pending' | 'confirmed' | 'error';
 
 /**
  * The optional backup is offered before an irreversible consent decision.
- * Once the owner-scoped marker appears, an ambiguous HTTP result can ONLY
- * be reconciled by read-only server evidence; this UI never retries withdraw.
+ * A staged offline intent may be sent only with renewed explicit confirmation.
+ * Once the POST becomes ambiguous (pending), the UI permits only read-only
+ * reconciliation; no retry or loss of the owner-scoped local denial.
  */
 export function KindeCandidateWithdrawalPanel({
     session, allowBackup = true, allowWithdrawal = true,
@@ -41,7 +42,7 @@ export function KindeCandidateWithdrawalPanel({
     }, [uid]);
 
     const tryWithdraw = () => {
-        if (!allowWithdrawal || busy.current || session.busy || marker !== 'none' || !confirmedErasure) return;
+        if (!allowWithdrawal || busy.current || session.busy || (marker !== 'none' && marker !== 'staged') || !confirmedErasure) return;
         busy.current = true;
         setPhase('working');
         void session.withdrawCandidateConsent(true).then(() => {
@@ -53,12 +54,12 @@ export function KindeCandidateWithdrawalPanel({
             if (!mounted.current) return;
             const observed = readKindeCandidateWithdrawalMarker(uid);
             setMarker(observed);
-            setPhase(observed === 'pending' || observed === 'withdrawn' ? 'pending' : 'error');
+            setPhase(observed === 'staged' || observed === 'pending' || observed === 'withdrawn' ? 'pending' : 'error');
         }).finally(() => { busy.current = false; });
     };
 
     const reconcile = () => {
-        if (busy.current || session.busy || (marker !== 'pending' && marker !== 'withdrawn')) return;
+        if (busy.current || session.busy || (marker !== 'staged' && marker !== 'pending' && marker !== 'withdrawn')) return;
         busy.current = true;
         setPhase('working');
         void session.reconcileCandidateWithdrawal().then(proof => {
@@ -93,7 +94,7 @@ export function KindeCandidateWithdrawalPanel({
                 <p>Il clic sul download non dimostra che il file sia stato
                     conservato: verifica personalmente la copia, se la desideri,
                     prima di avviare la cancellazione.</p>
-                {allowWithdrawal && marker === 'none' && phase !== 'confirmed' && (
+                {allowWithdrawal && (marker === 'none' || marker === 'staged') && phase !== 'confirmed' && (
                     <>
                         <label>
                             <input type="checkbox" checked={confirmedErasure}
@@ -104,9 +105,15 @@ export function KindeCandidateWithdrawalPanel({
                         <button type="button" className="btn btn-danger"
                             disabled={!confirmedErasure || inFlight}
                             onClick={tryWithdraw}>
-                            Revoca consenso e avvia cancellazione
+                            {marker === 'staged' ? 'Conferma e invia la revoca salvata' : 'Revoca consenso e avvia cancellazione'}
                         </button>
                     </>
+                )}
+                {marker === 'staged' && (
+                    <p role="status">La decisione di revoca è salvata su questo dispositivo e
+                        le funzioni fitness sono bloccate. Non risulta inviato alcun
+                        ordine di cancellazione cloud: ripeti la conferma per inviarlo
+                        quando la sessione e la connessione sono disponibili.</p>
                 )}
                 {marker === 'invalid' && (
                     <p role="alert">Stato locale della revoca non verificabile.
@@ -122,6 +129,12 @@ export function KindeCandidateWithdrawalPanel({
                             Verifica stato della revoca
                         </button>
                     </>
+                )}
+                {marker === 'staged' && phase !== 'confirmed' && (
+                    <button type="button" className="btn"
+                        disabled={inFlight} onClick={reconcile}>
+                        Verifica se la revoca è già registrata
+                    </button>
                 )}
                 {phase === 'confirmed' && (
                     <p role="status">Revoca attestata dal server. La cancellazione è
