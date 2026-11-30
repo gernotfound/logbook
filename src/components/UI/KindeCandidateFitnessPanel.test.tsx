@@ -63,13 +63,13 @@ describe('Kinde account navigation', () => {
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
         expect(within(nav).getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
-        expect(screen.getByRole('region', { name: 'Allenamento account' })).toBeDefined();
-        expect(screen.getByText('Storico account').closest('[aria-label="Allenamento account"]'))
+        expect(screen.getByRole('group', { name: 'Sezione allenamento account' })).toBeDefined();
+        expect(screen.getByText('Storico account').closest('[aria-label="Sezione allenamento account"]'))
             .toHaveProperty('style.display', 'block');
         const draft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
         fireEvent.change(draft, { target: { value: 'Serie in corso' } });
         fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
-        expect(screen.getByText('Diario account').closest('[aria-label="Nutrizione account"]'))
+        expect(screen.getByText('Diario account').closest('[aria-label="Sezione nutrizione account"]'))
             .toHaveProperty('style.display', 'block');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBe(draft);
@@ -94,7 +94,7 @@ describe('Kinde account navigation', () => {
         view.rerender(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
-        expect(draft.closest('[aria-label="Allenamento account"]'))
+        expect(draft.closest('[aria-label="Sezione allenamento account"]'))
             .toHaveProperty('style.display', 'none');
         expect((draft as HTMLInputElement).value).toBe('Bozza durevole');
         fireEvent.click(screen.getByRole('button', { name: 'Verifica salvataggio' }));

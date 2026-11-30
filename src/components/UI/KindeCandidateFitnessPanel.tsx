@@ -89,7 +89,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         {/* Section changes preserve all editors. During receipt recheck,
                             preserve only the original mounted components that retain
                             device drafts or nested tabs; others must reset pending UI. */}
-                        <div className="kinde-candidate-app-content" role="region" aria-label="Allenamento account"
+                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione allenamento account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
                             <KindeCandidateWorkout realm={realm} />
                             {phase === 'ready' && <KindeCandidateTrainingHistory realm={realm} />}
@@ -97,12 +97,12 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             {phase === 'ready' && <KindeCandidateRoutines realm={realm} />}
                             {phase === 'ready' && <KindeCandidateExercises realm={realm} />}
                         </div>
-                        <div className="kinde-candidate-app-content" role="region" aria-label="Nutrizione account"
+                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione nutrizione account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
                             {phase === 'ready' && <KindeCandidateNutritionPlanning realm={realm} />}
                             <KindeCandidateNutritionMeals realm={realm} />
                         </div>
-                        <div className="kinde-candidate-app-content" role="region" aria-label="Dati account"
+                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione dati account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
                             <KindeCandidateBiometry realm={realm} />
                             {phase === 'ready' && <KindeCandidateMeasurements realm={realm} />}
