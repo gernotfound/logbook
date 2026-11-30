@@ -169,10 +169,13 @@ export async function boundedProviderJson(response, signal) {
   let completed = false;
   try {
     if (signal.aborted) throw new KindeOAuthError();
-    for (let count = 0; count < MAX_PROVIDER_JSON_CHUNKS; count += 1) {
+    // One extra read detects EOF after exactly MAX_PROVIDER_JSON_CHUNKS data chunks.
+    // The extra read cannot admit more payload data and remains abort-bounded.
+    for (let count = 0; count <= MAX_PROVIDER_JSON_CHUNKS; count += 1) {
       const { value, done } = await Promise.race([reader.read(), aborted]);
       if (signal.aborted) throw new KindeOAuthError();
       if (done) { completed = true; break; }
+      if (count === MAX_PROVIDER_JSON_CHUNKS) throw new KindeOAuthError();
       length += value.byteLength;
       if (length > TOKEN_BODY_LIMIT) throw new KindeOAuthError();
       chunks.push(value);
