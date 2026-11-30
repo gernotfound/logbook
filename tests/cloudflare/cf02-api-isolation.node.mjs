@@ -268,6 +268,30 @@ void test('multi-commit push planning includes earlier Worker changes and fails 
 const privateWorkflow = '.github/workflows/cloudflare-api-isolated.yml';
 const kindeWorkflow = '.github/workflows/cloudflare-kinde-private.yml';
 const repo = 'gernotfound/logbook';
+
+function skippedReleaseReadback(workflow, command) {
+  const start = workflow.indexOf('      - name: Verify unchanged private Worker on deploy skip\n');
+  if (start < 0) return false;
+  const end = workflow.indexOf('\n      - name:', start + 1);
+  const step = workflow.slice(start, end < 0 ? undefined : end);
+  return step.includes("        if: steps.relevance.outputs.required == 'false'\n")
+    && step.includes('          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n')
+    && step.includes('          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n')
+    && step.trimEnd().endsWith('        run: ' + command);
+}
+
+void test('a version-only private release still attests live Worker isolation and secrets before succeeding', () => {
+  for (const [path, command] of [
+    [privateWorkflow, 'node scripts/verify-cloudflare-api-provider.mjs'],
+    [kindeWorkflow, 'node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth'],
+  ]) {
+    const source = readFileSync(path, 'utf8');
+    assert.ok(skippedReleaseReadback(source, command), path);
+    assert.equal(skippedReleaseReadback(source.replace("required == 'false'", "required == 'true'"), command), false);
+    assert.equal(skippedReleaseReadback(source.replace('run: ' + command, 'run: echo skipped'), command), false);
+    assert.equal(skippedReleaseReadback(source.replace('secrets.CLOUDFLARE_API_TOKEN', 'vars.CLOUDFLARE_API_TOKEN'), command), false);
+  }
+});
 const sha = 'a'.repeat(40);
 const parentSha = 'b'.repeat(40);
 

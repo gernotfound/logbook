@@ -138,8 +138,8 @@ void test('deployment changes only Kinde Worker after exact-main verification an
   assert.match(yml, /node scripts\/verify-cloudflare-kinde-private-provider\.mjs/);
   assert.equal(
     yml.split('node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth').length - 1,
-    2,
-    'Both preflight and post-deploy readbacks must attest all five Kinde secrets',
+    3,
+    'Skip, preflight and post-deploy readbacks must attest all five Kinde secrets',
   );
   assert.doesNotMatch(yml, /command: deploy --config cloudflare\/(?:api\/wrangler|auth\/wrangler\.isolated|wrangler\.jsonc)/);
   const preflight = yml.indexOf('name: Read back complete private OAuth bindings before deployment');

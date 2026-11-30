@@ -63,6 +63,12 @@ jobs:
           required="$(node scripts/cloudflare-private-deploy-plan.mjs .github/workflows/cloudflare-api-isolated.yml)"
           [[ "${required}" == true || "${required}" == false ]]
           echo "required=${required}" >> "$GITHUB_OUTPUT"
+      - name: Verify unchanged private Worker on deploy skip
+        if: steps.relevance.outputs.required == 'false'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/verify-cloudflare-api-provider.mjs
       - name: Audit dependency install and verify private config
         if: steps.relevance.outputs.required == 'true'
         run: |
