@@ -17,6 +17,13 @@ const LEGAL_BINDINGS = [
   ['CONSENT_PRIVACY_VERSION', '1.3.10'],
   ['CONSENT_TERMS_VERSION', '1.2.5'],
 ];
+// Read-only preflight may observe the last deployed legal revision. After the
+// two private Workers are deployed, the strict readback must see only current.
+const PRIOR_LEGAL_BINDINGS = [
+  ['API_ORIGIN', 'https://thelogbook.me'],
+  ['CONSENT_PRIVACY_VERSION', '1.3.9'],
+  ['CONSENT_TERMS_VERSION', '1.2.5'],
+];
 
 // The deploy token is scoped to Workers only. D1 schema and jurisdiction
 // require an independently authorized provider readback, not a broader
@@ -61,11 +68,11 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
     ].sort();
     assert.deepEqual(bindings.map(binding => binding.name).sort(), expectedNames,
       name + ': missing, duplicated or unapproved binding');
-    for (const [key, value] of LEGAL_BINDINGS) {
+    const legalSets = allowPriorPair ? [LEGAL_BINDINGS, PRIOR_LEGAL_BINDINGS] : [LEGAL_BINDINGS];
+    assert.ok(legalSets.some(legal => legal.every(([key, value]) => {
       const binding = bindings.find(item => item.name === key);
-      assert.ok(binding.type === 'plain_text' && binding.text === value,
-        name + ': origin or legal version mismatch');
-    }
+      return binding?.type === 'plain_text' && binding.text === value;
+    })), name + ': origin or legal version mismatch');
     const appBinding = bindings.find(binding => binding.name === 'DB');
     const eligibleAppIds = allowPriorPair ? [DB_ID, PRIOR_DB_ID] : [DB_ID];
     assert.ok(appBinding?.type === 'd1' && eligibleAppIds.includes(appBinding.id)
