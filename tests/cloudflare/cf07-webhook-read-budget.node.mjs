@@ -223,3 +223,26 @@ void test('CF-07: oversized AuthGate claims fail closed across public session an
   assert.deepEqual(await data.json(), { error: 'auth-unavailable' });
   assert.equal(d1Touches, 0);
 });
+
+void test('CF-07: partial or unexpected 2xx AuthGate status cannot grant a session', async () => {
+  const validClaims = {
+    authenticated: true, rateGatePassed: true,
+    uid: 'k_' + 'a'.repeat(43), emailVerified: true, fenceEpoch: 1,
+    healthConsentRevision: 0, sessionHash: 'b'.repeat(64),
+  };
+  for (const status of [201, 202, 206]) {
+    const gate = { async fetch() { return Response.json(validClaims, { status }); } };
+    await assert.rejects(fetchPrivateAuthGate(gate, authGateRequest()),
+      /auth-gate-unexpected-success-status/);
+    const handler = createKindeHttpHandler();
+    const publicResponse = await frontend.fetch(new Request(ORIGIN + '/api/auth/session', {
+      method: 'POST', headers: { origin: ORIGIN, 'sec-fetch-site': 'same-origin' },
+    }), {
+      APP_ORIGIN: ORIGIN, KINDE_HTTP: {
+        fetch: request => handler(request, { APP_ORIGIN: ORIGIN, AUTH_GATE: gate }),
+      },
+    });
+    assert.equal(publicResponse.status, 503, 'unexpected 2xx cannot be authenticated');
+    assert.deepEqual(await publicResponse.json(), { error: 'unavailable' });
+  }
+});

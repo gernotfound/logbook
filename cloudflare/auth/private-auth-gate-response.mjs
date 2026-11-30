@@ -33,7 +33,12 @@ export async function fetchPrivateAuthGate(service, request) {
     if (!(response instanceof Response) || controller.signal.aborted) {
       throw new Error('auth-gate-unavailable');
     }
-    if (!response.ok) return { status: response.status, claims: null };
+    // The internal authorization contract grants claims only on exact 200.
+    // 201/202/206 are not interchangeable with a completed identity proof.
+    if (response.status !== 200) {
+      if (response.ok) throw new Error('auth-gate-unexpected-success-status');
+      return { status: response.status, claims: null };
+    }
 
     const declared = response.headers.get('content-length');
     if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_BYTES)) {
