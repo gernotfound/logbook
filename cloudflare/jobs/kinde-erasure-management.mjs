@@ -1,35 +1,9 @@
 import { deriveKindeOwnerId, validKindeIssuer } from '../auth/kinde-owner-id.mjs';
+import { boundedKindeManagementJson } from './kinde-management-json.mjs';
 
 const MANAGEMENT_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.kinde\.com$/;
 const MAX_ACK_BYTES = 2048;
 const MAX_PROFILE_LOOKUP_BYTES = 16 * 1024;
-
-/** @param {Response} response @param {number} maxBytes */
-async function readManagementResponse(response, maxBytes) {
-  if (response.status !== 200 || response.redirected
-    || response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
-    || !response.body) {
-    await response.body?.cancel();
-    return null;
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  let received = 0;
-  let json = '';
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      received += value.byteLength;
-      if (received > maxBytes) return null;
-      json += decoder.decode(value, { stream: true });
-    }
-    const body = JSON.parse(json + decoder.decode());
-    return body?.code === 'OK' && typeof body.message === 'string' ? body : null;
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-}
 
 /**
  * Candidate Management API transport. An acknowledgement is evidence about
@@ -84,7 +58,8 @@ export function createKindeErasureManagement({ issuer, fetchImpl, proveTerminalF
       const request = await authorizedRequest(target, 'DELETE');
       if (!request) return 'withheld';
       try {
-        return await readManagementResponse(await fetchImpl(request), MAX_ACK_BYTES)
+        const body = await boundedKindeManagementJson(await fetchImpl(request), MAX_ACK_BYTES, request.signal);
+        return body?.code === 'OK' && typeof body.message === 'string'
           ? 'acknowledged' : 'unconfirmed';
       } catch { return 'unconfirmed'; }
     },
@@ -93,8 +68,9 @@ export function createKindeErasureManagement({ issuer, fetchImpl, proveTerminalF
       const request = await authorizedRequest(target, 'GET');
       if (!request) return 'withheld';
       try {
-        const profile = await readManagementResponse(await fetchImpl(request), MAX_PROFILE_LOOKUP_BYTES);
-        if (!Array.isArray(profile?.users)) return 'unconfirmed';
+        const profile = await boundedKindeManagementJson(await fetchImpl(request), MAX_PROFILE_LOOKUP_BYTES, request.signal);
+        if (profile?.code !== 'OK' || typeof profile.message !== 'string'
+          || !Array.isArray(profile.users)) return 'unconfirmed';
         if (profile.users.length === 1 && profile.users[0]?.id === target.subject) return 'present';
         // Only an exhausted, exact-ID filtered result proves lookup absence.
         // The job still needs recorded pre-delete presence and app erasure.

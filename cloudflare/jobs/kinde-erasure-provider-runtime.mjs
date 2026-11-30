@@ -1,5 +1,6 @@
 import { validKindeIssuer } from '../auth/kinde-owner-id.mjs';
 import { createKindeErasureKeyring } from './kinde-erasure-keyring.mjs';
+import { boundedKindeManagementJson } from './kinde-management-json.mjs';
 
 const MANAGEMENT_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.kinde\.com$/;
 const TOKEN_SCOPE = 'read:users delete:users';
@@ -15,25 +16,8 @@ async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl
   });
   let response;
   try { response = await fetchImpl(request); } catch { throw new Error('kinde-erasure-provider-token-unavailable'); }
-  if (response.status !== 200 || response.redirected
-    || response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
-    || !response.body) {
-    await response.body?.cancel().catch(() => {});
-    throw new Error('kinde-erasure-provider-token-unavailable');
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  let bytes = 0;
-  let json = '';
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > MAX_TOKEN_RESPONSE_BYTES) throw new Error('invalid-token-size');
-      json += decoder.decode(value, { stream: true });
-    }
-    const token = JSON.parse(json + decoder.decode());
+    const token = await boundedKindeManagementJson(response, MAX_TOKEN_RESPONSE_BYTES, request.signal);
     // Kinde's token endpoint returns the requested scope subset. An M2M
     // credential with extra authority must not enter the deletion worker.
     const scopes = typeof token?.scope === 'string' ? token.scope.split(/\s+/).filter(Boolean) : [];
@@ -44,7 +28,6 @@ async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl
       || !/^[A-Za-z0-9._~-]+$/.test(token.access_token)) throw new Error('invalid-token');
     return token.access_token;
   } catch { throw new Error('kinde-erasure-provider-token-unavailable'); }
-  finally { await reader.cancel().catch(() => {}); }
 }
 
 /**

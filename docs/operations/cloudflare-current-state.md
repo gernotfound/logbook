@@ -1,5 +1,29 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-07 · Budget HTTP finiti e limiti dell'antiabuso (30/11/2026)
+
+La [PR T4 #1593](https://github.com/gernotfound/logbook/pull/1593)
+introduce regressioni e protezioni per tre stream che prima potevano
+restare pendenti o eludere un limite espresso solo in byte: webhook
+Kinde `user.deleted`, risposte Kinde Management/M2M e flussi di chunk vuoti
+nelle letture HTTP Kinde e D1. Letture, scadenze e numero di chunk hanno
+ora budget finiti; errore/timeout non costituiscono prova di cancellazione
+o ACK replica. Non cambia la policy pubblica: `/v1/*` fitness rimane 404
+e i Worker privati conservano guard indipendenti. La CI della PR non prova
+che il codice sia già pubblicato, né un webhook attivato.
+
+Il [readback Cloudflare di sola lettura e l'audit DEF-1–5](cf07-edge-security-audit-20261130.md)
+distinguono quattro Worker, un solo Custom Domain, zero Workers Routes,
+`workers.dev`/preview disabilitati, binding rate-limit OAuth 20/60 s e
+AuthGate 60/60 s, da **enforcement WAF non attestato** (entrypoint
+consultati: 404). Il limite AuthGate per hash di sessione non aggrega
+cookie casuali differenti: soglie pre-Worker su `/api/auth/session`
+richiedono prima una baseline per evitare falsi positivi su NAT/IPv6.
+Analytics SQL ha restituito soltanto stime aggregate campionate per parte
+del 30/11, non un benchmark Free da estrapolare a 100/500/1.000 utenti.
+Turnstile e Web Analytics #1202 non sono stati attivati; nessuna regola
+Cloudflare è stata modificata. **CF-07 ancora PARZIALE / fitness NO-GO**.
+
 ## CF-03 · Regressioni OAuth/sessioni integrate, runtime ancora parziale (30/11/2026)
 
 La [PR #1591](https://github.com/gernotfound/logbook/pull/1591), filone

@@ -15,6 +15,7 @@ const DELETION_BROWSER_COOKIE = '__Host-logbook_delete_oauth';
 const DELETION_RECEIPT_COOKIE = '__Host-logbook_delete_receipt';
 const STATE_LIFETIME_MS = 10 * 60 * 1000;
 const TOKEN_BODY_LIMIT = 16384;
+const MAX_PROVIDER_JSON_CHUNKS = 256;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const CODE = /^[\x21-\x7E]{1,2048}$/;
 
@@ -168,7 +169,7 @@ export async function boundedProviderJson(response, signal) {
   let completed = false;
   try {
     if (signal.aborted) throw new KindeOAuthError();
-    while (true) {
+    for (let count = 0; count < MAX_PROVIDER_JSON_CHUNKS; count += 1) {
       const { value, done } = await Promise.race([reader.read(), aborted]);
       if (signal.aborted) throw new KindeOAuthError();
       if (done) { completed = true; break; }
@@ -176,6 +177,7 @@ export async function boundedProviderJson(response, signal) {
       if (length > TOKEN_BODY_LIMIT) throw new KindeOAuthError();
       chunks.push(value);
     }
+    if (!completed) throw new KindeOAuthError();
   } catch {
     throw new KindeOAuthError();
   } finally {

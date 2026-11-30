@@ -1,5 +1,29 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+## CF-07 · Inventario antiabuso e osservabilità, sola lettura (30/11/2026)
+
+Il [readback CF-07](cf07-edge-security-audit-20261130.md) ha osservato
+`thelogbook.me` come solo Custom Domain del frontend, zero Workers Routes,
+quattro Worker con `workers.dev` e URL preview disabilitati, binding privati
+fra frontend, Kinde, AuthGate e API D1. `AUTH_RATE_LIMITER` Kinde è
+configurato 20 richieste/60 s e `API_RATE_LIMITER` AuthGate 60/60 s:
+sono limiti Worker approssimati per colo, non un WAF prima dei costi.
+Gli entrypoint WAF custom/managed/rate-limit interrogati hanno restituito
+404, perciò **l'enforcement WAF non è attestato**, neppure dai test verdi.
+Il conteggio Turnstile letto è zero widget. Nessuna regola, secret, zona,
+Worker, database o quota è stata modificata nell'audit.
+
+Una query Cloudflare Analytics SQL `GET` sul solo intervallo parziale
+30/11 UTC ha restituito stime campionate per invocazioni/CPU dei Worker
+e righe D1 delle due Production: non sono dati di fatturazione, non
+provano assenza di abusi né certificano capacità per nuovi utenti. La
+[PR CF-07 #1593](https://github.com/gernotfound/logbook/pull/1593)
+rafforza budget e timeout HTTP nel codice, senza attivare Turnstile,
+Web Analytics #1202, WAF o il fitness. Soglie antiabuso pre-Worker,
+eventuali cambi provider e relativi rollback richiedono autorizzazione
+separata e baseline dei falsi positivi NAT/IPv6. Stato: **VERIFY-LIVE**
+per WAF/quote/enforcement e **NO-GO fitness**.
+
 ## CF-02 · Ritiro del secret frontend obsoleto (30/11/2026)
 
 Con GO specifico del PO, cancellato soltanto `D1_TEST_OWNER_SHA256` dal Worker
