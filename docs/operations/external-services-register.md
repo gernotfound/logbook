@@ -1,5 +1,23 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+## CF-02 · Ritiro del secret frontend obsoleto (30/11/2026)
+
+Con GO specifico del PO, cancellato soltanto `D1_TEST_OWNER_SHA256` dal Worker
+`thelogbook-frontend`. Preflight sul main
+`d771c40d5643d4e1e015b7dbd681ca0b994590b9`: il codice già rifiuta incondizionatamente
+le route D1 fitness e non legge il secret; i test esistenti impediscono
+la riattivazione via vecchi flag. La cancellazione Cloudflare ha creato
+il deployment `3b134dbc-6df7-4d6e-9888-0b38cf037daa`, versione
+`194d401a-b688-47bb-b23a-d6f86f23741e` al 100% (16:34:46 UTC).
+Readback: lista secret frontend vuota; `APP_ORIGIN`, `ASSETS`, `D1_API`,
+`KINDE_HTTP` invariati per nome/tipo/target; workers.dev e preview disabilitati,
+versioni dei tre Worker privati invariate. Nessuna scrittura D1, modifica
+OAuth, nuova route o cambio di altro secret. Lo smoke HTTP indipendente
+successivo non è stato eseguito per indisponibilità DNS/accesso al dominio
+nell'ambiente di verifica: lo smoke del deployment precedente non certifica
+la nuova versione. INFRA-2 e GO fitness restano aperti.
+[CF-02 #1056, INFRA-10](https://github.com/gernotfound/logbook/issues/1056).
+
 ## CF-06 · Migrazione Production 0021 eseguita e riletta (30/11/2026)
 
 Le PR [#1582](https://github.com/gernotfound/logbook/pull/1582) e
@@ -61,9 +79,10 @@ fittizio identificato. Il fitness pubblico resta **NO-GO**. Dettagli nel
 
 **Readback Cloudflare 30/11/2026 (sola lettura):** restano solo le due D1
 TheLogBook **Production** app e Recovery EU. Sul Worker frontend il binding
-`D1_API` (`service`) è presente insieme al residuo `D1_TEST_OWNER_SHA256`
-(`secret_text`); non è prova di API fitness aperte, né autorizza l'uso del
-secret di collaudo. Nessun nuovo database o Worker di prova è richiesto.
+`D1_API` (`service`) è presente; al readback iniziale era presente anche
+il residuo `D1_TEST_OWNER_SHA256` (`secret_text`), successivamente rimosso
+come attestato nel checkpoint CF-02 in apertura. Il binding non prova API
+fitness aperte. Nessun nuovo database o Worker di prova è richiesto.
 Il programma corrente è [#1053](https://github.com/gernotfound/logbook/issues/1053);
 i checkpoint seguenti conservano le prove alla loro data, senza prevalere
 sullo stato live da riverificare prima di operazioni.
