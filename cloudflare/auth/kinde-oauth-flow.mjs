@@ -206,12 +206,16 @@ async function requireProviderAuthenticationTime(config, fetchImpl) {
     headers: { Accept: 'application/json' },
   });
   const discovery = await boundedProviderJson(response, signal);
-  // Kinde documents that tenants without this capability may ignore max_age
-  // and put token issuance time into auth_time instead of authentication time.
-  if (discovery?.issuer !== config.issuer
-    || !Array.isArray(discovery.acr_values_supported)
-    || !discovery.acr_values_supported.some(value => value === 'mfa' || value === 'phr')
-    || !Array.isArray(discovery.claims_supported) || !discovery.claims_supported.includes('auth_time')) {
+  // Kinde Free may honor max_age without advertising MFA/PHR step-up. Its
+  // discovery must still advertise all three authentication claims: when
+  // step-up is disabled entirely, auth_time may instead mean token issuance.
+  const claims = discovery?.claims_supported;
+  const hasTime = Array.isArray(claims) && claims.includes('auth_time');
+  const stepUp = Array.isArray(discovery?.acr_values_supported)
+    && discovery.acr_values_supported.some(value => value === 'mfa' || value === 'phr');
+  const hasFreePlanAssurance = Array.isArray(claims)
+    && claims.includes('acr') && claims.includes('amr');
+  if (discovery?.issuer !== config.issuer || !hasTime || (!stepUp && !hasFreePlanAssurance)) {
     throw new KindeOAuthError();
   }
 }

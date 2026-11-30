@@ -8,7 +8,8 @@ un solo osservatore della sessione, primo consenso esplicito, barra
 Home/Allenamento/Nutrizione/Dati e Home alimentata solo dal realm cifrato
 Kinde: grafici, peso, readiness, recupero e modifica dei dolori attraverso
 il journal del solo owner. Le Impostazioni candidate includono tema locale,
-privacy/termini, aggiornamento PWA, backup/repliche/diritti e logout.
+privacy/termini, aggiornamento PWA, backup/repliche/diritti, esportazione
+analitica CSV dal solo snapshot verificato e logout.
 Restano la cancellazione completa dell'account, altre funzioni della PWA e
 le verifiche end-to-end necessarie. Il mount non costruisce un utente
 Firebase, non attribuisce dati guest e non interpreta una sessione Kinde
@@ -72,11 +73,14 @@ Per ulteriori migrazioni serviranno preflight e workflow specifici sui
 database reali, con GO distinto per ogni scrittura. Questa modifica di
 repository non esegue migrazioni e non cambia il provider.
 
-## Login/registrazione Production · candidato successivo al fresh start (29 novembre 2026)
+## Login/registrazione Production · rilasciato il 29 novembre, prove runtime residue
 
-**CANDIDATO DI CODICE, NON ANCORA PROVA RUNTIME.** Il programma di prove
-quotidiane utilizza `https://thelogbook.me` e la PWA Production: nessun
-ambiente di collaudo fitness separato. La modifica candidata prevede:
+**RILASCIATO, NON ANCORA COLLAUDATO END-TO-END DOPO IL FRESH START.**
+La [PR #1564](https://github.com/gernotfound/logbook/pull/1564) è stata
+integrata in `main` (`750a528837c71019d9c693b2bb2d9155bcdf8d45`) e
+distribuita su Production; il frontend pubblico espone l'ingresso Kinde.
+Il programma di prove utilizza `https://thelogbook.me` e la PWA Production:
+nessun ambiente di collaudo fitness separato. Il rilascio comprende:
 
 - su `/`, scelta esplicita «Accedi»/«Registrati»; il browser raggiunge le
   pagine hosted Kinde mediante POST origin-bound, senza credenziali nella PWA;
@@ -93,13 +97,16 @@ ambiente di collaudo fitness separato. La modifica candidata prevede:
 **Policy Kinde verificata nella dashboard Production il 29/11:**
 «Allow self-sign up» attiva; nella configurazione di autenticazione
 risultano email/password e Google. È una prova di configurazione,
-**non** una prova end-to-end di registrazione, password reset o sessione
-post-deploy. Dopo il rilascio serviranno readback esatto del deploy e
-prove manuali dell'owner (Chrome, PWA installata e Safari/iOS), con
-registrazione delle anomalie e degli errori console.
+**non** una prova end-to-end di registrazione o sessione post-deploy.
+Le prove del **27/11**, precedenti al fresh start, comprendono verifica
+email confermata dal proprietario, reset password con nuovo login, Google
+e logout applicativo/rientro SSO: **non vanno cancellate né qualificate
+come mai eseguite**, ma non coprono i casi negativi o la nuova baseline.
+Restano le verifiche necessarie su Chrome, PWA installata e Safari/iOS,
+con registrazione delle anomalie e degli errori console.
 
-La sezione seguente conserva l'ultimo inventario Production verificato,
-non la prova che il candidato sia già stato distribuito.
+La sezione seguente conserva il readback infrastrutturale del 29/11;
+non sostituisce le verifiche runtime successive al deploy #1564.
 
 ## Fresh start Production · readback dopo cutover e cleanup (29 novembre 2026)
 

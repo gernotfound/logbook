@@ -17,6 +17,7 @@ import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
 import { BottomNavContent } from './BottomNavContent';
 import { KindeCandidateSettings } from './KindeCandidateSettings';
+import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Section = 'home' | 'training' | 'nutrition' | 'data';
@@ -72,6 +73,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             {settingsOpen && (
                                 <div className="kinde-candidate-app-content">
                                     <KindeCandidateSettings management={management} busy={session.busy}
+                                        dataExports={<KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
                                         onBack={() => setSettingsOpen(false)}
                                         onCloseArchive={() => { setSettingsOpen(false); realm.suspend(); }}
                                         onLogout={session.logout} />

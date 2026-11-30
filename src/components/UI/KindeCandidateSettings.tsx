@@ -12,8 +12,9 @@ const THEMES: readonly { id: ThemePreference; label: string }[] = [
 ];
 
 /** Device preferences are shared with guest, but no guest business state or writer is read here. */
-export function KindeCandidateSettings({ management, onBack, onCloseArchive, onLogout, busy }: {
+export function KindeCandidateSettings({ management, dataExports, onBack, onCloseArchive, onLogout, busy }: {
     management: ReactNode;
+    dataExports?: ReactNode;
     onBack: () => void;
     onCloseArchive: () => void;
     onLogout: () => Promise<void>;
@@ -88,6 +89,7 @@ export function KindeCandidateSettings({ management, onBack, onCloseArchive, onL
                     <h2>Account, consenso e dati</h2>
                     {management}
                 </section>
+                {dataExports && <div className="settings-detail-card">{dataExports}</div>}
                 <section className="settings-detail-card" aria-label="Sessione account">
                     <button type="button" className="btn" onClick={onCloseArchive}>Chiudi archivio account</button>
                     <button type="button" className="btn" disabled={busy} onClick={() => { void onLogout(); }}>

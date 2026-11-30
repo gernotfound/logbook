@@ -47,6 +47,14 @@ con witness sessione/owner e una sola mutazione alla volta, mai il guest writer.
 `KindeCandidateSettings` espone aspetto locale del dispositivo, privacy,
 termini, installazione, controllo aggiornamenti con la barriera PWA esistente,
 oltre alle funzioni Kinde già candidate (repliche, backup, diritti, logout).
+La vista aggiunge l'export CSV analitico dal solo snapshot del realm Kinde
+`ready`, con lo stesso serializzatore tipizzato della PWA locale: non legge
+`useAppStore` né apre nuove route. Prepara i Blob con BOM in modo esplicito,
+poi offre download separati per gesto dell'utente. Il testimone della sessione
+è ricontrollato alla preparazione e al click; i file temporanei in chiaro
+sono revocati su scarto, smontaggio e cambio snapshot/owner. Un CSV non è
+un backup completo, non conferma il salvataggio e non include copie ancora
+non riconciliate. Il pubblico rimane identity-only.
 L'archivio esercizi mostra separatamente le voci personali e il catalogo
 globale già presente nello snapshot, senza un secondo reader: il catalogo è
 consultabile/duplicabile, ma non cancellabile o modificabile nell'editor

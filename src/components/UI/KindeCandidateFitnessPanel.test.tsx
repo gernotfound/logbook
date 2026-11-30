@@ -81,6 +81,7 @@ describe('Kinde account navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
         expect(screen.getByRole('heading', { name: 'Impostazioni' })).toBeDefined();
         expect(screen.getByText('Gestione repliche')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Prepara file CSV' })).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
         expect(session.logout).toHaveBeenCalledOnce();
     });
