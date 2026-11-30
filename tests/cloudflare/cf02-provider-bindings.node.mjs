@@ -130,13 +130,16 @@ void test('fails closed when KEK is missing, plaintext, duplicated or provider p
 void test('private Worker deployment preflights and rechecks the KEK after exact-main gate', () => {
   const yml = readFileSync(new URL('../../.github/workflows/cloudflare-api-isolated.yml', import.meta.url), 'utf8');
   const verify = 'run: node scripts/verify-cloudflare-api-provider.mjs';
+  const skipReadback = yml.indexOf('name: Verify unchanged private Worker on deploy skip');
   const preflight = yml.indexOf(verify + ' --allow-prior-pair');
   const mainLease = yml.indexOf('name: Verify main lease again immediately before provider writes');
   const deployAuth = yml.indexOf('name: Deploy private auth gate');
   const secondLease = yml.indexOf('name: Verify main lease before second provider write');
   const deployApi = yml.indexOf('name: Deploy private API service binding');
   const postDeploy = yml.lastIndexOf(verify);
-  assert.equal(yml.split(verify).length - 1, 2);
+  assert.equal(yml.split(verify).length - 1, 3);
+  assert.ok(skipReadback > yml.indexOf('Verify completed exact-main release and decide deployment relevance')
+    && skipReadback < preflight);
   assert.ok(preflight > yml.indexOf('Verify completed exact-main release and decide deployment relevance')
     && preflight < mainLease && mainLease < deployAuth
     && deployAuth < secondLease && secondLease < deployApi && deployApi < postDeploy);
