@@ -389,8 +389,12 @@ reload: non mostra una seconda azione distruttiva. Nel consenso attivo
 contiene l'offerta volontaria
 di backup seguita da conferma esplicita della cancellazione; un
 cambio marker anche da un'altra scheda sopprime il backup e la
-richiesta distruttiva. Lo stato `pending:1` non viene cancellato
-né convertito in successo dal solo client.
+richiesta distruttiva. Il marker `staged:1` viene salvato prima del preflight HTTP e blocca
+il fitness anche offline, senza attestare l'invio della revoca;
+la UI offre una nuova conferma esplicita soltanto per tale marker.
+Il marker `pending:1` (POST potenzialmente inviato) non viene
+cancellato né convertito in successo dal solo client, né reinviato
+dopo timeout o reload.
 
 `useKindeAccountSession.withdrawCandidateConsent` esegue solo il
 boundary trusted Kinde e aggiorna la vista dopo la conferma server;
