@@ -13,7 +13,7 @@ const zone = 'abcdef0123456789abcdef0123456789';
 const routesPath = '/client/v4/zones/' + zone + '/workers/routes';
 const legal = [
   { name: 'API_ORIGIN', type: 'plain_text', text: 'https://thelogbook.me' },
-  { name: 'CONSENT_PRIVACY_VERSION', type: 'plain_text', text: '1.3.9' },
+  { name: 'CONSENT_PRIVACY_VERSION', type: 'plain_text', text: '1.3.10' },
   { name: 'CONSENT_TERMS_VERSION', type: 'plain_text', text: '1.2.5' },
 ];
 const settings = {

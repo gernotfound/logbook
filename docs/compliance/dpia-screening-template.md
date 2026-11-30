@@ -1,69 +1,52 @@
 # Screening DPIA — TheLogBook
 
-> Screening preliminare Art. 35 GDPR. Non sostituisce una DPIA completa quando il trattamento è suscettibile di presentare un rischio elevato.
+**Oggetto:** PWA personale di allenamento, nutrizione e misure corporee, con uso come ospite locale oppure account e sincronizzazione cifrata. Screening secondo l'art. 35 GDPR, svolto sul modello di servizio previsto; non equivale a valutazione di impatto completa né a certificazione di conformità.
 
-## Ambito
+**Data ricognizione:** 30 novembre 2026. **Evidenze:** [registro fornitori](vendor-transfer-register.md), [conservazione](retention-schedule.md), [consenso salute](health-consent-release-gate.md), [cifratura](../../.agents/rules/secure-storage.md), [cancellazione](../../.agents/rules/account-cf06-erasure.md). Configurazioni Kinde e Cloudflare lette direttamente dal provider; esecuzione end-to-end del servizio fitness pubblico non attestata.
 
-- Trattamento: PWA TheLogBook per allenamento, nutrizione, misurazioni corporee, sync cloud e recovery.
-- Popolazione: utenti maggiorenni; numero effettivo o previsto `[NUMBER]`.
-- Soggetti coinvolti: gestore TheLogBook e fornitori tecnici effettivamente utilizzati, da validare.
-- Versione architettura/repository: `[MAIN_SHA]`.
-- Data screening: `[DATE]`.
+## Contesto del trattamento
 
-## Fattori da valutare
+- **Interessati:** persone maggiorenni. Non è previsto l'uso da parte di minori; numeri, geografie e volumi del futuro servizio non sono ancora misurabili con evidenze di produzione fitness.
+- **Categorie:** credenziali e identità, profilo e preferenze, allenamento, alimentazione, peso e altre misure. In base al contenuto, alcuni dati possono rivelare informazioni sulla salute (art. 9 GDPR).
+- **Finalità:** registrazione volontaria di attività personali, consultazione, sincronizzazione, esportazione, recupero e protezione contro accessi e ripristini impropri. Non risultano finalità di pubblicità comportamentale, vendita dei dati, profilazione commerciale o decisioni automatizzate con effetti giuridici nel contratto di prodotto.
+- **Architettura:** dispositivo con conservazione e journal offline; Kinde per identità (tenant Europa–Irlanda confermato); Workers per front-end/API; due D1 in giurisdizione UE, dati fitness cifrati sul server, Recovery separata. Cifratura trusted con chiave cloud gestita server-side: **non dichiarare E2EE**. Google è accesso opzionale. Casella privacy Gmail consumer distinta da Google Sign-In.
+- **Confine reale:** oggi il sito pubblico espone il percorso di identità; il GO del fitness cloud non è stato dato. Un test o una configurazione futura non è prova dell'esecuzione in produzione.
 
-| Fattore | Valutazione preliminare | Evidenza/nota |
-|---|---|---|
-| Categorie particolari / dati altamente personali | **Sì** | Peso, composizione, dolore/fatica, sonno e altre informazioni possono costituire dati salute |
-| Valutazione/scoring di persone | `[YES/NO/PARTIAL]` | Distinguere calcoli per uso personale da decisioni del gestore |
-| Decisioni automatizzate con effetto giuridico o analogo significativo | Attualmente `[NO — VERIFY]` | Nessuna decisione di accesso/servizio basata su scoring prevista |
-| Monitoraggio sistematico | `[TO_VALIDATE]` | L'utente auto-traccia; valutare se finalità/strumenti del provider costituiscono monitoraggio sistematico |
-| Larga scala | `[NO/YES/UNKNOWN]` | Documentare utenti, durata, geografia, volume e categorie dati |
-| Matching/combinazione dataset | Attualmente `[NO — VERIFY]` | Nessun data brokerage o arricchimento esterno previsto |
-| Soggetti vulnerabili | Utenti 18+; `[TO_VALIDATE]` | Rivalutare se cambiano target o contesto |
-| Uso innovativo/nuove tecnologie | `[TO_VALIDATE]` | PWA/cloud standard; considerare natura e modalità concrete |
-| Impossibilità pratica di esercitare un diritto/servizio | `[TO_VALIDATE]` | In particolare consenso salute e revoca |
-| Trasferimenti/infrastruttura internazionale | `[TO_VALIDATE]` | Vedi vendor/transfer register |
+## Indicatori di rischio elevato
 
-## Rischi principali da analizzare
+| Indicatore | Esito motivato |
+|---|---|
+| Dati particolari o altamente personali | **Presente.** Cronologia longitudinale di misure, alimentazione e allenamenti può rivelare salute e abitudini intime |
+| Volume, scala, frequenza e durata | **Da definire sulla crescita effettiva.** Non attribuire automaticamente «larga scala» a una PWA individuale senza volumi; la persistenza longitudinale aumenta comunque l'impatto di una violazione |
+| Monitoraggio sistematico o profilazione del gestore | **Non previsto come finalità.** L'utente registra le proprie informazioni; rivalutare se si aggiungono analisi del gestore, scoring o telemetria associabile all'utente |
+| Decisioni automatizzate significative | **Non previste** dalla progettazione attuale; rivalutare per futuri algoritmi che incidano su diritti, accesso o opportunità |
+| Soggetti vulnerabili | **Non previsti come target**; l'esclusione dei minori non elimina la sensibilità dei dati sulla salute |
+| Incroci di dataset o nuovi usi | **Non previsti** brokerage, dataset terzi, advertising e modelli AI su dati dell'utente; modifiche richiedono nuovo screening |
+| Infrastruttura e trasferimenti | **Da presidiare.** D1 UE non implica Worker, email, metadati e log solo UE. Kinde usa il tenant Irlanda e il mittente email predefinito, con AWS Australia dichiarata per tale funzione |
+| Diritti e accessibilità del servizio | **Critico per il protocollo.** Consenso sanitario revocabile, offline/multi-device, cancellazione, backup e anti-resurrection devono funzionare anche con crash e richieste concorrenti |
 
-1. Accesso non autorizzato ai dati salute.
-2. Leakage fra account sullo stesso dispositivo.
-3. Corruzione/perdita dei dati offline o durante sync.
-4. Cancellazione incompleta tra dispositivo, Firestore e Auth.
-5. Log tecnici dei fornitori Firebase/Vercel che incorporino accidentalmente contenuti personali.
-6. Configurazioni esterne non allineate al codice (Rules/App Check/segreti).
-7. Revoca del consenso salute senza reale cessazione del trattamento.
-8. Trasferimenti o subprocessori non documentati.
-9. Perdita o sostituzione della KEK cloud: ciphertext account irrecuperabile senza custodia e ripristino indipendenti; cifratura trusted diversa da E2EE.
+## Scenari di danno e misure da dimostrare
 
-## Misure già presenti da verificare
+1. **Divulgazione o correlazione di informazioni sulla salute:** isolamento per owner, crittografia locale/cloud, gestione distinta delle chiavi, TLS, minimizzazione dei log, assenza di plaintext nei Worker/storage, controllo di accessi e error path.
+2. **Furto di sessione, replay o cambio proprietario:** rotazione/revoca, binding di sessione/epoch, protezione cross-account, fail-closed delle API e difese contro sincronizzazione di dati dell'owner precedente.
+3. **Perdita di integrità offline o duplicazione multi-dispositivo:** journal locale durevole, ACK dimostrabili, idempotenza, lock/lease, gestione di offline, Safari/iOS, crash e recupero.
+4. **Revoca del consenso o cancellazione incompleta:** stop ai trattamenti sanitari, purge locale owner-scoped, cancellazione cloud e Recovery anti-resurrection, verifica delle copie, Kinde rimosso per ultimo e niente successo apparente con esito ambiguo.
+5. **Perdita della chiave cloud, backup invalido o restore da epoca precedente:** prove di custodia, ripristino indipendente delle chiavi e protezione da resurrezione; la cifratura non elimina il rischio di perdita definitiva.
+6. **Fornitori e trasferimenti non adeguatamente governati:** DPA/ruoli, subprocessori, giurisdizioni, durate backup e log, eventuali trasferimenti extra SEE, autorizzazione minima e procedure d'incidente.
+7. **Richieste privacy via email consumer:** esposizione di identità e contenuti al provider della casella; limitare informazioni richieste, accessi, conservazione e inoltri.
 
-- owner scoping Firestore e test Security Rules;
-- persistenza locale owner-scoped cifrata con vault e recovery fail-closed; i marker locali di integrità non costituiscono una coda diagnostica né inviano report esterni;
-- chiave cloud per-account indipendente dal vault device, custodia server-only e verifica esterna del backup/ripristino KEK secondo [Cifratura](../../.agents/rules/secure-storage.md); questo documento non attesta tali prove;
-- cache Firestore runtime solo in memoria;
-- nessun monitoraggio automatico degli errori client; isolamento owner dei marker e controlli di recovery preservati;
-- account deletion server-mediated e tombstone recovery;
-- CI exact-SHA e branch protection workflow;
-- nessuna integrazione di analytics o Error Monitoring nel frontend;
-- CSP e security headers;
-- segreti server fuori dal bundle client.
+## Esito dello screening
 
-## Blocker noti per lo screening
+**Decisione cautelativa di progetto: predisporre una DPIA completa prima di rendere disponibili le funzioni fitness a utenti esterni.** L'esito è motivato dalla combinazione di cronologie sanitarie potenzialmente dettagliate, account/cloud, sincronizzazione multi-dispositivo e complessità di revoca/cancellazione. Non costituisce l'affermazione che ogni app di fitness sia automaticamente soggetta a DPIA obbligatoria: la qualificazione giuridica finale, la probabilità e gravità dei rischi residui e l'eventuale necessità di consultazione preventiva vanno decise sul trattamento effettivo.
 
-- `[ ]` revoca consenso salute: implementazione e regressioni integrate; completare collaudo autenticato multi-dispositivo e validazione legale prima dell'apertura a utenti esterni;
-- `[ ]` verificare retention e trattamento dei log tecnici dei servizi Firebase/Vercel;
-- `[ ]` stato live di App Check/Rules/API restrictions verificato;
-- `[ ]` restore/backup policy decisa;
-- `[ ]` ruolo del gestore e garanzie dei fornitori tecnici documentati e validati;
-- `[ ]` vendor/transfer register completato.
+La DPIA dovrà documentare necessità/proporzionalità, flussi e basi giuridiche, destinatari e paesi, minacce, misure già provate, probabilità/gravità prima e dopo le misure, interessati e responsabilità, trattamenti residui e decisione del titolare. **Il solo superamento di CI e CodeQL non convalida queste misure in produzione.**
 
-## Decisione
+**Elementi indispensabili per chiuderla:**
+- prove funzionali di cifratura, custodia/recovery delle chiavi, consenso/revoca, logout, import/export, cancellazione e inattività 12 mesi, inclusi restore, crash, concorrenza, offline e dispositivi fuori controllo;
+- DPA/trasferimenti per Kinde e Cloudflare, retention effettiva delle copie, trattamento Kinde email AWS Australia, log/metadata Workers e idoneità della casella Gmail consumer;
+- piano di incident response e gestione accessi, verifica backup/restore e attivazione dei servizi effettivamente destinati al pubblico;
+- valutazione delle condizioni reali alla data del GO e validazione giuridica professionale come richiesto dal titolare.
 
-- DPIA completa richiesta: `[YES/NO]`
-- Motivazione: `[TEXT]`
-- Se no, data di riesame: `[DATE/TRIGGER]`
-- Trigger obbligatori di riesame: aumento significativo scala, minori, nuovo accesso di soggetti terzi ai dati, nuove fonti dati, nuove finalità, AI/profilazione, nuovi trasferimenti, incidente grave.
-- Approvazione: `[ROLE/DATE]`
-- Revisione professionale: `[ROLE/DATE]`
+**Riesame:** prima del GO fitness e dopo modifiche sostanziali di finalità, tipi di dati, scala, categorie di interessati, provider/regioni, analisi automatizzate, telemetry, trasferimenti o incidenti rilevanti. La decisione finale spetta al titolare, sulla base della DPIA e della revisione professionale.
+
+**Riferimenti ufficiali:** [GDPR art. 35 (EUR-Lex)](https://eur-lex.europa.eu/eli/reg/2016/679/oj), [Garante — valutazione d'impatto](https://www.garanteprivacy.it/valutazione-d-impatto-della-protezione-dei-dati-dpia-), [EDPB — panoramica e orientamenti DPIA](https://www.edpb.europa.eu/topics/accountability-and-compliance-tools/data-protection-impact-assessment_en).

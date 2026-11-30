@@ -16,7 +16,7 @@ const status = (state: string, revision: number, epoch = 1, uid = A) => ({
     ...(state === 'active' ? {
         acceptedAt: '2026-11-14T10:00:00.000Z',
         observedAtMs: Date.parse('2026-11-14T10:00:00.000Z'),
-        privacyVersion: '1.3.9', termsVersion: '1.2.5',
+        privacyVersion: '1.3.10', termsVersion: '1.2.5',
     } : {}),
 });
 const reply = (payload: unknown, statusCode = 200) => new Response(JSON.stringify(payload), {
@@ -69,7 +69,7 @@ describe('candidate first-party Kinde client boundary', () => {
             legalConsent: {
                 hasAcceptedTerms: true, hasAcceptedHealthData: true,
                 acceptedAt: '2026-11-14T10:00:00.000Z',
-                privacyVersion: '1.3.9', termsVersion: '1.2.5',
+                privacyVersion: '1.3.10', termsVersion: '1.2.5',
             },
         });
         const oldLegal = responses(reply(session(A, 1, 1)), reply({

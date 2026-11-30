@@ -33,7 +33,7 @@ void test('first explicit acceptance commits consent, sync state and immutable p
     assert.equal(result.body.uid, f.uid);
     assert.equal(result.body.revision, 1);
     assert.equal(result.body.fenceEpoch, 1);
-    assert.equal(result.body.privacyVersion, '1.3.9');
+    assert.equal(result.body.privacyVersion, '1.3.10');
     assert.equal(result.body.termsVersion, '1.2.5');
     assert.ok(Number.isFinite(Date.parse(result.body.acceptedAt)));
     assert.equal(count(f.sqlite, 'sync_subjects'), 1);
@@ -49,7 +49,7 @@ void test('first explicit acceptance commits consent, sync state and immutable p
         'x-original-method': 'POST', 'x-original-route': '/v1/sync/control',
       },
     }), {
-      DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.9', CONSENT_TERMS_VERSION: '1.2.5', API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+      DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.10', CONSENT_TERMS_VERSION: '1.2.5', API_RATE_LIMITER: { limit: async () => ({ success: true }) },
     });
     assert.equal(active.status, 200);
     assert.throws(() => f.sqlite.exec("UPDATE health_consent_acceptances SET privacy_version = 'bad'"));
