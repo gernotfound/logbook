@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { generateKeyPair, SignJWT } from 'jose';
+import frontend from '../../cloudflare/auth-proxy.mjs';
+import { createKindeHttpHandler } from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from '../../cloudflare/auth/kinde-deletion-attempts.mjs';
 import { readKindeDeletionStatus } from '../../cloudflare/auth/kinde-deletion-status.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
@@ -1159,6 +1162,141 @@ void test('a lost Management acknowledgement and lookup absence alone cannot fin
   assert.deepEqual(calls, ['GET', 'DELETE', 'GET']);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_erasure_targets').get().n, 1);
+});
+
+void test('a Kinde-signed exact-owner deletion event reconciles a lost DELETE reply, with no invented ACK', async (t) => {
+  const { db, sqlite, attempt, identity, write, codec } = await deletionAttemptFixture(t);
+  const recovery = openRecoveryFixture(t);
+  await write(db, identity);
+  const intent = await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt));
+  assert.equal(await acceptKindeAccountErasure(db, recovery.db, intent), true);
+
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const handler = createKindeHttpHandler({ keySet: async () => publicKey });
+  const origin = 'https://thelogbook.me';
+  const privateEnv = {
+    DB: db, APP_ORIGIN: origin, KINDE_ISSUER: issuer,
+    CF06_KINDE_WEBHOOK_ENABLED: 'enabled',
+    AUTH_RATE_LIMITER: { limit: async ({ key }) => {
+      assert.equal(key, 'oauth:signed-webhook:unattributed');
+      return { success: true };
+    } },
+  };
+  let forwarded = 0;
+  const publicEnv = { APP_ORIGIN: origin, KINDE_HTTP: { fetch: request => {
+    forwarded++;
+    assert.equal(request.headers.has('authorization'), false);
+    assert.equal(request.headers.has('cookie'), false);
+    assert.equal(request.headers.has('origin'), false);
+    assert.equal(request.headers.get('content-type'), 'application/jwt');
+    return handler(request, privateEnv);
+  } } };
+  let sequence = 0;
+  const signed = async (eventSubject = subject, when = Date.now()) => new SignJWT({
+    type: 'user.deleted', event_id: 'event_test_' + (++sequence),
+    event_timestamp: new Date(when).toISOString(), timestamp: new Date(when).toISOString(),
+    data: { user: { id: eventSubject } },
+  }).setProtectedHeader({ alg: 'RS256', kid: 'synthetic-webhook-key' }).sign(privateKey);
+  const deliver = async token => frontend.fetch(new Request(origin + '/api/auth/kinde/deletion/event', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/jwt', origin: issuer, 'sec-fetch-site': 'cross-site',
+      cookie: 'user-controlled-ignored', authorization: 'Bearer user-controlled-ignored',
+    }, body: token,
+  }), publicEnv);
+
+  const early = await signed();
+  privateEnv.CF06_KINDE_WEBHOOK_ENABLED = undefined;
+  assert.equal((await deliver(early)).status, 404);
+  privateEnv.CF06_KINDE_WEBHOOK_ENABLED = 'enabled';
+  assert.equal((await frontend.fetch(new Request(origin + '/api/auth/kinde/deletion/event', {
+    method: 'POST', headers: { 'content-type': 'application/jwt', 'content-length': '32769' },
+    body: 'invalid',
+  }), publicEnv)).status, 413);
+  assert.equal((await deliver(early)).status, 200);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_provider_events').get().n, 0);
+  assert.deepEqual(await runKindeAccountErasureAppStep(db, recovery.db, intent), {
+    outcome: 'progress', removed: 2,
+  });
+  const calls = [];
+  let present = true;
+  const dependencies = {
+    issuer, codec, accessToken: 'synthetic.worker.token',
+    async fetchImpl(request) {
+      calls.push(request.method);
+      if (request.method === 'DELETE') {
+        present = false;
+        throw Error('synthetic DELETE reply lost after Kinde removed subject');
+      }
+      return Response.json({ code: 'OK', message: 'Synthetic lookup', users: present ? [{ id: subject }] : [] });
+    },
+  };
+  assert.deepEqual(await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies), {
+    outcome: 'provider-unconfirmed',
+  });
+  sqlite.exec('UPDATE kinde_account_erasure_provider_progress SET lease_until_ms = 1');
+  assert.deepEqual(await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies), {
+    outcome: 'provider-reconciliation-required',
+  });
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
+  const targetAbsentButUnproven = sqlite.prepare('SELECT delete_acknowledged_at_ms AS ack FROM kinde_account_erasure_provider_progress').get();
+  assert.equal(targetAbsentButUnproven.ack, null);
+
+  const wrongOwner = await signed('kp_another-deleted-subject');
+  assert.equal((await deliver(wrongOwner)).status, 200);
+  const preDelete = await signed(subject, Date.now() - 60_000);
+  assert.equal((await deliver(preDelete)).status, 200);
+  const valid = await signed();
+  const keysOffline = createKindeHttpHandler({ keySet: async () => {
+    throw new TypeError('synthetic JWKS temporarily unavailable');
+  } });
+  assert.equal((await keysOffline(new Request(origin + '/api/auth/kinde/deletion/event', {
+    method: 'POST', headers: { 'content-type': 'application/jwt' }, body: valid,
+  }), privateEnv)).status, 503);
+  const tampered = valid.split('.');
+  tampered[1] = tampered[1].slice(0, -2) + 'ab';
+  assert.equal((await deliver(tampered.join('.'))).status, 400);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_provider_events').get().n, 0);
+
+  const uncertainDb = d1For(sqlite, { afterWrite(sql) {
+    if (sql.includes('INSERT INTO kinde_account_erasure_provider_events')) throw Error('synthetic D1 reply lost');
+  } });
+  privateEnv.DB = uncertainDb;
+  assert.equal((await deliver(valid)).status, 200);
+  privateEnv.DB = db;
+  assert.equal((await deliver(valid)).status, 200);
+  assert.equal(forwarded, 7);
+  const receipt = sqlite.prepare('SELECT * FROM kinde_account_erasure_provider_events').get();
+  assert.equal(receipt.uid, identity.uid);
+  assert.match(receipt.event_id, /^event_test_/);
+  assert.match(receipt.jwt_sha256, /^[0-9a-f]{64}$/);
+  assert.equal('subject' in receipt, false);
+  assert.equal('jwt' in receipt, false);
+  assert.throws(() => sqlite.prepare('UPDATE kinde_account_erasure_provider_events SET event_at_ms=1 WHERE uid=?')
+    .run(identity.uid), /kinde-provider-event-immutable/);
+  assert.throws(() => sqlite.prepare('DELETE FROM kinde_account_erasure_provider_events WHERE uid=?')
+    .run(identity.uid), /kinde-provider-event-immutable/);
+
+  sqlite.exec('UPDATE kinde_account_erasure_provider_progress SET lease_until_ms = 1');
+  const complete = await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies);
+  assert.equal(complete.outcome, 'complete');
+  assert.ok(complete.completedAtMs > 0);
+  assert.deepEqual(calls, ['GET', 'DELETE', 'GET', 'GET']);
+  assert.equal(sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(identity.uid).status, 'deleted');
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_erasure_targets').get().n, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 1);
+  assert.equal(sqlite.prepare('SELECT delete_acknowledged_at_ms AS ack FROM kinde_account_erasure_provider_progress').get().ack, null);
+  const anotherSignedAttempt = await new SignJWT({
+    type: 'user.deleted', event_id: receipt.event_id,
+    event_timestamp: new Date(receipt.event_at_ms).toISOString(),
+    timestamp: new Date(Math.max(Date.now(), receipt.event_at_ms) + 2).toISOString(),
+    source: 'api', data: { user: { id: subject } },
+  }).setProtectedHeader({ alg: 'RS256', kid: 'synthetic-webhook-key' }).sign(privateKey);
+  assert.notEqual(anotherSignedAttempt, valid);
+  assert.equal((await deliver(anotherSignedAttempt)).status, 200);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_provider_events').get().n, 1);
+  assert.equal(sqlite.prepare('SELECT jwt_sha256 FROM kinde_account_erasure_provider_events').get().jwt_sha256,
+    receipt.jwt_sha256);
 });
 
 void test('requests full profile erasure only after proof for the exact linked owner', async () => {

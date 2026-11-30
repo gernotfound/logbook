@@ -4,6 +4,7 @@
 import { createKindeDeletionOAuthFlow, createKindeOAuthFlow } from './kinde-oauth-flow.mjs';
 import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion } from './kinde-manual-deletion-http.mjs';
 import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';
+import { acceptKindeDeletionWebhook, KINDE_DELETION_WEBHOOK_PATH } from './kinde-deletion-webhook.mjs';
 import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
@@ -19,6 +20,7 @@ const ROUTES = new Map([
   [DELETION_START_PATH, 'POST'],
   [DELETION_CALLBACK_PATH, 'GET'],
   [DELETION_STATUS_PATH, 'GET'],
+  [KINDE_DELETION_WEBHOOK_PATH, 'POST'],
 ]);
 const INTERNAL_AUTH = 'https://auth-gate.internal/__internal/authorize';
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
@@ -132,14 +134,16 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
     if (!expectedMethod) return json('not-found', 404);
     const deletion = url.pathname === DELETION_START_PATH || url.pathname === DELETION_CALLBACK_PATH
       || url.pathname === DELETION_STATUS_PATH;
+    const webhook = url.pathname === KINDE_DELETION_WEBHOOK_PATH;
     if (deletion && env.CF06_MANUAL_DELETION_ENABLED !== 'enabled') return json('not-found', 404);
+    if (webhook && env.CF06_KINDE_WEBHOOK_ENABLED !== 'enabled') return json('not-found', 404);
     if (request.method !== expectedMethod) return json('method-not-allowed', 405);
     if (!originConfiguration(env) || url.origin !== env.APP_ORIGIN || url.hash) {
       return json('unavailable', 503);
     }
     const callback = url.pathname === '/api/auth/kinde/callback' || url.pathname === DELETION_CALLBACK_PATH;
     const receiptStatus = url.pathname === DELETION_STATUS_PATH;
-    if (!callback && (url.search !== ''
+    if (!webhook && !callback && (url.search !== ''
       || (request.headers.has('content-length')
         && request.headers.get('content-length') !== '0')
       || (receiptStatus
@@ -150,11 +154,21 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
       return json('origin-or-input-rejected', 403);
     }
     if (callback && request.body !== null) return json('origin-or-input-rejected', 403);
-    if (!callback && request.body !== null) {
+    if (webhook && url.search !== '') return json('origin-or-input-rejected', 403);
+    if (!callback && !webhook && request.body !== null) {
       if (!await strictlyEmptyPost(request)) return json('origin-or-input-rejected', 403);
       // All first-party POST routes require an actually empty body. Reconstruct the
       // request so downstream guards do not misread a drained stream as input.
       request = new Request(request.url, { method: 'POST', headers: request.headers });
+    }
+
+    if (webhook) {
+      if (!env.AUTH_RATE_LIMITER || typeof env.AUTH_RATE_LIMITER.limit !== 'function') return json('unavailable', 503);
+      try {
+        const rate = await env.AUTH_RATE_LIMITER.limit({ key: privateOAuthRateKey(request) });
+        if (rate?.success !== true) return json('rate-limited', 429);
+        return await acceptKindeDeletionWebhook(request, env.DB, env.KINDE_ISSUER, keySet);
+      } catch { return json('unavailable', 503); }
     }
 
     if (url.pathname === '/api/auth/session') return sessionStatus(request, env);

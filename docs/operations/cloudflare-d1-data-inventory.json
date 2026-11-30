@@ -161,6 +161,14 @@
       "Provider lease and acknowledgement times, no plaintext subject or token; retention review open.",
       "No missing ACK becomes completion."
     ],
+    "kinde_account_erasure_provider_events": [
+      "uid",
+      "erasure-proof",
+      "not-applicable",
+      "retain-proof",
+      "Immutable signed-provider-event ID, event time and JWT digest; neither raw JWT nor Kinde subject stored; retention review open.",
+      "Only verified user.deleted events following our DELETE start may witness a missing HTTP ACK; current Recovery, cleanup, lease and exact provider absence remain mandatory."
+    ],
     "kinde_account_erasure_completions": [
       "uid",
       "erasure-proof",

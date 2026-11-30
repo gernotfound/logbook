@@ -3,6 +3,7 @@
 // Never fall back to Static Assets for recognized API paths.
 import { edgeOAuthRateBucket, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
 import { candidateApiRoutePolicy } from './api-route-policy.mjs';
+import { KINDE_DELETION_WEBHOOK_PATH, MAX_KINDE_WEBHOOK_BYTES } from './auth/kinde-deletion-webhook.mjs';
 
 const KINDE_ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
@@ -11,6 +12,7 @@ const KINDE_ROUTES = new Map([
   ['/api/auth/kinde/deletion/start', 'POST'],
   ['/api/auth/kinde/deletion/callback', 'GET'],
   ['/api/auth/kinde/deletion/status', 'GET'],
+  [KINDE_DELETION_WEBHOOK_PATH, 'POST'],
   ['/api/auth/session', 'POST'],
   ['/api/auth/logout', 'POST'],
 ]);
@@ -39,6 +41,9 @@ function configuredOrigin(env) {
 }
 
 function permittedRoute(path) {
+  if (path === KINDE_DELETION_WEBHOOK_PATH) return {
+    binding: 'KINDE_HTTP', method: 'POST', maxBodyBytes: MAX_KINDE_WEBHOOK_BYTES,
+  };
   if (KINDE_ROUTES.has(path)) return { binding: 'KINDE_HTTP', method: KINDE_ROUTES.get(path), maxBodyBytes: 0 };
   const policy = candidateApiRoutePolicy(path);
   if (policy?.public === true && Number.isSafeInteger(policy.maxBodyBytes)
@@ -52,8 +57,9 @@ function permittedRoute(path) {
  * AuthGate, CSRF, owner, consent and D1. Public D1_API binding must be
  * separately approved and verified; this module alone grants no cutover.
  *
- * OAuth callback is the only GET and may arrive from a cross-site Kinde 303.
- * Every POST requires a same-origin Origin and browser fetch-site boundary.
+ * OAuth callbacks arrive from Kinde's 303; the separate signed webhook POST
+ * is cross-origin and carries no browser credentials or trusted metadata.
+ * All other POSTs require the same-origin browser boundary.
  * Redirects are handled by the browser, never followed by this Worker with
  * cookies, and unrecognized paths cannot be rewritten to the SPA shell.
  */
@@ -71,7 +77,7 @@ export async function routeCandidateFirstPartyApi(request, env) {
   if ((!callback && url.search !== '')
     || (callback && url.search.length > MAX_CALLBACK_QUERY_BYTES)
     || (callback && request.body !== null)) return denied(400);
-  if (request.method === 'POST'
+  if (request.method === 'POST' && url.pathname !== KINDE_DELETION_WEBHOOK_PATH
     && (request.headers.get('origin') !== env.APP_ORIGIN
       || (request.headers.has('sec-fetch-site')
         && request.headers.get('sec-fetch-site') !== 'same-origin'))) return denied(403);
@@ -87,7 +93,7 @@ export async function routeCandidateFirstPartyApi(request, env) {
   // boundary. User-controlled x-original-*, Authorization and forwarded-host
   // headers must not become trusted metadata inside a private Worker.
   const headers = new Headers();
-  for (const key of FORWARDED) {
+  for (const key of url.pathname === KINDE_DELETION_WEBHOOK_PATH ? ['content-type'] : FORWARDED) {
     const value = request.headers.get(key);
     if (value !== null) headers.set(key, value);
   }
@@ -96,7 +102,8 @@ export async function routeCandidateFirstPartyApi(request, env) {
     if (callback || url.pathname === '/api/auth/kinde/start'
       || url.pathname === '/api/auth/kinde/register'
       || url.pathname === '/api/auth/kinde/deletion/start'
-      || url.pathname === '/api/auth/kinde/deletion/status') {
+      || url.pathname === '/api/auth/kinde/deletion/status'
+      || url.pathname === KINDE_DELETION_WEBHOOK_PATH) {
       // Only this gateway may set the private rate bucket. The allowlist
       // above already dropped any client version of that header.
       const bucket = await edgeOAuthRateBucket(request);

@@ -83,6 +83,13 @@ di riconciliazione prima del GO. Entrambi i Worker accettano la chiave
 precedente **solo** per decifrare target con ID corrispondente mentre i
 nuovi enrollment usano quella corrente, senza re-wrapping dei target.
 Custodia, rotazione effettiva e retention restano preflight manuali.
+Il candidato 0021 può usare un evento `user.deleted` firmato dal tenant Kinde,
+collegato al subject esatto dopo l'inizio del DELETE, quale evidenza
+indipendente alternativa al solo ACK HTTP perduto. La prova SQL è immutabile
+e non conserva payload o profilo; non sostituisce GET esatto di assenza,
+cleanup/chiavi, Recovery, owner/epoch e lease coerenti. Senza evento valido
+resta non terminale. La nuova route richiede un flag privato esplicito,
+assente da Production; il codice non migra D1 né registra il webhook.
 Dettagli: [runbook ricevuta e recovery](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md).
 
 ### CF-06 — Cancellazione account e inattività candidate
