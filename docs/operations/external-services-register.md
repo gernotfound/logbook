@@ -1,5 +1,41 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+## CF-06 · Prova Kinde firmata: codice distribuito, attivazione vietata senza GO · 30/11/2026
+
+La [PR #1579](https://github.com/gernotfound/logbook/pull/1579) ha integrato in
+`main` lo SHA `6355745a3c3ab7fea870e4c410bd841f514566c6`, versione
+`2.827.0`. La [CI candidata](https://github.com/gernotfound/logbook/actions/runs/46424225489)
+ha superato Canonical Verification e CodeQL sullo SHA di PR; il
+[Main Release Gate e CodeQL](https://github.com/gernotfound/logbook/actions/runs/46424928491)
+sono riusciti sullo SHA di `main`. Sono riusciti anche i workflow
+[frontend/smoke](https://github.com/gernotfound/logbook/actions/runs/46425465906),
+[Kinde privato](https://github.com/gernotfound/logbook/actions/runs/46425465956),
+[API/AuthGate privati](https://github.com/gernotfound/logbook/actions/runs/46425466126)
+e [Firestore](https://github.com/gernotfound/logbook/actions/runs/46425466060).
+
+**Readback Cloudflare successivo al rilascio, sola lettura:** deploy dei Worker
+frontend (13:10:10 UTC), API (13:10:36 UTC) e Kinde (13:09:41 UTC)
+del 30/11, ciascuno al 100% del traffico. Il Worker Kinde **non** ha
+`CF06_KINDE_WEBHOOK_ENABLED` né `RECOVERY_DB`; non è stato attivato alcun
+ingresso di cancellazione. Query SQL di sola lettura sul provider: D1
+applicativa 20 migrazioni, quindi la nuova **0021 non applicata**;
+Recovery resta `sealed`, generazione 1 (ledger Recovery 5).
+La home pubblica ha risposto HTTP 200. Nessun database di collaudo,
+secret, account o dato Production è stato creato, eliminato o modificato
+manualmente per questo incremento.
+
+**Correzione candidata, non prova Kinde live:** il nuovo ingresso limitato
+`user.deleted` valida JWT firmato contro JWKS del tenant e conserva solo
+prova immutabile UID/event ID/ora/digest. Un evento valido può sostituire
+l'ACK HTTP Management perduto solo insieme a GET esatto di assenza,
+cleanup applicativo, deny Recovery e lease/epoch correnti. I test usano
+JWT e Management **sintetici**, non una DELETE su Kinde Production.
+Per attivare il protocollo servono GO distinto, inventario webhook/owner,
+migrazione 0021 con preflight/readback approvati, Recovery/chiavi M2M in
+custodia, quote/retention e collaudo distruttivo autorizzato su account
+fittizio identificato. Il fitness pubblico resta **NO-GO**. Dettagli nel
+[runbook](cf06-deletion-receipt-and-reconciliation.md) e [#1060](https://github.com/gernotfound/logbook/issues/1060).
+
 **Readback Cloudflare 30/11/2026 (sola lettura):** restano solo le due D1
 TheLogBook **Production** app e Recovery EU. Sul Worker frontend il binding
 `D1_API` (`service`) è presente insieme al residuo `D1_TEST_OWNER_SHA256`
