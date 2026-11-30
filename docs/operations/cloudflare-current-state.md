@@ -64,6 +64,14 @@ senza ricreare database, Worker o UI di collaudo. Le regressioni sintetiche
 restano locali/CI; smoke/collaudo Production con owner e dati fittizi solo
 nei limiti dei GO previsti. [Piano #1053](https://github.com/gernotfound/logbook/issues/1053).
 
+**Manutenzione schema:** i due workflow manuali destinati alle vecchie
+D1 sono stati ritirati dal repository, insieme al pulsante per il bootstrap
+una tantum già concluso. I verificatori SQL storici restano test locali:
+nessuno dei vecchi script è un percorso approvato per modificare Production.
+Per ulteriori migrazioni serviranno preflight e workflow specifici sui
+database reali, con GO distinto per ogni scrittura. Questa modifica di
+repository non esegue migrazioni e non cambia il provider.
+
 ## Login/registrazione Production · candidato successivo al fresh start (29 novembre 2026)
 
 **CANDIDATO DI CODICE, NON ANCORA PROVA RUNTIME.** Il programma di prove

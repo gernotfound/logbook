@@ -5,7 +5,7 @@
 
 Questa regola disciplina i sistemi esterni la cui configurazione effettiva non è rappresentata integralmente dal repository Git.
 
-Il registro decisionale stabile e leggibile anche fuori dal codice è `docs/operations/external-services-register.md`. Per il checkpoint effettivo di schema, binding, schedule e deploy consultare il [quadro operativo Cloudflare](../../docs/operations/cloudflare-current-state.md); verificare di nuovo i provider. Un deploy Worker non applica automaticamente migrazioni D1: usare soltanto i workflow manuali controllati con ledger, hash SQL, gate exact-SHA e preflight sulle D1 Production identificate. Il nome storico `isolated` dei workflow non autorizza una nuova D1 di prova né scritture reali.
+Il registro decisionale stabile e leggibile anche fuori dal codice è `docs/operations/external-services-register.md`. Per il checkpoint effettivo di schema, binding, schedule e deploy consultare il [quadro operativo Cloudflare](../../docs/operations/cloudflare-current-state.md); verificare di nuovo i provider. Un deploy Worker non applica automaticamente migrazioni D1. Dopo il bootstrap Production del 29/11/2026, **non esistono workflow manuali D1 attivi**: quelli destinati ai database di prova ritirati e il bootstrap una tantum sono stati rimossi dal codice. Ogni migrazione futura richiede un percorso dedicato, revisionato, main-only, con ledger, hash SQL, gate exact-SHA, preflight e readback sulle D1 Production identificate, oltre al GO specifico per la scrittura provider. Il nome storico `isolated` dei Worker non autorizza una nuova D1 di prova né scritture reali.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
