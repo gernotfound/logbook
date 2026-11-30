@@ -10,7 +10,7 @@ export const acceptance = {
   action: 'accept-initial', expectedRevision: 0,
   acceptance: {
     confirmsOver18: true, acceptedHealthData: true,
-    acceptedTerms: true, privacyVersion: '1.3.9', termsVersion: '1.2.5',
+    acceptedTerms: true, privacyVersion: '1.3.10', termsVersion: '1.2.5',
   },
 };
 class Statement {
@@ -61,10 +61,10 @@ export async function fixture(uid = 'owner-a') {
   const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
   const env = {
     DB: db, RECOVERY_DB: recoveryDb, API_ORIGIN: ORIGIN,
-    CONSENT_PRIVACY_VERSION: '1.3.9', CONSENT_TERMS_VERSION: '1.2.5',
+    CONSENT_PRIVACY_VERSION: '1.3.10', CONSENT_TERMS_VERSION: '1.2.5',
     AUTH_GATE: {
       fetch: request => sessionGate.fetch(request, {
-        DB: db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.9', CONSENT_TERMS_VERSION: '1.2.5', API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+        DB: db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.10', CONSENT_TERMS_VERSION: '1.2.5', API_RATE_LIMITER: { limit: async () => ({ success: true }) },
       }),
     },
   };

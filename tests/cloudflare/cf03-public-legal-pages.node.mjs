@@ -5,6 +5,7 @@ import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const about = readFileSync('public/about.html', 'utf8');
 const privacy = readFileSync('public/privacy.html', 'utf8');
+const appPrivacy = readFileSync('src/pages/PrivacyPolicy.tsx', 'utf8');
 const css = readFileSync('public/legal-pages.css', 'utf8');
 const sw = readFileSync('src/sw.ts', 'utf8');
 const config = JSON.parse(readFileSync('cloudflare/wrangler.jsonc', 'utf8'));
@@ -23,7 +24,15 @@ void test('public documents are static, correctly labeled and linked for Google 
   assert.match(privacy, /identificatore univoco/);
   assert.match(privacy, /Google Sign-In/);
   assert.match(privacy, /Kinde/);
-  assert.match(privacy, /Firebase Authentication/);
+  for (const document of [privacy, appPrivacy]) {
+    assert.match(document, /Cloudflare/);
+    assert.match(document, /Kinde/);
+    assert.match(document, /Google/);
+    assert.match(document, /Amazon Web Services/);
+    assert.match(document, /12 mesi/);
+    assert.match(document, /30 novembre 2026/);
+    assert.doesNotMatch(document, /Firebase|Vercel|in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
+  }
   assert.match(privacy, /non vengono venduti/);
   assert.match(privacy, /thelogbook\.privacy@gmail\.com/);
   assert.doesNotMatch(css, /@import|url\(https?:|javascript:/i);

@@ -14,7 +14,7 @@ const GATE_NAME = 'thelogbook-cf03-auth-gate-isolated';
 const DATA_WORKER_NAME = 'thelogbook-api-isolated';
 const LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
-  ['CONSENT_PRIVACY_VERSION', '1.3.9'],
+  ['CONSENT_PRIVACY_VERSION', '1.3.10'],
   ['CONSENT_TERMS_VERSION', '1.2.5'],
 ];
 
