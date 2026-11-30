@@ -7,8 +7,9 @@ Questo manifesto prepara il Worker `health-erasure-worker.mjs` ai test di
 compilazione isolata, ma **non** lo attiva su Cloudflare né concede il GO per
 cron, account deletion o inattività.
 
-- `wrangler.isolated.jsonc` seleziona solo il database primario isolato e
-  il registro recovery indipendente, ciascuno con il proprio ID verificato.
+- `wrangler.isolated.jsonc` è un **nome tecnico storico**: seleziona oggi la
+  D1 applicativa Production e la D1 Recovery Production indipendente, non
+  database di test. Ogni deploy richiede un controllo live e un GO specifico.
 - Niente route, `fetch`, `workers.dev`, URL di preview, secret aggiuntivi
   o `triggers.crons`. Non inserire automaticamente uno schedule.
 - L'ingresso `scheduled` è inoltre **in pausa per default**, anche qualora
@@ -52,7 +53,8 @@ cron, account deletion o inattività.
   fallito restituisce conferma, la decisione già committata non si duplica e
   il lease/cursore si riconciliano dopo il recupero. Il conteggio riguarda le
   chiamate della fixture, **non** le righe fatturate o la CPU Cloudflare:
-  preflight quote Free e collaudo su ambiente isolato restano obbligatori.
+  preflight quote Free e regressioni su fixture locali/CI restano obbligatori;
+  non creare un ambiente D1 remoto di collaudo.
   Cloudflare [conferma che sul piano Free la quota giornaliera D1 causa
   errori nelle query](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/),
   non una ricevuta differita.
@@ -111,7 +113,7 @@ Management restano da integrare e collaudare.
 
 **Prima di un futuro deployment e di un cron:** provare il Worker con la
 versione Wrangler adottata dalla CI, schema e quote Cloudflare Free effettivi,
-lease e recovery cross-D1 in un ambiente autonomo, kill-switch non distruttivo,
+lease e recovery cross-D1 su fixture locali/CI, kill-switch non distruttivo,
 limiti CPU e fallimenti di quota, stato e idempotenza della cancellazione
 account Kinde per ultima. Richiedere autorizzazione esplicita per
 l'attivazione reale; nessun cambio di IAM, DB o schedule da questa PR.

@@ -37,7 +37,7 @@ export async function armIndependentErasureCutoff(fenceDb, [uid, revision, epoch
 // A bounded retry runs on each scheduled invocation. Reserve the next
 // attempt before crossing databases so an unavailable owner does not
 // indefinitely hide other completed jobs. A missing proof stays pending.
-export async function reconcileNextIndependentErasure(appDb, fenceDb, generation, testOwnerUid = null) {
+export async function reconcileNextIndependentErasure(appDb, fenceDb, generation) {
   if (!appDb || !fenceDb || appDb === fenceDb
     || typeof appDb.withSession !== 'function' || typeof fenceDb.withSession !== 'function') {
     throw new IndependentFenceUnavailableError();
@@ -50,14 +50,12 @@ export async function reconcileNextIndependentErasure(appDb, fenceDb, generation
       SELECT uid, consent_revision, fence_epoch FROM recovery_erasure_cutoffs
       WHERE finalized = 0 AND next_check_ms <= ${D1_NOW_MS}
         AND EXISTS (SELECT 1 FROM recovery_control WHERE singleton = 1 AND mode = 'open' AND generation = ?)
-        ${testOwnerUid === null ? '' : 'AND uid = ?'}
       ORDER BY next_check_ms, uid, consent_revision, fence_epoch LIMIT 1
     )
     RETURNING uid, consent_revision, fence_epoch
-  `).bind(RECHECK_MS, generation, ...(testOwnerUid === null ? [] : [testOwnerUid])).first();
+  `).bind(RECHECK_MS, generation).first();
   await readOpenRecoveryGeneration(fenceDb, generation);
   if (!due) return 'idle';
-  if (testOwnerUid !== null && due.uid !== testOwnerUid) throw new IndependentFenceUnavailableError();
   // Only failures after reserving this specific retry are isolated. A failed
   // gate or ambiguous reservation still rejects the invocation immediately.
   try {
