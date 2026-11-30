@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { TARGETS, verifyPinnedMigrationSource } from '../../scripts/verify-cloudflare-freshstart-d1.mjs';
 import { MIGRATION, readCf06Snapshot, verifyCf06MigrationSource,
   verifyCf06Snapshot } from '../../scripts/verify-cf06-d1-migration.mjs';
 import { verifyCf06D1Release } from '../../scripts/verify-cf06-d1-release-gate.mjs';
+import { verifyCf02ProductionSchema } from '../../scripts/verify-cf02-production-schema.mjs';
 
 const baseline = verifyPinnedMigrationSource(TARGETS.app);
 const recoveryBaseline = verifyPinnedMigrationSource(TARGETS.recovery);
@@ -110,6 +112,56 @@ void test('Cloudflare preflight uses only fixed metadata reads and SELECT querie
   assert.equal(calls.length, 11);
   assert.ok(calls.every(call => call.method === (call.sql ? 'POST' : 'GET')));
   assert.ok(calls.filter(call => call.sql).every(call => /^\s*SELECT\b/.test(call.sql)));
+});
+
+function installedSchema(target) {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const names = target === TARGETS.app ? [...baseline, MIGRATION] : recoveryBaseline;
+    for (const name of names) db.exec(readFileSync(new URL(name, target.dir), 'utf8'));
+    return db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
+      .all().map(({ type, name, sql }) => ({ type, name, sql }));
+  } finally {
+    db.close();
+  }
+}
+
+function productionSnapshot() {
+  const fixture = snapshot('after');
+  fixture.app.objects = installedSchema(TARGETS.app);
+  fixture.recovery.objects = installedSchema(TARGETS.recovery);
+  return fixture;
+}
+
+void test('CF-02 periodic audit checks exact DDL, not just migration names and trigger presence', () => {
+  const valid = productionSnapshot();
+  assert.deepEqual(verifyCf02ProductionSchema(valid), {
+    application: { migrations: 21, schemaObjects: 124 },
+    recovery: { migrations: 5, schemaObjects: 21 },
+    recoveryControl: { mode: 'sealed', generation: 1 }, providerWrites: 0,
+  });
+  const mutations = [
+    item => { item.app.objects.find(row => row.name === 'auth_principal_fence').sql =
+      'CREATE TRIGGER auth_principal_fence BEFORE UPDATE ON auth_principals BEGIN SELECT 1; END'; },
+    item => { item.recovery.objects.find(row => row.name === 'recovery_owner_no_delete').sql =
+      'CREATE TRIGGER recovery_owner_no_delete BEFORE DELETE ON recovery_owner_fences BEGIN SELECT 1; END'; },
+    item => { item.app.objects.push({ type: 'table', name: 'unexpected_data', sql: 'CREATE TABLE unexpected_data (x)' }); },
+    item => { item.app.objects = item.app.objects.filter(row => row.name !== 'sync_state'); },
+    item => { item.app.ledger[20].name = '0021_unreviewed.sql'; },
+    item => { item.recovery.ledger.pop(); },
+    item => { item.recovery.metadata.jurisdiction = 'default'; },
+    item => { item.recovery.control[0].mode = 'open'; },
+  ];
+  for (const change of mutations) {
+    const candidate = productionSnapshot();
+    change(candidate);
+    assert.throws(() => verifyCf02ProductionSchema(candidate), /schema|ledger|EU|sealed/);
+  }
+  const open = productionSnapshot();
+  open.recovery.control[0] = { mode: 'open', generation: 2 };
+  assert.equal(verifyCf02ProductionSchema(open, { requireSealed: false }).recoveryControl.mode, 'open');
+  open.recovery.control[0] = { mode: 'open', generation: 0 };
+  assert.throws(() => verifyCf02ProductionSchema(open, { requireSealed: false }), /malformed/);
 });
 
 void test('exact-main gate denies stale, unverified or non-manual migration', async () => {

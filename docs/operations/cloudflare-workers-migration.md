@@ -25,6 +25,27 @@
 > ulteriori migrazioni richiedono un aggiornamento revisionato dei pin e
 > del preflight, non un workflow temporaneo concorrente.
 
+## CF-02 — Audit ripetibile degli schemi Production (sola lettura)
+
+Eseguire `node scripts/verify-cf02-production-schema.mjs` con
+`CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN` configurati tramite il
+normale canale protetto, con accesso D1 in lettura. Il comando usa soltanto
+letture di metadati/bookmark e query SQL `SELECT`: non applica migrazioni,
+non apre Recovery e non scrive dati. Non stamparne i token o le risposte SQL
+integrali nel report pubblico.
+
+Il verificatore confronta target/giurisdizione/repliche, ledger completo
+`21/5` e **tutte** le definizioni SQL applicative di tabelle, trigger,
+indici e viste con la catena di migrazioni pinnata nel repository. La
+verifica include il corpo dei trigger: un trigger indebolito ma con il
+nome originale deve bloccare il controllo. Lo schema atteso viene ricostruito
+in una SQLite effimera con Node 24; una differenza nel formato DDL tra
+motori fa fallire chiuso e va indagata, mai normalizzata alla cieca.
+Il comando richiede ancora Recovery `sealed`/generazione 1 fino a un
+successivo GO e aggiornamento esplicito di questo contratto. Successo
+schema/ledger non attesta lo stato delle sessioni, la correttezza dei dati,
+le autorizzazioni HTTP, le quote o la sicurezza del recovery in esercizio.
+
 > **26/11/2026:** consultare prima il [quadro operativo corrente](cloudflare-current-state.md), che sostituisce gli snapshot storici come fonte di stato. Il ledger remoto più recente è riportato soltanto nel quadro operativo e va verificato sul provider prima di ogni operazione; non dedurlo dal codice candidato. Non confondere build/deploy con applicazione schema. La decisione atomica di inattività e lo scheduler enqueue persistente 0017 sono candidati; il nuovo ingresso scheduled `inactivity-enqueue` richiede un secondo opt-in distinto da quello generale e il pin recovery esterno. Il manifesto non configura flag, cron o route. La regressione quota D1 per ogni boundary SQL verifica fail-closed e ripresa sintetica, non il consumo live; per il GO restano misure righe/CPU, policy di budget per cron e preflight quota. Il dispatcher account ha backoff SQL per owner nella 0020, ancora senza collaudo provider. Il boundary marker HTTP è candidato, non chiamato dal browser. Nessun cron attivo.
 
 ## CF-02 — Controllo Workers Routes della zona pubblica (28/11/2026)
