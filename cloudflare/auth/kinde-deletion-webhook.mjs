@@ -4,6 +4,8 @@ import { D1_NOW_MS } from '../sql/d1-time.mjs';
 
 export const KINDE_DELETION_WEBHOOK_PATH = '/api/auth/kinde/deletion/event';
 export const MAX_KINDE_WEBHOOK_BYTES = 32 * 1024;
+const BODY_READ_IDLE_TIMEOUT_MS = 2_000;
+const BODY_READ_TIMEOUT_MS = 15_000;
 const MAX_EVENT_AGE_MS = 40 * 60 * 60 * 1000;
 const FUTURE_TOLERANCE_MS = 30_000;
 const ID = /^event_[A-Za-z0-9_-]{1,128}$/;
@@ -32,18 +34,41 @@ async function boundedToken(request) {
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let content = '';
   let size = 0;
+  let finished = false;
+  let totalTimer;
+  const timedOut = Symbol('webhook-body-timeout');
+  const totalDeadline = new Promise(resolve => {
+    totalTimer = setTimeout(() => resolve(timedOut), BODY_READ_TIMEOUT_MS);
+  });
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      let idleTimer;
+      const idleDeadline = new Promise(resolve => {
+        idleTimer = setTimeout(() => resolve(timedOut), BODY_READ_IDLE_TIMEOUT_MS);
+      });
+      let next;
+      try {
+        next = await Promise.race([reader.read(), idleDeadline, totalDeadline]);
+      } finally { clearTimeout(idleTimer); }
+      if (next === timedOut) return { status: 503 };
+      const { done, value } = next;
+      if (done) { finished = true; break; }
       size += value.byteLength;
-      if (size > MAX_KINDE_WEBHOOK_BYTES) return null;
-      content += decoder.decode(value, { stream: true });
+      if (size > MAX_KINDE_WEBHOOK_BYTES) return { status: 400 };
+      try { content += decoder.decode(value, { stream: true }); }
+      catch { return { status: 400 }; }
     }
-    content += decoder.decode();
-    return content.length <= MAX_KINDE_WEBHOOK_BYTES && SIGNED_JWT.test(content) ? content : null;
-  } catch { return null; }
-  finally { await reader.cancel().catch(() => {}); }
+    try { content += decoder.decode(); }
+    catch { return { status: 400 }; }
+    return content.length <= MAX_KINDE_WEBHOOK_BYTES && SIGNED_JWT.test(content)
+      ? { token: content } : { status: 400 };
+  } catch { return { status: 503 }; }
+  finally {
+    clearTimeout(totalTimer);
+    // A malicious stream can refuse cancellation; never wait for its promise.
+    if (!finished) void reader.cancel().catch(() => {});
+    try { reader.releaseLock(); } catch { /* A timed-out read may still be pending. */ }
+  }
 }
 
 /**
@@ -60,8 +85,9 @@ async function boundedToken(request) {
 export async function acceptKindeDeletionWebhook(request, db, issuer, keySet) {
   if (!validKindeIssuer(issuer) || !HOST.test(new URL(issuer).hostname)
     || !db || typeof db.withSession !== 'function') return response(503);
-  const token = await boundedToken(request);
-  if (!token) return response(400);
+  const result = await boundedToken(request);
+  if (!result?.token) return response(result?.status ?? 400);
+  const token = result.token;
   try {
     const keys = keySet ?? createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'), {
       timeoutDuration: 3000, cooldownDuration: 30000, cacheMaxAge: 600000,
