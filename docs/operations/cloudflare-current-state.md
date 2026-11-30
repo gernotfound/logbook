@@ -47,10 +47,14 @@ senza gate Cloudflare e GO specifico**.
 **Precondizione cancellazione CF-06 nel candidato:** il callback OIDC può
 memorizzare il riferimento Kinde esclusivamente cifrato, verificandolo prima
 dell'emissione della sessione. Questo percorso richiede opt-in server e
-chiave AES dedicata, assenti dai manifesti Production. La conferma con
-riautenticazione, la receipt, le route pubbliche e il worker di cancellazione
-non sono collegati. Nessuna cancellazione live viene effettuata o resa
-disponibile dalla PWA con questo passaggio.
+chiave AES dedicata, assenti dai manifesti Production. La conferma manuale
+ha un ingresso HTTP candidato nel Worker Kinde privato: richiede sessione e
+CSRF, prova di riautenticazione, riferimento cifrato, Recovery aperta e pin
+trusted. **Non è pubblicata:** mancano la route nel gateway, il binding
+Recovery sul Worker Kinde e il flag server `CF06_MANUAL_DELETION_ENABLED`.
+Nessuna cancellazione live viene effettuata o resa disponibile dalla PWA
+con questo passaggio; la receipt terminale e il runner Production restano
+gate distinti.
 
 Prima dell'attivazione servono il ciclo account Kinde completo (inclusi
 diritti e cancellazione), parità della normale PWA oltre ai pannelli

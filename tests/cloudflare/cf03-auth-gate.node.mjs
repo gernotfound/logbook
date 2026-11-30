@@ -101,6 +101,7 @@ void test('route policy covers the exact trusted D1 surface with independent aut
     ['/v1/rights/scan', true, true, false, 256],
     ['/v1/account/activity', true, true, false, 128],
     ['/v1/auth/logout', false, true, false, 0],
+    ['/v1/account/deletion/start', false, true, false, 0],
   ];
   assert.deepEqual([...CANDIDATE_API_ROUTE_PATHS].sort(), routes.map(row => row[0]).sort());
   const { sqlite, env } = await fixture();
@@ -142,7 +143,7 @@ void test('unverified identity keeps only approved rights and lifecycle routes, 
     env.API_RATE_LIMITER = { limit: async () => ({ success: true }) };
     const identityAllowed = new Set(['/v1/consent/status', '/v1/consent/withdraw',
       '/v1/cloud-key/rights-export', '/v1/rights/scan', '/v1/account/activity',
-      '/v1/auth/logout']);
+      '/v1/auth/logout', '/v1/account/deletion/start']);
     for (const route of CANDIDATE_API_ROUTE_PATHS) {
       const response = await status(env, { route, cookie: newToken, csrfValue: newCsrf });
       assert.equal(response.status, identityAllowed.has(route) ? 200 : 401, route);

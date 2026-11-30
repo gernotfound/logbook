@@ -68,8 +68,12 @@ export async function fixture() {
   let nonce;
   let callCount = 0;
   let subject = 'kp_synthetic_user_20261114';
+  let recentReauthentication = false;
   let loginCount = 0;
   const fetchImpl = async (url, options) => {
+    if (url === ISSUER + '/.well-known/openid-configuration') {
+      return Response.json({ issuer: ISSUER, acr_values_supported: ['mfa'], claims_supported: ['auth_time'] });
+    }
     callCount += 1;
     assert.equal(url, ISSUER + '/oauth2/token');
     assert.equal(options.method, 'POST');
@@ -85,7 +89,7 @@ export async function fixture() {
     const idToken = await new SignJWT({
       azp: CLIENT, sub, nonce,
       email: sub === 'kp_synthetic_user_20261114' ? 'verified@example.invalid' : 'other@example.invalid',
-      email_verified: true, auth_time: now - 60, at_hash,
+      email_verified: true, auth_time: now - (recentReauthentication ? 1 : 60), at_hash,
     }).setProtectedHeader({ alg: 'RS256', kid: 'synthetic' })
       .setIssuer(ISSUER).setAudience(CLIENT).setIssuedAt(now - 2)
       .setExpirationTime(now + 300).sign(privateKey);
@@ -151,6 +155,7 @@ export async function fixture() {
     setNonce: value => { nonce = value; },
     setRate: value => { allowLogin = value; },
     setSubject: value => { subject = value; },
+    setRecentReauthentication: value => { recentReauthentication = value; },
     close() { registry.close(); sqlite.close(); },
   };
 }
