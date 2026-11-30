@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
@@ -18,9 +18,28 @@ import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
 import { BottomNavContent } from './BottomNavContent';
 import { KindeCandidateSettings } from './KindeCandidateSettings';
 import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
+import SubNav from './SubNav';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Section = 'home' | 'training' | 'nutrition' | 'data';
+const TRAINING_TABS = [
+    { id: 'session', label: 'Sessione' },
+    { id: 'planning', label: 'Pianificazione' },
+    { id: 'routines', label: 'Schede' },
+    { id: 'exercises', label: 'Esercizi' },
+    { id: 'history', label: 'Storico' },
+] as const;
+const NUTRITION_TABS = [
+    { id: 'diary', label: 'Diario e alimenti' },
+    { id: 'planning', label: 'Pianificazione' },
+] as const;
+const DATA_TABS = [
+    { id: 'measurements', label: 'Misurazioni' },
+    { id: 'sleep', label: 'Sonno' },
+    { id: 'activity', label: 'Attività' },
+    { id: 'biometry', label: 'Biometria' },
+    { id: 'history', label: 'Storico' },
+] as const;
 
 /** Mounted only by the isolated account entry after consent. */
 export function KindeCandidateFitnessPanel({ session, management }: { session: Session; management: ReactNode }) {
@@ -28,6 +47,12 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
     const [failed, setFailed] = useState(false);
     const [section, setSection] = useState<Section>('home');
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [trainingTab, setTrainingTab] = useState<typeof TRAINING_TABS[number]['id']>('session');
+    const [nutritionTab, setNutritionTab] = useState<typeof NUTRITION_TABS[number]['id']>('diary');
+    const [dataTab, setDataTab] = useState<typeof DATA_TABS[number]['id']>('measurements');
+    const trainingId = useId();
+    const nutritionId = useId();
+    const dataId = useId();
     const { phase } = realm.state;
     const run = (action: () => Promise<void>) => {
         setFailed(false);
@@ -42,6 +67,9 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         onClick={() => {
                             setSection('home');
                             setSettingsOpen(false);
+                            setTrainingTab('session');
+                            setNutritionTab('diary');
+                            setDataTab('measurements');
                             run(realm.open);
                         }}>Apri archivio account</button>
                     {management}
@@ -87,24 +115,53 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             device drafts or nested tabs; others must reset pending UI. */}
                         <div className="kinde-candidate-app-content" role="group" aria-label="Sezione allenamento account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
-                            <KindeCandidateWorkout realm={realm} />
-                            {phase === 'ready' && <KindeCandidateTrainingHistory realm={realm} />}
-                            {phase === 'ready' && <KindeCandidateTrainingCycles realm={realm} />}
-                            {phase === 'ready' && <KindeCandidateRoutines realm={realm} />}
-                            {phase === 'ready' && <KindeCandidateExercises realm={realm} />}
+                            {phase === 'ready' && <SubNav id={trainingId} label="Sotto-menu Allenamento account"
+                                items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
+                            <div id={`${trainingId}-panel-session`} role="tabpanel" aria-labelledby={`${trainingId}-tab-session`}
+                                style={{ display: phase === 'ready' && trainingTab === 'session' ? 'block' : 'none' }}>
+                                <KindeCandidateWorkout realm={realm} />
+                            </div>
+                            {phase === 'ready' && <>
+                                <div id={`${trainingId}-panel-planning`} role="tabpanel" aria-labelledby={`${trainingId}-tab-planning`}
+                                    style={{ display: trainingTab === 'planning' ? 'block' : 'none' }}><KindeCandidateTrainingCycles realm={realm} /></div>
+                                <div id={`${trainingId}-panel-routines`} role="tabpanel" aria-labelledby={`${trainingId}-tab-routines`}
+                                    style={{ display: trainingTab === 'routines' ? 'block' : 'none' }}><KindeCandidateRoutines realm={realm} /></div>
+                                <div id={`${trainingId}-panel-exercises`} role="tabpanel" aria-labelledby={`${trainingId}-tab-exercises`}
+                                    style={{ display: trainingTab === 'exercises' ? 'block' : 'none' }}><KindeCandidateExercises realm={realm} /></div>
+                                <div id={`${trainingId}-panel-history`} role="tabpanel" aria-labelledby={`${trainingId}-tab-history`}
+                                    style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><KindeCandidateTrainingHistory realm={realm} /></div>
+                            </>}
                         </div>
                         <div className="kinde-candidate-app-content" role="group" aria-label="Sezione nutrizione account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
-                            {phase === 'ready' && <KindeCandidateNutritionPlanning realm={realm} />}
-                            <KindeCandidateNutritionMeals realm={realm} />
+                            {phase === 'ready' && <SubNav id={nutritionId} label="Sotto-menu Nutrizione account"
+                                items={NUTRITION_TABS} value={nutritionTab} onChange={setNutritionTab} />}
+                            <div id={`${nutritionId}-panel-diary`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-diary`}
+                                style={{ display: phase === 'ready' && nutritionTab === 'diary' ? 'block' : 'none' }}>
+                                <KindeCandidateNutritionMeals realm={realm} />
+                            </div>
+                            {phase === 'ready' && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
+                                aria-labelledby={`${nutritionId}-tab-planning`}
+                                style={{ display: nutritionTab === 'planning' ? 'block' : 'none' }}>
+                                <KindeCandidateNutritionPlanning realm={realm} />
+                            </div>}
                         </div>
                         <div className="kinde-candidate-app-content" role="group" aria-label="Sezione dati account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
-                            <KindeCandidateBiometry realm={realm} />
-                            {phase === 'ready' && <KindeCandidateMeasurements realm={realm} />}
-                            {phase === 'ready' && <KindeCandidateMeasurementHistory realm={realm} />}
-                            {phase === 'ready' && <KindeCandidateSleep realm={realm} />}
-                            <KindeCandidateActivity realm={realm} />
+                            {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
+                                items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
+                            {phase === 'ready' && <>
+                                <div id={`${dataId}-panel-measurements`} role="tabpanel" aria-labelledby={`${dataId}-tab-measurements`}
+                                    style={{ display: dataTab === 'measurements' ? 'block' : 'none' }}><KindeCandidateMeasurements realm={realm} /></div>
+                                <div id={`${dataId}-panel-sleep`} role="tabpanel" aria-labelledby={`${dataId}-tab-sleep`}
+                                    style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><KindeCandidateSleep realm={realm} /></div>
+                                <div id={`${dataId}-panel-history`} role="tabpanel" aria-labelledby={`${dataId}-tab-history`}
+                                    style={{ display: dataTab === 'history' ? 'block' : 'none' }}><KindeCandidateMeasurementHistory realm={realm} /></div>
+                            </>}
+                            <div id={`${dataId}-panel-activity`} role="tabpanel" aria-labelledby={`${dataId}-tab-activity`}
+                                style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><KindeCandidateActivity realm={realm} /></div>
+                            <div id={`${dataId}-panel-biometry`} role="tabpanel" aria-labelledby={`${dataId}-tab-biometry`}
+                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} /></div>
                         </div>
                     </>}
                     {phase === 'ready' && <BottomNavContent

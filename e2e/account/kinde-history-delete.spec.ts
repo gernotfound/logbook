@@ -41,7 +41,7 @@ test('Kinde history deletion requires confirmation and one verified receipt befo
 
         await first.bringToFront();
         await mountKindePlanning(first);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Storico');
         const card = first.getByRole('button', { name: 'Apri il dettaglio di Storico da cancellare' });
         await expect(card).toBeVisible();
         const keptCard = first.getByRole('button', { name: 'Apri il dettaglio di Storico da conservare' });
@@ -87,7 +87,7 @@ test('Kinde history deletion retains the original pending journal after HTTP 429
 
         await first.bringToFront();
         await mountKindePlanning(first);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Storico');
         await expect(first.getByRole('button', {
             name: 'Apri il dettaglio di Storico in attesa',
         })).toBeVisible();

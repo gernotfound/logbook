@@ -13,7 +13,7 @@ test('recovers a Kinde cycle draft after reload and edits the same active cycle 
         const cycles = first.getByRole('region', { name: 'Cicli di allenamento account' });
         const open = async () => {
             await mountKindePlanning(first);
-            await openKindeAccountArchive(first);
+            await openKindeAccountArchive(first, 'training', 'Pianificazione');
             await expect(cycles).toBeVisible();
         };
         const resume = cycles.getByRole('button', { name: 'Nuovo o riprendi ciclo' });
@@ -74,7 +74,7 @@ test('reads and switches the active Kinde cycle with a verified second-device re
         await mountKindePlanning(first);
         const cycles = first.getByRole('region', { name: 'Cicli di allenamento account' });
         await expect(cycles).toHaveCount(0);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Pianificazione');
         const oldCycle = cycles.getByRole('article').filter({ hasText: 'Prima fase' });
         const newCycle = cycles.getByRole('article').filter({ hasText: 'Seconda fase' });
         await expect(oldCycle.getByText('Ciclo attivo', { exact: true })).toBeVisible();
@@ -130,7 +130,7 @@ test('duplicates and removes a Kinde cycle without deleting its routine or train
         allowFirstCommit();
         await first.bringToFront();
         await mountKindePlanning(first);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Pianificazione');
         const archive = first.getByRole('region', { name: 'Cicli di allenamento account' });
         const original = archive.getByRole('article').filter({ has: first.getByText('Forza', { exact: true }) });
         const duplicate = archive.getByRole('article').filter({ has: first.getByText('Forza - 1', { exact: true }) });

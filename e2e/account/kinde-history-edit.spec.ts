@@ -17,7 +17,7 @@ test('recovers changes to Kinde history without replacing the current workout', 
         });
         const open = async () => {
             await mountKindePlanning(first);
-            await openKindeAccountArchive(first);
+            await openKindeAccountArchive(first, 'training', 'Storico');
             await expect(card).toBeVisible();
         };
         await open();

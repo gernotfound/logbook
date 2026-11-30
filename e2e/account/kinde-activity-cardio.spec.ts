@@ -1,5 +1,5 @@
 import { expect, test } from '../fixtures';
-import { mountKindePlanning, withKindeReplicaDevices } from './kindeReplicaFixture';
+import { mountKindePlanning, selectKindeAccountSubTab, withKindeReplicaDevices } from './kindeReplicaFixture';
 
 test('recovers cardio on the selected day and retains the draft of a session removed by another device', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
@@ -25,6 +25,7 @@ test('recovers cardio on the selected day and retains the draft of a session rem
             await mountKindePlanning(first);
             await first.getByRole('button', { name: 'Apri archivio account' }).click();
             await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Dati e statistiche' }).click();
+            await selectKindeAccountSubTab(first, 'data', 'Attività');
             await datePicker.fill(date);
         };
 

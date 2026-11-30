@@ -254,8 +254,7 @@ test('reads and deletes only the confirmed Kinde measurement, keeping meals and 
         await mountKindePlanning(first);
         const history = first.getByRole('region', { name: 'Storico rilevazioni account' });
         await expect(history).toHaveCount(0);
-        await openKindeAccountArchive(first);
-        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Dati e statistiche' }).click();
+        await openKindeAccountArchive(first, 'data', 'Storico');
         await expect(history.getByRole('heading', { name: 'Storico Dati' })).toBeVisible();
         await expect(history.locator('.history-calendar-grid')).toHaveCSS('display', 'grid');
         await history.getByRole('button', { name: 'Apri dettaglio del 17/10/2026' }).click();
@@ -307,7 +306,7 @@ test('recovers an encrypted Kinde routine draft after reload, then creates and e
         const editor = library.getByRole('region', { name: 'Bozza scheda account' });
         const open = async () => {
             await mountKindePlanning(first);
-            await openKindeAccountArchive(first);
+            await openKindeAccountArchive(first, 'training', 'Schede');
             await library.getByRole('button', { name: 'Crea o riprendi scheda' }).click();
         };
         await first.bringToFront();
@@ -415,7 +414,7 @@ test('reads owner-scoped Kinde routines without legacy actions or a new D1 recei
         await mountKindePlanning(first);
         const library = first.getByRole('region', { name: 'Schede allenamento account' });
         await expect(library).toHaveCount(0);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Schede');
         await expect(library).toBeVisible();
         await expect(library.getByText('Scheda Kinde')).toBeVisible();
         await library.getByRole('button', { name: 'Opzioni' }).click();
@@ -455,7 +454,7 @@ test('duplicates a Kinde routine from the verified archive and replicates it onc
         const before = receipts();
         await first.bringToFront();
         await mountKindePlanning(first);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Schede');
         const library = first.getByRole('region', { name: 'Schede allenamento account' });
         await expect(library.getByText('Programma Kinde')).toBeVisible();
 
@@ -492,7 +491,7 @@ test('recovers a duplicated Kinde routine from the pending journal after reload 
 
         await first.bringToFront();
         await mountKindePlanning(first);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Schede');
         const library = first.getByRole('region', { name: 'Schede allenamento account' });
         await library.getByRole('button', { name: 'Opzioni' }).click();
         await library.getByRole('menuitem', { name: 'Duplica' }).click();
@@ -511,7 +510,7 @@ test('recovers a duplicated Kinde routine from the pending journal after reload 
         expect(receipts()).toBe(before);
         allowFirstCommit();
         await mountKindePlanning(first);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Schede');
         await expect(library.getByText('Scheda da recuperare - 1')).toBeVisible();
         expect(firstCommitStatuses).toEqual([429, 200]);
         expect(receipts()).toBe(before + 1);
@@ -543,7 +542,7 @@ test('reads Kinde training history and report without writing another owner\'s d
         await mountKindePlanning(first);
         const history = first.getByRole('heading', { name: 'Storico allenamenti' });
         await expect(history).toHaveCount(0);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Storico');
         await expect(history).toBeVisible();
         const card = first.getByRole('button', { name: 'Apri il dettaglio di Sessione Kinde' });
         await expect(card).toBeVisible();
@@ -575,8 +574,7 @@ test('keeps a biometric edit pending until the Kinde journal is verified', async
         const restore = first.getByRole('heading', { name: 'Ripristina backup account' });
         await expect(height).toHaveCount(0);
         await expect(restore).toBeVisible();
-        await openKindeAccountArchive(first);
-        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Dati e statistiche' }).click();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
         await height.fill('184');
         await expect(restore).toHaveCount(0);
         // The other device changes a different biometric field after the first
@@ -620,8 +618,7 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
         const restore = first.getByRole('heading', { name: 'Ripristina backup account' });
         await expect(save).toHaveCount(0);
         await expect(restore).toBeVisible();
-        await openKindeAccountArchive(first);
-        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Nutrizione', exact: true }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
         await first.getByLabel(/Giorni ON/).fill('3');
         await expect(restore).toHaveCount(0);
         await first.getByRole('textbox', { name: /Note/ }).fill('Pianificazione sintetica');
@@ -668,8 +665,7 @@ test('adds, edits and removes a meal through the Kinde diary on the selected day
         await mountKindePlanning(first);
         const diary = first.getByRole('region', { name: 'Diario pasti' });
         await expect(diary).toHaveCount(0);
-        await openKindeAccountArchive(first);
-        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Nutrizione', exact: true }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Diario e alimenti');
         await diary.getByRole('button', { name: /Giorno precedente/ }).click();
         await diary.getByRole('searchbox', { name: 'Cerca alimento' }).fill(foodName);
         await diary.getByRole('button', { name: `Aggiungi ${foodName} a Pranzo` }).click();
@@ -721,8 +717,7 @@ test('reads Kinde meal history and opens the selected day without a write', asyn
         await mountKindePlanning(first);
         const diary = first.getByRole('region', { name: 'Diario pasti' });
         await expect(diary).toHaveCount(0);
-        await openKindeAccountArchive(first);
-        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Nutrizione', exact: true }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Diario e alimenti');
         await diary.getByRole('tab', { name: 'Storico' }).click();
         const days = diary.getByRole('button', { name: /^Apri il diario del/ });
         await expect(days).toHaveCount(2);
@@ -757,8 +752,7 @@ test('manages supplements and dated intakes through the Kinde archive', async ({
         await mountKindePlanning(first);
         const diary = first.getByRole('region', { name: 'Diario pasti' });
         await expect(diary).toHaveCount(0);
-        await openKindeAccountArchive(first);
-        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Nutrizione', exact: true }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Diario e alimenti');
         await diary.getByRole('tab', { name: 'Integratori' }).click();
         const panel = diary.getByRole('tabpanel', { name: 'Integratori' });
         await panel.getByRole('button', { name: /Giorno precedente/ }).click();
@@ -821,8 +815,7 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         await mountKindePlanning(first);
         const diary = first.getByRole('region', { name: 'Diario pasti' });
         await expect(diary).toHaveCount(0);
-        await openKindeAccountArchive(first);
-        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Nutrizione', exact: true }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Diario e alimenti');
         await diary.getByRole('tab', { name: 'Alimenti' }).click();
         const archive = diary.getByRole('tabpanel', { name: 'Alimenti' });
         const row = archive.getByRole('article', { name, exact: true });
@@ -1053,7 +1046,7 @@ test('finds and duplicates a personal Kinde exercise without modifying routines 
         await mountKindePlanning(first);
         const archive = first.getByRole('region', { name: 'Esercizi personali account' });
         await expect(archive).toHaveCount(0);
-        await openKindeAccountArchive(first);
+        await openKindeAccountArchive(first, 'training', 'Esercizi');
         const search = archive.getByRole('searchbox', { name: 'Cerca esercizio' });
         await search.fill('non presente');
         await expect(archive.getByText('Nessun esercizio trovato.')).toBeVisible();
@@ -1093,7 +1086,7 @@ test('recovers a Kinde exercise draft and replicates its creation, edit and conf
         const draft = archive.getByRole('region', { name: 'Bozza esercizio account' });
         const start = receipts();
         const sealedSlot = `logbook:v2:user:k_${'T'.repeat(43)}:sealed:draft_exercise`;
-        const openArchive = () => openKindeAccountArchive(first);
+        const openArchive = () => openKindeAccountArchive(first, 'training', 'Esercizi');
         const openDraft = () => archive.getByRole('button', { name: 'Crea o riprendi esercizio' }).click();
 
         await first.bringToFront();
