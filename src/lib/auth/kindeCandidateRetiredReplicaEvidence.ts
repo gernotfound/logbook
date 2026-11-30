@@ -25,7 +25,6 @@ export async function prepareKindeCandidateRetiredReplicaEvidenceJson(options: O
     try {
         const sources = await captureKindeCandidatePreWithdrawalSources({
             ...options, stillCurrent: () => options.stillCurrent() && grant.isCurrent(),
-            keyPurpose: 'recovery-inspect',
         });
         const { envelope, witnesses, observed, owner } = sources;
         if (!envelope || envelope.pending.length !== first.pendingOperations
