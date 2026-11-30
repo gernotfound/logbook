@@ -68,5 +68,8 @@ export async function requiredUpdateHardReload(reload: () => void = () => window
     if (!isCurrentSession(session)) {
         throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
     }
+    // An asynchronous SW update can outlive a failed local write or a newer
+    // workout snapshot; repeat the synchronous safety barrier just before navigation.
+    prepareForRequiredUpdateReload();
     reload();
 }

@@ -37,6 +37,9 @@ export function isReloadSessionCurrent(session: ReturnType<typeof captureSession
 export function prepareForRequiredUpdateReload() {
     const session = captureSession();
     const state = useAppStore.getState();
+    if (state.localPersistenceBlocked) {
+        throw new Error('Persistenza locale bloccata: ricaricamento sospeso per proteggere le modifiche non salvate.');
+    }
     persistOwnerBoundWorkoutSnapshot(session, state.dataOwner, state.localWorkout);
     if (!isCurrentSession(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
     return session;
