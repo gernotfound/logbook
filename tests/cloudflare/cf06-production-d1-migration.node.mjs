@@ -137,7 +137,8 @@ void test('one-off reviewed migration workflow cannot run on branch or without e
   assert.match(file, /workflow_dispatch:/);
   assert.doesNotMatch(file, /workflow_run:|\bpush:/);
   assert.match(file, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(file, /secrets\.CLOUDFLARE_D1_MIGRATION_TOKEN/);
+  assert.match(file, /secrets\.CLOUDFLARE_D1_API_TOKEN/);
+  assert.doesNotMatch(file, /CLOUDFLARE_D1_MIGRATION_TOKEN/);
   assert.doesNotMatch(file, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(file, /verify-cf06-d1-release-gate\.mjs/g);
   assert.match(file, /verify-cf06-d1-migration\.mjs before/);

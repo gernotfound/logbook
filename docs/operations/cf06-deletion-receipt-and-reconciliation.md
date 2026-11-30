@@ -18,9 +18,12 @@ autorizza per deduzione il successivo step di scrittura.
 2. **Schema 0021 (cambio Production separato):** il workflow candidato
    [Manutenzione D1 Production](../../.github/workflows/cloudflare-d1-production-migrations.yml)
    consente un solo dispatch manuale su `main` con SHA esatto, dopo CI/CodeQL.
-   Usa token GitHub **dedicato** `CLOUDFLARE_D1_MIGRATION_TOKEN`, diverso dal
-   token deploy Worker e autorizzato solo alla D1 necessaria; non salvare valori
-   nel repository. `scripts/verify-cf06-d1-migration.mjs` verifica SQL SHA-256
+   Riusa il token GitHub **D1 dedicato esistente** `CLOUDFLARE_D1_API_TOKEN`,
+   diverso dal token deploy Worker (verificato nella lista dei soli nomi,
+   non nel valore o nei permessi correnti). Il suo uso storico riuscito
+   non prova che sia tuttora valido: il preflight deve confermare accesso
+   e target reale; non salvare valori nel repository.
+   `scripts/verify-cf06-d1-migration.mjs` verifica SQL SHA-256
    pinnato, ledger 20/5, nome/UUID/jurisdiction, bookmark PITR, schema,
    Recovery `sealed`/1, assenza di richieste di cancellazione. Wrangler applica
    esclusivamente la 0021 all'app D1; readback deve confermare 21/5 e il nuovo

@@ -6,8 +6,11 @@ Il branch di manutenzione prepara il dispatch main-only
 [`cloudflare-d1-production-migrations.yml`](../../.github/workflows/cloudflare-d1-production-migrations.yml)
 con SQL/hash, ledger 20→21, D1 e Recovery EU specifiche, PITR, gate
 `Main Release Gate`/CodeQL e readback. Richiede la credenziale GitHub
-dedicata `CLOUDFLARE_D1_MIGRATION_TOKEN` con permessi D1 minimi;
-non riusa il token di deploy Workers. **Non è una migrazione eseguita.**
+già disponibile `CLOUDFLARE_D1_API_TOKEN`, distinta dal token di deploy
+Workers. Il readback GitHub del 30/11 conferma **solo il nome** del secret;
+il precedente utilizzo D1 del 15/11 non prova scadenza, policy IAM attuale
+o accesso alla nuova D1 Production. Il workflow deve attestarlo al preflight.
+**Non è una migrazione eseguita.**
 Non è stato richiesto al proprietario un nuovo login Kinde: il
 [preflight ordinato](cf06-deletion-receipt-and-reconciliation.md)
 richiede prima prove tecniche e isolamento dell'owner di prova.
