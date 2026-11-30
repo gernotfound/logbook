@@ -31,8 +31,9 @@ trap 'rm -f "$body" "$headers"' EXIT
 last_http='unavailable'
 
 # A Worker deployment may briefly serve different asset manifests on
-# different edges. Accept only HTTP 200, correct MIME and exact built bytes.
-for attempt in 1 2 3 4; do
+# different edges. Preserve a bounded convergence window long enough for
+# staggered hashed-asset publication; never accept a response without exact bytes.
+for attempt in 1 2 3 4 5 6 7 8; do
   : > "$body"
   : > "$headers"
   if last_http="$(curl --silent --show-error --max-time 15 \
@@ -42,7 +43,7 @@ for attempt in 1 2 3 4; do
     case "$file:$last_http" in
       *.js:200\ text/javascript*|*.js:200\ application/javascript*|*.css:200\ text/css*)
         if cmp -s "$file" "$body"; then
-          echo "Cloudflare chunk verified on attempt $attempt/4: $path"
+          echo "Cloudflare chunk verified on attempt $attempt/8: $path"
           exit 0
         fi
         ;;
@@ -51,8 +52,8 @@ for attempt in 1 2 3 4; do
     last_http='network-error'
   fi
 
-  echo "Chunk not yet verified ($attempt/4): $path, HTTP/MIME: $last_http"
-  if [ "$attempt" != 4 ]; then sleep "$retry_delay"; fi
+  echo "Chunk not yet verified ($attempt/8): $path, HTTP/MIME: $last_http"
+  if [ "$attempt" != 8 ]; then sleep "$retry_delay"; fi
 done
 
 # Diagnostic reads cannot turn an unverified deployment into success.
