@@ -76,7 +76,7 @@ export const confirmed = {
     legalConsent: {
         hasAcceptedTerms: true, hasAcceptedHealthData: true,
         acceptedAt: '2026-11-15T10:00:00.000Z',
-        privacyVersion: '1.3.10', termsVersion: '1.2.5',
+        privacyVersion: '1.3.10', termsVersion: '1.2.6',
     },
 };
 

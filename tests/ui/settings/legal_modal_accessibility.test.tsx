@@ -33,7 +33,7 @@ describe('legal documents modal accessibility', () => {
     expect(privacy).toContain('Il recupero di dati presenti soltanto sul dispositivo dipende dalla disponibilità dell\'archivio locale');
     unmount();
     render(<TermsAndConditions onClose={vi.fn()} />);
-    expect(screen.getByText(/Le esportazioni JSON e CSV sono facoltative e producono file non cifrati/i)).toBeDefined();
+    expect(screen.getByText(/Le esportazioni JSON e CSV sono facoltative e producono file leggibili in chiaro/i)).toBeDefined();
   });
 
   it('traps focus in privacy policy and closes with Escape', () => {

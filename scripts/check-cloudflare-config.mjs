@@ -72,7 +72,7 @@ for (const header of baselineHeaders) {
     failures.push('Cloudflare headers must preserve reviewed security header: ' + header.key);
   }
 }
-for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/appearance.js', '/appearance.css', '/workbox-*.js', '/verifica-accesso', '/verifica-accesso.html', '/verifica-accesso.js']) {
+for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/appearance.js', '/appearance.css', '/workbox-*.js', '/privacy', '/terms', '/verifica-accesso', '/verifica-accesso.html', '/verifica-accesso.js']) {
   if (!headers.includes(path + '\n  Cache-Control: no-cache, no-store, must-revalidate')) {
     failures.push('No-store policy missing for ' + path);
   }
@@ -111,8 +111,8 @@ if (!productionWorkflow.includes('dist/verifica-accesso.html dist/verifica-acces
     !productionWorkflow.includes('/verifica-accesso.js:200\\ text/javascript*')) {
   failures.push('Kinde diagnostic HTML/JS must be checked byte-exact with explicit MIME and no OAuth state creation');
 }
-if (!productionWorkflow.includes('for path in / /about /privacy /legal-pages.css') ||
-    !productionWorkflow.includes('dist/about.html dist/privacy.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css') ||
+if (!productionWorkflow.includes('for path in / /about /privacy /terms /legal-pages.css') ||
+    !productionWorkflow.includes('dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css') ||
     !productionWorkflow.includes('Unexpected public page status/MIME')) {
   failures.push('Public HTML must be verified byte-for-byte by the Cloudflare production smoke');
 }

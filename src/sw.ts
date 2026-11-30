@@ -28,6 +28,6 @@ precacheAndRoute(self.__WB_MANIFEST, { ignoreURLParametersMatching: [/^v$/] });
 // OAuth callbacks and API navigations must bypass the offline shell too.
 registerRoute(new NavigationRoute(
     createHandlerBoundToURL('/index.html'),
-    { denylist: [/^\/__\//, /^\/(?:about|privacy|verifica-accesso)(?:\/|\.html|$)/, AUTH_HTTP_NAVIGATION_DENYLIST] },
+    { denylist: [/^\/__\//, /^\/(?:about|privacy|terms|verifica-accesso)(?:\/|\.html|$)/, AUTH_HTTP_NAVIGATION_DENYLIST] },
 ));
 

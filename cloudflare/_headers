@@ -33,6 +33,9 @@
 /privacy
   Cache-Control: no-cache, no-store, must-revalidate
 
+/terms
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /legal-pages.css
   Cache-Control: no-cache, no-store, must-revalidate
 
