@@ -5,7 +5,8 @@ import { runOneKindeAccountErasureStep } from './kinde-account-erasure-runner.mj
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const LEASE_MS = 60_000;
 const RETRYABLE_OUTCOMES = new Set([
-  'blocked', 'contended', 'health-pending', 'provider-pending', 'provider-unconfirmed', 'application-complete',
+  'blocked', 'contended', 'health-pending', 'provider-pending', 'provider-unconfirmed',
+  'provider-reconciliation-required', 'application-complete',
 ]);
 
 // A failed owner moves behind other owners without a hot retry after the

@@ -171,6 +171,10 @@ void test('deletion OAuth forces new authentication and yields one owner-bound p
   const auth = new URL(first.headers.get('Location'));
   const [deletionCookie] = first.headers.getSetCookie();
   assert.match(deletionCookie, /^__Host-logbook_delete_oauth=/);
+  const receiptCookie = first.headers.getSetCookie()[1];
+  assert.match(receiptCookie, /^__Host-logbook_delete_receipt=/);
+  assert.match(receiptCookie, /HttpOnly; SameSite=Lax; Max-Age=3888000/);
+  assert.equal(receiptCookie.split(';')[0].split('=')[1], deletionCookie.split(';')[0].split('=')[1]);
   assert.equal(auth.searchParams.get('max_age'), '0');
   assert.equal(auth.searchParams.get('prompt'), 'login');
   assert.equal(auth.searchParams.get('redirect_uri'), appOrigin + '/api/auth/kinde/deletion/callback');
@@ -201,7 +205,9 @@ void test('deletion OAuth forces new authentication and yields one owner-bound p
   assert.equal(candidates.filter(Boolean).length, 1);
   const proof = candidates.find(Boolean);
   assert.ok(Number.isSafeInteger(proof.authenticatedAtMs));
-  assert.deepEqual(proof, { uid, authEpoch: 1, authenticatedAtMs: proof.authenticatedAtMs, sessionHash });
+  assert.deepEqual(proof, { uid, authEpoch: 1, authenticatedAtMs: proof.authenticatedAtMs,
+    sessionHash, receiptHash: createHash('sha256')
+      .update(second.headers.getSetCookie()[1].split(';')[0].split('=')[1]).digest('hex') });
   assert.equal(f.calls(), 3);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
 });

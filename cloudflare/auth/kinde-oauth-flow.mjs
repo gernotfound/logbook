@@ -12,6 +12,7 @@ const DELETION_CALLBACK_PATH = '/api/auth/kinde/deletion/callback';
 const REQUESTED_SCOPES = Object.freeze(['openid', 'email', 'profile']);
 const OAUTH_COOKIE = '__Host-logbook_oauth';
 const DELETION_BROWSER_COOKIE = '__Host-logbook_delete_oauth';
+const DELETION_RECEIPT_COOKIE = '__Host-logbook_delete_receipt';
 const STATE_LIFETIME_MS = 10 * 60 * 1000;
 const TOKEN_BODY_LIMIT = 16384;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -423,7 +424,10 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       const state = randomSecret();
       const nonce = randomSecret();
       const verifier = randomSecret();
-      const browser = browserCookie(cookie, DELETION_BROWSER_COOKIE) ?? randomSecret();
+      // A fresh capability per attempt prevents an earlier owner or a second
+      // browser tab from claiming the eventual deletion receipt. The same
+      // random proof is bound to this OAuth state in the primary D1.
+      const browser = randomSecret();
       const saved = await saveKindeDeletionAttempt(db, {
         uid: claims.uid, authEpoch: claims.fenceEpoch, sessionHash, nonce, verifier,
         stateHash: await digestHex(state), browserHash: await digestHex(browser),
@@ -434,6 +438,10 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       headers.set('Location', authorizeUrl(config, { state, nonce, codeChallenge }, 'login').href);
       headers.append('Set-Cookie', DELETION_BROWSER_COOKIE + '=' + browser +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300');
+      // Stored before the provider redirect: a lost callback response cannot
+      // strand the owner after their login session has been disabled.
+      headers.append('Set-Cookie', DELETION_RECEIPT_COOKIE + '=' + browser +
+        '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3888000');
       return new Response(null, { status: 303, headers });
     } catch { return denied(503); }
   }
@@ -459,7 +467,8 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       const response = await exchangeCode(fetchImpl, config, input.code, saved.verifier, tokenSignal);
       const tokens = await tokenResponse(response, tokenSignal);
       const proof = await verify({ ...tokens, expectedNonce: saved.nonce }, saved);
-      return { ...proof, authEpoch: saved.authEpoch, sessionHash };
+      return { ...proof, authEpoch: saved.authEpoch, sessionHash,
+        receiptHash: await digestHex(browser) };
     } catch { return null; }
   }
 

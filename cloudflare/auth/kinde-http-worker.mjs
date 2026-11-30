@@ -3,10 +3,11 @@
 // full application Auth/consent/sync still require a separate functional GO.
 import { createKindeDeletionOAuthFlow, createKindeOAuthFlow } from './kinde-oauth-flow.mjs';
 import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion } from './kinde-manual-deletion-http.mjs';
+import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';
 import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
-import { createKindeErasureTargetCodec } from '../jobs/kinde-erasure-target.mjs';
+import { createKindeErasureKeyring } from '../jobs/kinde-erasure-keyring.mjs';
 import { createKindeErasureTargetWriter } from '../jobs/kinde-erasure-target-store.mjs';
 
 const ROUTES = new Map([
@@ -17,6 +18,7 @@ const ROUTES = new Map([
   ['/api/auth/logout', 'POST'],
   [DELETION_START_PATH, 'POST'],
   [DELETION_CALLBACK_PATH, 'GET'],
+  [DELETION_STATUS_PATH, 'GET'],
 ]);
 const INTERNAL_AUTH = 'https://auth-gate.internal/__internal/authorize';
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
@@ -58,20 +60,7 @@ function validateClaims(claims) {
 
 async function optionalErasureEnrollment(env) {
   if (env.CF06_DELETION_ENROLLMENT_ENABLED !== 'enabled') return null;
-  const raw = env.KINDE_ERASURE_KEY_B64;
-  if (typeof raw !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(raw)) {
-    throw new Error('erasure-key-unavailable');
-  }
-  const bytes = Uint8Array.from(atob(raw), char => char.charCodeAt(0));
-  if (bytes.length !== 32 || btoa(String.fromCharCode(...bytes)) !== raw) {
-    throw new Error('erasure-key-unavailable');
-  }
-  try {
-    const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return createKindeErasureTargetWriter(createKindeErasureTargetCodec({
-      issuer: env.KINDE_ISSUER, keyId: env.KINDE_ERASURE_KEY_ID, key,
-    }));
-  } finally { bytes.fill(0); }
+  return createKindeErasureTargetWriter(await createKindeErasureKeyring(env.KINDE_ISSUER, env, true));
 }
 
 async function sessionStatus(request, env) {
@@ -141,17 +130,23 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
     try { url = new URL(request.url); } catch { return json('not-found', 404); }
     const expectedMethod = ROUTES.get(url.pathname);
     if (!expectedMethod) return json('not-found', 404);
-    const deletion = url.pathname === DELETION_START_PATH || url.pathname === DELETION_CALLBACK_PATH;
+    const deletion = url.pathname === DELETION_START_PATH || url.pathname === DELETION_CALLBACK_PATH
+      || url.pathname === DELETION_STATUS_PATH;
     if (deletion && env.CF06_MANUAL_DELETION_ENABLED !== 'enabled') return json('not-found', 404);
     if (request.method !== expectedMethod) return json('method-not-allowed', 405);
     if (!originConfiguration(env) || url.origin !== env.APP_ORIGIN || url.hash) {
       return json('unavailable', 503);
     }
     const callback = url.pathname === '/api/auth/kinde/callback' || url.pathname === DELETION_CALLBACK_PATH;
+    const receiptStatus = url.pathname === DELETION_STATUS_PATH;
     if (!callback && (url.search !== ''
       || (request.headers.has('content-length')
         && request.headers.get('content-length') !== '0')
-      || !sameOrigin(request, env.APP_ORIGIN))) {
+      || (receiptStatus
+        ? ((request.headers.has('origin') && request.headers.get('origin') !== env.APP_ORIGIN)
+          || (request.headers.has('sec-fetch-site')
+            && request.headers.get('sec-fetch-site') !== 'same-origin'))
+        : !sameOrigin(request, env.APP_ORIGIN)))) {
       return json('origin-or-input-rejected', 403);
     }
     if (callback && request.body !== null) return json('origin-or-input-rejected', 403);
@@ -164,6 +159,17 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
 
     if (url.pathname === '/api/auth/session') return sessionStatus(request, env);
     if (url.pathname === '/api/auth/logout') return logout(request, env);
+
+    if (url.pathname === DELETION_STATUS_PATH) {
+      if (!env.AUTH_RATE_LIMITER || typeof env.AUTH_RATE_LIMITER.limit !== 'function') return json('unavailable', 503);
+      try {
+        const rate = await env.AUTH_RATE_LIMITER.limit({ key: privateOAuthRateKey(request) });
+        if (rate?.success !== true) return json('rate-limited', 429);
+        const pin = env.CF06_RECOVERY_GENERATION;
+        return readKindeDeletionStatus(request, env.DB, env.RECOVERY_DB,
+          typeof pin === 'string' && /^[1-9][0-9]*$/.test(pin) ? Number(pin) : null);
+      } catch { return json('unavailable', 503); }
+    }
 
     // OAuth must not create state or sessions without the private authorization boundary.
     if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function'

@@ -50,11 +50,15 @@ dell'emissione della sessione. Questo percorso richiede opt-in server e
 chiave AES dedicata, assenti dai manifesti Production. La conferma manuale
 ha un ingresso HTTP candidato nel Worker Kinde privato: richiede sessione e
 CSRF, prova di riautenticazione, riferimento cifrato, Recovery aperta e pin
-trusted. **Non è pubblicata:** mancano la route nel gateway, il binding
-Recovery sul Worker Kinde e il flag server `CF06_MANUAL_DELETION_ENABLED`.
+trusted. **Non è attivata:** il candidato successivo enumera start/callback/status
+nel gateway, ma sul Worker Kinde mancano il binding Recovery e il flag
+server `CF06_MANUAL_DELETION_ENABLED`; la route privata restituisce 404.
 Nessuna cancellazione live viene effettuata o resa disponibile dalla PWA
-con questo passaggio; la receipt terminale e il runner Production restano
-gate distinti.
+con questo passaggio. La ricevuta browser del candidato, emessa prima del
+redirect, permette la lettura dopo il deny della sessione quando Recovery
+è esattamente attestato; un errore provider resta non terminale. La
+riconciliazione di un DELETE Kinde senza ACK e il runner Production sono
+gate distinti. [Preflight CF-06](cf06-deletion-receipt-and-reconciliation.md).
 
 Prima dell'attivazione servono il ciclo account Kinde completo (inclusi
 diritti e cancellazione), parità della normale PWA oltre ai pannelli

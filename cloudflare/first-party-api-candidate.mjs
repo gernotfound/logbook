@@ -8,6 +8,9 @@ const KINDE_ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
   ['/api/auth/kinde/register', 'POST'],
   ['/api/auth/kinde/callback', 'GET'],
+  ['/api/auth/kinde/deletion/start', 'POST'],
+  ['/api/auth/kinde/deletion/callback', 'GET'],
+  ['/api/auth/kinde/deletion/status', 'GET'],
   ['/api/auth/session', 'POST'],
   ['/api/auth/logout', 'POST'],
 ]);
@@ -63,7 +66,8 @@ export async function routeCandidateFirstPartyApi(request, env) {
   if (!configuredOrigin(env) || url.origin !== env.APP_ORIGIN
     || url.hash || request.bodyUsed) return denied(503);
 
-  const callback = url.pathname === '/api/auth/kinde/callback';
+  const callback = url.pathname === '/api/auth/kinde/callback'
+    || url.pathname === '/api/auth/kinde/deletion/callback';
   if ((!callback && url.search !== '')
     || (callback && url.search.length > MAX_CALLBACK_QUERY_BYTES)
     || (callback && request.body !== null)) return denied(400);
@@ -90,7 +94,9 @@ export async function routeCandidateFirstPartyApi(request, env) {
   let response;
   try {
     if (callback || url.pathname === '/api/auth/kinde/start'
-      || url.pathname === '/api/auth/kinde/register') {
+      || url.pathname === '/api/auth/kinde/register'
+      || url.pathname === '/api/auth/kinde/deletion/start'
+      || url.pathname === '/api/auth/kinde/deletion/status') {
       // Only this gateway may set the private rate bucket. The allowlist
       // above already dropped any client version of that header.
       const bucket = await edgeOAuthRateBucket(request);

@@ -7,6 +7,8 @@ import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 const ORIGIN = 'https://thelogbook.me';
 const paths = [
   '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
+  '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback',
+  '/api/auth/kinde/deletion/status',
   '/api/auth/session', '/api/auth/logout',
 ];
 

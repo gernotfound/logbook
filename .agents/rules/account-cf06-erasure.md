@@ -50,13 +50,40 @@ del Worker Kinde gestisce ora start/callback con CSRF trusted sullo start,
 target cifrato già registrato, Recovery aperta e pin esatto prima del redirect
 OAuth. `CF06_MANUAL_DELETION_ENABLED=enabled` è l'opt-in aggiuntivo: il
 manifesto Production non lo configura e non monta `RECOVERY_DB` sul Kinde
-Worker. Il gateway pubblico non espone le due route; in Production quindi
-non sono avviabili. Il callback restituisce soltanto richiesta in elaborazione
-e chiude i cookie locali dopo il deny verificato, senza ricevuta `complete`.
-Conferma UI, collegamento pubblico, enrollment e rotazione della chiave,
+Worker. Nel candidato successivo il gateway enumera start, callback e
+status della cancellazione, ma il Worker privato restituisce 404 senza
+il flag e il binding Recovery: **non sono avviabili in Production**.
+Il callback restituisce soltanto richiesta in elaborazione, revoca sessione,
+CSRF e cookie OAuth, conservando una ricevuta di recupero già emessa
+prima del redirect; non dichiara `complete`.
+Conferma UI, enrollment, rotazione/custodia reale della chiave,
 binding provider Recovery, continuità/GO operativo e smoke reali restano
 gate separati. I trigger di deploy di entrambi i Worker privati devono
 coprire anche le dipendenze transitive del nuovo ingresso.
+
+**Ricevuta e recupero CF-06 (candidato 30/11/2026):** ogni avvio di
+riautenticazione genera una nuova capacità browser casuale, custodita in
+cookie `__Host-` HttpOnly di 45 giorni prima di raggiungere Kinde; il
+digest SHA-256 è già legato al browser nello state OAuth persistito ed è
+riusato come `receipt_hash` immutabile all'accettazione. Nessun token raw
+raggiunge D1 o JavaScript. Un secondo avvio invalida l'associazione del
+primo tentativo sul browser, senza dichiarare completate decisioni
+precedenti. `GET /api/auth/kinde/deletion/status` non richiede sessione
+attiva e non muta job: da hash del cookie e lettura primaria restituisce
+soltanto `recorded` (intento), `processing` (richiesta + principal disabilitato
+e deny Recovery esatto) oppure `complete` (prova terminale SQL + deny Recovery
+esatto), più riferimento minimizzato e timestamp solo per `complete`.
+Per credenziale assente, corruzione o generazione Recovery diversa ritorna
+404/503 senza inferire erasure. Cookie perso/scaduto o cambio dispositivo
+richiedono supporto, non un purge locale. Dopo un DELETE Kinde dal quale
+si perde l'ACK, l'assenza al GET produce `provider-reconciliation-required`:
+nessun secondo DELETE su identità assente, completamento fittizio o
+riattivazione; serve evidenza provider indipendente e ulteriore protocollo
+di riconciliazione prima del GO. Entrambi i Worker accettano la chiave
+precedente **solo** per decifrare target con ID corrispondente mentre i
+nuovi enrollment usano quella corrente, senza re-wrapping dei target.
+Custodia, rotazione effettiva e retention restano preflight manuali.
+Dettagli: [runbook ricevuta e recovery](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md).
 
 ### CF-06 — Cancellazione account e inattività candidate
 

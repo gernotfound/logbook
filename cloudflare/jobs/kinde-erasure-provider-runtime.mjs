@@ -1,5 +1,5 @@
 import { validKindeIssuer } from '../auth/kinde-owner-id.mjs';
-import { createKindeErasureTargetCodec } from './kinde-erasure-target.mjs';
+import { createKindeErasureKeyring } from './kinde-erasure-keyring.mjs';
 
 const MANAGEMENT_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.kinde\.com$/;
 const TOKEN_SCOPE = 'read:users delete:users';
@@ -59,26 +59,17 @@ export async function createKindeErasureProviderRuntime(env, fetchImpl = fetch) 
   const issuer = env?.KINDE_ISSUER;
   const clientId = env?.KINDE_MANAGEMENT_CLIENT_ID;
   const clientSecret = env?.KINDE_MANAGEMENT_CLIENT_SECRET;
-  const rawKey = env?.KINDE_ERASURE_KEY_B64;
   if (!validKindeIssuer(issuer) || !MANAGEMENT_HOST.test(new URL(issuer).hostname)
     || typeof fetchImpl !== 'function'
     || typeof clientId !== 'string' || clientId.length < 1 || clientId.length > 256
     || !/^[A-Za-z0-9._~-]+$/.test(clientId)
     || typeof clientSecret !== 'string' || clientSecret.length < 16 || clientSecret.length > 1024
-    || typeof rawKey !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(rawKey)) {
-    throw new Error('kinde-erasure-provider-config-unavailable');
-  }
-  const bytes = Uint8Array.from(atob(rawKey), char => char.charCodeAt(0));
-  if (bytes.length !== 32 || btoa(String.fromCharCode(...bytes)) !== rawKey) {
-    bytes.fill(0);
+    || typeof env?.KINDE_ERASURE_KEY_B64 !== 'string') {
     throw new Error('kinde-erasure-provider-config-unavailable');
   }
   let codec;
-  try {
-    const key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['decrypt']);
-    codec = createKindeErasureTargetCodec({ issuer, keyId: env.KINDE_ERASURE_KEY_ID, key });
-  } catch { throw new Error('kinde-erasure-provider-config-unavailable'); }
-  finally { bytes.fill(0); }
+  try { codec = await createKindeErasureKeyring(issuer, env, false); }
+  catch { throw new Error('kinde-erasure-provider-config-unavailable'); }
   return { issuer, codec, fetchImpl,
     accessToken: () => scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl }) };
 }
