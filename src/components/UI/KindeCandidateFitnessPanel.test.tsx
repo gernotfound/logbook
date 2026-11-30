@@ -61,7 +61,9 @@ describe('Kinde account navigation', () => {
         render(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
         expect(screen.getByText('Riepilogo verificato')).toBeDefined();
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+        expect(within(nav).getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+        expect(screen.getByRole('region', { name: 'Allenamento account' })).toBeDefined();
         expect(screen.getByText('Storico account').closest('[aria-label="Allenamento account"]'))
             .toHaveProperty('style.display', 'block');
         const draft = screen.getByRole('textbox', { name: 'Bozza allenamento' });

@@ -117,6 +117,27 @@ export async function mountKindePlanning(page: Page) {
     }, new URL(planningModulePath, page.url()).href);
 }
 
+type KindeAccountSection = 'home' | 'training' | 'nutrition' | 'data';
+
+export async function selectKindeAccountSection(page: Page, section: KindeAccountSection) {
+    const labels: Record<KindeAccountSection, string> = {
+        home: 'Home', training: 'Allenamento', nutrition: 'Nutrizione', data: 'Dati e statistiche',
+    };
+    await page.getByRole('navigation', { name: 'Navigazione principale' })
+        .getByRole('button', { name: labels[section], exact: true }).click();
+}
+
+export async function openKindeAccountArchive(page: Page, section: KindeAccountSection = 'training') {
+    await page.getByRole('button', { name: 'Apri archivio account' }).click();
+    await selectKindeAccountSection(page, section);
+}
+
+export async function closeKindeAccountArchive(page: Page) {
+    await selectKindeAccountSection(page, 'home');
+    await page.getByRole('button', { name: 'Apri impostazioni' }).click();
+    await page.getByRole('button', { name: 'Chiudi archivio account' }).click();
+}
+
 export async function readKindeSealedArchive(page: Page): Promise<unknown> {
     return page.evaluate(async () => {
         const database = await new Promise<IDBDatabase>((resolve, reject) => {
