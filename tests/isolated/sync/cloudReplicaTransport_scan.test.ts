@@ -59,6 +59,46 @@ describe('Cloudflare transport: paginated and rights-only AEAD checkpoint', () =
             .toEqual({ after: paths[7], expectedRevision: 2 });
     });
 
+    it('bounds aggregate export pages before retaining another page, without changing ordinary sync scans', async () => {
+        const paths = ['', ...Array.from({ length: 8 }, (_, i) =>
+            `nutrition_months/2026-${String(i + 1).padStart(2, '0')}`)];
+        const first = { revision: 2, fenceEpoch: 1, consentRevision: 1,
+            complete: false, nextAfter: paths[7],
+            documents: paths.slice(0, 8).map(path => ({ path, revision: 2,
+                document: { _sealed: { ciphertext: 'synthetic-only' } } })) };
+        const last = { ...first, complete: true, nextAfter: null,
+            documents: [{ path: paths[8], revision: 2, document: { _sealed: {} } }] };
+        const budget = new TextEncoder().encode(JSON.stringify(first)).byteLength;
+        const send = vi.fn(async (_url: string) => Response.json(
+            send.mock.calls.length === 1 ? first : last,
+            { headers: { 'Cache-Control': 'no-store' } },
+        ));
+        await expect(createCloudflareRightsScanTransport(send as typeof fetch, budget)
+            .scanAll('test-csrf')).rejects.toBeInstanceOf(CloudReplicaTransportError);
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(send.mock.calls.every(([url]) => url === '/v1/rights/scan')).toBe(true);
+
+        const sync = vi.fn(async () => Response.json(
+            sync.mock.calls.length === 1 ? first : last,
+        ));
+        const normal = createCloudflareReplicaTransport(sync as typeof fetch);
+        await expect(normal.scanAll(budget)).rejects.toBeInstanceOf(CloudReplicaTransportError);
+        expect(sync).toHaveBeenCalledTimes(2);
+        sync.mockClear();
+        await expect(normal.scanAll()).resolves.toMatchObject({
+            revision: 2, documents: [...first.documents, ...last.documents],
+        });
+        expect(sync).toHaveBeenCalledTimes(2);
+
+        const invalidBudget = vi.fn(async () => Response.json(last, {
+            headers: { 'Cache-Control': 'no-store' },
+        }));
+        await expect(createCloudflareRightsScanTransport(invalidBudget as typeof fetch,
+            64 * 1024 * 1024 + 1).scanAll('test-csrf'))
+            .rejects.toBeInstanceOf(CloudReplicaTransportError);
+        expect(invalidBudget).not.toHaveBeenCalled();
+    });
+
     it('rights-only scan fails closed on missing CSRF, stale page, unsafe cache and oversized response', async () => {
         const valid = { revision: 1, fenceEpoch: 1, consentRevision: 1,
             complete: true, nextAfter: null, documents: [] };

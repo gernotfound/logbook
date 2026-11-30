@@ -173,6 +173,10 @@ journal non consegnati. Non è un `logbook-backup` Schema 3 e non può essere
 importato come copia completa. La preparazione fallisce senza file su errori
 di autenticazione, CSRF, rete, AEAD, revisione, formato o limite JSON di
 64 MiB. La richiesta di download non certifica il salvataggio del browser.
+La scansione rights-only applica anche un budget cumulativo di 64 MiB prima
+di conservare una pagina successiva; il controllo JSON finale resta necessario
+perché dati decifrati e metadati possono espandersi. Il superamento di uno
+dei due limiti rifiuta l'export intero, senza troncarlo.
 
 Il percorso resta **candidato non montato nel frontend pubblico**: prima di
 offrirlo in Impostazioni bisogna comporre i dati locali e la UX di consenso,
@@ -195,8 +199,9 @@ journal in attesa e intenti D1, mentre localStorage conserva workout,
 timer, bozze e testimonianze tecniche raw ancora riconoscibili.
 
 La composizione ripete lettura IndexedDB e inventario/valori di recupero
-prima di produrre il JSON: cambi rilevabili, corruzione, owner/consenso
-incoerente o vault sostituito falliscono senza download. Questo **non**
+durante la raccolta **e dopo la serializzazione del JSON, prima di restituire
+il file**: cambi rilevabili, corruzione, owner/consenso incoerente o vault
+sostituito falliscono senza download. Questo **non**
 crea uno snapshot atomico fra D1, IndexedDB e schede. L'export
 `thelogbook-prewithdrawal-evidence` versione 1 mantiene sezioni cloud
 e device separate, con provenienza e intestazione `restorableBackup:false`.
@@ -205,6 +210,10 @@ dataset ricostruito; non inventare merge, ACK o ripristino automatico.
 La copia può includere dati salute in chiaro nel file scaricato e
 va custodita privatamente. La dimensione massima del JSON candidato
 in memoria e' 64 MiB; il click di download non prova il salvataggio.
+La raccolta cloud degli export pre-revoca, comprese le evidenze di replica
+ritirata, impone inoltre un budget cumulativo di 64 MiB sulle pagine.
+La replica ordinaria non eredita questo limite di export; il budget della
+scansione non sostituisce il controllo finale sulla dimensione del JSON.
 
 Questa e' una fase preparatoria, **non collegata alla PWA pubblica**.
 Prima di offrire una funzione di backup/ripristino completo occorrono

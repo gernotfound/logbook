@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import { KindeCandidateBoundaryError } from '../auth/kindeCandidateClient';
 import { inspectKindeCandidateCloudCheckpoint } from './kindeCandidateCheckpointBridge';
+import { CloudReplicaTransportError } from './cloudReplicaTransport';
 import { CloudCiphertextError, sealCloudDocument } from './cloudDocumentCipher';
 import type { SyncMeta } from './semanticProjection/contracts';
 
@@ -92,6 +93,19 @@ describe('Kinde and encrypted D1 complete checkpoint observation', () => {
         const scanRequest = vi.mocked(send).mock.calls[4][1];
         expect(scanRequest).toMatchObject({ method: 'POST', credentials: 'include',
             mode: 'same-origin', cache: 'no-store', redirect: 'error' });
+        expect(localStorage.length).toBe(0);
+    });
+
+    it('refuses an export scan above its memory budget before publishing decrypted health data', async () => {
+        const send = configured();
+        await expect(inspectKindeCandidateCloudCheckpoint({
+            send, browserCookies: browser, stillCurrent: () => true,
+            keyPurpose: 'sync', maxScanBytes: 16,
+        })).rejects.toBeInstanceOf(CloudReplicaTransportError);
+        expect(vi.mocked(send).mock.calls.map(call => call[0])).toEqual([
+            '/api/auth/session', '/v1/consent/status', '/api/auth/session',
+            '/v1/cloud-key/sync', '/v1/sync/scan',
+        ]);
         expect(localStorage.length).toBe(0);
     });
 

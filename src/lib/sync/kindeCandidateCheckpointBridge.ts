@@ -28,7 +28,7 @@ export type KindeCandidateCheckpointObservation = {
  */
 export async function inspectKindeCandidateCloudCheckpoint({
     stillCurrent, expected, send = fetch, browserCookies = () => document.cookie,
-    keyPurpose = 'sync',
+    keyPurpose = 'sync', maxScanBytes,
 }: {
     stillCurrent: () => boolean;
     expected?: Readonly<Principal>;
@@ -36,6 +36,8 @@ export async function inspectKindeCandidateCloudCheckpoint({
     browserCookies?: () => string;
     /** Evidence-only reads must not issue a missing cloud key. */
     keyPurpose?: 'sync' | 'recovery-inspect';
+    /** Explicit exports bound accumulated pages before creating a JSON file. */
+    maxScanBytes?: number;
 }): Promise<KindeCandidateCheckpointObservation> {
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const current = () => {
@@ -69,7 +71,7 @@ export async function inspectKindeCandidateCloudCheckpoint({
         if (!current()) throw new KindeCandidateBoundaryError();
         const transport = createCloudflareReplicaTransport(send);
         const checkpoint = await readAuthenticatedCloudflareCheckpoint(
-            () => transport.scanAll(), uid, accountKey, healthConsentRevision, current,
+            () => transport.scanAll(maxScanBytes), uid, accountKey, healthConsentRevision, current,
         );
         if (!current() || checkpoint.fenceEpoch !== fenceEpoch) {
             throw new KindeCandidateBoundaryError();

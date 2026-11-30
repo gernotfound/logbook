@@ -20,17 +20,17 @@
 |---|---|---|
 | Archivio device per owner | DEK casuale wrappata con CryptoKey AES-GCM non esportabile in IndexedDB | `secureArchiveKeys.ts`, `secureArchiveSession.ts`, `secureArchiveControlRecovery.ts` |
 | Local Envelope e record device | XChaCha20-Poly1305 sincrono, chiave device sbloccata | `secureArchiveCipher.ts`, `secureArchiveRepository.ts`, `deviceStorage.ts` |
-| Documenti business cloud per account | ADK casuale per UID, acquisita online e non persistita nel browser | `cloudAccountKeyAccess.ts`, `cloudDocumentCipher.ts` |
-| Custodia ADK trusted attiva (Firebase/Vercel) | AES-256-GCM Node con KEK server-only v1 | `server/cloudKeys/accountKeyEnvelope.ts`, `accountDataKey.ts` |
-| Custodia ADK candidata Workers/D1 (CF-05, non attiva) | AES-256-GCM WebCrypto su ADK casuale e KEK secret v1 dedicata; registro D1 immutabile per consenso | `cloudflare/api/cloud-key-crypto.mjs`, `cloud-key-store.mjs`, migration `0007_cloud_key_custody.sql` |
+| Documenti business cloud Firebase legacy | ADK casuale per UID, acquisita online e non persistita nel browser | `cloudAccountKeyAccess.ts`, `cloudDocumentCipher.ts` |
+| Custodia ADK legacy Firebase/Vercel (backend sospeso) | AES-256-GCM Node con KEK server-only v1 | `server/cloudKeys/accountKeyEnvelope.ts`, `accountDataKey.ts` |
+| Custodia ADK candidata Workers/D1 (fitness pubblico non attivo) | AES-256-GCM WebCrypto su ADK casuale e KEK secret v1 dedicata; registro D1 immutabile per consenso | `cloudflare/api/cloud-key-crypto.mjs`, `cloud-key-store.mjs`, migration `0007_cloud_key_custody.sql` |
 
-I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o recovery code aggiuntivo nella UX ordinaria; identità Firebase/guest e consenso restano gate, non materiale crittografico.
+I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o recovery code aggiuntivo nella UX ordinaria; i gate di identità e consenso (Firebase/guest nel legacy, Kinde/D1 nel candidato) non sono materiale crittografico.
 
 ## Recuperabilità per scenario
 
 | Scenario | Copia eventualmente disponibile | Comportamento richiesto |
 |---|---|---|
-| Rete/Vercel assenti, vault device già attivo | Envelope e journal cifrati dello stesso profilo | Lavoro locale senza ACK cloud o downgrade plaintext |
+| Rete o backend chiavi indisponibili, vault device già attivo | Envelope e journal cifrati dello stesso profilo | Lavoro locale senza ACK cloud o downgrade plaintext |
 | Profilo browser perso, cloud integro e ADK recuperabile dal backend trusted | Solo dati business già sincronizzati | Nuovo accesso con i gate account; bozze e pending esclusivamente locali non recuperabili |
 | KEK globale `CLOUD_ACCOUNT_KEK_V1` persa o cambiata | Ciphertext cloud presente, ADK non recuperabile | Fail-closed; soltanto una copia indipendente verificata della **stessa** KEK può ripristinare la decifratura |
 | Vault device illeggibile o ciphertext alterato | Byte locali esistenti, recuperabilità incerta | Preservare originali; bloccare provisioning, letture e purge non autorizzati |
@@ -62,7 +62,7 @@ Corruzione, versione futura e divergenza di epoch/DEK sono fail-closed.
 Le fasi `migrating` → `active` vanno pubblicate nel mirror e poi nel controllo sincrono, con verifica e recovery a crash; durante il purge il mirror è eliminato solo dopo tutte le copie cifrate, prima della KEK.
 La seconda copia del wrapped control NON è backup indipendente da IndexedDB/KEK.
 
-**MUST:** una DEK per owner/device è wrappata con AES-GCM mediante `CryptoKey` non esportabile persistito in IndexedDB, dopo aver verificato proprietario Firebase o guest generation. Il contenitore cifrato locale non deve essere associato a password, token o UID usati come chiavi. Alla ripresa offline, il runtime riapre automaticamente il vault *dello stesso browser/profilo*.
+**MUST:** una DEK per owner/device è wrappata con AES-GCM mediante `CryptoKey` non esportabile persistito in IndexedDB, dopo aver verificato l'owner e i gate pertinenti (Firebase o guest generation nel legacy; Kinde/epoch/consenso nel candidato). Il contenitore cifrato locale non deve essere associato a password, token o UID usati come chiavi. Alla ripresa offline, il runtime riapre automaticamente il vault *dello stesso browser/profilo*.
 
 **MUST:** `localRepository` conserva la singola transazione `idb-keyval.update`, con cifratura e decifratura **sincrone**; `deviceStorage` conserva salvataggi sincroni e namespace `sealed:` separato dai vecchi writer. Ogni ciphertext usa AAD owner/key/version e nonce distinto.
 
@@ -76,7 +76,9 @@ Un controllo sconosciuto/versione futura, AEAD invalida, conflitto fra schede o 
 
 **VERIFY:** l'assenza di passphrase aggiuntiva limita la confidenzialità contro furto integrale del profilo browser o codice malevolo same-origin, che può raggiungere anche la wrapping key. Non è E2EE; dati solo offline possono andare persi se si perde il device/key. Non promettere recupero senza replica cloud.
 
-## Disponibilità e formato cloud
+## Disponibilità e formato cloud — percorso Firebase/Vercel legacy
+
+Questi invarianti descrivono il codice cloud storico ancora presente e i suoi chiamanti; **non** attestano che il backend Vercel sospeso sia attivo né autorizzano l'accesso fitness tramite Kinde. La custodia Workers/D1 ha gate e KEK distinti, descritti nella sezione CF-05 sottostante.
 
 **MUST:** il frontend ottiene una ADK casuale per-account soltanto online, da un endpoint Vercel che richiede Firebase Auth, email verificata, App Check limited-use e consenso trusted attivo. L'ADK viene wrappata dal server con AES-256-GCM usando `CLOUD_ACCOUNT_KEK_V1` in env protetto, mai derivata dall'identità utente o dalla DEK locale. Il record `user_data_keys/{uid}` è server-only; la ADK nel browser non è persistita. Il vault IndexedDB e il journal offline restano cifrati con la DEK device indipendente, utilizzabili senza Vercel.
 
@@ -86,7 +88,9 @@ Un controllo sconosciuto/versione futura, AEAD invalida, conflitto fra schede o 
 
 ## Custodia e lifecycle della chiave cloud
 
-**Decisione di prodotto 24/10/2026:** nessun servizio a pagamento, nuova billing account o upgrade Firebase Spark→Blaze. La proposta Cloud KMS e il progetto GCP separato sono ritirati. Il modello resta Firebase Spark + backend Vercel nei limiti gratuiti consentiti. **VERIFY:** piano, quote e termini correnti del provider prima di nuovi utilizzi, soprattutto commerciali; non presumere idoneità o disponibilità illimitata a €0.
+### Implementazione Firebase/Vercel legacy (backend sospeso)
+
+**Decisione storica di prodotto 24/10/2026:** nessun servizio a pagamento, nuova billing account o upgrade Firebase Spark→Blaze; la proposta Cloud KMS e il progetto GCP separato furono ritirati. All'epoca il modello era Firebase Spark + backend Vercel. La successiva decisione di fresh start ha scelto **Kinde + Cloudflare Workers/D1** e il backend Vercel risulta sospeso: non ripristinarlo per deduzione da questa nota. Restano vietati billing e upgrade non autorizzati. **VERIFY:** piano, quote e termini correnti dei provider prima di nuovi utilizzi, soprattutto commerciali; non presumere idoneità o disponibilità illimitata a €0.
 
 L'Account Data Key (ADK) resta una chiave casuale distinta per UID; `server/cloudKeys/accountKeyEnvelope.ts` usa AES-256-GCM di Node.js per cifrare **soltanto la ADK**, con nonce casuale, AAD legato all'UID e envelope stretto/versionato in `user_data_keys/{uid}`. La chiave globale wrapping `CLOUD_ACCOUNT_KEK_V1` è un secret server-only Vercel di **32 byte casuali in base64 canonico**. Non è derivata da UID, password, token Firebase o chiave Firebase Admin; nessuna chiave business/ADK è committata. Il backend è trusted e può materialmente recuperare la ADK: **non è zero-knowledge E2EE**.
 
@@ -160,5 +164,5 @@ custodia KEK provisionata né recovery remoto dimostrato.
 - Ripresa dopo crash e fase persistita `migrating` riguardano l'attivazione del vault corrente, non una conversione di plaintext pre-lancio.
 - Bozze e testimoni seguono [Bozze e stato device](device-drafts.md); purge e chiavi seguono [Ciclo account](account-lifecycle.md).
 - Backup JSON/CSV volontari sono file in chiaro secondo [Portabilità](backup-and-portability.md); non confonderli con il ciphertext at-rest.
-- App Check, env, Rules e deploy seguono [Configurazione Firebase](firebase-config.md). Per il modello di minaccia e le prove richieste: [specifica archivio locale](../../docs/architecture/secure-local-archive-design.md).
+- Nel percorso Firebase legacy, App Check, env, Rules e deploy seguono [Configurazione Firebase](firebase-config.md); non sono i gate Workers/D1. Per il modello di minaccia e le prove richieste: [specifica archivio locale](../../docs/architecture/secure-local-archive-design.md).
 - Gate canonico e verifiche su candidato esatto seguono [Verifica CI](ci-verification.md); collaudi autenticati, recupero indipendente KEK e quote live sono evidenze separate.

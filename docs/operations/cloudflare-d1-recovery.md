@@ -24,6 +24,76 @@ dimostrata e **GO specifico**, non derivabile da questa guida o da #1053.
 | Import di backup volontario sul dispositivo | Percorso di portabilità applicativo distinto dal recovery D1 | Parser/versioni, ownership, consenso attuale e commit/journal di quell'import; non ripristina identità, sessioni, consenso o la KEK |
 | Perdita del binding KEK | La D1 conserva soltanto ADK *wrappate*; il nome del secret non ne prova il valore | Soltanto copia indipendente verificata della **stessa** KEK può recuperare le ADK ancora valide; secret assente/diverso: bloccare, non rigenerare |
 
+## SEC-1 — Protocollo controllato per provare la KEK Production (NO-GO finché non eseguito)
+
+Questa sezione prepara una verifica, **non autorizza ad accedere, copiare,
+esportare, sostituire o ruotare `CLOUD_ACCOUNT_KEK_V1`**. Il test locale
+`cloudflareAccountKeyHttp.test.ts` usa soltanto una KEK sintetica e copie
+SQLite effimere della D1 applicativa e del registro indipendente: dopo la
+chiusura delle sorgenti riapre ADK, root e shard cifrati originali, senza
+creare una nuova issuance; con KEK assente, diversa o corrotta rifiuta ogni
+rilascio e mantiene byte/ledger. Non prova una copia custodita fuori da
+Cloudflare né l'identità della KEK Production.
+
+**Precondizioni per una richiesta di GO separata:**
+
+1. Identificare tramite readback autorizzato, senza valori segreti, Worker API
+   Production, secret binding `secret_text`, D1 app, D1 Recovery, ledger,
+   generazione del registro, versioni Worker e stato delle route pubbliche.
+   Il solo nome/tipo del binding attesta presenza, non integrità o recupero.
+2. Un custode umano deve confermare **prima di ogni esercitazione** l'esistenza
+   pregressa di una copia indipendente della medesima KEK, in custodia
+   cifrata, controllata e accessibile anche se Cloudflare è indisponibile.
+   Non incollare mai materiale, password, fingerprint della chiave o
+   screenshot sensibili in issue, chat, runner CI o file Git. Una copia della
+   D1 non è una copia della KEK.
+3. Definire un owner di prova e una ADK **già emessa**, con documenti
+   sintetici autenticati (root e shard) e prova della loro provenienza
+   dalla medesima generazione. Il collaudo che scrive dati fittizi su
+   Production appartiene all'unica campagna #1063 e necessita del suo GO
+   operativo. Se mancano ciphertext/ADK preesistenti, la prova della copia
+   riguarda soltanto i nuovi campioni e non attesta recuperabilità storica.
+4. Approvare esplicitamente operatore, perimetro dei record sintetici,
+   trasferimento protetto verso un ambiente effimero isolato, nessun accesso
+   di rete dall'ambiente di prova, politica di audit senza byte segreti,
+   distruzione controllata delle copie di lavoro e criterio STOP.
+
+**Esecuzione proposta, solo dopo GO:** usare una copia *già custodita* e
+autenticata della KEK in un ambiente di verifica isolato, senza esporla
+all'agente, al repository, a GitHub Actions o ai log. Usare una copia
+controllata dei soli envelope e ciphertext sintetici autorizzati, lasciando
+inalterati Worker e D1 Production. Il verificatore deve attestare, senza
+pubblicare chiavi o salute in chiaro: (a) identità della ADK recuperata
+rispetto al testimone acquisito prima della simulazione di perdita;
+(b) autenticazione AEAD di root e shard con owner/path/versioni corretti;
+(c) diniego con copia errata/corrotta e secret assente, senza nuove chiavi,
+INSERT, ACK o alterazione dei dati; (d) controllo del ledger di issuance e
+del registro Recovery; (e) durata e SHA del verificatore. La corrispondenza
+è una **prova crittografica di recupero per quegli envelope**, distinta
+dall'attestazione amministrativa della custodia esterna e dal recupero
+generale di dati non sincronizzati o già cancellati.
+
+**STOP immediato:** copia indipendente assente/non autenticata, provenienza
+incerta, versioni/ledger divergenti, sessione o revoca incoerenti, permessi
+eccessivi, accesso inatteso a dati reali, errore AEAD, output sensibile,
+impossibilità di distinguere errore da risposta persa o qualunque rischio
+per i record Production. Non ritentare creando un'altra ADK, modificando
+il secret live o facendo rollback Time Travel. Preservare l'originale,
+tenere chiuse le route fitness, annotare soltanto esito tipizzato e
+metadati non sensibili, tornare al PO per un nuovo GO. In mancanza della
+stessa copia originaria, **il codice non può ricostruire la KEK**.
+
+**SEC-4 — Rotation futura, separata:** l'envelope e la D1 correnti
+accettano soltanto `keyVersion=1` e vietano UPDATE. Un'eventuale V2
+richiede prima progettazione e autorizzazione: decoder multi-versione
+fail-closed; KEK v1 e v2 custodite indipendentemente; nuovo formato e
+migration additiva; rewrap per owner con CAS, checkpoint riprendibile e
+verifica AEAD della stessa ADK dopo ogni write; test locali di crash fra
+read/rewrap/commit/ACK, concorrenza, revoca ed erasure; inventario completo
+dei key version prima del retirement. Non dismettere v1 prima della prova
+che **nessun** envelope ancora recuperabile ne dipende. Nessuna di queste
+operazioni è implementata o autorizzata dalla presente sezione.
+
 Il test `diagnostic census cannot prove that a whole-D1 rollback preserved another owner session`
 usa lo schema SQL reale e una sessione emessa dal boundary trusted: dopo uno
 snapshot, la sessione dell'owner B è presente nella D1 attuale ma manca nello

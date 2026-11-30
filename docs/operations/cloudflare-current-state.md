@@ -1,5 +1,29 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-05 · Cold-restore e limiti export — candidato T3 (30/11/2026)
+
+La [PR draft #1592](https://github.com/gernotfound/logbook/pull/1592)
+prepara due protezioni locali/CI distinte: recupero verificato di ADK e
+ciphertext già cifrati su backup separati delle due D1 con la **stessa KEK
+sintetica**, e budget cumulativo di 64 MiB durante le scansioni cloud di
+backup/diritti, con errore integrale al superamento invece di export parziale.
+L'export di evidenze pre-revoca ricontrolla anche le copie locali **dopo**
+la serializzazione: una bozza cambiata in ritardo blocca il file, senza
+pretendere atomicità fra schede, IndexedDB e D1.
+Il candidato T3 è stato riallineato al `main bc8e3ca80aece5090d312af5a63127e3e1695c95`
+(CF-03 #1596, CF-07 #1593 e CF-02 #1595 preservate) e richiede il bump
+applicativo 2.841.0 e una nuova verifica GitHub sull'esatto SHA.
+La regola `secure-storage.md` separa i moduli Firebase/Vercel **legacy**
+(backend sospeso, chiamanti ancora presenti) dalla custodia Kinde/Workers/D1.
+Nessuno dei due percorsi prova una copia indipendente della **KEK Production
+Cloudflare**: il precedente readback conferma soltanto il binding
+`CLOUD_ACCOUNT_KEK_V1` come `secret_text`, non la sua identità, l'integrità
+di una copia esterna o un cold-restore reale. Per quest'ultimo vale il
+[protocollo con STOP](cloudflare-d1-recovery.md), con GO Production specifico.
+Il merge su `main` attiva workflow automatici di deploy del frontend:
+la CI verde non autorizza da sola fitness, rotazione, lettura dei secret o
+scritture D1. **CF-05 resta PARZIALE / fitness NO-GO.**
+
 ## CF-07 · Budget HTTP finiti e limiti dell'antiabuso (30/11/2026)
 
 La [PR T4 #1593](https://github.com/gernotfound/logbook/pull/1593)

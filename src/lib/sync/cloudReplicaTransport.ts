@@ -34,6 +34,7 @@ export interface CloudReplicaCompleteScan {
 
 const SCAN_PAGE_SIZE = 8;
 const MAX_SCAN_PAGES = 1024;
+const MAX_EXPORT_SCAN_BYTES = 64 * 1024 * 1024;
 // The Worker accepts at most eight documents of 950 KB per read/page.
 // Bound response memory without rejecting a legitimate maximum-size page.
 const MAX_DOCUMENT_RESPONSE_BYTES = SCAN_PAGE_SIZE * 950_000 + 16_384;
@@ -232,12 +233,18 @@ function parseMutationResponse(
 // distinct authenticated server routes and permissions.
 async function collectCompleteScan(
     fetchPage: (after: string | null, revision: number | null) => Promise<unknown>,
+    maxCollectedBytes?: number,
 ): Promise<CloudReplicaCompleteScan> {
+            if (maxCollectedBytes !== undefined && (!Number.isSafeInteger(maxCollectedBytes)
+                || maxCollectedBytes < 1 || maxCollectedBytes > MAX_EXPORT_SCAN_BYTES)) {
+                throw new CloudReplicaTransportError(0);
+            }
             let after: string | null = null;
             let expectedRevision: number | null = null;
             let fenceEpoch: number | null = null;
             let consentRevision: number | null = null;
             const documents: CloudReplicaCompleteScan['documents'] = [];
+            let collectedBytes = 0;
             for (let index = 0; index < MAX_SCAN_PAGES; index += 1) {
                 const value = await fetchPage(after, expectedRevision);
                 if (!isRecord(value) || !safeRevision(value.revision)
@@ -268,6 +275,20 @@ async function collectCompleteScan(
                 if (value.complete !== (value.nextAfter === null)
                     || (!value.complete && (page.length !== SCAN_PAGE_SIZE || value.nextAfter !== previous))) {
                     throw new CloudReplicaTransportError(0);
+                }
+                if (maxCollectedBytes !== undefined) {
+                    // Bound aggregate export memory before retaining another page;
+                    // per-response limits alone permit thousands of large pages.
+                    let pageBytes: number;
+                    try {
+                        pageBytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
+                    } catch {
+                        throw new CloudReplicaTransportError(0);
+                    }
+                    if (pageBytes > maxCollectedBytes - collectedBytes) {
+                        throw new CloudReplicaTransportError(0);
+                    }
+                    collectedBytes += pageBytes;
                 }
                 documents.push(...page);
                 expectedRevision = value.revision as number;
@@ -499,9 +520,9 @@ export function createCloudflareReplicaTransport(send: typeof fetch = fetch) {
         // A partial page must never be published as a complete cloud checkpoint.
         // A concurrent write forces a 409 (and a fresh scan), never a silent
         // merge against an inconsistent collection of monthly documents.
-        async scanAll(): Promise<CloudReplicaCompleteScan> {
+        async scanAll(maxCollectedBytes?: number): Promise<CloudReplicaCompleteScan> {
             return collectCompleteScan((after, expectedRevision) =>
-                post('scan', { after, expectedRevision }));
+                post('scan', { after, expectedRevision }), maxCollectedBytes);
 
         },
 
@@ -578,7 +599,9 @@ export function createCloudflareReplicaTransport(send: typeof fetch = fetch) {
  * revision-pinned read: no active-fitness transport, commit or ACK method.
  * The private Worker checks the original withdrawal and independent cutoff.
  */
-export function createCloudflareRightsScanTransport(send: typeof fetch = fetch) {
+export function createCloudflareRightsScanTransport(
+    send: typeof fetch = fetch, maxCollectedBytes = MAX_EXPORT_SCAN_BYTES,
+) {
     return {
         async scanAll(csrfToken: string): Promise<CloudReplicaCompleteScan> {
             if (typeof csrfToken !== 'string' || !csrfToken) {
@@ -606,7 +629,7 @@ export function createCloudflareRightsScanTransport(send: typeof fetch = fetch) 
                     throw new CloudReplicaTransportError(0);
                 }
                 return readBoundedResponse(response, MAX_DOCUMENT_RESPONSE_BYTES);
-            });
+            }, maxCollectedBytes);
         },
     };
 }
