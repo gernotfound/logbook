@@ -38,6 +38,7 @@ const ROUTES = Object.freeze({
   '/v1/rights/scan': withBodyCap(IDENTITY_WRITE, 256),
   '/v1/account/activity': withBodyCap(IDENTITY_WRITE, 128),
   '/v1/auth/logout': withBodyCap(INTERNAL_IDENTITY_WRITE, 0),
+  '/v1/account/deletion/start': withBodyCap(INTERNAL_IDENTITY_WRITE, 0),
 });
 export const CANDIDATE_API_ROUTE_PATHS = Object.freeze(Object.keys(ROUTES));
 

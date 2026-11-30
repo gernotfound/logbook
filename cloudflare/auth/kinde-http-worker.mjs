@@ -1,7 +1,8 @@
 // Private same-origin Kinde HTTP boundary reached only through the public
 // frontend's OAuth/session-only service binding. Health APIs are not exposed;
 // full application Auth/consent/sync still require a separate functional GO.
-import { createKindeOAuthFlow } from './kinde-oauth-flow.mjs';
+import { createKindeDeletionOAuthFlow, createKindeOAuthFlow } from './kinde-oauth-flow.mjs';
+import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion } from './kinde-manual-deletion-http.mjs';
 import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
@@ -14,6 +15,8 @@ const ROUTES = new Map([
   ['/api/auth/kinde/callback', 'GET'],
   ['/api/auth/session', 'POST'],
   ['/api/auth/logout', 'POST'],
+  [DELETION_START_PATH, 'POST'],
+  [DELETION_CALLBACK_PATH, 'GET'],
 ]);
 const INTERNAL_AUTH = 'https://auth-gate.internal/__internal/authorize';
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
@@ -138,11 +141,13 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
     try { url = new URL(request.url); } catch { return json('not-found', 404); }
     const expectedMethod = ROUTES.get(url.pathname);
     if (!expectedMethod) return json('not-found', 404);
+    const deletion = url.pathname === DELETION_START_PATH || url.pathname === DELETION_CALLBACK_PATH;
+    if (deletion && env.CF06_MANUAL_DELETION_ENABLED !== 'enabled') return json('not-found', 404);
     if (request.method !== expectedMethod) return json('method-not-allowed', 405);
     if (!originConfiguration(env) || url.origin !== env.APP_ORIGIN || url.hash) {
       return json('unavailable', 503);
     }
-    const callback = url.pathname === '/api/auth/kinde/callback';
+    const callback = url.pathname === '/api/auth/kinde/callback' || url.pathname === DELETION_CALLBACK_PATH;
     if (!callback && (url.search !== ''
       || (request.headers.has('content-length')
         && request.headers.get('content-length') !== '0')
@@ -167,14 +172,14 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
       return json('unavailable', 503);
     }
     try {
-      const flow = createKindeOAuthFlow({
+      const configuration = {
         issuer: env.KINDE_ISSUER, clientId: env.KINDE_CLIENT_ID,
         clientSecret: env.KINDE_CLIENT_SECRET,
         apiAudience: env.KINDE_API_AUDIENCE,
         appOrigin: env.APP_ORIGIN,
-      }, {
+      };
+      const dependencies = {
         fetchImpl, keySet,
-        ensureErasureTarget: await optionalErasureEnrollment(env),
         rateLimit: async candidate => {
           // The private binding accepts only gateway-derived attribution.
           // An old gateway or a request without attribution uses its own cap.
@@ -183,6 +188,13 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
           });
           return limiter?.success === true;
         },
+      };
+      if (deletion) {
+        const flow = createKindeDeletionOAuthFlow(configuration, dependencies);
+        return handleKindeManualDeletion(request, env, flow);
+      }
+      const flow = createKindeOAuthFlow(configuration, {
+        ...dependencies, ensureErasureTarget: await optionalErasureEnrollment(env),
       });
       return callback ? flow.complete(env.DB, request) : flow.start(env.DB, request);
     } catch { return json('unavailable', 503); }

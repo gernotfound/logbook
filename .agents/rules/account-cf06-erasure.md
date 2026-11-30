@@ -45,9 +45,18 @@ trusted esterno al database ripristinabile; verifica il registro aperto prima
 di consumare lo state OAuth e dopo la prova Kinde. Un guasto dopo l'intento
 conserva la decisione per il runner, ma non restituisce un falso successo.
 L'esito `accepted` attesta la richiesta e il deny, **non** la cancellazione
-completa dei dati o dell'identità Kinde. Il modulo non è montato in alcuna
-route né attivato in Production; conferma UI, CSRF/Origin, enrollment della
-chiave, recovery, trasporto HTTP e smoke reali restano gate separati.
+completa dei dati o dell'identità Kinde. L'ingresso HTTP **solo privato**
+del Worker Kinde gestisce ora start/callback con CSRF trusted sullo start,
+target cifrato già registrato, Recovery aperta e pin esatto prima del redirect
+OAuth. `CF06_MANUAL_DELETION_ENABLED=enabled` è l'opt-in aggiuntivo: il
+manifesto Production non lo configura e non monta `RECOVERY_DB` sul Kinde
+Worker. Il gateway pubblico non espone le due route; in Production quindi
+non sono avviabili. Il callback restituisce soltanto richiesta in elaborazione
+e chiude i cookie locali dopo il deny verificato, senza ricevuta `complete`.
+Conferma UI, collegamento pubblico, enrollment e rotazione della chiave,
+binding provider Recovery, continuità/GO operativo e smoke reali restano
+gate separati. I trigger di deploy di entrambi i Worker privati devono
+coprire anche le dipendenze transitive del nuovo ingresso.
 
 ### CF-06 — Cancellazione account e inattività candidate
 
