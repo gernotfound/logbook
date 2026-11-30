@@ -246,3 +246,24 @@ void test('CF-07: partial or unexpected 2xx AuthGate status cannot grant a sessi
     assert.deepEqual(await publicResponse.json(), { error: 'unavailable' });
   }
 });
+
+void test('CF-07: AuthGate accepts exactly 256 data chunks and rejects the 257th', async () => {
+  const validClaims = { authenticated: true, rateGatePassed: true, uid: 'synthetic' };
+  const encoded = new TextEncoder().encode(JSON.stringify(validClaims));
+  const service = count => ({ async fetch() {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoded);
+        for (let index = 1; index < count; index += 1) {
+          controller.enqueue(new Uint8Array(0));
+        }
+        controller.close();
+      },
+    });
+    return new Response(body, { status: 200 });
+  } });
+  assert.deepEqual((await fetchPrivateAuthGate(service(256), authGateRequest())).claims,
+    validClaims, 'the EOF after 256 chunks is not a 257th data chunk');
+  await assert.rejects(fetchPrivateAuthGate(service(257), authGateRequest()),
+    /auth-gate-too-many-chunks/);
+});

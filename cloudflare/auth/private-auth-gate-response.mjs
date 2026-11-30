@@ -48,7 +48,8 @@ export async function fetchPrivateAuthGate(service, request) {
     reader = response.body.getReader();
     const parts = [];
     let size = 0;
-    for (let count = 0; count < MAX_CHUNKS; count += 1) {
+    // The limit counts data chunks; the following EOF read is not a data chunk.
+    for (let count = 0; count <= MAX_CHUNKS; count += 1) {
       let idleTimer;
       const idleDeadline = new Promise(resolve => {
         idleTimer = setTimeout(() => resolve(timedOut), IDLE_MS);
@@ -66,6 +67,7 @@ export async function fetchPrivateAuthGate(service, request) {
         complete = true;
         break;
       }
+      if (count === MAX_CHUNKS) throw new Error('auth-gate-too-many-chunks');
       if (!(next.value instanceof Uint8Array)) throw new Error('auth-gate-invalid-chunk');
       size += next.value.byteLength;
       if (size > MAX_BYTES) throw new Error('auth-gate-oversize');
