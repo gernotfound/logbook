@@ -69,11 +69,6 @@ const FIND_JOB = [
   '  AND s.consent_revision = j.consent_revision AND s.fence_epoch = j.fence_epoch',
   'ORDER BY MAX(j.requested_at_ms, j.lease_until_ms), j.requested_at_ms, j.uid LIMIT 1',
 ].join('\n');
-const FIND_TEST_OWNER_JOB = FIND_JOB.replace(
-  "WHERE j.phase IN ('data', 'awaiting-keys')",
-  "WHERE j.uid = ? AND j.phase IN ('data', 'awaiting-keys')",
-);
-
 const CLAIM_JOB = [
   'UPDATE health_erasure_jobs SET',
   "  status = 'processing', lease_epoch = lease_epoch + 1,",
@@ -271,21 +266,19 @@ const AWAIT_KEYS = [
  * consent generation, phase, previous lease and current withdrawn status.
  * A lost claim acknowledgement cannot be interpreted as ownership.
  */
-async function claimOneHealthErasureLease(db, phase = null, recoveryDb = null, generation = null, testOwnerUid = null) {
+async function claimOneHealthErasureLease(db, phase = null, recoveryDb = null, generation = null) {
   if (phase !== null && phase !== 'data' && phase !== 'awaiting-keys') throw new Error('invalid-erasure-phase');
   if (!db || typeof db.withSession !== 'function') throw new Error('erasure-db-unavailable');
   const primary = db.withSession('first-primary');
   if (!primary || typeof primary.prepare !== 'function') throw new Error('erasure-db-unavailable');
-  const candidate = await primary.prepare(testOwnerUid === null ? FIND_JOB : FIND_TEST_OWNER_JOB)
-    .bind(...(testOwnerUid === null ? [] : [testOwnerUid]), phase, phase).first();
+  const candidate = await primary.prepare(FIND_JOB).bind(phase, phase).first();
   if (!candidate) return { outcome: 'idle' };
   if (typeof candidate.uid !== 'string' || candidate.uid.length < 1
     || candidate.uid.length > 128 || candidate.uid.includes('/')
     || candidate.uid.trim() !== candidate.uid
     || (candidate.phase !== 'data' && candidate.phase !== 'awaiting-keys')
     || !Number.isSafeInteger(candidate.consent_revision) || candidate.consent_revision < 1
-    || !Number.isSafeInteger(candidate.fence_epoch) || candidate.fence_epoch < 1
-    || (testOwnerUid !== null && candidate.uid !== testOwnerUid)) {
+    || !Number.isSafeInteger(candidate.fence_epoch) || candidate.fence_epoch < 1) {
     throw new Error('invalid-erasure-job');
   }
   if (recoveryDb) await readOpenRecoveryGeneration(recoveryDb, generation);
@@ -322,8 +315,8 @@ export async function acquireOneHealthErasureKeyPhaseLease(db) {
   };
 }
 
-async function runApplicationHealthErasureStep(db, recoveryDb = null, generation = null, testOwnerUid = null) {
-  const lease = await claimOneHealthErasureLease(db, null, recoveryDb, generation, testOwnerUid);
+async function runApplicationHealthErasureStep(db, recoveryDb = null, generation = null) {
+  const lease = await claimOneHealthErasureLease(db, null, recoveryDb, generation);
   if (lease.outcome) return { outcome: lease.outcome };
   const { primary, candidate, scope } = lease;
   if (recoveryDb) {
@@ -365,21 +358,6 @@ async function runApplicationHealthErasureStep(db, recoveryDb = null, generation
  */
 export function runOneHealthErasureStep(db) {
   return runApplicationHealthErasureStep(db);
-}
-
-// The isolated live trial must never select or reconcile a different UID,
-// even if another account registers while the test schedule is active.
-export async function runTestOwnerHealthErasureTick(db, recoveryDb, generation, testOwnerUid) {
-  if (typeof testOwnerUid !== 'string' || !/^k_[A-Za-z0-9_-]{43}$/.test(testOwnerUid)
-    || !Number.isSafeInteger(generation) || generation < 1
-    || !db || !recoveryDb || db === recoveryDb) throw new IndependentFenceUnavailableError();
-  await readOpenRecoveryGeneration(recoveryDb, generation);
-  const reconciliation = await reconcileNextIndependentErasure(db, recoveryDb, generation, testOwnerUid);
-  await readOpenRecoveryGeneration(recoveryDb, generation);
-  const result = await runApplicationHealthErasureStep(db, recoveryDb, generation, testOwnerUid);
-  await readOpenRecoveryGeneration(recoveryDb, generation);
-  if (reconciliation === 'blocked') throw new IndependentFenceUnavailableError();
-  return result;
 }
 
 // Assignment is durable before either pipeline starts. A lost reply skips

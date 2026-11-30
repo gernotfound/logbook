@@ -14,8 +14,8 @@ flowchart TD
   Http["Worker Kinde privato"]
   Gate["Auth Gate privato"]
   Api["Worker API privata: solo candidato"]
-  Db["D1 applicativa isolata"]
-  Fence["D1 recovery indipendente"]
+  Db["D1 applicativa Production"]
+  Fence["D1 Recovery Production indipendente"]
   Browser -->|"HTTPS, origine e cookie"| Front
   Front -->|"KINDE_HTTP attivo"| Http
   Http <-->|"OIDC server-side"| Kinde
@@ -27,7 +27,7 @@ flowchart TD
   Api --> Fence
 ```
 
-Il browser è una **zona non fidata**: l'UID, gli header, le revisioni, gli envelope e i presunti ACK sono input, non autorità. Il guest usa soltanto la copia locale del proprio profilo. Il flusso Kinde pubblico attuale è limitato a OAuth, sessione e logout; il manifesto frontend non espone `D1_API` né le route `/v1/*`. Un futuro collegamento richiede un gate distinto, non discende dall'esistenza delle route candidate.
+Il browser è una **zona non fidata**: l'UID, gli header, le revisioni, gli envelope e i presunti ACK sono input, non autorità. Il guest usa soltanto la copia locale del proprio profilo. Il flusso Kinde pubblico attuale è limitato a OAuth, sessione e logout. Al readback Cloudflare del 30/11 il frontend ha il binding privato `D1_API`, ma le route pubbliche `/v1/*` restano chiuse: il binding **non** è un grant fitness e non prova che consenso, ADK o sync siano autorizzati. Un futuro collegamento richiede un gate distinto.
 
 Il Worker Kinde verifica la risposta OIDC e crea una sessione applicativa casuale in D1; il frontend non interpreta token Kinde per concedere fitness. Auth Gate rilegge la sessione, l'epoch e le autorizzazioni dal *primary* D1. Le API di salute ricontrollano anche consenso, generazione, chiave cloud e registro recovery indipendente. I documenti business arrivano sul server solo come **ciphertext e metadati di replica**: la chiave ADK è casuale e distinta dalla DEK del dispositivo, ma il backend trusted può recuperarla tramite la KEK. Non è E2EE/zero-knowledge.
 
@@ -52,7 +52,7 @@ Il confronto è **per proprietà**, non una traduzione riga-per-riga: Firestore 
 | --- | --- | --- |
 | Impersonificazione, login replay, CSRF, session fixation | PKCE/state/nonce e JWT verificati nel Worker Kinde; cookie random hashati; Auth Gate e SQL con expiry/epoch; origine/metodo e allowlist al gateway | Tenant email/password/Google, linking, reset/reauth e comportamento browser reali [#1057](https://github.com/gernotfound/logbook/issues/1057) |
 | XSS, furto del profilo o chiave device | Vault AEAD device owner-scoped, ADK non persistita dal browser, chiavi device/cloud indipendenti | Nessuna promessa di E2EE; un codice malevolo same-origin e la perdita totale del profilo non sono mitigati da una chiave nello stesso profilo [#1059](https://github.com/gernotfound/logbook/issues/1059) |
-| Scritture cross-owner, replay o lost ACK | Owner e session hash nei SELECT/INSERT; trigger CAS + receipt; journal cifrato locale prima della rete; registry recovery riletto | Multi-tab/device, replay, crash e quota su runtime isolato [#1058](https://github.com/gernotfound/logbook/issues/1058) |
+| Scritture cross-owner, replay o lost ACK | Owner e session hash nei SELECT/INSERT; trigger CAS + receipt; journal cifrato locale prima della rete; registry recovery riletto | Multi-tab/device, replay, crash e quota su fixture locali/CI, poi verifica bounded del percorso Production autorizzato [#1058](https://github.com/gernotfound/logbook/issues/1058) |
 | Revoca/ripristino durante I/O concorrente | Deny indipendente **prima** della transizione applicativa, verifica primaria e after-read; recovery `generation`/lease e cutoff terminali | **Non esiste transazione atomica cross-D1**: restore richiede quiescenza dei writer, snapshot coerente, pin esterno e prove anti-resurrection [#1062](https://github.com/gernotfound/logbook/issues/1062) |
 | KEK persa, cambiata o non recuperabile | KEK secret server-only, envelope ADK v1 immutabile; binding `secret_text` verificato per presenza/tipo nei deploy privati | Custodia esterna della **stessa** KEK, restore testato e rotation non attestati [#1059](https://github.com/gernotfound/logbook/issues/1059) |
 | Flood, quota Free o leak nei log | Rate bucket Worker, budget body per route, risposte no-store e errori fail-closed senza valori di segreto | IAM, limiti reali, WAF, CPU/righe, privacy dei log e impatto DoS da misurare [#1054](https://github.com/gernotfound/logbook/issues/1054), [#1061](https://github.com/gernotfound/logbook/issues/1061) |
