@@ -7,6 +7,14 @@ chiavi cloud. Fonte degli invarianti: `AGENTS.md`,
 `.agents/rules/secure-storage.md` e [issue #1062](https://github.com/gernotfound/logbook/issues/1062).
 Un esito `consistent-for-diagnostics-only` **non** è un via libera.
 
+**Programma Production (30/11/2026):** la D1 applicativa e la D1 Recovery
+indipendente sono entrambe Production, non ambienti di prova. Le esercitazioni
+di perdita, restore, crash e owner concorrenti avvengono in SQLite/Worker
+locali o CI con dati sintetici. Su Cloudflare sono consentiti soltanto
+inventari e verifiche non distruttive; nessuna nuova D1 test/staging.
+Un restore reale, anche per collaudo, richiede inventario, sicurezza
+dimostrata e **GO specifico**, non derivabile da questa guida o da #1053.
+
 ## Decisione tecnica sul tipo di recupero
 
 | Caso | Capacità attuale | Condizione di sicurezza |
@@ -26,10 +34,12 @@ locale**, non prova un restore Cloudflare né la conservazione degli ACK.
 
 ## Regole di blocco prima di qualsiasi prova provider
 
-1. **GO e isolamento:** identificare account, database ID e binding reali;
-   usare soltanto risorse sintetiche isolate esplicitamente autorizzate.
-   Nessuna creazione/cancellazione D1, scrittura, Time Travel restore,
-   apertura del registro o modifica IAM/KEK derivano da questa guida.
+1. **GO e isolamento:** identificare account, database ID e binding reali
+   delle due D1 Production; simulare gli scenari distruttivi solo in locale/CI
+   senza nuovo provider D1 remoto. Nessuna creazione/cancellazione D1,
+   scrittura, Time Travel restore, apertura del registro o modifica IAM/KEK
+   derivano da questa guida. Un intervento Production effettivo richiede GO
+   distinto e tutte le condizioni di sicurezza elencate di seguito.
 2. **Fonti indipendenti:** attestare identità della D1 applicativa e del
    registro anti-resurrection *fuori* dal database da ripristinare. L'assenza
    o la storia incompleta di un deny/intent/cutoff impedisce il GO. Il
@@ -52,12 +62,13 @@ locale**, non prova un restore Cloudflare né la conservazione degli ACK.
    chiavi recuperabili e dati degli altri owner invariati. Il protocollo
    di recovery che garantisca tali prove non è ancora implementato.
 
-## Matrice di esercitazione isolata (REST-2 e REST-4)
+## Matrice di esercitazione locale/CI (REST-2 e REST-4)
 
 Questa è una **checklist di prove da eseguire**, non esiti già ottenuti.
-Ogni caso registra SHA GitHub, migrazioni realmente applicate, origine,
-bookmark, versioni delle chiavi, owner A/B, query/righe fatturate, durata,
-errore e stato finale. Dati e segreti soltanto sintetici.
+Ogni caso registra SHA GitHub, schema applicato alla fixture, owner A/B,
+versioni delle chiavi, durata, errore e stato finale. Bookmark e righe D1
+fatturate si registrano **solo se misurate sul provider pertinente**;
+una fixture SQLite non le determina. Dati e segreti soltanto sintetici.
 
 | Scenario | Oracle necessario |
 | --- | --- |
@@ -103,6 +114,10 @@ non sono consentiti ACK o esiti di recupero presunti.
   Kinde, email, log, copie o la conformità GDPR; per retention e valutazioni
   legali fare riferimento al [dossier compliance](../compliance/README.md).
 
-**Condizione di uscita CF-08:** procedura ripetibile su provider isolato con
-prove complete su A/B, revoca/cancellazione, chiavi, crash, quote e misure
-RPO/RTO; approvazione esplicita distinta da CI e documentazione.
+**Condizione di uscita CF-08:** simulazione ripetibile su SQLite/Worker
+locali/CI con prove complete su A/B, revoca/cancellazione, chiavi, crash e
+quote; readback **non distruttivo** delle D1 Production e verifiche di
+custodia della stessa KEK con procedure autorizzate. RPO/RTO reali restano
+da misurare prima di promettere un recupero operativo. Un vero restore
+Production richiede un'autorizzazione distinta da CI/documentazione e non è
+prerequisito per iniziare lo sviluppo della normale PWA.
