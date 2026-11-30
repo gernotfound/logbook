@@ -147,7 +147,7 @@ void test('chunk smoke tolerates a transient 404 only after checking exact JS by
   ]);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/assets/synthetic.js', '/assets/synthetic.js']);
-  assert.match(result.stdout, /verified on attempt 2\/4/);
+  assert.match(result.stdout, /verified on attempt 2\/8/);
 });
 
 void test('chunk smoke rejects wrong bytes and MIME until a later exact response', async () => {
@@ -158,7 +158,17 @@ void test('chunk smoke rejects wrong bytes and MIME until a later exact response
   ]);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.equal(result.urls.length, 3);
-  assert.match(result.stdout, /verified on attempt 3\/4/);
+  assert.match(result.stdout, /verified on attempt 3\/8/);
+});
+
+void test('chunk smoke waits for late Cloudflare edge convergence with exact bytes', async () => {
+  const result = await runChunkSmoke([
+    ...Array.from({ length: 5 }, () => ({ status: 404, mime: 'text/html', body: '' })),
+    { status: 200, mime: 'text/javascript', body: 'synthetic-bundle-bytes' },
+  ]);
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.equal(result.urls.length, 6);
+  assert.match(result.stdout, /verified on attempt 6\/8/);
 });
 
 void test('chunk smoke handles a broken connection without faking an ACK for the asset', async () => {
@@ -183,7 +193,7 @@ void test('chunk smoke fails closed after bounded 404 retries and reports the mi
     { status: 404, mime: 'text/html', body: 'still missing' },
   ]);
   assert.equal(result.code, 1, result.stdout + result.stderr);
-  assert.equal(result.urls.length, 6);
+  assert.equal(result.urls.length, 10);
   assert.match(result.stdout, /Cloudflare initial asset mismatch on .*\/assets\/synthetic.js/);
   assert.match(result.stdout, /Initial HTTP: 404 text\/html/);
   assert.match(result.stdout, /Deployment rejected/);
@@ -195,5 +205,16 @@ void test('chunk smoke fails closed for consistently incorrect MIME even with ma
     { status: 200, mime: 'text/html', body: 'synthetic-bundle-bytes' },
   ]);
   assert.equal(result.code, 1, result.stdout + result.stderr);
-  assert.equal(result.urls.length, 6);
+  assert.equal(result.urls.length, 10);
+});
+
+void test('diagnostic recovery after the last bounded retry cannot bypass the smoke gate', async () => {
+  const result = await runChunkSmoke([
+    ...Array.from({ length: 8 }, () => ({ status: 404, mime: 'text/html', body: '' })),
+    { status: 200, mime: 'text/javascript', body: 'synthetic-bundle-bytes' },
+  ]);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.equal(result.urls.length, 10);
+  assert.match(result.stdout, /exact: bytes recovered; the initial mismatch still fails/);
+  assert.doesNotMatch(result.stdout, /chunk verified on attempt/);
 });

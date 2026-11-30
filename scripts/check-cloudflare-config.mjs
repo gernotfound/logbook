@@ -136,7 +136,7 @@ if (!productionWorkflow.includes('for attempt in 1 2 3 4; do') ||
 }
 if (!productionWorkflow.includes('bash scripts/verify-cloudflare-served-chunk.sh') ||
     !productionWorkflow.includes('chunks=(dist/assets/**/*.{js,css})') ||
-    !verifiedChunk.includes('for attempt in 1 2 3 4; do') ||
+    !verifiedChunk.includes('for attempt in 1 2 3 4 5 6 7 8; do') ||
     !verifiedChunk.includes('if cmp -s "$file" "$body"; then') ||
     !verifiedChunk.includes('cloudflare-asset-mismatch-diagnostics.sh') ||
     !verifiedChunk.includes('exit 0')) {
