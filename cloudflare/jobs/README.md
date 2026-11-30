@@ -7,6 +7,13 @@ Questo manifesto prepara il Worker `health-erasure-worker.mjs` ai test di
 compilazione isolata, ma **non** lo attiva su Cloudflare né concede il GO per
 cron, account deletion o inattività.
 
+La conferma manuale candidata in `kinde-manual-erasure-confirmation.mjs`
+compone il callback Kinde monouso con intento e deny nelle due D1, vincolata
+a un pin Recovery trusted. Non è una route: nessun pulsante o endpoint pubblico
+invoca ancora questo modulo; `accepted` significa richiesta recintata, non
+cancellazione terminata. Un intento durevole dopo un ACK incerto si riprende
+dal runner, senza ritentare il callback OAuth consumato.
+
 - `wrangler.isolated.jsonc` è un **nome tecnico storico**: seleziona oggi la
   D1 applicativa Production e la D1 Recovery Production indipendente, non
   database di test. Ogni deploy richiede un controllo live e un GO specifico.

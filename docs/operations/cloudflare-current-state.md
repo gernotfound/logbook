@@ -1,5 +1,12 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Decisione Privacy pubblica (30 novembre 2026)
+
+Il product owner ha autorizzato la **pubblicazione immediata dell'informativa Privacy del prodotto finale** sul frontend Static Assets di `thelogbook.me`, anche se al momento il sito espone soltanto il percorso di identità Kinde. La PR [#1570](https://github.com/gernotfound/logbook/pull/1570) prepara la versione pubblica dell'informativa e i documenti interni di [conservazione](../compliance/retention-schedule.md), [fornitori/trasferimenti](../compliance/vendor-transfer-register.md) e [screening DPIA](../compliance/dpia-screening-template.md). Il testo pubblico non deve contenere note sui lavori in corso o istruzioni di servizio.
+
+**Confine della decisione:** il rilascio dei testi Privacy **non** è GO per funzioni fitness, dati salute, API D1 pubbliche, Web Analytics, automazione della cancellazione dopo 12 mesi, modifiche provider o dismissioni. L'informativa del prodotto finale e il comportamento attuale del servizio restano concetti distinti; gli adempimenti e le prove tecniche mancanti sono documentati nelle schede interne e nelle rispettive issue CF, senza duplicarli qui. L'effettiva pubblicazione deve essere attestata separatamente dal merge: gate su `main`, workflow di deploy e readback del sito sono evidenze differenti.
+
+
 ## Integrazione React account Kinde · candidato non attivato (30 novembre 2026)
 
 **CRITICAL — NO-GO FITNESS.** Il candidato successivo alla

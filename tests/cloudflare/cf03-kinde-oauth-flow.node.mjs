@@ -1,7 +1,153 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { appOrigin, apiAudience, createKindeOAuthFixture as fixture } from './kinde-oauth-flow-fixture.mjs';
+import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
+import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasure-target.mjs';
+import { createKindeErasureTargetWriter } from '../../cloudflare/jobs/kinde-erasure-target-store.mjs';
+import { confirmKindeManualErasure } from '../../cloudflare/jobs/kinde-manual-erasure-confirmation.mjs';
+import { acceptKindeAccountErasure } from '../../cloudflare/jobs/kinde-account-erasure-requests.mjs';
+
+async function manualDeletionFixture(t, { enrollTarget = true } = {}) {
+  const f = await fixture();
+  t.after(() => f.close());
+  const login = await f.start();
+  const response = await f.oauth.complete(f.db, f.callback(login));
+  assert.equal(response.status, 303);
+  const cookie = response.headers.getSetCookie()[0].split(';')[0];
+  const { uid } = f.sqlite.prepare('SELECT uid FROM auth_principals').get();
+  if (enrollTarget) {
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const writer = createKindeErasureTargetWriter(createKindeErasureTargetCodec({
+      issuer: f.config.issuer, keyId: 'synthetic-v1', key,
+    }));
+    await writer(f.db, { uid, subject: 'kp_verified_test_12345', authEpoch: 1 });
+  }
+  const recovery = new DatabaseSync(':memory:');
+  t.after(() => recovery.close());
+  recovery.exec('PRAGMA foreign_keys=ON');
+  applyCurrentD1RecoverySchema(recovery);
+  const registryDb = {
+    withSession(policy) {
+      assert.equal(policy, 'first-primary');
+      return { prepare(sql) {
+        const bind = (...args) => ({
+          async first() { return recovery.prepare(sql).get(...args) ?? null; },
+          async run() {
+            const result = recovery.prepare(sql).run(...args);
+            return { success: true, meta: { changes: result.changes } };
+          }, bind,
+        });
+        return bind();
+      } };
+    },
+  };
+  const claims = { authenticated: true, csrfVerified: true, rateGatePassed: true, uid,
+    fenceEpoch: 1, sessionHash: createHash('sha256').update(cookie.split('=')[1]).digest('hex') };
+  const startRequest = new Request(appOrigin + '/api/auth/kinde/deletion/start', {
+    method: 'POST', headers: { origin: appOrigin, 'sec-fetch-site': 'same-origin', cookie },
+  });
+  async function reauthenticate() {
+    const started = await f.deletion.start(f.db, startRequest, claims);
+    assert.equal(started.status, 303);
+    f.sqlite.exec('UPDATE kinde_deletion_oauth_attempts SET issued_at_ms = issued_at_ms - 5000, expires_at_ms = expires_at_ms - 5000');
+    const fullCookie = cookie + '; ' + started.headers.getSetCookie()[0].split(';')[0];
+    return f.deletionCallback(new URL(started.headers.get('Location')), 'fresh-manual-deletion', fullCookie, true);
+  }
+  return { ...f, uid, recovery, registryDb, reauthenticate };
+}
+
+void test('manual Kinde deletion confirms one fresh owner proof and persists an independent deny before acknowledging', async (t) => {
+  const f = await manualDeletionFixture(t);
+  f.recovery.exec("UPDATE recovery_control SET mode='open', generation=2");
+  f.recovery.prepare("INSERT INTO recovery_owner_fences VALUES (?, 'pending', 0, 1, 0, 1)").run(f.uid);
+  const callback = await f.reauthenticate();
+  const confirm = request => confirmKindeManualErasure(f.db, f.registryDb, f.deletion.complete, request, 2);
+  assert.deepEqual(await confirm(callback), { outcome: 'accepted' });
+  assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(f.uid).status, 'disabled');
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 1);
+  assert.equal(f.recovery.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials WHERE uid=?').get(f.uid).n, 1);
+  assert.deepEqual(await confirm(callback), { outcome: 'reauthentication-rejected' });
+  assert.equal(f.calls(), 2, 'OAuth code is exchanged only once, without a second login session');
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
+});
+
+void test('manual erasure refuses sealed Recovery before consuming one-use OAuth proof', async (t) => {
+  const f = await manualDeletionFixture(t);
+  const callback = await f.reauthenticate();
+  await assert.rejects(confirmKindeManualErasure(f.db, f.registryDb, f.deletion.complete, callback, 2),
+    /independent-recovery-fence-unavailable/);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 1);
+  assert.equal(f.calls(), 1);
+  f.recovery.exec("UPDATE recovery_control SET mode='open', generation=2");
+  assert.deepEqual(await confirmKindeManualErasure(f.db, f.registryDb, f.deletion.complete, callback, 2),
+    { outcome: 'accepted' });
+});
+
+void test('manual erasure cannot record an intent across a Recovery generation change or without an encrypted target', async (t) => {
+  const f = await manualDeletionFixture(t, { enrollTarget: false });
+  f.recovery.exec("UPDATE recovery_control SET mode='open', generation=2");
+  const callback = await f.reauthenticate();
+  assert.deepEqual(await confirmKindeManualErasure(f.db, f.registryDb, f.deletion.complete, callback, 2),
+    { outcome: 'not-recorded' });
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 0);
+
+  const second = await f.reauthenticate();
+  const changeGeneration = async (...args) => {
+    const proof = await f.deletion.complete(...args);
+    f.recovery.exec("UPDATE recovery_control SET mode='sealed', generation=3");
+    f.recovery.exec("UPDATE recovery_control SET mode='open', generation=4");
+    return proof;
+  };
+  await assert.rejects(confirmKindeManualErasure(f.db, f.registryDb, changeGeneration, second, 2),
+    /independent-recovery-fence-unavailable/);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 0);
+  assert.equal(f.recovery.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 0);
+});
+
+void test('manual deletion keeps a durable decision after independent-deny failure and resumes only with exact proof', async (t) => {
+  const f = await manualDeletionFixture(t);
+  f.recovery.exec("UPDATE recovery_control SET mode='open', generation=2");
+  const callback = await f.reauthenticate();
+  const unavailableRecovery = {
+    withSession(policy) {
+      const primary = f.registryDb.withSession(policy);
+      return { prepare(sql) {
+        if (sql.includes('INSERT INTO recovery_account_erasure_denials')) {
+          return { bind() { return { async run() { throw new Error('synthetic recovery write failure'); } }; } };
+        }
+        return primary.prepare(sql);
+      } };
+    },
+  };
+  await assert.rejects(confirmKindeManualErasure(f.db, unavailableRecovery, f.deletion.complete, callback, 2),
+    /kinde-erasure-request-unavailable/);
+  assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(f.uid).status, 'active');
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 0);
+  const row = f.sqlite.prepare('SELECT * FROM kinde_account_erasure_intents WHERE uid=?').get(f.uid);
+  assert.ok(row);
+  const intent = { uid: row.uid, authEpoch: row.auth_epoch, receiptHash: row.receipt_hash,
+    authenticatedAtMs: row.reauthenticated_at_ms, confirmedAtMs: row.confirmed_at_ms };
+  assert.equal(await acceptKindeAccountErasure(f.db, f.registryDb, intent, 2), true);
+  assert.equal(f.recovery.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials WHERE uid=?').get(f.uid).n, 1);
+  assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(f.uid).status, 'disabled');
+  assert.deepEqual(await confirmKindeManualErasure(f.db, f.registryDb, f.deletion.complete, callback, 2),
+    { outcome: 'reauthentication-rejected' });
+});
+
+void test('manual deletion pauses before OAuth consumption without an external recovery pin', async (t) => {
+  const f = await manualDeletionFixture(t);
+  f.recovery.exec("UPDATE recovery_control SET mode='open', generation=2");
+  const callback = await f.reauthenticate();
+  for (const pin of [undefined, null, '2', 0, 3]) {
+    await assert.rejects(confirmKindeManualErasure(f.db, f.registryDb, f.deletion.complete, callback, pin));
+  }
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 1);
+  assert.equal(f.calls(), 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 0);
+});
 
 void test('deletion OAuth forces new authentication and yields one owner-bound proof without a new app session', async (t) => {
   const f = await fixture();
