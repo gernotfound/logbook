@@ -1,5 +1,27 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-06 · Eventi Kinde firmati, deploy verificato ma prova reale ancora NO-GO (30/11/2026)
+
+Il codice della [PR #1579](https://github.com/gernotfound/logbook/pull/1579)
+è in `main` `6355745a3c3ab7fea870e4c410bd841f514566c6`, v2.827.0:
+un `user.deleted` autenticato con firma Kinde/JWKS può documentare
+indipendentemente la DELETE con ACK HTTP perduto. La 0021 registra la
+prova senza profilo in chiaro, ma non consente completamento senza GET
+Kinde esatto `absent`, pulizia applicativa e protezione Recovery attuale.
+
+**Verificato dopo merge:** CI/CodeQL di PR e main, deploy frontend con smoke,
+Worker Kinde, API/AuthGate e Firestore riusciti. Readback dei tre Worker
+al 100%; Kinde privato ancora privo del flag
+`CF06_KINDE_WEBHOOK_ENABLED` e di `RECOVERY_DB`. D1 Production applicativa
+ferma a 20 migrazioni (**0021 non applicata**), Recovery a 5,
+`sealed`/generazione 1. Nessun webhook Kinde, secret, database o account
+è stato configurato/cancellato con questo rilascio. Le verifiche con JWT
+firmati e risposta Management persa sono sintetiche: mancano inventario
+del tenant Kinde e collaudo reale specificamente autorizzato. **Nessun
+GO fitness né attivazione della cancellazione.** Dettagli nel
+[registro](external-services-register.md) e nel
+[runbook CF-06](cf06-deletion-receipt-and-reconciliation.md).
+
 ## Decisione Privacy pubblica (30 novembre 2026)
 
 Il product owner ha autorizzato la **pubblicazione immediata dell'informativa Privacy del prodotto finale** sul frontend Static Assets di `thelogbook.me`, anche se al momento il sito espone soltanto il percorso di identità Kinde. La PR [#1570](https://github.com/gernotfound/logbook/pull/1570) prepara la versione pubblica dell'informativa e i documenti interni di [conservazione](../compliance/retention-schedule.md), [fornitori/trasferimenti](../compliance/vendor-transfer-register.md) e [screening DPIA](../compliance/dpia-screening-template.md). Il testo pubblico non deve contenere note sui lavori in corso o istruzioni di servizio.
