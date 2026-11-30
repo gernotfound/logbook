@@ -194,3 +194,41 @@ void test('CF-06 must not silently follow an unverified alternate API target', (
   ] };
   assert.notDeepEqual(validateErasureCandidate(candidate, different), []);
 });
+
+void test('CF-06 provider decrypts a bounded former key during rotation without accepting unknown or malformed key IDs', async () => {
+  const issuer = 'https://synthetic-tenant.kinde.com';
+  const activeKey = Buffer.alloc(32, 31);
+  const formerKey = Buffer.alloc(32, 32);
+  const configuration = {
+    KINDE_ISSUER: issuer, KINDE_MANAGEMENT_CLIENT_ID: 'synthetic-client',
+    KINDE_MANAGEMENT_CLIENT_SECRET: 'synthetic-secret-that-is-long-enough',
+    KINDE_ERASURE_KEY_B64: activeKey.toString('base64'), KINDE_ERASURE_KEY_ID: 'key-v2',
+    KINDE_ERASURE_PREVIOUS_KEY_B64: formerKey.toString('base64'),
+    KINDE_ERASURE_PREVIOUS_KEY_ID: 'key-v1',
+  };
+  const subject = 'kp_synthetic-provider-key-rotation';
+  const uid = await deriveKindeOwnerId(issuer, subject);
+  const enrolled = async (keyBytes, keyId) => {
+    const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt']);
+    return createKindeErasureTargetCodec({ issuer, keyId, key }).seal({ uid, subject });
+  };
+  const old = await enrolled(formerKey, 'key-v1');
+  const current = await enrolled(activeKey, 'key-v2');
+  const runtime = await createKindeErasureProviderRuntime(configuration);
+  assert.equal(await runtime.codec.open(uid, old), subject);
+  assert.equal(await runtime.codec.open(uid, current), subject);
+  await assert.rejects(async () => runtime.codec.open(uid, { ...old, keyId: 'key-v0' }), /unavailable/);
+  await assert.rejects(async () => runtime.codec.open(uid, { ...old, keyId: 'key-v2' }), /unavailable/);
+  const noFormerKey = await createKindeErasureProviderRuntime({ ...configuration,
+    KINDE_ERASURE_PREVIOUS_KEY_B64: undefined, KINDE_ERASURE_PREVIOUS_KEY_ID: undefined,
+  });
+  await assert.rejects(async () => noFormerKey.codec.open(uid, old), /unavailable/);
+  for (const invalid of [
+    { KINDE_ERASURE_PREVIOUS_KEY_B64: undefined },
+    { KINDE_ERASURE_PREVIOUS_KEY_ID: undefined },
+    { KINDE_ERASURE_PREVIOUS_KEY_ID: 'key-v2' },
+    { KINDE_ERASURE_PREVIOUS_KEY_B64: configuration.KINDE_ERASURE_KEY_B64 },
+    { KINDE_ERASURE_PREVIOUS_KEY_ID: 'bad/key' },
+    { KINDE_ERASURE_PREVIOUS_KEY_B64: 'bad-base64' },
+  ]) await assert.rejects(createKindeErasureProviderRuntime({ ...configuration, ...invalid }), /config-unavailable/);
+});

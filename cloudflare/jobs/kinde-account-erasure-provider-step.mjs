@@ -46,7 +46,7 @@ async function claimProviderLease(primary, uid) {
     WHERE uid = ? AND lease_until_ms <= ${D1_NOW_MS}
       AND lease_epoch < 9007199254740991
       AND NOT EXISTS (SELECT 1 FROM kinde_account_erasure_completions WHERE uid = ?)
-    RETURNING lease_epoch, lease_token, delete_acknowledged_at_ms
+    RETURNING lease_epoch, lease_token, delete_started_at_ms, delete_acknowledged_at_ms
   `).bind(token, LEASE_MS, uid, uid).first();
 }
 
@@ -79,6 +79,8 @@ export async function runKindeAccountErasureProviderStep(db, recoveryDb, intent,
   const lease = await claimProviderLease(primary, uid);
   if (!lease || !Number.isSafeInteger(lease.lease_epoch) || lease.lease_epoch < 1
     || !/^[a-f0-9]{64}$/.test(lease.lease_token)
+    || (lease.delete_started_at_ms !== null
+      && (!Number.isSafeInteger(lease.delete_started_at_ms) || lease.delete_started_at_ms <= 0))
     || (lease.delete_acknowledged_at_ms !== null
       && (!Number.isSafeInteger(lease.delete_acknowledged_at_ms) || lease.delete_acknowledged_at_ms <= 0))) {
     return { outcome: 'contended' };
@@ -132,7 +134,14 @@ export async function runKindeAccountErasureProviderStep(db, recoveryDb, intent,
     return { outcome: 'contended' };
   }
 
-  if (presence !== 'present') return { outcome: 'provider-unconfirmed' };
+  if (presence !== 'present') {
+    // An absent exact-ID lookup after an attempted DELETE cannot prove the
+    // missing provider acknowledgement. Preserve the target and all fences
+    // for independently evidenced operator reconciliation; never send an
+    // invented terminal receipt or retry DELETE against an absent identity.
+    return { outcome: presence === 'absent' && lease.delete_started_at_ms !== null
+      ? 'provider-reconciliation-required' : 'provider-unconfirmed' };
+  }
   const started = await primary.prepare(`
     UPDATE kinde_account_erasure_provider_progress
     SET present_at_ms = COALESCE(present_at_ms, ${D1_NOW_MS}),

@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from '../../cloudflare/auth/kinde-deletion-attempts.mjs';
+import { readKindeDeletionStatus } from '../../cloudflare/auth/kinde-deletion-status.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { recordKindeForegroundActivity } from '../../cloudflare/auth/kinde-foreground-activity.mjs';
 import { recordKindeInactivityErasureIntent } from '../../cloudflare/jobs/kinde-inactivity-enqueue.mjs';
@@ -1033,7 +1034,10 @@ void test('full account sweep with a terminal health proof leaves headroom withi
   const { db, sqlite, attempt, identity, write, codec } = await deletionAttemptFixture(t);
   const recovery = openRecoveryFixture(t);
   await write(db, identity);
-  const intent = await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt));
+  const receiptToken = Buffer.alloc(32, 52).toString('base64url');
+  const intent = await recordKindeAccountErasureIntent(db, {
+    ...deletionRequestProof(attempt), receiptHash: createHash('sha256').update(receiptToken).digest('hex'),
+  });
   sqlite.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(identity.uid);
   sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,0)').run(identity.uid);
   sqlite.prepare("INSERT INTO health_consent_acceptances VALUES (?,1,'privacy-v1','terms-v1',?,1)").run(identity.uid, Date.now());
@@ -1079,6 +1083,16 @@ void test('full account sweep with a terminal health proof leaves headroom withi
   assert.ok(queries <= 45, `D1 statements in final provider sweep: ${queries}`);
   assert.deepEqual(calls, ['GET', 'DELETE', 'GET']);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 1);
+  const statusRequest = new Request('https://candidate.invalid/api/auth/kinde/deletion/status', {
+    headers: { cookie: '__Host-logbook_delete_receipt=' + receiptToken },
+  });
+  const terminal = await readKindeDeletionStatus(statusRequest, db, recovery.db, 2);
+  assert.equal(terminal.status, 200);
+  assert.deepEqual(await terminal.json(), {
+    state: 'complete', receipt: intent.receiptHash.slice(0, 16),
+    completedAtMs: complete.result.completedAtMs,
+  });
+  assert.equal((await readKindeDeletionStatus(statusRequest, db, recovery.db, 3)).status, 503);
 });
 
 void test('a recovery generation change during Management lookup withholds DELETE and permits a fresh retry', async (t) => {
@@ -1141,7 +1155,7 @@ void test('a lost Management acknowledgement and lookup absence alone cannot fin
   await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies);
   assert.deepEqual(await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies), { outcome: 'provider-unconfirmed' });
   sqlite.exec('UPDATE kinde_account_erasure_provider_progress SET lease_until_ms=1');
-  assert.deepEqual(await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies), { outcome: 'provider-unconfirmed' });
+  assert.deepEqual(await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies), { outcome: 'provider-reconciliation-required' });
   assert.deepEqual(calls, ['GET', 'DELETE', 'GET']);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_erasure_targets').get().n, 1);

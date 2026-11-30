@@ -132,6 +132,7 @@ void test('private main-only deployments cover every local module in their stati
     ['cloudflare/jobs/kinde-erasure-intent.mjs', 'cloudflare/jobs/kinde-erasure-intent.mjs'],
     ['cloudflare/jobs/kinde-inactivity-time.mjs', 'cloudflare/jobs/kinde-inactivity-time.mjs'],
     ['cloudflare/jobs/kinde-erasure-target.mjs', 'cloudflare/jobs/kinde-erasure-target.mjs'],
+    ['cloudflare/jobs/kinde-erasure-keyring.mjs', 'cloudflare/jobs/kinde-erasure-keyring.mjs'],
     ['cloudflare/jobs/kinde-erasure-target-store.mjs', 'cloudflare/jobs/kinde-erasure-target-store.mjs'],
     ['cloudflare/jobs/kinde-account-erasure-requests.mjs', 'cloudflare/jobs/kinde-account-erasure-requests.mjs'],
     ['cloudflare/jobs/kinde-manual-erasure-confirmation.mjs', 'cloudflare/jobs/kinde-manual-erasure-confirmation.mjs'],
@@ -143,6 +144,7 @@ void test('private main-only deployments cover every local module in their stati
   assert.ok(kindeSources.includes('cloudflare/http/strict-empty-post.mjs'));
   assert.ok(kindeSources.includes('cloudflare/api-route-policy.mjs'));
   for (const source of ['cloudflare/jobs/kinde-erasure-target.mjs',
+    'cloudflare/jobs/kinde-erasure-keyring.mjs',
     'cloudflare/jobs/kinde-erasure-target-store.mjs',
     'cloudflare/jobs/kinde-account-erasure-requests.mjs',
     'cloudflare/jobs/kinde-manual-erasure-confirmation.mjs']) {
@@ -192,6 +194,7 @@ void test('version-only releases skip private redeploy, but dependency or import
     'cloudflare/api-route-policy.mjs',
     'cloudflare/jobs/kinde-erasure-intent.mjs', 'cloudflare/jobs/kinde-inactivity-time.mjs',
     'cloudflare/jobs/kinde-erasure-target.mjs', 'cloudflare/jobs/kinde-erasure-target-store.mjs',
+    'cloudflare/jobs/kinde-erasure-keyring.mjs',
     'scripts/verify-cloudflare-api-provider.mjs', 'scripts/verify-cloudflare-zone-routes.mjs']) {
     assert.equal(mustDeployPrivateWorker({ ...base, changed: [...base.changed, file] }), true);
   }

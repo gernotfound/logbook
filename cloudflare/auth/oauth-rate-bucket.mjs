@@ -41,5 +41,7 @@ export async function edgeOAuthRateBucket(request) {
 export function privateOAuthRateKey(request) {
   const candidate = request.headers.get(OAUTH_RATE_BUCKET_HEADER);
   const bucket = candidate && /^[0-9a-f]{64}$/.test(candidate) ? candidate : 'unattributed';
-  return 'oauth:' + (request.method === 'GET' ? 'callback:' : 'start:') + bucket;
+  const phase = new URL(request.url).pathname === '/api/auth/kinde/deletion/status'
+    ? 'deletion-status:' : request.method === 'GET' ? 'callback:' : 'start:';
+  return 'oauth:' + phase + bucket;
 }

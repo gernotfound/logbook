@@ -8,6 +8,7 @@ import { fixture, ORIGIN, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptanc
 
 const DELETION_START = '/api/auth/kinde/deletion/start';
 const DELETION_CALLBACK = '/api/auth/kinde/deletion/callback';
+const DELETION_STATUS = '/api/auth/kinde/deletion/status';
 
 async function beginManualDeletion(f, login) {
   const started = await f.handler(f.post(DELETION_START, login.cookie, login.csrf), f.env);
@@ -16,7 +17,17 @@ async function beginManualDeletion(f, login) {
   assert.equal(authorize.searchParams.get('max_age'), '0');
   assert.equal(authorize.searchParams.get('prompt'), 'login');
   assert.equal(authorize.searchParams.get('redirect_uri'), ORIGIN + DELETION_CALLBACK);
-  return { authorize, browserCookie: started.headers.getSetCookie()[0].split(';')[0] };
+  const cookies = started.headers.getSetCookie();
+  assert.equal(cookies.length, 2);
+  assert.match(cookies[1], /^__Host-logbook_delete_receipt=/);
+  return { authorize, browserCookie: cookies[0].split(';')[0],
+    receiptCookie: cookies[1].split(';')[0] };
+}
+
+function readDeletionStatus(f, receiptCookie, { origin = ORIGIN, fetchSite = 'same-origin' } = {}) {
+  return f.handler(new Request(ORIGIN + DELETION_STATUS, { headers: {
+    cookie: receiptCookie, origin, 'sec-fetch-site': fetchSite,
+  } }), f.env);
 }
 
 function manualDeletionCallback(f, login, started) {
@@ -40,9 +51,11 @@ void test('manual deletion HTTP remains private and paused without explicit conf
     { public: false, identityOnly: true, csrfRequired: true, emailVerifiedRequired: false });
     assert.equal((await f.handler(f.post(DELETION_START), f.env)).status, 404);
     assert.equal((await f.handler(new Request(ORIGIN + DELETION_CALLBACK), f.env)).status, 404);
+    assert.equal((await readDeletionStatus(f, '')).status, 404);
     const gateway = { APP_ORIGIN: ORIGIN, KINDE_HTTP: { fetch: request => f.handler(request, f.env) } };
     assert.equal((await frontend.fetch(f.post(DELETION_START), gateway)).status, 404);
     assert.equal((await frontend.fetch(new Request(ORIGIN + DELETION_CALLBACK), gateway)).status, 404);
+    assert.equal((await frontend.fetch(new Request(ORIGIN + DELETION_STATUS), gateway)).status, 404);
     f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
     for (const pin of [undefined, null, 2, '0', '02', '9007199254740992']) {
       f.env.CF06_RECOVERY_GENERATION = pin;
@@ -87,18 +100,116 @@ void test('manual deletion HTTP accepts fresh signed owner and denies access ind
     f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
     f.env.CF06_RECOVERY_GENERATION = '2';
     const started = await beginManualDeletion(f, login);
+    assert.equal((await readDeletionStatus(f, started.receiptCookie)).status, 404);
     const callback = manualDeletionCallback(f, login, started);
     const result = await f.handler(callback, f.env);
     assert.equal(result.status, 200);
     assert.match(await result.text(), /ancora in elaborazione/);
     assert.equal(result.headers.getSetCookie().length, 3);
+    assert.equal(result.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_delete_receipt=')), false);
     assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals').get().status, 'disabled');
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 1);
     assert.equal(f.env.RECOVERY_DB.sqlite.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 1);
     assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
+    const received = await readDeletionStatus(f, started.receiptCookie);
+    assert.equal(received.status, 200);
+    assert.equal(received.headers.get('cache-control'), 'no-store');
+    const status = await received.json();
+    assert.deepEqual(Object.keys(status).sort(), ['receipt', 'state']);
+    assert.equal(status.state, 'processing');
+    assert.match(status.receipt, /^[a-f0-9]{16}$/);
+    assert.equal(f.sqlite.prepare('SELECT receipt_hash FROM kinde_account_erasure_intents').get().receipt_hash.slice(0, 16), status.receipt);
+    assert.equal((await f.handler(new Request(ORIGIN + DELETION_STATUS, {
+      headers: { cookie: started.receiptCookie },
+    }), f.env)).status, 200, 'a browser without Fetch Metadata still has a read-only capability');
+    const gateway = { APP_ORIGIN: ORIGIN, KINDE_HTTP: { fetch: request => f.handler(request, f.env) } };
+    const publicStatus = await frontend.fetch(new Request(ORIGIN + DELETION_STATUS, {
+      headers: { cookie: started.receiptCookie, 'sec-fetch-site': 'same-origin' },
+    }), gateway);
+    assert.equal(publicStatus.status, 200);
+    assert.deepEqual(await publicStatus.json(), status);
     assert.equal((await f.handler(callback, f.env)).status, 403);
     assert.equal(f.calls(), 2, 'callback retry cannot exchange another code');
+  } finally { f.close(); }
+});
+
+void test('post-session receipt is single-attempt, same-origin, read-only and fails closed on Recovery loss', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF06_DELETION_ENROLLMENT_ENABLED = 'enabled';
+    f.env.KINDE_ERASURE_KEY_B64 = Buffer.alloc(32, 77).toString('base64');
+    f.env.KINDE_ERASURE_KEY_ID = 'synthetic-v1';
+    const login = await f.login();
+    f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const first = await beginManualDeletion(f, login);
+    const second = await beginManualDeletion(f, login);
+    assert.notEqual(first.receiptCookie, second.receiptCookie);
+    assert.equal((await f.handler(manualDeletionCallback(f, login,
+      { ...first, browserCookie: second.browserCookie }), f.env)).status, 403,
+      'a superseded browser capability cannot accept the earlier OAuth state');
+    const actual = await f.handler(manualDeletionCallback(f, login, second), f.env);
+    assert.equal(actual.status, 200);
+
+    assert.equal((await readDeletionStatus(f, first.receiptCookie)).status, 404);
+    assert.equal((await readDeletionStatus(f, second.receiptCookie, { origin: 'https://other.invalid' })).status, 403);
+    assert.equal((await readDeletionStatus(f, second.receiptCookie, { fetchSite: 'cross-site' })).status, 403);
+    assert.equal((await readDeletionStatus(f, second.browserCookie)).status, 404);
+    assert.equal((await f.handler(new Request(ORIGIN + DELETION_STATUS, { method: 'POST',
+      headers: { origin: ORIGIN, cookie: second.receiptCookie, 'sec-fetch-site': 'same-origin' },
+    }), f.env)).status, 405);
+    assert.equal((await readDeletionStatus(f, second.receiptCookie + '; ' + second.receiptCookie)).status, 404);
+    assert.equal((await readDeletionStatus(f, second.receiptCookie)).status, 200);
+
+    f.env.AUTH_RATE_LIMITER.limit = async () => ({ success: false });
+    assert.equal((await readDeletionStatus(f, second.receiptCookie)).status, 429);
+    f.env.AUTH_RATE_LIMITER.limit = async () => ({ success: true });
+    const db = f.env.DB;
+    f.env.DB = { withSession() { throw Error('synthetic quota exhausted'); } };
+    assert.equal((await readDeletionStatus(f, second.receiptCookie)).status, 503);
+    f.env.DB = db;
+
+    f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='sealed', generation=3");
+    assert.equal((await readDeletionStatus(f, second.receiptCookie)).status, 503);
+    f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='open', generation=4");
+    assert.equal((await readDeletionStatus(f, second.receiptCookie)).status, 503,
+      'an independently reopened generation cannot attest the original receipt');
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
+  } finally { f.close(); }
+});
+
+void test('durable receipt reports recorded without misrepresenting an independently unaccepted intent', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF06_DELETION_ENROLLMENT_ENABLED = 'enabled';
+    f.env.KINDE_ERASURE_KEY_B64 = Buffer.alloc(32, 77).toString('base64');
+    f.env.KINDE_ERASURE_KEY_ID = 'synthetic-v1';
+    const login = await f.login();
+    f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const started = await beginManualDeletion(f, login);
+    const callback = manualDeletionCallback(f, login, started);
+    // Recovery write failure after the immutable primary intent records the
+    // decision, while the original session is still active.
+    const original = f.env.RECOVERY_DB.withSession;
+    f.env.RECOVERY_DB.withSession = function (policy) {
+      const primary = original.call(this, policy);
+      return { prepare(sql) {
+        if (sql.includes('INSERT INTO recovery_account_erasure_denials')) {
+          return { bind() { return { async run() { throw Error('offline'); } }; } };
+        }
+        return primary.prepare(sql);
+      } };
+    };
+    assert.equal((await f.handler(callback, f.env)).status, 503);
+    f.env.RECOVERY_DB.withSession = original;
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 0);
+    const status = await readDeletionStatus(f, started.receiptCookie);
+    assert.equal(status.status, 200);
+    assert.equal((await status.json()).state, 'recorded');
+    assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 200);
   } finally { f.close(); }
 });
 
@@ -252,6 +363,50 @@ void test('candidate deletion enrollment refuses invalid or rotated keys without
       + authorize.searchParams.get('state'), { headers: { cookie: browserCookie } });
     assert.equal((await f.handler(callback, f.env)).status, 503);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, before);
+  } finally { f.close(); }
+});
+
+void test('enrollment key rotation preserves old-account login and seals only new subjects under the new key', async () => {
+  const f = await fixture();
+  try {
+    const firstKey = Buffer.alloc(32, 79).toString('base64');
+    const secondKey = Buffer.alloc(32, 80).toString('base64');
+    f.env.CF06_DELETION_ENROLLMENT_ENABLED = 'enabled';
+    f.env.KINDE_ERASURE_KEY_B64 = firstKey;
+    f.env.KINDE_ERASURE_KEY_ID = 'key-v1';
+    await f.login();
+    const before = f.sqlite.prepare('SELECT * FROM kinde_erasure_targets').all();
+    assert.equal(before.length, 1);
+
+    f.env.KINDE_ERASURE_KEY_B64 = secondKey;
+    f.env.KINDE_ERASURE_KEY_ID = 'key-v2';
+    f.env.KINDE_ERASURE_PREVIOUS_KEY_ID = 'key-v1';
+    f.env.KINDE_ERASURE_PREVIOUS_KEY_B64 = firstKey;
+    await f.login();
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM kinde_erasure_targets').all(), before,
+      'immutable old ciphertext and key identifier must not be rewrapped on login');
+
+    f.setSubject('kp_other-rotation-synthetic');
+    await f.login();
+    const all = f.sqlite.prepare('SELECT key_id FROM kinde_erasure_targets ORDER BY key_id').all()
+      .map(row => row.key_id);
+    assert.deepEqual(all, ['key-v1', 'key-v2']);
+    f.env.KINDE_ERASURE_PREVIOUS_KEY_B64 = undefined;
+    f.env.KINDE_ERASURE_PREVIOUS_KEY_ID = undefined;
+    await f.login();
+    f.setSubject('kp_synthetic_user_20261114');
+    const sessions = f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n;
+    const start = await f.handler(f.post(START), f.env);
+    const authorize = new URL(start.headers.get('location'));
+    f.setNonce(authorize.searchParams.get('nonce'));
+    const callback = new Request(ORIGIN + CALLBACK + '?code=rotation-without-former-key&state='
+      + authorize.searchParams.get('state'), { headers: {
+      cookie: start.headers.getSetCookie()[0].split(';')[0],
+    } });
+    assert.equal((await f.handler(callback, f.env)).status, 503);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, sessions);
+    assert.deepEqual(f.sqlite.prepare('SELECT key_id FROM kinde_erasure_targets ORDER BY key_id').all()
+      .map(row => row.key_id), all);
   } finally { f.close(); }
 });
 

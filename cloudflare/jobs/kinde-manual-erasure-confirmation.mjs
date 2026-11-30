@@ -15,7 +15,7 @@ import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from './ki
  * @param {{withSession: (policy: 'first-primary') => any}} db
  * @param {{withSession: (policy: 'first-primary') => any}} recoveryDb
  * @param {(db: any, request: Request) => Promise<{
- *   uid: string, authEpoch: number, authenticatedAtMs: number, sessionHash: string
+ *   uid: string, authEpoch: number, authenticatedAtMs: number, sessionHash: string, receiptHash: string
  * } | null>} completeReauthentication
  * @param {Request} request
  * @param {number} expectedRecoveryGeneration Trusted deployment pin, not read from restorable D1.
@@ -30,10 +30,10 @@ export async function confirmKindeManualErasure(db, recoveryDb, completeReauthen
   if (!proof) return { outcome: 'reauthentication-rejected' };
   await readOpenRecoveryGeneration(recoveryDb, generation);
 
-  const receipt = crypto.getRandomValues(new Uint8Array(32));
-  const receiptHash = Array.from(receipt, byte => byte.toString(16).padStart(2, '0')).join('');
-  receipt.fill(0);
-  const intent = await recordKindeAccountErasureIntent(db, { ...proof, receiptHash });
+  // The OAuth attempt already bound the hash of a 256-bit browser capability
+  // to the one-use state. Never generate a receipt after disabling the owner:
+  // the callback response itself might be lost.
+  const intent = await recordKindeAccountErasureIntent(db, proof);
   if (!intent) return { outcome: 'not-recorded' };
 
   // An uncertain denial/acceptance is not a success. The immutable intent is

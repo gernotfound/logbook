@@ -97,8 +97,9 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
   check(frontend?.name === 'thelogbook-frontend'
     && frontend?.main === './auth-proxy.mjs'
     && frontend?.assets?.run_worker_first?.join(',') ===
-      ['/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback', '/api/auth/session',
-        '/api/auth/logout', ...PUBLIC_D1_ROUTES].join(',')
+      ['/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
+        '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback', '/api/auth/kinde/deletion/status',
+        '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES].join(',')
     && frontend?.services?.length === 2
     && frontend.services[0]?.binding === 'KINDE_HTTP'
     && frontend.services[0]?.service === 'thelogbook-cf03-kinde-http-isolated'
