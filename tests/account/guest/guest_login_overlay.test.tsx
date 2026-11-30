@@ -103,14 +103,14 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         expect(screen.getByTestId('global-dialog')).toBeTruthy();
     });
 
-    it('mounts the owner-scoped Kinde account entry for unauthenticated visitors', () => {
+    it('mounts only the identity Kinde account entry for unauthenticated visitors', () => {
         authState.isGuest = false;
         render(<App />);
         expect(screen.getByTestId('global-dialog')).toBeTruthy();
         const entry = screen.getByTestId('kinde-identity-entry');
-        expect(entry.getAttribute('data-identity-only')).toBe('false');
-        expect(entry.getAttribute('data-candidate-mode')).toBe('fitness');
-        expect(entry.getAttribute('data-lifecycle')).toBe('true');
+        expect(entry.getAttribute('data-identity-only')).toBe('true');
+        expect(entry.getAttribute('data-candidate-mode')).toBe('');
+        expect(entry.getAttribute('data-lifecycle')).toBe('false');
         expect(screen.queryByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeNull();
     });
 
@@ -119,9 +119,9 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         window.history.replaceState({}, '', '/?collaudo-kinde=1');
         render(<App />);
         const entry = screen.getByTestId('kinde-identity-entry');
-        expect(entry.getAttribute('data-candidate-mode')).toBe('fitness');
-        expect(entry.getAttribute('data-identity-only')).toBe('false');
-        expect(entry.getAttribute('data-lifecycle')).toBe('true');
+        expect(entry.getAttribute('data-candidate-mode')).toBe('');
+        expect(entry.getAttribute('data-identity-only')).toBe('true');
+        expect(entry.getAttribute('data-lifecycle')).toBe('false');
         expect(screen.queryByText('Torna all’accesso normale')).toBeNull();
     });
 
@@ -129,7 +129,7 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         authState.isGuest = false;
         window.history.replaceState({}, '', '/?collaudo-kinde=1&altro=1');
         render(<App />);
-        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-candidate-mode')).toBe('fitness');
+        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-candidate-mode')).toBe('');
     });
 
     it('blocks bottom navigation, survives account transition, then closes after migration settles', async () => {
