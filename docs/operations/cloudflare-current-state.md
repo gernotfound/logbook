@@ -19,9 +19,12 @@ L'archivio esercizi candidato ora distingue personali/catalogo provenienti
 dallo stesso snapshot Kinde; duplica tramite il journal del realm e non
 consente di eliminare o alterare direttamente le voci globali.
 
-**Blocco reale verificato su Cloudflare:** il 29/11 la D1 Recovery Production
-`thelogbook-prod-recovery-eu-fresh-20261129` ha restituito in sola lettura
-`recovery_control.mode=sealed`, `generation=1`. Il Worker pubblico continua
+**Blocco reale verificato su Cloudflare:** il readback SQL del 30/11 sulla D1
+Recovery Production `thelogbook-prod-recovery-eu-fresh-20261129` ha restituito
+`recovery_control.mode=sealed`, `generation=1`; la D1 applicativa ha restituito
+**1 principal registrato** (conteggio, senza identificativi personali). Le due
+D1 sono le sole TheLogBook elencate, entrambe con `jurisdiction=eu`.
+Il Worker pubblico, all'ultimo readback documentato del 29/11, continua
 a respingere `/v1/*` con 404. Nessuna route, schema, segreto, registro o
 database è stato modificato per questa integrazione. Un eventuale merge
 del solo frontend sarebbe insufficiente e mostrerebbe una verifica non

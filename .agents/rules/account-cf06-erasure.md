@@ -32,6 +32,10 @@ Questo step non implementa i percorsi pubblici di conferma/riautenticazione,
 la receipt di recovery, il job di cancellazione live o il cron. Prima di
 attivarli servono configurazione separata del secret, protezione delle rotazioni,
 prove di provider/Recovery e GO specifico.
+I trigger di deployment privato devono includere entrambe le dipendenze
+`kinde-erasure-target.mjs` e `kinde-erasure-target-store.mjs` nella closure
+statica del Kinde HTTP Worker; il controllo `cf02-api-isolation` e il piano
+di deployment main-only lo verificano su entrambi i Worker pertinenti.
 
 ### CF-06 — Cancellazione account e inattività candidate
 
