@@ -1,5 +1,29 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-03 · Regressioni OAuth/sessioni integrate, runtime ancora parziale (30/11/2026)
+
+La [PR #1591](https://github.com/gernotfound/logbook/pull/1591), filone
+T2/CF-03, è stata integrata con squash merge in `main`
+`9e4c9eec221b199461522e5765da1991f1d84c19` (v2.837.0). Il tree
+`fdae8521109b8b2b7902fdeba568b15f1e1d57f1` coincide con quello del
+candidato GitHub `8a47914ab282df0066541d3cb69074aee285dd88`, verificato
+dalla [CI exact-SHA](https://github.com/gernotfound/logbook/actions/runs/46472949732)
+con CodeQL, tutti gli shard e Canonical Verification **SUCCESS**. L'incremento
+aggiunge soltanto regressioni su tre callback OAuth concorrenti dello stesso
+state e sul percorso A→B→A attraverso Kinde HTTP/AuthGate/consenso/D1
+**sintetici**: monouso, owner stabile, CSRF isolato, sessioni simultanee e
+revoca per epoch. Non modifica il codice runtime, i Worker, D1, le policy di
+sessione o le API pubbliche.
+
+Il merge e la CI non dimostrano sul nuovo baseline Production verifica email,
+password ≥15 anche dopo reset, OTP, linking Google, logout SSO, multi-device,
+Safari/iOS o `auth_time` reale per la cancellazione. Le prove browser del
+27/11 precedono il fresh start del 29/11. Il frontend resta **identity-only**;
+consenso/ADK, journal, ACK, recupero e cancellazione effettiva dipendono dai
+gate CF-04/05/06/07 e dalla composizione #1309. **AUTH P0 PARZIALE,
+fitness NO-GO**. Nessun collaudo con account reali/sintetici, mutazione
+Kinde o attivazione fitness è stato eseguito in T2.
+
 ## CF-02 · Ritiro del secret frontend obsoleto (30/11/2026)
 
 Con GO specifico del PO, cancellato soltanto `D1_TEST_OWNER_SHA256` dal Worker
