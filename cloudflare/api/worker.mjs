@@ -22,6 +22,7 @@ const BODY_READ_IDLE_TIMEOUT_MS = 2_000; // Matches the existing bounded body-re
 // This matches the browser cloud API request budget; Cloudflare has no hard
 // duration limit for an HTTP Worker while its client remains connected.
 const BODY_READ_TIMEOUT_MS = 15_000;
+const MIN_BODY_CHUNKS = 256;
 
 function reply(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -53,12 +54,15 @@ async function jsonBounded(request, maxBytes) {
   let totalTimer;
   let complete = false;
   let size = 0;
+  // Allow fragmented large uploads, but bound even streams that yield an
+  // endless sequence of empty chunks without giving wall timers a turn.
+  const maxChunks = Math.max(MIN_BODY_CHUNKS, Math.ceil(maxBytes / 512) + 32);
   const timedOut = Symbol('request-body-timeout');
   const totalDeadline = new Promise(resolve => {
     totalTimer = setTimeout(() => resolve(timedOut), BODY_READ_TIMEOUT_MS);
   });
   try {
-    while (true) {
+    for (let count = 0; count < maxChunks; count += 1) {
       let idleTimer;
       const idleDeadline = new Promise(resolve => {
         idleTimer = setTimeout(() => resolve(timedOut), BODY_READ_IDLE_TIMEOUT_MS);
@@ -78,6 +82,7 @@ async function jsonBounded(request, maxBytes) {
       if (size > maxBytes) throw new BadInput('payload-too-large', 413);
       parts.push(next.value);
     }
+    if (!complete) throw new BadInput('payload-too-large', 413);
   } finally {
     clearTimeout(totalTimer);
     if (!complete) void reader.cancel().catch(() => {});
