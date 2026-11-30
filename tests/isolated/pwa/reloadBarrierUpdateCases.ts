@@ -149,6 +149,49 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         await expect(requiredUpdateHardReload(reload)).rejects.toBeInstanceOf(BrowserStorageError);
         expect(reload).not.toHaveBeenCalled();
     });
+
+    it('blocks a required-update reload when another local persistence failure is already fenced', async () => {
+        (app.state as typeof app.state & { localPersistenceBlocked?: boolean }).localPersistenceBlocked = true;
+        const reload = vi.fn();
+
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('Persistenza locale bloccata');
+        expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('rechecks local persistence after the asynchronous service worker update before reloading', async () => {
+        vi.stubGlobal('navigator', {
+            serviceWorker: {
+                getRegistration: vi.fn(async () => {
+                    (app.state as typeof app.state & { localPersistenceBlocked?: boolean }).localPersistenceBlocked = true;
+                    return undefined;
+                }),
+            },
+        });
+        const reload = vi.fn();
+
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('Persistenza locale bloccata');
+        expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('snapshots workout changes made during the asynchronous service worker update', async () => {
+        const lateWorkout = { id: 'edited-during-update', exercises: [] };
+        vi.stubGlobal('navigator', {
+            serviceWorker: {
+                getRegistration: vi.fn(async () => {
+                    app.state.localWorkout = lateWorkout;
+                    return undefined;
+                }),
+            },
+        });
+        const reload = vi.fn();
+
+        await requiredUpdateHardReload(reload);
+
+        expect(reload).toHaveBeenCalledOnce();
+        expect(JSON.parse(readDeviceValueStrict('workout', 'user:a')!)).toMatchObject({
+            workout: lateWorkout,
+        });
+    });
     
     it('rejects a required-update reload if identity changes while the new Service Worker installs', async () => {
         const worker = Object.assign(new EventTarget(), {

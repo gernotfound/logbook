@@ -48,6 +48,73 @@ gate CF-04/05/06/07 e dalla composizione #1309. **AUTH P0 PARZIALE,
 fitness NO-GO**. Nessun collaudo con account reali/sintetici, mutazione
 Kinde o attivazione fitness è stato eseguito in T2.
 
+## CF-02 · Rilascio T1 #1594, provider e smoke HTTP (30/11/2026)
+
+Con mandato esplicito del PO, la [PR #1594](https://github.com/gernotfound/logbook/pull/1594)
+è stata integrata via squash su `main`
+`52560862e1639fae866f2230c793b93c44d4b7de` (v2.836.0), con
+tree identico al candidato `4ec5d4bab0936a14f17a6df12e8a9bc8d0882fb2`.
+La [CI della PR](https://github.com/gernotfound/logbook/actions/runs/46470475869),
+il [Main Release Gate/CodeQL](https://github.com/gernotfound/logbook/actions/runs/46472058081)
+e i workflow automatici
+[frontend](https://github.com/gernotfound/logbook/actions/runs/46472695235),
+[API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/46472695213),
+[Kinde privato](https://github.com/gernotfound/logbook/actions/runs/46472695582) e
+[Firestore](https://github.com/gernotfound/logbook/actions/runs/46472695417)
+sono tutti `success` sullo SHA integrato. I due Worker privati hanno
+eseguito preflight, deploy gated e readback strict. La correzione INFRA-4
+impone inoltre il readback strict **anche quando un rilascio salta
+il redeploy**. Il percorso, non eseguito dalle run #1594, è stato poi
+osservato in Production sul successivo `main` `9e4c9eec...`:
+[Kinde privato](https://github.com/gernotfound/logbook/actions/runs/46475083115)
+e [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/46475083269)
+hanno concluso `success` lo step `Verify unchanged private Worker on deploy skip`,
+con gli step di deploy `skipped`. [Frontend](https://github.com/gernotfound/logbook/actions/runs/46475083279)
+e [Firestore](https://github.com/gernotfound/logbook/actions/runs/46475083162)
+hanno a loro volta concluso `success` dopo #1591. Il frontend ha effettuato
+un deploy automatico con smoke; il readback indipendente successivo ha
+confermato `thelogbook.me`, i due service binding, `workers.dev`/preview
+disabilitati, nessun cron e il secret test-owner ancora assente.
+
+Il successivo readback Cloudflare indipendente e non mutante ha confermato
+quattro Worker, i service binding frontend `D1_API` e `KINDE_HTTP`,
+una D1 applicativa e una Recovery distinte, entrambe `jurisdiction=eu`,
+replica di lettura disabilitata e bookmark disponibili. KEK API e cinque
+secret Kinde sono stati verificati **solo per presenza/nome/tipo**;
+nessun valore è stato letto. L'unico Custom Domain TheLogBook è
+`thelogbook.me`, senza Workers Routes di zona, cron, `workers.dev`
+o preview attivi; il secret frontend `D1_TEST_OWNER_SHA256` non è presente.
+
+Lo **smoke HTTP diretto, dopo il ritiro del secret**, ha restituito
+`200` con MIME corretto per `/`, `/manifest.webmanifest` e `/sw.js`;
+`/v1/sync`, `/v1/fitness` e un pathname inesistente restituiscono
+`404` e `Cache-Control: no-store`. Il workflow frontend ha completato
+anche lo smoke byte-esatto. Il client HTTPS ha validato il collegamento TLS,
+non un audit completo della sua configurazione. Il confine fitness
+rimane chiuso nei percorsi osservati, **non** è un GO di attivazione.
+
+**Limiti:** il verificatore read-only DDL già integrato da
+[#1586](https://github.com/gernotfound/logbook/pull/1586) non è stato
+rieseguito dopo #1594 perché l'ambiente locale non espone le credenziali
+D1 in lettura richieste; non sostituirlo con un verificatore equivalente.
+Restano non attestati IAM minimo effettivo, enforcement WAF/quote,
+Recovery cold-restore e rollback anti-resurrection. Il sigillo Recovery
+`sealed`/generazione 1 ha una prova SQL precedente, **non** una nuova
+lettura SQL di questo checkpoint.
+
+**Correzione INFRA-3 — [PR T1 #1595](https://github.com/gernotfound/logbook/pull/1595):**
+il reload PWA `update-required` procedeva nonostante `localPersistenceBlocked`;
+due regressioni hanno riprodotto il difetto prima della correzione e
+tre casi ora verificano l'errore prima e dopo l'attesa SW e lo snapshot
+workout cambiato nell'attesa. La
+[Milestone Verification #46474889819](https://github.com/gernotfound/logbook/actions/runs/46474889819)
+è `success` sull'esatto candidato storico `38b10e3c...` (v2.838.0), con
+CodeQL, suite complete ed E2E. I successivi merge CF-03 #1596 e CF-07 #1593
+hanno portato `main` a `17c05231...` (v2.839.0): ogni candidato successivo
+richiede bump v2.840.0 e **nuove prove exact-SHA**, Main Release Gate dopo
+l'eventuale merge e attestazione separata del runtime. L'evoluzione PWA
+non autorizza di per sé l'apertura delle API fitness.
+
 ## CF-02 · Ritiro del secret frontend obsoleto (30/11/2026)
 
 Con GO specifico del PO, cancellato soltanto `D1_TEST_OWNER_SHA256` dal Worker
