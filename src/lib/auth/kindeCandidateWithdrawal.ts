@@ -9,7 +9,7 @@ import { userOwner } from '../sync/owner';
 type Principal = { uid: string; fenceEpoch: number; healthConsentRevision: 1 };
 type WithdrawalProof = { kind: 'withdrawal-recorded'; deletionStatus: 'pending' | 'processing' };
 
-export type KindeCandidateWithdrawalMarker = 'none' | 'pending' | 'withdrawn' | 'invalid';
+export type KindeCandidateWithdrawalMarker = 'none' | 'staged' | 'pending' | 'withdrawn' | 'invalid';
 
 /**
  * Owner-scoped local negative evidence. An unknown or unreadable value must
@@ -21,6 +21,7 @@ export function readKindeCandidateWithdrawalMarker(uid: string): KindeCandidateW
     try {
         const marker = readBrowserValueStrict(`logbook:v2:${userOwner(uid)}:health-consent-withdrawal`);
         if (marker === null) return 'none';
+        if (marker === 'staged:1') return 'staged';
         if (marker === 'pending:1') return 'pending';
         if (marker === 'withdrawn') return 'withdrawn';
     } catch { /* An unreadable local marker still blocks the destructive action. */ }
@@ -116,8 +117,10 @@ async function readWithdrawalState(
 
 /**
  * Candidate-only revocation. The caller must offer export before invoking it.
- * The local marker fences fitness BEFORE the destructive HTTP request; neither
- * a lost reply nor a changed session can silently reopen an old journal.
+ * A staged marker fences fitness before any network preflight. It proves no
+ * withdrawal POST has been attempted, unlike pending:1 (ambiguous after a
+ * failed/unknown send). Only an explicit renewed action may send a staged
+ * decision; neither a lost reply nor a session change reopens fitness.
  * A verified receipt proves a queued erasure, never its completion or purge.
  */
 export async function withdrawKindeCandidateHealthConsent({
@@ -144,19 +147,25 @@ export async function withdrawKindeCandidateHealthConsent({
     };
     const check = () => { if (!current()) throw new KindeCandidateBoundaryError(); };
     check();
-    // An existing pending marker is not permission to repeat a destructive
-    // POST, even if its earlier reply was lost. Recovery is read-only.
-    if (readBrowserValueStrict(marker) !== null) throw new KindeCandidateBoundaryError();
+    // Persist the user's negative decision before any network dependency.
+    // A staged intent is the only resumable state: no destructive POST has
+    // been attempted. Pending/withdrawn/unknown states must never be resent.
+    const previous = readBrowserValueStrict(marker);
+    if (previous !== null && previous !== 'staged:1') throw new KindeCandidateBoundaryError();
+    if (previous === null) writeBrowserValue(marker, 'staged:1');
+    check();
+    if (readBrowserValueStrict(marker) !== 'staged:1') throw new KindeCandidateBoundaryError();
+
     const status = await readWithdrawalState(
         expected, send, current, browserCookies, fence.csrfToken,
     );
     check();
-    if (status !== 'active' || readBrowserValueStrict(marker) !== null) {
+    if (status !== 'active' || readBrowserValueStrict(marker) !== 'staged:1') {
         throw new KindeCandidateBoundaryError();
     }
 
-    // Storage failure is fatal before network I/O. Session snapshots and
-    // other tabs observe the same owner-scoped negative evidence.
+    // Transition to ambiguous BEFORE invoking fetch. A crash or lost reply
+    // after this point must never license another destructive POST.
     writeBrowserValue(marker, 'pending:1');
     check();
     if (readBrowserValueStrict(marker) !== 'pending:1') throw new KindeCandidateBoundaryError();
@@ -230,7 +239,7 @@ export async function reconcileKindeCandidateWithdrawal({
     const check = () => { if (!current()) throw new KindeCandidateBoundaryError(); };
     check();
     const before = readBrowserValueStrict(marker);
-    if (before !== 'pending:1' && before !== 'withdrawn') {
+    if (before !== 'staged:1' && before !== 'pending:1' && before !== 'withdrawn') {
         throw new KindeCandidateBoundaryError();
     }
 
@@ -241,16 +250,17 @@ export async function reconcileKindeCandidateWithdrawal({
     );
     check();
     const after = readBrowserValueStrict(marker);
-    if (after !== before && !(before === 'pending:1' && after === 'withdrawn')) {
+    if (after !== before && !((before === 'pending:1' || before === 'staged:1')
+        && after === 'withdrawn')) {
         throw new KindeCandidateBoundaryError();
     }
     if (status === 'active') {
         // A request may still be in flight; preserving the local denial is
         // safer than turning a stale ACTIVE read into permission to sync.
-        if (after !== 'pending:1') throw new KindeCandidateBoundaryError();
+        if (after !== 'pending:1' && after !== 'staged:1') throw new KindeCandidateBoundaryError();
         return { kind: 'still-unconfirmed' };
     }
-    if (after === 'pending:1') {
+    if (after === 'staged:1' || after === 'pending:1') {
         writeBrowserValue(marker, 'withdrawn');
         check();
         if (readBrowserValueStrict(marker) !== 'withdrawn') {
