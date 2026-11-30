@@ -15,7 +15,7 @@ trusted, sessione/epoch e readiness cifrata; Kinde non diventa un finto
 Il codice non è Production e non deve essere integrato/rilasciato prima di
 chiudere i gate in [stato Cloudflare](../../docs/operations/cloudflare-current-state.md):
 recovery D1 `sealed`/gen1 verificata, API `/v1/*` pubbliche 404, lifecycle
-account e aggiornamento PWA non ancora completi. Preservare i test del
+account e prove update PWA non ancora completi. Preservare i test del
 percorso identity-only e del candidato isolato fino al cutover provato.
 
 **Contratto Production dopo il ritiro del collaudo (candidato 29/11/2026):**
@@ -38,11 +38,22 @@ la riapertura dell'ambiente di prova.
 Il branch candidato usa la presentazione `BottomNavContent` della PWA per
 Home, Allenamento, Nutrizione e Dati, senza sottoscrivere `useAppStore` guest:
 il vecchio `BottomNav` ne conserva l'adapter Zustand solo per il percorso
-locale. `KindeCandidateHome` presenta un riepilogo **in sola lettura**
+locale. `KindeCandidateHome` presenta un riepilogo
 derivato esclusivamente dallo snapshot Kinde `ready`; non chiama gli hook
-legacy Home/Settings né i loro writer Firebase. Le impostazioni candidate
-espongono soltanto le funzioni Kinde esistenti (repliche, backup, diritti,
-uscita), senza promettere la parità con tutte le preferenze legacy.
+legacy Home/Settings né i loro writer Firebase. Include grafici
+allenamento/calorie, trend peso, readiness e recupero muscolare. La modifica
+dei dolori usa `active-pains.set` esclusivamente nel journal cifrato del realm
+con witness sessione/owner e una sola mutazione alla volta, mai il guest writer.
+`KindeCandidateSettings` espone aspetto locale del dispositivo, privacy,
+termini, installazione, controllo aggiornamenti con la barriera PWA esistente,
+oltre alle funzioni Kinde già candidate (repliche, backup, diritti, logout).
+L'archivio esercizi mostra separatamente le voci personali e il catalogo
+globale già presente nello snapshot, senza un secondo reader: il catalogo è
+consultabile/duplicabile, ma non cancellabile o modificabile nell'editor
+personale. Una duplicazione entra nel journal Kinde come nuovo esercizio
+personale. Se il catalogo non è stato caricato, la UI non ne inventa uno.
+Non trasferisce dati o preferenze business guest; la parità completa e la
+cancellazione account non sono dimostrate da questi pannelli.
 La UI a tutta larghezza e la barra fissa vengono mostrate solo quando
 il realm è verificato; consenso o identità da soli non bastano.
 Cambiare sezione nasconde

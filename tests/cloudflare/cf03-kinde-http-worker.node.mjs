@@ -88,6 +88,56 @@ void test('same-origin HTTP start and callback issue only a signed, verified ses
   } finally { f.close(); }
 });
 
+void test('candidate deletion enrollment seals the verified provider subject before session issuance', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF06_DELETION_ENROLLMENT_ENABLED = 'enabled';
+    f.env.KINDE_ERASURE_KEY_B64 = Buffer.alloc(32, 79).toString('base64');
+    f.env.KINDE_ERASURE_KEY_ID = 'cf06-test-v1';
+    const first = await f.login();
+    const rows = f.sqlite.prepare('SELECT * FROM kinde_erasure_targets').all();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].key_id, 'cf06-test-v1');
+    assert.ok(!JSON.stringify(rows).includes('kp_synthetic_user_20261114'));
+    assert.equal((await f.handler(f.post(SESSION, first.cookie), f.env)).status, 200);
+
+    // A new verified callback must prove and reuse the exact same target,
+    // not overwrite the previous immutable provider deletion reference.
+    await f.login();
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM kinde_erasure_targets').all(), rows);
+
+    f.setSubject('kp_different_synthetic_account');
+    await f.login();
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_erasure_targets').get().n, 2);
+  } finally { f.close(); }
+});
+
+void test('candidate deletion enrollment refuses invalid or rotated keys without issuing a session', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF06_DELETION_ENROLLMENT_ENABLED = 'enabled';
+    f.env.KINDE_ERASURE_KEY_ID = 'cf06-test-v1';
+    for (const invalid of [undefined, 'not-base64', Buffer.alloc(31, 79).toString('base64')]) {
+      f.env.KINDE_ERASURE_KEY_B64 = invalid;
+      assert.equal((await f.handler(f.post(START), f.env)).status, 503);
+    }
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
+    f.env.KINDE_ERASURE_KEY_B64 = Buffer.alloc(32, 79).toString('base64');
+    await f.login();
+    const before = f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n;
+    f.env.KINDE_ERASURE_KEY_B64 = Buffer.alloc(32, 80).toString('base64');
+    const start = await f.handler(f.post(START), f.env);
+    assert.equal(start.status, 303);
+    const authorize = new URL(start.headers.get('location'));
+    f.setNonce(authorize.searchParams.get('nonce'));
+    const browserCookie = start.headers.getSetCookie()[0].split(';')[0];
+    const callback = new Request('https://candidate.invalid/api/auth/kinde/callback?code=synthetic-code-rotate&state='
+      + authorize.searchParams.get('state'), { headers: { cookie: browserCookie } });
+    assert.equal((await f.handler(callback, f.env)).status, 503);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, before);
+  } finally { f.close(); }
+});
+
 void test('a live Kinde session reports a non-current email proof without changing cookie or epoch', async () => {
   const f = await fixture();
   try {

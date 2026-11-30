@@ -16,6 +16,7 @@ import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
 import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
 import { BottomNavContent } from './BottomNavContent';
+import { KindeCandidateSettings } from './KindeCandidateSettings';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Section = 'home' | 'training' | 'nutrition' | 'data';
@@ -64,23 +65,16 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         <div className="kinde-candidate-app">
                             <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
-                                    <KindeCandidateHome snapshot={realm.state.snapshot}
+                                    <KindeCandidateHome realm={realm} isActive={!settingsOpen && section === 'home'}
                                         onNavigate={setSection} onOpenSettings={() => setSettingsOpen(true)} />
                                 </div>
                             </div>
                             {settingsOpen && (
-                                <div className="kinde-candidate-app-content" aria-label="Impostazioni account">
-                                    <h1>Impostazioni</h1>
-                                    <button type="button" className="btn" onClick={() => setSettingsOpen(false)}>
-                                        Torna alla Home
-                                    </button>
-                                    {management}
-                                    <button type="button" className="btn" onClick={() => {
-                                        setSettingsOpen(false);
-                                        realm.suspend();
-                                    }}>Chiudi archivio account</button>
-                                    <button type="button" className="btn" disabled={session.busy}
-                                        onClick={() => { void session.logout(); }}>Termina sessione TheLogBook</button>
+                                <div className="kinde-candidate-app-content">
+                                    <KindeCandidateSettings management={management} busy={session.busy}
+                                        onBack={() => setSettingsOpen(false)}
+                                        onCloseArchive={() => { setSettingsOpen(false); realm.suspend(); }}
+                                        onLogout={session.logout} />
                                 </div>
                             )}
                         </div>

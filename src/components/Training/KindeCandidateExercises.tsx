@@ -15,6 +15,7 @@ const EMPTY_LIBRARY: readonly Exercise[] = [];
 const EMPTY_ROUTINES: readonly WorkoutRoutine[] = [];
 
 export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle> }) {
+    const [source, setSource] = useState<'personal' | 'catalog'>('personal');
     const [selectedExId, setSelectedExId] = useState<string | null>(null);
     const [editing, setEditing] = useState<{ draft: KindeExerciseDraft; isCurrent: () => boolean } | null>(null);
     const [opening, setOpening] = useState(false);
@@ -24,6 +25,7 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
     const data = realm.state.phase === 'ready' ? realm.state.snapshot.data : null;
     const library = data?.library ?? EMPTY_LIBRARY;
     const personalExercises = useMemo(() => library.filter(exercise => !exercise.isDefault), [library]);
+    const catalogExercises = useMemo(() => library.filter(exercise => exercise.isDefault), [library]);
     if (!data) return null;
     const routines = data.routines ?? EMPTY_ROUTINES;
 
@@ -73,7 +75,7 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
     };
 
     return (
-        <section className="training-sub-view active exercise-library" aria-label="Esercizi personali account">
+        <section className="training-sub-view active exercise-library" aria-label="Archivio esercizi account">
             <header className="exercise-library-header">
                 <h2>Esercizi</h2>
                 {!editing && <button type="button" className="btn btn-primary exercise-create-button"
@@ -81,6 +83,12 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
                     <Plus size={18} aria-hidden="true" /> Crea o riprendi esercizio
                 </button>}
             </header>
+            {!editing && <div className="auth-mode-switch" role="group" aria-label="Fonte esercizi account">
+                <button type="button" aria-pressed={source === 'personal'}
+                    onClick={() => { setSource('personal'); setSelectedExId(null); }}>Personali ({personalExercises.length})</button>
+                <button type="button" aria-pressed={source === 'catalog'}
+                    onClick={() => { setSource('catalog'); setSelectedExId(null); }}>Catalogo ({catalogExercises.length})</button>
+            </div>}
             {editing ? <KindeExerciseEditor
                 draft={editing.draft}
                 library={library}
@@ -93,13 +101,14 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
                     }
                 }}
             /> : <ExerciseArchive
-                library={personalExercises}
+                library={source === 'personal' ? personalExercises : catalogExercises}
                 routines={routines}
+                heading={source === 'personal' ? 'Esercizi personali' : 'Catalogo esercizi'}
                 selectedExId={selectedExId}
                 onSelectedExIdChange={setSelectedExId}
                 onDuplicate={duplicate}
-                onEditItem={exercise => { void openEditor(exercise.id); }}
-                onDelete={remove}
+                onEditItem={source === 'personal' ? exercise => { void openEditor(exercise.id); } : undefined}
+                onDelete={source === 'personal' ? remove : undefined}
             />}
         </section>
     );

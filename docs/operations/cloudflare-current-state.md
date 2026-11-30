@@ -5,13 +5,19 @@
 **CRITICAL — SOLO BRANCH / NO-GO FITNESS.** Il candidato successivo alla
 v2.812.0 collega l'entrypoint React della PWA al lifecycle Kinde già isolato:
 un solo osservatore della sessione, primo consenso esplicito, barra
-Home/Allenamento/Nutrizione/Dati e prima Home in sola lettura alimentata
-solo dal realm cifrato Kinde; le Impostazioni candidate raccolgono la
-gestione di backup/repliche/diritti e logout. Mancano ancora alcune parti
-delle Home e Impostazioni ordinarie. Il mount non costruisce un utente
+Home/Allenamento/Nutrizione/Dati e Home alimentata solo dal realm cifrato
+Kinde: grafici, peso, readiness, recupero e modifica dei dolori attraverso
+il journal del solo owner. Le Impostazioni candidate includono tema locale,
+privacy/termini, aggiornamento PWA, backup/repliche/diritti e logout.
+Restano la cancellazione completa dell'account, altre funzioni della PWA e
+le verifiche end-to-end necessarie. Il mount non costruisce un utente
 Firebase, non attribuisce dati guest e non interpreta una sessione Kinde
 come permesso di leggere dati salute. Il vecchio parametro `collaudo-kinde`
 non concede accessi aggiuntivi.
+
+L'archivio esercizi candidato ora distingue personali/catalogo provenienti
+dallo stesso snapshot Kinde; duplica tramite il journal del realm e non
+consente di eliminare o alterare direttamente le voci globali.
 
 **Blocco reale verificato su Cloudflare:** il 29/11 la D1 Recovery Production
 `thelogbook-prod-recovery-eu-fresh-20261129` ha restituito in sola lettura
@@ -20,6 +26,14 @@ a respingere `/v1/*` con 404. Nessuna route, schema, segreto, registro o
 database è stato modificato per questa integrazione. Un eventuale merge
 del solo frontend sarebbe insufficiente e mostrerebbe una verifica non
 disponibile: **non distribuire senza gate Cloudflare e GO specifico**.
+
+**Precondizione cancellazione CF-06 nel candidato:** il callback OIDC può
+memorizzare il riferimento Kinde esclusivamente cifrato, verificandolo prima
+dell'emissione della sessione. Questo percorso richiede opt-in server e
+chiave AES dedicata, assenti dai manifesti Production. La conferma con
+riautenticazione, la receipt, le route pubbliche e il worker di cancellazione
+non sono collegati. Nessuna cancellazione live viene effettuata o resa
+disponibile dalla PWA con questo passaggio.
 
 Prima dell'attivazione servono il ciclo account Kinde completo (inclusi
 diritti e cancellazione), parità della normale PWA oltre ai pannelli
