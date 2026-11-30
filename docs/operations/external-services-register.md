@@ -1,5 +1,39 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+## CF-02 · T1 — readback attuale e confini operativi (30/11/2026)
+
+Check GitHub `main` `4c45c50c253a0ce7e59fb592aac1a0547f356895`
+(v2.841.0), [CF-05 #1592 integrata](https://github.com/gernotfound/logbook/pull/1592),
+[CI candidata success](https://github.com/gernotfound/logbook/actions/runs/46490007490),
+[Main Release Gate/CodeQL success](https://github.com/gernotfound/logbook/actions/runs/46490993739)
+e [Static Assets/smoke success](https://github.com/gernotfound/logbook/actions/runs/46491605922).
+Worker privati [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/46491605767)
+e [Kinde](https://github.com/gernotfound/logbook/actions/runs/46491605851):
+deploy saltato con readback strict riuscito. Readback Cloudflare diretto:
+quattro Worker TheLogBook, solo Custom Domain `thelogbook.me`, zona
+attiva, nessuna Workers Route, nessun cron, `workers.dev`/preview
+disabilitati; frontend solo `APP_ORIGIN`, `ASSETS`, `D1_API`,
+`KINDE_HTTP`, senza secret. API con `DB` applicativa e `RECOVERY_DB`
+separata e `CLOUD_ACCOUNT_KEK_V1` presente solo come binding
+`secret_text`. Due D1 Production `eu` indipendenti, read replication
+disabilitata, bookmark disponibili. **Nuovo readback SQL metadata-only:** ledger applicativo 21 e Recovery 5
+con ID continui e nomi coincidenti coi file migration GitHub dell'esatto
+`main`, 124/21 oggetti SQL (app: 28 tabelle, 8 indici, 87 trigger e
+1 vista; Recovery: 4 tabelle, 1 indice, 16 trigger), e controllo
+Recovery `sealed/generation=1` osservato nella D1 indipendente.
+Binding SQL verificati per target: i `DB` dei Worker privati puntano
+all'applicativa; `RECOVERY_DB` dell'API punta al registro separato.
+**Limite:** non eseguito il confronto DDL testuale contro tutta la
+catena SQL pinnata: completarlo con il verificatore canonico
+`scripts/verify-cf02-production-schema.mjs` prima di migrazioni/GO.
+Nessun dato personale letto o D1 mutata.
+Custodia e recuperabilità indipendente della stessa KEK Production
+non dimostrate; IAM minimo, WAF, quote/antiabuso e fitness non attestati.
+Monitor schedulato `picomatch` [#46503679910](https://github.com/gernotfound/logbook/actions/runs/46503679910)
+fallito su `GitHub API HTTP 403`, separato dalla CI canonica.
+**INFRA-1–5 PARZIALI / fitness NO-GO.** Operazioni di questo audit:
+solo letture GitHub/Cloudflare, nessuna scrittura provider.
+
 ## CF-07 · Inventario antiabuso e osservabilità, sola lettura (30/11/2026)
 
 Il [readback CF-07](cf07-edge-security-audit-20261130.md) ha osservato

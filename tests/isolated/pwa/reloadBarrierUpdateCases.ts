@@ -133,6 +133,59 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         expect(reload).toHaveBeenCalledTimes(1);
     });
     
+    it('blocks an offline required-update reload when there is no replacement worker, preserving the encrypted workout', async () => {
+        vi.stubGlobal('navigator', {
+            onLine: false,
+            serviceWorker: { getRegistration: vi.fn(async () => undefined) },
+        });
+        const before = await get('logbook:v2:user:a');
+        const reload = vi.fn();
+
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('offline');
+
+        expect(reload).not.toHaveBeenCalled();
+        expect(await get('logbook:v2:user:a')).toEqual(before);
+        expect(readDeviceValueStrict('workout', 'user:a')).not.toBeNull();
+    });
+
+    it('allows an offline required-update reload after the installed replacement activates', async () => {
+        const worker = {
+            state: 'installed' as ServiceWorkerState,
+            postMessage: vi.fn(() => { worker.state = 'activated'; }),
+        };
+        vi.stubGlobal('navigator', {
+            onLine: false,
+            serviceWorker: {
+                getRegistration: vi.fn(async () => ({ waiting: worker })),
+                controller: null,
+            },
+        });
+        const reload = vi.fn();
+
+        await requiredUpdateHardReload(reload);
+
+        expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+        expect(reload).toHaveBeenCalledOnce();
+    });
+
+    it('does not trust an offline waiting worker until it actually activates', async () => {
+        const waiting = { state: 'installed' as ServiceWorkerState, postMessage: vi.fn() };
+        vi.stubGlobal('navigator', {
+            onLine: false,
+            serviceWorker: {
+                getRegistration: vi.fn(async () => ({ waiting })),
+                controller: null,
+            },
+        });
+        const reload = vi.fn();
+
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('offline');
+
+        expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+        expect(reload).not.toHaveBeenCalled();
+        expect(readDeviceValueStrict('workout', 'user:a')).not.toBeNull();
+    });
+
     it('blocks required-update snapshot when the installed dataset belongs to another owner', async () => {
         app.state.dataOwner = 'guest';
         const reload = vi.fn();

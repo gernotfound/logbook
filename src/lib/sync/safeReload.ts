@@ -6,14 +6,14 @@ const REQUIRED_UPDATE_SW_TIMEOUT_MS = 3000;
 
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-async function refreshServiceWorkerForRequiredUpdate(): Promise<void> {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+async function refreshServiceWorkerForRequiredUpdate(): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
     try {
         const registration = await Promise.race([
             navigator.serviceWorker.getRegistration(),
             delay(REQUIRED_UPDATE_SW_TIMEOUT_MS).then(() => undefined),
         ]);
-        if (!registration) return;
+        if (!registration) return false;
 
         // update() may resolve while the replacement worker is still
         // installing. Reuse the same settle barrier as the ordinary update
@@ -24,7 +24,7 @@ async function refreshServiceWorkerForRequiredUpdate(): Promise<void> {
         ]);
 
         const waiting = registration.waiting;
-        if (!waiting) return;
+        if (!waiting) return false;
 
         const controllerChanged = navigator.serviceWorker.controller
             ? new Promise<void>(resolve => {
@@ -34,9 +34,13 @@ async function refreshServiceWorkerForRequiredUpdate(): Promise<void> {
 
         waiting.postMessage({ type: 'SKIP_WAITING' });
         await Promise.race([controllerChanged, delay(REQUIRED_UPDATE_SW_TIMEOUT_MS)]);
+        // A waiting worker is installed, not necessarily activated. An offline
+        // reload must not reopen the same incompatible cached shell.
+        return waiting.state === 'activated' || navigator.serviceWorker.controller === waiting;
     } catch {
         // The update check is best-effort. A navigation reload still gives the browser
         // a chance to refresh the app shell when connectivity is available.
+        return false;
     }
 }
 
@@ -64,9 +68,12 @@ export async function requiredUpdateHardReload(reload: () => void = () => window
     // Preserve only the owner-scoped device-critical workout snapshot, then attempt to
     // activate a waiting service worker before reloading into the newer application.
     const session = prepareForRequiredUpdateReload();
-    await refreshServiceWorkerForRequiredUpdate();
+    const replacementActivated = await refreshServiceWorkerForRequiredUpdate();
     if (!isCurrentSession(session)) {
         throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false && !replacementActivated) {
+        throw new Error('Aggiornamento non disponibile offline: nessun Service Worker sostitutivo attivo. Riprova online.');
     }
     // An asynchronous SW update can outlive a failed local write or a newer
     // workout snapshot; repeat the synchronous safety barrier just before navigation.
