@@ -49,4 +49,4 @@ La DPIA dovrà documentare necessità/proporzionalità, flussi e basi giuridiche
 
 **Riesame:** prima del GO fitness e dopo modifiche sostanziali di finalità, tipi di dati, scala, categorie di interessati, provider/regioni, analisi automatizzate, telemetry, trasferimenti o incidenti rilevanti. La decisione finale spetta al titolare, sulla base della DPIA e della revisione professionale.
 
-**Riferimenti ufficiali:** [GDPR art. 35 (EUR-Lex)](https://eur-lex.europa.eu/eli/reg/2016/679/oj), [Garante — valutazione d'impatto](https://www.garanteprivacy.it/valutazione-d-impatto-sulla-protezione-dei-dati-dpia-), [EDPB — linee guida DPIA](https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-data-protection-impact-assessment-dpia-and_en).
+**Riferimenti ufficiali:** [GDPR art. 35 (EUR-Lex)](https://eur-lex.europa.eu/eli/reg/2016/679/oj), [Garante — valutazione d'impatto](https://www.garanteprivacy.it/valutazione-d-impatto-della-protezione-dei-dati-dpia-), [EDPB — panoramica e orientamenti DPIA](https://www.edpb.europa.eu/topics/accountability-and-compliance-tools/data-protection-impact-assessment_en).
