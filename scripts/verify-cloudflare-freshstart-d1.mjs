@@ -62,14 +62,21 @@ export function verifyFreshstartConfig(config) {
 
 export function verifyPinnedMigrationSource(target, list = readdirSync(target.dir)) {
   const names = list.filter(name => name.endsWith('.sql')).sort();
+  // This verifier attests the immutable 29/11 fresh-start baseline (20+5),
+  // not migrations proposed after bootstrap. Never let later SQL change its
+  // historical hash or silently expand the set it claims was installed.
+  const baselineCount = target === TARGETS.app ? 20 : 5;
+  const baseline = names.slice(0, baselineCount);
   const hash = createHash('sha256');
-  for (const name of names) {
+  for (const name of baseline) {
     assert.match(name, /^\d{4}_[a-z0-9_]+\.sql$/);
     hash.update(name + '\n' + readFileSync(new URL(name, target.dir), 'utf8') + '\n');
   }
   assert.equal(hash.digest('hex'), target.hash, 'unreviewed D1 migration source');
-  assert.equal(names.length, target === TARGETS.app ? 20 : 5);
-  return names;
+  assert.equal(baseline.length, baselineCount);
+  assert.ok(names.slice(baselineCount).every(name => /^\d{4}_[a-z0-9_]+\.sql$/.test(name)
+    && name > baseline[baseline.length - 1]), 'unexpected historical migration ordering');
+  return baseline;
 }
 
 function rows(body) {

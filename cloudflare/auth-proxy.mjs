@@ -10,6 +10,7 @@ const KINDE_AUTH_ROUTES = new Set([
   '/api/auth/kinde/deletion/start',
   '/api/auth/kinde/deletion/callback',
   '/api/auth/kinde/deletion/status',
+  '/api/auth/kinde/deletion/event',
   '/api/auth/session',
   '/api/auth/logout',
 ]);

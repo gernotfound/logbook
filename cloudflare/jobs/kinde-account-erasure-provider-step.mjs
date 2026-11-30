@@ -113,7 +113,16 @@ export async function runKindeAccountErasureProviderStep(db, recoveryDb, intent,
   const presence = await management.readPresence(target);
   await requireIndependentAccountErasureDenial(recoveryDb, intent, generation);
 
-  if (lease.delete_acknowledged_at_ms !== null) {
+  // An immutable Kinde-signed user.deleted event, recorded only after the
+  // exact owner had begun DELETE, is independent evidence when its HTTP ACK
+  // disappeared. A missing event or a bare GET absence remains nonterminal.
+  const witness = lease.delete_acknowledged_at_ms === null
+    && lease.delete_started_at_ms !== null
+    ? await primary.prepare(`
+      SELECT uid FROM kinde_account_erasure_provider_events
+      WHERE uid = ? AND event_at_ms >= ?
+    `).bind(uid, lease.delete_started_at_ms).first() : null;
+  if (lease.delete_acknowledged_at_ms !== null || witness?.uid === uid) {
     if (presence !== 'absent') return { outcome: 'provider-pending' };
     let uncertain = false;
     try {

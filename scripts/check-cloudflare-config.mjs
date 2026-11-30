@@ -14,6 +14,7 @@ const authorizedWorkerFirst = [
   '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
   '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback',
   '/api/auth/kinde/deletion/status',
+  '/api/auth/kinde/deletion/event',
   '/api/auth/session', '/api/auth/logout',
   ...PUBLIC_D1_ROUTES,
 ];

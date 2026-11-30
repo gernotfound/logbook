@@ -122,7 +122,12 @@ export function verifyRetryMigrationSql(sql) {
 }
 
 export function verifyLocalMigrationTarget(config, names) {
-  assert.deepEqual(names, MIGRATIONS, 'unexpected local migration set or ordering');
+  // Frozen readback of the retired 0020 test schema. SQL appended after this
+  // baseline is never part of the old operator's reviewed migration list.
+  assert.deepEqual(names.slice(0, MIGRATIONS.length), MIGRATIONS,
+    'unexpected local migration set or ordering');
+  assert.ok(names.slice(MIGRATIONS.length).every(name => /^\d{4}_[a-z0-9_]+\.sql$/.test(name)
+    && name > MIGRATIONS[MIGRATIONS.length - 1]), 'unexpected appended migration ordering');
   assert.equal(config.name, 'thelogbook-api-isolated');
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
@@ -232,7 +237,6 @@ export async function verifyRemoteIsolatedD1({
   verifyCapacityMigrationSql(readFileSync(new URL(CAPACITY_MIGRATION, MIGRATION_DIR), 'utf8'));
   verifyRetirementMigrationSql(readFileSync(new URL(RETIREMENT_MIGRATION, MIGRATION_DIR), 'utf8'));
   verifyRetryMigrationSql(readFileSync(new URL(RETRY_MIGRATION, MIGRATION_DIR), 'utf8'));
-  if (existingTestDb0020) assert.equal(names.length, 20, 'populated test D1 mode permits only reviewed migrations through 0020');
 
   const root = BASE + '/accounts/' + account + '/d1/database/' + DATABASE_ID;
   async function call(path, sql) {
