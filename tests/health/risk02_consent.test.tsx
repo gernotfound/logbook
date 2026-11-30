@@ -185,44 +185,47 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         expect(screen.getByRole('button', { name: /Backup JSON dei tuoi dati/i })).toBeDefined();
     });
 
-    it('chiarisce che altre persone e palestre non accedono ai dati dell’account', () => {
+    it('chiarisce che gli archivi fitness non sono condivisi con altri utenti', () => {
         render(<PrivacyPolicy onClose={vi.fn()} />);
-        expect(screen.getByText(/Nessun altro utente, palestra o allenatore dispone nell'app di un accesso ai dati del tuo account/)).toBeDefined();
+        const policy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
+        expect(policy).toContain('Non condividiamo gli archivi fitness con altri utenti, allenatori o palestre');
+        expect(policy).toContain('non li utilizziamo per pubblicità personalizzata');
     });
 
-    it('descrive la rimozione di GA4 e la data dell’informativa aggiornata', () => {
+    it('descrive la telemetria effettiva e la data dell’informativa', () => {
         render(<PrivacyPolicy onClose={vi.fn()} />);
-        expect(screen.getByText('Aggiornata al 6 novembre 2026')).toBeDefined();
-        expect(screen.getByText(/non integra Google Analytics 4/i)).toBeDefined();
-        expect(screen.queryByText(/cookie first-party tecnici\/analitici/i)).toBeNull();
+        const policy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
+        expect(policy).toContain('Aggiornata al 30 novembre 2026');
+        expect(policy).toContain('Cloudflare Web Analytics');
+        expect(policy).toContain('Non utilizziamo Google Analytics 4');
+        expect(policy).not.toContain('cookie first-party tecnici/analitici');
     });
 
-
-    it('comunica assenza di monitoraggio esterno e conserva le informazioni sulla cifratura', () => {
+    it('comunica i limiti del monitoraggio e della cifratura', () => {
         render(<PrivacyPolicy onClose={vi.fn()} />);
-        expect(screen.getByText(/non utilizza un servizio esterno di Error Monitoring/i)).toBeDefined();
-        expect(screen.getByText(/non crea code di report diagnostici/)).toBeDefined();
-        expect(screen.getByText(/Le chiavi sono conservate nello stesso profilo del browser/)).toBeDefined();
-        expect(screen.getByText(/non costituisce cifratura end-to-end/)).toBeDefined();
+        const policy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
+        expect(policy).toContain("Non inviamo automaticamente a servizi esterni report degli errori dell'applicazione");
+        expect(policy).toContain('Gli archivi fitness locali e i contenuti sincronizzati sono protetti con cifratura');
+        expect(policy).toContain('La protezione non costituisce cifratura end-to-end');
+        expect(policy).toContain('Le esportazioni JSON e CSV, se scaricate, sono file leggibili in chiaro');
     });
 
-    it('documenta revoca, diritti e titolare senza segnaposto di lavorazione', () => {
+    it('documenta revoca, diritti, fornitori e titolare senza testi obsoleti', () => {
         render(<PrivacyPolicy onClose={vi.fn()} />);
-        expect(screen.getByText('Revoca del consenso per i dati salute')).toBeDefined();
-        expect(screen.getByText(/La revoca sospende immediatamente allenamenti, nutrizione/)).toBeDefined();
-        expect(screen.queryByText(/DA DEFINIRE E VALIDARE/)).toBeNull();
-        expect(screen.getByText(/quando il server registra la revoca, avvia automaticamente/)).toBeDefined();
-        expect(screen.getByText(/profilo fitness, misurazioni, allenamenti, nutrizione, schede e raccolte correlate/)).toBeDefined();
-        expect(screen.getByText(/L'account Firebase Authentication rimane esistente/)).toBeDefined();
-        expect(screen.getByText(/possono utilizzare propri identificatori tecnici/)).toBeDefined();
-        expect(screen.getByText(/Firebase Authentication elabora i dati di accesso negli Stati Uniti/)).toBeDefined();
-        expect(screen.getByText(/data di nascita, altezza, genere e misure corporee/)).toBeDefined();
-        expect(screen.getByText(/stress, energia, umore, recupero/)).toBeDefined();
-        expect(screen.queryByText(/DA VALIDARE/)).toBeNull();
-        expect(screen.queryByText(/pilot gratuito/)).toBeNull();
-        expect(screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent).not.toMatch(/\[DA VALIDARE|\[DA DEFINIRE|pilot gratuito|prima che il servizio venga utilizzato/i);
-        expect(screen.getByText('Gerardo Califano')).toBeDefined();
-        expect(screen.getAllByRole('link', { name: 'thelogbook.privacy@gmail.com' }).length).toBe(2);
+        const dialog = screen.getByRole('dialog', { name: 'Informativa sulla privacy' });
+        const policy = dialog.textContent ?? '';
+        expect(policy).toContain('Gerardo Califano');
+        expect(policy).toContain('data di nascita, altezza e genere');
+        expect(policy).toContain('sonno, fatica, dolori');
+        expect(policy).toContain('Se revochi il consenso per i dati relativi alla salute');
+        expect(policy).toContain('la revoca comunicata al server avvia automaticamente la cancellazione dei dati fitness');
+        expect(policy).toContain("L'identità di accesso rimane attiva");
+        expect(policy).toContain('Se sei offline, la revoca impedisce subito');
+        expect(policy).toContain('Amazon Web Services (AWS)');
+        expect(policy).toContain('Google');
+        expect(policy).toContain('Garante per la protezione dei dati personali');
+        expect(policy).not.toMatch(/DA VALIDARE|DA DEFINIRE|pilot gratuito|Firebase|Vercel|prima che il servizio venga utilizzato/i);
+        expect(screen.getAllByRole('link', { name: 'thelogbook.privacy@gmail.com' })).toHaveLength(2);
     });
 
     it('identifica il gestore e il contatto privacy nei termini aggiornati', () => {

@@ -104,7 +104,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
             <h3 style={h3Style}>Sicurezza e statistiche tecniche</h3>
             <p>
-              Cloudflare e Kinde possono trattare indirizzi IP, informazioni sulle richieste, eventi di autenticazione e registri tecnici per erogare e proteggere il servizio. Cloudflare Web Analytics è utilizzato per statistiche aggregate sul traffico e sulle prestazioni, senza profilazione individuale e senza inviare dati sanitari, contenuti dei diari o credenziali. Non inviamo automaticamente a servizi esterni report degli errori dell'applicazione.
+              Cloudflare e Kinde possono trattare indirizzi IP, informazioni sulle richieste, eventi di autenticazione e registri tecnici per erogare e proteggere il servizio. Cloudflare Web Analytics è utilizzato per statistiche aggregate sul traffico e sulle prestazioni, senza profilazione individuale e senza inviare dati sanitari, contenuti dei diari o credenziali. Non utilizziamo Google Analytics 4. Non inviamo automaticamente a servizi esterni report degli errori dell'applicazione.
             </p>
           </Section>
 
@@ -154,7 +154,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <p>Per il funzionamento di TheLogBook utilizziamo i seguenti fornitori:</p>
             <ul style={ulStyle}>
               <li><strong style={{ color: 'var(--text-main)' }}>Cloudflare</strong> — distribuzione della PWA, API, protezione delle richieste, database D1 e statistiche Web Analytics. I database D1 sono vincolati all'Unione europea; questo non significa che l'intera rete Cloudflare o tutti i log siano trattati esclusivamente nell'UE.</li>
-              <li><strong style={{ color: 'var(--text-main)' }}>Kinde</strong> — registrazione, email/password, accesso con Google, sessioni, verifica dell'email e recupero dell'accesso. La regione europea dell'identità è in Irlanda. Kinde si avvale anche di <strong style={{ color: 'var(--text-main)' }}>Amazon Web Services (AWS)</strong>; per l'invio delle email di autenticazione il servizio Kinde può coinvolgere infrastrutture in Australia.</li>
+              <li><strong style={{ color: 'var(--text-main)' }}>Kinde</strong> — registrazione, email/password, accesso con Google, sessioni, verifica dell'email e recupero dell'accesso. Kinde si avvale anche di <strong style={{ color: 'var(--text-main)' }}>Amazon Web Services (AWS)</strong>; per l'invio delle email di autenticazione il servizio Kinde può coinvolgere infrastrutture in Australia.</li>
               <li><strong style={{ color: 'var(--text-main)' }}>Google</strong> — accesso facoltativo con Google e servizio Gmail utilizzato per ricevere e gestire le comunicazioni indirizzate al contatto privacy. L'accesso con Google non comporta l'accesso alla casella Gmail dell'utente.</li>
             </ul>
             <p>

@@ -26,9 +26,11 @@ afterEach(() => {
 describe('legal documents modal accessibility', () => {
   it('explains that manual exports are optional, plaintext, and do not replace cloud synchronization', () => {
     const { unmount } = render(<PrivacyPolicy onClose={vi.fn()} />);
-    expect(screen.getByText(/L'esportazione è facoltativa prima della revoca/i)).toBeDefined();
-    expect(screen.getByText(/I file JSON e CSV esportati non sono cifrati/i)).toBeDefined();
-    expect(screen.getByText(/dati solo locali o mai sincronizzati potrebbero non essere recuperabili/i)).toBeDefined();
+    const privacy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
+    expect(privacy).toContain("Prima di revocare il consenso puoi esportare facoltativamente i dati");
+    expect(privacy).toContain("l'esportazione non è una condizione per esercitare il diritto di revoca");
+    expect(privacy).toContain('Le esportazioni JSON e CSV, se scaricate, sono file leggibili in chiaro');
+    expect(privacy).toContain('Il recupero di dati presenti soltanto sul dispositivo dipende dalla disponibilità dell\'archivio locale');
     unmount();
     render(<TermsAndConditions onClose={vi.fn()} />);
     expect(screen.getByText(/Le esportazioni JSON e CSV sono facoltative e producono file non cifrati/i)).toBeDefined();
