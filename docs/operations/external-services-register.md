@@ -1,21 +1,29 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
-## CF-06 · Percorso di migrazione 0021 candidato (30/11/2026)
+## CF-06 · Migrazione Production 0021 eseguita e riletta (30/11/2026)
 
-Il branch di manutenzione prepara il dispatch main-only
+Le PR [#1582](https://github.com/gernotfound/logbook/pull/1582) e
+[#1583](https://github.com/gernotfound/logbook/pull/1583) sono integrate in
+`main` `e781e264d71ab16f115998b0219add67c9d3ec9a`, v2.830.0.
+Il [dispatch #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339)
+del workflow main-only
 [`cloudflare-d1-production-migrations.yml`](../../.github/workflows/cloudflare-d1-production-migrations.yml)
-con SQL/hash, ledger 20→21, D1 e Recovery EU specifiche, PITR, gate
-`Main Release Gate`/CodeQL e readback. Richiede la credenziale GitHub
-già disponibile `CLOUDFLARE_D1_API_TOKEN`, distinta dal token di deploy
-Workers. Il readback GitHub del 30/11 conferma **solo il nome** del secret;
-il precedente utilizzo D1 del 15/11 non prova scadenza, policy IAM attuale
-o accesso alla nuova D1 Production. Il workflow deve attestarlo al preflight.
-**Non è una migrazione eseguita.**
+ha verificato SQL/hash, ledger 20→21, target D1 e Recovery EU specifici,
+bookmark PITR e gate `Main Release Gate`/CodeQL, usando la credenziale D1
+GitHub già esistente `CLOUDFLARE_D1_API_TOKEN`, separata dal deploy Workers.
+Il workflow è terminato `success` e il readback indipendente Cloudflare
+conferma app ledger 21, ultima `0021_kinde_provider_event_proof.sql`, tabella
+`STRICT`, tre trigger anti-modifica/insert non autorizzato e fence di
+completamento aggiornato; Recovery ledger 5, `sealed`/1, 0 denials.
+L'app conserva 1 principal, con 0 richieste, intenti, progressi, completamenti,
+target o eventi provider erasure. Non si è aperta Recovery, né è stato
+attivato un cron o cancellato un account. L'esito conferma l'accesso del
+token per **questa operazione**, non i suoi permessi minimi o la rotazione.
 Non è stato richiesto al proprietario un nuovo login Kinde: il
 [preflight ordinato](cf06-deletion-receipt-and-reconciliation.md)
 richiede prima prove tecniche e isolamento dell'owner di prova.
 
-## CF-06 · Prova Kinde firmata: codice distribuito, attivazione vietata senza GO · 30/11/2026
+## CF-06 · Checkpoint precedente allo schema 0021 · 30/11/2026
 
 La [PR #1579](https://github.com/gernotfound/logbook/pull/1579) ha integrato in
 `main` lo SHA `6355745a3c3ab7fea870e4c410bd841f514566c6`, versione
