@@ -1,8 +1,8 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-## Integrazione React account Kinde · candidato non pubblicato (30 novembre 2026)
+## Integrazione React account Kinde · candidato non attivato (30 novembre 2026)
 
-**CRITICAL — SOLO BRANCH / NO-GO FITNESS.** Il candidato successivo alla
+**CRITICAL — NO-GO FITNESS.** Il candidato successivo alla
 v2.812.0 collega l'entrypoint React della PWA al lifecycle Kinde già isolato:
 un solo osservatore della sessione, primo consenso esplicito, barra
 Home/Allenamento/Nutrizione/Dati e Home alimentata solo dal realm cifrato
@@ -14,7 +14,12 @@ Restano la cancellazione completa dell'account, altre funzioni della PWA e
 le verifiche end-to-end necessarie. Il mount non costruisce un utente
 Firebase, non attribuisce dati guest e non interpreta una sessione Kinde
 come permesso di leggere dati salute. Il vecchio parametro `collaudo-kinde`
-non concede accessi aggiuntivi.
+non concede accessi aggiuntivi. **Il wiring destinato al merge conserva
+`KindeAccountEntry identityOnly` in `src/App.tsx` e l'osservatore Kinde in
+modalità `identity` predefinita in `src/main.tsx`.** Le viste candidate
+restano accessibili soltanto ai test e ai montaggi isolati espliciti;
+la presenza del loro codice nel repository non attiva il fitness pubblico
+né sostituisce il GO.
 
 L'archivio esercizi candidato ora distingue personali/catalogo provenienti
 dallo stesso snapshot Kinde; duplica tramite il journal del realm e non
@@ -28,8 +33,9 @@ D1 sono le sole TheLogBook elencate, entrambe con `jurisdiction=eu`.
 Il Worker pubblico, all'ultimo readback documentato del 29/11, continua
 a respingere `/v1/*` con 404. Nessuna route, schema, segreto, registro o
 database è stato modificato per questa integrazione. Un eventuale merge
-del solo frontend sarebbe insufficiente e mostrerebbe una verifica non
-disponibile: **non distribuire senza gate Cloudflare e GO specifico**.
+con il candidato montato al posto di `identityOnly` sarebbe insufficiente
+e mostrerebbe una verifica non disponibile: **non attivare il fitness
+senza gate Cloudflare e GO specifico**.
 
 **Precondizione cancellazione CF-06 nel candidato:** il callback OIDC può
 memorizzare il riferimento Kinde esclusivamente cifrato, verificandolo prima

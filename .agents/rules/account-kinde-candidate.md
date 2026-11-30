@@ -6,13 +6,15 @@
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); verificare [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
-**Integrazione React candidata post-v2.812.0 (29/11):** il branch di
-integrazione monta `KindeAccountEntry candidateMode="fitness"` da `App`
-e riusa l'unico observer `KindeAccountSessionProvider mode="fitness"`.
-Il mount non è autorizzazione: il realm si apre soltanto dopo consenso
+**Integrazione React candidata post-v2.812.0 (29–30/11):** i test isolati
+montano `KindeAccountEntry candidateMode="fitness"` con l'unico observer
+`KindeAccountSessionProvider mode="fitness"`. Il codice destinato a `main`
+mantiene invece `KindeAccountEntry identityOnly` e il provider predefinito
+`identity`: la composizione candidata rimane non attivata nel pubblico.
+Il mount candidato non è autorizzazione: il realm si apre soltanto dopo consenso
 trusted, sessione/epoch e readiness cifrata; Kinde non diventa un finto
 `currentUser` Firebase e nessun writer guest può essere riusato.
-Il codice non è Production e non deve essere integrato/rilasciato prima di
+L'attivazione del candidato non deve essere rilasciata prima di
 chiudere i gate in [stato Cloudflare](../../docs/operations/cloudflare-current-state.md):
 recovery D1 `sealed`/gen1 verificata, API `/v1/*` pubbliche 404, lifecycle
 account e prove update PWA non ancora completi. Preservare i test del
@@ -75,8 +77,8 @@ snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
 è globale all'archivio, non alla
 sezione selezionata. La perdita di readiness nasconde Home, impostazioni e
 barra; il realm deve essere riaperto o riverificato prima di ridisegnarli.
-Questa convergenza di presentazione è parziale; il branch non è deployato e
-il runtime `main`/Production resta `identityOnly`.
+Questa convergenza di presentazione è parziale; il codice candidato non
+è montato nel pubblico e il runtime Production resta `identityOnly`.
 
 ### CF-03 — Orologio D1 per sessione e consenso
 

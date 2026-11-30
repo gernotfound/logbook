@@ -33,6 +33,21 @@ function renderAccount(isGuest = false) {
 }
 
 describe('shared Kinde session → candidate account entry', () => {
+    it('keeps the default public provider identity-only without a consent or fitness probe', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        render(
+            <AuthContext.Provider value={defaultAuthContext}>
+                <KindeAccountSessionProvider>
+                    <KindeAccountEntry identityOnly />
+                </KindeAccountSessionProvider>
+            </AuthContext.Provider>,
+        );
+        await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1));
+        expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+    });
+
     it('keeps the signed-out login controls and the single app heading contract', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         renderAccount();

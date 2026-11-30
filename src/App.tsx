@@ -289,8 +289,7 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
         <GlobalDialog />
         <div className="auth-entry">
           <h1 className="auth-entry-title">TheLogBook</h1>
-          <KindeAccountEntry candidateMode="fitness" candidateActivityEnabled
-            candidateLifecycleEnabled onLocalGuest={loginAsGuest} />
+          <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />
         </div>
       </div>
     );

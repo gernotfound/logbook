@@ -14,6 +14,6 @@ test('shows the unauthenticated entry screen with the application heading', () =
     expect(container.querySelector('#auth-overlay')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'TheLogBook' })).toBeDefined();
     expect(screen.getByTestId('kinde-identity-entry')).toBeDefined();
-    expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-mode')).toBe('fitness');
-    expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('false');
+    expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-mode')).toBeNull();
+    expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-identity-only')).toBe('true');
 });
