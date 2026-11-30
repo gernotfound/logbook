@@ -75,7 +75,8 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
     };
 
     return (
-        <section className="training-sub-view active exercise-library" aria-label="Archivio esercizi account">
+        <section className="training-sub-view active exercise-library"
+            aria-label={source === 'personal' ? 'Esercizi personali account' : 'Catalogo esercizi account'}>
             <header className="exercise-library-header">
                 <h2>Esercizi</h2>
                 {!editing && <button type="button" className="btn btn-primary exercise-create-button"

@@ -47,10 +47,13 @@ describe('catalogo esercizi Kinde', () => {
     it('separa personali e catalogo e duplica nel solo realm account', async () => {
         const realm = createRealm();
         render(<KindeCandidateExercises realm={realm} />);
+        expect(screen.getByRole('region', { name: 'Esercizi personali account' })).toBeDefined();
         expect(screen.getByText('Personale')).toBeDefined();
         expect(screen.queryByText('Globale')).toBeNull();
         expect(screen.getByText('Modifica: sì')).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Catalogo (1)' }));
+        expect(screen.getByRole('region', { name: 'Catalogo esercizi account' })).toBeDefined();
+        expect(screen.queryByRole('region', { name: 'Esercizi personali account' })).toBeNull();
         expect(screen.getByText('Globale')).toBeDefined();
         expect(screen.queryByText('Personale')).toBeNull();
         expect(screen.getByText('Modifica: no')).toBeDefined();
