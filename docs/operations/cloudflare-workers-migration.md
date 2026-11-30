@@ -1,4 +1,14 @@
-# TheLogBook — migrazione Cloudflare: runbook corrente
+# TheLogBook — migrazione Cloudflare: runbook e checkpoint storici
+
+> **Percorso corrente (30/11/2026):** TheLogBook usa la D1 applicativa
+> **Production** e la D1 **Recovery Production** indipendente; non predisporre
+> D1 remote di test/staging né conservare dati di collaudo. Il readback
+> Cloudflare del 30/11 conferma entrambe le D1 e il binding frontend `D1_API`,
+> non l'apertura della fitness API. Regressioni/restore distruttivi in locale/CI,
+> una sola accettazione PWA Production con owner autorizzato dopo i gate.
+> Le procedure test-owner e i ledger delle vecchie D1 sotto sono **storici**:
+> per migrazioni o attivazioni usare soltanto preflight/manifesti approvati
+> contro l'inventario live e richiedere il GO pertinente. [#1053](https://github.com/gernotfound/logbook/issues/1053) · [quadro operativo](cloudflare-current-state.md).
 
 > **26/11/2026:** consultare prima il [quadro operativo corrente](cloudflare-current-state.md), che sostituisce gli snapshot storici come fonte di stato. Il ledger remoto più recente è riportato soltanto nel quadro operativo e va verificato sul provider prima di ogni operazione; non dedurlo dal codice candidato. Non confondere build/deploy con applicazione schema. La decisione atomica di inattività e lo scheduler enqueue persistente 0017 sono candidati; il nuovo ingresso scheduled `inactivity-enqueue` richiede un secondo opt-in distinto da quello generale e il pin recovery esterno. Il manifesto non configura flag, cron o route. La regressione quota D1 per ogni boundary SQL verifica fail-closed e ripresa sintetica, non il consumo live; per il GO restano misure righe/CPU, policy di budget per cron e preflight quota. Il dispatcher account ha backoff SQL per owner nella 0020, ancora senza collaudo provider. Il boundary marker HTTP è candidato, non chiamato dal browser. Nessun cron attivo.
 
@@ -21,17 +31,19 @@ non impedisce modifiche manuali successive e non dimostra Auth, consenso,
 sync/ACK, restore o GO fitness. Un'eventuale nuova route richiede decisione
 esplicita e aggiornamento del contratto di esposizione.
 
-## CF-06 — Verificare lo schema candidato di cancellazione account
+## CF-06 — Schema candidato: procedura storica per D1 di prova (non eseguire su Production)
 
-- Il workflow applicativo manuale `cloudflare-d1-isolated-migrations.yml`
+- **Checkpoint precedente al fresh start, non una sequenza da rieseguire:** il workflow applicativo manuale `cloudflare-d1-isolated-migrations.yml`
   verifica il `main` remoto, il gate del relativo SHA e l'impronta della
-  migrazioni additive `0012`–`0020`. Per la D1 EU già usata per collaudare
-  l'identità Kinde, `upgrade_existing_test_db_0020` richiede un prefisso
+  migrazioni additive `0012`–`0020`. Sulla vecchia D1 EU usata per collaudare
+  l'identità Kinde, `upgrade_existing_test_db_0020` richiedeva un prefisso
   contiguo `0011`–`0020` e tabelle nuove ancora vuote. La 0014 aggiunge
   il checkpoint dello scheduler; la 0015 aggiunge il contatore di assegnazione, inizialmente zero. La 0016 aggiunge il checkpoint diagnostico inizialmente inutilizzato, con lease e generazioni. La 0017 aggiunge il checkpoint enqueue separato, anch'esso inizialmente inutilizzato; il preflight e readback rifiutano un checkpoint già usato. Nessun mount dello scanner enqueue. La 0018 impone il cap di cinque membership D1 valide senza modificare le 16 coordinate causali; il preflight rifiuta owner oltre cap con un conteggio aggregato. La 0019 aggiunge la modalità esplicita al ledger e sostituisce il fence CAS conservando il vincolo scadenza automatico; nessuna modifica a membership storiche, readback di colonna e trigger esatto. La 0020 aggiunge lo stato transitorio di retry per owner con trigger di pulizia terminale, inizialmente vuoto e privo di autorizzazione erasure. Il preflight verifica il controllo inattività iniziale paused/1 anche per ogni prefisso già a 0013 o superiore, prima di qualsiasi scrittura. Nessuna attiva il cron.
   Richiede bookmark Time Travel, repliche disabilitate, identità di
   collaudo presenti e zero consensi, ADK e job sanitari. Il percorso
-  predefinito richiede una D1 vuota.
+  predefinito richiedeva una D1 vuota. **Non creare una D1 test per ripeterlo:**
+  le D1 Production fresh hanno già un bootstrap documentato 20/20 e 5/5;
+  prima di un eventuale upgrade futuro verificare di nuovo il ledger live.
 - Il controllo dopo Wrangler verifica schema e ledger, tabelle nuove
   vuote, controllo inattività paused/generation 1, checkpoint scheduler
   iniziale non utilizzato, contatore dispatch a zero, checkpoint dry-run iniziale e inventario invariato

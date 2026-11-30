@@ -61,10 +61,13 @@ coerente. Metodo, esercitazioni e blocchi nella
 **MUST prima di GO restore:** prova monotona indipendente e completa per
 tutti gli owner, protocollo di scritture cross-resource che fallisce chiuso,
 fence applicato ad Auth/consenso/chiavi/sync/diritti anche durante il
-ripristino, e collaudo provider su ambiente sintetico isolato. Un backup
-JSON locale o una seconda copia della stessa D1 non è l'autorità richiesta.
-L'assenza di tale infrastruttura significa **NO-GO**: non usare la simulazione
-SQLite per giustificare un restore live. Specifica e limiti nel runbook
+ripristino, regressioni di restore con fixture SQLite locali/CI e readback
+non distruttivo della coppia D1 app + Recovery **Production**. Non creare
+un provider D1 test separato, né eseguire Time Travel distruttivo su Production
+come collaudo ordinario. Un backup JSON locale o una seconda copia della stessa
+D1 non è l'autorità richiesta. L'assenza di prova di sicurezza significa
+**NO-GO**: la simulazione SQLite non autorizza un restore live, che richiede
+inventario, piano, quiescenza e permesso specifico. Specifica e limiti nel runbook
 `docs/operations/cloudflare-workers-migration.md`.
 
 ## Copertura e limiti dei percorsi
@@ -174,7 +177,8 @@ di autenticazione, CSRF, rete, AEAD, revisione, formato o limite JSON di
 Il percorso resta **candidato non montato nel frontend pubblico**: prima di
 offrirlo in Impostazioni bisogna comporre i dati locali e la UX di consenso,
 proporre un backup facoltativo prima della revoca e verificare con browser
-e provider isolati. Non modificare `D1_API` pubblico per questo incremento.
+e provider Production autorizzati tramite l'unico collaudo finale. Non aprire
+route fitness per il solo incremento: il service binding `D1_API` esiste già.
 
 ## CF-05 — evidenze distinte prima della revoca Kinde (candidato 19/11/2026)
 
@@ -205,8 +209,9 @@ in memoria e' 64 MiB; il click di download non prova il salvataggio.
 Questa e' una fase preparatoria, **non collegata alla PWA pubblica**.
 Prima di offrire una funzione di backup/ripristino completo occorrono
 composizione causale lossless, gestione di copie orfane/bozze e UI
-esplicita prima della revoca, con test isolati browser/provider. Non
-abilitare il binding pubblico `D1_API` in base al solo test candidato.
+esplicita prima della revoca, con regressioni browser locali/CI e collaudo
+Production autorizzato. Il binding `D1_API` già presente non abilita
+automaticamente route, chiavi o consenso sulla sola prova candidata.
 
 ## CF-05 — preparazione di un Backup Schema 3 Kinde prima della revoca (candidato 19/11/2026)
 
@@ -309,7 +314,8 @@ journal, mai il file plaintext. L'adapter rifiuta owner diversi, backup
 parziali, consenso non corrente, vault/replica incoerenti e sessioni stale.
 La UI distingue ACK cloud verificato, sola variazione locale e journal pending.
 Un errore dopo commit locale non autorizza a dichiarare i dati immutati.
-La PWA pubblica non monta questa vista e non espone D1_API.
+La PWA pubblica non monta questa vista: il binding `D1_API` esistente
+non rende accessibile la feature senza policy e consenso verificati.
 
 
 ### CF-05 — rilascio obbligatorio della DEK durante il ripristino (20/11/2026)

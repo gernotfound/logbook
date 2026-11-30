@@ -109,7 +109,9 @@ L'identità arriva **esclusivamente** dal token Firebase; le chiavi sono server-
 Il trigger di prima emissione e la view che autorizza le scritture replica
 usano millisecondi interi come il Worker. Il consenso registrato nello stesso
 millisecondo è valido e ogni timestamp futuro resta escluso. Il ledger e
-le definizioni SQL effettive vanno verificati sul D1 isolato dopo la migration.
+le definizioni SQL effettive vanno verificate sulla D1 applicativa Production
+con ledger/hash e readback autorizzati; i casi distruttivi restano su fixture
+SQLite locali/CI, senza creare D1 remote di prova.
 
 **MUST (fence indipendente per ADK fitness):** l'endpoint Worker /v1/cloud-key/sync richiede la stessa prova primaria e lo stesso registro CF-08 usati dalle route replica. Verificarli prima del provisioning e dopo la decifratura, prima di costruire la risposta con la chiave. Se la seconda verifica fallisce, non rilasciare la chiave e azzerare il buffer. Un'ADK già emessa rimane cifrata nella D1 per la riconciliazione. La prova HTTP del percorso rights-only resta distinta.
 
@@ -150,7 +152,7 @@ custodia KEK provisionata né recovery remoto dimostrato.
 
 **MUST (CF-05/06, codice `0009/0010` integrato 15/11/2026):** una scrittura replica richiede wrapped ADK presente e marker issuance coerente; il solo marker non autorizza mutazioni. La finalizzazione sanitaria, dopo drain bounded delle tabelle, richiede una sola `INSERT ... SELECT ... RETURNING` SQL lease-fenced che elimina ADK, registra prova terminale immutabile e stato job `complete`/barriera `erased_before_revision` **atomicamente**. `RETURNING` vuoto è contesa; ACK perso/ambiguo richiede lettura D1 primaria di job, prova, stato, residui e chiave, non successo presunto. `never-issued` è diverso da marker presente ma ADK mancante; il marker resta durevole. Il runner D-02a ha eseguito 8/8 test finalizzatore sintetici.
 
-**NON-GO funzionale (readback D1 aggiornato 15/11/2026):** le dieci migrazioni `0001`–`0010` sono state applicate e lette direttamente sulla D1 EU isolata `thelogbook-cf02-eu-isolated-20261113` (repliche disabilitate); la view `sync_writable_cloud_key`, la tabella `health_erasure_finalizations` e i trigger `0009`/`0010` esistono. La presenza dello schema non prova la disponibilità del servizio: non esiste route ADK pubblica, integrazione Kinde/ADK nella PWA, KEK Cloudflare provisionata o restore verificato. Non dichiarare E2EE né ritorno sicuro di dati locali dopo perdita del profilo device.
+**Checkpoint storico NON-GO (15/11/2026, non baseline provider corrente):** le dieci migrazioni `0001`–`0010` erano state applicate alla D1 EU di prova `thelogbook-cf02-eu-isolated-20261113`, successivamente dismessa. Il readback del 30/11 conferma invece due **nuove D1 Production**, applicativa e Recovery, non la validità dell'antico ledger. La presenza dello schema o del binding `CLOUD_ACCOUNT_KEK_V1` per nome/tipo non prova accesso fitness, corretta custodia della stessa KEK o cold-restore. Non dichiarare E2EE né recupero di dati rimasti solo offline dopo perdita totale del profilo device; verificare i gate attuali sul provider pertinente.
 
 ## Integrazioni da preservare
 

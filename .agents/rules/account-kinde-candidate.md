@@ -286,7 +286,9 @@ trusted al rientro online, quando `refresh()` riconcilia il journal
 senza ripetere l'intento. Dopo un reload offline il realm candidato
 non può ancora riaprire l'account. Prima del GO restano il lifecycle
 completo di UI, reload, multitab e logout, WebKit su dispositivo e
-prove sul provider isolato. **Il frontend pubblico resta identity-only.**
+prove non distruttive autorizzate sul provider Production e regressioni
+locali/CI. **Il frontend pubblico resta identity-only**: `D1_API` esiste
+come binding privato ma non concede il fitness.
 
 ### CF-03/04 — Intento fitness Kinde con journal cifrato e ricevuta D1 (21/11/2026)
 

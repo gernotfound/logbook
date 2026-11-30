@@ -4,16 +4,15 @@
 
 **Non inferire:** il codice candidato o un job accettato non prova cron attivo, cleanup completo o GO Production.
 
-**Checkpoint live test-only 29/11/2026 (non generale):** dopo
-[#1543](https://github.com/gernotfound/logbook/pull/1543), il Worker
-separato `thelogbook-cf06-health-erasure-test-isolated` ha script
-verificato, secret UID unico, due D1 indipendenti, schedule UTC 5 minuti,
-expiry 02/12 e recovery `open`/generazione 2 in Cloudflare. Nessun job
-o consenso esisteva al preflight; l'esecuzione cron e la finalizzazione
-reale non sono ancora provate. Questa eccezione **non** abilita il
-manifesto CF-06 generale, account deletion o inattività. Prima del
-test di revoca conservare gate su owner, prove e quote; alla scadenza
-rimuovere la schedule e verificare il registro.
+**Stato Production (D1 confermate il 30/11; Worker dal readback 29/11):** il Worker temporaneo
+`thelogbook-cf06-health-erasure-test-isolated` e le vecchie D1 di prova
+sono **dismessi** (censimento in [quadro operativo](../../docs/operations/cloudflare-current-state.md));
+restano due D1 Production, applicativa e Recovery separata. Recovery era
+`sealed`/generazione 1 all'ultimo readback SQL documentato, da riverificare
+prima di qualsiasi operazione. Nessun test-owner o cron remoto di prova va
+ricreato, e nessun job/account deletion è autorizzato da questo contratto.
+L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recovery
+`open`/2 è **solo cronologia**, non il programma operativo corrente.
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); lo [stato Cloudflare](../../docs/operations/cloudflare-current-state.md) prevale sui checkpoint datati per l'ultimo readback documentato.
 
@@ -37,7 +36,7 @@ L'attività online candidata usa `recordKindeForegroundActivity` dopo Auth Gate,
 
 **Pin recovery comune agli ingressi scheduled CF-06 (candidato 26/11/2026):** la generazione catturata dalla scansione account e dalle lane sanitarie deriva ora obbligatoriamente da `CF06_RECOVERY_GENERATION`, non soltanto dallo stato `open` leggibile nel registro recovery ripristinabile. Il pin è decimale canonico, positivo e safe integer; sua assenza o malformazione pausa prima di leggere D1, mentre il pin obsoleto fallisce chiuso prima dell'assegnazione del turno e dei lease applicativi. Vale anche per dry-run ed enqueue inattività, senza più una variabile separata. Per continuare dopo seal/restore/reopen serve una nuova autorizzazione operativa esterna e la verifica di quiescenza/continuità; cambiare il numero da solo non abilita alcun job. Manifesto, cron e provider restano disabilitati; non è prova di GO.
 
-**Ingresso aggiuntivo di collaudo limitato (29/11/2026):** il manifesto
+**Checkpoint storico del collaudo dismesso (29/11/2026):** il manifesto
 `cloudflare/jobs/wrangler.test-owner.jsonc` e l'entrypoint
 `health-erasure-test-owner-worker.mjs` sono **separati** dal candidato
 generale. Il proprietario ne ha autorizzato l'attivazione solo per il
@@ -48,8 +47,9 @@ prima di D1. Entrambe le selezioni, job sanitario e retry del cutoff
 indipendente, sono limitate per UID **nella SQL**, non tramite una verifica
 successiva al DELETE. Non avviano erasure account o inattività; nessuna
 nuova route pubblica. Il `wrangler.isolated.jsonc` generale rimane
-unscheduled. La configurazione Git non prova installazione, esecuzione
-o cancellazione live; dopo scadenza togliere la schedule con readback.
+unscheduled. La configurazione Git non prova installazione o esecuzione;
+la dismissione del Worker e della schedule è registrata nel readback
+successivo, non va ripianificata una sua riattivazione.
 
 L'[inventario D1](../../docs/operations/cloudflare-d1-data-inventory.json) classifica le tabelle applicative e recovery, distingue cancellazione fisica, prove mantenute e controlli di restore. La suite `cf06-d1-data-inventory.node.mjs` applica tutte le migrazioni, confronta le tabelle effettive e le allowlist esplicite di erasure, e rifiuta nuove tabelle non classificate. Classificare non autorizza DELETE; la durata delle prove e la minimizzazione rimangono soggette a revisione privacy #824/#835. Non usare questo inventario per generare cancellazioni.
 
