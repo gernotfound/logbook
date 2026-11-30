@@ -1,6 +1,7 @@
 import { readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
 import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
 import { confirmKindeManualErasure } from '../jobs/kinde-manual-erasure-confirmation.mjs';
+import { fetchPrivateAuthGate } from './private-auth-gate-response.mjs';
 
 export const DELETION_START_PATH = '/api/auth/kinde/deletion/start';
 export const DELETION_CALLBACK_PATH = '/api/auth/kinde/deletion/callback';
@@ -23,7 +24,7 @@ function externalGeneration(env) {
 }
 
 async function verifiedDeletionClaims(request, env) {
-  const response = await env.AUTH_GATE.fetch(new Request(INTERNAL_AUTH, {
+  const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
     method: 'POST', headers: {
       origin: env.APP_ORIGIN, 'x-original-method': 'POST',
       'x-original-route': '/v1/account/deletion/start',
@@ -31,8 +32,7 @@ async function verifiedDeletionClaims(request, env) {
       'x-csrf-token': request.headers.get('x-csrf-token') ?? '',
     },
   }));
-  if (!response.ok) return null;
-  const claims = await response.json();
+  if (status < 200 || status >= 300) return null;
   return claims?.authenticated === true && claims.csrfVerified === true
     && claims.rateGatePassed === true && typeof claims.emailVerified === 'boolean'
     && UID.test(claims.uid) && Number.isSafeInteger(claims.fenceEpoch) && claims.fenceEpoch >= 1
