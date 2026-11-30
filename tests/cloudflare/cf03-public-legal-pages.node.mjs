@@ -5,13 +5,16 @@ import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const about = readFileSync('public/about.html', 'utf8');
 const privacy = readFileSync('public/privacy.html', 'utf8');
+const terms = readFileSync('public/terms.html', 'utf8');
 const appPrivacy = readFileSync('src/pages/PrivacyPolicy.tsx', 'utf8');
+const appTerms = readFileSync('src/pages/TermsAndConditions.tsx', 'utf8');
+const legalVersions = readFileSync('src/lib/legalVersions.ts', 'utf8');
 const css = readFileSync('public/legal-pages.css', 'utf8');
 const sw = readFileSync('src/sw.ts', 'utf8');
 const config = JSON.parse(readFileSync('cloudflare/wrangler.jsonc', 'utf8'));
 
 void test('public documents are static, correctly labeled and linked for Google OAuth', () => {
-  for (const [route, html] of [['about', about], ['privacy', privacy]]) {
+  for (const [route, html] of [['about', about], ['privacy', privacy], ['terms', terms]]) {
     assert.match(html, /<!doctype html>/i, route);
     assert.match(html, /<html lang="it">/, route);
     assert.ok(html.includes('rel="canonical" href="https://thelogbook.me/' + route + '"'), route);
@@ -20,6 +23,9 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.doesNotMatch(html, /<script\b|<form\b|https?:\/\/[^" ]+\.js/i, route);
   }
   assert.match(about, /href="\/privacy">Informativa sulla privacy/);
+  assert.match(about, /href="\/terms">Termini/);
+  assert.match(privacy, /href="\/terms">Termini/);
+  assert.match(terms, /href="\/privacy">Privacy/);
   assert.match(about, /Allenamenti, alimentazione e progressi/);
   assert.match(privacy, /identificatore univoco/);
   assert.match(privacy, /Google Sign-In/);
@@ -35,6 +41,25 @@ void test('public documents are static, correctly labeled and linked for Google 
   }
   assert.match(privacy, /non vengono venduti/);
   assert.match(privacy, /thelogbook\.privacy@gmail\.com/);
+  const publicSections = [...terms.matchAll(/<h2 id="[^"]+">([^<]+)<\/h2>/g)].map(match => match[1]);
+  const inAppSections = [...appTerms.matchAll(/<Section title="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(publicSections.length, 11);
+  assert.deepEqual(publicSections, inAppSections);
+  const normalizedPublic = terms.replace(/\s+/g, ' ');
+  const normalizedInApp = appTerms.replace(/\s+/g, ' ');
+  for (const phrase of ['Gerardo Califano', 'La semplice visita delle pagine pubbliche non costituisce accettazione',
+    '12 mesi senza attività', 'senza email preventiva', 'cifratura end-to-end',
+    'l\'esportazione prima della revoca è facoltativa', 'legge italiana']) {
+    assert.ok(normalizedPublic.toLowerCase().includes(phrase.toLowerCase()), 'public terms: ' + phrase);
+    assert.ok(normalizedInApp.toLowerCase().includes(phrase.toLowerCase()), 'in-app terms: ' + phrase);
+  }
+  const version = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
+  assert.ok(version);
+  assert.ok(terms.includes('Versione ' + version + ' · Aggiornati al 30 novembre 2026'));
+  assert.match(appTerms, /Versione \{LEGAL_VERSIONS\.terms\} · Aggiornati al 30 novembre 2026/);
+  for (const document of [terms, appTerms]) {
+    assert.doesNotMatch(document, /Firebase|Vercel|in sviluppo|lavori in corso|in preparazione|\[VERIFY|7 bis/i);
+  }
   assert.doesNotMatch(css, /@import|url\(https?:|javascript:/i);
 });
 
@@ -49,6 +74,6 @@ void test('public pages bypass Workers API and unknown paths remain 404', () => 
 void test('PWA navigation fallback excludes public documents and the Kinde diagnostic', () => {
   const denylist = sw.match(/denylist:\s*\[([^\]]*)\]/)?.[1] ?? '';
   assert.ok(denylist.includes("/^\\/__\\//"), 'Firebase Auth helper exclusion must remain');
-  assert.ok(denylist.includes("/^\\/(?:about|privacy|verifica-accesso)(?:\\/|\\.html|$)/"), 'public legal page exclusion must remain');
+  assert.ok(denylist.includes("/^\\/(?:about|privacy|terms|verifica-accesso)(?:\\/|\\.html|$)/"), 'public legal page exclusion must remain');
   assert.match(sw, /createHandlerBoundToURL\('\/index\.html'\)/);
 });

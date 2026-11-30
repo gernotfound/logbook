@@ -15,13 +15,13 @@ const DATA_WORKER_NAME = 'thelogbook-api-isolated';
 const LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
   ['CONSENT_PRIVACY_VERSION', '1.3.10'],
-  ['CONSENT_TERMS_VERSION', '1.2.5'],
+  ['CONSENT_TERMS_VERSION', '1.2.6'],
 ];
 // Read-only preflight may observe the last deployed legal revision. After the
 // two private Workers are deployed, the strict readback must see only current.
 const PRIOR_LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
-  ['CONSENT_PRIVACY_VERSION', '1.3.9'],
+  ['CONSENT_PRIVACY_VERSION', '1.3.10'],
   ['CONSENT_TERMS_VERSION', '1.2.5'],
 ];
 

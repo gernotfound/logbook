@@ -126,7 +126,7 @@ void test('terminal erasure keeps consent status readable without restoring the 
       },
     }), {
       DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.10',
-      CONSENT_TERMS_VERSION: '1.2.5',
+      CONSENT_TERMS_VERSION: '1.2.6',
       API_RATE_LIMITER: { limit: async () => ({ success: true }) },
     });
     assert.equal(denied.status, 401);

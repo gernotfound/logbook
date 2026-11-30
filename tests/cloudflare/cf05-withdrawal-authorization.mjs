@@ -25,7 +25,7 @@ void test('trusted withdrawal atomically fences sync and queues erasure without 
       method: 'POST', headers: { origin: ORIGIN, cookie: f.cookie,
         'x-original-method': 'POST', 'x-original-route': '/v1/sync/control' },
     }), { DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.10',
-      CONSENT_TERMS_VERSION: '1.2.5', API_RATE_LIMITER: { limit: async () => ({ success: true }) } });
+      CONSENT_TERMS_VERSION: '1.2.6', API_RATE_LIMITER: { limit: async () => ({ success: true }) } });
     assert.equal(blocked.status, 401);
     assert.equal((await call(f, '/v1/consent/status')).body.status, 'withdrawn');
     assert.equal((await call(f, '/v1/consent/withdraw', { body: withdrawal })).status, 200);
@@ -118,7 +118,7 @@ void test('withdrawal is owner-scoped and never affects another principal', asyn
       method: 'POST', headers: { origin: ORIGIN, cookie: b.cookie,
         'x-original-method': 'POST', 'x-original-route': '/v1/sync/control' },
     }), { DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.10',
-      CONSENT_TERMS_VERSION: '1.2.5', API_RATE_LIMITER: { limit: async () => ({ success: true }) } });
+      CONSENT_TERMS_VERSION: '1.2.6', API_RATE_LIMITER: { limit: async () => ({ success: true }) } });
     assert.equal(stillAuthorized.status, 200);
   } finally { f.close(); }
 });

@@ -2,6 +2,7 @@ import React, { useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { LEGAL_VERSIONS } from '../lib/legalVersions';
 
 export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   useScrollLock();
@@ -32,7 +33,6 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
         flexDirection: 'column',
         maxHeight: 'calc(100vh - 48px)',
       }}>
-        {/* Header sticky */}
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -48,7 +48,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
               Termini e condizioni
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Aggiornati al 6 novembre 2026
+              Versione {LEGAL_VERSIONS.terms} · Aggiornati al 30 novembre 2026
             </p>
           </div>
           <button
@@ -63,7 +63,6 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
           </button>
         </div>
 
-        {/* Body scrollabile */}
         <div style={{
           overflowY: 'auto',
           padding: '24px',
@@ -71,70 +70,143 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
           lineHeight: '1.7',
           fontSize: 'var(--font-size-body)',
         }}>
-          <Section title="1. Accettazione dei termini">
+          <Section title="1. Il servizio e il suo gestore">
             <p>
-              Installando, accedendo o utilizzando TheLogBook ("l'Applicazione"), l'utente accetta di essere vincolato dai presenti Termini e condizioni. Se non si accettano questi termini, non utilizzare l'Applicazione.
+              TheLogBook è un'applicazione web progressiva gratuita per organizzare allenamenti,
+              alimentazione e misurazioni corporee a uso personale. È messa a disposizione da
+              <strong> Gerardo Califano</strong>, persona fisica, senza abbonamenti o acquisti nell'app.
             </p>
           </Section>
 
-          <Section title="2. Disclaimer medico (importante)">
-            <div style={{ padding: '16px', backgroundColor: 'var(--danger-soft)', border: '1px solid var(--danger-color)', borderRadius: '8px', color: 'var(--text-main)' }}>
-              <strong>TheLogBook non fornisce consulenza medica.</strong>
-              <p style={{ marginTop: '8px', marginBottom: 0 }}>
-                L'Applicazione è progettata unicamente per tracciare e monitorare l'allenamento fisico e l'alimentazione a scopo informativo e personale. Nessuna informazione fornita dall'Applicazione costituisce parere medico, diagnosi o trattamento.
-                Prima di intraprendere qualsiasi nuovo programma di allenamento o dieta, si consiglia di consultare un medico o un professionista sanitario qualificato.
-              </p>
-            </div>
-          </Section>
-
-          <Section title="3. Disponibilità del software">
+          <Section title="2. Accesso, accettazione e maggiore età">
             <p>
-              TheLogBook è un progetto amatoriale messo a disposizione gratuitamente da una persona fisica. L'Applicazione viene resa disponibile senza garanzia di continuità assoluta o di uno specifico livello di uptime. Restano ferme le garanzie e le responsabilità che non possono essere escluse o limitate dalla legge applicabile.
+              Il servizio è riservato a persone di almeno 18 anni. L'età viene confermata mediante
+              una dichiarazione distinta dall'accettazione dei Termini e dal consenso al trattamento
+              dei dati relativi alla salute.
             </p>
-            <p style={{ marginTop: '8px' }}>
-              Il titolare può modificare, sospendere o interrompere funzionalità nei limiti consentiti dalla legge e degli eventuali accordi applicabili. Il salvataggio locale è automatico e, per gli account, i dati supportati vengono sincronizzati con il cloud quando connessione e autorizzazioni lo consentono. Le esportazioni JSON e CSV sono facoltative e producono file non cifrati; dati ospite e modifiche non ancora sincronizzate potrebbero andare persi se l'archivio del dispositivo viene eliminato.
+            <p>
+              Per utilizzare le funzioni fitness è richiesta l'accettazione espressa di questi Termini.
+              La semplice visita delle pagine pubbliche non costituisce accettazione. Chi non intende
+              accettarli non deve attivare le funzioni che la richiedono.
             </p>
           </Section>
 
-          <Section title="4. Limitazione di responsabilità">
+          <Section title="3. Modalità ospite e account">
             <p>
-              L'uso dell'Applicazione avviene sotto la responsabilità dell'utente, nei limiti consentiti dalla legge applicabile. TheLogBook non garantisce risultati specifici, inclusi perdita di peso o aumento della massa muscolare, e non sostituisce valutazioni mediche o professionali. Le limitazioni previste in questa sezione non escludono responsabilità che non possono essere escluse o limitate per legge.
+              Puoi usare TheLogBook senza account, conservando i dati fitness sul dispositivo,
+              oppure creare un account con email e password o con accesso Google tramite Kinde.
+              Le credenziali sono gestite dal servizio di autenticazione; sei tenuto a proteggerle
+              e a non consentire ad altri l'uso del tuo account.
+            </p>
+            <p>
+              I dati della modalità ospite non vengono sincronizzati con il cloud. Il passaggio
+              a un account non trasferisce automaticamente l'archivio ospite né il relativo consenso.
+              Per gli account, i dati fitness supportati possono essere sincronizzati in forma cifrata,
+              quando la connessione e le autorizzazioni lo consentono.
             </p>
           </Section>
 
-          <Section title="5. Età minima">
+          <Section title="4. Dati personali e consenso salute">
             <p>
-              L'Applicazione è destinata esclusivamente a persone maggiorenni (18 anni o più). I minori non devono creare un account né utilizzare il servizio.
+              Le informazioni che inserisci possono rivelare dati relativi alla salute. Per le
+              funzioni fitness viene richiesto un consenso esplicito e separato, revocabile in
+              qualsiasi momento da Impostazioni → Privacy. Senza il consenso, le funzioni fitness
+              non sono disponibili.
+            </p>
+            <p>
+              La revoca blocca immediatamente le funzioni fitness sul dispositivo. Per gli account,
+              quando la revoca raggiunge il server, avvia la cancellazione dei dati fitness e delle
+              relative chiavi cloud, senza eliminare automaticamente l'identità di accesso.
+              Se sei offline, la cancellazione cloud attende il collegamento. Una nuova attivazione
+              delle funzioni fitness è possibile soltanto dopo la verifica del completamento della
+              cancellazione e con un nuovo consenso esplicito.
+            </p>
+            <p>
+              L'esportazione prima della revoca è facoltativa e non condiziona la revoca. Per
+              informazioni su finalità, fornitori, conservazione e diritti consulta l'
+              <a href="/privacy">Informativa sulla privacy</a>.
             </p>
           </Section>
 
-          <Section title="6. Account e sicurezza">
+          <Section title="5. Conservazione dei dati e backup">
             <p>
-              Se decidi di creare un account cloud, sei responsabile di mantenere sicure le credenziali e i metodi di autenticazione associati al tuo account, inclusi eventuali provider esterni. Il titolare può limitare o chiudere un account quando ciò è necessario per sicurezza, prevenzione di abusi, rispetto della legge o violazioni sostanziali di questi Termini.
+              I dati ospite e le modifiche non ancora sincronizzate possono andare persi se
+              l'archivio del browser o del dispositivo viene cancellato o diventa inaccessibile.
+              La sincronizzazione non sostituisce la possibilità di esportare una copia personale.
+              Le esportazioni JSON e CSV sono facoltative e producono file leggibili in chiaro,
+              che devi custodire con attenzione.
+            </p>
+            <p>
+              Gli archivi fitness sono protetti con cifratura, ma non con cifratura end-to-end:
+              componenti autorizzati del servizio possono gestire le chiavi necessarie al
+              funzionamento, al recupero e alla cancellazione. Nessuna protezione elimina
+              completamente i rischi legati alla perdita o alla compromissione del dispositivo.
             </p>
           </Section>
 
-          <Section title="7. Dati dell'utente">
+          <Section title="6. Uso corretto del servizio">
             <p>
-              Mantieni i diritti sui contenuti e sui dati che inserisci nell'Applicazione. Le funzioni di backup, esportazione e cancellazione disponibili nell'app sono descritte anche nell'Informativa sulla privacy, che disciplina il trattamento dei dati personali e i relativi tempi di conservazione.
+              Mantieni i diritti sui contenuti che inserisci. Ti impegni a utilizzare TheLogBook
+              in modo lecito, senza tentare di accedere ai dati altrui, compromettere la sicurezza
+              del servizio o ostacolarne il funzionamento. TheLogBook non prevede la condivisione
+              degli archivi fitness con altri utenti, allenatori o palestre.
             </p>
           </Section>
 
-          <Section title="7 bis. Consenso ai dati salute e sospensione del servizio">
+          <Section title="7. Informazioni su allenamento e salute">
             <p>
-              TheLogBook richiede un consenso separato ed esplicito per i trattamenti dei dati relativi alla salute. Puoi revocarlo da Impostazioni → Privacy. In tal caso tutte le funzioni fitness, inclusi allenamento, nutrizione e diario, rimangono sospese; non è disponibile una modalità di utilizzo ridotta.
-            </p>
-            <p>
-              Prima di confermare la revoca puoi esportare facoltativamente i dati JSON. La revoca sospende subito le funzioni fitness; dopo la conferma del server avvia automaticamente la cancellazione dei dati applicativi, inclusi profilo fitness, allenamenti, nutrizione e misurazioni, senza eliminare l'account di accesso. Se sei offline, la richiesta cloud resta in attesa. L'esportazione non è obbligatoria e i dati cancellati non sono ripristinabili dall'app: una nuova accettazione esplicita consente di ripartire da zero solo dopo la verifica del completamento. Puoi cancellare l'intero account separatamente.
-            </p>
-            <p>
-              TheLogBook è gestito da <strong>Gerardo Califano</strong>, persona fisica. Per richieste sulla privacy: <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>. Gli ulteriori dettagli sul trattamento e sui diritti sono riportati nell'informativa privacy.
+              <strong>TheLogBook non fornisce consulenza medica, diagnosi o trattamenti.</strong>
+              I dati e le visualizzazioni servono a registrare e consultare informazioni personali;
+              non sostituiscono la valutazione di un medico, dietista o altro professionista
+              qualificato. Prima di cambiare allenamento o alimentazione, soprattutto in presenza
+              di condizioni mediche, rivolgiti a un professionista competente.
             </p>
           </Section>
 
-          <Section title="8. Legge applicabile">
+          <Section title="8. Disponibilità, modifiche e sicurezza">
             <p>
-              I presenti Termini sono disciplinati dalla legge applicabile. Restano salve le tutele inderogabili riconosciute all'utente dalla normativa eventualmente applicabile, incluse quelle relative a consumatori e protezione dei dati personali.
+              Il servizio può richiedere manutenzione, aggiornamenti o sospensioni temporanee.
+              Non è promesso un livello di disponibilità ininterrotta. Funzionalità o condizioni
+              possono essere modificate per ragioni tecniche, di sicurezza o legali, nel rispetto
+              dei diritti applicabili. Le modifiche sostanziali dei Termini vengono comunicate
+              con modalità appropriate e, quando necessario, richiedono una nuova accettazione.
+            </p>
+            <p>
+              L'accesso può essere limitato o sospeso nei casi di violazioni sostanziali dei Termini,
+              abusi o rischi per la sicurezza, nel rispetto della legge applicabile.
+            </p>
+          </Section>
+
+          <Section title="9. Inattività e cancellazione dell'account">
+            <p>
+              Puoi richiedere la cancellazione dell'account separatamente dalla revoca del consenso
+              salute. Gli account cloud sono eliminati dopo <strong>12 mesi senza attività
+              autenticata rilevata online</strong>, senza email preventiva. L'uso esclusivamente
+              offline non aggiorna tale attività: anche in quel caso l'account cloud può scadere.
+              Puoi collegarti online o esportare i dati disponibili prima della scadenza.
+            </p>
+            <p>
+              Le copie già esportate e i dati su dispositivi che non si riconnettono non possono
+              essere cancellati a distanza. Le operazioni di cancellazione e i limiti relativi
+              a registri tecnici e copie dei fornitori sono descritti nell'Informativa sulla privacy.
+            </p>
+          </Section>
+
+          <Section title="10. Responsabilità e diritti inderogabili">
+            <p>
+              TheLogBook non promette risultati fisici, nutrizionali o sanitari specifici.
+              L'utente resta responsabile delle proprie decisioni su attività fisica e alimentazione.
+              Nessuna disposizione di questi Termini esclude o limita responsabilità, garanzie
+              o altri diritti che la legge non consente di escludere o limitare.
+            </p>
+          </Section>
+
+          <Section title="11. Legge applicabile e contatti">
+            <p>
+              Ai presenti Termini si applica la legge italiana, ferme restando le tutele
+              inderogabili previste dalla normativa applicabile, comprese quelle in materia
+              di consumatori e protezione dei dati personali. Per richieste riguardanti i
+              dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.
             </p>
           </Section>
 
@@ -148,8 +220,6 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
     </div>
   );
 };
-
-// --- Componenti e stili di supporto ---
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div style={{ marginBottom: '28px' }}>

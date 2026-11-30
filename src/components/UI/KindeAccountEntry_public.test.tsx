@@ -7,6 +7,14 @@ import { KindeCandidateBoundaryError, readKindeCandidateAccess, revokeKindeCandi
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 
 describe('public Kinde identity-only entry boundary', () => {
+    it('exposes both legal documents before login without starting an authentication request', async () => {
+        render(<KindeAccountEntry identityOnly />);
+        const navigation = await screen.findByRole('navigation', { name: 'Documenti legali' });
+        const anchors = Array.from(navigation.querySelectorAll('a'));
+        expect(anchors.map(anchor => anchor.getAttribute('href'))).toEqual(['/privacy', '/terms']);
+        expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
+    });
+
     it('does not automatically replay a rate-limited identity check on focus or reconnect', async () => {
         vi.mocked(readKindeCandidateIdentity).mockRejectedValueOnce(new KindeCandidateBoundaryError(429))
             .mockResolvedValue({ kind: 'signed-out' });

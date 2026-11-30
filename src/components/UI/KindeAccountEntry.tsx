@@ -208,6 +208,10 @@ function KindeAccountEntryView({
                         <span className="auth-guest-action__detail">I dati saranno salvati solo sul dispositivo.</span>
                     </button>}
                     <KindeInstallEntry />
+                    <nav aria-label="Documenti legali" className="auth-legal-links">
+                        <a href="/privacy">Informativa sulla privacy</a>
+                        <a href="/terms">Termini e condizioni</a>
+                    </nav>
                 </>
             )}
             {phase === 'consent-required' && (

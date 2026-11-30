@@ -14,7 +14,7 @@ const routesPath = '/client/v4/zones/' + zone + '/workers/routes';
 const legal = [
   { name: 'API_ORIGIN', type: 'plain_text', text: 'https://thelogbook.me' },
   { name: 'CONSENT_PRIVACY_VERSION', type: 'plain_text', text: '1.3.10' },
-  { name: 'CONSENT_TERMS_VERSION', type: 'plain_text', text: '1.2.5' },
+  { name: 'CONSENT_TERMS_VERSION', type: 'plain_text', text: '1.2.6' },
 ];
 const settings = {
   [gate]: { bindings: [
@@ -169,7 +169,7 @@ void test('cutover preflight accepts only a known, correctly paired old D1 witho
 void test('legal revision rollout accepts only the known prior pair at preflight, never at final readback', async () => {
   const prefix = '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/';
   const prior = name => settings[name].bindings.map(binding =>
-    binding.name === 'CONSENT_PRIVACY_VERSION' ? { ...binding, text: '1.3.9' } : binding);
+    binding.name === 'CONSENT_TERMS_VERSION' ? { ...binding, text: '1.2.5' } : binding);
   const previous = {
     [prefix + gate + '/settings']: { success: true, result: { bindings: prior(gate) } },
     [prefix + dataWorker + '/settings']: { success: true, result: { bindings: prior(dataWorker) } },
@@ -185,7 +185,7 @@ void test('legal revision rollout accepts only the known prior pair at preflight
     assert.ok(mock.calls.every(call => call.method === 'GET'));
   }
   for (const [field, value] of [
-    ['CONSENT_PRIVACY_VERSION', '1.3.8'],
+    ['CONSENT_PRIVACY_VERSION', '1.3.9'],
     ['CONSENT_PRIVACY_VERSION', '1.3.11'],
     ['CONSENT_TERMS_VERSION', '1.2.4'],
     ['API_ORIGIN', 'https://other.example'],
@@ -199,7 +199,7 @@ void test('legal revision rollout accepts only the known prior pair at preflight
       /origin or legal version mismatch/);
   }
   const wrongType = prior(dataWorker).map(binding =>
-    binding.name === 'CONSENT_PRIVACY_VERSION'
+    binding.name === 'CONSENT_TERMS_VERSION'
       ? { ...binding, type: 'secret_text' } : binding);
   const mock = cloudflareMock({ [prefix + dataWorker + '/settings']: {
     success: true, result: { bindings: wrongType },
