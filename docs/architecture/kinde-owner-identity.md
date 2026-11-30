@@ -1,6 +1,6 @@
 # CF-01 / ADR-1 — identità stabile del proprietario Kinde
 
-**Stato:** decisione tecnica adottata nella baseline *candidata* Workers/D1; non autorizza l'accesso fitness pubblico. **Ambito:** mapping dell'identità, namespace e cancellazione account. Le ADR sui flussi, sulle versioni e sui limiti di rilascio restano aperte in [#1055](https://github.com/gernotfound/logbook/issues/1055).
+**Stato:** ADR-1 adottata per la baseline *candidata* Workers/D1; [CF-01 #1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa nel perimetro architetturale**, con ADR-1…4 completate. Non autorizza fitness pubblico né prova Kinde/Workers/D1 live. **Ambito:** mapping dell'identità, namespace e cancellazione account; i gate di implementazione, runtime e rilascio restano nelle issue CF competenti.
 
 **Fonti del contratto:** [AGENTS](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [archivio cifrato](../../.agents/rules/secure-storage.md), [consenso salute](../../.agents/rules/health-consent.md). Questo documento descrive una scelta tecnica verificabile nel codice; lo stato di D1, Kinde e del browser va rilevato separatamente al momento dell'uso.
 
@@ -52,4 +52,4 @@ La resistenza alle collisioni di SHA-256 non è una prova matematica di impossib
 - **Regressioni:** `tests/cloudflare/cf03-kinde-login-proof.node.mjs` e `cf06-kinde-erasure-target.node.mjs` includono firma/nonce, subject e tenant diversi, provisioning concorrente, stato disabled/deleted, lost ACK, sigillo e cancellazione con fence. I test sintetici non sostituiscono il browser, il tenant e il database remoto.
 - **Non attestato qui:** mapping di account Kinde reali dopo eventuale linking, custodia/restore KEK, completamento della cancellazione nel provider, comportamento Safari/iOS, applicazione di tutte le migrazioni isolate e GO del prodotto.
 
-L'ADR definisce **come nominare il proprietario**. Non approva da sola l'accesso ai dati salute, né dichiara concluse le altre ADR di [#1055](https://github.com/gernotfound/logbook/issues/1055).
+L'ADR definisce **come nominare il proprietario**. Le altre ADR di [#1055](https://github.com/gernotfound/logbook/issues/1055) sono **concluse come decisioni architetturali**; non sono prove di accesso salute, cancellazione o GO Production, che restano nelle issue CF-03/05/06/09.
