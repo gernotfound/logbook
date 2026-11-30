@@ -70,6 +70,25 @@ La prova reale segue **esclusivamente** le precondizioni e gli STOP di
 specifico quando esista un'azione rischiosa concretamente pronta.
 **CF-05 resta PARZIALE; fitness NO-GO.**
 
+## CF-05 · SEC-5: export pre-revoca senza issuance implicita (T3, 30/11/2026)
+
+La raccolta comune `captureKindeCandidatePreWithdrawalSources()`, usata da
+evidenze pre-revoca, Backup Schema 3 candidato e percorsi di recupero delle
+repliche ritirate, invoca ora il boundary ADK **solo** con
+`purpose='recovery-inspect'`. Il precedente default `sync` avrebbe
+potuto emettere una nuova ADK D1 durante un'operazione dichiarata read-only
+qualora il consenso fosse attivo ma mancasse la chiave cloud. `sync` rimane
+disponibile separatamente nel bootstrap/hydration autenticato, dove
+l'eventuale issuance è intenzionale e vincolata ai gate trusted.
+
+La nuova regressione usa Worker API, AuthGate, schema SQLite app/Recovery,
+consenso trusted e vault locale sintetici: su ADK assente entrambi gli export
+falliscono **senza** issuance, chiavi o documenti cloud e senza eseguire scan
+o commit; su ADK esistente il backup continua a usare lo scopo read-only.
+Il test locale in questa sessione non è stato eseguito: l'esito CI va letto
+sullo SHA esatto della [PR T3 #1597](https://github.com/gernotfound/logbook/pull/1597).
+La correzione non monta il fitness né modifica il provider Production.
+
 ## CF-07 · Budget HTTP finiti e limiti dell'antiabuso (30/11/2026)
 
 La [PR T4 #1593](https://github.com/gernotfound/logbook/pull/1593)
