@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import frontend from '../../cloudflare/auth-proxy.mjs';
 import { createKindeHttpHandler } from '../../cloudflare/auth/kinde-http-worker.mjs';
+import { fetchPrivateAuthGate } from '../../cloudflare/auth/private-auth-gate-response.mjs';
+import apiWorker from '../../cloudflare/api/worker.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
 const WEBHOOK = ORIGIN + '/api/auth/kinde/deletion/event';
@@ -86,4 +88,138 @@ void test('CF-07: malformed UTF-8 is rejected before signature verification or D
   const response = await send(new Uint8Array([0xff, 0xfe]));
   assert.equal(response.status, 400);
   assert.deepEqual(counts(), { limited: 1, d1Reads: 0 });
+});
+
+
+const AUTH_GATE_REQUEST = 'https://auth-gate.internal/__internal/authorize';
+
+function authGateRequest() {
+  return new Request(AUTH_GATE_REQUEST, { method: 'POST' });
+}
+
+void test('CF-07: private AuthGate accepts a valid fragmented JSON response', async () => {
+  const claims = { authenticated: true, uid: 'synthetic', rateGatePassed: true };
+  const bytes = new TextEncoder().encode(JSON.stringify(claims));
+  const body = new ReadableStream({
+    start(controller) {
+      for (const byte of bytes) controller.enqueue(new Uint8Array([byte]));
+      controller.close();
+    },
+  });
+  const result = await fetchPrivateAuthGate({ async fetch() {
+    return new Response(body, { status: 200 });
+  } }, authGateRequest());
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.claims, claims);
+});
+
+void test('CF-07: AuthGate preserves status and never parses an unauthorized body', async () => {
+  let cancelled = 0;
+  const body = new ReadableStream({
+    cancel() { cancelled++; return new Promise(() => {}); },
+  });
+  const result = await fetchPrivateAuthGate({ async fetch() {
+    return new Response(body, { status: 429 });
+  } }, authGateRequest());
+  assert.deepEqual(result, { status: 429, claims: null });
+  assert.equal(cancelled, 1, 'a rejected upstream body is discarded without waiting for cancel');
+});
+
+void test('CF-07: AuthGate rejects oversized, malformed and non-UTF8 claims without accepting an identity', async () => {
+  const cases = [
+    new Response('{}', { headers: { 'content-length': '4097' } }),
+    new Response('{}', { headers: { 'content-length': 'unknown' } }),
+    new Response('x'.repeat(4097)),
+    new Response(new Uint8Array([0xff, 0xfe])),
+    new Response('{not json}'),
+  ];
+  for (const response of cases) {
+    await assert.rejects(
+      fetchPrivateAuthGate({ async fetch() { return response; } }, authGateRequest()),
+      'an invalid AuthGate response cannot become a grant',
+    );
+  }
+});
+
+void test('CF-07: AuthGate endless zero-length chunks cannot starve the total timer', async () => {
+  let cancellations = 0;
+  const body = new ReadableStream({
+    pull(controller) { controller.enqueue(new Uint8Array(0)); },
+    cancel() { cancellations++; return new Promise(() => {}); },
+  }, { highWaterMark: 0 });
+  const started = Date.now();
+  await assert.rejects(fetchPrivateAuthGate({ async fetch() {
+    return new Response(body);
+  } }, authGateRequest()), /auth-gate-too-many-chunks/);
+  assert.ok(Date.now() - started < 1500);
+  assert.equal(cancellations, 1);
+});
+
+void test('CF-07: AuthGate body idle timeout does not await a stuck cancellation', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let notifyPull;
+  let cancellations = 0;
+  const pulling = new Promise(resolve => { notifyPull = resolve; });
+  const body = new ReadableStream({
+    pull() {
+      notifyPull();
+      return new Promise(() => {});
+    },
+    cancel() {
+      cancellations++;
+      return new Promise(() => {});
+    },
+  }, { highWaterMark: 0 });
+  const pending = fetchPrivateAuthGate({ async fetch() {
+    return new Response(body);
+  } }, authGateRequest());
+  await pulling;
+  t.mock.timers.tick(2_000);
+  await assert.rejects(pending, /auth-gate-read-timeout/);
+  assert.equal(cancellations, 1);
+  assert.equal(body.locked, false);
+});
+
+void test('CF-07: stalled AuthGate response headers are subject to a total deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let aborted = false;
+  const pending = fetchPrivateAuthGate({ async fetch(request) {
+    request.signal.addEventListener('abort', () => { aborted = true; });
+    return new Promise(() => {});
+  } }, authGateRequest());
+  t.mock.timers.tick(10_000);
+  await assert.rejects(pending, /auth-gate-unavailable/);
+  assert.equal(aborted, true);
+});
+
+void test('CF-07: oversized AuthGate claims fail closed across public session and private API', async () => {
+  const handler = createKindeHttpHandler();
+  const gate = { async fetch() {
+    return new Response('x'.repeat(4097), { status: 200 });
+  } };
+  const privateEnv = { APP_ORIGIN: ORIGIN, AUTH_GATE: gate };
+  const gateway = {
+    APP_ORIGIN: ORIGIN,
+    KINDE_HTTP: { fetch: request => handler(request, privateEnv) },
+  };
+  const session = await frontend.fetch(new Request(ORIGIN + '/api/auth/session', {
+    method: 'POST', headers: { origin: ORIGIN, 'sec-fetch-site': 'same-origin' },
+  }), gateway);
+  assert.equal(session.status, 503);
+  assert.deepEqual(await session.json(), { error: 'unavailable' });
+
+  let d1Touches = 0;
+  const data = await apiWorker.fetch(new Request(ORIGIN + '/v1/sync/control', {
+    method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: '{}',
+  }), {
+    API_ORIGIN: ORIGIN, AUTH_GATE: gate,
+    DB: {
+      prepare() { d1Touches++; throw new Error('D1 must not be used'); },
+      batch() { d1Touches++; throw new Error('D1 must not be used'); },
+    },
+  });
+  assert.equal(data.status, 503);
+  assert.deepEqual(await data.json(), { error: 'auth-unavailable' });
+  assert.equal(d1Touches, 0);
 });
