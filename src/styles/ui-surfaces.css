@@ -81,6 +81,36 @@
     max-width: 78rem;
     text-align: start;
 }
+/* The verified realm uses the app canvas and fixed navigation; login retains
+   its single-scroll card until the realm has actually opened. */
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) {
+    padding: 0;
+}
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-entry {
+    display: block;
+    width: 100%;
+}
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-entry-title,
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-login-card > h2,
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-login-card > p[role="status"],
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-logout-action {
+    display: none;
+}
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-login-card {
+    max-width: none;
+    min-height: 100dvh;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--bg-color);
+}
+.kinde-candidate-app-content {
+    width: 100%;
+    max-width: 60rem;
+    min-width: 0;
+    margin: 0 auto;
+    padding: 1rem 1rem calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 2rem);
+}
 .auth-mode-switch {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

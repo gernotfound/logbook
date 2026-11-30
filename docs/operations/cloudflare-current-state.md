@@ -1,12 +1,14 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-## Integrazione React account Kinde · candidato non pubblicato (29 novembre 2026)
+## Integrazione React account Kinde · candidato non pubblicato (30 novembre 2026)
 
 **CRITICAL — SOLO BRANCH / NO-GO FITNESS.** Il candidato successivo alla
 v2.812.0 collega l'entrypoint React della PWA al lifecycle Kinde già isolato:
-un solo osservatore della sessione, primo consenso esplicito, pannello
-Allenamento/Nutrizione/Dati alimentato dal realm cifrato Kinde e accesso
-separato alla gestione di backup/revoca. Il mount non costruisce un utente
+un solo osservatore della sessione, primo consenso esplicito, barra
+Home/Allenamento/Nutrizione/Dati e prima Home in sola lettura alimentata
+solo dal realm cifrato Kinde; le Impostazioni candidate raccolgono la
+gestione di backup/repliche/diritti e logout. Mancano ancora alcune parti
+delle Home e Impostazioni ordinarie. Il mount non costruisce un utente
 Firebase, non attribuisce dati guest e non interpreta una sessione Kinde
 come permesso di leggere dati salute. Il vecchio parametro `collaudo-kinde`
 non concede accessi aggiuntivi.
@@ -21,7 +23,7 @@ disponibile: **non distribuire senza gate Cloudflare e GO specifico**.
 
 Prima dell'attivazione servono il ciclo account Kinde completo (inclusi
 diritti e cancellazione), parità della normale PWA oltre ai pannelli
-candidati (Home, Impostazioni, catalogo e portabilità), barriera update/
+candidati (funzioni mancanti in Home/Impostazioni, catalogo e portabilità), barriera update/
 reload e recovery dei journal, quota/antiabuso e prove E2E con provider,
 due dispositivi e Safari/iOS. Solo il server, con consenso/ADK/owner,
 registro indipendente e ricevute valide, può autorizzare fitness e sync.

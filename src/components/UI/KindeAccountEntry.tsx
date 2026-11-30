@@ -273,7 +273,7 @@ function KindeAccountEntryView({
                 </>
             )}
             {'principal' in view && (
-                <button type="button" className="btn" disabled={busy}
+                <button type="button" className="btn auth-logout-action" disabled={busy}
                     onClick={() => { void logout(); }}>Termina sessione TheLogBook</button>
             )}
         </main>

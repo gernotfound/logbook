@@ -33,10 +33,19 @@ la riapertura dell'ambiente di prova.
 
 ## Integrazioni candidate e checkpoint datati
 
-### CF-03/04 — Navigazione delle sezioni fitness candidate (28/11/2026)
+### CF-03/04 — Navigazione delle sezioni fitness candidate (30/11/2026)
 
-`KindeCandidateFitnessPanel` riusa il `SubNav` della PWA per Allenamento,
-Nutrizione e Dati, senza adottare i writer guest. Cambiare sezione nasconde
+Il branch candidato usa la presentazione `BottomNavContent` della PWA per
+Home, Allenamento, Nutrizione e Dati, senza sottoscrivere `useAppStore` guest:
+il vecchio `BottomNav` ne conserva l'adapter Zustand solo per il percorso
+locale. `KindeCandidateHome` presenta un riepilogo **in sola lettura**
+derivato esclusivamente dallo snapshot Kinde `ready`; non chiama gli hook
+legacy Home/Settings né i loro writer Firebase. Le impostazioni candidate
+espongono soltanto le funzioni Kinde esistenti (repliche, backup, diritti,
+uscita), senza promettere la parità con tutte le preferenze legacy.
+La UI a tutta larghezza e la barra fissa vengono mostrate solo quando
+il realm è verificato; consenso o identità da soli non bastano.
+Cambiare sezione nasconde
 solo il contenuto: i pannelli già pronti rimangono montati nello stesso
 realm per preservare timer e bozze non inviate. Il recheck di una ricevuta
 nasconde i dati e conserva montati **solo** i componenti che devono mantenere
@@ -45,8 +54,10 @@ rimontati dopo una nuova readiness per azzerare gli stati `local-pending`
 obsoleti. La perdita di sessione/owner smonta l'intero pannello. Nessuno
 snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
 è globale all'archivio, non alla
-sezione selezionata. Questa convergenza di presentazione è parziale;
-`KindeAccountSessionProvider` e `App.tsx` pubblici restano `identityOnly`.
+sezione selezionata. La perdita di readiness nasconde Home, impostazioni e
+barra; il realm deve essere riaperto o riverificato prima di ridisegnarli.
+Questa convergenza di presentazione è parziale; il branch non è deployato e
+il runtime `main`/Production resta `identityOnly`.
 
 ### CF-03 — Orologio D1 per sessione e consenso
 
