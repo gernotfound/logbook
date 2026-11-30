@@ -1,6 +1,7 @@
 // Server-side logout of one current session; never erase device data or journal.
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
+import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 
 const INTERNAL = 'https://auth-gate.internal/__internal/authorize';
 const HASH = /^[a-f0-9]{64}$/;
@@ -22,7 +23,7 @@ function json(body, status, clear = false) {
 
 async function trustedClaims(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return { errorStatus: 503 };
-  const result = await env.AUTH_GATE.fetch(new Request(INTERNAL, {
+  const result = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL, {
     method: 'POST',
     headers: {
       origin: env.API_ORIGIN,
@@ -32,10 +33,10 @@ async function trustedClaims(request, env) {
       'x-csrf-token': request.headers.get('x-csrf-token') ?? '',
     },
   }));
-  if (!result.ok) {
+  if (result.status < 200 || result.status >= 300) {
     return { errorStatus: [401, 403, 429].includes(result.status) ? result.status : 503 };
   }
-  const claims = await result.json();
+  const claims = result.claims;
   if (!claims || typeof claims !== 'object' || Array.isArray(claims)
     || claims.authenticated !== true || claims.rateGatePassed !== true
     || claims.csrfVerified !== true || typeof claims.emailVerified !== 'boolean'
