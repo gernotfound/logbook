@@ -37,6 +37,18 @@ I trigger di deployment privato devono includere entrambe le dipendenze
 statica del Kinde HTTP Worker; il controllo `cf02-api-isolation` e il piano
 di deployment main-only lo verificano su entrambi i Worker pertinenti.
 
+**Conferma manuale candidata (30/11/2026):**
+`confirmKindeManualErasure` compone il callback di riautenticazione già
+verificato, l'intento immutabile nel D1 applicativo e la richiesta di deny
+indipendente in Recovery. Richiede entrambe le D1 e un pin di generazione
+trusted esterno al database ripristinabile; verifica il registro aperto prima
+di consumare lo state OAuth e dopo la prova Kinde. Un guasto dopo l'intento
+conserva la decisione per il runner, ma non restituisce un falso successo.
+L'esito `accepted` attesta la richiesta e il deny, **non** la cancellazione
+completa dei dati o dell'identità Kinde. Il modulo non è montato in alcuna
+route né attivato in Production; conferma UI, CSRF/Origin, enrollment della
+chiave, recovery, trasporto HTTP e smoke reali restano gate separati.
+
 ### CF-06 — Cancellazione account e inattività candidate
 
 La cancellazione account è distinta dalla sola revoca salute. Riferimento Kinde da identità OIDC verificata, cifrato con chiave dedicata e vincolato all'owner; mai collegamento per email. La riautenticazione dedicata usa state/PKCE/nonce monouso, sessione/owner originari e prova temporale firmata effettiva: se discovery non attesta il supporto richiesto, negare, senza emissione di sessione normale. L'intento durevole precede il deny indipendente; la richiesta accettata blocca accesso e accoda erasure sanitaria se necessaria. Per la decisione manuale o da inattività e per la sua accettazione, un INSERT senza effetti richiede zero righe modificate e rilettura primaria senza la riga richiesta. Una scrittura dichiarata applicata seguita da una rilettura mancante o contraddittoria è un esito ambiguo; il recupero richiede la prova esatta. La prova di pulizia applicativa, ADK e floor indipendente precede l'eliminazione Kinde, sotto lease D1 corrente. ACK ambiguo o sola assenza non provano completamento. Pulire anche il marker attività del solo owner. Se il primo consenso ha committato solo nel D1 applicativo, il runner account riconcilia il floor indipendente `pending` direttamente a `blocked` (mai `active`) soltanto con richiesta esatta accettata, prova consenso, job sanitario della stessa generazione e deny indipendente esatto; readback dopo ACK incerto. Un registro sealed, mancante o incoerente resta bloccante. Le operazioni account catturano la generazione aperta del registro: deny e riconciliazione pending→blocked la verificano nel CAS e nel readback, i passi applicativi e le prove Management la confrontano prima degli effetti e prima di confermare. Un cambio invalida la prova, senza annullare un deny durevole o inventare un ACK provider. Un DELETE già inviato non può essere ritirato: se la risposta non è attestabile, conservare il target e lo stato non terminale. La quiescenza dei writer prima del restore rimane obbligatoria; non esiste una transazione cross-D1/provider. Il passo account seleziona la prima tabella auth non vuota dalla allowlist con un'unica lettura scoped e cancella al massimo un chunk: se concorrente e zero righe, retry senza attestare pulizia. Il floor terminale già esatto è provato dalla lettura primaria post-prova applicativa, sotto la generazione catturata dal chiamante; un avanzamento richiede invece CAS e nuova rilettura. La regressione del ciclo scheduler + GET/DELETE e finalizzazione conta le query su entrambe le D1 (budget candidato ≤45), non misura CPU, righe fatturate o runtime provider.
