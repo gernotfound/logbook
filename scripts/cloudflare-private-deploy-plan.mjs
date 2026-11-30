@@ -149,7 +149,8 @@ function readJobs(api, repository, run) {
   return api('repos/' + repository + '/actions/runs/' + run.id + '/attempts/' + run.run_attempt + '/jobs?per_page=100').jobs;
 }
 
-async function verifyCompletedMainRelease({ repository, sha, runId, runAttempt, eventName, api, pause }) {
+export async function verifyCompletedMainRelease({ repository, sha, runId, runAttempt, eventName,
+  api = githubApi, pause = delay }) {
   const root = 'repos/' + repository + '/actions/';
   const run = eventName === 'workflow_run'
     ? api(root + 'runs/' + runId)

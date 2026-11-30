@@ -2,6 +2,57 @@
 
 **Candidato, non attivato in Production.** Questo documento riguarda la cancellazione completa dell'account; revoca dei soli dati salute, esportazione e pulizia del dispositivo sono operazioni distinte. Contratto normativo: [CF-06](../../.agents/rules/account-cf06-erasure.md). Registro servizi: [inventario](external-services-register.md).
 
+## Ordine di attivazione e collaudo — STOP prima di chiedere login
+
+**Regola di processo:** il GO a testare con un account fittizio non è una prova
+che Production sia pronta. Prima di richiedere l'accesso umano a Chrome/Kinde
+o creare un'identità, eseguire autonomamente tutto il preflight verificabile.
+Non riusare l'account reale già registrato. Nessuno degli step di lettura sotto
+autorizza per deduzione il successivo step di scrittura.
+
+1. **Base e perimetro (senza scritture):** verificare SHA corrente di `main`,
+   `Canonical Verification`/CodeQL, ruleset, PR e manifesti; inventariare
+   le due D1 EU Production, Worker privati, assenza di Worker/cron test-owner,
+   Kinde Production, webhook/slot e scope Management. Fermarsi in caso di
+   assenza di prova o drift. Inventariare le quote prima di configurare job.
+2. **Schema 0021 (cambio Production separato):** il workflow candidato
+   [Manutenzione D1 Production](../../.github/workflows/cloudflare-d1-production-migrations.yml)
+   consente un solo dispatch manuale su `main` con SHA esatto, dopo CI/CodeQL.
+   Usa token GitHub **dedicato** `CLOUDFLARE_D1_MIGRATION_TOKEN`, diverso dal
+   token deploy Worker e autorizzato solo alla D1 necessaria; non salvare valori
+   nel repository. `scripts/verify-cf06-d1-migration.mjs` verifica SQL SHA-256
+   pinnato, ledger 20/5, nome/UUID/jurisdiction, bookmark PITR, schema,
+   Recovery `sealed`/1, assenza di richieste di cancellazione. Wrangler applica
+   esclusivamente la 0021 all'app D1; readback deve confermare 21/5 e il nuovo
+   fence SQL. **Se manca il token o un gate fallisce, STOP, senza dispatch
+   ripetuti, SQL manuali o tentativi di riparare il ledger.** Il workflow non
+   apre Recovery né monta cron, route o webhook.
+3. **Prontezza dei Worker e dei provider:** dopo la migrazione controllare
+   attestazioni dei Worker, binding `RECOVERY_DB` nel Kinde HTTP, percorsi
+   HTTP privati, custodia e restore della chiave erasure, M2M con soli
+   `read:users delete:users`, JWKS, registrazione `user.deleted`, limiti e
+   riconciliazione degli eventi mai ricevuti. Ogni cambio di permessi,
+   secret, webhook, Recovery o schedule è una modifica Production distinta,
+   con inventario, autorizzazione pertinente, readback e strategia di pausa.
+   Non abilitare l'account runner generalista sui dati di altri owner.
+4. **Solo quando i gate precedenti sono verdi:** identificare un'unica
+   identità sintetica (indirizzo e dati fittizi, nessun account preesistente),
+   autorizzare le precise scritture della prova e soltanto ora richiedere
+   l'eventuale intervento umano in Kinde/Chrome. Isolare l'owner prima di
+   ogni DELETE, raccogliere ricevuta, webhook firmato, status dopo logout,
+   ACK perso e prove di assenza Kinde/Recovery senza esporre identificativi.
+5. **Chiusura:** verificare la cancellazione definitiva della sola identità
+   sintetica, l'assenza di dati di prova e la conservazione delle prove
+   autorizzate; disabilitare eventuali trigger/permessi temporanei, sigillare
+   Recovery solo secondo il protocollo monotono, verificare le due D1 e
+   i Worker e aggiornare [quadro operativo](cloudflare-current-state.md)
+   e [#1060](https://github.com/gernotfound/logbook/issues/1060).
+
+**Stato verificato il 30/11/2026, prima della nuova procedura:** 0021 non
+applicata, Recovery `sealed`/1, Worker account runner non distribuito,
+nessun M2M erasure o webhook configurato; un account reale già presente.
+È quindi **STOP alla fase 2**, non un invito a richiedere nuovamente login.
+
 ## Ricevuta consultabile senza sessione
 
 1. `POST /api/auth/kinde/deletion/start`, soltanto dopo conferma del proprietario e CSRF/sessione/rate gate, genera un token casuale di 32 byte per il **singolo tentativo**. Prima del redirect Kinde lo memorizza in due cookie `__Host-` Secure, HttpOnly, SameSite=Lax: prova OAuth di cinque minuti e ricevuta di 45 giorni. Non passa in query string, JavaScript, D1, log o risposta JSON.

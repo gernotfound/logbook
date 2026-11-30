@@ -426,7 +426,9 @@ void test('retired D1 databases have no runnable migration workflow', () => {
     const content = readFileSync(new URL(name, dir), 'utf8');
     assert.doesNotMatch(content, /thelogbook-cf02-eu-isolated-20261113|thelogbook-cf08-fence-eu-isolated-20261116/,
       `retired D1 must not be referenced by ${name}`);
-    assert.doesNotMatch(content, /\bd1\s+migrations\s+apply\b/,
-      `future Production D1 schema changes require a newly reviewed workflow: ${name}`);
+    if (name !== 'cloudflare-d1-production-migrations.yml') {
+      assert.doesNotMatch(content, /\bd1\s+migrations\s+apply\b/,
+        `only the reviewed pinned Production 0021 path may apply migrations: ${name}`);
+    }
   }
 });

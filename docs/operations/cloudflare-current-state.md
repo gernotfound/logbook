@@ -1,5 +1,26 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-06 · Gate per procedere, non confondere GO e prontezza (30/11/2026)
+
+Il product owner ha autorizzato il percorso di prova sintetico; ciò non
+certifica il runtime e non autorizza il coinvolgimento umano prematuro.
+Nel ramo candidato sono stati aggiunti la verifica fail-closed e il workflow
+manuale main-only per la **sola** migrazione applicativa `0021` (non il job
+di cancellazione): [procedura operativa](cf06-deletion-receipt-and-reconciliation.md).
+Questa modifica al repository **non significa che la migrazione sia avvenuta**.
+
+| Gate | Ultima evidenza disponibile | Condizione per procedere |
+|---|---|---|
+| D1 applicativa | 20 migrazioni; 0021 assente | Preflight esatto, commit verificato, SQL pinnato e readback 21 |
+| D1 Recovery | 5 migrazioni, `sealed`/1 | Rilettura live e apertura autorizzata solo quando serve |
+| Kinde HTTP | Senza `RECOVERY_DB` e flag cancellazione | Deploy/readback di binding, segreti e flag necessari |
+| Runner erasure | Non distribuito, nessun cron | Revisione quote, permessi, owner e schedule isolati |
+| Kinde Management e webhook | Nessun M2M erasure o evento `user.deleted` | Scope minimi, JWKS e evento verificati sul tenant reale |
+| Collaudo account sintetico | Non eseguito | Solo dopo tutte le prove precedenti, mai sull'account esistente |
+
+La prima fase è esclusivamente tecnica. Un gate assente comporta **STOP**
+e report del blocco, non una nuova richiesta di login al proprietario.
+
 ## CF-06 · Eventi Kinde firmati, deploy verificato ma prova reale ancora NO-GO (30/11/2026)
 
 Il codice della [PR #1579](https://github.com/gernotfound/logbook/pull/1579)

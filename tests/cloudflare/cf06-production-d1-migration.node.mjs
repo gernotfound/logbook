@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { TARGETS, verifyPinnedMigrationSource } from '../../scripts/verify-cloudflare-freshstart-d1.mjs';
+import { MIGRATION, readCf06Snapshot, verifyCf06MigrationSource,
+  verifyCf06Snapshot } from '../../scripts/verify-cf06-d1-migration.mjs';
+import { verifyCf06D1Release } from '../../scripts/verify-cf06-d1-release-gate.mjs';
+
+const baseline = verifyPinnedMigrationSource(TARGETS.app);
+const recoveryBaseline = verifyPinnedMigrationSource(TARGETS.recovery);
+
+function ledger(names) {
+  return names.map((name, index) => ({ id: index + 1, name }));
+}
+
+function objects(target, phase) {
+  const rows = ['_cf_KV', ...target.tables].map(name => ({ name, type: 'table', sql: 'CREATE TABLE ' + name }));
+  rows.push(...target.guards.map(name => ({ name, type: 'trigger', sql: 'CREATE TRIGGER ' + name })));
+  if (target === TARGETS.app) {
+    rows.push({ name: 'kinde_account_erasure_completion_fence', type: 'trigger',
+      sql: phase === 'after' ? 'CREATE TRIGGER kinde_account_erasure_completion_fence kinde_account_erasure_provider_events'
+        : 'CREATE TRIGGER kinde_account_erasure_completion_fence' });
+    if (phase === 'after') {
+      rows.push({ name: 'kinde_account_erasure_provider_events', type: 'table',
+        sql: 'CREATE TABLE kinde_account_erasure_provider_events (...) STRICT' });
+      for (const name of ['kinde_account_erasure_provider_event_insert_fence',
+        'kinde_account_erasure_provider_event_no_update',
+        'kinde_account_erasure_provider_event_no_delete']) {
+        rows.push({ name, type: 'trigger', sql: 'CREATE TRIGGER ' + name + ' RAISE(ABORT)' });
+      }
+    }
+  }
+  return rows;
+}
+
+function snapshot(phase) {
+  function metadata(target) {
+    return { uuid: target.id, name: target.name, jurisdiction: 'eu',
+      read_replication: { mode: 'disabled' } };
+  }
+  return {
+    phase,
+    app: { metadata: metadata(TARGETS.app), bookmark: 'bookmark-app',
+      objects: objects(TARGETS.app, phase),
+      ledger: ledger(phase === 'before' ? baseline : [...baseline, MIGRATION]),
+      counts: [{ principals: 1, requests: 0, intents: 0, provider_progress: 0,
+        completions: 0, targets: 0 }] },
+    recovery: { metadata: metadata(TARGETS.recovery), bookmark: 'bookmark-recovery',
+      objects: objects(TARGETS.recovery), ledger: ledger(recoveryBaseline),
+      control: [{ mode: 'sealed', generation: 1 }], denials: [{ count: 0 }] },
+  };
+}
+
+void test('0021 source is pinned, exclusively additive to the reviewed Production D1 pair', () => {
+  assert.equal(verifyCf06MigrationSource().length, 21);
+  assert.throws(() => verifyCf06MigrationSource({ names: [...baseline, MIGRATION, '0022_surprise.sql'] }),
+    /only migration/);
+  assert.throws(() => verifyCf06MigrationSource({ sql: 'DROP TABLE auth_principals;' }),
+    /reviewed source/);
+  const config = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
+  config.d1_databases[0].database_id = config.d1_databases[1].database_id;
+  assert.throws(() => verifyCf06MigrationSource({ config }), /Production D1 pair/);
+});
+
+void test('readback accepts 20→21 only with the signed-event table and fences', () => {
+  assert.equal(verifyCf06Snapshot(snapshot('before')).appMigrations, 20);
+  assert.equal(verifyCf06Snapshot(snapshot('after')).appMigrations, 21);
+  const invalid = [
+    current => { current.app.metadata.uuid = 'wrong'; },
+    current => { current.app.ledger.pop(); },
+    current => { current.app.objects = current.app.objects.filter(row => row.name !== 'kinde_account_erasure_provider_event_no_delete'); },
+    current => { current.app.objects.find(row => row.name === 'kinde_account_erasure_completion_fence').sql = 'old'; },
+    current => { current.app.counts[0].requests = 1; },
+    current => { current.recovery.control[0].mode = 'open'; },
+    current => { current.recovery.control[0].generation = 2; },
+    current => { current.recovery.metadata.jurisdiction = 'default'; },
+    current => { current.recovery.denials[0].count = 1; },
+    current => { current.recovery.ledger.pop(); },
+  ];
+  for (const change of invalid) {
+    const current = snapshot('after');
+    change(current);
+    assert.throws(() => verifyCf06Snapshot(current));
+  }
+});
+
+void test('Cloudflare preflight uses only fixed metadata reads and SELECT queries', async () => {
+  const fixture = snapshot('before');
+  const calls = [];
+  const request = async (url, options) => {
+    const isRecovery = url.includes(TARGETS.recovery.id);
+    const current = isRecovery ? fixture.recovery : fixture.app;
+    const endpoint = url.split('/d1/database/')[1].split('/').slice(1).join('/');
+    const sql = options.body && JSON.parse(options.body).sql;
+    calls.push({ isRecovery, endpoint, method: options.method, sql });
+    let result;
+    if (!endpoint) result = current.metadata;
+    else if (endpoint === 'time_travel/bookmark') result = { bookmark: current.bookmark };
+    else if (sql?.includes('sqlite_master')) result = current.objects;
+    else if (sql?.includes('d1_migrations')) result = current.ledger;
+    else if (sql?.includes('auth_principals')) result = current.counts;
+    else if (sql?.includes('recovery_control')) result = current.control;
+    else if (sql?.includes('recovery_account_erasure_denials')) result = current.denials;
+    else throw new Error('Unexpected provider query: ' + sql);
+    return { ok: true, json: async () => ({ success: true, result: sql
+      ? [{ success: true, results: result }] : result }) };
+  };
+  const actual = await readCf06Snapshot({ phase: 'before', account: 'a'.repeat(32), token: 'synthetic', request });
+  assert.equal(verifyCf06Snapshot(actual).providerWrites, 0);
+  assert.equal(calls.length, 11);
+  assert.ok(calls.every(call => call.method === (call.sql ? 'POST' : 'GET')));
+  assert.ok(calls.filter(call => call.sql).every(call => /^\s*SELECT\b/.test(call.sql)));
+});
+
+void test('exact-main gate denies stale, unverified or non-manual migration', async () => {
+  const sha = 'a'.repeat(40);
+  const args = { repository: 'gernotfound/logbook', sha,
+    event: 'workflow_dispatch', ref: 'refs/heads/main', workflowSha: sha,
+    localSha: sha, remoteSha: sha };
+  let verified = 0;
+  await verifyCf06D1Release({ ...args, verifyGate: async ({ sha: gotSha }) => {
+    verified += 1;
+    assert.equal(gotSha, sha);
+  } });
+  assert.equal(verified, 1);
+  for (const override of [ { remoteSha: 'b'.repeat(40) }, { localSha: 'b'.repeat(40) },
+    { event: 'push' }, { ref: 'refs/heads/feature' }, { workflowSha: 'b'.repeat(40) } ]) {
+    await assert.rejects(verifyCf06D1Release({ ...args, ...override, verifyGate: async () => { verified += 1; } }));
+  }
+  assert.equal(verified, 1);
+  await assert.rejects(verifyCf06D1Release({ ...args,
+    verifyGate: async () => { throw new Error('CodeQL failed'); } }), /CodeQL failed/);
+});
+
+void test('one-off reviewed migration workflow cannot run on branch or without exact gate', () => {
+  const file = readFileSync('.github/workflows/cloudflare-d1-production-migrations.yml', 'utf8');
+  assert.match(file, /workflow_dispatch:/);
+  assert.doesNotMatch(file, /workflow_run:|\bpush:/);
+  assert.match(file, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(file, /secrets\.CLOUDFLARE_D1_MIGRATION_TOKEN/);
+  assert.doesNotMatch(file, /secrets\.CLOUDFLARE_API_TOKEN/);
+  assert.match(file, /verify-cf06-d1-release-gate\.mjs/g);
+  assert.match(file, /verify-cf06-d1-migration\.mjs before/);
+  assert.match(file, /verify-cf06-d1-migration\.mjs after/);
+  assert.match(file, /thelogbook-prod-app-eu-fresh-20261129 --remote/);
+  assert.doesNotMatch(file, /thelogbook-prod-recovery-eu-fresh-20261129 --remote/);
+});

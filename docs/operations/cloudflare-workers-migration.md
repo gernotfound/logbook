@@ -13,11 +13,15 @@
 > **Workflow ritirati:** `cloudflare-d1-isolated-migrations.yml` e
 > `cloudflare-recovery-d1-migrations.yml` non esistono più nel tree corrente.
 > Il primo conteneva anche il bootstrap una tantum delle nuove D1, già
-> completato (20 migrazioni applicative, 5 Recovery). Al momento non esiste
-> alcun comando GitHub Actions autorizzato per migrare D1 Production.
-> Per ulteriori modifiche di schema occorrono verifica del ledger/dati live,
-> procedura dedicata con gate exact-SHA e autorizzazione specifica prima
-> di qualunque scrittura. Non usare gli script di prova storici sul live.
+> completato (20 migrazioni applicative, 5 Recovery). La sola `0021`
+> dispone ora di un [workflow stabile di manutenzione Production](../../.github/workflows/cloudflare-d1-production-migrations.yml),
+> manuale main-only e bloccato da preflight/schema/SQL pinnati; la sua
+> presenza non prova che sia stato eseguito, né che le credenziali D1
+> dedicate siano disponibili. Per ogni ulteriore modifica di schema
+> occorrono nuovi gate e autorizzazione specifica. Non usare gli script
+> storici di prova sul live. Il percorso di manutenzione rimane stabile;
+> ulteriori migrazioni richiedono un aggiornamento revisionato dei pin e
+> del preflight, non un workflow temporaneo concorrente.
 
 > **26/11/2026:** consultare prima il [quadro operativo corrente](cloudflare-current-state.md), che sostituisce gli snapshot storici come fonte di stato. Il ledger remoto più recente è riportato soltanto nel quadro operativo e va verificato sul provider prima di ogni operazione; non dedurlo dal codice candidato. Non confondere build/deploy con applicazione schema. La decisione atomica di inattività e lo scheduler enqueue persistente 0017 sono candidati; il nuovo ingresso scheduled `inactivity-enqueue` richiede un secondo opt-in distinto da quello generale e il pin recovery esterno. Il manifesto non configura flag, cron o route. La regressione quota D1 per ogni boundary SQL verifica fail-closed e ripresa sintetica, non il consumo live; per il GO restano misure righe/CPU, policy di budget per cron e preflight quota. Il dispatcher account ha backoff SQL per owner nella 0020, ancora senza collaudo provider. Il boundary marker HTTP è candidato, non chiamato dal browser. Nessun cron attivo.
 
