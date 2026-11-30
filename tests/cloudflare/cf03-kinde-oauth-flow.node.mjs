@@ -77,6 +77,8 @@ void test('deletion OAuth fails closed when Kinde cannot attest authentication t
   const supported = { issuer: f.config.issuer, acr_values_supported: ['mfa'], claims_supported: ['auth_time'] };
   for (const discovery of [
     { issuer: f.config.issuer, claims_supported: ['auth_time'] },
+    { issuer: f.config.issuer, claims_supported: ['acr', 'auth_time'] },
+    { issuer: f.config.issuer, claims_supported: ['amr', 'auth_time'] },
     { ...supported, issuer: 'https://foreign.invalid' },
     { ...supported, claims_supported: [] },
   ]) {
@@ -95,6 +97,37 @@ void test('deletion OAuth fails closed when Kinde cannot attest authentication t
   assert.equal(await f.deletion.complete(f.db, callback), null);
   assert.equal(f.calls(), 1, 'only the ordinary login exchanged a code');
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 0);
+});
+
+void test('deletion OAuth accepts Free-plan discovery with auth assurance but no MFA/PHR advertisement', async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const login = await f.start();
+  const issued = await f.oauth.complete(f.db, f.callback(login));
+  const cookie = issued.headers.getSetCookie()[0].split(';')[0];
+  const sessionHash = createHash('sha256').update(cookie.split('=')[1]).digest('hex');
+  const { uid } = f.sqlite.prepare('SELECT uid FROM auth_principals').get();
+  const request = new Request(appOrigin + '/api/auth/kinde/deletion/start', {
+    method: 'POST', headers: { origin: appOrigin, 'sec-fetch-site': 'same-origin', cookie },
+  });
+  const claims = {
+    authenticated: true, csrfVerified: true, rateGatePassed: true, uid, fenceEpoch: 1, sessionHash,
+  };
+  f.setDiscovery({ issuer: f.config.issuer, claims_supported: ['acr', 'amr', 'auth_time'] });
+  const start = await f.deletion.start(f.db, request, claims);
+  assert.equal(start.status, 303);
+  const auth = new URL(start.headers.get('Location'));
+  assert.equal(auth.searchParams.get('prompt'), 'login');
+  assert.equal(auth.searchParams.get('max_age'), '0');
+  f.sqlite.exec('UPDATE kinde_deletion_oauth_attempts SET issued_at_ms = issued_at_ms - 5000, expires_at_ms = expires_at_ms - 5000');
+  const boundCookies = cookie + '; ' + start.headers.getSetCookie()[0].split(';')[0];
+  const proof = await f.deletion.complete(f.db,
+    f.deletionCallback(auth, 'free-plan-fresh-reauth', boundCookies, true));
+  assert.ok(proof);
+  assert.equal(proof.uid, uid);
+  assert.equal(proof.sessionHash, sessionHash);
+  assert.equal(f.calls(), 2);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
 });
 
 void test('Kinde server flow stores hashed state/browser and verifies SHA-256 PKCE challenge', async () => {
