@@ -20,16 +20,16 @@ vi.mock('../Training/KindeCandidateWorkout', () => ({
     KindeCandidateWorkout: () => <label>Bozza allenamento<input aria-label="Bozza allenamento" /></label>,
 }));
 vi.mock('../Training/KindeCandidateTrainingHistory', () => ({ KindeCandidateTrainingHistory: () => <div>Storico account</div> }));
-vi.mock('../Training/KindeCandidateTrainingCycles', () => ({ KindeCandidateTrainingCycles: () => null }));
-vi.mock('../Training/KindeCandidateRoutines', () => ({ KindeCandidateRoutines: () => null }));
+vi.mock('../Training/KindeCandidateTrainingCycles', () => ({ KindeCandidateTrainingCycles: () => <div>Cicli account</div> }));
+vi.mock('../Training/KindeCandidateRoutines', () => ({ KindeCandidateRoutines: () => <div>Schede account</div> }));
 vi.mock('../Training/KindeCandidateExercises', () => ({ KindeCandidateExercises: () => null }));
-vi.mock('../Nutrition/KindeCandidateNutritionPlanning', () => ({ KindeCandidateNutritionPlanning: () => null }));
+vi.mock('../Nutrition/KindeCandidateNutritionPlanning', () => ({ KindeCandidateNutritionPlanning: () => <div>Piano alimentare account</div> }));
 vi.mock('../Nutrition/KindeCandidateNutritionMeals', () => ({ KindeCandidateNutritionMeals: () => <div>Diario account</div> }));
 vi.mock('../Data/KindeCandidateBiometry', () => ({ KindeCandidateBiometry: () => null }));
-vi.mock('../Data/KindeCandidateMeasurements', () => ({ KindeCandidateMeasurements: () => null }));
+vi.mock('../Data/KindeCandidateMeasurements', () => ({ KindeCandidateMeasurements: () => <div>Misure account</div> }));
 vi.mock('../Data/KindeCandidateMeasurementHistory', () => ({ KindeCandidateMeasurementHistory: () => null }));
 vi.mock('../Data/KindeCandidateSleep', () => ({ KindeCandidateSleep: () => null }));
-vi.mock('../Data/KindeCandidateActivity', () => ({ KindeCandidateActivity: () => null }));
+vi.mock('../Data/KindeCandidateActivity', () => ({ KindeCandidateActivity: () => <div>Passi account</div> }));
 vi.mock('../../store/useAppStore', () => ({
     useAppStore: () => { throw new Error('The Kinde navigation must not read guest state'); },
 }));
@@ -68,12 +68,43 @@ describe('Kinde account navigation', () => {
             .toHaveProperty('style.display', 'block');
         const draft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
         fireEvent.change(draft, { target: { value: 'Serie in corso' } });
+        const trainingTabs = screen.getByRole('tablist', { name: 'Sotto-menu Allenamento account' });
+        fireEvent.click(within(trainingTabs).getByRole('tab', { name: 'Schede' }));
+        expect(screen.getByText('Schede account').closest('[role="tabpanel"]'))
+            .toHaveProperty('style.display', 'block');
+        expect(draft.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
+        fireEvent.click(within(trainingTabs).getByRole('tab', { name: 'Sessione' }));
+        expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBe(draft);
         fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
         expect(screen.getByText('Diario account').closest('[aria-label="Sezione nutrizione account"]'))
             .toHaveProperty('style.display', 'block');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBe(draft);
         expect((draft as HTMLInputElement).value).toBe('Serie in corso');
+    });
+
+    it('shows one subpanel per category without remounting the Kinde diary or activity editors', () => {
+        render(<KindeCandidateFitnessPanel session={session} management={null} />);
+        const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+        fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
+        const nutritionTabs = screen.getByRole('tablist', { name: 'Sotto-menu Nutrizione account' });
+        const diary = screen.getByText('Diario account');
+        fireEvent.click(within(nutritionTabs).getByRole('tab', { name: 'Pianificazione' }));
+        expect(diary.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
+        expect(screen.getByText('Piano alimentare account').closest('[role="tabpanel"]'))
+            .toHaveProperty('style.display', 'block');
+        fireEvent.click(within(nutritionTabs).getByRole('tab', { name: 'Diario e alimenti' }));
+        expect(screen.getByText('Diario account')).toBe(diary);
+
+        fireEvent.click(within(nav).getByRole('button', { name: 'Dati e statistiche' }));
+        const dataTabs = screen.getByRole('tablist', { name: 'Sotto-menu Dati account' });
+        const activity = screen.getByText('Passi account');
+        fireEvent.click(within(dataTabs).getByRole('tab', { name: 'Attività' }));
+        expect(activity.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'block');
+        fireEvent.click(within(dataTabs).getByRole('tab', { name: 'Misurazioni' }));
+        expect(activity.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
+        fireEvent.click(within(dataTabs).getByRole('tab', { name: 'Attività' }));
+        expect(screen.getByText('Passi account')).toBe(activity);
     });
 
     it('shows account management in Settings and leaves the guest store untouched', () => {
@@ -94,6 +125,7 @@ describe('Kinde account navigation', () => {
         setRealmState({ phase: 'recheck-required', view: trustedView } as typeof ready);
         view.rerender(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
+        expect(screen.queryByRole('tablist', { name: 'Sotto-menu Allenamento account' })).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
         expect(draft.closest('[aria-label="Sezione allenamento account"]'))
             .toHaveProperty('style.display', 'none');

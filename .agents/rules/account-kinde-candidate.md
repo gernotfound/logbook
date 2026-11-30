@@ -77,6 +77,11 @@ snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
 è globale all'archivio, non alla
 sezione selezionata. La perdita di readiness nasconde Home, impostazioni e
 barra; il realm deve essere riaperto o riverificato prima di ridisegnarli.
+All'interno di Allenamento, Nutrizione e Dati i tab condivisi `SubNav`
+mostrano un solo pannello alla volta: il diario conserva i suoi tab interni,
+mentre Sessione, diario, Attività e Biometria rimangono montati quando sono
+soltanto nascosti. Una nuova apertura esplicita dell'archivio riparte dalle
+prime sottosezioni; durante il recheck non compaiono tab o plaintext.
 Questa convergenza di presentazione è parziale; il codice candidato non
 è montato nel pubblico e il runtime Production resta `identityOnly`.
 

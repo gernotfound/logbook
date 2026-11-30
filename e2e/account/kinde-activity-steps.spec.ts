@@ -1,5 +1,5 @@
 import { expect, test } from '../fixtures';
-import { mountKindePlanning, withKindeReplicaDevices } from './kindeReplicaFixture';
+import { mountKindePlanning, selectKindeAccountSubTab, withKindeReplicaDevices } from './kindeReplicaFixture';
 
 test('recovers Kinde steps after reload, then confirms save and removal on another device', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
@@ -16,6 +16,7 @@ test('recovers Kinde steps after reload, then confirms save and removal on anoth
             await mountKindePlanning(first);
             await first.getByRole('button', { name: 'Apri archivio account' }).click();
             await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Dati e statistiche' }).click();
+            await selectKindeAccountSubTab(first, 'data', 'Attività');
             await first.getByLabel('Giorno attività').fill(date);
         };
         const edit = steps.getByRole('button', { name: 'Modifica o riprendi passi' });

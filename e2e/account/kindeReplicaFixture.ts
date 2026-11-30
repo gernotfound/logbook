@@ -127,9 +127,16 @@ async function selectKindeAccountSection(page: Page, section: KindeAccountSectio
         .getByRole('button', { name: labels[section], exact: true }).click();
 }
 
-export async function openKindeAccountArchive(page: Page, section: KindeAccountSection = 'training') {
+export async function selectKindeAccountSubTab(page: Page, section: Exclude<KindeAccountSection, 'home'>, label: string) {
+    const names = { training: 'Allenamento', nutrition: 'Nutrizione', data: 'Dati' };
+    await page.getByRole('tablist', { name: `Sotto-menu ${names[section]} account` })
+        .getByRole('tab', { name: label, exact: true }).click();
+}
+
+export async function openKindeAccountArchive(page: Page, section: KindeAccountSection = 'training', subTab?: string) {
     await page.getByRole('button', { name: 'Apri archivio account' }).click();
     await selectKindeAccountSection(page, section);
+    if (section !== 'home' && subTab) await selectKindeAccountSubTab(page, section, subTab);
 }
 
 export async function closeKindeAccountArchive(page: Page) {
