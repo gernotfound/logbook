@@ -2,6 +2,7 @@
 // wrapped server ADK. No route is published until Auth/D1/erasure GO.
 import { releaseCloudAccountDataKey } from './cloud-key-store.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
+import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
 
 const SYNC = '/v1/cloud-key/sync';
@@ -52,15 +53,15 @@ async function authorize(request, env, route) {
   };
   let result;
   try {
-    result = await env.AUTH_GATE.fetch(new Request(INTERNAL, { method: 'POST', headers }));
+    result = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL, { method: 'POST', headers }));
   } catch {
     return { status: 503 };
   }
-  if (!result.ok) {
+  if (result.status < 200 || result.status >= 300) {
     return { status: [401, 403, 429].includes(result.status) ? result.status : 503 };
   }
   try {
-    const claims = await result.json();
+    const claims = result.claims;
     return { claims };
   } catch {
     return { status: 503 };
