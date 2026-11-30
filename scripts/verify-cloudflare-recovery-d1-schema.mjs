@@ -102,7 +102,7 @@ function unpack(body) {
   return body.result[0].results;
 }
 
-export async function verifyRemoteRecoveryD1({ phase, account, token, request = fetch }) {
+async function verifyRemoteRecoveryD1({ phase, account, token, request = fetch }) {
   assert.ok(phase === 'before' || phase === 'after');
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid account ID');
   assert.ok(typeof token === 'string' && token.length > 0, 'missing D1 token');

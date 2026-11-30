@@ -10,6 +10,15 @@
 > per migrazioni o attivazioni usare soltanto preflight/manifesti approvati
 > contro l'inventario live e richiedere il GO pertinente. [#1053](https://github.com/gernotfound/logbook/issues/1053) · [quadro operativo](cloudflare-current-state.md).
 
+> **Workflow ritirati:** `cloudflare-d1-isolated-migrations.yml` e
+> `cloudflare-recovery-d1-migrations.yml` non esistono più nel tree corrente.
+> Il primo conteneva anche il bootstrap una tantum delle nuove D1, già
+> completato (20 migrazioni applicative, 5 Recovery). Al momento non esiste
+> alcun comando GitHub Actions autorizzato per migrare D1 Production.
+> Per ulteriori modifiche di schema occorrono verifica del ledger/dati live,
+> procedura dedicata con gate exact-SHA e autorizzazione specifica prima
+> di qualunque scrittura. Non usare gli script di prova storici sul live.
+
 > **26/11/2026:** consultare prima il [quadro operativo corrente](cloudflare-current-state.md), che sostituisce gli snapshot storici come fonte di stato. Il ledger remoto più recente è riportato soltanto nel quadro operativo e va verificato sul provider prima di ogni operazione; non dedurlo dal codice candidato. Non confondere build/deploy con applicazione schema. La decisione atomica di inattività e lo scheduler enqueue persistente 0017 sono candidati; il nuovo ingresso scheduled `inactivity-enqueue` richiede un secondo opt-in distinto da quello generale e il pin recovery esterno. Il manifesto non configura flag, cron o route. La regressione quota D1 per ogni boundary SQL verifica fail-closed e ripresa sintetica, non il consumo live; per il GO restano misure righe/CPU, policy di budget per cron e preflight quota. Il dispatcher account ha backoff SQL per owner nella 0020, ancora senza collaudo provider. Il boundary marker HTTP è candidato, non chiamato dal browser. Nessun cron attivo.
 
 ## CF-02 — Controllo Workers Routes della zona pubblica (28/11/2026)
@@ -34,7 +43,7 @@ esplicita e aggiornamento del contratto di esposizione.
 ## CF-06 — Schema candidato: procedura storica per D1 di prova (non eseguire su Production)
 
 - **Checkpoint precedente al fresh start, non una sequenza da rieseguire:** il workflow applicativo manuale `cloudflare-d1-isolated-migrations.yml`
-  verifica il `main` remoto, il gate del relativo SHA e l'impronta della
+  verificava il `main` remoto, il gate del relativo SHA e l'impronta delle
   migrazioni additive `0012`–`0020`. Sulla vecchia D1 EU usata per collaudare
   l'identità Kinde, `upgrade_existing_test_db_0020` richiedeva un prefisso
   contiguo `0011`–`0020` e tabelle nuove ancora vuote. La 0014 aggiunge
@@ -44,13 +53,13 @@ esplicita e aggiornamento del contratto di esposizione.
   predefinito richiedeva una D1 vuota. **Non creare una D1 test per ripeterlo:**
   le D1 Production fresh hanno già un bootstrap documentato 20/20 e 5/5;
   prima di un eventuale upgrade futuro verificare di nuovo il ledger live.
-- Il controllo dopo Wrangler verifica schema e ledger, tabelle nuove
+- Il controllo dopo Wrangler verificava schema e ledger, tabelle nuove
   vuote, controllo inattività paused/generation 1, checkpoint scheduler
   iniziale non utilizzato, contatore dispatch a zero, checkpoint dry-run iniziale e inventario invariato
   di identità, sessioni e replica sintetica.
   Se i conteggi cambiano o l'esito è incerto, il workflow si ferma e il
   ledger va riletto prima di ritentare.
-- Il workflow di migrazione per il registro recovery verifica
+- Il workflow di migrazione per il registro recovery verificava
   separatamente `0005`, il suo bookmark e il vincolo
   `sealed` con generazione 1 e zero owner, cutoff e blocchi account.
 - I passaggi di schema precedono la prova runtime. La riautenticazione
@@ -511,16 +520,9 @@ risulta ancora alcuna esecuzione del workflow manuale di migrazione.
 Quindi `0009`/`0010` **non sono applicate** e nessun GO funzionale è
 implicito nella creazione della credenziale.
 
-**Prossimo gate:** verificare su GitHub che il secret esista e che
-`CLOUDFLARE_ACCOUNT_ID` punti all'account atteso, poi avviare **solo su
-`main`**, con autorizzazione operativa, il workflow
-[`Cloudflare isolated D1 migrations`](../../.github/workflows/cloudflare-d1-isolated-migrations.yml).
-Il job deve verificare exact-SHA/gate di release, token e D1 target in
-preflight, applicare con Wrangler le migration autorizzate e attestare
-ledger/oggetti SQL post-scrittura. In caso di errore non ripetere alla cieca;
-registrare run SHA ed esito provider prima di procedere. Né questo
-checkpoint né il secret autorizzano attivazione di API pubbliche, login Kinde,
-dati salute reali, DNS o cancellazioni.
+**Esito storico:** il workflow destinato a questa D1 è stato ritirato dopo
+il fresh start del 29/11. Questa sezione registra il precedente blocco,
+non un'azione da ripetere o una richiesta di creare D1 di collaudo.
 
 ## B-04 — checkpoint storico precedente alla migrazione D1 (15/11/2026)
 
@@ -535,46 +537,11 @@ cancellazione sono zero. Restano una riga documento e una ricevuta
 **sintetiche**, da preservare. Nessuna migrazione remota è stata eseguita;
 la lista GitHub dei run `workflow_dispatch` non contiene un run D1.
 
-**Blocco esterno per l'esecuzione:** il workflow
-[`cloudflare-d1-isolated-migrations.yml`](../../.github/workflows/cloudflare-d1-isolated-migrations.yml)
-è già integrato, con guard exact-`main`, verifiche preflight in sola lettura,
-migrazione via Wrangler ufficiale (backup/rollback), controllo post-migrazione
-e test CI sul candidato. Serve il secret GitHub **dedicato**
-`CLOUDFLARE_D1_API_TOKEN`; il connettore GitHub disponibile in questa
-sessione non consente di creare secret né di avviare il `workflow_dispatch`.
-Non aggirare il workflow eseguendo SQL/mutazioni dirette sulla D1 o riusando/
-ampliando il token Worker. L'assenza del secret non è verificabile tramite
-l'interfaccia del connettore: deve controllarla il proprietario su GitHub.
-
-**Passaggio manuale minimo del proprietario (senza condividere il token):**
-
-1. Cloudflare dashboard → account TheLogBook → **Manage Account → API Tokens**
-   (oppure **My Profile → API Tokens**) → **Create Token → Custom token**.
-   Concedere solo **Account → D1 → Edit** sull'account Cloudflare pertinente,
-   senza Workers/DNS/altre permission, limitando durata e risorse dove
-   consentito dalla UI. La policy D1 è di ambito account: non presumere
-   isolamento del token a un singolo database.
-2. GitHub repository `gernotfound/logbook` → **Settings → Secrets and
-   variables → Actions → Secrets → New repository secret**. Nome esatto
-   `CLOUDFLARE_D1_API_TOKEN`, valore uguale al token appena creato.
-   Controllare inoltre che la variabile Actions `CLOUDFLARE_ACCOUNT_ID`
-   sia valorizzata per l'account corretto. Mai pubblicare il valore in
-   issue, chat, commit o log.
-3. GitHub → **Actions → Cloudflare isolated D1 migrations (manual,
-   main-only) → Run workflow**, selezionando **main**. Dopo il gate
-   exact-SHA, il job applicherà solo i file consentiti `0009`/`0010`.
-   Non modificare l'ambiente né riavviare su un branch separato.
-
-**Accettazione del risultato:** richiedere run conclusa `success` e
-rilettura indipendente provider su UUID/giurisdizione, dieci entry contigue
-nel ledger `d1_migrations`, view `sync_writable_cloud_key`, tabella
-`health_erasure_finalizations`, trigger
-`health_erasure_finalization_fence`, assenza di account/chiavi/job reali
-e preservazione delle fixture sintetiche. Un run fallito o un ledger parziale
-resta **BLOCCATO**: conservare il checkpoint Time Travel e diagnosticare
-prima di ripetere. La sola conclusione del workflow non prova restore,
-Auth Kinde, cifratura, replica/ACK, revoca o erasure end-to-end; non è GO
-full-stack.
+**Esito storico:** la procedura manuale e le istruzioni per predisporre un
+token D1 appartenevano esclusivamente al database poi ritirato. Sono
+conservati nell'archivio Git ([PR #1135](https://github.com/gernotfound/logbook/pull/1135));
+non è più presente un pulsante da eseguire. La migrazione della nuova D1
+Production è documentata nel [quadro operativo](cloudflare-current-state.md).
 
 ## Checkpoint B-03 storico post-merge, pre-migrazione D1 — 15/11/2026
 
@@ -604,16 +571,11 @@ entrambi binding verso questa D1 e URL workers.dev/preview disabilitati; il
 Worker frontend rimane separato con solo ASSETS. Il workflow Static Assets
 su `main fd6570c6` è SUCCESS, ma non prova la migrazione API.
 
-**Incremento B-03 integrato (PR #1135; workflow ancora non eseguito):** workflow manuale **solo su main**
-`.github/workflows/cloudflare-d1-isolated-migrations.yml`, con guard
-sull'esatto SHA di main già verificato, identità D1, schema in allowlist,
-assenza di account veri, disponibilità Time Travel, applicazione ufficiale
-Wrangler con backup e controllo SQL/ledger dopo l'applicazione. Richiede
-un token GitHub separato `CLOUDFLARE_D1_API_TOKEN` con scope D1 write;
-l'attuale token di deploy Workers aveva restituito 401 su D1 REST e non
-deve essere ampliato. **Finché il workflow non viene eseguito e verificato,
-D1 resta 0008/0010.** Non sono autorizzate route API pubbliche,
-operazioni su account reali, OAuth Production, DNS o GO sanitario.
+**Incremento B-03 (storico):** la [PR #1135](https://github.com/gernotfound/logbook/pull/1135)
+aveva introdotto un workflow manuale main-only con guard exact-SHA e
+preflight sul precedente database isolato. Il file è ora ritirato;
+il ledger 0008/0010 descrive soltanto il checkpoint del 15/11, non la
+D1 Production corrente (20/20).
 
 ## Checkpoint storico precedente al merge B-03 — 15/11/2026
 

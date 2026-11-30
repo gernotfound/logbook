@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { verifyExistingTestUpgradeSql, verifyInactivityMigrationSql, verifySchedulerMigrationSql, verifyDispatchMigrationSql, verifyScanMigrationSql, verifyEnqueueMigrationSql, verifyCapacityMigrationSql, verifyRetirementMigrationSql, verifyRetryMigrationSql, verifyLocalMigrationTarget, verifyMigrationLedger,
   verifyRemoteIsolatedD1 as verifyOperator, MIGRATIONS } from '../../scripts/verify-cloudflare-isolated-d1-schema.mjs';
 import { D1_NOW_MS } from '../../cloudflare/sql/d1-time.mjs';
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
 const ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
-// The legacy operator verifies the retired test schema, not the currently
-// deployed API manifest. Its real provider workflow still fails closed if
-// invoked against a different binding; the fixture preserves its old contract.
+// The historical operator verifies the retired test schema, not the currently
+// deployed API manifest. The fixture preserves that older contract for SQL regressions.
 const config = JSON.parse(readFileSync(new URL('./fixtures/legacy-d1-api-config.json', import.meta.url), 'utf8'));
 const verifyRemoteIsolatedD1 = options => verifyOperator({ ...options, configOverride: config });
 const activeConfig = JSON.parse(readFileSync(new URL('../../cloudflare/api/wrangler.isolated.jsonc', import.meta.url), 'utf8'));
@@ -414,15 +413,20 @@ void test('0020 upgrade rejects partial, oversized and malformed row snapshots w
   }
 });
 
-void test('manual workflow is main-only, version pinned and does not deploy Worker or DNS', () => {
-  const yml = readFileSync(new URL('../../.github/workflows/cloudflare-d1-isolated-migrations.yml', import.meta.url), 'utf8');
-  assert.match(yml, /workflow_dispatch:/);
-  assert.match(yml, /upgrade_existing_test_db_0020:[\s\S]+type: boolean\s+default: false/);
-  assert.match(yml, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(yml, /git ls-remote --exit-code origin refs\/heads\/main/);
-  assert.match(yml, /wrangler@4\.159\.0 d1 migrations apply/);
-  assert.match(yml, /--remote --config cloudflare\/api\/wrangler\.isolated\.jsonc/);
-  assert.match(yml, /scripts\/verify-cloudflare-isolated-d1-schema\.mjs before/);
-  assert.match(yml, /scripts\/verify-cloudflare-isolated-d1-schema\.mjs after/);
-  assert.doesNotMatch(yml, /wrangler[^\n]* deploy|firebase deploy/);
+void test('retired D1 databases have no runnable migration workflow', () => {
+  const dir = new URL('../../.github/workflows/', import.meta.url);
+  for (const retiredName of [
+    'cloudflare-d1-isolated-migrations.yml',
+    'cloudflare-recovery-d1-migrations.yml',
+  ]) {
+    assert.equal(existsSync(new URL(retiredName, dir)), false,
+      `retired workflow must not be dispatchable: ${retiredName}`);
+  }
+  for (const name of readdirSync(dir).filter(file => /\.ya?ml$/.test(file))) {
+    const content = readFileSync(new URL(name, dir), 'utf8');
+    assert.doesNotMatch(content, /thelogbook-cf02-eu-isolated-20261113|thelogbook-cf08-fence-eu-isolated-20261116/,
+      `retired D1 must not be referenced by ${name}`);
+    assert.doesNotMatch(content, /\bd1\s+migrations\s+apply\b/,
+      `future Production D1 schema changes require a newly reviewed workflow: ${name}`);
+  }
 });

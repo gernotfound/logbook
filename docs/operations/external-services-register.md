@@ -9,6 +9,14 @@ Il programma corrente è [#1053](https://github.com/gernotfound/logbook/issues/1
 i checkpoint seguenti conservano le prove alla loro data, senza prevalere
 sullo stato live da riverificare prima di operazioni.
 
+**Manutenzione D1 (codice, 30/11):** i workflow manuali che nominavano le
+D1 di collaudo dismesse e il bootstrap Production una tantum sono ritirati;
+le migration e i test locali restano nel repository. Non esiste ora un
+percorso automatico per scrivere lo schema Production. Una nuova migrazione
+richiederà un workflow dedicato main-only, inventario live, gate exact-SHA,
+preflight, readback e autorizzazione specifica. Nessun cambio Cloudflare
+o cancellazione del residuo `D1_TEST_OWNER_SHA256` è incluso qui (INFRA-2 #1056).
+
 ## Piano operativo autenticazione Production · 29 novembre 2026
 
 **Kinde Production:** self-signup verificato attivo nella dashboard,

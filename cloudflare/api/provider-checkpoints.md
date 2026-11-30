@@ -61,22 +61,21 @@ Both API/Auth Gate Workers remain private and bound to that D1; there is no
 public Auth/Sync route. The source migrations 0009 and 0010 are on main,
 but **not yet applied to the remote D1** at this checkpoint.
 
-A main-only, manually dispatched workflow
-[`cloudflare-d1-isolated-migrations.yml`](../../.github/workflows/cloudflare-d1-isolated-migrations.yml)
-performs a read-only preflight of D1 identity, EU jurisdiction, read-replica
+A historical main-only, manually dispatched workflow (retired after the
+Production fresh start; see [PR #1135](https://github.com/gernotfound/logbook/pull/1135))
+performed a read-only preflight of D1 identity, EU jurisdiction, read-replica
 mode, Time Travel bookmark, exact ordered migration ledger and absence of
-real identities/keys/jobs. It then invokes the official, pinned Wrangler
+real identities/keys/jobs. It then invoked the official, pinned Wrangler
 `d1 migrations apply --remote` command (backup and per-migration rollback
 provided by Wrangler), followed by an independent schema/ledger readback.
-The migration allowlist is pinned in
+The historical migration allowlist is pinned in
 [`verify-cloudflare-isolated-d1-schema.mjs`](../../scripts/verify-cloudflare-isolated-d1-schema.mjs)
-and has negative-regression tests. The workflow never deploys Workers,
-modifies DNS or runs against a user database. It needs a dedicated
+and has negative-regression tests. The workflow did not deploy Workers,
+modify DNS or run against a user database. It required a dedicated
 `CLOUDFLARE_D1_API_TOKEN` GitHub secret with least-privilege D1 write
-permission; the existing Workers-only deployment secret must not be
-expanded for SQL writes. **PR #1135 merged the workflow into main (`ed31c42a`), but the D1 migration workflow has not been dispatched**.
-Do not dispatch until its exact-main CI gates pass and the token/target
-are reviewed. A green migration does not prove Auth, consent, erasure
+permission. **PR #1135 merged the workflow into main (`ed31c42a`); this
+paragraph is a historical checkpoint, not an executable procedure.**
+A green migration does not prove Auth, consent, erasure
 execution, ciphertext sync, backup restore or production safety.
 
 ## Private Cloudflare provider wiring, 14 November 2026
