@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import erasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
+import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
+import { createKindeErasureProviderRuntime } from '../../cloudflare/jobs/kinde-erasure-provider-runtime.mjs';
+import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasure-target.mjs';
 import { validateErasureCandidate } from '../../scripts/check-cloudflare-erasure-candidate.mjs';
 
 const candidate = JSON.parse(readFileSync('cloudflare/jobs/wrangler.isolated.jsonc', 'utf8'));
@@ -27,7 +30,7 @@ void test('CF-06 scheduler stays inert without an exact, deliberate processing o
     assert.deepEqual(await erasureWorker.scheduled({}, env), { outcome: 'paused' });
   }
   assert.deepEqual(await erasureWorker.scheduled({}, undefined), { outcome: 'paused' });
-  for (const mode of [null, '', true, 'account', 'account-application ', 'alternating-application ', 'provider', 'inactivity']) {
+  for (const mode of [null, '', true, 'account', 'account-application ', 'account-provider ', 'alternating-application ', 'provider', 'inactivity']) {
     assert.deepEqual(await erasureWorker.scheduled({}, {
       CF06_ERASURE_RUN_ENABLED: 'enabled',
       CF06_ERASURE_RUN_MODE: mode,
@@ -57,6 +60,30 @@ void test('CF-06 scheduler stays inert without an exact, deliberate processing o
       get RECOVERY_DB() { throw new Error('unexpected-recovery-read'); },
     }), { outcome: 'paused' });
   }
+  for (const gate of [undefined, null, '', true, '1', 'true', 'enabled ']) {
+    assert.deepEqual(await erasureWorker.scheduled({}, {
+      CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'account-provider',
+      CF06_PROVIDER_ERASURE_ENABLED: gate, CF06_RECOVERY_GENERATION: '2',
+      get DB() { throw new Error('unexpected-primary-read'); },
+      get RECOVERY_DB() { throw new Error('unexpected-recovery-read'); },
+    }), { outcome: 'paused' });
+  }
+  for (const pin of [undefined, null, '', true, 2, '0', '02', '2e0', '9007199254740992']) {
+    assert.deepEqual(await erasureWorker.scheduled({}, {
+      CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'account-provider',
+      CF06_PROVIDER_ERASURE_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: pin,
+      get DB() { throw new Error('unexpected-primary-read'); },
+      get RECOVERY_DB() { throw new Error('unexpected-recovery-read'); },
+    }), { outcome: 'paused' });
+  }
+  let providerReadD1 = false;
+  await assert.rejects(erasureWorker.scheduled({}, {
+    CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'account-provider',
+    CF06_PROVIDER_ERASURE_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2',
+    get DB() { providerReadD1 = true; throw new Error('unexpected-primary-read'); },
+    get RECOVERY_DB() { providerReadD1 = true; throw new Error('unexpected-recovery-read'); },
+  }), /kinde-erasure-provider-config-unavailable/);
+  assert.equal(providerReadD1, false);
   let requestedPrimary = false;
   await assert.rejects(erasureWorker.scheduled({}, {
     CF06_ERASURE_RUN_ENABLED: 'enabled',
@@ -80,6 +107,7 @@ void test('CF-06 candidate rejects accidental cron activation, new routes, secre
     { vars: { CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'account-application' } },
     { vars: { CF06_RECOVERY_GENERATION: '2' } },
     { vars: { CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'alternating-application' } },
+    { vars: { CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'account-provider', CF06_PROVIDER_ERASURE_ENABLED: 'enabled' } },
     { vars: { CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'inactivity-dry-run', CF06_RECOVERY_GENERATION: '2' } },
     { vars: { CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'inactivity-enqueue', CF06_INACTIVITY_ENQUEUE_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2' } },
     { unsafe: { bindings: [] } },
@@ -95,6 +123,68 @@ void test('CF-06 candidate rejects accidental cron activation, new routes, secre
     ] },
   ]) {
     assert.notDeepEqual(validateErasureCandidate({ ...candidate, ...change }, api), [], JSON.stringify(change));
+  }
+});
+
+void test('CF-06 scoped M2M token is lazy, constrained and never accepted from an ambiguous response', async () => {
+  const config = {
+    KINDE_ISSUER: 'https://synthetic-tenant.kinde.com',
+    KINDE_MANAGEMENT_CLIENT_ID: 'synthetic-client',
+    KINDE_MANAGEMENT_CLIENT_SECRET: 'synthetic-secret-that-is-long-enough',
+    KINDE_ERASURE_KEY_B64: Buffer.alloc(32, 7).toString('base64'),
+    KINDE_ERASURE_KEY_ID: 'synthetic-v1',
+  };
+  let calls = 0;
+  const get = async (request) => {
+    calls += 1;
+    assert.equal(request.url, 'https://synthetic-tenant.kinde.com/oauth2/token');
+    assert.equal(request.method, 'POST');
+    assert.equal(request.redirect, 'manual');
+    const params = new URLSearchParams(await request.text());
+    assert.deepEqual([...params.keys()].sort(), ['audience', 'client_id', 'client_secret', 'grant_type', 'scope']);
+    assert.equal(params.get('audience'), config.KINDE_ISSUER + '/api');
+    assert.equal(params.get('grant_type'), 'client_credentials');
+    assert.equal(params.get('scope'), 'read:users delete:users');
+    return Response.json({ token_type: 'Bearer', scope: 'delete:users read:users',
+      expires_in: 3600, access_token: 'synthetic.scoped.token' });
+  };
+  const runtime = await createKindeErasureProviderRuntime(config, get);
+  assert.equal(calls, 0);
+  const subject = 'kp_synthetic-provider-only';
+  const uid = await deriveKindeOwnerId(config.KINDE_ISSUER, subject);
+  const key = await crypto.subtle.importKey('raw', Buffer.alloc(32, 7), 'AES-GCM', false, ['encrypt']);
+  const enrolled = createKindeErasureTargetCodec({ issuer: config.KINDE_ISSUER,
+    keyId: config.KINDE_ERASURE_KEY_ID, key });
+  assert.equal(await runtime.codec.open(uid, await enrolled.seal({ uid, subject })), subject);
+  assert.equal(await runtime.accessToken(), 'synthetic.scoped.token');
+  assert.equal(calls, 1);
+  for (const body of [
+    { token_type: 'Bearer', scope: 'read:users', expires_in: 3600, access_token: 'token' },
+    { token_type: 'Bearer', scope: 'read:users delete:users update:users', expires_in: 3600, access_token: 'token' },
+    { token_type: 'Bearer', scope: 'read:users delete:users', expires_in: 30, access_token: 'token' },
+    { token_type: 'Bearer', scope: '', expires_in: 3600, access_token: 'token' },
+    { token_type: 'Bearer', scope: 'read:users delete:users', expires_in: 3600, access_token: 'header\ninjection' },
+  ]) {
+    const bad = await createKindeErasureProviderRuntime(config, async () => Response.json(body));
+    await assert.rejects(bad.accessToken(), /kinde-erasure-provider-token-unavailable/);
+  }
+  for (const response of [
+    new Response(null, { status: 204 }),
+    new Response(null, { status: 302, headers: { location: 'https://elsewhere.example' } }),
+    new Response('not-json', { status: 200, headers: { 'content-type': 'text/plain' } }),
+    Response.json({ token_type: 'Bearer', scope: 'read:users delete:users',
+      expires_in: 3600, access_token: 'a'.repeat(8193) }),
+  ]) {
+    const bad = await createKindeErasureProviderRuntime(config, async () => response);
+    await assert.rejects(bad.accessToken(), /kinde-erasure-provider-token-unavailable/);
+  }
+  for (const invalid of [
+    { KINDE_ISSUER: 'https://attacker.invalid' },
+    { KINDE_MANAGEMENT_CLIENT_SECRET: '' },
+    { KINDE_ERASURE_KEY_ID: 'wrong/key' },
+    { KINDE_ERASURE_KEY_B64: 'not-base64' },
+  ]) {
+    await assert.rejects(createKindeErasureProviderRuntime({ ...config, ...invalid }, get));
   }
 });
 

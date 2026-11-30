@@ -974,10 +974,11 @@ void test('the provider runs last and the final receipt survives a lost D1 reply
   const intent = await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt));
   assert.equal(await acceptKindeAccountErasure(db, recovery.db, intent), true);
   const calls = [];
+  let tokenRequests = 0;
   let present = true;
   let expireOnRead = false;
   const dependencies = {
-    issuer, codec, accessToken: 'synthetic.worker.token',
+    issuer, codec, accessToken: async () => { tokenRequests += 1; return 'synthetic.worker.token'; },
     async fetchImpl(request) {
       calls.push(request.method);
       assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE uid=?').get(identity.uid).n, 0);
@@ -997,7 +998,9 @@ void test('the provider runs last and the final receipt survives a lost D1 reply
     nextCursor: identity.uid, result: { outcome: 'progress', removed: 2 },
   });
   assert.deepEqual(calls, []);
+  assert.equal(tokenRequests, 0);
   assert.deepEqual(await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies), { outcome: 'provider-acknowledged' });
+  assert.equal(tokenRequests, 1);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_erasure_targets').get().n, 1);
   expireOnRead = true;

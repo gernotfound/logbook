@@ -58,7 +58,7 @@ async function claimProviderLease(primary, uid) {
  * @param {Parameters<typeof runKindeAccountErasureAppStep>[1]} recoveryDb
  * @param {Parameters<typeof runKindeAccountErasureAppStep>[2]} intent
  * @param {{
- *   issuer: string, accessToken: string, fetchImpl: typeof fetch,
+ *   issuer: string, accessToken: string | (() => Promise<string>), fetchImpl: typeof fetch,
  *   codec: ReturnType<typeof import('./kinde-erasure-target.mjs').createKindeErasureTargetCodec>,
  * }} dependencies
  * @param {number | null} [expected]
@@ -103,7 +103,11 @@ export async function runKindeAccountErasureProviderStep(db, recoveryDb, intent,
       return requireIndependentAccountErasureDenial(recoveryDb, intent, generation);
     },
   });
-  const target = { uid, subject, accessToken: dependencies.accessToken };
+  // No M2M token is minted for an idle sweep, an unaccepted decision, or an
+  // owner whose application cleanup has not yet been independently proven.
+  const accessToken = typeof dependencies.accessToken === 'function'
+    ? await dependencies.accessToken() : dependencies.accessToken;
+  const target = { uid, subject, accessToken };
   const presence = await management.readPresence(target);
   await requireIndependentAccountErasureDenial(recoveryDb, intent, generation);
 

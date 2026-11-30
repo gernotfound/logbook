@@ -8,6 +8,7 @@ import {
 
 import { HEALTH_DATA_CLEANUP_TABLES } from './erasure-tables.mjs';
 import { runKindeAccountErasureSweepTick } from './kinde-account-erasure-scheduler.mjs';
+import { createKindeErasureProviderRuntime } from './kinde-erasure-provider-runtime.mjs';
 import { runKindeInactivityDryRunTick } from './kinde-inactivity-dry-run.mjs';
 import { runKindeInactivityEnqueueTick } from './kinde-inactivity-enqueue-scheduler.mjs';
 
@@ -381,11 +382,14 @@ export default {
     // Pausing leaves all queued jobs and their leases intact for recovery.
     if (env?.CF06_ERASURE_RUN_ENABLED !== 'enabled') return { outcome: 'paused' };
     let mode = env.CF06_ERASURE_RUN_MODE;
-    // One bounded pipeline per invocation. Account processing is application-only
-    // until a separate, validated Management boundary is available.
+    // One bounded pipeline per invocation. The provider lane needs a distinct
+    // opt-in; selecting the mode alone can never authorize Management calls.
     if (mode !== undefined && mode !== 'health' && mode !== 'account-application'
-      && mode !== 'alternating-application' && mode !== 'inactivity-dry-run'
+      && mode !== 'account-provider' && mode !== 'alternating-application' && mode !== 'inactivity-dry-run'
       && mode !== 'inactivity-enqueue') {
+      return { outcome: 'paused' };
+    }
+    if (mode === 'account-provider' && env.CF06_PROVIDER_ERASURE_ENABLED !== 'enabled') {
       return { outcome: 'paused' };
     }
     // The generation is an external restore boundary for every scheduled
@@ -406,12 +410,15 @@ export default {
         ? await runKindeInactivityDryRunTick(env.DB, env.RECOVERY_DB, generation)
         : await runKindeInactivityEnqueueTick(env.DB, env.RECOVERY_DB, generation);
     }
+    // Validate the entire provider configuration before touching a D1. The
+    // token exchange itself stays lazy, inside the per-owner provider step.
+    const provider = mode === 'account-provider' ? await createKindeErasureProviderRuntime(env) : null;
     const RECOVERY_DB = env.RECOVERY_DB;
     await readOpenRecoveryGeneration(RECOVERY_DB, generation);
     const DB = env.DB;
     if (mode === 'alternating-application') mode = await claimErasureLane(DB, RECOVERY_DB);
-    if (mode === 'account-application') {
-      return await runKindeAccountErasureSweepTick(DB, RECOVERY_DB, generation);
+    if (mode === 'account-application' || mode === 'account-provider') {
+      return await runKindeAccountErasureSweepTick(DB, RECOVERY_DB, generation, provider);
     }
     if (!DB || !RECOVERY_DB || DB === RECOVERY_DB) throw new IndependentFenceUnavailableError();
     const reconciliation = await reconcileNextIndependentErasure(DB, RECOVERY_DB, generation);
