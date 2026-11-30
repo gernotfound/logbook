@@ -1286,8 +1286,17 @@ void test('a Kinde-signed exact-owner deletion event reconciles a lost DELETE re
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_erasure_targets').get().n, 0);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 1);
   assert.equal(sqlite.prepare('SELECT delete_acknowledged_at_ms AS ack FROM kinde_account_erasure_provider_progress').get().ack, null);
-  assert.equal((await deliver(valid)).status, 200);
+  const anotherSignedAttempt = await new SignJWT({
+    type: 'user.deleted', event_id: receipt.event_id,
+    event_timestamp: new Date(receipt.event_at_ms).toISOString(),
+    timestamp: new Date(Math.max(Date.now(), receipt.event_at_ms) + 2).toISOString(),
+    source: 'api', data: { user: { id: subject } },
+  }).setProtectedHeader({ alg: 'RS256', kid: 'synthetic-webhook-key' }).sign(privateKey);
+  assert.notEqual(anotherSignedAttempt, valid);
+  assert.equal((await deliver(anotherSignedAttempt)).status, 200);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_provider_events').get().n, 1);
+  assert.equal(sqlite.prepare('SELECT jwt_sha256 FROM kinde_account_erasure_provider_events').get().jwt_sha256,
+    receipt.jwt_sha256);
 });
 
 void test('requests full profile erasure only after proof for the exact linked owner', async () => {

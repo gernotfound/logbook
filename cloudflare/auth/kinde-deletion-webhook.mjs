@@ -95,8 +95,11 @@ export async function acceptKindeDeletionWebhook(request, db, issuer, keySet) {
       SELECT uid, event_id, event_at_ms, jwt_sha256
       FROM kinde_account_erasure_provider_events WHERE uid = ? OR event_id = ?
     `).bind(uid, payload.event_id).first();
+    // Kinde may sign a new delivery attempt for the same event. The signed,
+    // stable event ID, owner and occurrence time are the idempotency identity;
+    // keep the first JWT digest as the immutable provider receipt.
     if (existing) return response(existing.uid === uid && existing.event_id === payload.event_id
-      && existing.event_at_ms === occurred && existing.jwt_sha256 === digest ? 200 : 503);
+      && existing.event_at_ms === occurred ? 200 : 503);
     const eligible = await primary.prepare(`
       SELECT p.uid FROM kinde_account_erasure_provider_progress p
       JOIN kinde_account_erasure_requests r ON r.uid = p.uid
