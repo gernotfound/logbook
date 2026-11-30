@@ -192,7 +192,13 @@ route fitness per il solo incremento: il service binding `D1_API` esiste già.
 crearlo, inizializzare un envelope, modificare dati o inviare journal.
 `inspectKindeCandidateCloudCheckpoint` verifica sessione, CSRF,
 consenso e scansione cloud completa alla revisione osservata, con apertura
-AEAD di ogni documento. Il nuovo `backupDeviceSnapshot.ts` riusa la
+AEAD di ogni documento. **MUST (sola lettura):** la raccolta comune
+`captureKindeCandidatePreWithdrawalSources()` richiede sempre
+`recovery-inspect`, che può leggere una ADK già emessa ma **non** crearla.
+Nessun export, inclusi il backup portabile e le evidenze di replica ritirata,
+deve usare `sync` o provocare issuance, commit, ACK o mutazioni D1;
+l'assenza di ADK fa fallire integralmente la preparazione, preservando
+i dati originali. Il provisioning appartiene solo al bootstrap/sync trusted. Il nuovo `backupDeviceSnapshot.ts` riusa la
 lettura rigorosa dei record device dell'export Firebase, senza importare
 Firebase: l'envelope IndexedDB validato comprende business, baseline,
 journal in attesa e intenti D1, mentre localStorage conserva workout,
