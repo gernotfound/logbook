@@ -112,7 +112,7 @@ export function verifyFreshstartInventory({ target, phase, metadata, bookmark,
   return { state: 'migrated-empty', tables: target.tables.length };
 }
 
-export async function verifyFreshstartD1({ phase, kind, account, token, request = fetch }) {
+async function verifyFreshstartD1({ phase, kind, account, token, request = fetch }) {
   assert.ok(phase === 'before' || phase === 'after');
   assert.ok(kind === 'app' || kind === 'recovery');
   assert.match(account ?? '', /^[a-f0-9]{32}$/);

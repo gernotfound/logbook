@@ -30,11 +30,16 @@ Il precedente workflow PR-only CF-00 e il relativo runner remoto sono stati riti
 
 **Limiti probatori:** questa verifica utilizza infrastruttura Cloudflare reale, ma non l'account Workers Free definitivo. Cloudflare congela `performance.now()` durante la CPU: il delta interno può essere `0` anche quando scrypt ha calcolato correttamente. Il test misura quindi la latenza round-trip dall'esterno, **non** CPU billing. La prova remota del 12/11/2026 [run #43308065129](https://github.com/gernotfound/logbook/actions/runs/43308065129) ha inoltre restituito `NotSupportedError` per PBKDF2 600.000 iterazioni, perché il runtime rifiuta valori superiori a 100.000; tale incompatibilità è esplicita e **non** autorizza ad abbassare il work factor. scrypt deve completarsi con i parametri OWASP invariati. Non prova Better Auth o i flussi email, né quote reali del piano Free dell'account proprietario. Il test D1 successivo deve verificare direttamente la giurisdizione EU e CAS concorrente per il solo protocollo sintetico; non dimostra Sync Protocol 3 completo, backup né GDPR. Un fallimento per rifiuto anti-abuso del provider, indisponibilità dei temporary accounts o mancanza di supporto è un **blocco del test remoto**, non un bug dimostrato della PWA. Fonte: https://developers.cloudflare.com/workers/platform/claim-deployments/
 
-## Cosa manca prima di dichiarare CF-00 validata
+## Limiti storici del prototipo
 
-1. Eseguire il prototipo sotto `wrangler dev --local` (workerd/Miniflare) e controllare che trigger e Durable Object corrispondano al contratto.
-2. Misurare hashing su **Workers Free remoto realmente isolato**, verificando CPU e quota con metriche provider, carico basso e limite predeterminato; la sola durata `wallMs` non prova consumo CPU.
-3. Creare, se strettamente necessario e con token Cloudflare a scopo minimo, un D1 di prova **separato** con `--jurisdiction=eu`; non usare database Production. Testare concorrenza remota, abort/rollback, lost ACK, quote e cleanup. La configurazione `wrangler.local.jsonc` contiene un UUID fittizio e **non** si può deployare come D1 remoto.
-4. Verificare Better Auth attuale (bundle `workerd`, KDF, sessioni, OAuth) e invio di email transazionali gratuito con ricezione effettiva. Se falliscono, CF-00 rimane NO-GO; non indebolire la KDF o attivare billing automaticamente.
+- Le prove locali con `wrangler dev --local` e le fixture SQL possono essere
+  ripetute senza creare risorse remote.
+- I benchmark crittografici remoti, la concorrenza D1 e le quote Free **non**
+  sono attestati da questo prototipo. Non creare una D1 di prova per colmare
+  tali limiti: il programma attuale prevede soltanto le D1 Production esistenti,
+  regressioni locali/CI e un'accettazione integrata autorizzata.
+- Better Auth è stato sostituito da Kinde: questo prototipo non prova la
+  sicurezza o la disponibilità dei flussi Kinde attuali. Le verifiche aperte
+  appartengono alle issue CF, non a un nuovo ambiente CF-00.
 
 Fonti: [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/), [D1 sviluppo locale](https://developers.cloudflare.com/d1/best-practices/local-development/), [limiti Workers](https://developers.cloudflare.com/workers/platform/limits/), [limiti Durable Objects](https://developers.cloudflare.com/durable-objects/platform/limits/), [OWASP password](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). Tracking: [epic #1053](https://github.com/gernotfound/logbook/issues/1053) e [CF-00 #1054](https://github.com/gernotfound/logbook/issues/1054).
