@@ -198,8 +198,8 @@ AEAD di ogni documento. **MUST (sola lettura):** la raccolta comune
 Nessun export, inclusi il backup portabile e le evidenze di replica ritirata,
 deve usare `sync` o provocare issuance, commit, ACK o mutazioni D1;
 l'assenza di ADK fa fallire integralmente la preparazione, preservando
-i dati originali. Il provisioning appartiene solo al bootstrap/sync trusted. Il nuovo `backupDeviceSnapshot.ts` riusa la
-lettura rigorosa dei record device dell'export Firebase, senza importare
+i dati originali. Il provisioning appartiene solo al bootstrap/sync trusted.
+Il nuovo `backupDeviceSnapshot.ts` riusa la lettura rigorosa dei record device dell'export Firebase, senza importare
 Firebase: l'envelope IndexedDB validato comprende business, baseline,
 journal in attesa e intenti D1, mentre localStorage conserva workout,
 timer, bozze e testimonianze tecniche raw ancora riconoscibili.
