@@ -15,7 +15,7 @@ autorizza per deduzione il successivo step di scrittura.
    le due D1 EU Production, Worker privati, assenza di Worker/cron test-owner,
    Kinde Production, webhook/slot e scope Management. Fermarsi in caso di
    assenza di prova o drift. Inventariare le quote prima di configurare job.
-2. **Schema 0021 (cambio Production separato):** il workflow candidato
+2. **Schema 0021 (Production: eseguito e riletto il 30/11):** il workflow
    [Manutenzione D1 Production](../../.github/workflows/cloudflare-d1-production-migrations.yml)
    consente un solo dispatch manuale su `main` con SHA esatto, dopo CI/CodeQL.
    Riusa il token GitHub **D1 dedicato esistente** `CLOUDFLARE_D1_API_TOKEN`,
@@ -51,10 +51,13 @@ autorizza per deduzione il successivo step di scrittura.
    i Worker e aggiornare [quadro operativo](cloudflare-current-state.md)
    e [#1060](https://github.com/gernotfound/logbook/issues/1060).
 
-**Stato verificato il 30/11/2026, prima della nuova procedura:** 0021 non
-applicata, Recovery `sealed`/1, Worker account runner non distribuito,
-nessun M2M erasure o webhook configurato; un account reale già presente.
-È quindi **STOP alla fase 2**, non un invito a richiedere nuovamente login.
+**Stato verificato il 30/11/2026, dopo il
+[workflow #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339):**
+schema 0021 applicato e riletto (app 21/Recovery 5), Recovery `sealed`/1,
+un principal preesistente invariato e nessuna cancellazione registrata.
+Worker account runner non distribuito; binding/flag erasure Kinde,
+credenziali Management M2M e webhook ancora non attivati. È quindi
+**STOP alla fase 3**, non un invito a richiedere nuovamente login.
 
 ## Ricevuta consultabile senza sessione
 
@@ -81,7 +84,7 @@ Se la chiamata DELETE restituisce timeout, 429, corpo incompleto o perde la risp
 - un GET successivo che trova ancora l'identità può consentire un nuovo tentativo sotto lease/fence, dopo backoff;
 - un GET esatto `absent` con `delete_started_at_ms` già presente produce `provider-reconciliation-required`, **non** un secondo DELETE e non `complete`. L'assenza può dipendere da una cancellazione avvenuta o da un intervento esterno, senza un ACK indipendente.
 
-**Nuovo percorso candidato 0021 (non migrato su Production):** Kinde documenta webhook `user.deleted` firmati come JWT `application/jwt` con chiave pubblica del tenant su `/.well-known/jwks`. L'ingresso `POST /api/auth/kinde/deletion/event` e il suo flag privato separato `CF06_KINDE_WEBHOOK_ENABLED=enabled` sono **spenti in Production**; non configurare un webhook nel tenant prima di inventario e GO specifico. L'ingresso autentica il JWT RS256 rispetto all'issuer configurato, controlla tipo, formato, età/timestamp dell'evento e associa l'esatto subject all'UID già derivato. Solo se il DELETE risulta precedentemente avviato per quello stesso owner disabilitato registra una prova SQL **immutabile**: UID, ID evento, orario firmato, hash del JWT; mai il token, subject, email o profilo in chiaro. Duplicati identici restituiscono 200 anche dopo risposta D1 persa; eventi estranei o anteriori vengono ignorati senza creare un account.
+**Schema 0021 migrato, percorso webhook non attivato in Production:** Kinde documenta webhook `user.deleted` firmati come JWT `application/jwt` con chiave pubblica del tenant su `/.well-known/jwks`. L'ingresso `POST /api/auth/kinde/deletion/event` e il suo flag privato separato `CF06_KINDE_WEBHOOK_ENABLED=enabled` sono **spenti in Production**; non configurare un webhook nel tenant prima di inventario e GO specifico. L'ingresso autentica il JWT RS256 rispetto all'issuer configurato, controlla tipo, formato, età/timestamp dell'evento e associa l'esatto subject all'UID già derivato. Solo se il DELETE risulta precedentemente avviato per quello stesso owner disabilitato registra una prova SQL **immutabile**: UID, ID evento, orario firmato, hash del JWT; mai il token, subject, email o profilo in chiaro. Duplicati identici restituiscono 200 anche dopo risposta D1 persa; eventi estranei o anteriori vengono ignorati senza creare un account.
 
 Il trigger SQL 0021 ammette questa prova firmata al posto dell'ACK HTTP mancante, **non** al posto dei vincoli di completamento esistenti. Il job deve rileggere Kinde con GET esatto `absent`, riverificare cancellazione applicativa/ADK, deny indipendente e generazione Recovery, lease ed epoch correnti. Se il webhook manca, è invalido o non è correlabile, resta `provider-reconciliation-required`; non esiste inserimento manuale di un falso ACK. La regressione sintetica attraversa il gateway e il Worker con JWT firmato, altro owner, token alterato, evento vecchio, duplicato, scrittura D1 con risposta persa e finalizzazione senza secondo DELETE. **La prova locale non certifica il comportamento dei webhook reali** né l'ordine o la consegna dei loro eventi: servirà un account sintetico autorizzato e inventariato. [Kinde webhook e firma](https://docs.kinde.com/integrate/webhooks/add-manage-webhooks/) · [Evento, retry e idempotenza](https://docs.kinde.com/integrate/webhooks/about-webhooks/).
 
@@ -98,4 +101,4 @@ Il trigger SQL 0021 ammette questa prova firmata al posto dell'ACK HTTP mancante
 
 La suite locale usa interi Worker, AuthGate, due SQLite indipendenti, OAuth firmato sintetico e simulate Management GET/DELETE: include perdita della callback, replay/seconda scheda, denial, logout, quota, chiavi diverse, uscita incerta e risposta terminale. I test non accedono a un tenant Kinde reale né a D1 Production e non sostituiscono la CI exact-SHA.
 
-Prima di abilitare la cancellazione Production: inventario live e consenso specifico per l'identità di prova, migrazione 0021 solo dopo preflight e GO dedicato, verifica slot/registrazione webhook e JWKS, attivazione controllata di Recovery/flag/secret con permessi minimi, prova della chiave in custodia, criterio per webhook mai ricevuto, regole privacy/DPA/retention, smoke E2E e rollback/procedura di supporto. **Non eseguire una DELETE reale con il solo GO al codice.** Il frontend pubblico resta identity-only, e una route raggiungibile ma chiusa dal flag non equivale a una funzionalità utente disponibile.
+Prima di abilitare la cancellazione Production: inventario live e consenso specifico per l'identità di prova, conferma del readback 0021 già eseguito, verifica slot/registrazione webhook e JWKS, attivazione controllata di Recovery/flag/secret con permessi minimi, prova della chiave in custodia, criterio per webhook mai ricevuto, regole privacy/DPA/retention, smoke E2E e rollback/procedura di supporto. **Non eseguire una DELETE reale con il solo GO al codice.** Il frontend pubblico resta identity-only, e una route raggiungibile ma chiusa dal flag non equivale a una funzionalità utente disponibile.

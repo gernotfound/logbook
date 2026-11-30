@@ -13,11 +13,13 @@
 > **Workflow ritirati:** `cloudflare-d1-isolated-migrations.yml` e
 > `cloudflare-recovery-d1-migrations.yml` non esistono più nel tree corrente.
 > Il primo conteneva anche il bootstrap una tantum delle nuove D1, già
-> completato (20 migrazioni applicative, 5 Recovery). La sola `0021`
-> dispone ora di un [workflow stabile di manutenzione Production](../../.github/workflows/cloudflare-d1-production-migrations.yml),
-> manuale main-only e bloccato da preflight/schema/SQL pinnati; la sua
-> presenza non prova che sia stato eseguito, né che le credenziali D1
-> dedicate siano disponibili. Per ogni ulteriore modifica di schema
+> completato (20 migrazioni applicative, 5 Recovery). La successiva `0021`
+> è stata applicata il 30/11 con il [workflow stabile di manutenzione Production](../../.github/workflows/cloudflare-d1-production-migrations.yml),
+> manuale main-only e bloccato da preflight/schema/SQL pinnati:
+> [run #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339).
+> Il readback Cloudflare conferma ora ledger 21/5; questa esecuzione non
+> prova una validità futura del token o permessi IAM minimi.
+> Per ogni ulteriore modifica di schema
 > occorrono nuovi gate e autorizzazione specifica. Non usare gli script
 > storici di prova sul live. Il percorso di manutenzione rimane stabile;
 > ulteriori migrazioni richiedono un aggiornamento revisionato dei pin e
