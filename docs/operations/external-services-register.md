@@ -17,6 +17,35 @@ richiederà un workflow dedicato main-only, inventario live, gate exact-SHA,
 preflight, readback e autorizzazione specifica. Nessun cambio Cloudflare
 o cancellazione del residuo `D1_TEST_OWNER_SHA256` è incluso qui (INFRA-2 #1056).
 
+## CF-06 · Readback dopo il rilascio del codice · 30 novembre 2026
+
+La [PR #1576](https://github.com/gernotfound/logbook/pull/1576) è stata
+integrata in `main` `235796d6d6c727de1a6510833e74653766f70c30`
+(v2.824.0). La [CI del candidato](https://github.com/gernotfound/logbook/actions/runs/46417696919)
+ha superato Canonical Verification, CodeQL e browser Chromium/WebKit;
+[Main Release Gate e CodeQL](https://github.com/gernotfound/logbook/actions/runs/46418353298)
+sono riusciti sul commit integrato. Riusciti anche i workflow
+[Static Assets](https://github.com/gernotfound/logbook/actions/runs/46418752746),
+[API/AuthGate privati](https://github.com/gernotfound/logbook/actions/runs/46418752800),
+[Kinde HTTP privato](https://github.com/gernotfound/logbook/actions/runs/46418752886)
+e [Firestore](https://github.com/gernotfound/logbook/actions/runs/46418752834).
+
+**Readback Cloudflare successivo:** il Worker Kinde ha un nuovo deployment
+del 30/11/2026 12:28:41 UTC, ma continua a non avere `RECOVERY_DB`, il flag
+`CF06_MANUAL_DELETION_ENABLED`, le chiavi di enrollment CF-06 o le credenziali
+Management M2M. `GET /api/auth/kinde/deletion/status` restituisce 404;
+homepage e manifest PWA restituiscono 200. Le nuove ricevute di cancellazione
+senza sessione, la rotazione current/previous e il blocco delle conferme Kinde
+ambigue sono **codice distribuito ma funzionalità non attivata**.
+
+**NO-GO account deletion:** nessuna cancellazione reale né cambio manuale di
+D1/Recovery/secret/tenant in questo rilascio. Mancano prova provider
+indipendente in caso di `DELETE` senza ACK, collaudo sintetico distruttivo
+specificamente autorizzato, custodia/rotazione effettiva, quote live,
+privacy/retention della ricevuta a 45 giorni e integrazione UI/device purge.
+Procedure e limiti: [runbook CF-06](cf06-deletion-receipt-and-reconciliation.md),
+[issue #1060](https://github.com/gernotfound/logbook/issues/1060).
+
 ## Autenticazione Production · rilascio e prove residue al 30 novembre 2026
 
 **Kinde Production:** self-signup verificato attivo nella dashboard,
