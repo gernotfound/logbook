@@ -132,6 +132,47 @@ void test('Kinde signed subjects retain separate D1 consent and replica register
   } finally { f.close(); }
 });
 
+void test('A→B→A logins preserve owner identity but never reuse B consent, CSRF or session epoch', async () => {
+  const f = await fixture();
+  try {
+    const a1 = await f.login();
+    const ownerA = (await (await f.handler(f.post(SESSION, a1.cookie), f.env)).json()).uid;
+    assert.equal((await cloudCall(f, '/v1/consent/initial', a1, acceptance)).status, 200);
+
+    f.setSubject('kp_other_synthetic_user_20261114');
+    const b = await f.login();
+    const ownerB = (await (await f.handler(f.post(SESSION, b.cookie), f.env)).json()).uid;
+    assert.notEqual(ownerA, ownerB);
+    assert.equal((await cloudCall(f, '/v1/consent/status', b)).body.status, 'unregistered');
+    assert.equal((await cloudCall(f, '/v1/sync/control', b, {})).status, 401);
+
+    f.setSubject('kp_synthetic_user_20261114');
+    const a2 = await f.login();
+    assert.notEqual(a1.cookie, a2.cookie);
+    const statusA2 = await (await f.handler(f.post(SESSION, a2.cookie), f.env)).json();
+    assert.equal(statusA2.uid, ownerA);
+    assert.equal(statusA2.fenceEpoch, 1);
+    assert.equal(statusA2.healthConsentRevision, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 2);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 3);
+
+    // A logout initiated from the replaced browser identity must not use
+    // another account's CSRF token or revoke one of A's surviving sessions.
+    assert.equal((await f.handler(f.post(LOGOUT, b.cookie, a2.csrf), f.env)).status, 403);
+    assert.equal((await f.handler(f.post(LOGOUT, b.cookie, b.csrf), f.env)).status, 200);
+    assert.equal((await f.handler(f.post(SESSION, b.cookie), f.env)).status, 401);
+    assert.equal((await f.handler(f.post(SESSION, a1.cookie), f.env)).status, 200);
+    assert.equal((await f.handler(f.post(SESSION, a2.cookie), f.env)).status, 200);
+
+    // An epoch change invalidates every old cookie for A, not B's principal.
+    f.sqlite.prepare('UPDATE auth_principals SET auth_epoch = auth_epoch + 1 WHERE uid = ?').run(ownerA);
+    assert.equal((await f.handler(f.post(SESSION, a1.cookie), f.env)).status, 401);
+    assert.equal((await f.handler(f.post(SESSION, a2.cookie), f.env)).status, 401);
+    assert.equal(f.sqlite.prepare('SELECT auth_epoch FROM auth_principals WHERE uid = ?').get(ownerB).auth_epoch, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM health_consent_acceptances').get().n, 1);
+  } finally { f.close(); }
+});
+
 void test('two OAuth-issued sessions share owner-scoped D1 data with independent replicas across logout', async () => {
   const f = await fixture();
   try {

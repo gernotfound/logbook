@@ -322,6 +322,25 @@ void test('signed and verified callback mints one owner and one session; replay 
   } finally { f.close(); }
 });
 
+void test('concurrent callbacks for the same OAuth state exchange the code and issue a session at most once', async () => {
+  const f = await fixture();
+  try {
+    const attempt = await f.start();
+    const callback = f.callback(attempt, 'raced-code');
+    const responses = await Promise.all([
+      f.oauth.complete(f.db, callback),
+      f.oauth.complete(f.db, callback),
+      f.oauth.complete(f.db, callback),
+    ]);
+    assert.deepEqual(responses.map(response => response.status).sort(), [303, 400, 400]);
+    assert.equal(responses.filter(response => response.headers.getSetCookie().length === 2).length, 1);
+    assert.equal(f.calls(), 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 1);
+  } finally { f.close(); }
+});
+
 void test('one-use callback accepts provider-configurable access TTL, preserves D1 replay and expiry gates', async () => {
   const f = await fixture();
   try {
