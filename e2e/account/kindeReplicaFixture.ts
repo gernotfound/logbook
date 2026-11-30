@@ -119,7 +119,7 @@ export async function mountKindePlanning(page: Page) {
 
 type KindeAccountSection = 'home' | 'training' | 'nutrition' | 'data';
 
-export async function selectKindeAccountSection(page: Page, section: KindeAccountSection) {
+async function selectKindeAccountSection(page: Page, section: KindeAccountSection) {
     const labels: Record<KindeAccountSection, string> = {
         home: 'Home', training: 'Allenamento', nutrition: 'Nutrizione', data: 'Dati e statistiche',
     };
