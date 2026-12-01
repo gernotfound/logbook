@@ -537,6 +537,42 @@ describe('Kinde bounded status-response reader', () => {
             .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
     });
 
+    it('accepts 16 JSON chunks followed by EOF, but rejects a 17th empty or nonempty chunk', async () => {
+        const payload = session();
+        const body = new TextEncoder().encode(JSON.stringify(payload));
+        const response = (extra?: Uint8Array) => {
+            let cancelled = false;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    for (let index = 0; index < 16; index += 1) {
+                        controller.enqueue(body.slice(
+                            Math.floor(index * body.byteLength / 16),
+                            Math.floor((index + 1) * body.byteLength / 16),
+                        ));
+                    }
+                    if (extra === undefined) controller.close();
+                    else controller.enqueue(extra);
+                },
+                cancel() { cancelled = true; },
+            });
+            return {
+                result: new Response(stream, {
+                    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+                }),
+                wasCancelled: () => cancelled,
+            };
+        };
+
+        const exact = response();
+        await expect(readKindeCandidateJson(exact.result)).resolves.toEqual(payload);
+        for (const extra of [new Uint8Array(0), new TextEncoder().encode(' ')]) {
+            const overflow = response(extra);
+            await expect(readKindeCandidateJson(overflow.result))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(overflow.wasCancelled()).toBe(true);
+        }
+    });
+
     it('reads a complete fragmented JSON response without relaxing body validation', async () => {
         const body = new TextEncoder().encode(JSON.stringify(session()));
         const response = new Response(new ReadableStream<Uint8Array>({

@@ -9,6 +9,7 @@ import {
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const VERSION = /^[A-Za-z0-9._-]{1,32}$/;
 const MAX_RESPONSE_BYTES = 2048;
+const MAX_RESPONSE_CHUNKS = 16;
 const SESSION_EXPIRY_HEADER = 'X-Logbook-Session-Expires-At-Ms';
 
 export class KindeCandidateBoundaryError extends Error {
@@ -89,7 +90,8 @@ export async function readKindeCandidateJson(
     signal.addEventListener('abort', onAbort, { once: true });
     try {
         signal.throwIfAborted();
-        for (let index = 0; index < 16; index += 1) {
+        // The extra read detects EOF after exactly 16 fragments; it cannot admit chunk 17.
+        for (let index = 0; index <= MAX_RESPONSE_CHUNKS; index += 1) {
             const { value, done } = await Promise.race([reader.read(), aborted]);
             signal.throwIfAborted();
             if (done) {
@@ -101,6 +103,7 @@ export async function readKindeCandidateJson(
                 }
                 return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
             }
+            if (index === MAX_RESPONSE_CHUNKS) throw new KindeCandidateBoundaryError();
             // Fetch may provide a byte view from another realm (e.g. a
             // worker or browser frame); instanceof is not a byte contract.
             if (!ArrayBuffer.isView(value) || value.BYTES_PER_ELEMENT !== 1) {

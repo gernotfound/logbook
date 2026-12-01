@@ -62,13 +62,17 @@ async function request(url, token, method = 'GET', body) {
   return await response.json();
 }
 
-async function main() {
-  const repo = process.env.GITHUB_REPOSITORY;
-  const token = process.env.GITHUB_TOKEN;
-  if (process.env.GITHUB_REF !== 'refs/heads/main' || repo !== 'gernotfound/logbook' || !token) {
+export async function checkPicomatchUpstream({
+  repo = process.env.GITHUB_REPOSITORY,
+  token = process.env.GITHUB_TOKEN,
+  ref = process.env.GITHUB_REF,
+} = {}) {
+  if (ref !== 'refs/heads/main' || repo !== 'gernotfound/logbook' || !token) {
     throw Error('Monitor requires main and scoped GitHub Actions token');
   }
-  const advisory = await request(API + '/advisories/' + ADVISORY);
+  // An anonymous advisory read can be throttled independently of the scoped
+  // Actions token already required for subsequent issue search/creation.
+  const advisory = await request(API + '/advisories/' + ADVISORY, token);
   const fixed = selectPublishedFix(advisory);
   if (!fixed) {
     console.log('Official advisory has no stable patched release for the affected line');
@@ -119,7 +123,7 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(error => {
+  checkPicomatchUpstream().catch(error => {
     console.error('picomatch monitor failed: ' + error.message);
     process.exitCode = 1;
   });
