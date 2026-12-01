@@ -6,6 +6,10 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { commitSyntheticBatch, prepareFixture, readReceipt, readSyntheticState } from '../../cloudflare/cf00/contract.mjs';
 import worker, { PasswordProbe } from '../../cloudflare/cf00/probe-worker.mjs';
+import { calculateCapacity, formatCapacityTable, FREE_LIMITS_2026_12_01, estimateMonthlyAccountFlows, estimateFullScanSensitivity } from '../../scripts/cf00-capacity-model.mjs';
+import { applyCurrentD1Schema } from './current-d1-schema.mjs';
+import { readDocumentPage, readReplicaControl, readReceipt as readProductionReceipt } from '../../cloudflare/api/d1-document-store.mjs';
+import { readReplicaMutationReceipt, readPublicCheckpointClock } from '../../cloudflare/api/replica-maintenance.mjs';
 
 class LocalD1Statement {
   constructor(db, sql, bindings = []) { this.db = db; this.sql = sql; this.bindings = bindings; }
@@ -180,4 +184,118 @@ void test('work factor probes use synthetic data and do not expose hash output',
   assert.deepEqual([s.N, s.r, s.p], [16384, 8, 5]);
   assert.ok(s.wallMs > 0);
   assert.ok(!('hash' in s));
+});
+
+
+void test('CF-00 Free synthetic capacity keeps a shared-account planning reserve separate from hard quota', () => {
+  const x = calculateCapacity(1000, 'typical');
+  assert.equal(x.quotas.workerRequestsPerDay.used, 30_000);
+  assert.equal(x.quotas.d1RowsReadPerDay.used, 600_000);
+  assert.equal(x.quotas.d1RowsWrittenPerDay.used, 55_000);
+  assert.equal(x.quotas.d1RowsWrittenPerDay.planningBudget, 80_000);
+  assert.equal(x.quotas.d1RowsWrittenPerDay.limit, FREE_LIMITS_2026_12_01.d1RowsWrittenPerDay);
+  assert.equal(x.illustrativeFirstMonthAuthEmails, 1100);
+  const heavy = calculateCapacity(1000, 'heavy');
+  assert.equal(heavy.quotas.d1RowsWrittenPerDay.state, 'EXCEEDS_FREE');
+  assert.equal(heavy.quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
+  assert.equal(heavy.quotas.workerRequestsPerDay.state, 'WITHIN_PLANNING_BUDGET');
+  assert.equal(calculateCapacity(1000, 'typical', { years: 1 }).quotas.d1BytesPerDatabase.used, 353_894_400);
+  assert.equal(calculateCapacity(1000, 'typical', { years: 2 }).quotas.d1BytesPerDatabase.used, 530_841_600);
+  assert.equal(calculateCapacity(500, 'typical', { years: 5 }).quotas.d1BytesPerDatabase.used, 530_841_600);
+  assert.equal(calculateCapacity(1000, 'typical', { years: 2 }).quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
+  assert.equal(calculateCapacity(500, 'typical', { years: 5 }).quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
+  assert.equal(calculateCapacity(1000, 'typical', { years: 5 }).quotas.d1RowsWrittenPerDay.used, 55_000);
+  assert.equal(calculateCapacity(1, 'light', { storageMultiplier: 1.000001 }).quotas.d1BytesPerDatabase.used, 131073);
+  assert.equal(calculateCapacity(1, 'light', { storageMultiplier: 1 }).quotas.d1BytesPerDatabase.used, 131072);
+  assert.ok(calculateCapacity(1000, 'typical').quotas.d1RowsWrittenPerDay.used >
+    calculateCapacity(500, 'typical').quotas.d1RowsWrittenPerDay.used);
+  assert.match(formatCapacityTable(), /1000 \| heavy/);
+  assert.throws(() => calculateCapacity(-1), RangeError);
+  assert.throws(() => calculateCapacity(100, 'unknown'), RangeError);
+  assert.throws(() => calculateCapacity(100, 'light', { reserve: 1 }), RangeError);
+  assert.throws(() => calculateCapacity(100, 'light', { years: 0 }), RangeError);
+  assert.throws(() => calculateCapacity(100, 'light', { years: 31 }), RangeError);
+  assert.throws(() => calculateCapacity(Number.MAX_SAFE_INTEGER, 'heavy'), RangeError);
+});
+
+void test('CF-00 isolates Kinde M2M erasure tokens from auth mail and identifies token ceiling', () => {
+  const cases = [100, 500, 1000].map(users => estimateMonthlyAccountFlows(users));
+  assert.deepEqual(cases.map(x => x.authEmails), [110, 550, 1100]);
+  assert.deepEqual(cases.map(x => x.m2mTokens), [1, 5, 10]);
+  assert.deepEqual(cases.map(x => x.m2mWithinFree), [true, true, true]);
+  const retried = estimateMonthlyAccountFlows(1000, { providerAttemptsPerErasure: 5 });
+  assert.equal(retried.m2mTokens, 50);
+  assert.equal(retried.authEmails, 1100);
+  assert.equal(estimateMonthlyAccountFlows(1000, { signupPercent: 0,
+    resetPercent: 0, erasurePercent: 0 }).authEmails, 0);
+  assert.equal(estimateMonthlyAccountFlows(100, { passwordlessEmailLoginsPerUser: 3 }).authEmails, 410);
+  assert.equal(estimateMonthlyAccountFlows(10000, { providerAttemptsPerErasure: 30 }).m2mWithinFree, false);
+  assert.throws(() => estimateMonthlyAccountFlows(-1), RangeError);
+  assert.throws(() => estimateMonthlyAccountFlows(100, { resetPercent: 101 }), RangeError);
+  assert.throws(() => estimateMonthlyAccountFlows(100, { providerAttemptsPerErasure: 0 }), RangeError);
+});
+
+void test('CF-00 multi-year monthly shard scans account for 8-document pages and up to 5 devices', () => {
+  const normal = estimateFullScanSensitivity(1000);
+  assert.deepEqual([normal.documentsPerOwner, normal.pagesPerFullScan,
+    normal.ownersScanningPerDay, normal.pageRequestsPerDay,
+    normal.pageSqlStatementsPerDay], [25, 4, 200, 800, 1600]);
+  const fiveYears = estimateFullScanSensitivity(1000, { years: 5 });
+  assert.deepEqual([fiveYears.documentsPerOwner, fiveYears.pagesPerFullScan,
+    fiveYears.pageRequestsPerDay, fiveYears.pageSqlStatementsPerDay], [121, 16, 3200, 6400]);
+  assert.equal(estimateFullScanSensitivity(1000,
+    { years: 5, activeDevicesPerUser: 5 }).pageRequestsPerDay, 16000);
+  assert.equal(estimateFullScanSensitivity(100, { dailyScanPercent: 0 }).pageRequestsPerDay, 0);
+  assert.throws(() => estimateFullScanSensitivity(100, { activeDevicesPerUser: 6 }), RangeError);
+  assert.throws(() => estimateFullScanSensitivity(100, { dailyScanPercent: 101 }), RangeError);
+  assert.throws(() => estimateFullScanSensitivity(Number.MAX_SAFE_INTEGER,
+    { years: 30, activeDevicesPerUser: 5 }), RangeError);
+});
+
+void test('CF-00 production SQL query plans use owner-scoped indexes under the complete D1 schema', async () => {
+  // Capture real production SQL with a no-op transport; only EXPLAIN is run
+  // on a fresh in-memory SQLite DB with all current migrations. It is not
+  // an estimate of rows_read, D1 latency, or Cloudflare CPU.
+  const queries = [];
+  const capture = {
+    withSession() { return this; },
+    prepare(sql) {
+      return { bind(...args) {
+        queries.push({ sql, args });
+        return { first: async () => null };
+      } };
+    },
+    async batch(statements) { return statements.map(() => ({ results: [] })); },
+  };
+  const uid = 'cf00-synthetic-owner', session = 'a'.repeat(64);
+  await readDocumentPage(capture, uid, 1, 1, null, null, session);
+  await readDocumentPage(capture, uid, 1, 1, 'history_months/2026-01', 0, session);
+  await readReplicaControl(capture, uid, 1, 1, session);
+  await readProductionReceipt(capture, uid, 1, 1, 'cf00batch000000001', session);
+  await readReplicaMutationReceipt(capture, uid, 1, 1, 'cf00mutation000000001', session);
+  await assert.rejects(readPublicCheckpointClock(capture, uid, 1, session), /invalid-cloud-clock/);
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    applyCurrentD1Schema(sqlite);
+    const planFor = sqlFragment => {
+      const row = queries.find(q => q.sql.includes(sqlFragment));
+      assert.ok(row, 'missing production query ' + sqlFragment);
+      return sqlite.prepare('EXPLAIN QUERY PLAN ' + row.sql).all(...row.args)
+        .map(part => part.detail).join('; ');
+    };
+    for (const [fragment, table] of [
+      ['FROM sync_documents WHERE uid = ? ORDER BY path LIMIT 9', 'sync_documents'],
+      ['FROM sync_documents WHERE uid = ? AND path > ? ORDER BY path LIMIT 9', 'sync_documents'],
+      ['FROM sync_replicas WHERE uid = ? ORDER BY slot LIMIT 17', 'sync_replicas'],
+      ['FROM sync_receipts r', 'sync_receipts'],
+      ['FROM sync_replica_mutations e', 'sync_replica_mutations'],
+    ]) {
+      const plan = planFor(fragment);
+      assert.match(plan, new RegExp('SEARCH (?:\\w+ )?(?:' + table + '|[a-z]) USING (?:COVERING )?INDEX', 'i'),
+        fragment + ': ' + plan);
+    }
+    const clock = planFor("json_each(d.envelope_json, '$._sync.clock')");
+    assert.match(clock, /VIRTUAL TABLE/i);
+    assert.match(clock, /SEARCH d USING (?:COVERING )?INDEX/i);
+  } finally { sqlite.close(); }
 });
