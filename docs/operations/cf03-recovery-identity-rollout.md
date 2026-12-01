@@ -34,6 +34,38 @@ solo non prova l'assenza di rollback, né la coerenza di due deployment
 interrotti a metà. Un flag rimosso o una generazione divergente richiede
 **STOP**, non fallback all'ingresso identity-only.
 
+## Controllo combinato della fase attiva, senza operazioni live
+
+Il comando read-only `node scripts/check-cloudflare-recovery-phase-d1.mjs
+<fase>` (sostituire `<fase>` con `inert`, `pinned`,
+`auth-gate-only`, `armed`, senza spazi) confronta la D1 Recovery
+**Production** con le versioni attive di AuthGate e Kinde. Richiede
+`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (sola lettura Worker),
+`CLOUDFLARE_D1_READ_TOKEN` (sola lettura D1) e, per ogni fase diversa
+da `inert`, `LOGBOOK_EXPECTED_RECOVERY_GENERATION` fornito da
+una **fonte esterna al database/Worker**, custodita e autenticata con procedura
+separata. Non ricavare il valore atteso leggendo prima la stessa D1.
+
+Per `inert` sono richiesti `sealed/generation=1` e l'assenza del valore
+di generazione atteso. Per le fasi successive sono richiesti `open`,
+generazione esatta e avanzata rispetto alla baseline `sealed/1`. Il programma
+effettua una `SELECT` prima delle prove Worker e un'altra `SELECT` dopo,
+rifiuta divergenze, errori provider o versioni Worker non attese, e mostra
+solo `consistent-identity-recovery-readback-only` con
+`operationalReadiness=not-attested`. D1 è interrogata via API con permesso
+di lettura distinto dal token per le verifiche di Worker; **nessun** update,
+INSERT, pin, unseal, restore o modifica a segreti.
+
+**Limiti:** due letture non formano una transazione atomica cross-D1,
+non impediscono un cambiamento ABA tra osservazioni, non autenticano
+l'origine del pin indipendente e non attestano completezza backup, sicurezza
+IAM, continuità del consenso o GO fitness. Il precedente comando
+`npm run verify:cloudflare:identity-recovery -- <fase>` verifica
+**solo** i Worker ed è insufficiente come gate operativo completo.
+Il nuovo programma rimane diagnostico: i preflight di custodia, pin
+autenticato e restore, il censimento di revoche e il GO specifico
+precedono qualsiasi attivazione.
+
 ## Gate indipendenti prima di qualsiasi modifica
 
 1. **Codice e rilascio.** Verificare SHA reali `main`/PR, AGENTS e ruleset, CI exact-SHA PR, CodeQL, gate di rilascio pertinente, assenza di PR in conflitto. Le modifiche private auto-deploy dopo merge `main`: un merge è già un possibile cambio Production e richiede mandato. Verificare comportamento identity-only, logout/CSRF, rate limit, nessuna route fitness pubblica.

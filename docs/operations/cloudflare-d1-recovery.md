@@ -49,6 +49,30 @@ ripristino storico. Il requisito SEC-1 resta aperto e va affrontato tramite
 la procedura di custodia non delegabile, con GO specifico per qualsiasi
 esercitazione operativa e senza condividere segreti in chat o GitHub.
 
+## Preflight delle fasi B/C: coerenza D1 + Worker, non un GO (01/12/2026)
+
+Il controllo `node scripts/check-cloudflare-recovery-phase-d1.mjs inert`
+richiede credenziali di sola lettura **separate** per Worker
+(`CLOUDFLARE_API_TOKEN`) e D1 (`CLOUDFLARE_D1_READ_TOKEN`).
+Per le fasi `pinned`, `auth-gate-only`, `armed`, impostare anche
+`LOGBOOK_EXPECTED_RECOVERY_GENERATION` tratto da una fonte
+autenticata indipendente; il codice **non può** accertare la provenienza
+di una variabile d'ambiente. Usa esclusivamente `SELECT` sulla D1
+Recovery Production canonica, con due letture che racchiudono la verifica
+delle versioni attive di AuthGate e Kinde (inclusi pin e flag).
+Non modifica la D1, i binding, i secret o il percorso fitness.
+
+Il risultato di coerenza è marcato `operationalReadiness=not-attested`.
+Controlla monotonia della generazione attesa e rifiuta pin assente,
+replay di una generazione precedente, registry sigillato con guard armato,
+cambiamento dello stato tra le due letture e indisponibilità del provider.
+**Non** garantisce un snapshot atomico cross-D1, che i dati non cambino
+tra due letture identiche (ABA), un backup indipendente completo o un
+restore senza perdita di dati per altri owner. La baseline sigillata
+continua a richiedere
+`scripts/verify-cloudflare-production-recovery-preflight.mjs`,
+che effettua inventario esteso di metadati, schema e migrazioni.
+
 ## Decisione tecnica sul tipo di recupero
 
 | Caso | Capacità attuale | Condizione di sicurezza |

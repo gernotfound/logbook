@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { verifyPrivateWorkerBindings } from './verify-cloudflare-api-provider.mjs';
+import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-provider.mjs';
+import { expectedIdentityRecoveryBindings } from './verify-cloudflare-identity-recovery.mjs';
+
+const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
+const CONTROL_SQL = 'SELECT singleton,mode,generation FROM recovery_control WHERE singleton=1';
+
+function validatedControl(rows) {
+  assert.ok(Array.isArray(rows) && rows.length === 1,
+    'Recovery phase readback requires exactly one control row');
+  const control = rows[0];
+  assert.equal(control?.singleton, 1, 'Recovery phase singleton mismatch');
+  assert.ok(control.mode === 'sealed' || control.mode === 'open',
+    'Recovery phase mode invalid');
+  assert.ok(Number.isSafeInteger(control.generation) && control.generation >= 1,
+    'Recovery phase generation invalid');
+  return { singleton: control.singleton, mode: control.mode,
+    generation: control.generation };
+}
+
+export function verifyRecoveryPhaseControl({ before, after, phase, generation }) {
+  // The generation is supplied independently by the operator. Do not fetch a
+  // new expected pin from the same D1 that could have been rolled back.
+  expectedIdentityRecoveryBindings({ phase, generation }, 'auth-gate');
+  const first = validatedControl(before);
+  const last = validatedControl(after);
+  assert.deepEqual(last, first,
+    'Recovery phase control changed during Worker readback');
+  if (phase === 'inert') {
+    assert.equal(first.mode, 'sealed', 'inert Recovery must remain sealed');
+    assert.equal(first.generation, 1,
+      'inert Recovery baseline no longer at first generation');
+  } else {
+    assert.equal(first.mode, 'open', 'Recovery phase requires an open register');
+    assert.ok(first.generation >= 2,
+      'opening Recovery must advance the sealed generation');
+    assert.equal(first.generation, Number(generation),
+      'Recovery generation differs from the independently supplied expectation');
+  }
+  return {
+    result: 'consistent-identity-recovery-readback-only',
+    phase, generation: first.generation, recoveryMode: first.mode,
+    operationalReadiness: 'not-attested',
+    limitations: ['external-pin-authenticity', 'cross-D1-atomicity',
+      'interleaved-ABA-changes', 'independent-backup', 'cold-restore',
+      'fitness-integration-and-GO'],
+  };
+}
+
+export async function inspectIdentityRecoveryPhase({
+  account, workerToken, d1ReadToken, phase, generation,
+  request = fetch, verifyApi = verifyPrivateWorkerBindings,
+  verifyKinde = verifyPrivateKindeWorker,
+}) {
+  expectedIdentityRecoveryBindings({ phase, generation }, 'auth-gate');
+  assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account');
+  assert.ok(typeof workerToken === 'string' && workerToken.length > 0,
+    'missing Workers read-only token');
+  assert.ok(typeof d1ReadToken === 'string' && d1ReadToken.length > 0,
+    'missing D1 read-only token');
+  const url = 'https://api.cloudflare.com/client/v4/accounts/' + account
+    + '/d1/database/' + RECOVERY_DB_ID + '/query';
+
+  async function readControl() {
+    const response = await request(url, {
+      method: 'POST', redirect: 'error',
+      headers: { Authorization: 'Bearer ' + d1ReadToken,
+        'Content-Type': 'application/json' },
+      body: JSON.stringify({ sql: CONTROL_SQL }),
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.ok(response.ok, 'Recovery phase D1 readback HTTP ' + response.status);
+    const payload = await response.json();
+    assert.equal(payload?.success, true, 'Recovery phase D1 query rejected');
+    assert.ok(Array.isArray(payload.result) && payload.result.length === 1
+      && payload.result[0]?.success === true
+      && Array.isArray(payload.result[0]?.results),
+    'Recovery phase D1 result malformed');
+    return payload.result[0].results;
+  }
+
+  const before = await readControl();
+  // Do not read Worker bindings from a deployment configuration alone:
+  // both existing verifiers attest active versions and private routes.
+  const identityRecovery = { phase, generation };
+  await Promise.all([
+    verifyApi({ account, bearer: workerToken, identityRecovery, request }),
+    verifyKinde({ account, bearer: workerToken, identityRecovery,
+      requireConfiguredOAuth: true, request }),
+  ]);
+  const after = await readControl();
+  return verifyRecoveryPhaseControl({ before, after, phase, generation });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const [phase, ...rest] = process.argv.slice(2);
+  assert.ok(phase && rest.length === 0,
+    'usage: check-cloudflare-recovery-phase-d1.mjs inert|pinned|auth-gate-only|armed');
+  inspectIdentityRecoveryPhase({
+    account: process.env.CLOUDFLARE_ACCOUNT_ID,
+    workerToken: process.env.CLOUDFLARE_API_TOKEN,
+    d1ReadToken: process.env.CLOUDFLARE_D1_READ_TOKEN,
+    phase, generation: process.env.LOGBOOK_EXPECTED_RECOVERY_GENERATION,
+  }).then(value => console.log(JSON.stringify(value)), () => {
+    console.error('Recovery D1/Worker phase mismatch or unavailable: STOP, no rollout attested');
+    process.exitCode = 1;
+  });
+}
