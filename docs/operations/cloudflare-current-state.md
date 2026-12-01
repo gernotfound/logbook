@@ -1,19 +1,23 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-## TEST — coordinamento release frontend e Worker privati (candidato, 01/12/2026)
+## TEST — hardening pre-pubblicazione frontend (candidato, 01/12/2026)
 
-Branch `TEST-cloudflare-release-order-20261201`, dal main `0b617664bea6dba95040d10f2865888f83833a5c` (v2.854.0).
-**Solo proposta su branch: non dimostra aggiornamento dei workflow Production.**
-Il frontend continua a compilare gli asset in parallelo ai workflow API/AuthGate e Kinde.
-Il job di pubblicazione dipende da due prove: build dello SHA esatto e barriera
-che legge via GitHub REST le **due** release private trusted dello stesso SHA,
-compresi i job effettivamente riusciti dopo il readback (anche quando il
-planner non richiede un redeploy). Se un Worker è in coda, il gate attende
-entro un limite; se fallisce o `main` avanza, la pubblicazione viene
-rifiutata. Prima della scrittura Cloudflare restano obbligatori i readback
-strict su Kinde **e** API/AuthGate e il nuovo controllo del lease su `main`.
-Gli script non scrivono dati o modificano configurazioni del provider in PR.
-La distribuzione frontend è identity-only; nessun GO fitness implicito.
+Il branch `TEST-cloudflare-release-order-20261201` recepisce da `main` la catena
+di eventi proposta nella PR #1610 (CI → API/AuthGate → Kinde → frontend).
+Non reintroduce il precedente coordinamento con polling: prima di pubblicare
+Static Assets rafforza il gate con il readback strict di **entrambi** i Worker
+privati (Kinde e API/AuthGate) e con un nuovo controllo di `main` immediatamente
+prima del comando Wrangler. Inoltre un dispatch manuale frontend rifiuta il
+riutilizzo di una vecchia run Kinde riuscita se la più recente sullo stesso
+SHA è fallita o non è terminata. Regression test sintetici in
+`tests/cloudflare/cf02-api-isolation.node.mjs`; nessun rilascio o modifica
+Production prevista dalla sola PR TEST.
+
+## Coordinamento rilascio Cloudflare — candidato 01/12/2026
+
+Il precedente trigger parallelo su `Milestone Verification` poteva avviare lo smoke frontend mentre Kinde non aveva ancora terminato il deployment: nella run frontend #46650446771 (primo attempt) l'attestazione Kinde ha rifiutato il binding `RECOVERY_DB` ancora assente, mentre API/AuthGate erano già pronti. Lo stesso SHA è poi passato al secondo attempt senza bypass.
+
+Il candidato di rilascio cambia la catena automatica in `Milestone Verification` → `Cloudflare Isolated D1 API (private only)` → `Cloudflare Kinde HTTP Worker (private, main-only)` → `Cloudflare Workers Static Assets Production`, rispettando i **tre livelli massimi** di `workflow_run` dopo la CI. Ciascun passaggio esige run/attempt, stesso SHA, branch/repository trusted, conclusione e job richiesto `success`; Main Release Gate, CodeQL, readback Cloudflare, main lease e smoke finale restano obbligatori. I controlli di skip dei Worker che non sono cambiati conservano l'obbligo di readback live (nessun redeploy evitabile). Il dispatch manuale del frontend può procedere solo con Kinde già attestato sullo stesso SHA. Questa sezione descrive una **proposta non ancora distribuita**; un merge va seguito da CI post-merge e attestazioni provider.
 
 ## T1 — Preflight Recovery/Kinde Production e piano rollout (01/12/2026)
 

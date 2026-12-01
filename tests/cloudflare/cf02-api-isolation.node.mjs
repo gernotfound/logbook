@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { validateIsolatedWorkers, validateIsolatedKindeCandidate } from '../../scripts/check-cloudflare-api-isolation.mjs';
-import { privateDeploymentPaths, mustDeployPrivateWorker, planFromGit, planVerifiedPrivateRelease } from '../../scripts/cloudflare-private-deploy-plan.mjs';
+import { privateDeploymentPaths, mustDeployPrivateWorker, planFromGit, planVerifiedPrivateRelease, verifyFrontendPrivateReady } from '../../scripts/cloudflare-private-deploy-plan.mjs';
 
 const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
 const gate = JSON.parse(readFileSync('cloudflare/auth/wrangler.isolated.jsonc', 'utf8'));
@@ -309,6 +309,8 @@ function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJob
     repository: { full_name: repo }, head_repository: { full_name: repo },
   };
   const run = { ...common, id: 42, head_sha: sha, event: 'push', path: '.github/workflows/verification.yml', ...runPatch };
+  const mainRun = workflowPath === kindeWorkflow ? { ...run, id: 44 } : run;
+  const upstream = { ...common, id: 42, head_sha: sha, event: 'workflow_run', path: privateWorkflow };
   const prior = { ...common, id: 43, head_sha: parentSha, event: 'workflow_run', path: workflowPath, ...priorRunPatch };
   const success = name => ({ name, status: 'completed', conclusion: 'success' });
   const calls = [];
@@ -316,9 +318,14 @@ function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJob
   const jobName = workflowPath === kindeWorkflow ? 'Compile, deploy and attest Kinde HTTP Worker without public route' : 'Deploy and verify private Auth Gate + D1 API';
   const api = path => {
     calls.push(path);
-    if (path.endsWith('/runs/42')) return run;
-    if (path.includes('/verification.yml/runs?')) return { workflow_runs: [run] };
-    if (path.includes('/runs/42/attempts/1/jobs?')) return { jobs: gateJobs ?? [success('Main Release Gate'), success('Security / CodeQL')] };
+    if (path.endsWith('/runs/42')) return workflowPath === kindeWorkflow ? upstream : run;
+    if (path.includes('/verification.yml/runs?')) return { workflow_runs: [mainRun] };
+    if (path.includes('/runs/42/attempts/1/jobs?')) return { jobs: workflowPath === kindeWorkflow
+      ? [success('Deploy and verify private Auth Gate + D1 API')]
+      : gateJobs ?? [success('Main Release Gate'), success('Security / CodeQL')] };
+    if (path.includes('/runs/44/attempts/1/jobs?')) return {
+      jobs: gateJobs ?? [success('Main Release Gate'), success('Security / CodeQL')],
+    };
     if (path.includes('/' + workflowPath.split('/').at(-1) + '/runs?')) return { workflow_runs: noPrior ? [] : [prior] };
     if (path.includes('/runs/43/attempts/1/jobs?')) return { jobs: priorJobs ?? [success(jobName)] };
     throw new Error('Unexpected GitHub API request: ' + path);
@@ -385,6 +392,70 @@ void test('only successful predecessor reconciliation permits a version-only ski
   assert.equal(await planVerifiedPrivateRelease(releaseFixture({ plan: () => undefined }).options), true);
 });
 
+void test('Kinde release refuses any unproven API/AuthGate predecessor on the same SHA', async () => {
+  const valid = releaseFixture({ workflowPath: kindeWorkflow });
+  assert.equal(await planVerifiedPrivateRelease(valid.options), false);
+  for (const patch of [
+    { conclusion: 'failure' }, { head_sha: parentSha }, { status: 'in_progress' },
+    { event: 'workflow_dispatch' }, { path: kindeWorkflow },
+    { head_repository: { full_name: 'other/logbook' } },
+    { run_attempt: 2 },
+  ]) {
+    const f = releaseFixture({ workflowPath: kindeWorkflow, plan: () => assert.fail('No private deploy without trusted API') });
+    const api = path => path.endsWith('/runs/42') ? { ...f.options.api(path), ...patch } : f.options.api(path);
+    await assert.rejects(planVerifiedPrivateRelease({ ...f.options, api }), /private upstream/);
+  }
+  const f = releaseFixture({ workflowPath: kindeWorkflow });
+  const api = path => path.includes('/runs/42/attempts/1/jobs?') ? { jobs: [
+    { name: 'Deploy and verify private Auth Gate + D1 API', status: 'completed', conclusion: 'skipped' },
+  ] } : f.options.api(path);
+  await assert.rejects(planVerifiedPrivateRelease({ ...f.options, api }), /private upstream/);
+});
+
+void test('frontend requires a successful exact-SHA completed Kinde release, including a manual retry', () => {
+  const base = { head_branch: 'main', head_sha: sha, status: 'completed',
+    conclusion: 'success', run_attempt: 1, id: 52,
+    repository: { full_name: repo }, head_repository: { full_name: repo },
+    path: kindeWorkflow, event: 'workflow_run' };
+  const goodJob = { name: 'Compile, deploy and attest Kinde HTTP Worker without public route',
+    status: 'completed', conclusion: 'success' };
+  const api = path => {
+    if (path.endsWith('/runs/52')) return base;
+    if (path.includes('/runs/52/attempts/1/jobs?')) return { jobs: [goodJob] };
+    if (path.includes('/cloudflare-kinde-private.yml/runs?')) return { workflow_runs: [base] };
+    throw new Error('Unexpected API: ' + path);
+  };
+  const args = { repository: repo, sha, eventName: 'workflow_run', runId: '52',
+    runAttempt: '1', api };
+  assert.equal(verifyFrontendPrivateReady(args), true);
+  assert.equal(verifyFrontendPrivateReady({ ...args, eventName: 'workflow_dispatch' }), true);
+  for (const patch of [
+    { conclusion: 'failure' }, { status: 'in_progress' }, { head_sha: parentSha },
+    { event: 'workflow_dispatch' }, { path: privateWorkflow },
+    { run_attempt: 2 }, { head_branch: 'other' },
+  ]) {
+    const mocked = path => path.endsWith('/runs/52') ? { ...base, ...patch } : api(path);
+    assert.throws(() => verifyFrontendPrivateReady({ ...args, api: mocked }), /private upstream/);
+  }
+  const skipped = path => path.includes('/runs/52/attempts/1/jobs?')
+    ? { jobs: [{ ...goodJob, conclusion: 'skipped' }] } : api(path);
+  assert.throws(() => verifyFrontendPrivateReady({ ...args, api: skipped }), /private upstream/);
+  assert.throws(() => verifyFrontendPrivateReady({ ...args, eventName: 'push' }), /Untrusted/);
+  assert.throws(() => verifyFrontendPrivateReady({ ...args, eventName: 'workflow_dispatch',
+    api: path => path.includes('/cloudflare-kinde-private.yml/runs?')
+      ? { workflow_runs: [] } : api(path) }), /Missing completed/);
+  for (const recent of [
+    { ...base, id: 53, conclusion: 'failure' },
+    { ...base, id: 53, status: 'in_progress', conclusion: null },
+  ]) {
+    const newest = path => path.includes('/cloudflare-kinde-private.yml/runs?')
+      ? { workflow_runs: [recent, base] } : api(path);
+    assert.throws(() => verifyFrontendPrivateReady({
+      ...args, eventName: 'workflow_dispatch', api: newest,
+    }), /Missing completed/, 'an older successful run must not mask the latest failed or pending one');
+  }
+});
+
 void test('explicit manual Kinde deploy still requires the exact successful main gate and never skips', async () => {
   const f = releaseFixture({ plan: () => assert.fail('Manual Kinde deploy must not use relevance optimization') });
   assert.equal(await planVerifiedPrivateRelease({ ...f.options, workflowPath: kindeWorkflow, eventName: 'workflow_dispatch' }), true);
@@ -394,13 +465,16 @@ void test('explicit manual Kinde deploy still requires the exact successful main
     workflowPath: kindeWorkflow, eventName: 'workflow_dispatch' }), /Missing trusted completed/);
 });
 
-void test('private deployment workflows are triggered only by completed trusted main verification, without active CI polling', () => {
+void test('private release chain follows main gate then API, Kinde and frontend without polling', () => {
   for (const file of [privateWorkflow, kindeWorkflow]) {
     const workflow = readFileSync(file, 'utf8');
     assert.match(workflow, /^on:\n  workflow_run:/m);
-    assert.match(workflow, /workflows:\n      - Milestone Verification\n    types:\n      - completed\n    branches:\n      - main/);
+    const upstream = file === privateWorkflow ? 'Milestone Verification'
+      : 'Cloudflare Isolated D1 API (private only)';
+    assert.ok(workflow.includes('workflows:\n      - ' + upstream + '\n    types:\n      - completed\n    branches:\n      - main'));
     assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
-    assert.match(workflow, /github\.event\.workflow_run\.event == 'push'/);
+    assert.ok(workflow.includes("github.event.workflow_run.event == '"
+      + (file === privateWorkflow ? 'push' : 'workflow_run') + "'"));
     assert.match(workflow, /github\.event\.workflow_run\.head_branch == 'main'/);
     assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
     assert.match(workflow, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
@@ -414,4 +488,15 @@ void test('private deployment workflows are triggered only by completed trusted 
     assert.doesNotMatch(workflow, /for attempt in|sleep 15|^  push:/m);
   }
   assert.match(readFileSync(kindeWorkflow, 'utf8'), /^  workflow_dispatch:\s*$/m);
+  const frontend = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
+  assert.match(frontend, /workflows:\n      - Cloudflare Kinde HTTP Worker \(private, main-only\)/);
+  assert.doesNotMatch(frontend, /workflows:\n      - Milestone Verification/);
+  assert.equal(frontend.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-frontend-upstream/g)?.length, 2);
+  assert.match(frontend, /github\.event\.workflow_run\.event == 'workflow_run'/);
+  const kindeProof = frontend.indexOf('      - name: Attest Kinde private Worker and complete server-side OAuth secrets');
+  const apiProof = frontend.indexOf('      - name: Attest current private API and AuthGate bindings');
+  const lease = frontend.indexOf('      - name: Confirm exact-main lease immediately before publishing');
+  const publish = frontend.indexOf('      - name: Deploy Workers Static Assets on thelogbook.me');
+  assert.ok(kindeProof >= 0 && apiProof > kindeProof && lease > apiProof && publish > lease,
+    'provider readbacks and exact-main lease must precede frontend publishing');
 });

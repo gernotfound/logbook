@@ -46,8 +46,8 @@ if (wrangler.workers_dev !== false || wrangler.preview_urls !== false ||
 // independent Firestore reconciliation to finish before an identity-only PWA.
 if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Production') ||
     !productionWorkflow.includes('CLOUDFLARE_APP_ORIGIN: https://thelogbook.me') ||
-    !productionWorkflow.includes('workflows:\n      - Milestone Verification') ||
-    !productionWorkflow.includes("github.event.workflow_run.event == 'push'") ||
+    !productionWorkflow.includes('workflows:\n      - Cloudflare Kinde HTTP Worker (private, main-only)') ||
+    !productionWorkflow.includes("github.event.workflow_run.event == 'workflow_run'") ||
     !productionWorkflow.includes('verification.yml/runs?event=push&head_sha=') ||
     !productionWorkflow.includes('Main Release Gate') ||
     !productionWorkflow.includes('Security / CodeQL') ||
@@ -59,11 +59,9 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
     !productionWorkflow.includes("github.event.workflow_run.head_repository.full_name == github.repository") ||
     !productionWorkflow.includes('git ls-remote --exit-code origin refs/heads/main') ||
     !productionWorkflow.includes('ref: ${{ env.EXPECTED_SHA }}') ||
-    !productionWorkflow.includes('needs: [build, private-ready]') ||
-    !productionWorkflow.includes('name: Attest exact-main private Worker release dependencies') ||
-    !productionWorkflow.includes('run: node scripts/verify-cloudflare-private-dependencies.mjs') ||
+    !productionWorkflow.includes('node scripts/cloudflare-private-deploy-plan.mjs --verify-frontend-upstream') ||
+    !productionWorkflow.includes('name: Attest current private API and AuthGate bindings') ||
     !productionWorkflow.includes('run: node scripts/verify-cloudflare-api-provider.mjs') ||
-    !productionWorkflow.includes('run: node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth') ||
     !productionWorkflow.includes('name: Confirm exact-main lease immediately before publishing') ||
     !productionWorkflow.includes("test \"$(git rev-parse HEAD)\" = \"${EXPECTED_SHA}\"")) {
   failures.push('Cloudflare release must publish exact verified current main to thelogbook.me');

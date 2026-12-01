@@ -8,6 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 const manifests = new Set(['package.json', 'package-lock.json']);
 const shaPattern = /^[a-f0-9]{40}$/;
 const verificationPath = '.github/workflows/verification.yml';
+const privateApiPath = '.github/workflows/cloudflare-api-isolated.yml';
+const privateKindePath = '.github/workflows/cloudflare-kinde-private.yml';
 const verificationJobs = ['Main Release Gate', 'Security / CodeQL'];
 const privateWorkflows = {
   '.github/workflows/cloudflare-api-isolated.yml': {
@@ -149,8 +151,70 @@ function readJobs(api, repository, run) {
   return api('repos/' + repository + '/actions/runs/' + run.id + '/attempts/' + run.run_attempt + '/jobs?per_page=100').jobs;
 }
 
+
+function requirePrivateUpstream({ repository, sha, workflowPath, runId, runAttempt, api }) {
+  if (repository !== 'gernotfound/logbook' || !shaPattern.test(sha ?? '')
+    || !/^[1-9][0-9]*$/.test(String(runId ?? ''))
+    || !/^[1-9][0-9]*$/.test(String(runAttempt ?? ''))) {
+    throw new Error('Invalid private upstream identity');
+  }
+  const run = api('repos/' + repository + '/actions/runs/' + runId);
+  if (!isSuccessfulRun(run, { repository, sha, path: workflowPath, event: 'workflow_run' })
+    || String(run.id) !== String(runId) || String(run.run_attempt) !== String(runAttempt)
+    || !successfulJobs(readJobs(api, repository, run), [privateWorkflows[workflowPath].job])) {
+    throw new Error('Missing successful exact-SHA private upstream release: ' + workflowPath);
+  }
+  return true;
+}
+
+// The frontend is the third (last) workflow_run level after the main gate.
+// A manual dispatch has no triggering run, so it must find prior successful
+// private attestation on the exact same main SHA instead.
+export function verifyFrontendPrivateReady({ repository, sha, eventName, runId, runAttempt, api = githubApi }) {
+  if (eventName === 'workflow_run') {
+    return requirePrivateUpstream({
+      repository, sha, workflowPath: privateKindePath, runId, runAttempt, api,
+    });
+  }
+  if (eventName !== 'workflow_dispatch' || repository !== 'gernotfound/logbook'
+    || !shaPattern.test(sha ?? '')) {
+    throw new Error('Untrusted frontend release event');
+  }
+  const runs = api('repos/' + repository + '/actions/workflows/cloudflare-kinde-private.yml'
+    + '/runs?event=workflow_run&head_sha=' + sha + '&per_page=100').workflow_runs;
+  // A manual retry cannot use an older success to bypass a newer failed or
+  // unfinished automatic release of the same main SHA.
+  if (!Array.isArray(runs)) throw new Error('Missing trusted Kinde release inventory');
+  const trusted = runs.filter(candidate => candidate?.head_sha === sha
+    && candidate.head_branch === 'main'
+    && candidate.path === privateKindePath && candidate.event === 'workflow_run'
+    && candidate.repository?.full_name === repository
+    && candidate.head_repository?.full_name === repository
+    && Number.isSafeInteger(candidate.id) && candidate.id > 0
+    && Number.isSafeInteger(candidate.run_attempt) && candidate.run_attempt > 0);
+  const run = trusted.sort((a, b) => b.id - a.id)[0];
+  if (!isSuccessfulRun(run, {
+    repository, sha, path: privateKindePath, event: 'workflow_run',
+  })) throw new Error('Missing completed exact-SHA private Kinde release');
+  return requirePrivateUpstream({
+    repository, sha, workflowPath: privateKindePath, runId: run.id,
+    runAttempt: run.run_attempt, api,
+  });
+}
+
 export async function verifyCompletedMainRelease({ repository, sha, runId, runAttempt, eventName,
-  api = githubApi, pause = delay }) {
+  upstreamWorkflowPath = verificationPath, api = githubApi, pause = delay }) {
+  if (eventName === 'workflow_run' && upstreamWorkflowPath === privateApiPath) {
+    requirePrivateUpstream({
+      repository, sha, workflowPath: privateApiPath, runId, runAttempt, api,
+    });
+    return verifyCompletedMainRelease({
+      repository, sha, eventName: 'workflow_dispatch', api, pause,
+    });
+  }
+  if (upstreamWorkflowPath !== verificationPath) {
+    throw new Error('Unknown trusted main release upstream');
+  }
   const root = 'repos/' + repository + '/actions/';
   const run = eventName === 'workflow_run'
     ? api(root + 'runs/' + runId)
@@ -195,7 +259,12 @@ export async function planVerifiedPrivateRelease({
   } else if (eventName !== 'workflow_dispatch' || workflowPath !== '.github/workflows/cloudflare-kinde-private.yml') {
     throw new Error('Untrusted deployment trigger');
   }
-  await verifyCompletedMainRelease({ repository, sha, runId, runAttempt, eventName, api, pause });
+  await verifyCompletedMainRelease({
+    repository, sha, runId, runAttempt, eventName,
+    upstreamWorkflowPath: workflowPath === privateKindePath && eventName === 'workflow_run'
+      ? privateApiPath : verificationPath,
+    api, pause,
+  });
   if (eventName === 'workflow_dispatch') return true;
 
   // A cancelled, stale or failed predecessor cannot justify skipping a
@@ -222,6 +291,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     baseSha = execFileSync('git', ['rev-parse', 'HEAD^'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch {
     console.error('Cannot read release predecessor; deployment required.');
+  }
+  if (process.argv[2] === '--verify-frontend-upstream') {
+    verifyFrontendPrivateReady({
+      repository: process.env.GITHUB_REPOSITORY, sha,
+      eventName: process.env.GITHUB_EVENT_NAME,
+      runId: process.env.UPSTREAM_RUN_ID,
+      runAttempt: process.env.UPSTREAM_RUN_ATTEMPT,
+    });
+    console.log('Verified exact-SHA completed private Kinde release');
+    process.exit(0);
   }
   const required = await planVerifiedPrivateRelease({
     workflowPath: process.argv[2],

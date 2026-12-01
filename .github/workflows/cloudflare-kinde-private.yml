@@ -1,9 +1,9 @@
 name: Cloudflare Kinde HTTP Worker (private, main-only)
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] Exact current main and trusted completed push gate are verified before provider access.
+  workflow_run: # zizmor: ignore[dangerous-triggers] Completed trusted private API/AuthGate deployment and exact-main release gate are checked before provider access.
     workflows:
-      - Milestone Verification
+      - Cloudflare Isolated D1 API (private only)
     types:
       - completed
     branches:
@@ -28,7 +28,7 @@ jobs:
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
-       github.event.workflow_run.event == 'push')
+       github.event.workflow_run.event == 'workflow_run')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
