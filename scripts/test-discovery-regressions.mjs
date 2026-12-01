@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigFromFile } from 'vite';
-import { compareAssignments, normalizePlaywrightLocation, validateUpgradeShardAssignment, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
+import { compareAssignments, normalizePlaywrightLocation, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
@@ -43,6 +43,24 @@ await test('rejects tests selected from outside the tracked inventory', () => {
 
 await test('rejects an empty dedicated runner', () => {
   assert.match(compareAssignments(['a.test.ts'], { general: ['a.test.ts'], m7: [] }, 'Vitest').join('\n'), /empty runner m7/);
+});
+
+await test('DOM-free math tests have exactly one Node owner, never the general jsdom runner', () => {
+  const pure = [
+    'tests/analytics/r1_tdee_empirical_challenge.test.ts',
+    'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
+    'tests/analytics/analytics.test.ts',
+  ];
+  assert.deepEqual(validatePureNodeOwnership({ isolated: pure, general: [] }), []);
+  assert.match(validatePureNodeOwnership({
+    isolated: pure.slice(1), general: [pure[0]],
+  }).join('\n'), /assigned only to isolated/);
+  assert.match(validatePureNodeOwnership({
+    isolated: pure.slice(0, 2), general: [],
+  }).join('\n'), /found none/);
+  assert.match(validatePureNodeOwnership({
+    isolated: pure, general: [pure[0]],
+  }).join('\n'), /found isolated, general/);
 });
 
 await test('native Node discovery follows nested canonical scripts and rejects lost or duplicate suites', () => {

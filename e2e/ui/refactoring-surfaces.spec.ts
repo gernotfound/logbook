@@ -44,12 +44,23 @@ for (const viewport of viewports) {
       await capture(page, testInfo, 'training-exercises');
       await page.getByRole('button', { name: 'Crea esercizio' }).click();
       await expect(page.getByRole('heading', { name: 'Nuovo esercizio', exact: true })).toBeVisible();
+      const exerciseClose = page.locator('#exercise-creation-form .exercise-editor-close');
+      await expect(exerciseClose).toBeVisible();
+      const exerciseCloseBounds = await exerciseClose.boundingBox();
+      expect(exerciseCloseBounds).not.toBeNull();
+      expect(exerciseCloseBounds!.height).toBeGreaterThanOrEqual(44);
       await capture(page, testInfo, 'exercise-editor');
       await page.locator('#exercise-creation-form').getByRole('button', { name: 'Chiudi', exact: true }).click();
       await page.getByRole('tab', { name: 'Schede', exact: true }).click();
       await page.getByRole('button', { name: 'Crea scheda' }).click();
       await page.getByPlaceholder('Nome scheda').fill('Scheda controllo layout');
       await expect(page.locator('.routine-editor-muscle-map svg')).toBeVisible();
+      // Unlike the static CSS guard, measure the actual touch target in Chromium/WebKit.
+      const routineClose = page.locator('#routine-creation-form .routine-editor-close');
+      await expect(routineClose).toBeVisible();
+      const routineCloseBounds = await routineClose.boundingBox();
+      expect(routineCloseBounds).not.toBeNull();
+      expect(routineCloseBounds!.height).toBeGreaterThanOrEqual(44);
       await capture(page, testInfo, 'routine-editor');
       await page.locator('#routine-creation-form').getByRole('button', { name: 'Salva', exact: true }).click();
       const card = page.locator('.routine-library-card').filter({ hasText: 'Scheda controllo layout' });

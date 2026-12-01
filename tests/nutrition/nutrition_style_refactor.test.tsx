@@ -119,7 +119,7 @@ describe('Nutrition Section Style & Color Refactoring Suite', () => {
                     onDayClick={vi.fn()}
                 />
             );
-            expect(screen.getByText(/Non specificato/i)).toBeDefined();
+            screen.getByText(/Non specificato/i);
             expect(screen.queryByText('🛋️ OFF')).toBeNull();
         });
 
@@ -211,7 +211,7 @@ renderWithProviders(
                 'Pro (g/kg)', 'Carbo (g/kg)', 'Grassi (g/kg)',
                 'Variazione pro (%)', 'Variazione carbo (%)', 'Variazione grassi (%)',
             ]) {
-                expect(screen.getByRole('spinbutton', { name })).toBeDefined();
+                screen.getByRole('spinbutton', { name });
             }
         });
 

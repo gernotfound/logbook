@@ -19,16 +19,16 @@ function renderBackupTab(isGuest: boolean) {
 describe('automatic-first backup experience', () => {
     it('does not tell account users that periodic manual exports are required', () => {
         const { container } = renderBackupTab(false);
-        expect(screen.getByText(/salva automaticamente sul dispositivo e sincronizza/i)).toBeDefined();
-        expect(screen.getByText(/Non sono necessarie esportazioni periodiche/i)).toBeDefined();
-        expect(screen.getByText(/Le modifiche non ancora sincronizzate/i)).toBeDefined();
-        expect(screen.getByRole('button', { name: 'Backup JSON' })).toBeDefined();
+        screen.getByText(/salva automaticamente sul dispositivo e sincronizza/i);
+        screen.getByText(/Non sono necessarie esportazioni periodiche/i);
+        screen.getByText(/Le modifiche non ancora sincronizzate/i);
+        screen.getByRole('button', { name: 'Backup JSON' });
         expect(container.textContent).not.toMatch(/salva periodicamente/i);
     });
 
     it('does not promise a cloud copy for unauthenticated guest data', () => {
         renderBackupTab(true);
-        expect(screen.getByText(/Non esiste una copia cloud associata a un account/i)).toBeDefined();
-        expect(screen.getByText(/Il Backup JSON è facoltativo/i)).toBeDefined();
+        screen.getByText(/Non esiste una copia cloud associata a un account/i);
+        screen.getByText(/Il Backup JSON è facoltativo/i);
     });
 });

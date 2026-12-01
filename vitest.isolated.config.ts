@@ -9,14 +9,20 @@ assertIsolatedVitestEnvironment(loadEnv('test', fileURLToPath(new URL('.', impor
 
 const appVersion = process.env.npm_package_version || '0.0.0-test';
 
-// No UI setup: these tests exercise actual IndexedDB transactions and domain modules.
+// No UI setup: this runner covers IndexedDB/domain transactions and explicitly
+// selected DOM-free calculation suites without the global jsdom/Firebase fixture.
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
   test: {
     env: { VITE_ACCOUNT_DELETION_API_ORIGIN: TEST_BACKEND_ORIGIN },
     environment: 'node',
     setupFiles: ['./tests/isolated/browserStorageSetup.ts'],
-    include: ['tests/isolated/**/*.test.ts'],
+    include: [
+      'tests/isolated/**/*.test.ts',
+      'tests/analytics/r1_tdee_empirical_challenge.test.ts',
+      'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
+      'tests/analytics/analytics.test.ts',
+    ],
     exclude: process.env.npm_lifecycle_event === 'test:isolated' ? ['tests/isolated/domain/m8_domain_commit.test.ts'] : [],
     maxWorkers: 2,
   },

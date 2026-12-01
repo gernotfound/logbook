@@ -23,13 +23,12 @@ describe('PWA reload integration, accessibility and failures', () => {
       updateServiceWorker: mockUpdateServiceWorker,
     });
 
-    const { container } = renderWithProviders(<><ReloadPrompt /><App /></>);
-    expect(container).toBeDefined();
+    renderWithProviders(<><ReloadPrompt /><App /></>);
 
     // Verify the root-level prompt is independent from App early-return states
-    expect(screen.getByText('Nuova versione disponibile')).toBeDefined();
-    expect(screen.getByRole('button', { name: /Aggiorna/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /Chiudi/i })).toBeDefined();
+    screen.getByText('Nuova versione disponibile');
+    screen.getByRole('button', { name: /Aggiorna/i });
+    screen.getByRole('button', { name: /Chiudi/i });
   });
 
   test('Rule 8 & UX: Active workout session state and input responsiveness are not interrupted when ReloadPrompt appears', () => {
@@ -61,8 +60,8 @@ describe('PWA reload integration, accessibility and failures', () => {
     expect(state.localWorkout?.exercises[0].exId).toBe('ex1');
 
     // Both ReloadPrompt banner and workout UI exist concurrently
-    expect(screen.getByText('Nuova versione disponibile')).toBeDefined();
-    expect(screen.getByRole('button', { name: /Aggiorna/i })).toBeDefined();
+    screen.getByText('Nuova versione disponibile');
+    screen.getByRole('button', { name: /Aggiorna/i });
     const field = screen.getByRole('textbox', { name: 'Serie attiva' }) as HTMLInputElement;
     fireEvent.change(field, { target: { value: '82,5' } });
     expect(field.value).toBe('82,5');
@@ -90,7 +89,7 @@ describe('PWA reload integration, accessibility and failures', () => {
     });
 
     expect(rejectingUpdate).toHaveBeenCalledOnce();
-    expect(screen.getByText('Failed to postMessage to SW')).toBeDefined();
+    screen.getByText('Failed to postMessage to SW');
     consoleSpy.mockRestore();
   });
 
@@ -285,7 +284,7 @@ describe('PWA reload integration, accessibility and failures', () => {
     });
 
     expect(throwingUpdate).toHaveBeenCalledOnce();
-    expect(screen.getByText('Immediate sync throw')).toBeDefined();
+    screen.getByText('Immediate sync throw');
     consoleSpy.mockRestore();
   });
 });
