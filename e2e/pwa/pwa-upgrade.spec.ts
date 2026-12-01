@@ -1,5 +1,6 @@
 import type { Page } from '../fixtures';
 import { expect, test } from '../pwa-upgrade-fixtures';
+import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 
 async function openApplicationSettings(page: Page) {
   await page.goto('/?tab=settings');
@@ -21,10 +22,7 @@ async function expectWorkoutNote(page: Page, value: string) {
 test('two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab', async ({ page, context, upgradeServer }) => {
   test.setTimeout(75_000);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Continua senza account' }).click();
-  await expect(page.getByText('Aggiornamento Termini e Privacy')).toBeVisible();
-  for (const checkbox of await page.locator('input[type="checkbox"]').all()) await checkbox.check();
-  await page.getByRole('button', { name: 'Accetta e Continua' }).click();
+  await continueAsGuestWithLegalConsent(page);
   await expect(page.locator('.guest-banner')).toBeVisible();
 
   const exercise = 'Esercizio conservato fra due build';

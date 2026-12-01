@@ -1,5 +1,5 @@
 import { build, preview } from 'vite';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,7 +19,22 @@ Object.assign(process.env, safeEnvironment);
 const nextDirectory = await mkdtemp(join(tmpdir(), 'logbook-e2e-next-'));
 const servers = [];
 const nextVersion = `${require('../package.json').version}-e2e-next`;
-const needsUpgradeBundle = needsAlternatePwaBuild(process.argv.slice(2));
+const playwrightArgs = process.argv.slice(2);
+let selectedTests = null;
+if (needsAlternatePwaBuild(playwrightArgs)) {
+  const listing = spawnSync(process.execPath, [
+    require.resolve('@playwright/test/cli'), 'test', '--list', ...playwrightArgs,
+  ], {
+    env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+    encoding: 'utf8',
+    timeout: 30_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  // When listing fails, the alternate build remains mandatory; the actual
+  // Playwright invocation will still report invalid flags or discovery errors.
+  if (!listing.error && listing.status === 0) selectedTests = listing.stdout;
+}
+const needsUpgradeBundle = needsAlternatePwaBuild(playwrightArgs, selectedTests);
 const origin = server => {
   const address = server.httpServer.address();
   if (!address || typeof address === 'string') throw new Error('Preview address unavailable');
@@ -46,7 +61,7 @@ try {
     }));
   }
   process.exitCode = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [require.resolve('@playwright/test/cli'), 'test', ...withSafariCIWorkers(process.argv.slice(2), Boolean(process.env.CI))], {
+    const child = spawn(process.execPath, [require.resolve('@playwright/test/cli'), 'test', ...withSafariCIWorkers(playwrightArgs, Boolean(process.env.CI))], {
       stdio: 'inherit',
       windowsHide: true,
       env: {

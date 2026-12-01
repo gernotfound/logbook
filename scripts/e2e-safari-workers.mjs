@@ -9,14 +9,24 @@ export function withSafariCIWorkers(args, isCI) {
   return [...args, '--workers=3'];
 }
 
-/** A second bundle is required only when the selected Playwright project can run the real upgrade journey. */
-export function needsAlternatePwaBuild(args) {
+/**
+ * The second Vite bundle is only needed by a selected real PWA upgrade journey.
+ * A missing or unrecognizable Playwright listing must never silently omit it.
+ */
+export function needsAlternatePwaBuild(args, listing) {
   const projects = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === '--project' && index + 1 < args.length) projects.push(args[++index]);
     else if (arg.startsWith('--project=')) projects.push(arg.slice('--project='.length));
   }
-  // An unspecified or unknown project must not silently lose upgrade coverage.
-  return projects.length === 0 || projects.some(project => project !== 'mobile-safari');
+  if (projects.length === 1 && projects[0] === 'mobile-safari') return false;
+  if (typeof listing !== 'string') return true;
+
+  const count = listing.match(/Total: (\d+) tests? in \d+ files?/);
+  const selected = listing.split(/\r?\n/).filter(line =>
+    /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+(?:e2e\/)?[^\s:]+\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
+  // Shard discovery must be complete before optimizing away a production build.
+  if (!count || Number(count[1]) === 0 || selected.length !== Number(count[1])) return true;
+  return selected.some(line => /(?:^|\/)pwa-upgrade\.spec\.ts:\d+:\d+/.test(line));
 }
