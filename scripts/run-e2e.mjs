@@ -19,7 +19,8 @@ Object.assign(process.env, safeEnvironment);
 const nextDirectory = await mkdtemp(join(tmpdir(), 'logbook-e2e-next-'));
 const servers = [];
 const nextVersion = `${require('../package.json').version}-e2e-next`;
-const needsUpgradeBundle = needsAlternatePwaBuild(process.argv.slice(2));
+const playwrightArgs = process.argv.slice(2);
+const needsUpgradeBundle = needsAlternatePwaBuild(playwrightArgs);
 const origin = server => {
   const address = server.httpServer.address();
   if (!address || typeof address === 'string') throw new Error('Preview address unavailable');
@@ -46,7 +47,7 @@ try {
     }));
   }
   process.exitCode = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [require.resolve('@playwright/test/cli'), 'test', ...withSafariCIWorkers(process.argv.slice(2), Boolean(process.env.CI))], {
+    const child = spawn(process.execPath, [require.resolve('@playwright/test/cli'), 'test', ...withSafariCIWorkers(playwrightArgs, Boolean(process.env.CI))], {
       stdio: 'inherit',
       windowsHide: true,
       env: {

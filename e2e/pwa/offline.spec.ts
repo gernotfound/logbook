@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures';
+import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 
 test.describe('Offline scenarios & Background suspension', () => {
   test('unreadable ownership storage renders the recovery barrier instead of mounting account data', async ({ page }) => {
@@ -23,16 +24,8 @@ test.describe('Offline scenarios & Background suspension', () => {
     // 2. Assicurati che l'app sia caricata e pronta
     await expect(page.getByRole('heading', { name: 'TheLogBook' })).toBeVisible();
 
-    // 3. Login as Guest
-    await page.click('button:has-text("Continua senza account")');
-
-    // 3.5 Accetta Termini e Condizioni (Privacy Overlay)
-    await page.waitForSelector('text=Aggiornamento Termini e Privacy');
-    const checkboxes = await page.locator('input[type="checkbox"]').all();
-    for (const cb of checkboxes) {
-      await cb.check();
-    }
-    await page.click('button:has-text("Accetta e Continua")');
+    // Authenticate as guest with the real legal consent step.
+    await continueAsGuestWithLegalConsent(page);
 
     // Attendiamo di essere loggati e vedere la navbar
     await expect(page.locator('button[aria-label="Allenamento"]')).toBeVisible();
@@ -102,12 +95,7 @@ test.describe('Offline scenarios & Background suspension', () => {
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
-    await page.getByRole('button', { name: 'Continua senza account' }).click();
-    await page.waitForSelector('text=Aggiornamento Termini e Privacy');
-    for (const checkbox of await page.locator('input[type="checkbox"]').all()) {
-      await checkbox.check();
-    }
-    await page.getByRole('button', { name: 'Accetta e Continua' }).click();
+    await continueAsGuestWithLegalConsent(page);
     await expect(page.locator('button[aria-label="Allenamento"]')).toBeVisible();
 
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
@@ -169,12 +157,7 @@ test.describe('Offline scenarios & Background suspension', () => {
 
   test('a pending PWA update remains dismissible without losing guest data on reload', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Continua senza account' }).click();
-    await page.getByText('Aggiornamento Termini e Privacy').waitFor();
-    for (const checkbox of await page.locator('input[type="checkbox"]').all()) {
-      await checkbox.check();
-    }
-    await page.getByRole('button', { name: 'Accetta e Continua' }).click();
+    await continueAsGuestWithLegalConsent(page);
     await expect(page.locator('.guest-banner')).toBeVisible();
 
     await page.getByRole('button', { name: 'Allenamento', exact: true }).click();

@@ -114,6 +114,18 @@ function commandFiles(script) {
   return { config, files };
 }
 
+// Keep shard-specific build selection honest when a new E2E test changes
+// Playwright's fully-parallel grouping. Never silently omit the two-build journey.
+export function validateUpgradeShardAssignment(shards, expectedShard = 'chromium-2') {
+  const assigned = Object.entries(shards)
+    .flatMap(([shard, tests]) => tests
+      .filter(test => test.startsWith('e2e/pwa/pwa-upgrade.spec.ts:'))
+      .map(() => shard));
+  if (assigned.length > 0 && assigned.every(shard => shard === expectedShard)) return [];
+  return ['real PWA upgrade journey must be assigned only to ' + expectedShard
+    + '; observed ' + (assigned.join(', ') || 'none')];
+}
+
 export function normalizePlaywrightLocation(location) {
   const normalized = location.replaceAll('\\', '/');
   return (normalized.startsWith('e2e/') ? '' : 'e2e/') + normalized;
@@ -175,6 +187,7 @@ function verify() {
     projectListings[project] = full;
     const shards = Object.fromEntries([1, 2, 3, 4].map(shard => [project + '-' + shard, playwrightList(project, shard)]));
     failures.push(...compareAssignments(full, shards, 'Playwright ' + project));
+    if (project === 'chromium') failures.push(...validateUpgradeShardAssignment(shards));
   }
   const browserSeen = [...new Set(Object.values(projectListings).flat().map(test => test.split(/:\d+:\d+/)[0]))];
   const browserMissing = browserFiles.filter(file => !browserSeen.includes(file));
