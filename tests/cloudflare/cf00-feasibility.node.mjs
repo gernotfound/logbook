@@ -287,7 +287,7 @@ void test('CF-00 production SQL query plans use owner-scoped indexes under the c
       ['FROM sync_documents WHERE uid = ? ORDER BY path LIMIT 9', 'sync_documents'],
       ['FROM sync_documents WHERE uid = ? AND path > ? ORDER BY path LIMIT 9', 'sync_documents'],
       ['FROM sync_replicas WHERE uid = ? ORDER BY slot LIMIT 17', 'sync_replicas'],
-      ['JOIN sync_receipts r ON r.uid = a.uid AND r.batch_id = ?', 'sync_receipts'],
+      ['FROM sync_receipts r', 'sync_receipts'],
       ['FROM sync_replica_mutations e', 'sync_replica_mutations'],
     ]) {
       const plan = planFor(fragment);
