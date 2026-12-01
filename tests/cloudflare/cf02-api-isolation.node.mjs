@@ -406,7 +406,7 @@ void test('Kinde release refuses any unproven API/AuthGate predecessor on the sa
     await assert.rejects(planVerifiedPrivateRelease({ ...f.options, api }), /private upstream/);
   }
   const f = releaseFixture({ workflowPath: kindeWorkflow });
-  const api = path => path.endsWith('/runs/42/attempts/1/jobs?') ? { jobs: [
+  const api = path => path.includes('/runs/42/attempts/1/jobs?') ? { jobs: [
     { name: 'Deploy and verify private Auth Gate + D1 API', status: 'completed', conclusion: 'skipped' },
   ] } : f.options.api(path);
   await assert.rejects(planVerifiedPrivateRelease({ ...f.options, api }), /private upstream/);
