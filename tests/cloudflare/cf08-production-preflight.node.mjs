@@ -78,6 +78,15 @@ void test('sealed Production inventory rejects substitution, drift, opening and 
       x.name === 'recovery_control_monotone' ? { ...x, sql: 'CREATE TRIGGER NO GUARD' } : x) },
     { recoverySchema: evidence.recoverySchema.map(x =>
       x.name === 'recovery_account_erasure_deny_insert' ? { ...x, sql: 'CREATE TRIGGER NO GUARD' } : x) },
+    { recoverySchema: evidence.recoverySchema.map(x =>
+      x.name === 'recovery_control_no_replace'
+        ? { ...x, sql: 'CREATE TRIGGER recovery_control_no_replace BEFORE INSERT ON recovery_control BEGIN SELECT 1; END' } : x) },
+    { recoverySchema: evidence.recoverySchema.map(x =>
+      x.name === 'recovery_account_erasure_block_fitness'
+        ? { ...x, sql: 'CREATE TRIGGER recovery_account_erasure_block_fitness AFTER INSERT ON recovery_account_erasure_denials BEGIN SELECT 1; END' } : x) },
+    { recoverySchema: evidence.recoverySchema.map(x =>
+      x.name === 'recovery_erasure_cutoff_close_with_terminal_floor'
+        ? { ...x, sql: 'CREATE TRIGGER recovery_erasure_cutoff_close_with_terminal_floor AFTER UPDATE ON recovery_owner_fences BEGIN SELECT 1; END' } : x) },
     { appStats: [{ ...evidence.appStats[0], issuances: -1 }] },
   ];
   for (const change of cases) assert.throws(

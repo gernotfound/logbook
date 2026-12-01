@@ -102,6 +102,22 @@ function requireSchema(rows) {
     if (CRITICAL_SQL.has(name)) {
       assert.ok(row.sql.includes(CRITICAL_SQL.get(name)), 'Recovery guard drift: ' + name);
     }
+    const afterTrigger = name === 'recovery_erasure_cutoff_close_with_terminal_floor'
+      || name === 'recovery_account_erasure_block_fitness';
+    if (type === 'trigger' && !afterTrigger) {
+      assert.ok(row.sql.includes('RAISE(ABORT'), 'Recovery trigger missing abort guard: ' + name);
+    }
+    if (name.endsWith('_no_replace')) {
+      assert.ok(row.sql.includes('WHEN EXISTS'), 'Recovery replace guard drift: ' + name);
+    }
+    if (name === 'recovery_erasure_cutoff_close_with_terminal_floor') {
+      assert.ok(row.sql.includes('UPDATE recovery_erasure_cutoffs SET finalized = 1'),
+        'Recovery terminal cutoff must close in the same commit');
+    }
+    if (name === 'recovery_account_erasure_block_fitness') {
+      assert.ok(row.sql.includes("UPDATE recovery_owner_fences SET status = 'blocked'"),
+        'Recovery account denial must block active fitness');
+    }
   }
 }
 
@@ -129,7 +145,9 @@ export function verifySealedProductionRecoveryInventory(input, expected = manife
   requireSchema(input.recoverySchema);
   const stats = requireStats(input.appStats);
   requireControl(input.controlAfter);
-  assert.deepEqual(input.controlAfter, input.controlBefore,
+  // SQLite rows may have null prototypes; compare exact observed field values.
+  assert.deepEqual(input.controlAfter.map(row => ({ ...row })),
+    input.controlBefore.map(row => ({ ...row })),
     'Recovery changed during bounded readback');
   return {
     result: 'consistent-sealed-inventory-only',
