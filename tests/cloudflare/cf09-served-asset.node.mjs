@@ -227,7 +227,7 @@ const releaseWorkflow = readFileSync(new URL('../../.github/workflows/cloudflare
 function releaseShellSmoke(shortcut, targetPath = '/') {
   const beginning = shortcut
     ? '          shortcut_verified=false'
-    : '          for path in / /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do';
+    : '          for path in / /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do';
   const ending = shortcut ? '\n          # Missing static resources' : '\n          done';
   const start = releaseWorkflow.indexOf(beginning);
   assert.notEqual(start, -1, 'release smoke entry point must exist');
@@ -254,7 +254,11 @@ async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/
       request.socket.destroy();
       return;
     }
-    response.writeHead(chosen.status, { 'Content-Type': chosen.mime });
+    const responseHeaders = { 'Content-Type': chosen.mime };
+    if (chosen.cacheControl !== null) {
+      responseHeaders['Cache-Control'] = chosen.cacheControl ?? 'no-cache, no-store, must-revalidate';
+    }
+    response.writeHead(chosen.status, responseHeaders);
     response.end(chosen.body);
   });
   try {
@@ -341,4 +345,46 @@ void test('release PWA icon smoke rejects matching bytes with invalid MIME', asy
   ], false, '/icon-192.png');
   assert.equal(result.code, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /Unexpected public page status\/MIME/);
+});
+
+
+void test('release bootstrap JavaScript tolerates transient 404 only with exact bytes and executable MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 404, mime: 'text/html', body: 'old edge' },
+    { status: 200, mime: 'application/javascript', body: 'synthetic-icon-bytes' },
+  ], false, '/appearance.js');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/appearance.js', '/appearance.js']);
+});
+
+void test('release bootstrap CSS fails closed on wrong MIME even if all bytes match', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-icon-bytes' },
+  ], false, '/appearance.css');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Unexpected public page status\/MIME/);
+});
+
+void test('release bootstrap SVG requires exact bytes with SVG MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'image/svg+xml', body: 'synthetic-icon-bytes' },
+  ], false, '/loading-wait.svg');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/loading-wait.svg']);
+});
+
+void test('release shell refuses cacheable HTML even when bytes and MIME are correct', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-shell', cacheControl: 'public, max-age=31536000' },
+  ]);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/$/m);
+});
+
+void test('release bootstrap JavaScript refuses missing no-store even when bytes and MIME match', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/javascript', body: 'synthetic-icon-bytes', cacheControl: null },
+  ], false, '/appearance.js');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/appearance.js/);
 });
