@@ -116,7 +116,7 @@ async function readWithdrawalState(
         throw new KindeCandidateBoundaryError();
     }
     // Identity and SQL must describe the same consent generation on both sides
-    // of the read; accepting an epoch-2 identity never grants a fitness scope.
+    // of the read; accepting a revision-2 consent status never grants fitness.
     if (await confirmIdentity() !== identityRevision || !current()) throw new KindeCandidateBoundaryError();
     return result;
 }

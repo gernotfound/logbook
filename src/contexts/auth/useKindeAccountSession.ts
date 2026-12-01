@@ -700,7 +700,7 @@ export function useKindeAccountSession({
         if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
             || !canAct() || !('principal' in view)
             || !['consent-confirmed', 'consent-suspended', 'email-unverified'].includes(view.phase)
-            // Revision 2 is a terminal, rights-only observation. Only a
+            // Revision 2 is a terminal, read-only status observation. Only a
             // pre-existing local withdrawal marker can be reconciled; there
             // is no new revocation POST or fitness grant in this phase.
             || (view.principal.healthConsentRevision !== 1 && !(
