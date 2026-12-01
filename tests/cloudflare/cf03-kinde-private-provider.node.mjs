@@ -205,3 +205,62 @@ void test('OAuth secrets are accepted only when all five names exist as server-o
   } });
   await assert.rejects(verifyPrivateKindeWorker(args(plaintext)));
 });
+
+const kindeVersion = 'a4d4ac7d-4c79-4af4-869c-24990c7352b2';
+const kindeDeployment = 'f7d00806-6e9a-40cf-9141-4adfed160604';
+const recoveryPin = { name: 'CF06_RECOVERY_GENERATION', type: 'plain_text', text: '17' };
+const recoveryFence = { name: 'CF08_IDENTITY_RECOVERY_FENCE', type: 'plain_text', text: 'enabled' };
+
+function activeKinde(extra) {
+  return fakeClient({
+    [prefix + '/deployments']: { success: true, result: { deployments: [{
+      id: kindeDeployment, versions: [{ version_id: kindeVersion, percentage: 100 }],
+    }] } },
+    [prefix + '/versions/' + kindeVersion]: { success: true, result: {
+      id: kindeVersion, resources: { bindings: [...bindings, ...extra] },
+    } },
+  });
+}
+
+void test('Kinde checks its active version and arms only after AuthGate', async () => {
+  for (const [phase, extra] of [
+    ['inert', []], ['pinned', [recoveryPin]], ['auth-gate-only', [recoveryPin]],
+    ['armed', [recoveryPin, recoveryFence]],
+  ]) {
+    const client = activeKinde(extra);
+    const generation = phase === 'inert' ? undefined : '17';
+    await verifyPrivateKindeWorker({ ...args(client), identityRecovery: { phase, generation } });
+    assert.equal(client.calls.filter(call => call.path === prefix + '/deployments').length, 2);
+    assert.ok(!client.calls.some(call => call.path === prefix + '/settings'));
+    assert.ok(client.calls.every(call => call.init.method === 'GET'));
+  }
+  for (const [phase, extra] of [
+    ['auth-gate-only', [recoveryPin, recoveryFence]],
+    ['armed', [recoveryPin]],
+    ['armed', [recoveryFence]],
+    ['pinned', [{ ...recoveryPin, text: '18' }]],
+  ]) {
+    await assert.rejects(verifyPrivateKindeWorker({
+      ...args(activeKinde(extra)), identityRecovery: { phase, generation: '17' },
+    }), /binding/);
+  }
+});
+
+void test('explicit Kinde Recovery profiles reject invalid expectations before provider calls', async () => {
+  const client = activeKinde([recoveryPin]);
+  for (const generation of [undefined, '0', '017', '17\n', '9007199254740991', 17]) {
+    await assert.rejects(verifyPrivateKindeWorker({
+      ...args(client), identityRecovery: { phase: 'pinned', generation },
+    }), /expected identity Recovery generation/);
+  }
+  await assert.rejects(verifyPrivateKindeWorker({
+    ...args(client), identityRecovery: { phase: 'inert', generation: '17' },
+  }), /no expected generation/);
+  await assert.rejects(verifyPrivateKindeWorker({
+    ...args(client), identityRecovery: { phase: 'toString', generation: '17' },
+  }), /unknown identity Recovery phase/);
+  await assert.rejects(verifyPrivateKindeWorker({
+    ...args(client), allowPriorDb: true, identityRecovery: { phase: 'pinned', generation: '17' },
+  }), /strict current/);
+  assert.equal(client.calls.length, 0);
+});

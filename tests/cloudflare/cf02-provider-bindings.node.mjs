@@ -311,3 +311,81 @@ void test('rejects extra, duplicate or changed legal/version bindings in private
     }
   }
 });
+
+const activeGatePath =
+  '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/' + gate;
+const identityVersion = 'a4d4ac7d-4c79-4af4-869c-24990c7352b2';
+const identityDeployment = 'f7d00806-6e9a-40cf-9141-4adfed160604';
+const recoveryPin = { name: 'CF06_RECOVERY_GENERATION', type: 'plain_text', text: '17' };
+const recoveryFence = { name: 'CF08_IDENTITY_RECOVERY_FENCE', type: 'plain_text', text: 'enabled' };
+
+function gateDeployment(extra) {
+  return cloudflareMock({
+    [activeGatePath + '/deployments']: { success: true, result: { deployments: [{
+      id: identityDeployment, versions: [{ version_id: identityVersion, percentage: 100 }],
+    }] } },
+    [activeGatePath + '/versions/' + identityVersion]: { success: true, result: {
+      id: identityVersion, resources: { bindings: [...settings[gate].bindings, ...extra] },
+    } },
+  });
+}
+
+void test('AuthGate checks the requested Recovery phase on its active version', async () => {
+  for (const [phase, extra] of [
+    ['inert', []], ['pinned', [recoveryPin]], ['auth-gate-only', [recoveryPin, recoveryFence]],
+    ['armed', [recoveryPin, recoveryFence]],
+  ]) {
+    const mock = gateDeployment(extra);
+    const generation = phase === 'inert' ? undefined : '17';
+    await verifyPrivateWorkerBindings({ ...args(mock), identityRecovery: { phase, generation } });
+    assert.equal(mock.calls.filter(call => call.path === activeGatePath + '/deployments').length, 2);
+    assert.ok(!mock.calls.some(call => call.path === activeGatePath + '/settings'));
+    assert.ok(mock.calls.every(call => call.method === 'GET'));
+  }
+});
+
+void test('AuthGate never accepts an absent, stale or out-of-sequence Recovery binding', async () => {
+  for (const extra of [
+    [recoveryFence],
+    [recoveryPin],
+    [{ ...recoveryPin, text: '18' }, recoveryFence],
+    [{ ...recoveryPin, type: 'secret_text' }, recoveryFence],
+    [recoveryPin, { ...recoveryFence, text: 'disabled' }],
+    [recoveryPin, recoveryPin, recoveryFence],
+  ]) {
+    await assert.rejects(verifyPrivateWorkerBindings({
+      ...args(gateDeployment(extra)), identityRecovery: { phase: 'armed', generation: '17' },
+    }), /binding/);
+  }
+  await assert.rejects(verifyPrivateWorkerBindings({
+    ...args(gateDeployment([recoveryPin, recoveryFence])),
+    identityRecovery: { phase: 'pinned', generation: '17' },
+  }), /binding/);
+  const mock = gateDeployment([recoveryPin]);
+  await assert.rejects(verifyPrivateWorkerBindings({
+    ...args(mock), allowPriorPair: true, identityRecovery: { phase: 'pinned', generation: '17' },
+  }), /strict current/);
+  assert.equal(mock.calls.length, 0);
+});
+
+void test('AuthGate rejects split traffic and a deployment that changes during Recovery readback', async () => {
+  const mock = gateDeployment([recoveryPin]);
+  const path = activeGatePath + '/deployments';
+  let reads = 0;
+  const replaceDeployment = ({ id = identityDeployment, percentage = 100, split = false }) => ({
+    ok: true, json: async () => ({ success: true, result: { deployments: [{
+      id, versions: split
+        ? [{ version_id: identityVersion, percentage }, { version_id: identityDeployment, percentage: 1 }]
+        : [{ version_id: identityVersion, percentage }],
+    }] } }),
+  });
+  const params = { ...args(mock), identityRecovery: { phase: 'pinned', generation: '17' } };
+  await assert.rejects(verifyPrivateWorkerBindings({
+    ...params, request: (url, init) => new URL(url).pathname === path
+      ? replaceDeployment({ percentage: 99, split: true }) : mock.request(url, init),
+  }), /one active Worker version/);
+  await assert.rejects(verifyPrivateWorkerBindings({
+    ...params, request: (url, init) => new URL(url).pathname === path && ++reads === 2
+      ? replaceDeployment({ id: identityVersion }) : mock.request(url, init),
+  }), /deployment changed/);
+});
