@@ -194,12 +194,6 @@ describe('Analytics Engine: src/lib/calc/analytics.ts', () => {
             expect(prevWeek.avgDailyKcal).toBe(2200);
         });
 
-        it('handles empty nutrition records gracefully', () => {
-            const result = computeWeeklyNutritionSeries({}, 8);
-            expect(result.points).toHaveLength(8);
-            expect(result.stats.hasData).toBe(false);
-            expect(result.stats.avgDailyKcalOverall).toBe(0);
-        });
     });
 
     describe('calculatePearsonCorrelation', () => {

@@ -59,6 +59,8 @@ describe('BottomNav & Safe Area Layout Conformance', () => {
       { name: 'Dati', id: 'data' },
     ];
 
+    expect(screen.getAllByRole('button')).toHaveLength(tabs.length);
+    expect(screen.getByRole('button', { name: 'Home' }).getAttribute('aria-label')).toBe('Home');
     expect(screen.queryByRole('button', { name: 'Impostazioni' })).toBeNull();
 
     tabs.forEach(({ name, id }) => {

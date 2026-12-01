@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assertLoopbackE2eUrl, createIsolatedE2eEnvironment } from '../../scripts/e2e-environment.mjs';
+import { needsAlternatePwaBuild } from '../../scripts/e2e-safari-workers.mjs';
 
 describe('E2E runner isolation', () => {
   it('replaces inherited Production Firebase and API addresses and removes deployment secrets', () => {
@@ -44,4 +45,14 @@ describe('E2E runner isolation', () => {
       'http://user:password@127.0.0.1:4173', 'http://127.0.0.1',
     ]) expect(() => assertLoopbackE2eUrl(unsafe)).toThrow();
   });
+  it('only skips the alternate PWA build when the requested project is exclusively mobile-safari', () => {
+    expect(needsAlternatePwaBuild([])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project', 'chromium', '--shard=2/4'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=mobile-safari', '--shard=1/4'])).toBe(false);
+    expect(needsAlternatePwaBuild(['--project', 'mobile-safari'])).toBe(false);
+    expect(needsAlternatePwaBuild(['--project=mobile-safari', '--project=chromium'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=unknown'])).toBe(true);
+  });
+
 });

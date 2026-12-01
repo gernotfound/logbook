@@ -5,7 +5,6 @@ import DataView from '../../../src/components/Data/DataView';
 import NutritionView from '../../../src/components/Nutrition/NutritionView';
 import SettingsView from '../../../src/components/SettingsView';
 import TrainingView from '../../../src/components/Training/TrainingView';
-import { BottomNav } from '../../../src/components/UI/BottomNav';
 import type { NutritionSubTab, TrainingSubTab } from '../../../src/types';
 
 // Mock dependencies
@@ -124,11 +123,5 @@ describe('A11Y-01: Keyboard Accessibility for Sub-Navigation', () => {
         expect(screen.getByRole('tabpanel', { name: 'Pianificazione' })).not.toBeNull();
     });
     
-    it('BottomNav uses native buttons correctly', () => {
-        render(<BottomNav activeTab="home" setActiveTab={vi.fn()} />);
-        const navItems = screen.getAllByRole('button');
-        expect(navItems.length).toBe(4);
-        expect(navItems[0].getAttribute('aria-label')).toBe('Home');
-    });
 
 });

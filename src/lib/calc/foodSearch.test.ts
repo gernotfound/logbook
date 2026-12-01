@@ -52,4 +52,16 @@ describe('typed food search', () => {
         expect(createFoodSearcher(withCategory)('POLLO').map(x => x.id)).toEqual(['a']);
         expect(createFoodSearcher(withCategory)('pesce')).toEqual([]);
     });
+    it('ranks Italian typo queries against the expected food identities', () => {
+        const catalog: Food[] = [
+            { id: 'f1', name: 'Petto di pollo', brand: 'Aia', category: 'Carne', kcal: 100, carbs: 0, pro: 22, fat: 2 },
+            { id: 'f2', name: 'Fiocchi di avena', brand: 'Quaker', category: 'Cereali', kcal: 380, carbs: 65, pro: 13, fat: 7 },
+            { id: 'f3', name: 'Olio extravergine di oliva', brand: 'Monini', category: 'Grassi', kcal: 900, carbs: 0, pro: 0, fat: 100 },
+        ];
+        const search = createFoodSearcher(catalog);
+        expect(search('pollo').map(food => food.id)).toEqual(['f1']);
+        expect(search('peto polo')[0]?.id).toBe('f1');
+        expect(search('avenna')[0]?.id).toBe('f2');
+    });
+
 });

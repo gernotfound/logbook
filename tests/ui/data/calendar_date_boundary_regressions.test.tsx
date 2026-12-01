@@ -1,10 +1,7 @@
-import { describe, test, expect, beforeEach } from 'vitest';
-import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
+import { describe, test, expect } from 'vitest';
 import { Logic } from '../../../src/lib/logic';
 
 describe('Calendar date and midnight boundaries', () => {
-  beforeEach(async () => { await prepareUnlockedTestArchive(); });
-
     test('Logic.getLocalDateString correctly formats midnight boundaries', () => {
       const midnight1 = new Date(2026, 6, 26, 0, 0, 0);
       const dateStr1 = Logic.getLocalDateString(midnight1);

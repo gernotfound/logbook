@@ -123,7 +123,8 @@ describe('Ad-hoc workout exercises', () => {
                     globalStartTime: Date.now() - 3600000,
                     exercises: [
                         { exId: 'ex_bench', sessionNote: '', sets: [{ id: 's1', kg: '80', reps: '10' }] },
-                        { exId: 'ex_adhoc_curl', sessionNote: 'Extra blast', sets: [{ id: 's2', kg: '16', reps: '12' }] }
+                        { exId: 'ex_adhoc_curl', sessionNote: 'Extra blast', sets: [{ id: 's2', kg: '16', reps: '12' }] },
+                        { id: 'se_treadmill', exId: 'ex_treadmill', sessionNote: 'Cardio finisher', sets: [{ id: 's3', kg: '', reps: '', time: '900', distance: '2.5', speed: '10', done: true }] }
                     ]
                 };
 
@@ -159,11 +160,14 @@ describe('Ad-hoc workout exercises', () => {
                 expect(state.userData?.history?.length).toBe(1);
 
                 const savedWorkout = state.userData?.history?.[0];
-                expect(savedWorkout?.exercises.length).toBe(2);
+                expect(savedWorkout?.exercises.length).toBe(3);
                 expect(savedWorkout?.exercises[1].exId).toBe('ex_adhoc_curl');
                 expect(savedWorkout?.exercises[1].sessionNote).toBe('Extra blast');
+                expect(savedWorkout?.exercises[2].exId).toBe('ex_treadmill');
+                expect(savedWorkout?.exercises[2].sets[0].distance).toBe('2.5');
             const persisted = await readLocal(owner);
-            expect(persisted?.data.history?.find(workout => workout.id === activeSession.id)?.exercises[1].exId).toBe('ex_adhoc_curl');
+            expect(persisted?.data.history?.find(workout => workout.id === activeSession.id)?.exercises.map(exercise => exercise.exId))
+                .toEqual(['ex_bench', 'ex_adhoc_curl', 'ex_treadmill']);
             });
 
             it('T1.6.5: Original routine blueprint in userData.routines remains strictly unchanged after session ends with ad-hoc exercises', async () => {

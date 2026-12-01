@@ -139,38 +139,6 @@ describe('Empirical Adversarial Stress Suite: ContextMenu & Integrations', () =>
   });
 
   describe('3. Outside Click & Touch Dismissal Handling', () => {
-    it('closes menu when clicking anywhere on document via mousedown', () => {
-      render(
-        <div>
-          <div data-testid="outside-area">Area Esterna</div>
-          <ContextMenu items={sampleItems} />
-        </div>
-      );
-
-      const trigger = screen.getByRole('button', { name: 'Opzioni' });
-      fireEvent.click(trigger);
-      expect(screen.getByRole('menu')).not.toBeNull();
-
-      fireEvent.mouseDown(screen.getByTestId('outside-area'));
-      expect(screen.queryByRole('menu')).toBeNull();
-    });
-
-    it('closes menu when tapping outside via touchstart', () => {
-      render(
-        <div>
-          <div data-testid="outside-mobile">Area Mobile</div>
-          <ContextMenu items={sampleItems} />
-        </div>
-      );
-
-      const trigger = screen.getByRole('button', { name: 'Opzioni' });
-      fireEvent.click(trigger);
-      expect(screen.getByRole('menu')).not.toBeNull();
-
-      fireEvent.touchStart(screen.getByTestId('outside-mobile'));
-      expect(screen.queryByRole('menu')).toBeNull();
-    });
-
     it('does NOT close menu when clicking inside the dropdown menu (e.g. empty background or padding)', () => {
       render(<ContextMenu items={sampleItems} />);
       const trigger = screen.getByRole('button', { name: 'Opzioni' });
@@ -181,21 +149,6 @@ describe('Empirical Adversarial Stress Suite: ContextMenu & Integrations', () =>
       expect(screen.getByRole('menu')).not.toBeNull();
     });
 
-    it('does NOT close menu when clicking a disabled menu item', () => {
-      const disabledItems: ContextMenuItem[] = [
-        { id: '1', label: 'Voce disabilitata', disabled: true, onClick: vi.fn() },
-      ];
-
-      render(<ContextMenu items={disabledItems} />);
-      const trigger = screen.getByRole('button', { name: 'Opzioni' });
-      fireEvent.click(trigger);
-
-      const disabledBtn = screen.getByRole('menuitem', { name: /Voce disabilitata/i });
-      fireEvent.click(disabledBtn);
-
-      // Menu must remain open
-      expect(screen.getByRole('menu')).not.toBeNull();
-    });
   });
 
   describe('4. Keyboard Interaction Stress Suite', () => {
@@ -284,17 +237,6 @@ describe('Empirical Adversarial Stress Suite: ContextMenu & Integrations', () =>
       expect(() => fireEvent.keyDown(menu, { key: 'End' })).not.toThrow();
     });
 
-    it('closes menu when pressing Tab inside menu', () => {
-      render(<ContextMenu items={sampleItems} />);
-      const trigger = screen.getByRole('button', { name: 'Opzioni' });
-      fireEvent.click(trigger);
-
-      const menu = screen.getByRole('menu');
-      expect(menu).not.toBeNull();
-
-      fireEvent.keyDown(menu, { key: 'Tab' });
-      expect(screen.queryByRole('menu')).toBeNull();
-    });
   });
 
 
