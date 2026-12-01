@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { matchesServedCloudflareAsset } from '../../scripts/verify-cloudflare-served-asset.mjs';
+import { hasNoStoreInFinalResponse } from '../../scripts/verify-cloudflare-cache-control.mjs';
 
 const expected = Buffer.from('User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.me/sitemap.xml\n');
 const managed = [
@@ -217,4 +218,244 @@ void test('diagnostic recovery after the last bounded retry cannot bypass the sm
   assert.equal(result.urls.length, 10);
   assert.match(result.stdout, /exact: bytes recovered; the initial mismatch still fails/);
   assert.doesNotMatch(result.stdout, /chunk verified on attempt/);
+});
+
+
+// Execute the actual release-workflow shell snippets against a synthetic edge.
+// Static assertions alone cannot catch set -e terminating before bounded retries.
+const releaseWorkflow = readFileSync(new URL('../../.github/workflows/cloudflare-candidate.yml', import.meta.url), 'utf8');
+
+function releaseShellSmoke(shortcut, targetPath = '/') {
+  const beginning = shortcut
+    ? '          shortcut_verified=false'
+    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do';
+  const ending = shortcut ? '\n          # Missing static resources' : '\n          done';
+  const start = releaseWorkflow.indexOf(beginning);
+  assert.notEqual(start, -1, 'release smoke entry point must exist');
+  const end = releaseWorkflow.indexOf(ending, start);
+  assert.notEqual(end, -1, 'release smoke must have a finite shell boundary');
+  const snippet = releaseWorkflow.slice(start, end + (shortcut ? 0 : ending.length));
+  return shortcut ? snippet : snippet.replace(beginning, `          for path in ${targetPath}; do`);
+}
+
+async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/') {
+  const directory = mkdtempSync(join(tmpdir(), 'cf09-release-shell-'));
+  mkdirSync(join(directory, 'scripts'));
+  mkdirSync(join(directory, 'dist'));
+  writeFileSync(join(directory, 'dist', 'index.html'), 'synthetic-shell');
+  if (!shortcut && targetPath !== '/' && targetPath !== '/index.html') writeFileSync(join(directory, 'dist', targetPath.slice(1)), 'synthetic-icon-bytes');
+  for (const script of ['verify-cloudflare-served-asset.mjs', 'verify-cloudflare-cache-control.mjs', 'cloudflare-asset-mismatch-diagnostics.sh']) {
+    copyFileSync(fileURLToPath(new URL('../../scripts/' + script, import.meta.url)), join(directory, 'scripts', script));
+  }
+  const urls = [];
+  const server = createServer((request, response) => {
+    urls.push(request.url);
+    const chosen = responses[Math.min(urls.length - 1, responses.length - 1)];
+    if (chosen.drop) {
+      request.socket.destroy();
+      return;
+    }
+    const responseHeaders = { 'Content-Type': chosen.mime };
+    if (chosen.cacheControl !== null) {
+      responseHeaders['Cache-Control'] = chosen.cacheControl ?? 'no-cache, no-store, must-revalidate';
+    }
+    if (chosen.location !== undefined) responseHeaders.Location = chosen.location;
+    response.writeHead(chosen.status, responseHeaders);
+    response.end(chosen.body);
+  });
+  try {
+    await new Promise((done, fail) => {
+      server.once('error', fail);
+      server.listen(0, '127.0.0.1', done);
+    });
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    return await new Promise((done, fail) => {
+      const child = spawn('bash', ['-c', 'set -euo pipefail\n' + releaseShellSmoke(shortcut, targetPath)], {
+        cwd: directory,
+        env: {
+          ...process.env,
+          CLOUDFLARE_APP_ORIGIN: origin,
+          EXPECTED_SHA: smokeSha,
+          CLOUDFLARE_DIAG_RETRY_DELAY_SECONDS: '0',
+        },
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', chunk => { stdout += chunk; });
+      child.stderr.on('data', chunk => { stderr += chunk; });
+      child.once('error', fail);
+      child.once('close', code => done({ code, stdout, stderr, urls }));
+    });
+  } finally {
+    if (server.listening) await new Promise(done => server.close(done));
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+void test('release HTML smoke retries a transient edge 404 and requires exact bytes', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 404, mime: 'text/html', body: 'old edge' },
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ]);
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/', '/']);
+  assert.match(result.stdout, /Cloudflare asset verified/);
+});
+
+void test('release HTML smoke retries an interrupted transfer without accepting incomplete bytes', async () => {
+  const result = await runReleaseShellSmoke([
+    { drop: true },
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ]);
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/', '/']);
+});
+
+void test('release HTML smoke rejects persistent 404 after finite retries and diagnostics', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 404, mime: 'text/html', body: 'missing' },
+  ]);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.equal(result.urls.length, 6);
+  assert.match(result.stdout, /Deployment rejected/);
+  assert.doesNotMatch(result.stdout, /Cloudflare asset verified/);
+});
+
+void test('release PWA shortcut smoke retries transient 404 and verifies the app shell', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 404, mime: 'text/html', body: 'not yet published' },
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ], true);
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/?tab=training', '/?tab=training']);
+});
+
+
+void test('release PWA icon smoke retries edge 404 then verifies exact PNG bytes and MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 404, mime: 'text/html', body: 'old static edge' },
+    { status: 200, mime: 'image/png', body: 'synthetic-icon-bytes' },
+  ], false, '/icon-192.png');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/icon-192.png', '/icon-192.png']);
+  assert.match(result.stdout, /Cloudflare asset verified/);
+});
+
+void test('release PWA icon smoke rejects matching bytes with invalid MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-icon-bytes' },
+  ], false, '/icon-192.png');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Unexpected public page status\/MIME/);
+});
+
+
+void test('release bootstrap JavaScript tolerates transient 404 only with exact bytes and executable MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 404, mime: 'text/html', body: 'old edge' },
+    { status: 200, mime: 'application/javascript', body: 'synthetic-icon-bytes' },
+  ], false, '/appearance.js');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/appearance.js', '/appearance.js']);
+});
+
+void test('release bootstrap CSS fails closed on wrong MIME even if all bytes match', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-icon-bytes' },
+  ], false, '/appearance.css');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Unexpected public page status\/MIME/);
+});
+
+void test('release bootstrap SVG requires exact bytes with SVG MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'image/svg+xml', body: 'synthetic-icon-bytes' },
+  ], false, '/loading-wait.svg');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/loading-wait.svg']);
+});
+
+void test('release shell refuses cacheable HTML even when bytes and MIME are correct', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-shell', cacheControl: 'public, max-age=31536000' },
+  ]);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/$/m);
+});
+
+void test('release bootstrap JavaScript refuses missing no-store even when bytes and MIME match', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/javascript', body: 'synthetic-icon-bytes', cacheControl: null },
+  ], false, '/appearance.js');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/appearance.js/);
+});
+
+void test('release validates direct precached /index.html bytes, MIME and no-store', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ], false, '/index.html');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/index.html']);
+});
+
+void test('release legal stylesheet rejects cacheable response despite matching bytes and MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/css', body: 'synthetic-icon-bytes', cacheControl: 'public, max-age=600' },
+  ], false, '/legal-pages.css');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/legal-pages.css/);
+});
+
+void test('PWA deep-link shortcut must not accept cacheable shell response', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-shell', cacheControl: 'public, max-age=300' },
+  ], true);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/?tab=training']);
+  assert.match(result.stdout, /Missing no-store on verified PWA shortcut/);
+});
+
+void test('no-store verifier reads only final HTTP response headers and exact directives', () => {
+  const valid = 'HTTP/2 200\r\nCache-Control: no-cache, no-store, must-revalidate\r\n\r\n';
+  assert.equal(hasNoStoreInFinalResponse(valid), true);
+  assert.equal(hasNoStoreInFinalResponse('HTTP/2 200\r\nCache-Control: public, max-age=3600\r\n\r\n'), false);
+  assert.equal(hasNoStoreInFinalResponse('HTTP/2 200\r\nCache-Control: x-no-store, max-age=3600\r\n\r\n'), false);
+  assert.equal(hasNoStoreInFinalResponse('HTTP/2 200\r\nCache-Control: no-store-fake\r\n\r\n'), false);
+  const redirect = 'HTTP/1.1 302 Found\r\nCache-Control: no-store\r\nLocation: /index.html\r\n\r\n' +
+    'HTTP/2 200\r\nCache-Control: public, max-age=3600\r\n\r\n';
+  assert.equal(hasNoStoreInFinalResponse(redirect), false);
+  const proxy = 'HTTP/1.1 200 Connection established\r\nCache-Control: no-store\r\n\r\n' +
+    'HTTP/2 200\r\nCache-Control: public, max-age=3600\r\n\r\n';
+  assert.equal(hasNoStoreInFinalResponse(proxy), false);
+  assert.equal(hasNoStoreInFinalResponse('HTTP/2 200\r\nX-Cache-Control: no-store\r\n\r\n'), false);
+  assert.equal(hasNoStoreInFinalResponse('Cache-Control: no-store\r\n\r\n'), false);
+});
+
+void test('real release smoke rejects a no-store lookalike in Cache-Control', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-shell',
+      cacheControl: 'public, max-age=3600, x-no-store' },
+  ]);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/$/m);
+});
+
+void test('release /index.html accepts only a one-hop same-origin canonical redirect with verified shell', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 307, mime: 'text/html', location: '/', body: '' },
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ], false, '/index.html');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/index.html', '/']);
+});
+
+void test('release /index.html rejects redirects to other same-origin HTML pages', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 307, mime: 'text/html', location: '/privacy', body: '' },
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ], false, '/index.html');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/index.html', '/privacy']);
+  assert.match(result.stdout, /Unexpected canonical index redirect/);
 });
