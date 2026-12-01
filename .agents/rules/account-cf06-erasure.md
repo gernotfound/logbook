@@ -139,5 +139,5 @@ la dismissione del Worker e della schedule è registrata nel readback
 successivo. Non ricreare il test-owner né il suo helper: le protezioni generali
 di erasure, owner e Recovery restano obbligatorie.
 
-L'[inventario D1](../../docs/operations/cloudflare-d1-data-inventory.json) classifica le tabelle applicative e recovery, distingue cancellazione fisica, prove mantenute e controlli di restore. La suite `cf06-d1-data-inventory.node.mjs` applica tutte le migrazioni, confronta le tabelle effettive e le allowlist esplicite di erasure, e rifiuta nuove tabelle non classificate. Classificare non autorizza DELETE; la durata delle prove e la minimizzazione rimangono soggette a revisione privacy #824/#835. Non usare questo inventario per generare cancellazioni.
+L'[inventario D1](../../docs/operations/cloudflare-d1-data-inventory.json) classifica le tabelle applicative e recovery, distingue cancellazione fisica, prove mantenute e controlli di restore. La suite `cf06-d1-data-inventory.node.mjs` applica tutte le migrazioni, confronta le tabelle effettive e le allowlist esplicite di erasure, e rifiuta nuove tabelle non classificate. Classificare non autorizza DELETE; la durata delle prove e la minimizzazione richiedono giustificazione documentata e verifica delle condizioni normative applicabili. Non usare questo inventario per generare cancellazioni.
 
