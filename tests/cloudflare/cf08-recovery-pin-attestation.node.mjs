@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   RECOVERY_PIN_DATABASE_ID, RECOVERY_PIN_FORMAT, recoveryPinMessage,
   verifyRecoveryPinAttestation,
@@ -10,10 +11,14 @@ import {
 function signedEvidence(generation = '2') {
   const keys = generateKeyPairSync('ed25519');
   const publicSpki = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+  const message = Buffer.from('TheLogBook:CF08:recovery-pin:v1'
+    + String.fromCharCode(10) + RECOVERY_PIN_DATABASE_ID
+    + String.fromCharCode(10) + generation + String.fromCharCode(10));
+  assert.deepEqual(recoveryPinMessage(generation), message,
+    'signature canonical bytes must match an independently built oracle');
   const attestation = {
     format: RECOVERY_PIN_FORMAT, databaseId: RECOVERY_PIN_DATABASE_ID,
-    generation, signatureBase64: sign(null, recoveryPinMessage(generation),
-      keys.privateKey).toString('base64'),
+    generation, signatureBase64: sign(null, message, keys.privateKey).toString('base64'),
   };
   return {
     keys, attestation, trustedSpkiBase64: publicSpki,
@@ -73,7 +78,7 @@ void test('operator CLI refuses open-phase checks without independently signed e
   // Synthetic tokens would cause an HTTP attempt if the fail-closed check
   // were removed. The negative path must exit before any provider read.
   const cli = new URL('../../scripts/check-cloudflare-recovery-phase-d1.mjs', import.meta.url);
-  const processResult = spawnSync(process.execPath, [cli.pathname, 'armed'], {
+  const processResult = spawnSync(process.execPath, [fileURLToPath(cli), 'armed'], {
     env: {
       CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
       CLOUDFLARE_API_TOKEN: 'synthetic-worker',
