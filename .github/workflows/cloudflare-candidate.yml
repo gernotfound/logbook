@@ -204,7 +204,7 @@ jobs:
                 # installed PWA on mixed versions even when bytes match today.
                 # Require the no-store contract on the actual successful response.
                 case "${path}" in
-                  /|/index.html|/sw.js|/manifest.webmanifest|/appearance.js|/appearance.css)
+                  /|/index.html|/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js|/manifest.webmanifest|/appearance.js|/appearance.css)
                     if ! grep -Eqi '^cache-control: .*no-store' /tmp/cloudflare-served-headers; then
                       echo "Missing no-store on verified public asset: ${path}"
                       exit 1
@@ -256,7 +256,13 @@ jobs:
             if node scripts/verify-cloudflare-served-asset.mjs \
                 / dist/index.html /tmp/cloudflare-tab-shortcut; then
               case "${shortcut_http}" in
-                200\ text/html*) shortcut_verified=true; break ;;
+                200\ text/html*)
+                  if ! grep -Eqi '^cache-control: .*no-store' /tmp/cloudflare-tab-headers; then
+                    echo 'Missing no-store on verified PWA shortcut'
+                    exit 1
+                  fi
+                  shortcut_verified=true
+                  break ;;
               esac
             fi
             if [ "${attempt}" != 4 ]; then sleep 3; fi
