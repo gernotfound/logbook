@@ -6,7 +6,16 @@ import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-prov
 import { expectedIdentityRecoveryBindings } from './verify-cloudflare-identity-recovery.mjs';
 
 const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
-const CONTROL_SQL = 'SELECT singleton,mode,generation FROM recovery_control WHERE singleton=1';
+// A stable control row alone misses owner/cutoff/deny writes that do not bump
+// the Recovery generation. These aggregates are a bounded-readback witness,
+// not an authenticated history or a cross-D1 snapshot.
+export const CONTROL_SQL = `SELECT c.singleton,c.mode,c.generation,
+  (SELECT COUNT(*) FROM recovery_owner_fences) AS owners,
+  (SELECT COALESCE(SUM(change_seq),0) FROM recovery_owner_fences) AS ownerChangeSeq,
+  (SELECT COUNT(*) FROM recovery_erasure_cutoffs) AS cutoffs,
+  (SELECT COUNT(*) FROM recovery_erasure_cutoffs WHERE finalized=1) AS finalizedCutoffs,
+  (SELECT COUNT(*) FROM recovery_account_erasure_denials) AS denials
+  FROM recovery_control c WHERE c.singleton=1`;
 
 function validatedControl(rows) {
   assert.ok(Array.isArray(rows) && rows.length === 1,
@@ -17,8 +26,16 @@ function validatedControl(rows) {
     'Recovery phase mode invalid');
   assert.ok(Number.isSafeInteger(control.generation) && control.generation >= 1,
     'Recovery phase generation invalid');
+  for (const key of ['owners', 'ownerChangeSeq', 'cutoffs', 'finalizedCutoffs', 'denials']) {
+    assert.ok(Number.isSafeInteger(control[key]) && control[key] >= 0,
+      'Recovery phase witness invalid: ' + key);
+  }
+  assert.ok(control.ownerChangeSeq >= control.owners && control.finalizedCutoffs <= control.cutoffs,
+    'Recovery phase witness inconsistent');
   return { singleton: control.singleton, mode: control.mode,
-    generation: control.generation };
+    generation: control.generation, owners: control.owners,
+    ownerChangeSeq: control.ownerChangeSeq, cutoffs: control.cutoffs,
+    finalizedCutoffs: control.finalizedCutoffs, denials: control.denials };
 }
 
 export function verifyRecoveryPhaseControl({ before, after, phase, generation }) {
@@ -45,8 +62,8 @@ export function verifyRecoveryPhaseControl({ before, after, phase, generation })
     phase, generation: first.generation, recoveryMode: first.mode,
     operationalReadiness: 'not-attested',
     limitations: ['external-pin-authenticity', 'cross-D1-atomicity',
-      'interleaved-ABA-changes', 'independent-backup', 'cold-restore',
-      'fitness-integration-and-GO'],
+      'aggregate-witness-not-complete-history', 'interleaved-ABA-changes',
+      'independent-backup', 'cold-restore', 'fitness-integration-and-GO'],
   };
 }
 
@@ -61,6 +78,8 @@ export async function inspectIdentityRecoveryPhase({
     'missing Workers read-only token');
   assert.ok(typeof d1ReadToken === 'string' && d1ReadToken.length > 0,
     'missing D1 read-only token');
+  assert.notEqual(workerToken, d1ReadToken,
+    'Recovery phase requires distinct Worker and D1 credentials');
   const url = 'https://api.cloudflare.com/client/v4/accounts/' + account
     + '/d1/database/' + RECOVERY_DB_ID + '/query';
 
