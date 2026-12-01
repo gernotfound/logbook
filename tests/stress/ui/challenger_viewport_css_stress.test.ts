@@ -25,7 +25,7 @@ function findSmallNativeInputFontSizes(sourceText: string, fileName: string): st
                         else if (ts.isPrefixUnaryExpression(value) && value.operator === ts.SyntaxKind.MinusToken
                             && ts.isNumericLiteral(value.operand)) pixels = -Number(value.operand.text);
                         else if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
-                            const match = /^([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+))(px|rem)$/.exec(value.text.trim());
+                            const match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|rem)$/.exec(value.text.trim());
                             if (match) pixels = Number(match[1]) * (match[2] === 'rem' ? 16 : 1);
                         }
                         if (pixels !== null && pixels < 16) {
@@ -172,7 +172,7 @@ describe('Viewport CSS and source conformance', () => {
                 return fs.readdirSync(dir).flatMap(entry => {
                     const file = path.join(dir, entry);
                     if (fs.statSync(file).isDirectory()) return walkDir(file);
-                    return /\\.tsx?$/.test(file) ? [file] : [];
+                    return /\.tsx?$/.test(file) ? [file] : [];
                 });
             }
 
@@ -191,7 +191,7 @@ describe('Viewport CSS and source conformance', () => {
                 '  <input style={{ fontSize: 1 }} />',
                 '  <CustomInput style={{ fontSize: 12 }} />',
                 '</div>',
-            ].join('\\n');
+            ].join('\n');
             expect(findSmallNativeInputFontSizes(jsx, 'fixture.tsx')).toHaveLength(4);
             expect(findSmallNativeInputFontSizes('<input style={{ fontSize: "1rem" }} />', 'safe.tsx')).toEqual([]);
         });
