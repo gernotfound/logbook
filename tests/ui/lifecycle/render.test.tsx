@@ -29,15 +29,14 @@ describe('Render Test Suite - Zero Crash Verification', () => {
 
   test('renders the legacy AuthProvider App shell without crashing', async () => {
     renderWithProviders(<App />);
-    const navElement = await screen.findByRole('navigation');
-    expect(navElement).toBeDefined();
+    await screen.findByRole('navigation');
   });
 
   test('renders HomeView without crashing', () => {
     const onNavigateMock = vi.fn();
     const { container } = renderWithProviders(<HomeView onNavigate={onNavigateMock} />);
     expect(container.querySelector('#view-home')).not.toBeNull();
-    expect(screen.getByText(/TheLogBook/i)).toBeDefined();
+    screen.getByText(/TheLogBook/i);
   });
 
   test('renders TrainingView with its active session panel', () => {
@@ -47,7 +46,7 @@ describe('Render Test Suite - Zero Crash Verification', () => {
     );
     expect(screen.getByRole('tab', { name: 'Sessione' }).getAttribute('aria-selected')).toBe('true');
     const panel = screen.getByRole('tabpanel', { name: 'Sessione' });
-    expect(within(panel).getByText('Scegli dall’archivio')).toBeDefined();
+    within(panel).getByText('Scegli dall’archivio');
   });
 
   test('renders TrainingView with routines subtab', async () => {
@@ -56,7 +55,7 @@ describe('Render Test Suite - Zero Crash Verification', () => {
       <TrainingView subTab="routines" setSubTab={setSubTabMock} />
     );
     expect(screen.getByRole('tab', { name: 'Schede' }).getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByRole('button', { name: /Crea scheda/i })).toBeDefined();
+    await screen.findByRole('button', { name: /Crea scheda/i });
   });
 
   test('renders TrainingView with history subtab', async () => {
@@ -65,7 +64,7 @@ describe('Render Test Suite - Zero Crash Verification', () => {
       <TrainingView subTab="history" setSubTab={setSubTabMock} />
     );
     expect(screen.getByRole('tab', { name: 'Storico' }).getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByText(/Storico Allenamenti/i)).toBeDefined();
+    await screen.findByText(/Storico Allenamenti/i);
   });
 
   test('renders TrainingView with exercises subtab', async () => {
@@ -74,7 +73,7 @@ describe('Render Test Suite - Zero Crash Verification', () => {
       <TrainingView subTab="exercises" setSubTab={setSubTabMock} />
     );
     expect(screen.getByRole('tab', { name: 'Esercizi' }).getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByRole('button', { name: /Crea esercizio/i })).toBeDefined();
+    await screen.findByRole('button', { name: /Crea esercizio/i });
   });
 
   test('renders TrainingSession with no active workout', () => {
@@ -111,17 +110,17 @@ describe('Render Test Suite - Zero Crash Verification', () => {
 
   test('renders TrainingRoutines without crashing', () => {
     renderWithProviders(<TrainingRoutines />);
-    expect(screen.getByRole('button', { name: 'Crea scheda' })).toBeDefined();
+    screen.getByRole('button', { name: 'Crea scheda' });
   });
 
   test('renders TrainingHistory / HistoryView without crashing', () => {
     renderWithProviders(<TrainingHistory />);
-    expect(screen.getByText(/Storico Allenamenti/i)).toBeDefined();
+    screen.getByText(/Storico Allenamenti/i);
   });
 
   test('renders TrainingExercises without crashing', () => {
     renderWithProviders(<TrainingExercises />);
-    expect(screen.getByRole('button', { name: /Crea esercizio/i })).toBeDefined();
+    screen.getByRole('button', { name: /Crea esercizio/i });
   });
 
   test('renders NutritionView with meals subtab', () => {
@@ -135,12 +134,12 @@ describe('Render Test Suite - Zero Crash Verification', () => {
 
   test('renders NutritionMeals without crashing', () => {
     renderWithProviders(<NutritionMeals />);
-    expect(screen.getByText(/Cerca Alimento/i)).toBeDefined();
+    screen.getByText(/Cerca Alimento/i);
   });
 
   test('renders NutritionPlanning without crashing', () => {
     renderWithProviders(<NutritionPlanning />);
-    expect(screen.getByText(/Pianificazione Macro/i)).toBeDefined();
+    screen.getByText(/Pianificazione Macro/i);
   });
   test('renders CustomFoodForm without crashing', () => {
     const cfData = { name: '', brand: '', unit: 'g', pieceWeight: '', kcal: '', carbs: '', pro: '', fat: '' };
@@ -161,12 +160,12 @@ describe('Render Test Suite - Zero Crash Verification', () => {
 
   test('renders SettingsView without crashing', () => {
     renderWithProviders(<SettingsView />);
-    expect(screen.getByRole('button', { name: /Account e accesso/i })).toBeDefined();
+    screen.getByRole('button', { name: /Account e accesso/i });
   });
 
   test('renders DataView without crashing', () => {
     renderWithProviders(<DataView />);
-    expect(screen.getByText(/Nuova misurazione/i)).toBeDefined();
+    screen.getByText(/Nuova misurazione/i);
   });
 
   test('renders WorkoutTimer without crashing', () => {

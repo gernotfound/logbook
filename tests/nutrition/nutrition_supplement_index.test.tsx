@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { UserDataSchema } from '../../src/lib/schema';
 import { describe, expect, it, vi } from 'vitest';
@@ -22,9 +22,9 @@ describe('supplement intake catalogue lookups', () => {
             supplementsLibrary={[{ id: 'one', name: 'Creatina', unit: 'g' }]}
             onRemoveIntake={vi.fn()}
         />);
-        expect(screen.getByText('Creatina')).toBeDefined();
-        expect(screen.getByText('Integratore eliminato')).toBeDefined();
-        expect(screen.getByText(/5 g/)).toBeDefined();
+        screen.getByText('Creatina');
+        screen.getByText('Integratore eliminato');
+        screen.getByText(/5 g/);
 
         view.rerender(<NutritionSupplementIntakes
             intakes={intakes}
@@ -32,8 +32,8 @@ describe('supplement intake catalogue lookups', () => {
             onRemoveIntake={vi.fn()}
         />);
         expect(screen.queryByText('Creatina')).toBeNull();
-        expect(screen.getByText('Creatina nuova')).toBeDefined();
-        expect(screen.getByText(/5 mg/)).toBeDefined();
+        screen.getByText('Creatina nuova');
+        screen.getByText(/5 mg/);
     });
     it('updates the displayed intake when owner-scoped store data switches with a reused supplement ID', () => {
         const date = '2026-09-14';
@@ -52,13 +52,13 @@ describe('supplement intake catalogue lookups', () => {
                 supplementsLibrary={supplementsLibrary} onRemoveIntake={vi.fn()} />;
         }
         render(<Connected />);
-        expect(screen.getByText('Creatina A')).toBeDefined();
+        screen.getByText('Creatina A');
         act(() => {
             useAppStore.setState({ dataOwner: 'user:b', userData: getData('Creatina B', 'mg') });
         });
         expect(screen.queryByText('Creatina A')).toBeNull();
-        expect(screen.getByText('Creatina B')).toBeDefined();
-        expect(screen.getByText(/3 mg/)).toBeDefined();
+        screen.getByText('Creatina B');
+        screen.getByText(/3 mg/);
     });
     it('rejects a stale delete confirmation after a different Auth epoch, even with the same supplement ID', async () => {
         const previous = useAppStore.getState();
@@ -86,7 +86,7 @@ describe('supplement intake catalogue lookups', () => {
             });
             await act(async () => { finish(true); });
             expect(dispatch).not.toHaveBeenCalled();
-            expect(screen.getByText('Creatina B')).toBeDefined();
+            screen.getByText('Creatina B');
         } finally {
             useAppStore.setState({
                 userData: previous.userData, dataOwner: previous.dataOwner,
@@ -203,7 +203,7 @@ describe('supplement intake catalogue lookups', () => {
             fireEvent.change(screen.getByLabelText('Dose target giornaliera'), { target: { value: '5' } });
             fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
             await waitFor(() => expect(useDialogStore.getState().showAlert).toHaveBeenCalled());
-            expect(screen.getByRole('heading', { name: 'Crea nuovo integratore' })).toBeDefined();
+            screen.getByRole('heading', { name: 'Crea nuovo integratore' });
             expect((screen.getByLabelText('Nome integratore') as HTMLInputElement).value).toBe('Creatina');
             expect(dispatch).toHaveBeenCalledTimes(1);
         } finally {
@@ -231,5 +231,64 @@ describe('supplement intake catalogue lookups', () => {
             useAppStore.setState({ userData: previous.userData, dataOwner: previous.dataOwner, dispatchDomainOperation: previous.dispatchDomainOperation });
         }
     });
+
+    it('keeps batched supplement drafts independent through two durable intake commits', async () => {
+        const previous = useAppStore.getState();
+        const dispatch = vi.fn(async () => ({ ok: true as const, status: 'synced' as const }));
+        useAppStore.setState({
+            userData: {
+                ...emptyUserData,
+                supplements: [
+                    { id: 'first', name: 'Creatina', unit: 'g' },
+                    { id: 'second', name: 'Magnesio', unit: 'mg' },
+                ],
+            },
+            dataOwner: storageOwner(),
+            dispatchDomainOperation: dispatch,
+        });
+    
+        try {
+            const view = render(<NutritionSupplements selectedDate="2026-09-14" />);
+            const first = screen.getByRole('spinbutton', { name: 'Quantità assunzione Creatina' }) as HTMLInputElement;
+            const second = screen.getByRole('spinbutton', { name: 'Quantità assunzione Magnesio' }) as HTMLInputElement;
+    
+            act(() => {
+                fireEvent.change(first, { target: { value: '3' } });
+                fireEvent.change(second, { target: { value: '200' } });
+            });
+    
+            expect(first.value).toBe('3');
+            expect(second.value).toBe('200');
+    
+            fireEvent.click(within(screen.getByRole('article', { name: 'Creatina' }))
+                .getByRole('button', { name: /Aggiungi/ }));
+            await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+            expect(dispatch).toHaveBeenNthCalledWith(1, expect.objectContaining({
+                type: 'supplement-intake.add',
+                date: '2026-09-14',
+                intake: expect.objectContaining({ supplementId: 'first', amount: 3 }),
+            }));
+            await waitFor(() => expect(first.value).toBe(''));
+            expect(second.value).toBe('200');
+    
+            fireEvent.click(within(screen.getByRole('article', { name: 'Magnesio' }))
+                .getByRole('button', { name: /Aggiungi/ }));
+            await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
+            expect(dispatch).toHaveBeenNthCalledWith(2, expect.objectContaining({
+                type: 'supplement-intake.add',
+                date: '2026-09-14',
+                intake: expect.objectContaining({ supplementId: 'second', amount: 200 }),
+            }));
+            await waitFor(() => expect(second.value).toBe(''));
+            view.unmount();
+        } finally {
+            useAppStore.setState({
+                userData: previous.userData,
+                dataOwner: previous.dataOwner,
+                dispatchDomainOperation: previous.dispatchDomainOperation,
+            });
+        }
+    });
+
 
 });

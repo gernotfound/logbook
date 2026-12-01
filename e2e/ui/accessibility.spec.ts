@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '../fixtures';
+import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 
 async function collectBlockingAccessibilityViolations(page: Page, surface: string) {
   const result = await new AxeBuilder({ page })
@@ -18,12 +19,7 @@ async function collectBlockingAccessibilityViolations(page: Page, surface: strin
 }
 
 async function continueAsGuest(page: Page) {
-  await page.getByRole('button', { name: 'Continua senza account' }).click();
-  await page.getByText('Aggiornamento Termini e Privacy').waitFor();
-  for (const checkbox of await page.locator('input[type="checkbox"]').all()) {
-    await checkbox.check();
-  }
-  await page.getByRole('button', { name: 'Accetta e Continua' }).click();
+  await continueAsGuestWithLegalConsent(page);
   await page.getByRole('button', { name: 'Allenamento', exact: true }).waitFor();
   await expect(page.locator('#weekly-volume-chart-card')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('#volume-calories-correlation-card')).toHaveAttribute('aria-busy', 'false');

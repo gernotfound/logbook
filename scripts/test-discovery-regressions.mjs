@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigFromFile } from 'vite';
-import { compareAssignments, normalizePlaywrightLocation, validateUpgradeShardAssignment, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
+import { compareAssignments, normalizePlaywrightLocation, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
@@ -43,6 +43,40 @@ await test('rejects tests selected from outside the tracked inventory', () => {
 
 await test('rejects an empty dedicated runner', () => {
   assert.match(compareAssignments(['a.test.ts'], { general: ['a.test.ts'], m7: [] }, 'Vitest').join('\n'), /empty runner m7/);
+});
+
+await test('DOM-free math tests have exactly one Node owner, never the general jsdom runner', () => {
+  const pure = [
+    'tests/analytics/r1_tdee_empirical_challenge.test.ts',
+    'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
+    'tests/analytics/analytics.test.ts',
+    'src/lib/calc/analytics.boundaries.test.ts',
+    'src/lib/calc/analytics.combinations.test.ts',
+    'src/lib/calc/analytics.regressions.test.ts',
+    'src/lib/calc/analytics.test.ts',
+    'src/lib/calc/bodyFat.test.ts',
+    'src/lib/calc/dailyMacroTarget.test.ts',
+    'src/lib/calc/foodSearch.test.ts',
+    'src/lib/calc/homeHealthMetrics.test.ts',
+    'src/lib/calc/homeTrainingMetrics.test.ts',
+    'src/lib/calc/progression-history.test.ts',
+    'src/lib/calc/progressionHistory.test.ts',
+    'src/lib/calc/routineFromWorkout.test.ts',
+    'src/lib/calc/searchPerformance.test.ts',
+    'src/lib/calc/workout.volume.test.ts',
+    'src/lib/calc/workoutReport.test.ts',
+    'src/lib/utils/dateNavigator.test.ts',
+  ];
+  assert.deepEqual(validatePureNodeOwnership({ isolated: pure, general: [] }), []);
+  assert.match(validatePureNodeOwnership({
+    isolated: pure.slice(1), general: [pure[0]],
+  }).join('\n'), /assigned only to isolated/);
+  assert.match(validatePureNodeOwnership({
+    isolated: pure.slice(0, 2), general: [],
+  }).join('\n'), /found none/);
+  assert.match(validatePureNodeOwnership({
+    isolated: pure, general: [pure[0]],
+  }).join('\n'), /found isolated, general/);
 });
 
 await test('native Node discovery follows nested canonical scripts and rejects lost or duplicate suites', () => {
@@ -187,7 +221,28 @@ await test('isolated runner rejects unsafe Firebase configuration before executi
   assert.ok(isolated?.config.test);
   assert.equal(isolated.config.test.environment, 'node');
   assert.deepEqual(isolated.config.test.setupFiles, ['./tests/isolated/browserStorageSetup.ts']);
-  assert.deepEqual(isolated.config.test.include, ['tests/isolated/**/*.test.ts']);
+  assert.deepEqual(isolated.config.test.include, [
+    'tests/isolated/**/*.test.ts',
+    'tests/analytics/r1_tdee_empirical_challenge.test.ts',
+    'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
+    'tests/analytics/analytics.test.ts',
+    'src/lib/calc/analytics.boundaries.test.ts',
+    'src/lib/calc/analytics.combinations.test.ts',
+    'src/lib/calc/analytics.regressions.test.ts',
+    'src/lib/calc/analytics.test.ts',
+    'src/lib/calc/bodyFat.test.ts',
+    'src/lib/calc/dailyMacroTarget.test.ts',
+    'src/lib/calc/foodSearch.test.ts',
+    'src/lib/calc/homeHealthMetrics.test.ts',
+    'src/lib/calc/homeTrainingMetrics.test.ts',
+    'src/lib/calc/progression-history.test.ts',
+    'src/lib/calc/progressionHistory.test.ts',
+    'src/lib/calc/routineFromWorkout.test.ts',
+    'src/lib/calc/searchPerformance.test.ts',
+    'src/lib/calc/workout.volume.test.ts',
+    'src/lib/calc/workoutReport.test.ts',
+    'src/lib/utils/dateNavigator.test.ts',
+  ]);
   assert.equal(isolated.config.test.maxWorkers, 2);
   assert.equal(isolated.config.test.env.VITE_ACCOUNT_DELETION_API_ORIGIN, 'http://127.0.0.1:9');
 

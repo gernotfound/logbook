@@ -1,11 +1,9 @@
 import { expect, test, type Page } from '../fixtures';
+import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 
 async function continueAsGuest(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Continua senza account' }).click();
-  await page.getByText('Aggiornamento Termini e Privacy').waitFor();
-  for (const checkbox of await page.locator('input[type="checkbox"]').all()) await checkbox.check();
-  await page.getByRole('button', { name: 'Accetta e Continua' }).click();
+  await continueAsGuestWithLegalConsent(page);
   await page.getByRole('button', { name: 'Dati e statistiche', exact: true }).waitFor();
 }
 

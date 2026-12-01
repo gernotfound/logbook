@@ -1,8 +1,8 @@
 import { expect, test } from '../fixtures';
-import { mountKindePlanning, withKindeReplicaDevices } from './kindeReplicaFixture';
+import { mountKindePlanning, openKindeAccountArchive, withKindeReplicaDevices } from './kindeReplicaFixture';
 
 test('records a trusted candidate interaction once per session across identity refreshes', async ({ browser }) => {
-    await withKindeReplicaDevices(browser, async ({ first }) => {
+    await withKindeReplicaDevices(browser, async ({ first, receipts }) => {
         const requests: string[] = [];
         const activity = '/v1/account/activity';
         first.on('request', request => {
@@ -41,10 +41,19 @@ test('records a trusted candidate interaction once per session across identity r
         await heading.click();
         expect(requests).toEqual(['{}']);
 
+        // Open the real React fitness lifecycle (not the bare realm fixture).
+        // A cookie replacement with the same UID must invalidate the mounted
+        // plaintext view before a new account observer authorizes it again.
+        await openKindeAccountArchive(first, 'home');
+        await expect(first.locator('.kinde-candidate-app')).toBeVisible();
+        const receiptsBeforeRotation = receipts();
+
         // Replace both host cookies without reloading React. Even the same UID
         // has a fresh session and must not inherit the previous cooldown.
         const replacement = await first.request.get(new URL('/session/second', first.url()).href);
         expect(replacement.ok()).toBe(true);
+        await expect(first.locator('.kinde-candidate-app')).toHaveCount(0);
+        expect(receipts()).toBe(receiptsBeforeRotation);
         await refresh();
         expect(await observe()).toEqual({ outcome: 'observed' });
         expect(requests).toEqual(['{}', '{}']);
