@@ -80,3 +80,25 @@ void test('CF-07: legitimate fragmented 128-byte JSON stays within the API chunk
   assert.equal(response.status, 200);
   assert.equal((await response.json()).revision, 0);
 }));
+
+
+void test('CF-07: D1 JSON reader accepts exactly its chunk budget plus EOF, but never a 257th data chunk', () => withFixture(async db => {
+  for (const dataChunks of [256, 257]) {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{}'));
+        for (let i = 1; i < dataChunks; i++) controller.enqueue(new Uint8Array(0));
+        controller.close();
+      },
+    });
+    const response = await apiWorker.fetch(new Request(origin + '/v1/sync/control', {
+      method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body, duplex: 'half',
+    }), makeEnv(db));
+    assert.equal(response.status, dataChunks === 256 ? 200 : 413);
+    const received = await response.json();
+    if (dataChunks === 256) assert.equal(received.revision, 0);
+    else assert.deepEqual(received, { error: 'payload-too-large' });
+  }
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_receipts').get().n, 0);
+}));

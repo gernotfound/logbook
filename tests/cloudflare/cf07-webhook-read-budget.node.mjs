@@ -4,6 +4,7 @@ import frontend from '../../cloudflare/auth-proxy.mjs';
 import { createKindeHttpHandler } from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { fetchPrivateAuthGate } from '../../cloudflare/auth/private-auth-gate-response.mjs';
 import apiWorker from '../../cloudflare/api/worker.mjs';
+import { acceptKindeDeletionWebhook } from '../../cloudflare/auth/kinde-deletion-webhook.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
 const WEBHOOK = ORIGIN + '/api/auth/kinde/deletion/event';
@@ -266,4 +267,34 @@ void test('CF-07: AuthGate accepts exactly 256 data chunks and rejects the 257th
     validClaims, 'the EOF after 256 chunks is not a 257th data chunk');
   await assert.rejects(fetchPrivateAuthGate(service(257), authGateRequest()),
     /auth-gate-too-many-chunks/);
+});
+
+
+void test('CF-07: signed webhook consumes 256 chunks plus EOF, but rejects a 257th without verifying', async () => {
+  const jwt = [
+    Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'synthetic' })).toString('base64url'),
+    Buffer.from(JSON.stringify({ type: 'user.deleted' })).toString('base64url'),
+    Buffer.from('signature').toString('base64url'),
+  ].join('.');
+  const invoke = async dataChunks => {
+    let verifications = 0;
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(jwt));
+        for (let i = 1; i < dataChunks; i++) controller.enqueue(new Uint8Array(0));
+        controller.close();
+      },
+    });
+    const response = await acceptKindeDeletionWebhook(new Request(WEBHOOK, {
+      method: 'POST', headers: { 'content-type': 'application/jwt' },
+      body, duplex: 'half',
+    }), { withSession() { throw new Error('invalid JWT must not reach D1'); } },
+    'https://synthetic-tenant.kinde.com', async () => {
+      verifications++;
+      throw new Error('synthetic untrusted signature');
+    });
+    return { status: response.status, verifications };
+  };
+  assert.deepEqual(await invoke(256), { status: 400, verifications: 1 });
+  assert.deepEqual(await invoke(257), { status: 400, verifications: 0 });
 });

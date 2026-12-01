@@ -24,7 +24,7 @@ export async function boundedKindeManagementJson(response, maxBytes, signal) {
   const aborted = new Promise(resolve => { abortRead = resolve; });
   signal.addEventListener('abort', onAbort, { once: true });
   try {
-    for (let count = 0; count < MAX_RESPONSE_CHUNKS; count += 1) {
+    for (let count = 0; count <= MAX_RESPONSE_CHUNKS; count += 1) {
       const next = await Promise.race([reader.read(), aborted]);
       if (!next || signal.aborted) return null;
       if (next.done) {
@@ -34,6 +34,8 @@ export async function boundedKindeManagementJson(response, maxBytes, signal) {
         for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
         return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       }
+      // The final read may observe EOF, never a 257th payload chunk.
+      if (count === MAX_RESPONSE_CHUNKS) return null;
       if (!(next.value instanceof Uint8Array)) return null;
       received += next.value.byteLength;
       if (received > maxBytes) return null;

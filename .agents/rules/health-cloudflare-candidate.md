@@ -96,6 +96,16 @@ Il client acquisisce temporaneamente la ADK per lo scopo `rights-export`, verifi
 
 `reconcileKindeCandidateWithdrawal()` è un percorso **candidato non montato** nel runtime pubblico. Viene chiamato solo quando esiste già un marker owner-scoped `staged:1`, `pending:1` oppure `withdrawn`; nessun marker assente o corrotto viene creato o normalizzato. Fissa cookie CSRF, UID Kinde, sessione e consent epoch prima della prima richiesta e usa soltanto le letture trusted `/api/auth/session` e `/v1/consent/status`. **Non ripete** `POST /v1/consent/withdraw`, non sblocca vault o fitness e non cancella dati.
 
+La riconciliazione terminale richiede che entrambe le letture della sessione
+Kinde espongano la revisione **2**, coerente con lo stato trusted
+`withdrawn/revision=2/fenceEpoch=epoch+1` e con la prova di erasure
+terminale in D1 primaria più Recovery. La revisione Auth originaria
+rimane come fence dell'identità; la nuova revisione consenso non concede
+fitness né permette un secondo POST. La UI candidata deve mantenere
+accessibile il pulsante di sola riconciliazione anche dopo il passaggio a
+revisione 2, mentre gli export rights-only di un job ancora in corso
+restano limitati alla revisione 1.
+
 Se la primaria D1 attesta `withdrawn` (inclusa la generazione terminale ammessa dal contratto SQL), il client può avanzare nel senso della sicurezza il marker locale da `staged:1` o `pending:1` a `withdrawn`; il risultato significa **soltanto revoca confermata**, non erasure `complete` né export eseguito. Con stato remoto ancora `active`, errore di rete, sessione/cookie mutati, marker sostituito, risposta malformata o storage non scrivibile la decisione locale rimane bloccante: nessuna cancellazione automatica dei marker, nessun POST dalla riconciliazione, nessuna autorizzazione al sync. Solo `staged:1` è eleggibile a un **nuovo gesto di conferma** che avvii il primo POST; `pending:1` non lo è, anche se il readback remoto è ancora `active`. Una decisione già `pending:1` con remoto ancora `active` richiede un percorso di risoluzione separato: nessuno sblocco o secondo POST dopo timeout. Le regressioni attraversano il Worker/AuthGate/D1 con dati sintetici, perdita risposta dopo commit e prima invio, cambio sessione e failure storage.
 
 ## Revoca Kinde e custodia rights-only — client candidato (19/11/2026)

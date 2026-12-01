@@ -63,7 +63,7 @@ async function jsonBounded(request, maxBytes) {
     totalTimer = setTimeout(() => resolve(timedOut), BODY_READ_TIMEOUT_MS);
   });
   try {
-    for (let count = 0; count < maxChunks; count += 1) {
+    for (let count = 0; count <= maxChunks; count += 1) {
       let idleTimer;
       const idleDeadline = new Promise(resolve => {
         idleTimer = setTimeout(() => resolve(timedOut), BODY_READ_IDLE_TIMEOUT_MS);
@@ -79,6 +79,8 @@ async function jsonBounded(request, maxBytes) {
         complete = true;
         break;
       }
+      // EOF after the last permitted data chunk is not an extra chunk.
+      if (count === maxChunks) throw new BadInput('payload-too-large', 413);
       size += next.value.byteLength;
       if (size > maxBytes) throw new BadInput('payload-too-large', 413);
       parts.push(next.value);

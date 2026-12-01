@@ -700,7 +700,12 @@ export function useKindeAccountSession({
         if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
             || !canAct() || !('principal' in view)
             || !['consent-confirmed', 'consent-suspended', 'email-unverified'].includes(view.phase)
-            || view.principal.healthConsentRevision !== 1) {
+            // Revision 2 is a terminal, rights-only observation. Only a
+            // pre-existing local withdrawal marker can be reconciled; there
+            // is no new revocation POST or fitness grant in this phase.
+            || (view.principal.healthConsentRevision !== 1 && !(
+                view.principal.healthConsentRevision === 2
+                && (view.phase === 'consent-suspended' || view.phase === 'email-unverified')))) {
             throw new KindeCandidateBoundaryError();
         }
         const session = observed.current;
