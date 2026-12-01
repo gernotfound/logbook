@@ -302,6 +302,16 @@ void test('release HTML smoke retries a transient edge 404 and requires exact by
   assert.match(result.stdout, /Cloudflare asset verified/);
 });
 
+void test('release HTML smoke accepts late edge convergence only with exact bytes', async () => {
+  const result = await runReleaseShellSmoke([
+    ...Array.from({ length: 4 }, () => ({ status: 404, mime: 'text/html', body: 'old edge' })),
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ]);
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/', '/', '/', '/', '/']);
+  assert.match(result.stdout, /Cloudflare asset verified/);
+});
+
 void test('release HTML smoke retries an interrupted transfer without accepting incomplete bytes', async () => {
   const result = await runReleaseShellSmoke([
     { drop: true },
@@ -311,12 +321,14 @@ void test('release HTML smoke retries an interrupted transfer without accepting 
   assert.deepEqual(result.urls, ['/', '/']);
 });
 
-void test('release HTML smoke rejects persistent 404 after finite retries and diagnostics', async () => {
+void test('release HTML smoke rejects errors after eight attempts even if diagnostics recover', async () => {
   const result = await runReleaseShellSmoke([
-    { status: 404, mime: 'text/html', body: 'missing' },
+    ...Array.from({ length: 8 }, () => ({ status: 404, mime: 'text/html', body: 'missing' })),
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
   ]);
   assert.equal(result.code, 1, result.stdout + result.stderr);
-  assert.equal(result.urls.length, 6);
+  assert.equal(result.urls.length, 10);
+  assert.match(result.stdout, /exact: bytes recovered; the initial mismatch still fails this deployment/);
   assert.match(result.stdout, /Deployment rejected/);
   assert.doesNotMatch(result.stdout, /Cloudflare asset verified/);
 });
