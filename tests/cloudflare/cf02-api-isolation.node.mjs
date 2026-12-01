@@ -47,6 +47,29 @@ void test('rejects missing rate limiter, origin changes and injected vars', () =
 const kinde = JSON.parse(readFileSync('cloudflare/auth/wrangler.kinde.isolated.jsonc', 'utf8'));
 const frontend = JSON.parse(readFileSync('cloudflare/wrangler.jsonc', 'utf8'));
 
+void test('private Worker releases preserve externally managed Recovery generation and guard variables', () => {
+  for (const [label, config] of [['api', api], ['auth-gate', gate], ['kinde', kinde]]) {
+    assert.equal(config.keep_vars, true, label + ': dashboard Recovery pin must survive Wrangler deploy');
+    for (const key of ['CF06_RECOVERY_GENERATION', 'CF08_IDENTITY_RECOVERY_FENCE']) {
+      assert.equal(Object.hasOwn(config.vars ?? {}, key), false,
+        label + ': Recovery state may not be hardcoded in Git');
+    }
+  }
+  for (const altered of [undefined, false]) {
+    const noKeep = source => {
+      const modified = { ...source };
+      if (altered === undefined) delete modified.keep_vars;
+      else modified.keep_vars = altered;
+      return modified;
+    };
+    assert.notDeepEqual(validate(noKeep(api), gate), [], 'API pin preservation must be required');
+    assert.notDeepEqual(validate(api, noKeep(gate)), [], 'AuthGate pin preservation must be required');
+    assert.notDeepEqual(validateIsolatedKindeCandidate(noKeep(kinde), gate, frontend), [],
+      'Kinde pin preservation must be required');
+  }
+});
+
+
 void test('Kinde Worker candidate pins the app and separate Recovery EU D1 and private Auth Gate', () => {
   assert.deepEqual(validateIsolatedKindeCandidate(kinde, gate, frontend), []);
 });

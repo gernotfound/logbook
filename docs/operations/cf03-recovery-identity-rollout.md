@@ -9,6 +9,31 @@
 - Prima della fase B servono prove di custodia e recupero indipendente del registro e della stessa KEK. Su una Recovery sigillata l'opt-in rifiuta avvio login, callback e session status.
 - L'account preesistente, identificato dal product owner come account di prova, può restare com'è nel rollout identity-only. L'enrollment necessario alla futura cancellazione CF-06 ha criteri propri.
 
+## Sicurezza dei successivi deployment Wrangler (fase B, senza abilitazione)
+
+La configurazione dei tre Worker privati (API, AuthGate, Kinde HTTP) usa
+`keep_vars: true`, perché il pin esterno `CF06_RECOVERY_GENERATION` e
+l'eventuale opt-in `CF08_IDENTITY_RECOVERY_FENCE` non devono sparire
+silenziosamente al prossimo deploy. Cloudflare documenta che, senza
+`keep_vars`, un nuovo `wrangler deploy` sostituisce le variabili impostate
+nel dashboard con quelle presenti nel manifest. Il secret
+`CLOUD_ACCOUNT_KEK_V1` resta un *secret*, mai una variabile in chiaro
+nel manifest. Fonte: https://developers.cloudflare.com/workers/wrangler/configuration/.
+
+**Questa protezione non attiva la Recovery.** I manifest non contengono
+né generazione né flag. La verifica locale rifiuta configurazioni senza
+`keep_vars`, inclusi AuthGate e Kinde. Il readback corrente
+`verify-cloudflare-api-provider` / `verify-cloudflare-kinde-private-provider`
+rifiuta flag o pin inattesi: in assenza di una fase di rollout esplicita,
+un deploy **deve fermarsi**, non disarmare il Worker per far passare il
+test. Prima di introdurre flag/pin reali servono un pin esterno autenticato,
+la custodia/restore verificati, gli adattamenti del workflow per verificare
+la fase attesa e GO specifico. Dopo l'attivazione, verificare la versione
+100% attiva e il pin effettivo su **entrambi** i Worker; `keep_vars` da
+solo non prova l'assenza di rollback, né la coerenza di due deployment
+interrotti a metà. Un flag rimosso o una generazione divergente richiede
+**STOP**, non fallback all'ingresso identity-only.
+
 ## Gate indipendenti prima di qualsiasi modifica
 
 1. **Codice e rilascio.** Verificare SHA reali `main`/PR, AGENTS e ruleset, CI exact-SHA PR, CodeQL, gate di rilascio pertinente, assenza di PR in conflitto. Le modifiche private auto-deploy dopo merge `main`: un merge è già un possibile cambio Production e richiede mandato. Verificare comportamento identity-only, logout/CSRF, rate limit, nessuna route fitness pubblica.
