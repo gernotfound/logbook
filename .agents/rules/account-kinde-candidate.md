@@ -394,7 +394,10 @@ il fitness anche offline, senza attestare l'invio della revoca;
 la UI offre una nuova conferma esplicita soltanto per tale marker.
 Il marker `pending:1` (POST potenzialmente inviato) non viene
 cancellato né convertito in successo dal solo client, né reinviato
-dopo timeout o reload.
+dopo timeout o reload. Il boundary di invio usa Web Locks esclusivi
+per owner per serializzare le schede durante preflight, POST e readback;
+senza lock disponibile si conserva il blocco `staged:1` ma non si invia
+una richiesta distruttiva.
 
 `useKindeAccountSession.withdrawCandidateConsent` esegue solo il
 boundary trusted Kinde e aggiorna la vista dopo la conferma server;
