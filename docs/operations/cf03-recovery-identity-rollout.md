@@ -21,7 +21,7 @@
 
 **Fase A — binding inerte (distribuita).** I due manifest Kinde/AuthGate e l'API privata usano due D1 distinte. La catena automatica dopo merge procede API/AuthGate → Kinde → frontend e usa i verificatori strict in modalità inerte per il readback finale.
 
-**Readback delle fasi B/C.** Eseguire `node scripts/check-cloudflare-identity-recovery-phase.mjs <fase>` con `CLOUDFLARE_ACCOUNT_ID` e un `CLOUDFLARE_API_TOKEN` di sola lettura per Worker e route. Per ogni fase successiva a `inert`, fornire `LOGBOOK_EXPECTED_RECOVERY_GENERATION` dalla prova operativa esterna, con lo stesso valore atteso per entrambi i Worker. Le due letture della distribuzione attiva per ogni Worker devono concordare e vedere una sola versione al 100%. Registrare fase e SHA, senza valori di secret.
+**Readback delle fasi B/C.** Eseguire `npm run verify:cloudflare:identity-recovery -- <fase>` con `CLOUDFLARE_ACCOUNT_ID` e un `CLOUDFLARE_API_TOKEN` di sola lettura per Worker e route. Per ogni fase successiva a `inert`, fornire `LOGBOOK_EXPECTED_RECOVERY_GENERATION` dalla prova operativa esterna, con lo stesso valore atteso per entrambi i Worker. Le due letture della distribuzione attiva per ogni Worker devono concordare e vedere una sola versione al 100%. Registrare fase e SHA, senza valori di secret.
 
 | Fase attesa | AuthGate | Kinde HTTP |
 | --- | --- | --- |

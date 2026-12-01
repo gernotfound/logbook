@@ -65,7 +65,8 @@
     "test:discovery": "node --test scripts/test-discovery-regressions.mjs && node scripts/check-test-discovery.mjs",
     "test:coverage:critical": "node scripts/run-critical-coverage.mjs",
     "test:mutation:trial": "stryker run stryker.trial.config.mjs",
-    "test:typecheck:cloudflare": "tsc --noEmit -p tsconfig.cloudflare.json"
+    "test:typecheck:cloudflare": "tsc --noEmit -p tsconfig.cloudflare.json",
+    "verify:cloudflare:identity-recovery": "node scripts/check-cloudflare-identity-recovery-phase.mjs"
   },
   "dependencies": {
     "@noble/ciphers": "2.4.0",
