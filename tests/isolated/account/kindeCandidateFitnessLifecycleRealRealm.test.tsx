@@ -11,7 +11,7 @@ const requireNode = createRequire(process.cwd() + '/package.json');
 const api = requireNode('./cloudflare/api/worker.mjs').default;
 const kinde = requireNode('./cloudflare/auth/kinde-http-worker.mjs').default;
 const { routeCandidateFirstPartyApi } = requireNode('./cloudflare/first-party-api-candidate.mjs');
-const { createCloudKeyHttpFixture, ORIGIN } = requireNode('./tests/cloudflare/cloud-key-http-fixture.mjs');
+const { createCloudKeyHttpFixture, ORIGIN, ACCEPT } = requireNode('./tests/cloudflare/cloud-key-http-fixture.mjs');
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
@@ -65,7 +65,9 @@ describe('real React Kinde lifecycle with isolated D1 and encrypted device journ
             Object.defineProperty(globalThis, 'crypto', {
                 configurable: true, value: webcrypto,
             });
-            await fixture.consent(uid);
+            const consent = await fixture.call(uid, '/v1/consent/initial', { body: ACCEPT });
+            expect(consent.response.status, JSON.stringify(consent.body)).toBe(200);
+            expect(consent.body.status).toBe('active');
             const session = fixture.sessions.get(uid);
             if (!session) throw new Error('Missing synthetic verified Kinde session');
             Object.defineProperty(document, 'cookie', {
