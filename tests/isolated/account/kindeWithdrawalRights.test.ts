@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../src/lib/firebase', () => {
     throw Error('Kinde rights and withdrawal must not import Firebase');
@@ -10,10 +10,13 @@ import { KindeCandidateBoundaryError, readKindeCandidateAccess } from '../../../
 import { readKindeCandidateWithdrawalMarker, reconcileKindeCandidateWithdrawal, withdrawKindeCandidateHealthConsent } from '../../../src/lib/auth/kindeCandidateWithdrawal';
 import { withKindeCandidateRightsKey } from '../../../src/lib/auth/kindeCandidateRightsKey';
 import { isKindeAccountLocalFitnessClear } from '../../../src/lib/sync/kindeOwnerLocalFitnessFence';
-import { uid, owner, expected, marker, browser, provisionKey } from './kindeWithdrawalRightsFixture';
+import { uid, owner, expected, marker, browser, provisionKey, installWithdrawalWebLocks } from './kindeWithdrawalRightsFixture';
+
+beforeEach(() => installWithdrawalWebLocks());
 
 afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.clear();
 });
 
