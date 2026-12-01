@@ -8,6 +8,8 @@
 
 **Decisione del product owner:** l'account cloud viene cancellato dopo **12 mesi senza attività autenticata rilevata online**, senza email preventiva. È una scelta del servizio, non una durata prescritta dal GDPR. L'utilizzo esclusivamente offline non rinnova il termine: il proprietario ha accettato questo rischio, che va spiegato all'utente.
 
+**Il testo pubblico oggi descrive la cancellazione dopo 12 mesi come già operante, mentre non vi è evidenza di attivazione del processo Kinde/D1.** Prima di pubblicare un aggiornamento legale o di aprire ad altri utenti, coordinare con T1 e con il revisore la formulazione, la versione delle informative e la prova runtime, senza cambiare il contratto Auth/consenso unilateralmente. Non abilitare cron su questa base documentale.
+
 Il candidato tecnico deve ancora dimostrare in Production: attività foreground autentica senza falso aggiornamento da sync in background, scadenza di calendario UTC, race con login e altri dispositivi, erasure sotto lease con verifica primaria, Recovery anti-resurrection e identità Kinde rimossa per ultima. La presenza del codice e della CI non attesta l'attivazione del cron né la cancellazione effettiva.
 
 ## Matrice delle categorie di dati
@@ -36,6 +38,8 @@ Il candidato tecnico deve ancora dimostrare in Production: attività foreground 
 - **Sicurezza e prevenzione abusi:** art. 6(1)(f), previo bilanciamento e minimizzazione dei dati tecnici necessari.
 - **Obblighi, richieste privacy, prove di erasure:** art. 6(1)(c) quando applicabile; difesa di diritti e dati residui richiedono una finalità e un termine effettivamente motivati.
 - **Analytics aggregate:** esaminare la configurazione effettiva e l'applicabilità delle norme ePrivacy prima di abilitare il beacon. L'assenza di cookie non è una conclusione automatica su ogni obbligo.
+
+**Diritti e conservazione dei fascicoli:** per richieste privacy ricevute via Gmail consumer occorre stabilire un responsabile del presidio, frequenza di controllo, criterio di identificazione, retention delle email/allegati/case file e verifiche di cancellazione. Non sostituire una durata inventata alla valutazione degli obblighi. Vedere [procedura diritti](data-subject-rights-procedure.md) e [matrice Art. 30](processing-record-template.md).
 
 ## Gate prima di utenti esterni
 
