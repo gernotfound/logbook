@@ -205,7 +205,12 @@ await test('isolated runner rejects unsafe Firebase configuration before executi
   assert.ok(isolated?.config.test);
   assert.equal(isolated.config.test.environment, 'node');
   assert.deepEqual(isolated.config.test.setupFiles, ['./tests/isolated/browserStorageSetup.ts']);
-  assert.deepEqual(isolated.config.test.include, ['tests/isolated/**/*.test.ts']);
+  assert.deepEqual(isolated.config.test.include, [
+    'tests/isolated/**/*.test.ts',
+    'tests/analytics/r1_tdee_empirical_challenge.test.ts',
+    'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
+    'tests/analytics/analytics.test.ts',
+  ]);
   assert.equal(isolated.config.test.maxWorkers, 2);
   assert.equal(isolated.config.test.env.VITE_ACCOUNT_DELETION_API_ORIGIN, 'http://127.0.0.1:9');
 
