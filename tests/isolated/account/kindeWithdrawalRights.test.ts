@@ -106,6 +106,29 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
         } finally { fixture.close(); }
     });
 
+    it('persists staged withdrawal if the browser rejects Web Lock acquisition', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const request = vi.fn(async () => { throw new Error('lock acquisition denied'); });
+            vi.stubGlobal('navigator', { locks: { request } });
+            const client = browser(fixture);
+            let requests = 0;
+            const send: typeof fetch = (...args) => {
+                requests += 1;
+                return client.send(...args);
+            };
+            await expect(withdrawKindeCandidateHealthConsent({
+                ...client, send, expected, confirmsErasure: true,
+            })).rejects.toThrow('lock acquisition denied');
+            expect(request).toHaveBeenCalledOnce();
+            expect(requests).toBe(0);
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('staged');
+            expect(isKindeAccountLocalFitnessClear(owner, 1)).toBe(false);
+            expect(fixture.count('health_erasure_jobs', uid)).toBe(0);
+        } finally { fixture.close(); }
+    });
+
     it('fences offline before a network preflight and sends only after renewed confirmation', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
