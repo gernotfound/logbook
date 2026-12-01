@@ -1,5 +1,20 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## TEST — coordinamento release frontend e Worker privati (candidato, 01/12/2026)
+
+Branch `TEST-cloudflare-release-order-20261201`, dal main `0b617664bea6dba95040d10f2865888f83833a5c` (v2.854.0).
+**Solo proposta su branch: non dimostra aggiornamento dei workflow Production.**
+Il frontend continua a compilare gli asset in parallelo ai workflow API/AuthGate e Kinde.
+Il job di pubblicazione dipende da due prove: build dello SHA esatto e barriera
+che legge via GitHub REST le **due** release private trusted dello stesso SHA,
+compresi i job effettivamente riusciti dopo il readback (anche quando il
+planner non richiede un redeploy). Se un Worker è in coda, il gate attende
+entro un limite; se fallisce o `main` avanza, la pubblicazione viene
+rifiutata. Prima della scrittura Cloudflare restano obbligatori i readback
+strict su Kinde **e** API/AuthGate e il nuovo controllo del lease su `main`.
+Gli script non scrivono dati o modificano configurazioni del provider in PR.
+La distribuzione frontend è identity-only; nessun GO fitness implicito.
+
 ## T1 — Preflight Recovery/Kinde Production e piano rollout (01/12/2026)
 
 [Procedura coordinata CRITICAL](cf03-recovery-identity-rollout.md)

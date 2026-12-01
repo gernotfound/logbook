@@ -59,6 +59,12 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
     !productionWorkflow.includes("github.event.workflow_run.head_repository.full_name == github.repository") ||
     !productionWorkflow.includes('git ls-remote --exit-code origin refs/heads/main') ||
     !productionWorkflow.includes('ref: ${{ env.EXPECTED_SHA }}') ||
+    !productionWorkflow.includes('needs: [build, private-ready]') ||
+    !productionWorkflow.includes('name: Attest exact-main private Worker release dependencies') ||
+    !productionWorkflow.includes('run: node scripts/verify-cloudflare-private-dependencies.mjs') ||
+    !productionWorkflow.includes('run: node scripts/verify-cloudflare-api-provider.mjs') ||
+    !productionWorkflow.includes('run: node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth') ||
+    !productionWorkflow.includes('name: Confirm exact-main lease immediately before publishing') ||
     !productionWorkflow.includes("test \"$(git rev-parse HEAD)\" = \"${EXPECTED_SHA}\"")) {
   failures.push('Cloudflare release must publish exact verified current main to thelogbook.me');
 }
