@@ -395,7 +395,9 @@ la UI offre una nuova conferma esplicita soltanto per tale marker.
 Il marker `pending:1` (POST potenzialmente inviato) non viene
 cancellato né convertito in successo dal solo client, né reinviato
 dopo timeout o reload. Il boundary di invio usa Web Locks esclusivi
-per owner per serializzare le schede durante preflight, POST e readback;
+per owner per serializzare le schede durante preflight, POST e readback.
+La conferma concorrente non entra in coda (`ifAvailable:true`): il
+recupero dopo un preflight fallito richiede un gesto successivo;
 senza lock disponibile si conserva il blocco `staged:1` ma non si invia
 una richiesta distruttiva.
 
