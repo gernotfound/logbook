@@ -152,7 +152,7 @@ jobs:
           test -n "${CLOUDFLARE_APP_ORIGIN}"
           test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"
           test "$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')" = "${EXPECTED_SHA}"
-          for resource in dist/index.html dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css dist/sw.js dist/manifest.webmanifest dist/icon-192.png dist/icon-512.png dist/icon-maskable-512.png dist/icon.svg dist/apple-touch-icon.png dist/favicon.png dist/favicon.ico dist/_headers; do
+          for resource in dist/index.html dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css dist/sw.js dist/manifest.webmanifest dist/appearance.js dist/appearance.css dist/loading-wait.svg dist/icon-192.png dist/icon-512.png dist/icon-maskable-512.png dist/icon.svg dist/apple-touch-icon.png dist/favicon.png dist/favicon.ico dist/_headers; do
             test -s "${resource}" || { echo "Missing ${resource}"; exit 1; }
           done
       - name: Attest Kinde private Worker and complete server-side OAuth secrets
@@ -176,7 +176,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for path in / /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do
+          for path in / /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do
             local_file="dist/${path#/}"
             if [ "${path}" = "/" ]; then local_file="dist/index.html"; fi
             if [ "${path}" = "/about" ] || [ "${path}" = "/privacy" ] || [ "${path}" = "/terms" ] || [ "${path}" = "/verifica-accesso" ]; then local_file="dist${path}.html"; fi
@@ -197,8 +197,18 @@ jobs:
               if node scripts/verify-cloudflare-served-asset.mjs \
                   "${path}" "${local_file}" /tmp/cloudflare-served-asset; then
                 case "${path}:${initial_http}" in
-                  /:200\ text/html*|/about:200\ text/html*|/privacy:200\ text/html*|/terms:200\ text/html*|/verifica-accesso:200\ text/html*|/verifica-accesso.js:200\ text/javascript*|/verifica-accesso.js:200\ application/javascript*|/legal-pages.css:200\ text/css*|/sw.js:200\ text/javascript*|/sw.js:200\ application/javascript*|/manifest.webmanifest:200\ application/manifest+json*|/manifest.webmanifest:200\ application/json*|/robots.txt:200\ text/plain*|/sitemap.xml:200\ application/xml*|/sitemap.xml:200\ text/xml*|/icon-192.png:200\ image/png*|/icon-512.png:200\ image/png*|/icon-maskable-512.png:200\ image/png*|/apple-touch-icon.png:200\ image/png*|/favicon.png:200\ image/png*|/icon.svg:200\ image/svg+xml*|/favicon.ico:200\ image/x-icon*|/favicon.ico:200\ image/vnd.microsoft.icon*) ;;
+                  /:200\ text/html*|/about:200\ text/html*|/privacy:200\ text/html*|/terms:200\ text/html*|/verifica-accesso:200\ text/html*|/verifica-accesso.js:200\ text/javascript*|/verifica-accesso.js:200\ application/javascript*|/legal-pages.css:200\ text/css*|/sw.js:200\ text/javascript*|/sw.js:200\ application/javascript*|/manifest.webmanifest:200\ application/manifest+json*|/manifest.webmanifest:200\ application/json*|/appearance.js:200\ text/javascript*|/appearance.js:200\ application/javascript*|/appearance.css:200\ text/css*|/loading-wait.svg:200\ image/svg+xml*|/robots.txt:200\ text/plain*|/sitemap.xml:200\ application/xml*|/sitemap.xml:200\ text/xml*|/icon-192.png:200\ image/png*|/icon-512.png:200\ image/png*|/icon-maskable-512.png:200\ image/png*|/apple-touch-icon.png:200\ image/png*|/favicon.png:200\ image/png*|/icon.svg:200\ image/svg+xml*|/favicon.ico:200\ image/x-icon*|/favicon.ico:200\ image/vnd.microsoft.icon*) ;;
                   *) echo "Unexpected public page status/MIME: ${path} ${initial_http}"; exit 1 ;;
+                esac
+                # A stale cacheable shell, SW or bootstrap asset can keep an
+                # installed PWA on mixed versions even when bytes match today.
+                # Require the no-store contract on the actual successful response.
+                case "${path}" in
+                  /|/sw.js|/manifest.webmanifest|/appearance.js|/appearance.css)
+                    if ! grep -Eqi '^cache-control: .*no-store' /tmp/cloudflare-served-headers; then
+                      echo "Missing no-store on verified public asset: ${path}"
+                      exit 1
+                    fi ;;
                 esac
                 verified=true
                 break
