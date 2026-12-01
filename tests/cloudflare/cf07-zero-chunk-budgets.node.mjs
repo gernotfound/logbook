@@ -46,7 +46,9 @@ void test('CF-07: empty signed-webhook chunks reject before signature or D1', as
   const response = await frontend.fetch(request, env);
   assert.equal(response.status, 400);
   assert.ok(Date.now() - started < 3000);
-  assert.ok(stream.counts().reads <= 258);
+  // One permitted extra EOF probe can trigger another upstream prefetch,
+  // but a non-ending stream must still terminate within a finite bound.
+  assert.ok(stream.counts().reads <= 260);
   assert.equal(stream.counts().cancellations, 1);
 });
 

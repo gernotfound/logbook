@@ -99,7 +99,7 @@ Il client acquisisce temporaneamente la ADK per lo scopo `rights-export`, verifi
 La riconciliazione terminale richiede che entrambe le letture della sessione
 Kinde espongano la revisione **2**, coerente con lo stato trusted
 `withdrawn/revision=2/fenceEpoch=epoch+1` e con la prova di erasure
-terminale in D1 primaria più Recovery. La revisione Auth originaria
+terminale in D1 primaria più Recovery. L'epoch del principal Auth originario
 rimane come fence dell'identità; la nuova revisione consenso non concede
 fitness né permette un secondo POST. La UI candidata deve mantenere
 accessibile il pulsante di sola riconciliazione anche dopo il passaggio a
