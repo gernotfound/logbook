@@ -119,6 +119,32 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         } finally { fixture.close(); }
     });
 
+    it('recovers the explicit BF opt-in as sealed device state without creating a cloud receipt', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const draft = await first.openMeasurementDraft(DATE);
+            expect(draft.initial.values.calculateBf).toBe(false);
+            draft.write({ ...draft.initial.values, weight: '79', waist: '92', neck: '38', calculateBf: true });
+            const sealed = localStorage.getItem(slot);
+            expect(sealed).toMatch(/^tlb-sealed:v1:/);
+            expect(sealed).not.toContain('calculateBf');
+            first.close();
+
+            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const reopened = await second.openMeasurementDraft(DATE);
+            expect(reopened.initial.values).toMatchObject({
+                weight: '79', waist: '92', neck: '38', calculateBf: true,
+            });
+            expect(localStorage.getItem(slot)).toBe(sealed);
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            reopened.close();
+            second.close();
+        } finally { fixture.close(); }
+    });
+
     it('rejects a stale measurement after another account view edits its day, preserving other day fields and ciphertext', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
