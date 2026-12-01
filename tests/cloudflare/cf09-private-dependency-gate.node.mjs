@@ -62,7 +62,7 @@ function harness({ sequence, mainSequence = [SHA] } = {}) {
   };
 }
 
-test('only trusted exact-main private workflow runs can grant readiness', () => {
+void test('only trusted exact-main private workflow runs can grant readiness', () => {
   const dep = PRIVATE_DEPENDENCIES[0];
   const forged = [
     run(dep, { head_sha: OTHER_SHA, id: 501 }),
@@ -79,7 +79,7 @@ test('only trusted exact-main private workflow runs can grant readiness', () => 
   assert.equal(selectPrivateRun([run(dep)], dep, SHA)?.id, run(dep).id);
 });
 
-test('newer pending or failed attempt cannot be bypassed by older success', () => {
+void test('newer pending or failed attempt cannot be bypassed by older success', () => {
   const dep = PRIVATE_DEPENDENCIES[0];
   const previous = run(dep, { id: 18, run_number: 12 });
   const pending = run(dep, { id: 19, run_number: 13, status: 'in_progress', conclusion: null });
@@ -91,7 +91,7 @@ test('newer pending or failed attempt cannot be bypassed by older success', () =
   assert.equal(selectPrivateRun([previous, run(dep, { id: 21, run_number: 13, run_attempt: 2 })], dep, SHA)?.id, 21);
 });
 
-test('job success, not workflow completion alone, is required', () => {
+void test('job success, not workflow completion alone, is required', () => {
   const dep = PRIVATE_DEPENDENCIES[0];
   assert.equal(assessPrivateRun(run(dep), null, dep).state, 'pending');
   assert.equal(assessPrivateRun(run(dep), [], dep).state, 'pending');
@@ -103,7 +103,7 @@ test('job success, not workflow completion alone, is required', () => {
   assert.equal(assessPrivateRun(run(dep), [job(dep)] , dep).state, 'ready');
 });
 
-test('both private release jobs must finish before frontend publication is allowed', async () => {
+void test('both private release jobs must finish before frontend publication is allowed', async () => {
   const h = harness({ sequence: [
     { 'cloudflare-api-isolated.yml': 'success', 'cloudflare-kinde-private.yml': 'pending' },
     { 'cloudflare-api-isolated.yml': 'success', 'cloudflare-kinde-private.yml': 'success' },
@@ -114,7 +114,7 @@ test('both private release jobs must finish before frontend publication is allow
   assert.ok(h.paths.some(path => path.includes('/attempts/1/jobs?per_page=100')));
 });
 
-test('failed private workflow stops without waiting or accepting another success', async () => {
+void test('failed private workflow stops without waiting or accepting another success', async () => {
   const h = harness({ sequence: [
     { 'cloudflare-api-isolated.yml': 'failed', 'cloudflare-kinde-private.yml': 'success' },
   ] });
@@ -123,7 +123,7 @@ test('failed private workflow stops without waiting or accepting another success
   }), /completed with failure/);
 });
 
-test('missing private workflow times out instead of treating live binding as sufficient', async () => {
+void test('missing private workflow times out instead of treating live binding as sufficient', async () => {
   const h = harness({ sequence: [
     { 'cloudflare-api-isolated.yml': 'missing', 'cloudflare-kinde-private.yml': 'success' },
     { 'cloudflare-api-isolated.yml': 'missing', 'cloudflare-kinde-private.yml': 'success' },
@@ -133,7 +133,7 @@ test('missing private workflow times out instead of treating live binding as suf
   }), /not attested within bounded readiness window/);
 });
 
-test('no stale main can pass the private readiness barrier', async () => {
+void test('no stale main can pass the private readiness barrier', async () => {
   const h = harness({ mainSequence: [OTHER_SHA] });
   await assert.rejects(awaitPrivateDependencies({
     sha: SHA, request: h.request, sleep: h.sleep, log: h.log, attempts: 2,
@@ -145,7 +145,7 @@ test('no stale main can pass the private readiness barrier', async () => {
   }), /Main advanced/);
 });
 
-test('invalid SHA, repository and malformed action responses fail closed', async () => {
+void test('invalid SHA, repository and malformed action responses fail closed', async () => {
   const h = harness();
   for (const invalid of ['', 'bad', OTHER_SHA + 'x']) {
     await assert.rejects(awaitPrivateDependencies({
@@ -161,7 +161,7 @@ test('invalid SHA, repository and malformed action responses fail closed', async
   }), /Missing GitHub private release run inventory/);
 });
 
-test('frontend job graph compiles assets alongside private readiness and gates deploy on both', () => {
+void test('frontend job graph compiles assets alongside private readiness and gates deploy on both', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/cloudflare-candidate.yml', import.meta.url), 'utf8');
   assert.match(workflow, /^  private-ready:\n/m);
   assert.match(workflow, /^    name: Attest exact-main private Worker release dependencies$/m);
