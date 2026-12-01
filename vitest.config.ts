@@ -16,10 +16,6 @@ const appVersion = process.env.npm_package_version || '0.0.0-test';
 // Dedicated M5/M7/M8 suites run these files under their own verification commands.
 // Exclude them only from npm's canonical general runner, not from focused vitest invocations.
 const dedicatedSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
-  // Pure, DOM-free calculations are owned by the existing isolated Node runner.
-  'tests/analytics/r1_tdee_empirical_challenge.test.ts',
-  'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
-  'tests/analytics/analytics.test.ts',
   'tests/account/auth/logout_protection.test.ts',
   'tests/account/guest/guest_bootstrap_lifecycle.test.tsx',
   'tests/account/guest/guest_account_migration_v3.test.tsx',
@@ -34,6 +30,14 @@ const dedicatedSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
   'tests/account/deletion/m7_account_deletion_device.test.ts',
   'tests/account/deletion/m7_account_deletion_cron.test.ts',
   'tests/domain/m8_domain_operations.test.ts',
+] : [];
+
+// These suites have a separate, discovery-verified Node owner. Keep the
+// dedicated M5/M7/M8 exclusion list unchanged and independently attested.
+const pureNodeSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
+  'tests/analytics/r1_tdee_empirical_challenge.test.ts',
+  'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
+  'tests/analytics/analytics.test.ts',
 ] : [];
 
 
@@ -69,6 +73,7 @@ export default defineConfig({
       '**/tests/gc/**',
       ...stressPatterns,
       ...dedicatedSuiteExclusions,
+      ...pureNodeSuiteExclusions,
     ],
   },
 });
