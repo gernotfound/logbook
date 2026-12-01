@@ -391,6 +391,59 @@ void test('operator census blocks an unconsented Kinde identity and its live ses
   } finally { app.close(); ledger.close(); }
 });
 
+void test('REST-2: a post-bookmark identity-only principal disappears from restored census', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-new-principal-'));
+  const snapshotPath = join(dir, 'before-identity-only.sqlite');
+  const app = new DatabaseSync(':memory:');
+  const ledger = new DatabaseSync(':memory:');
+  let restored;
+  try {
+    app.exec('PRAGMA foreign_keys=ON');
+    applyCurrentD1Schema(app);
+    applyCurrentD1RecoverySchema(ledger);
+    const recovery = new D1Sqlite(ledger);
+    const primary = new D1Sqlite(app);
+    addOwner(app, 'owner-a');
+    await enrollIndependentOwner(recovery, 'owner-a');
+    await recordVerifiedInitialConsent(primary, recovery, 'owner-a');
+    assert.deepEqual(await inspectRestoredD1Census(primary, recovery), {
+      outcome: 'consistent-for-diagnostics-only',
+    });
+    app.prepare('VACUUM INTO ?').run(snapshotPath);
+
+    const newUid = 'k_' + 'q'.repeat(43);
+    app.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)")
+      .run(newUid, Date.now() - 10_000);
+    await issueVerifiedSession(primary, newUid);
+    const principalCount = sqlite => sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals WHERE uid=?')
+      .get(newUid).n;
+    const sessionCount = sqlite => sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE uid=?')
+      .get(newUid).n;
+    assert.equal(principalCount(app), 1);
+    assert.equal(sessionCount(app), 1);
+    assert.deepEqual(await inspectRestoredD1Census(primary, recovery), {
+      outcome: 'blocked', reason: 'identity-only-principal-uncovered',
+    });
+
+    restored = new DatabaseSync(snapshotPath);
+    restored.exec('PRAGMA foreign_keys=ON');
+    assert.equal(principalCount(restored), 0);
+    assert.equal(sessionCount(restored), 0);
+    // No independent record of this identity exists. The same census cannot
+    // reconstruct its existence after app-D1 rollback; this is NOT restore GO.
+    assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(restored), recovery), {
+      outcome: 'consistent-for-diagnostics-only',
+    });
+    assert.equal(principalCount(app), 1);
+    assert.equal(sessionCount(app), 1);
+  } finally {
+    restored?.close();
+    app.close();
+    ledger.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 void test('diagnostic census cannot prove that a whole-D1 rollback preserved another owner session', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-cross-owner-'));
   const snapshotPath = join(dir, 'old-application.sqlite');
