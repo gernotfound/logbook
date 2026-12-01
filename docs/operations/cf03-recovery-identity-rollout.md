@@ -49,12 +49,18 @@ separata. Non ricavare il valore atteso leggendo prima la stessa D1.
 Per `inert` sono richiesti `sealed/generation=1` e l'assenza del valore
 di generazione atteso. Per le fasi successive sono richiesti `open`,
 generazione esatta e avanzata rispetto alla baseline `sealed/1`. Il programma
-effettua una `SELECT` prima delle prove Worker e un'altra `SELECT` dopo,
-rifiuta divergenze, errori provider o versioni Worker non attese, e mostra
-solo `consistent-identity-recovery-readback-only` con
-`operationalReadiness=not-attested`. D1 è interrogata via API con permesso
-di lettura distinto dal token per le verifiche di Worker; **nessun** update,
-INSERT, pin, unseal, restore o modifica a segreti.
+effettua una `SELECT` prima delle prove Worker e un'altra `SELECT` dopo.
+Ciascuna lettura include, nella stessa istruzione SQL, modalità/generazione,
+conteggio dei proprietari, somma delle revisioni monotone `change_seq`,
+conteggi dei cutoff e di quelli finalizzati e conteggio dei deny account.
+Una decisione che modifica questi aggregati tra le due letture causa **STOP**,
+anche se la generazione rimane identica. Divergenze, errori provider o versioni
+Worker non attese fermano il controllo. L'esito resta soltanto
+`consistent-identity-recovery-readback-only` con
+`operationalReadiness=not-attested`. Servono due credenziali **distinte**:
+Worker sola lettura e D1 sola lettura; la loro differenza non attesta da sola
+scopes/IAM, da verificare separatamente. Nessun update, INSERT, pin, unseal,
+restore o modifica a segreti.
 
 **Limiti:** due letture non formano una transazione atomica cross-D1,
 non impediscono un cambiamento ABA tra osservazioni, non autenticano
