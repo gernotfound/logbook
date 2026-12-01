@@ -276,11 +276,15 @@ function exchangeCode(fetchImpl, config, code, verifier, signal) {
  * @param {{ issuer: string, clientId: string, clientSecret: string, apiAudience: string, appOrigin: string }} configuration
  * @param {{ rateLimit?: (request: Request) => Promise<boolean>, fetchImpl?: typeof fetch,
  * keySet?: (header: import('jose').JWSHeaderParameters, token: import('jose').FlattenedJWSInput) => Promise<CryptoKey | Uint8Array>,
- * ensureErasureTarget?: (db: any, owner: {uid: string, subject: string, authEpoch: number}) => Promise<void> }} [dependencies]
+ * ensureErasureTarget?: (db: any, owner: {uid: string, subject: string, authEpoch: number}) => Promise<void>,
+ * requireAccountAccess?: (uid: string) => Promise<void> }} [dependencies]
  */
-export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fetch, keySet, ensureErasureTarget = null } = {}) {
+export function createKindeOAuthFlow(configuration, {
+  rateLimit, fetchImpl = fetch, keySet, ensureErasureTarget = null, requireAccountAccess = null,
+} = {}) {
   const config = requireConfiguration(configuration);
-  if (typeof rateLimit !== 'function' || typeof fetchImpl !== 'function') {
+  if (typeof rateLimit !== 'function' || typeof fetchImpl !== 'function'
+    || (requireAccountAccess !== null && typeof requireAccountAccess !== 'function')) {
     throw new TypeError('invalid-kinde-oauth-dependencies');
   }
   const provision = createKindePrincipalProvisioner(config, keySet, ensureErasureTarget);
@@ -374,10 +378,14 @@ export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fet
         throw error;
       }
       phase = 'session';
+      // Denial may survive an application D1 rollback. No cookie may be
+      // delivered without fresh Recovery proof on both sides of issuance.
+      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
       const issued = await issueVerifiedSession(db, principal.uid);
       if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
         throw new KindeOAuthError();
       }
+      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
       const headers = noStoreHeaders();
       // The app reads back the session through its identity gate. Keep the
       // return URL independent of all callback parameters and credentials.

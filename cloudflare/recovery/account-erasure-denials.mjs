@@ -27,6 +27,34 @@ export async function requireIndependentAccountAccess(recoveryDb, uid) {
   throw new IndependentFenceUnavailableError();
 }
 
+/**
+ * Candidate-only identity/session Recovery guard, shared by Kinde callback,
+ * session readback and AuthGate. Absent opt-in preserves the existing
+ * identity-only Production flow; any explicit invalid value fails closed.
+ * The external generation pin must be provisioned independently of the D1
+ * subject to rollback. This is not a distributed transaction: all private
+ * routes must enforce the same guard before functional activation.
+ *
+ * @param {any} env
+ * @param {string} uid
+ */
+export async function requirePinnedIdentityRecoveryAccess(env, uid) {
+  if (env?.CF08_IDENTITY_RECOVERY_FENCE === undefined) return;
+  if (env.CF08_IDENTITY_RECOVERY_FENCE !== 'enabled'
+    || !env.DB || !env.RECOVERY_DB || env.DB === env.RECOVERY_DB
+    || typeof env.RECOVERY_DB.withSession !== 'function') {
+    throw new IndependentFenceUnavailableError();
+  }
+  const pin = env.CF06_RECOVERY_GENERATION;
+  if (typeof pin !== 'string' || !/^[1-9][0-9]{0,14}$/.test(pin)
+    || !Number.isSafeInteger(Number(pin)) || String(Number(pin)) !== pin) {
+    throw new IndependentFenceUnavailableError();
+  }
+  const generation = await readOpenRecoveryGeneration(env.RECOVERY_DB, Number(pin));
+  await requireIndependentAccountAccess(env.RECOVERY_DB, uid);
+  await readOpenRecoveryGeneration(env.RECOVERY_DB, generation);
+}
+
 /** @param {import('../jobs/kinde-erasure-intent.mjs').ErasureIntent} intent */
 export async function digestForIntent(intent) {
   const { uid, authEpoch, receiptHash, authenticatedAtMs, confirmedAtMs } = intent;

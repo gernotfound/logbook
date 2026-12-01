@@ -470,6 +470,112 @@ void test('real email-proof removal requires a new epoch and denies the original
   } finally { f.close(); }
 });
 
+void test('opt-in Recovery fences Kinde identity, callback issuance and every private AuthGate route', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const login = await f.login();
+    const session = await f.handler(f.post(SESSION, login.cookie), f.env);
+    assert.equal(session.status, 200);
+    const { uid } = await session.json();
+    assert.equal((await cloudCall(f, '/v1/consent/status', login)).status, 200);
+
+    // Independent denial survives while the application still contains the
+    // old active principal and unrevoked session (the rollback threat).
+    f.env.RECOVERY_DB.sqlite.prepare(
+      'INSERT INTO recovery_account_erasure_denials(uid,intent_digest) VALUES (?,?)'
+    ).run(uid, 'c'.repeat(64));
+    assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(uid).status, 'active');
+    assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 503);
+    assert.equal((await cloudCall(f, '/v1/consent/status', login)).status, 503);
+
+    const started = await f.handler(f.post(START), f.env);
+    assert.equal(started.status, 303);
+    const url = new URL(started.headers.get('Location'));
+    f.setNonce(url.searchParams.get('nonce'));
+    const browser = started.headers.getSetCookie()[0].split(';')[0];
+    const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-repeat&state='
+      + url.searchParams.get('state'), { headers: { cookie: browser } });
+    const blocked = await f.handler(callback, f.env);
+    assert.equal(blocked.status, 503);
+    assert.equal(blocked.headers.getSetCookie().length, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
+    assert.equal((await f.handler(callback, f.env)).status, 400, 'OAuth state must stay one-use');
+
+    f.setSubject('kp_other_verified_owner');
+    const other = await f.login();
+    assert.equal((await f.handler(f.post(SESSION, other.cookie), f.env)).status, 200,
+      'a denial must not spread to a different owner');
+    assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 503);
+  } finally { f.close(); }
+});
+
+void test('opt-in identity Recovery refuses missing, aliased, unpinned and resealed registries', async () => {
+  const f = await fixture();
+  try {
+    const login = await f.login();
+    const status = (env = f.env) => f.handler(f.post(SESSION, login.cookie), env);
+    assert.equal((await status()).status, 200, 'existing identity-only flow is unchanged');
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    assert.equal((await status()).status, 200);
+    for (const pin of [undefined, '0', '02', '3', '9007199254740992']) {
+      assert.equal((await status({ ...f.env, CF06_RECOVERY_GENERATION: pin })).status, 503);
+    }
+    assert.equal((await status({ ...f.env, RECOVERY_DB: undefined })).status, 503);
+    assert.equal((await status({ ...f.env, RECOVERY_DB: f.env.DB })).status, 503);
+    assert.equal((await status({ ...f.env, CF08_IDENTITY_RECOVERY_FENCE: 'enabld' })).status, 503);
+    f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
+    assert.equal((await status()).status, 503);
+    assert.equal((await cloudCall(f, '/v1/consent/status', login)).status, 503);
+    f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='open',generation=4");
+    assert.equal((await status()).status, 503, 'generation pin must not follow seal/reopen');
+    f.env.CF06_RECOVERY_GENERATION = '4';
+    assert.equal((await status()).status, 200);
+  } finally { f.close(); }
+});
+
+void test('a Recovery seal during OAuth issuance cannot return a successful cookie', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const recovery = f.env.RECOVERY_DB;
+    let generationReads = 0;
+    f.env.RECOVERY_DB = {
+      withSession(mode) {
+        const db = recovery.withSession(mode);
+        return { prepare(sql) {
+          const statement = db.prepare(sql);
+          if (!sql.includes('SELECT mode, generation FROM recovery_control')) return statement;
+          return { async first() {
+            generationReads += 1;
+            if (generationReads === 3) {
+              recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
+            }
+            return statement.first();
+          } };
+        } };
+      },
+    };
+    const started = await f.handler(f.post(START), f.env);
+    assert.equal(started.status, 303);
+    const url = new URL(started.headers.get('Location'));
+    f.setNonce(url.searchParams.get('nonce'));
+    const browser = started.headers.getSetCookie()[0].split(';')[0];
+    const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-racing&state='
+      + url.searchParams.get('state'), { headers: { cookie: browser } });
+    const completed = await f.handler(callback, f.env);
+    assert.equal(generationReads, 3, 'second readback must observe post-issuance seal');
+    assert.equal(completed.status, 503);
+    assert.equal(completed.headers.getSetCookie().length, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1,
+      'unreturned random session token is not an authenticated user receipt');
+    assert.equal((await f.handler(callback, f.env)).status, 400);
+  } finally { f.close(); }
+});
+
 void test('session status fails closed for revoked, expired, superseded or disabled accounts', async () => {
   // Backdate issuance and expiry together: issued_at+1 may still be in the
   // future on a fast run, and the schema requires expiry > issuance.

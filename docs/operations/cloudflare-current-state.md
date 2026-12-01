@@ -1,5 +1,29 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-03/08 · Fence identità account Kinde — candidato T1, 01/12/2026
+
+Il branch `T1` (PR #1605) contiene il primo collegamento candidato tra
+callback OAuth/sessione Kinde, AuthGate privato e deny indipendente in
+Recovery: la funzione condivisa richiede configurazione esplicita, D1
+indipendente, pin esterno della generazione aperta e readback bounded.
+Il callback controlla prima e dopo l'emissione dei cookie; le risposte
+sessione/claim autorizzato sono bloccate se una decisione irreversibile
+è sopravvissuta a un rollback applicativo. Regressioni su due SQLite
+indipendenti, OAuth firmato sintetico e Worker reali del repository
+coprono deny, nuove sessioni, isolamento UID, registry sealed/mancante
+e pin obsoleto.
+
+**Questo è solo candidato:** nessun `CF08_IDENTITY_RECOVERY_FENCE`
+nei manifest Production, nessun binding `RECOVERY_DB` nei Worker
+Kinde/AuthGate. L'assenza del flag lascia invariato il percorso pubblico
+identity-only; la verifica Recovery aggiuntiva **non è ancora attiva**.
+Dopo l'eventuale gate tecnico occorrerà approvare e verificare binding,
+IAM, pin, stato open, rollout coordinato, osservabilità e rollback
+prima dell'abilitazione. Un controllo HTTP positivo non dimostra
+cold-restore KEK, multi-device o GO salute; nessuna operazione live
+è stata compiuta da questa modifica.
+
+
 ## CF-08 · Censimento delle identità Kinde senza consenso (T1, candidato 01/12/2026)
 
 Il preflight **solo diagnostico** di restore censisce ora anche `auth_principals`

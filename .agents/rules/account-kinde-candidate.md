@@ -1,5 +1,27 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
+## CF-03 / CF-08 — Accesso account Kinde protetto da Recovery (T1 candidato 01/12/2026)
+
+Il codice candidato aggiunge lo stesso controllo `requirePinnedIdentityRecoveryAccess`
+al callback OAuth Kinde (prima e dopo l'emissione della sessione), al
+readback `/api/auth/session` e all'AuthGate privato per tutte le route
+autenticate. Con `CF08_IDENTITY_RECOVERY_FENCE=enabled` il Worker richiede
+`RECOVERY_DB` distinto dal binding applicativo e il pin esterno
+`CF06_RECOVERY_GENERATION` esatto: verifica generazione aperta, assenza
+di deny account, poi la stessa generazione aperta. Inconsistenze, quota,
+timeout o registro sigillato negano accesso, senza UID o successo presunto.
+Il logout non deve dipendere dal consenso salute.
+
+**NON ATTIVO IN PRODUCTION:** il flag non compare nei manifest Worker e
+i Worker Kinde/AuthGate non dispongono del binding `RECOVERY_DB`.
+Finché manca l'opt-in, questo controllo addizionale non viene eseguito:
+la PWA mantiene identity-only, senza fitness pubblico. Prima del GO
+occorre verificare IAM/binding live, pin esterno e accensione coordinata
+Kinde/AuthGate, non solo il codice o un singolo servizio. Una D1 aperta
+con due letture non fornisce transazione atomica cross-D1: replay,
+restore/seal e sessioni post-bookmark restano controlli obbligatori.
+
+
 **Quando leggere:** accesso e composizione React Kinde, editor fitness candidato, journal cloud, guest boundary, UI diritti e backup.
 
 **Non inferire:** una feature implementata in codice candidato non equivale a montaggio nel frontend pubblico o autorizzazione fitness.
