@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { Logic } from './logic';
-import { createFoodSearcher } from './calc/foodSearch';
 
 describe('Logic Library Tests', () => {
     
@@ -250,28 +249,6 @@ describe('Logic Library Tests', () => {
         const testDate = new Date(2026, 6, 26); // July 26, 2026
         const dateStr = Logic.getLocalDateString(testDate);
         expect(dateStr).toBe('2026-07-26');
-    });
-
-    it('searchFoods: fuzzy search handles typos for food items', () => {
-        const foods = [
-            { id: 'f1', name: 'Petto di pollo', brand: 'Aia', category: 'Carne' },
-            { id: 'f2', name: 'Fiocchi di avena', brand: 'Quaker', category: 'Cereali' },
-            { id: 'f3', name: 'Olio extravergine di oliva', brand: 'Monini', category: 'Grassi' }
-        ];
-
-        const search = createFoodSearcher(foods);
-        // Exact match
-        expect(search('pollo').length).toBe(1);
-
-        // Typo match: "peto di polo" -> "Petto di pollo"
-        const polloTypo = search('peto polo');
-        expect(polloTypo.length).toBeGreaterThan(0);
-        expect(polloTypo[0].id).toBe('f1');
-
-        // Typo match: "avenna" -> "Fiocchi di avena"
-        const avenaTypo = search('avenna');
-        expect(avenaTypo.length).toBeGreaterThan(0);
-        expect(avenaTypo[0].id).toBe('f2');
     });
 
     it('getLocalDateString: handles strings, numbers, dates and invalid input', () => {

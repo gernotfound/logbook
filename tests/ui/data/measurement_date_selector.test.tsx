@@ -7,6 +7,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { Logic } from '../../../src/lib/logic';
+import { shiftDateString } from '../../../src/lib/utils/date';
 import { UserDataSchema, NutritionDaySchema } from '../../../src/lib/schema';
 import DataMeasurements from '../../../src/components/Data/DataMeasurements';
 import { useNutritionMeasurements } from '../../../src/hooks/useNutritionMeasurements';
@@ -244,25 +245,16 @@ describe('Measurement date navigation', () => {
     });
 
         describe('R3: Boundary & Corner Cases', () => {
-            it('T2.3.1: month boundary navigation: subtracting 1 day from 2026-08-01 gives 2026-07-31', () => {
-                const d = new Date('2026-08-01T12:00:00');
-                d.setDate(d.getDate() - 1);
-                const prev = Logic.getLocalDateString(d);
-                expect(prev).toBe('2026-07-31');
+            it('T2.3.1: shiftDateString crosses month boundaries', () => {
+                expect(shiftDateString('2026-08-01', -1)).toBe('2026-07-31');
             });
 
-            it('T2.3.2: year boundary navigation: subtracting 1 day from 2026-01-01 gives 2025-12-31', () => {
-                const d = new Date('2026-01-01T12:00:00');
-                d.setDate(d.getDate() - 1);
-                const prev = Logic.getLocalDateString(d);
-                expect(prev).toBe('2025-12-31');
+            it('T2.3.2: shiftDateString crosses year boundaries', () => {
+                expect(shiftDateString('2026-01-01', -1)).toBe('2025-12-31');
             });
 
-            it('T2.3.3: leap year boundary: adding 1 day to 2024-02-28 gives 2024-02-29', () => {
-                const d = new Date('2024-02-28T12:00:00');
-                d.setDate(d.getDate() + 1);
-                const next = Logic.getLocalDateString(d);
-                expect(next).toBe('2024-02-29');
+            it('T2.3.3: shiftDateString crosses leap day', () => {
+                expect(shiftDateString('2024-02-28', 1)).toBe('2024-02-29');
             });
 
             it('T2.3.4: rejected measurement save leaves the previous meals and durable day unchanged', async () => {

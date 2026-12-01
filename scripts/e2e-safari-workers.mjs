@@ -8,3 +8,15 @@ export function withSafariCIWorkers(args, isCI) {
   if (args.some(arg => arg === '--workers' || arg.startsWith('--workers='))) return [...args];
   return [...args, '--workers=3'];
 }
+
+/** A second bundle is required only when the selected Playwright project can run the real upgrade journey. */
+export function needsAlternatePwaBuild(args) {
+  const projects = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === '--project' && index + 1 < args.length) projects.push(args[++index]);
+    else if (arg.startsWith('--project=')) projects.push(arg.slice('--project='.length));
+  }
+  // An unspecified or unknown project must not silently lose upgrade coverage.
+  return projects.length === 0 || projects.some(project => project !== 'mobile-safari');
+}
