@@ -6,14 +6,14 @@ const REQUIRED_UPDATE_SW_TIMEOUT_MS = 3000;
 
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-async function refreshServiceWorkerForRequiredUpdate(): Promise<void> {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+async function refreshServiceWorkerForRequiredUpdate(): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
     try {
         const registration = await Promise.race([
             navigator.serviceWorker.getRegistration(),
             delay(REQUIRED_UPDATE_SW_TIMEOUT_MS).then(() => undefined),
         ]);
-        if (!registration) return;
+        if (!registration) return false;
 
         // update() may resolve while the replacement worker is still
         // installing. Reuse the same settle barrier as the ordinary update
@@ -24,19 +24,45 @@ async function refreshServiceWorkerForRequiredUpdate(): Promise<void> {
         ]);
 
         const waiting = registration.waiting;
-        if (!waiting) return;
+        if (!waiting) return false;
 
-        const controllerChanged = navigator.serviceWorker.controller
-            ? new Promise<void>(resolve => {
-                navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
-            })
-            : Promise.resolve();
-
-        waiting.postMessage({ type: 'SKIP_WAITING' });
-        await Promise.race([controllerChanged, delay(REQUIRED_UPDATE_SW_TIMEOUT_MS)]);
+        // An uncontrolled tab may have no controllerchange event. Wait for the
+        // targeted worker's activation as well, not merely for postMessage().
+        return await new Promise<boolean>(resolve => {
+            let settled = false;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const finish = (activated: boolean) => {
+                if (settled) return;
+                settled = true;
+                if (timer !== undefined) clearTimeout(timer);
+                waiting.removeEventListener('statechange', check);
+                navigator.serviceWorker.removeEventListener('controllerchange', check);
+                resolve(activated);
+            };
+            const check = () => {
+                if (waiting.state === 'activated' || navigator.serviceWorker.controller === waiting) {
+                    finish(true);
+                } else if (waiting.state === 'redundant') {
+                    finish(false);
+                }
+            };
+            waiting.addEventListener('statechange', check);
+            navigator.serviceWorker.addEventListener('controllerchange', check);
+            timer = setTimeout(() => {
+                check();
+                finish(false);
+            }, REQUIRED_UPDATE_SW_TIMEOUT_MS);
+            try {
+                waiting.postMessage({ type: 'SKIP_WAITING' });
+                check();
+            } catch {
+                finish(false);
+            }
+        });
     } catch {
         // The update check is best-effort. A navigation reload still gives the browser
         // a chance to refresh the app shell when connectivity is available.
+        return false;
     }
 }
 
@@ -64,9 +90,12 @@ export async function requiredUpdateHardReload(reload: () => void = () => window
     // Preserve only the owner-scoped device-critical workout snapshot, then attempt to
     // activate a waiting service worker before reloading into the newer application.
     const session = prepareForRequiredUpdateReload();
-    await refreshServiceWorkerForRequiredUpdate();
+    const replacementActivated = await refreshServiceWorkerForRequiredUpdate();
     if (!isCurrentSession(session)) {
         throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false && !replacementActivated) {
+        throw new Error('Aggiornamento non disponibile offline: nessun Service Worker sostitutivo attivo. Riprova online.');
     }
     // An asynchronous SW update can outlive a failed local write or a newer
     // workout snapshot; repeat the synchronous safety barrier just before navigation.

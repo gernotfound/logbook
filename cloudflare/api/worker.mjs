@@ -13,6 +13,7 @@ import { commitEncryptedBatch, readAccessState, readCloudKeyPrecondition, readCo
 import { readOpenRecoveryGeneration, requireIndependentOwnerFence } from '../recovery/independent-owner-fence.mjs';
 import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
 import { recordKindeForegroundActivity } from '../auth/kinde-foreground-activity.mjs';
+import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 import {
   mutationResponse, prepareReplicaClaim, prepareReplicaRetirement, readPublicCheckpointClock,
   readReplicaMutationReceipt, readReplicaMutationOutcome, fenceUncommittedReplicaMutation, writeReplicaMutation,
@@ -122,13 +123,13 @@ async function authorize(request, env, route) {
   });
   let response;
   try {
-    response = await env.AUTH_GATE.fetch(new Request('https://auth-gate.internal/__internal/authorize', { method: 'POST', headers }));
+    response = await fetchPrivateAuthGate(env.AUTH_GATE, new Request('https://auth-gate.internal/__internal/authorize', { method: 'POST', headers }));
   } catch { throw new BadInput('auth-unavailable', 503); }
   if (response.status === 429) throw new BadInput('rate-limited', 429);
   if (response.status === 401 || response.status === 403) throw new BadInput('unauthorized', response.status);
-  if (!response.ok) throw new BadInput('auth-unavailable', 503);
+  if (response.status < 200 || response.status >= 300) throw new BadInput('auth-unavailable', 503);
   let claims;
-  try { claims = (route === '/v1/account/activity' ? activityAuthClaims : authClaims).parse(await response.json()); }
+  try { claims = (route === '/v1/account/activity' ? activityAuthClaims : authClaims).parse(response.claims); }
   catch { throw new BadInput('auth-unavailable', 503); }
   // A compromised or stale internal response cannot override the route's
   // scope. The underlying SQL/session/consent fences remain independent.

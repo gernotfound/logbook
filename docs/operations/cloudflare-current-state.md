@@ -1,8 +1,71 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-02 · T1 — readback Production e riesame INFRA-3 (30/11/2026)
+
+**Checkpoint GitHub verificato, non versione futura garantita:** `main`
+`4c45c50c253a0ce7e59fb592aac1a0547f356895` (v2.841.0).
+[PR CF-05 #1592](https://github.com/gernotfound/logbook/pull/1592)
+squash-merged sullo stesso SHA; candidata exact-SHA
+`797ad6700c90ced627e5c31292377983d446d41b`,
+[CI PR con Canonical/CodeQL e otto shard browser success](https://github.com/gernotfound/logbook/actions/runs/46490007490).
+[Main Release Gate e CodeQL success](https://github.com/gernotfound/logbook/actions/runs/46490993739),
+[Static Assets deploy e smoke success](https://github.com/gernotfound/logbook/actions/runs/46491605922).
+I workflow [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/46491605767)
+e [Kinde](https://github.com/gernotfound/logbook/actions/runs/46491605851)
+sono `success` **con deploy saltati**, ma con step `Verify unchanged private Worker
+on deploy skip` riuscito. [Firestore](https://github.com/gernotfound/logbook/actions/runs/46491605931)
+`success`; nessuna inferenza su GO salute da questi workflow.
+
+**Readback Cloudflare distinto (GET non mutanti, nessun valore segreto):**
+quattro Worker TheLogBook; solo Custom Domain `thelogbook.me` sul
+frontend, zona `active`, **zero Workers Routes**. Per tutti i Worker
+`workers.dev` e preview disabilitati, nessun cron. Frontend con
+`APP_ORIGIN`, `ASSETS`, `D1_API` (API privata), `KINDE_HTTP` (Kinde
+privato), **zero secret**. API privata con `AUTH_GATE`, `DB`,
+`RECOVERY_DB` e `CLOUD_ACCOUNT_KEK_V1` visto soltanto come
+`secret_text`; AuthGate e Kinde conservano i binding previsti, senza
+abilitazione di cancellazione Production. Frontend deployment
+`d145dd78-2407-4e92-93fe-d04ebe5b655d`, versione
+`807d609d-ead8-451d-bcef-c56324df7005` al 100%;
+i tre Worker privati conservano le versioni precedenti ai workflow
+skip. Sole due D1 TheLogBook Production, **app e Recovery indipendenti**,
+entrambe `jurisdiction=eu`, read replication `disabled` e bookmark
+disponibile. **Readback SQL di metadati successivo, sola lettura:** ledger app 21
+(0001–0021) e Recovery 5 (0001–0005), ID sequenziali senza salti,
+nome/file di ogni migration coerente con le directory GitHub di
+`main 4c45c50c` e oggetti SQL 124 app (28 tabelle, 8 indici,
+87 trigger, 1 vista) e 21 Recovery (4 tabelle, 1 indice,
+16 trigger), escludendo gli oggetti D1. Recovery `sealed/generation=1`
+letto direttamente da `recovery_control`. I binding D1 dei Worker
+sono stati confrontati con gli identificativi della coppia Production:
+`DB` verso app su API/AuthGate/Kinde, `RECOVERY_DB` solo verso Recovery
+su API. **Non eseguito** il confronto integrale di SQL DDL e relativi
+hash ricostruiti dalle migrazioni: il verificatore canonico
+`scripts/verify-cf02-production-schema.mjs` rimane il gate da usare
+prima di una migrazione o del GO. Nessuna tabella di dati personali letta,
+nessuna scrittura provider.
+
+**INFRA-3 / PR #1592:** controllato il diff: scansioni export limitate
+a 64 MiB cumulativi *prima* di conservare pagine, senza imporre lo stesso
+limite al sync ordinario; export pre-revoca con nuova rilettura di envelope
+e witness dopo la serializzazione; cold-restore su KEK **sintetica** e D1
+SQLite separate. Non è stato osservato un difetto runtime nuovo dimostrato
+da questo riesame statico, né sono stati eseguiti test locali. Persistono
+i gate indipendenti: recuperabilità della **stessa KEK Production** e
+custodia esterna, ledger/schema D1 attuale, anti-resurrection/rollback
+CF-08, journal e lost ACK CF-04, Safari/iOS, IAM minimo, WAF/quote,
+consenso/erasure e GO #1063. Il monitor giornaliero `picomatch`
+[run #46503679910](https://github.com/gernotfound/logbook/actions/runs/46503679910)
+è fallito su HTTP **403** dell'API GitHub upstream: evento distinto dalla
+CI canonica, senza prova di una vulnerabilità nuova o di una fix pubblicata.
+
+**Stato:** INFRA-1–5 PARZIALI, fitness Production **NO-GO**.
+Nessuna nuova D1, scrittura provider, segreto letto, modifica di policy
+HTTP o deploy manuale in questo riesame.
+
 ## CF-05 · Cold-restore e limiti export — candidato T3 (30/11/2026)
 
-La [PR draft #1592](https://github.com/gernotfound/logbook/pull/1592)
+La [PR #1592](https://github.com/gernotfound/logbook/pull/1592)
 prepara due protezioni locali/CI distinte: recupero verificato di ADK e
 ciphertext già cifrati su backup separati delle due D1 con la **stessa KEK
 sintetica**, e budget cumulativo di 64 MiB durante le scansioni cloud di
@@ -10,9 +73,11 @@ backup/diritti, con errore integrale al superamento invece di export parziale.
 L'export di evidenze pre-revoca ricontrolla anche le copie locali **dopo**
 la serializzazione: una bozza cambiata in ritardo blocca il file, senza
 pretendere atomicità fra schede, IndexedDB e D1.
-Il candidato T3 è stato riallineato al `main bc8e3ca80aece5090d312af5a63127e3e1695c95`
-(CF-03 #1596, CF-07 #1593 e CF-02 #1595 preservate) e richiede il bump
-applicativo 2.841.0 e una nuova verifica GitHub sull'esatto SHA.
+Il candidato T3, riallineato sulla base `bc8e3ca80aece5090d312af5a63127e3e1695c95`
+(CF-03 #1596, CF-07 #1593 e CF-02 #1595 preservate), è stato
+verificato sullo SHA esatto `797ad6700c90ced627e5c31292377983d446d41b`
+e integrato in `main` `4c45c50c253a0ce7e59fb592aac1a0547f356895`
+(v2.841.0).
 La regola `secure-storage.md` separa i moduli Firebase/Vercel **legacy**
 (backend sospeso, chiamanti ancora presenti) dalla custodia Kinde/Workers/D1.
 Nessuno dei due percorsi prova una copia indipendente della **KEK Production

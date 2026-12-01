@@ -1,0 +1,95 @@
+// A private service binding is trusted for routing, not for unbounded
+// response times or memory. A failed authorization must never become a grant.
+const TOTAL_MS = 10_000;
+const IDLE_MS = 2_000;
+const MAX_BYTES = 4_096;
+const MAX_CHUNKS = 256;
+
+/**
+ * Bound the entire private AuthGate exchange, including headers and JSON body.
+ * Preserve non-2xx statuses for each caller's existing error contract.
+ * @param {{fetch(request: Request): Promise<Response>}} service
+ * @param {Request} request
+ * @returns {Promise<{status: number, claims: any}>}
+ */
+export async function fetchPrivateAuthGate(service, request) {
+  const controller = new AbortController();
+  const timedOut = Symbol('auth-gate-timeout');
+  let totalTimer;
+  const totalDeadline = new Promise(resolve => {
+    totalTimer = setTimeout(() => {
+      controller.abort();
+      resolve(timedOut);
+    }, TOTAL_MS);
+  });
+  let response;
+  let reader;
+  let complete = false;
+  try {
+    response = await Promise.race([
+      service.fetch(new Request(request, { signal: controller.signal })),
+      totalDeadline,
+    ]);
+    if (!(response instanceof Response) || controller.signal.aborted) {
+      throw new Error('auth-gate-unavailable');
+    }
+    // The internal authorization contract grants claims only on exact 200.
+    // 201/202/206 are not interchangeable with a completed identity proof.
+    if (response.status !== 200) {
+      if (response.ok) throw new Error('auth-gate-unexpected-success-status');
+      return { status: response.status, claims: null };
+    }
+
+    const declared = response.headers.get('content-length');
+    if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_BYTES)) {
+      throw new Error('auth-gate-invalid-size');
+    }
+    if (!response.body) throw new Error('auth-gate-empty-body');
+    reader = response.body.getReader();
+    const parts = [];
+    let size = 0;
+    // The limit counts data chunks; the following EOF read is not a data chunk.
+    for (let count = 0; count <= MAX_CHUNKS; count += 1) {
+      let idleTimer;
+      const idleDeadline = new Promise(resolve => {
+        idleTimer = setTimeout(() => resolve(timedOut), IDLE_MS);
+      });
+      let next;
+      try {
+        next = await Promise.race([reader.read(), totalDeadline, idleDeadline]);
+      } finally {
+        clearTimeout(idleTimer);
+      }
+      if (!next || typeof next !== 'object' || controller.signal.aborted) {
+        throw new Error('auth-gate-read-timeout');
+      }
+      if (next.done) {
+        complete = true;
+        break;
+      }
+      if (count === MAX_CHUNKS) throw new Error('auth-gate-too-many-chunks');
+      if (!(next.value instanceof Uint8Array)) throw new Error('auth-gate-invalid-chunk');
+      size += next.value.byteLength;
+      if (size > MAX_BYTES) throw new Error('auth-gate-oversize');
+      parts.push(next.value);
+    }
+    if (!complete) throw new Error('auth-gate-too-many-chunks');
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const part of parts) {
+      bytes.set(part, offset);
+      offset += part.byteLength;
+    }
+    const claims = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    return { status: response.status, claims };
+  } finally {
+    clearTimeout(totalTimer);
+    if (reader) {
+      if (!complete) void reader.cancel().catch(() => {});
+      try { reader.releaseLock(); } catch { /* An interrupted read may still be pending. */ }
+    } else if (response instanceof Response && response.body) {
+      void response.body.cancel().catch(() => {});
+    }
+    controller.abort();
+  }
+}

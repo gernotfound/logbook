@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { selectPublishedFix, isOfficialPublishedFix, issueAlreadyExists } from '../../scripts/check-picomatch-upstream.mjs';
+import { selectPublishedFix, isOfficialPublishedFix, issueAlreadyExists, checkPicomatchUpstream } from '../../scripts/check-picomatch-upstream.mjs';
 
 const require = createRequire(import.meta.url);
 const picomatch = require('picomatch');
@@ -112,4 +112,27 @@ void test('monitor does not create another issue when an open or closed match ex
   assert.equal(issueAlreadyExists([{ title, state: 'closed' }]), true);
   assert.equal(issueAlreadyExists([{ title, state: 'open', pull_request: {} }]), false);
   assert.equal(issueAlreadyExists([{ title: 'unrelated', state: 'open' }]), false);
+});
+
+void test('security monitor authenticates GitHub advisory reads with the existing scoped Actions token', async t => {
+  const received = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    received.push({ url, authorization: init.headers.Authorization, method: init.method });
+    assert.equal(url, 'https://api.github.com/advisories/GHSA-fc5q-39xc-vjpf');
+    assert.equal(init.headers.Authorization, 'Bearer synthetic-actions-token');
+    assert.equal(init.headers['X-GitHub-Api-Version'], '2022-11-28');
+    // No patched release: the monitor must not contact npm or create an issue.
+    return Response.json({
+      ghsa_id: 'GHSA-fc5q-39xc-vjpf',
+      vulnerabilities: [{ package: { ecosystem: 'npm', name: 'picomatch' },
+        first_patched_version: null }],
+    });
+  });
+  await checkPicomatchUpstream({
+    repo: 'gernotfound/logbook', ref: 'refs/heads/main', token: 'synthetic-actions-token',
+  });
+  assert.deepEqual(received, [{
+    url: 'https://api.github.com/advisories/GHSA-fc5q-39xc-vjpf',
+    authorization: 'Bearer synthetic-actions-token', method: 'GET',
+  }]);
 });
