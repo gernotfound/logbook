@@ -159,8 +159,9 @@ export async function withdrawKindeCandidateHealthConsent({
     // Serialize the entire preflight/POST/readback across tabs sharing origin
     // storage. A failed preflight leaves staged:1, but a queued gesture cannot
     // silently become a retry of an already ambiguous pending:1.
-    return navigator.locks.request('thelogbook:health-withdrawal:' + owner,
-        { mode: 'exclusive' }, async () => {
+    try {
+        return await navigator.locks.request('thelogbook:health-withdrawal:' + owner,
+            { mode: 'exclusive' }, async () => {
         // Persist the user's negative decision before any network dependency.
         // A staged intent is the only resumable state: no destructive POST has
         // been attempted. Pending/withdrawn/unknown states must never be resent.
@@ -223,7 +224,15 @@ export async function withdrawKindeCandidateHealthConsent({
         check();
         if (readBrowserValueStrict(marker) !== 'withdrawn') throw new KindeCandidateBoundaryError();
         return { kind: 'withdrawal-recorded', deletionStatus: receipt.deletionStatus };
-    });
+        });
+    } catch (error) {
+        // A rejected lock request may never run its callback. Do not lose the
+        // confirmed local decision when it failed before staging or network.
+        if (current() && readBrowserValueStrict(marker) === null) {
+            writeBrowserValue(marker, 'staged:1');
+        }
+        throw error;
+    }
 }
 
 
