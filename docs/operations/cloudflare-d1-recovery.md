@@ -56,8 +56,26 @@ richiede credenziali di sola lettura **separate** per Worker
 (`CLOUDFLARE_API_TOKEN`) e D1 (`CLOUDFLARE_D1_READ_TOKEN`).
 Per le fasi `pinned`, `auth-gate-only`, `armed`, impostare anche
 `LOGBOOK_EXPECTED_RECOVERY_GENERATION` tratto da una fonte
-autenticata indipendente; il codice **non può** accertare la provenienza
-di una variabile d'ambiente. Usa esclusivamente `SELECT` sulla D1
+autenticata indipendente. Il CLI **non** accetta più il solo valore
+d'ambiente per le fasi aperte: prima di ogni richiesta provider verifica
+un documento Ed25519 firmato dal custode esterno con
+`LOGBOOK_RECOVERY_PIN_ATTESTATION_FILE`, usando la chiave pubblica
+DER/SPKI base64 custodita indipendentemente
+(`LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI`) e un minimo monotono esterno
+(`LOGBOOK_RECOVERY_MINIMUM_GENERATION`). Il file JSON contiene solo
+`format`, `databaseId`, `generation` e `signatureBase64`, con
+`format=thelogbook-cf08-recovery-pin-v1` e il database Recovery Production
+canonico. Il messaggio firmato, UTF-8 byte per byte, è costituito da
+`TheLogBook:CF08:recovery-pin:v1`, newline LF, UUID Recovery, LF,
+generazione decimale canonica (almeno 2), LF finale. Il verificatore non
+produce firme e non legge chiavi private.
+Una firma valida **non dimostra** che la chiave pubblica sia quella del
+custode, che il minimo sia stato conservato contro i rollback, che la
+custodia/backup siano recuperabili o che un successivo restore sia sicuro.
+Il custode deve attestare questi vincoli separatamente; non archiviare
+materiale privato nel repository, nei runner o in Cloudflare.
+La fase `inert` non richiede questa attestazione.
+Il controllo usa esclusivamente `SELECT` sulla D1
 Recovery Production canonica, con due letture che racchiudono la verifica
 delle versioni attive di AuthGate e Kinde (inclusi pin e flag).
 Il testimone aggregato include owner, somma `change_seq`, cutoff, cutoff
