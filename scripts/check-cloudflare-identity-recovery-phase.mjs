@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { verifyPrivateWorkerBindings } from './verify-cloudflare-api-provider.mjs';
+import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-provider.mjs';
+
+const [phase, ...rest] = process.argv.slice(2);
+assert.ok(phase && rest.length === 0,
+  'usage: check-cloudflare-identity-recovery-phase.mjs inert|pinned|auth-gate-only|armed');
+const shared = {
+  account: process.env.CLOUDFLARE_ACCOUNT_ID,
+  bearer: process.env.CLOUDFLARE_API_TOKEN,
+  identityRecovery: { phase, generation: process.env.LOGBOOK_EXPECTED_RECOVERY_GENERATION },
+};
+await Promise.all([
+  verifyPrivateWorkerBindings(shared),
+  verifyPrivateKindeWorker({ ...shared, requireConfiguredOAuth: true }),
+]);
+console.log('Active AuthGate and Kinde HTTP verified for identity Recovery phase: ' + phase);

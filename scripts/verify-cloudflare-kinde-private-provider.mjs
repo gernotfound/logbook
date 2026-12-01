@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyNoZoneWorkerRoutes } from './verify-cloudflare-zone-routes.mjs';
+import { expectedIdentityRecoveryBindings, readActiveIdentityBindings, verifyIdentityRecoveryBindings }
+  from './verify-cloudflare-identity-recovery.mjs';
 
 const WORKER = 'thelogbook-cf03-kinde-http-isolated';
 const GATE = 'thelogbook-cf03-auth-gate-isolated';
@@ -19,7 +21,10 @@ const OAUTH_SECRETS = [
 ];
 
 export async function verifyPrivateKindeWorker({ account, bearer, request = fetch,
-  requireConfiguredOAuth = false, allowPriorDb = false }) {
+  requireConfiguredOAuth = false, allowPriorDb = false, identityRecovery = undefined }) {
+  assert.ok(identityRecovery === undefined || !allowPriorDb,
+    'identity Recovery phase requires strict current bindings');
+  const recoveryExpectation = expectedIdentityRecoveryBindings(identityRecovery, 'kinde');
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account id');
   assert.ok(typeof bearer === 'string' && bearer.length > 0, 'missing Cloudflare token');
   const accountBase = 'https://api.cloudflare.com/client/v4/accounts/' + account;
@@ -35,8 +40,10 @@ export async function verifyPrivateKindeWorker({ account, bearer, request = fetc
     return body.result;
   }
 
-  const [settings, subdomain, schedule, domains] = await Promise.all([
-    read('/settings'), read('/subdomain'), read('/schedules'), read('/workers/domains', true),
+  const [bindings, subdomain, schedule, domains] = await Promise.all([
+    identityRecovery === undefined ? read('/settings').then(settings => settings?.bindings)
+      : readActiveIdentityBindings(read),
+    read('/subdomain'), read('/schedules'), read('/workers/domains', true),
   ]);
   assert.deepEqual(schedule?.schedules, [], 'Kinde private Worker unexpected scheduled trigger');
   assert.ok(Array.isArray(domains) && domains.every(domain => typeof domain?.service === 'string'),
@@ -44,7 +51,6 @@ export async function verifyPrivateKindeWorker({ account, bearer, request = fetc
   await verifyNoZoneWorkerRoutes({ domains, bearer, request });
   assert.ok(!domains.some(domain => domain.service === WORKER),
     'Kinde private Worker public custom domain attached');
-  const bindings = settings?.bindings;
   assert.ok(Array.isArray(bindings), 'Kinde private Worker settings missing');
   const secrets = bindings.filter(binding => binding.type === 'secret_text');
   // Never accept an incomplete OAuth configuration or an unexpected secret.
@@ -53,9 +59,10 @@ export async function verifyPrivateKindeWorker({ account, bearer, request = fetc
     'Kinde private Worker has an incomplete OAuth secret configuration');
   const hasRecovery = bindings.some(binding => binding.name === 'RECOVERY_DB');
   const expected = [...CORE_BINDINGS, ...(hasRecovery || !allowPriorDb ? ['RECOVERY_DB'] : []),
-    ...(secrets.length ? OAUTH_SECRETS : [])].sort();
+    ...(secrets.length ? OAUTH_SECRETS : []), ...recoveryExpectation.map(([name]) => name)].sort();
   assert.deepEqual(bindings.map(binding => binding.name).sort(), expected,
     'Kinde private Worker has a missing or unapproved binding');
+  verifyIdentityRecoveryBindings(bindings, recoveryExpectation, WORKER);
   for (const name of OAUTH_SECRETS) {
     if (secrets.length) {
       assert.equal(secrets.find(binding => binding.name === name)?.type, 'secret_text',

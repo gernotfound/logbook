@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyNoZoneWorkerRoutes } from './verify-cloudflare-zone-routes.mjs';
+import { expectedIdentityRecoveryBindings, readActiveIdentityBindings, verifyIdentityRecoveryBindings }
+  from './verify-cloudflare-identity-recovery.mjs';
 
 const DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
 const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
@@ -31,7 +33,10 @@ const PRIOR_LEGAL_BINDINGS = [
 // require an independently authorized provider readback, not a broader
 // deployment credential with permission to execute remote SQL.
 export async function verifyPrivateWorkerBindings({ account, bearer, request = fetch,
-  allowPriorPair = false }) {
+  allowPriorPair = false, identityRecovery = undefined }) {
+  assert.ok(identityRecovery === undefined || !allowPriorPair,
+    'identity Recovery phase requires strict current bindings');
+  const recoveryExpectation = expectedIdentityRecoveryBindings(identityRecovery, 'auth-gate');
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account id');
   assert.ok(typeof bearer === 'string' && bearer.length > 0, 'missing Cloudflare token');
 
@@ -54,8 +59,10 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
 
   for (const name of [GATE_NAME, DATA_WORKER_NAME]) {
     assert.ok(!domains.some(domain => domain.service === name), name + ': public custom domain attached');
-    const settings = await read('/workers/scripts/' + name + '/settings');
-    const bindings = settings?.bindings;
+    const workerRead = path => read('/workers/scripts/' + name + path);
+    const bindings = name === GATE_NAME && identityRecovery !== undefined
+      ? await readActiveIdentityBindings(workerRead)
+      : (await workerRead('/settings'))?.bindings;
     assert.ok(Array.isArray(bindings), name + ': Worker bindings inventory missing');
     if (name === DATA_WORKER_NAME) {
       // Only secret metadata is read; a Wrangler redeploy must not silently
@@ -68,7 +75,8 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
     const expectedNames = [
       ...LEGAL_BINDINGS.map(([key]) => key), 'DB',
       ...(name === DATA_WORKER_NAME ? ['AUTH_GATE', 'CLOUD_ACCOUNT_KEK_V1', 'RECOVERY_DB']
-        : ['API_RATE_LIMITER', ...(hasRecovery || !allowPriorPair ? ['RECOVERY_DB'] : [])]),
+        : ['API_RATE_LIMITER', ...(hasRecovery || !allowPriorPair ? ['RECOVERY_DB'] : []),
+          ...recoveryExpectation.map(([key]) => key)]),
     ].sort();
     assert.deepEqual(bindings.map(binding => binding.name).sort(), expectedNames,
       name + ': missing, duplicated or unapproved binding');
@@ -95,6 +103,7 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
         binding.type === 'service' && binding.service === GATE_NAME),
         'private API authorization binding absent');
     } else {
+      verifyIdentityRecoveryBindings(bindings, recoveryExpectation, name);
       if (hasRecovery) {
         const recovery = bindings.find(binding => binding.name === 'RECOVERY_DB');
         const expectedRecoveryId = appBinding.id === PRIOR_DB_ID

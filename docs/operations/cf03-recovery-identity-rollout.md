@@ -2,15 +2,12 @@
 
 **Procedura candidata · CRITICAL · non autorizza modifiche Production.** Ambito: Worker Kinde HTTP, AuthGate privato, D1 applicativa e Recovery D1 indipendente. Non apre le API fitness né sostituisce le prove CF-05/06/09. Fonti normative: [AGENTS.md](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [Kinde candidato](../../.agents/rules/account-kinde-candidate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md), [stato Cloudflare](cloudflare-current-state.md). Prima di eseguire un singolo passo verificare HEAD e provider effettivi: questo file non è un censimento live.
 
-## Stato dell'ultimo preflight, 01/12/2026 — STOP
+## Fase A completata. Attivazione in attesa di prove
 
-- Il branch unico `T1` e PR draft #1605 contengono guard e regressioni **non distribuiti**. Verificare sempre lo SHA attuale di `main` e del candidato, inclusi merge indipendenti; CI PR non vale per il deploy.
-- Recovery Production separata (`eu`): `recovery_control.mode='sealed'`, `generation=1`; zero deny account e zero floor sanitari. Una Recovery sigillata deve rifiutare l'accesso con opt-in attivo.
-- Kinde HTTP `thelogbook-cf03-kinde-http-isolated` e AuthGate `thelogbook-cf03-auth-gate-isolated` hanno `DB` applicativa ma **non** `RECOVERY_DB`, `CF06_RECOVERY_GENERATION` o `CF08_IDENTITY_RECOVERY_FENCE`. L'API privata ha già la D1 Recovery. Il frontend resta identity-only, `/v1/*` non aperte.
-- L'account già presente è stato identificato dal product owner come **account di prova non da migrare**: non è un vincolo di attivazione Recovery per l'accesso identity-only. Il censimento SQL precedente rilevava un principal e una sessione, senza subject salute, ciphertext o `kinde_erasure_targets`. La sua irrilevanza per il rollout **non autorizza** cancellazioni, reset, modifiche del database o backfill.
-- Le cinque credenziali Kinde risultano `secret_text` sul Worker; **presenza del nome non prova** validità, policy email/Google/reset o possibilità di recuperare le chiavi. Verifiche solo metadata, nessun valore letto o mostrato.
-
-Queste condizioni rendono **non sicuro** abilitare ora `CF08_IDENTITY_RECOVERY_FENCE=enabled`: su una Recovery `sealed` rifiuterebbe login, callback e session status esistenti. Non effettuare unseal, binding o toggle in base a questa procedura senza inventario live e GO specifico.
+- La [PR #1605](https://github.com/gernotfound/logbook/pull/1605) ha distribuito il binding `RECOVERY_DB` inerte su Kinde HTTP e AuthGate, verso la stessa D1 Recovery indipendente dell'API privata. Verificare sempre lo SHA effettivo e la configurazione live.
+- Nel readback del 01/12/2026 la D1 Recovery EU era `sealed` a generazione `1`. I manifest di Kinde HTTP e AuthGate omettono il pin `CF06_RECOVERY_GENERATION` e la flag `CF08_IDENTITY_RECOVERY_FENCE`. Il frontend pubblico serve l'ingresso account identity-only.
+- Prima della fase B servono prove di custodia e recupero indipendente del registro e della stessa KEK. Su una Recovery sigillata l'opt-in rifiuta avvio login, callback e session status.
+- L'account preesistente, identificato dal product owner come account di prova, può restare com'è nel rollout identity-only. L'enrollment necessario alla futura cancellazione CF-06 ha criteri propri.
 
 ## Gate indipendenti prima di qualsiasi modifica
 
@@ -22,9 +19,18 @@ Queste condizioni rendono **non sicuro** abilitare ora `CF08_IDENTITY_RECOVERY_F
 
 ## Sequenza di rilascio possibile, solo con GO specifici
 
-**Fase A — binding inerte (candidato nel branch T1, non distribuito).** I due manifest Kinde/AuthGate contengono `RECOVERY_DB` con lo **stesso** UUID Recovery dell'API privata. Restano **assenti** `CF08_IDENTITY_RECOVERY_FENCE` e `CF06_RECOVERY_GENERATION`; il guard è disattivato soltanto per assenza del flag. Verificatori e test distinguono il pre-deploy (vecchio Worker senza Recovery ammesso **solo** in questa fase) dal readback finale obbligatoriamente con due D1. I deploy privati sono indipendenti e automatici dopo merge: la PR #1605 deve restare draft e **non va integrata senza GO specifico per l'attivazione dei nuovi binding su Production**. Ogni deploy deve preservare cinque Kinde `secret_text`, ratelimiter, API KEK e URL privati. Verificare readback dopo ciascun Worker; stop e non proseguire in caso di binding inatteso.
+**Fase A — binding inerte (distribuita).** I due manifest Kinde/AuthGate e l'API privata usano due D1 distinte. La catena automatica dopo merge procede API/AuthGate → Kinde → frontend e usa i verificatori strict in modalità inerte per il readback finale.
 
-**Vincolo per fase B/C:** i verificatori correnti autorizzano solo il binding Recovery inerte. Prima di armare il pin e l'opt-in occorre un aggiornamento revisionato delle whitelist e della configurazione esterna, con attestazione delle due variabili nei due Worker e validazione del valore della generazione senza segreti in chiaro. Una configurazione parziale deve fermare il rollout; un Wrangler redeploy non deve rimuovere pin/flag o OAuth secrets.
+**Readback delle fasi B/C.** Eseguire `node scripts/check-cloudflare-identity-recovery-phase.mjs <fase>` con `CLOUDFLARE_ACCOUNT_ID` e un `CLOUDFLARE_API_TOKEN` di sola lettura per Worker e route. Per ogni fase successiva a `inert`, fornire `LOGBOOK_EXPECTED_RECOVERY_GENERATION` dalla prova operativa esterna, con lo stesso valore atteso per entrambi i Worker. Le due letture della distribuzione attiva per ogni Worker devono concordare e vedere una sola versione al 100%. Registrare fase e SHA, senza valori di secret.
+
+| Fase attesa | AuthGate | Kinde HTTP |
+| --- | --- | --- |
+| `inert` | Binding Recovery | Binding Recovery |
+| `pinned` | Binding Recovery + pin | Binding Recovery + pin |
+| `auth-gate-only` | Binding Recovery + pin + flag | Binding Recovery + pin |
+| `armed` | Binding Recovery + pin + flag | Binding Recovery + pin + flag |
+
+Eseguire il readback dopo ogni passaggio. Uno stato parziale differente da quello atteso ferma la sequenza. Questa prova attesta binding e versioni attive per ciascun Worker durante la lettura. Schema, modalità e generazione della D1, custodia, recuperabilità e IAM richiedono le prove indipendenti del preflight. Prima di armare il pin e l'opt-in serve il rilascio revisionato che passa le attese corrette ai workflow di deploy e mantiene pin, flag e segreti nei successivi deploy Wrangler.
 
 **Fase B — readiness monotona.** Solo dopo GO Recovery separato e prove di restore, portare il registro in `open` mediante procedura monotona approvata; ricontrollare schema, generazione, deny e floor. Predisporre nei due Worker il medesimo `CF06_RECOVERY_GENERATION` canonico in configurazione esterna verificata. Non derivare un nuovo pin dalla D1 dopo un rollback; una generazione differente sospende il rollout.
 
@@ -39,4 +45,4 @@ Queste condizioni rendono **non sicuro** abilitare ora `CF08_IDENTITY_RECOVERY_F
 - Non considerare `200` da `/api/auth/session`, disponibilità Static Assets, CI verde o `open` da soli prova di cancellazione, consenso, cifratura, sync, secondo dispositivo o recuperabilità KEK.
 - Nessun `reset` D1, eliminazione account, invio di email, accesso a dati personali, modifica IAM/secret, DNS o cron è autorizzato da questo file.
 
-**Esito corrente:** codice candidato e verifiche sintetiche della barriera; attivazione runtime Production **BLOCCATA** da Recovery ancora sealed e binding/flag mancanti, non dall'account di prova. Restano necessari i gate e permessi separati.
+**Esito corrente:** il binding inerte è distribuito. L'attivazione dipende dalle prove di recupero, dal pin esterno e dal rollout coordinato. Il fitness ha i propri gate in #1063.

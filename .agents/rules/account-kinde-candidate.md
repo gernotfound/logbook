@@ -16,15 +16,12 @@ rimangono indipendenti.
 
 La sequenza consentita per il rollout è documentata in
 [CF-03 Recovery identity rollout](../../docs/operations/cf03-recovery-identity-rollout.md).
-La D1 Recovery Production sealed/1 e i binding Kinde/AuthGate live
-mancanti impediscono l'attivazione. I **manifest candidati T1** ora
-includono il binding Recovery inerte verso la D1 EU esistente, ma
-**non** includono il flag né la generazione esterna. Il merge attiverebbe
-deploy privati automatici e richiede autorizzazione specifica al
-cambiamento Production, controllo dei privilegi e dei cinque segreti
-Kinde già esistenti. Non tentare un bypass identity-only
-dopo che una decisione terminale è registrata.
-
+Il binding Recovery inerte verso la D1 EU è distribuito su entrambi i
+Worker dalla PR #1605. Il pin esterno e la flag restano assenti dai
+manifest. Prima di abilitarli occorrono prove indipendenti di recovery,
+readback delle versioni attive e rilascio coordinato. Una decisione
+terminale già registrata richiede continuità del controllo anche durante
+una sospensione o un ripristino.
 
 ## CF-03/08 — Preflight OAuth sul registro Recovery (T1, candidato 01/12/2026)
 
@@ -45,11 +42,9 @@ il cambio di stato resta inutilizzabile senza il cookie non emesso e viene
 smaltita dalla normale scadenza. La verificabilità dell'UID richiede
 invece il callback OIDC firmato e resta distinta dal preflight anonimo.
 
-L'opt-in è **ancora bloccato**: Recovery Production risultava sealed/gen1
-nel readback 01/12, i Worker Kinde/AuthGate non avevano `RECOVERY_DB` e il
-frontend pubblico rimane identity-only. Nessun aggiornamento manifest
-Production, unseal, provider write o GO fitness è implicito nel candidato.
-
+L'attivazione dipende dalle prove di recuperabilità indipendente e dalla
+configurazione revisionata del pin e della flag. Il frontend pubblico
+rimane identity-only.
 
 ## CF-03 / CF-08 — Accesso account Kinde protetto da Recovery (T1 candidato 01/12/2026)
 
