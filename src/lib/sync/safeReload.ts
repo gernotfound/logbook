@@ -26,17 +26,39 @@ async function refreshServiceWorkerForRequiredUpdate(): Promise<boolean> {
         const waiting = registration.waiting;
         if (!waiting) return false;
 
-        const controllerChanged = navigator.serviceWorker.controller
-            ? new Promise<void>(resolve => {
-                navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
-            })
-            : Promise.resolve();
-
-        waiting.postMessage({ type: 'SKIP_WAITING' });
-        await Promise.race([controllerChanged, delay(REQUIRED_UPDATE_SW_TIMEOUT_MS)]);
-        // A waiting worker is installed, not necessarily activated. An offline
-        // reload must not reopen the same incompatible cached shell.
-        return waiting.state === 'activated' || navigator.serviceWorker.controller === waiting;
+        // An uncontrolled tab may have no controllerchange event. Wait for the
+        // targeted worker's activation as well, not merely for postMessage().
+        return await new Promise<boolean>(resolve => {
+            let settled = false;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const finish = (activated: boolean) => {
+                if (settled) return;
+                settled = true;
+                if (timer !== undefined) clearTimeout(timer);
+                waiting.removeEventListener('statechange', check);
+                navigator.serviceWorker.removeEventListener('controllerchange', check);
+                resolve(activated);
+            };
+            const check = () => {
+                if (waiting.state === 'activated' || navigator.serviceWorker.controller === waiting) {
+                    finish(true);
+                } else if (waiting.state === 'redundant') {
+                    finish(false);
+                }
+            };
+            waiting.addEventListener('statechange', check);
+            navigator.serviceWorker.addEventListener('controllerchange', check);
+            timer = setTimeout(() => {
+                check();
+                finish(false);
+            }, REQUIRED_UPDATE_SW_TIMEOUT_MS);
+            try {
+                waiting.postMessage({ type: 'SKIP_WAITING' });
+                check();
+            } catch {
+                finish(false);
+            }
+        });
     } catch {
         // The update check is best-effort. A navigation reload still gives the browser
         // a chance to refresh the app shell when connectivity is available.
