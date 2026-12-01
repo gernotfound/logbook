@@ -40,6 +40,23 @@
 6. Acquisire le prove minime di esito per ogni sistema realmente interessato; annotare limiti, backup, ragioni di eventuale conservazione o impossibilità. Non esportare dati salute via email non protetta come comodità operativa.
 7. Inviare la risposta con attività compiute, esclusioni motivate, eventuale limitazione/proroga e possibilità di reclamo; chiudere solo dopo la prova della risposta e dell'esito. In caso di impedimento tecnico, mantenere il caso aperto e assegnare requisito tecnico a T1 senza dichiarare successo.
 
+## Scheda minima per un caso di esercizio dei diritti (bozza organizzativa)
+
+Compilare **solo in un archivio privato autorizzato**, con accesso limitato: **non** inserire casi reali, UID, email, copie di documenti, token o dati sanitari in GitHub, issue, PR, log CI o fixture. Lo schema è pronto per essere valutato, ma non stabilisce un sistema di ticketing né una durata di conservazione.
+
+| Campo minimo | Istruzione e vincolo |
+|---|---|
+| ID e date | `DSR-ANNO-NNN`; data/ora UTC di **ricezione**, data della risposta, scadenza del mese di calendario e, se approvata/motivata, estensione comunicata entro il primo mese. Non usare un contatore fisso di 30 giorni. |
+| Richiesta e canale | Diritto/i richiesti, eventuale chiarimento, canale di risposta appropriato e recapito minimo necessario, senza trascrivere l'intera email quando evitabile. |
+| Identificazione e ambito | Stato `da verificare/verificato/dubbio motivato/non identificabile`, metodo e motivazione essenziali, categoria `guest`, `identity-only`, `Kinde/D1 candidato` oppure `legacy separato`. Non acquisire documenti di identità sistematicamente. |
+| Owner interno e fasi | Responsabile operativo, eventuale sostituto, stato `ricevuto/istruttoria/in attesa tecnica/in attesa chiarimenti/risposto/chiuso` e riferimento privato alle prove. La richiesta non è chiusa perché un job è stato solo avviato. |
+| Sistemi esaminati | Perimetro effettivo per dispositivo, Kinde, Worker/D1 app e Recovery, provider e Gmail/case file. Per ogni sistema: `non applicabile/non accessibile/da verificare/esito verificato` e motivo; mai dichiarare «nessun dato» basandosi sul solo silenzio API. |
+| Azione ed esito | Decisione motivata per ogni diritto; attestazione dell'azione realmente conclusa, eventuali limiti (offline, esportazioni, backup, dati di terzi), motivo di conservazione residua e prova minima di risposta. |
+| Escalation e sicurezza | Blocco esterno o rischio incidente, data di escalation al [runbook](incident-breach-runbook.md), dipendenza tecnico-legale/CF interessata e misura temporanea autorizzata. Vietati reset e cancellazioni indiscriminate. |
+| Chiusura e retention | Responsabile e data dell'esito; **scadenza di cancellazione del fascicolo da definire e validare** insieme a inbox, allegati e risposte. Eventuale sospensione motivata della cancellazione richiede verifica legale. |
+
+Se un'operazione sul server è `pending`, `failed`, non raggiungibile o richiede accesso Production non autorizzato, registrare il blocco e comunicare in modo accurato lo stato effettivo; **non** qualificare l'azione come conclusa. L'adozione del template richiede approvazione organizzativa, accessi protetti, presidio della casella e verifica del canale di risposta.
+
 ## Presidio da predisporre e approvare prima degli utenti esterni
 
 - [ ] Responsabile e sostituto della casella con frequenza di controllo che rispetti le scadenze; accessi minimi, MFA, canale di escalation e registro ricezioni senza informazioni sanitarie superflue.

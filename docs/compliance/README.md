@@ -58,6 +58,7 @@ La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'
 | [`technical-organizational-measures.md`](technical-organizational-measures.md) | TOM / misure Art. 32 | Verificare elementi esterni |
 | [`dpo-assessment-template.md`](dpo-assessment-template.md) | Valutazione obbligo DPO | Compilare e riesaminare su aumento scala |
 | [`data-subject-rights-procedure.md`](data-subject-rights-procedure.md) | Accesso, rettifica, portabilità, cancellazione, revoche | Assegnare canale privacy |
+| [`public-notice-runtime-reconciliation.md`](public-notice-runtime-reconciliation.md) | Handoff per coerenza Privacy/Termini pubblici e funzioni realmente abilitate | **Bozza interna** per T1 e revisore; nessuna modifica a pagine pubbliche o versioni legali; LEGAL-4 ancora aperta |
 | [`health-consent-release-gate.md`](health-consent-release-gate.md) | Decisione prodotto e gate **attuale Kinde/D1**, con precedente Firebase separato | Target fitness NO-GO; serve prova integrata CF-09, documenti/versioni coerenti e validazione legale; PR #826/#829 sono solo evidenze legacy |
 | [`health-consent-technical-protocol.md`](health-consent-technical-protocol.md) | Matrice revoca/riaccettazione **candidata Kinde/D1** e appendice storica Firebase | Server, offline/ACK perso, erasure e diritti da dimostrare sul runtime target; legacy non certifica il nuovo stack |
 
