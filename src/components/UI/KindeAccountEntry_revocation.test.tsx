@@ -111,6 +111,36 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         expect(screen.queryByRole('button', { name: 'Revoca consenso e avvia cancellazione' })).toBeNull();
     });
 
+    it('offers an explicit completion of a staged offline decision without automatic submission', async () => {
+        localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'staged:1');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        vi.mocked(withdrawKindeCandidateHealthConsent).mockImplementationOnce(async () => {
+            localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'withdrawn');
+            return { kind: 'withdrawal-recorded', deletionStatus: 'pending' };
+        });
+
+        render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
+        const button = await screen.findByRole('button', { name: 'Conferma e invia la revoca salvata' });
+        expect(button).toHaveProperty('disabled', true);
+        expect(screen.getByText(/Non risulta inviato alcun/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Prepara backup JSON' })).toBeNull();
+        expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica se la revoca è già registrata' }));
+        await waitFor(() => expect(reconcileKindeCandidateWithdrawal).toHaveBeenCalledOnce());
+        expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler revocare/ }));
+        fireEvent.click(button);
+        await waitFor(() => expect(withdrawKindeCandidateHealthConsent).toHaveBeenCalledOnce());
+        expect(withdrawKindeCandidateHealthConsent).toHaveBeenCalledWith({
+            confirmsErasure: true,
+            expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
+            stillCurrent: expect.any(Function),
+        });
+    });
+
     it('reconciles a lost withdrawal response without issuing another destructive POST, also after remount', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },

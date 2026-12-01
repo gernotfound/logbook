@@ -42,13 +42,29 @@ La UI deve proporre il backup JSON **facoltativo e pre-revoca** prima
 della decisione distruttiva, senza richiederne il salvataggio. Una
 checkbox separata deve confermare sia la revoca sia l'avvio della
 cancellazione sanitaria: il click di download non ne attesta il
-salvataggio. L'azione Kinde riceve solo UID/epoch/revisione dalla
-sessione corrente; il trusted `withdrawKindeCandidateHealthConsent`
-conferma lo stato server e persiste il marker owner-scoped
-`pending:1` **prima** del POST. Perdita della risposta, rete offline,
-stato locale non leggibile o sessione diversa non autorizzano retry
-automatico né pulizia del marker: l'unico recupero è la riconciliazione
-read-only. Il marker locale non attesta mai erasure completata.
+salvataggio. L'azione Kinde riceve solo UID/epoch/revisione dalla sessione
+corrente. Dopo la conferma esplicita, il boundary candidato
+`withdrawKindeCandidateHealthConsent` registra prima di qualsiasi
+rete il marker owner-scoped `staged:1`: blocca il fitness anche offline,
+ma documenta che **nessun POST di revoca è ancora stato tentato**.
+Solo una sessione/consenso trusted ancora attivi permettono di
+promuoverlo a `pending:1` **prima** del singolo POST. Dal momento di
+quella transizione un crash, timeout o ACK perso sono ambigui e
+**non** autorizzano retry: solo riconciliazione read-only. Se il
+preflight fallisce prima di `pending:1`, il marker `staged:1`
+rimane bloccante e può essere completato, senza sbloccare dati,
+**solo con una nuova conferma esplicita dell'utente** e gli stessi
+guard di owner/sessione/CSRF. Nessun invio automatico al rientro online.
+Un Web Lock esclusivo per owner (`thelogbook:health-withdrawal:` + owner)
+serializza **preflight, promozione a pending, singolo POST e readback**
+fra schede dello stesso origin. La richiesta è `ifAvailable:true`:
+una conferma concorrente rifiuta immediatamente invece di attendere
+e diventare un invio futuro dopo un preflight fallito. Se Web Locks manca o l'acquisizione
+fallisce, il client conserva `staged:1` e rifiuta l'invio; non usa un
+mutex di sola memoria né il marker `localStorage` come CAS atomico.
+Questo coordinamento non copre dispositivi o contenitori browser separati:
+i trigger D1 devono rimanere il confine autorevole. Il marker locale
+non attesta mai erasure completata.
 
 La revoca rimane disponibile anche se l'email Kinde non è più
 verificata, purché la sessione abbia il consenso originario verificato
@@ -78,9 +94,9 @@ Il client acquisisce temporaneamente la ADK per lo scopo `rights-export`, verifi
 
 ## CF-05 — Riconciliazione read-only dopo risposta di revoca persa (19/11/2026)
 
-`reconcileKindeCandidateWithdrawal()` è un percorso **candidato non montato** nel runtime pubblico. Viene chiamato solo quando esiste già un marker owner-scoped `pending:1` oppure `withdrawn`; nessun marker assente o corrotto viene creato o normalizzato. Fissa cookie CSRF, UID Kinde, sessione e consent epoch prima della prima richiesta e usa soltanto le letture trusted `/api/auth/session` e `/v1/consent/status`. **Non ripete** `POST /v1/consent/withdraw`, non sblocca vault o fitness e non cancella dati.
+`reconcileKindeCandidateWithdrawal()` è un percorso **candidato non montato** nel runtime pubblico. Viene chiamato solo quando esiste già un marker owner-scoped `staged:1`, `pending:1` oppure `withdrawn`; nessun marker assente o corrotto viene creato o normalizzato. Fissa cookie CSRF, UID Kinde, sessione e consent epoch prima della prima richiesta e usa soltanto le letture trusted `/api/auth/session` e `/v1/consent/status`. **Non ripete** `POST /v1/consent/withdraw`, non sblocca vault o fitness e non cancella dati.
 
-Se la primaria D1 attesta `withdrawn` (inclusa la generazione terminale ammessa dal contratto SQL), il client può avanzare atomicamente nel senso della sicurezza il marker locale da `pending:1` a `withdrawn`; il risultato significa **soltanto revoca confermata**, non erasure `complete` né export eseguito. Con stato remoto ancora `active`, errore di rete, sessione/cookie mutati, marker sostituito, risposta malformata o storage non scrivibile la decisione locale rimane bloccante: nessuna cancellazione automatica di `pending:1`, nessun nuovo POST, nessuna autorizzazione al sync. Il recupero di una decisione pendente con remoto ancora `active` richiede un futuro percorso prodotto esplicito e sicuro, non lo sblocco implicito dopo timeout. Le regressioni attraversano il Worker/AuthGate/D1 con dati sintetici, perdita risposta dopo commit e prima invio, cambio sessione e failure storage.
+Se la primaria D1 attesta `withdrawn` (inclusa la generazione terminale ammessa dal contratto SQL), il client può avanzare nel senso della sicurezza il marker locale da `staged:1` o `pending:1` a `withdrawn`; il risultato significa **soltanto revoca confermata**, non erasure `complete` né export eseguito. Con stato remoto ancora `active`, errore di rete, sessione/cookie mutati, marker sostituito, risposta malformata o storage non scrivibile la decisione locale rimane bloccante: nessuna cancellazione automatica dei marker, nessun POST dalla riconciliazione, nessuna autorizzazione al sync. Solo `staged:1` è eleggibile a un **nuovo gesto di conferma** che avvii il primo POST; `pending:1` non lo è, anche se il readback remoto è ancora `active`. Una decisione già `pending:1` con remoto ancora `active` richiede un percorso di risoluzione separato: nessuno sblocco o secondo POST dopo timeout. Le regressioni attraversano il Worker/AuthGate/D1 con dati sintetici, perdita risposta dopo commit e prima invio, cambio sessione e failure storage.
 
 ## Revoca Kinde e custodia rights-only — client candidato (19/11/2026)
 
