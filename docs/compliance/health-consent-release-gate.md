@@ -1,6 +1,6 @@
 # Dati salute e revoca del consenso — decisione e gate pre-utenti esterni
 
-> **Baseline Firebase legacy al 6 novembre 2026**, issue [#824](https://github.com/gernotfound/logbook/issues/824): revoca integrata con [PR #826](https://github.com/gernotfound/logbook/pull/826) e [PR #829](https://github.com/gernotfound/logbook/pull/829). Questa implementazione non attesta il target Kinde/Workers/D1 né il suo fitness account pubblico. La CI non dimostra collaudi autenticati Production.
+> **Baseline Firebase legacy al 6 novembre 2026**: revoca integrata con [PR #826](https://github.com/gernotfound/logbook/pull/826) e [PR #829](https://github.com/gernotfound/logbook/pull/829). Questa implementazione non attesta il target Kinde/Workers/D1 né il suo fitness account pubblico. La CI non dimostra collaudi autenticati Production.
 > **Gate pre-utenti esterni: NO-GO.** Restano aperti collaudi multi-dispositivo, configurazioni e contratti dei fornitori, validazione giuridica delle basi e della conservazione residua. Questo documento non è un parere legale né una DPIA.
 
 ## Stato e gate attuale — Kinde/Workers/D1 (01/12/2026)
@@ -13,9 +13,9 @@
 | Revoca e diritti | Backup pre-revoca facoltativo; revoca bloccante anche offline; distinguere `staged`/`pending`, ACK perso, revoca trusted, job completo e nuovo consenso su archivio vuoto. L'identità Kinde resta dopo sola revoca sanitaria. | [Protocollo target e appendice storica](health-consent-technical-protocol.md), [procedura diritti](data-subject-rights-procedure.md), CF-05 #1059. |
 | Cancellazione e inattività | Account deletion Kinde-last distinta dalla revoca; prova di app + Recovery e anti-resurrection. La scelta dei 12 mesi senza email richiede revisione giuridica e verifica del cron **prima** dell'attivazione. | [CF-06](../../.agents/rules/account-cf06-erasure.md), [retention](retention-schedule.md), CF-06 #1060. |
 | Sicurezza e continuità | Cifratura device/cloud, custodia e restore KEK, isolamento proprietario, journal/ACK, offline, concorrenza, failure e recovery provati. Nessuna dichiarazione E2EE non dimostrata. | [Misure tecniche](technical-organizational-measures.md), [stato Cloudflare](../operations/cloudflare-current-state.md), campagna [#1063](https://github.com/gernotfound/logbook/issues/1063). |
-| Informative e fornitori | Testi/versioni pubblici coerenti con **runtime effettivo**, contratti DPA, subprocessor, trasferimenti e retention verificati; presidio privacy e approvazione professionale. | [#824](https://github.com/gernotfound/logbook/issues/824), [fornitori](vendor-transfer-register.md), [procedura diritti](data-subject-rights-procedure.md). |
+| Informative e fornitori | Testi/versioni pubblici coerenti con **runtime effettivo**, contratti DPA, subprocessor, trasferimenti e retention verificati; presidio privacy e approvazione professionale. | [Fornitori](vendor-transfer-register.md), [procedura diritti](data-subject-rights-procedure.md) e [riconciliazione informative/runtime](public-notice-runtime-reconciliation.md). |
 
-**Gate unico:** checklist LEGAL-1–5 in [#824](https://github.com/gernotfound/logbook/issues/824), prove funzionali in [CF-09 #1063](https://github.com/gernotfound/logbook/issues/1063), decisione esplicita del proprietario. Nessuna riga di questa tabella è una prova di completamento. Aggiornare le versioni legali e i Worker/test coordinatamente se cambiano le informative; non applicare nuove versioni solo in documentazione.
+**Accettazione:** requisiti normativi applicabili documentati nel [dossier compliance](README.md), prove funzionali in [CF-09 #1063](https://github.com/gernotfound/logbook/issues/1063) e decisione esplicita del proprietario. Nessuna riga di questa tabella è una prova di completamento. Aggiornare le versioni legali e i Worker/test coordinatamente se cambiano le informative; non applicare nuove versioni solo in documentazione.
 
 ## Decisioni di prodotto per la beta pubblica (6 novembre 2026)
 
