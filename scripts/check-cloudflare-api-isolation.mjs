@@ -22,6 +22,8 @@ export function validateIsolatedWorkers(api, gate) {
     check(cfg.name === name && cfg.main === main, label + ': wrong Worker');
     check(cfg.compatibility_date === '2026-11-12', label + ': runtime mismatch');
     check(cfg.workers_dev === false && cfg.preview_urls === false, label + ': URL exposure');
+    // Recovery generation/guard are provisioned out-of-band and must survive an unrelated deploy.
+    check(cfg.keep_vars === true, label + ': externally pinned Recovery variables must survive deploy');
     check(!['route', 'routes', 'assets', 'triggers', 'unsafe'].some(key => Object.hasOwn(cfg, key)),
       label + ': unexpected external surface');
     const db = cfg.d1_databases?.[0];
@@ -47,7 +49,7 @@ export function validateIsolatedWorkers(api, gate) {
     api.services[0]?.service === GATE, 'api: private Auth Gate missing');
   check(!Object.hasOwn(api, 'ratelimits') &&
     Object.keys(api).sort().join(',') ===
-      'compatibility_date,d1_databases,main,name,preview_urls,services,vars,workers_dev',
+      'compatibility_date,d1_databases,keep_vars,main,name,preview_urls,services,vars,workers_dev',
     'api: unapproved binding');
   check(gate.ratelimits?.length === 1 &&
     gate.ratelimits[0]?.name === 'API_RATE_LIMITER' &&
@@ -55,7 +57,7 @@ export function validateIsolatedWorkers(api, gate) {
     gate.ratelimits[0]?.simple?.limit === 60 &&
     gate.ratelimits[0]?.simple?.period === 60 &&
     Object.keys(gate).sort().join(',') ===
-      'compatibility_date,d1_databases,main,name,preview_urls,ratelimits,vars,workers_dev',
+      'compatibility_date,d1_databases,keep_vars,main,name,preview_urls,ratelimits,vars,workers_dev',
     'auth-gate: limiter missing or unapproved binding');
   return errors;
 }
@@ -68,6 +70,7 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
   check(kinde?.name === 'thelogbook-cf03-kinde-http-isolated'
     && kinde?.main === './kinde-http-worker.mjs'
     && kinde?.compatibility_date === '2026-11-14', 'kinde: wrong Worker or runtime');
+  check(kinde?.keep_vars === true, 'kinde: externally pinned Recovery variables must survive deploy');
   check(kinde?.workers_dev === false && kinde?.preview_urls === false
     && !['route', 'routes', 'assets', 'triggers', 'unsafe'].some(key => Object.hasOwn(kinde ?? {}, key)),
   'kinde: public exposure');
@@ -98,7 +101,7 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
     && Object.keys(kinde?.vars ?? {}).join(',') === 'APP_ORIGIN',
   'kinde: origin/provider configuration unexpectedly committed');
   check(Object.keys(kinde ?? {}).sort().join(',') ===
-    'compatibility_date,d1_databases,main,name,preview_urls,ratelimits,services,vars,workers_dev',
+    'compatibility_date,d1_databases,keep_vars,main,name,preview_urls,ratelimits,services,vars,workers_dev',
   'kinde: unreviewed binding');
   check(frontend?.name === 'thelogbook-frontend'
     && frontend?.main === './auth-proxy.mjs'
