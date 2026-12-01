@@ -30,7 +30,7 @@ describe('owner-scoped Kinde Home projection', () => {
     it('shows the complete dashboard from the verified owner and routes into account sections', async () => {
         const today = getLocalDateString();
         const snapshot = {
-            owner: 'k_only', principal: {},
+            owner: 'user:k_' + 'H'.repeat(43), principal: { uid: 'k_' + 'H'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 },
             data: { nutrition: { [today]: { kcal: 1234, carbs: 135, pro: 90, fat: 34, weight: 78 } } },
         } as unknown as KindeCandidateFitnessSnapshot;
         const onNavigate = vi.fn();
@@ -51,7 +51,7 @@ describe('owner-scoped Kinde Home projection', () => {
     });
 
     it('submits one pain toggle through the fenced account realm, not the guest store', async () => {
-        const snapshot = { owner: 'k_owner', principal: {}, data: { activePains: ['muscle-1'] } } as unknown as KindeCandidateFitnessSnapshot;
+        const snapshot = { owner: 'user:k_' + 'H'.repeat(43), principal: { uid: 'k_' + 'H'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 }, data: { activePains: ['muscle-1'] } } as unknown as KindeCandidateFitnessSnapshot;
         const realm = createRealm(snapshot);
         render(<KindeCandidateHome realm={realm} onNavigate={vi.fn()} onOpenSettings={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Modifica dolore' }));
@@ -59,7 +59,7 @@ describe('owner-scoped Kinde Home projection', () => {
     });
 
     it('refuses a pain toggle if the owner witness was revoked', () => {
-        const snapshot = { owner: 'k_owner', principal: {}, data: { activePains: [] } } as unknown as KindeCandidateFitnessSnapshot;
+        const snapshot = { owner: 'user:k_' + 'H'.repeat(43), principal: { uid: 'k_' + 'H'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 }, data: { activePains: [] } } as unknown as KindeCandidateFitnessSnapshot;
         const realm = createRealm(snapshot, () => false);
         render(<KindeCandidateHome realm={realm} onNavigate={vi.fn()} onOpenSettings={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Modifica dolore' }));

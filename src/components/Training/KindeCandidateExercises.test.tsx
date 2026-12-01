@@ -32,8 +32,9 @@ const exercise = (id: string, isDefault: boolean): Exercise => ({
 });
 
 function createRealm() {
+    const uid = 'k_' + 'X'.repeat(43);
     const snapshot = {
-        owner: 'user:k_owner', principal: {},
+        owner: 'user:' + uid, principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
         data: { library: [exercise('Personale', false), exercise('Globale', true)] },
     } as unknown as KindeCandidateFitnessSnapshot;
     return {
