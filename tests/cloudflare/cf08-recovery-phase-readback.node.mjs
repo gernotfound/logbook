@@ -33,7 +33,9 @@ function fixture({ first = sealed, second = first, status = 200,
     assert.equal(args.bearer, 'synthetic-worker-read');
     assert.equal(args.account, 'a'.repeat(32));
     assert.equal(args.request, request);
-    assert.equal(args.identityRecovery.phase, args.identityRecovery.phase);
+    assert.ok(['inert', 'pinned', 'auth-gate-only', 'armed'].includes(args.identityRecovery.phase));
+    assert.equal(args.identityRecovery.generation,
+      args.identityRecovery.phase === 'inert' ? undefined : '2');
     if (rejectWorkers) throw Error('synthetic AuthGate failure');
   };
   const verifyKinde = async args => {
