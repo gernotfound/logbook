@@ -120,7 +120,7 @@ export function validateUpgradeShardAssignment(shards, expectedShard = 'chromium
   const assigned = Object.entries(shards)
     .flatMap(([shard, tests]) => tests
       .filter(test => test.startsWith('e2e/pwa/pwa-upgrade.spec.ts:'))
-      .map(test => shard));
+      .map(() => shard));
   if (assigned.length > 0 && assigned.every(shard => shard === expectedShard)) return [];
   return ['real PWA upgrade journey must be assigned only to ' + expectedShard
     + '; observed ' + (assigned.join(', ') || 'none')];
