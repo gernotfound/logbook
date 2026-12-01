@@ -1,84 +1,63 @@
-# Registro delle attività di trattamento — template TheLogBook
+# Registro delle attività di trattamento — TheLogBook (bozza Art. 30 GDPR)
 
-> Template di lavoro Art. 30 GDPR. Compilare in base al ruolo effettivo e far validare prima dell'accesso di utenti esterni.
+> Matrice interna per la validazione pre-utenti esterni, ricognizione del 1 dicembre 2026. Non è un registro approvato né una dichiarazione di conformità. Le basi giuridiche e i periodi indicati come candidati non sono stati validati. L'app pubblica è ancora identity-only; la disponibilità del codice fitness Kinde/D1 non ne prova l'esposizione.
 
-**Allineamento tecnico:** [AGENTS](../../AGENTS.md), [Telemetria](../../.agents/rules/telemetry-and-privacy.md), [Cifratura](../../.agents/rules/secure-storage.md) e [Consenso](../../.agents/rules/health-consent.md). L'aggiornamento della descrizione tecnica non approva basi giuridiche, retention o ruoli.
+## Intestazione e perimetro
 
-## Intestazione
+- **Titolare dichiarato dal product owner:** Gerardo Califano, persona fisica, servizio gratuito. Ruolo da validare: [valutazione del titolare](controller-role-decision.md).
+- **Contatto:** thelogbook.privacy@gmail.com (funzionamento attestato dal PO il 5/11/2026; monitoraggio operativo non verificato). Recapito postale: **da valutare**.
+- **DPO:** applicabilità da valutare mediante [scheda dedicata](dpo-assessment-template.md).
+- **Interessati previsti:** soli maggiorenni, autodichiarazione 18+ distinta da Termini e consenso salute; nessuna verifica anagrafica forte.
+- **Destinatari:** Kinde per autenticazione, Cloudflare per infrastruttura e D1, Google solo per Sign-In facoltativo e separatamente per la casella privacy. [Fornitori e trasferimenti](vendor-transfer-register.md). Il ruolo contrattuale di ogni fornitore rimane da accertare.
+- **Stato dei sistemi:** pubblico = pagine statiche + gateway Kinde identity-only; target fitness cloud = candidato, **NO-GO**. Guest locale e componenti legacy sono contratti da verificare prima di rappresentarli come disponibilità pubblica.
+- **Approvazione del registro:** data, responsabile e revisione professionale **non ancora presenti**.
 
-- Titolare dichiarato: Gerardo Califano
-- Forma di gestione corrente: persona fisica, progetto amatoriale (non una società)
-- Eventuale recapito postale: `[DA VALUTARE/DEFINIRE PRIMA DEL PRIMO UTENTE ESTERNO]`
-- Contatto privacy: `thelogbook.privacy@gmail.com` (funzionamento confermato dal product owner il 5 novembre 2026; monitoraggio periodico da organizzare)
-- DPO, se applicabile: `[DPO_OR_NOT_APPLICABLE]`
-- Versione registro: `[VERSION]`
-- Data approvazione: `[DATE]`
-- Responsabile dell'approvazione: `[ROLE]`
+## Matrice dei trattamenti e dei dataset
 
-## Attività 1 — Erogazione TheLogBook e dati applicativi
+Nelle colonne Art. 6 e Art. 9, «candidato» indica una **ipotesi da validare** (necessità e proporzionalità incluse), non una base giuridica approvata. I diritti degli artt. 12–22 vanno valutati per ciascuna finalità, anche in assenza di funzioni automatiche nell'app. Conservazione e copie sono dettagliate nella [matrice retention](retention-schedule.md).
 
-| Campo | Contenuto da validare |
-|---|---|
-| Ruolo GDPR | `[DA VALIDARE — vedi controller-role-decision.md]` |
-| Interessati | Utenti maggiorenni di TheLogBook |
-| Finalità | Erogare funzioni richieste: allenamento, nutrizione, misurazioni, persistenza locale/cloud, sync, recovery |
-| Categorie dati | Account; routine/sessioni/esercizi; nutrizione; peso/composizione/circonferenze; sonno; dolori/fatica; preferenze e metadati tecnici |
-| Dati particolari | Dati relativi alla salute quando le informazioni inserite rientrano nell'art. 9 GDPR |
-| Base Art. 6 | `[TO_VALIDATE]` |
-| Condizione Art. 9 | Consenso esplicito attuale; adeguatezza e revoca da validare |
-| Fonte | Direttamente dall'utente |
-| Destinatari | Fornitori tecnici strettamente necessari; accesso ai dati di altri account negato dall'architettura owner-scoped |
-| Trasferimenti extra SEE | Vedi `vendor-transfer-register.md`; `[TO_VERIFY]` |
-| Retention | Vedi `retention-schedule.md` |
-| Misure | Vedi `technical-organizational-measures.md` |
-| Sistemi — legacy | Browser/PWA; IndexedDB/localStorage; Firebase Authentication/Firestore/App Check; Vercel Functions; Firebase Hosting disabilitato secondo checkpoint storico |
-| Sistemi — target da validare | Browser/PWA; Kinde per identità; Cloudflare Workers Static Assets, Worker API e D1 per dati cifrati. Fitness account pubblico non ancora attivato |
+| Dataset / trattamento | Finalità e soggetti che possono accedervi | Art. 6 da validare | Art. 9, se pertinente | Durata / evento di cancellazione e prova mancante |
+|---|---|---|---|---|
+| Visite e richieste HTTP delle pagine pubbliche | Erogazione, sicurezza; Cloudflare può vedere metadati di rete | 6(1)(b) o 6(1)(f) secondo singola finalità, candidati | Normalmente non previsto, verificare URL/log | Retention edge, accessi e copie Cloudflare non verificati |
+| Account email/password e Google Sign-In facoltativo | Registrazione, verifica/reset, login; Kinde, Google se scelto | 6(1)(b) candidato per necessità di accesso; valutare altri trattamenti Kinde | Non previsto per la sola identità, salvo dati particolari incidentalmente forniti | Account fino a cancellazione; backup/log Kinde non quantificati |
+| Sessioni, autenticazione e prevenzione abusi | Cookie/sessione, epoch, IP e limiti; Kinde e Workers | 6(1)(b) e/o 6(1)(f) candidati secondo necessità e bilanciamento | Non previsto, salvo contenuti indebiti nei log | TTL, logs e backup da verificare, distinguendoli dall'account |
+| Autodichiarazione 18+ e versioni Termini | Limitare l'accesso, prova della scelta; app/server ove attivati | 6(1)(b) o 6(1)(f) candidati | Non previsto | Minimo necessario per accountability; durata da motivare |
+| Ospite: fitness, bozze, journal e vault sul dispositivo | Utilizzo locale da parte dell'interessato; browser/dispositivo, senza replica cloud guest | Valutare ruolo del gestore, eventuale 6(1)(b) se pertinente | Potenziali dati salute, condizione da determinare; consenso guest distinto | Fino a eliminazione protetta o perdita dell'archivio locale; non promettere eliminazione di copie autonome |
+| Fitness account: allenamento, nutrizione, misure, sonno, dolore, profilo | Consultazione, sincronizzazione cifrata e recovery; dispositivo e target Worker/D1 owner-scoped | 6(1)(b) candidato se strettamente necessario all'erogazione delle singole funzioni | 9(2)(a) consenso esplicito separato, libertà e revoca da validare | Revoca trusted, cancellazione account o inattività; trattamento cloud **non ancora rilasciato** |
+| Journal di sync, ACK, token di idempotenza, stati di replica | Integrità, ripresa offline, conflitti, isolamento proprietario; dispositivo e Worker/D1 | 6(1)(b) o 6(1)(f) candidati | Possibile inferenza di salute da metadati; minimizzare e verificare | Durata dipendente da ACK, tombstone e anti-replay, non automaticamente uguale al payload |
+| Consenso salute, revoca, versioni e marker Recovery | Registrare scelte, impedire replay/resurrection, accountability; server trusted e dispositivo | 6(1)(c) ove vi sia preciso obbligo, oppure 6(1)(f) previo bilanciamento: **da motivare** | La stessa prova può rivelare trattamento sanitario; condizione residua da validare | Minimo necessario dopo revoca; durata/versioni e accessi da approvare |
+| Job di cancellazione, ricevute, proof di erasure e capability di recupero | Cancellazione verificabile, recovery e deduplicazione; Worker/D1 Recovery | 6(1)(c) e/o 6(1)(f) da motivare caso per caso | Verificare metadata sanitari e minimizzazione | TTL e cleanup nel candidato da provare; nessuna equivalenza con 30 giorni del legacy |
+| Attività autenticata online e cancellazione per inattività | Scadenza amministrativa dell'account, anti-cancellazione erronea; Worker/D1 | Necessità contrattuale o 6(1)(f) da valutare | Non previsto direttamente, verificare inferenze | **Decisione prodotto 12 mesi UTC senza attività online**, inclusa consultazione, nessuna email; non approvata legalmente né attivazione Production dimostrata |
+| Esportazione JSON/CSV e copie su dispositivi offline | Portabilità/backup scelto dall'utente; browser e destinatario scelto dall'utente | 6(1)(b) e/o 6(1)(c) secondo diritto esercitato, candidati | 9(2)(a) se si trattano dati salute prima della revoca, da validare | File esportati in chiaro e dispositivi mai riconnessi fuori dalla cancellazione remota |
+| Log provider, email di accesso e backup/PITR | Protezione, continuità e supporto tecnico; Cloudflare, Kinde, loro subprocessori | Per trattamento: 6(1)(b), 6(1)(f) o 6(1)(c) da confermare | Evitare dati salute nei log; potenziale inferenza da identificativi e metadati | Verificare policy effettive e trasferimenti extra SEE; D1 EU non copre Worker/log/email |
+| Richieste diritti e incidenti inviate alla casella Gmail consumer | Risposta e prova minima di gestione; gestore e Google per la casella | 6(1)(c) se obbligo applicabile; eventuale tutela di diritti da motivare | Può contenere dati salute comunicati spontaneamente; minimizzare | Durata del case file e cancellazione email da definire; nessun DPA Gmail consumer |
 
-## Attività 2 — Autenticazione e gestione account
+## Completezza del registro Art. 30 e responsabilità di aggiornamento
 
-| Campo | Contenuto da validare |
-|---|---|
-| Finalità | Login, identificazione account, recupero accesso, sicurezza sessione |
-| Dati | Legacy: UID Firebase/email; target: subject Kinde, email e metadati di sessione necessari, da verificare sul tenant |
-| Base | `[TO_VALIDATE]` |
-| Fornitori | Legacy Google/Firebase; target Kinde e Google OAuth, accordi e flussi da verificare |
-| Retention | Finché l'account è attivo; cancellazione tramite workflow account deletion, salvo record tecnici di recovery limitati |
-| Misure | Legacy Firebase Auth, Security Rules e App Check; target sessione Kinde/Worker, consenso e D1 owner-scoped ancora da collaudare, enforcement live da verificare |
+La matrice per dataset è uno strumento interno di **analisi**, ma prima di qualificarla come registro firmato verificare che per i trattamenti effettivi riporti nome/contatti del titolare e dell'eventuale DPO, finalità, categorie interessati/dati, destinatari, trasferimenti verso paesi terzi **con garanzie concrete**, termini di cancellazione ove possibile e descrizione generale delle misure tecniche/organizzative. Distinguere registrazioni del titolare e del responsabile quando applicabile; un URL al provider non prova una specifica garanzia di trasferimento.
 
-## Attività 3 — Gestione locale degli errori (nessun monitoraggio esterno)
+**Esenzione sotto i 250 addetti:** non concludere automaticamente che un servizio amatoriale non richieda registro. L'art. 30(5) prevede eccezioni, incluse attività non occasionali, rischio e trattamento di categorie particolari: gli utenti esterni possono rendere il registro necessario anche con un solo gestore. [Garante — Registro delle attività](https://www.garanteprivacy.it/registro-delle-attivita-di-trattamento).
 
-| Campo | Contenuto da validare |
-|---|---|
-| Finalità | Stabilità, diagnosi sul dispositivo e recupero da errori di avvio e persistenza |
-| Dati | Marker locali di integrità owner-scoped, senza code di errori o identificativi di sessione per invio diagnostico |
-| Destinatari | Nessun fornitore esterno di Error Monitoring per il client; i log Firebase/Vercel costituiscono trattamenti di servizio separati |
-| Base | Nessuna base dichiarata per telemetria esterna ormai ritirata; per i log provider verificare le rispettive finalità e basi |
-| Retention | Marker locali legati al lifecycle; retention dei log dei servizi esterni da verificare nei provider |
-| Misure | Nessun trasporto o SDK diagnostico, isolamento owner, schermate d'errore e protezioni sui dati conservate |
+**Responsabile degli aggiornamenti:** `[TITOLARE/REFERENTE_DA_ASSEGNARE]`; ultimo aggiornamento e versione validata `[DATA/SHA/REVISIONE_MANCANTI]`. Nessuna firma è dichiarata presente.
 
-## Attività 4 — Account deletion e recovery
+## Istruttoria per finalità e separazione delle basi
 
-| Campo | Contenuto da validare |
-|---|---|
-| Finalità | Cancellazione sicura, idempotenza e recovery cross-device |
-| Dati | Job tecnico, timestamp/stato, hash non reversibile della receipt; nessun dato fitness nel tombstone finale |
-| Retention | 30 giorni per il tombstone tecnico, poi purge giornaliero previsto |
-| Sistema — legacy | Vercel Functions + Firebase Admin + Firestore/Auth |
-| Sistema — target | Worker trusted/D1 + Kinde Management dopo erasure verificata; non attestato come percorso account pubblico |
-| Accesso | Server-only |
+La [valutazione Art. 6/9 con eventuale LIA](legal-basis-assessment.md) esamina, per ciascuna riga, necessità del contratto, obbligo legale specifico, interesse legittimo bilanciato e trattamento sanitario anche **dopo revoca**. Non approva da sola le ipotesi della matrice. La [DPIA preliminare](dpia-risk-assessment-draft.md) mantiene rischio iniziale/residuo non classificato finché non ci sono prove della nuova baseline e una decisione del titolare.
 
-## Attività 5 — Richieste privacy e supporto
+Secondo le [FAQ del Garante sul registro](https://www.garanteprivacy.it/registro-delle-attivita-di-trattamento), un numero ridotto di addetti non elimina automaticamente la necessità di un registro se si trattano categorie particolari o trattamenti non occasionali; confermare il perimetro giuridico e la versione firmata del registro.
 
-| Campo | Contenuto da validare |
-|---|---|
-| Finalità | Gestire diritti, richieste, reclami, supporto e incidenti |
-| Dati | Identità/contatto del richiedente, contenuto della richiesta, evidenze minime, esito |
-| Base | Obbligo legale / gestione rapporto secondo il caso |
-| Retention | `[DEFINE_CASE_FILE_RETENTION]` |
-| Canale | `thelogbook.privacy@gmail.com` (funzionamento dichiarato verificato dal product owner) / `[SUPPORT_EMAIL]` se verrà attivato un supporto separato |
+## Principi di decisione prima del rilascio
 
-## Registro modifiche
+1. **Art. 6 e art. 9 sono piani distinti.** Il consenso esplicito art. 9(2)(a) non sostituisce una base art. 6; la semplice disponibilità della funzione non prova necessità ex art. 6(1)(b). Valutare libertà del consenso e conseguenze del diniego ai sensi dell'art. 7.
+2. **Ospite e account non condividono automaticamente né dati né consenso.** Revoca salute e cancellazione account sono operazioni diverse: la prima deve bloccare fitness e richiedere erasure trusted, senza distruggere automaticamente l'identità Kinde.
+3. **La retention tecnica non giustifica da sola la conservazione.** Distinguere payload sanitari, copie di backup, prove residue, marker anti-resurrection, log, email e file dell'utente; assegnare finalità, TTL, accessi e base per ogni categoria.
+4. **Accessi e diritti:** niente accessi coach/palestra o condivisione tra account; verificare tecnicamente account/owner, diritto di accesso e rettifica, limitazione, opposizione, portabilità e cancellazione con la [procedura diritti](data-subject-rights-procedure.md). Esportazione e pulsante elimina non dimostrano l'evasione completa.
+5. **Dipendenze esterne:** D1 app e Recovery con jurisdiction EU osservata, ma non Worker/log/email. DPA e trasferimenti da accertare secondo il [registro fornitori](vendor-transfer-register.md).
+6. **Screening:** la [scheda DPIA](dpia-screening-template.md) propone cautelativamente una DPIA completa prima del fitness esterno; decisione obbligatorietà, misure residue ed eventuale consultazione vanno validate da professionista.
 
-| Data | Versione | Modifica | Approvata da |
-|---|---|---|---|
-| `[DATE]` | `[VERSION]` | Prima emissione | `[ROLE]` |
+## Tracciabilità e revisione
+
+- Verificato su GitHub main fdf8dcf833c4ffd4ed6e633240b483800c3aeab7 (01/12/2026): AGENTS, regole consenso/telemetria/erasure, pagine Privacy/Termini, quadro Cloudflare e issue #824. La verifica del repository **non** prova l'uso da parte di utenti esterni.
+- Readback Cloudflare in sola lettura (01/12/2026): due D1 TheLogBook Production con jurisdiction eu; quattro Worker TheLogBook elencati. Nessun test D1 scrittura o audit dei dati/log.
+- Fonti normative da sottoporre a validazione: [GDPR artt. 6–9, 12–22, 30, 35](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679), [EDPB diritto d'accesso](https://www.edpb.europa.eu/documents/guideline/guidelines-012022-on-data-subject-rights-right-of-access_it), [Garante DPIA](https://www.garanteprivacy.it/valutazione-d-impatto-della-protezione-dei-dati-dpia-).
+- **Revisioni legali richieste:** valutazione ruolo, basi per ciascuna riga, minimizzazione, DPIA, retention, contratti, diritti e versioni pubbliche. Data/firma del revisore: **mancanti**.

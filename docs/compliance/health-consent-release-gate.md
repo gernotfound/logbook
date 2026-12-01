@@ -3,6 +3,20 @@
 > **Baseline Firebase legacy al 6 novembre 2026**, issue [#824](https://github.com/gernotfound/logbook/issues/824): revoca integrata con [PR #826](https://github.com/gernotfound/logbook/pull/826) e [PR #829](https://github.com/gernotfound/logbook/pull/829). Questa implementazione non attesta il target Kinde/Workers/D1 né il suo fitness account pubblico. La CI non dimostra collaudi autenticati Production.
 > **Gate pre-utenti esterni: NO-GO.** Restano aperti collaudi multi-dispositivo, configurazioni e contratti dei fornitori, validazione giuridica delle basi e della conservazione residua. Questo documento non è un parere legale né una DPIA.
 
+## Stato e gate attuale — Kinde/Workers/D1 (01/12/2026)
+
+**Stato pubblico: identity-only, nessun GO fitness.** Login e registrazione Kinde disponibili non significano consenso sanitario trusted operativo né cancellazione D1 utilizzabile dall'utente. Il binding frontend verso l'API non è un permesso di esercizio; le due D1 Production (app e Recovery) non sono ambienti di prova. Il vecchio protocollo Firebase descritto più sotto è **storia implementativa**, non il gate del nuovo servizio.
+
+| Area | Condizione necessaria prima del primo utente esterno | Dove ottenere la prova |
+|---|---|---|
+| Età, privacy e consenso salute | 18+ autodichiarato separatamente, basi art. 6 e 9 e libertà della scelta validate; consenso trusted che non eredita dati/consenso guest. | [Registro trattamenti](processing-record-template.md), [screening DPIA](dpia-screening-template.md), [CF-05](../../.agents/rules/health-cloudflare-candidate.md). |
+| Revoca e diritti | Backup pre-revoca facoltativo; revoca bloccante anche offline; distinguere `staged`/`pending`, ACK perso, revoca trusted, job completo e nuovo consenso su archivio vuoto. L'identità Kinde resta dopo sola revoca sanitaria. | [Protocollo target e appendice storica](health-consent-technical-protocol.md), [procedura diritti](data-subject-rights-procedure.md), CF-05 #1059. |
+| Cancellazione e inattività | Account deletion Kinde-last distinta dalla revoca; prova di app + Recovery e anti-resurrection. La scelta dei 12 mesi senza email richiede revisione giuridica e verifica del cron **prima** dell'attivazione. | [CF-06](../../.agents/rules/account-cf06-erasure.md), [retention](retention-schedule.md), CF-06 #1060. |
+| Sicurezza e continuità | Cifratura device/cloud, custodia e restore KEK, isolamento proprietario, journal/ACK, offline, concorrenza, failure e recovery provati. Nessuna dichiarazione E2EE non dimostrata. | [Misure tecniche](technical-organizational-measures.md), [stato Cloudflare](../operations/cloudflare-current-state.md), campagna [#1063](https://github.com/gernotfound/logbook/issues/1063). |
+| Informative e fornitori | Testi/versioni pubblici coerenti con **runtime effettivo**, contratti DPA, subprocessor, trasferimenti e retention verificati; presidio privacy e approvazione professionale. | [#824](https://github.com/gernotfound/logbook/issues/824), [fornitori](vendor-transfer-register.md), [procedura diritti](data-subject-rights-procedure.md). |
+
+**Gate unico:** checklist LEGAL-1–5 in [#824](https://github.com/gernotfound/logbook/issues/824), prove funzionali in [CF-09 #1063](https://github.com/gernotfound/logbook/issues/1063), decisione esplicita del proprietario. Nessuna riga di questa tabella è una prova di completamento. Aggiornare le versioni legali e i Worker/test coordinatamente se cambiano le informative; non applicare nuove versioni solo in documentazione.
+
 ## Decisioni di prodotto per la beta pubblica (6 novembre 2026)
 
 - La **beta è l'applicazione completa attuale**, non una variante limitata: registrazione libera a qualsiasi maggiorenne, senza inviti e senza introdurre restrizioni artificiali alle funzioni. La dicitura beta non esonera dagli obblighi GDPR o dai requisiti di sicurezza.
@@ -20,7 +34,7 @@ La PWA tratta allenamento, alimentazione, misurazioni corporee, sonno e annotazi
 
 Fonti per la revisione: [GDPR, artt. 6, 7, 9, 13, 17 e 25](https://eur-lex.europa.eu/eli/reg/2016/679/oj); [EDPB, Linee guida 05/2020](https://www.edpb.europa.eu/documents/guideline/guidelines-052020-on-consent-under-regulation-2016679_en); [Garante Privacy, principi fondamentali](https://garanteprivacy.it/web/guest/home/principi-fondamentali-del-trattamento).
 
-## Decisione approvata e implementata — 6 novembre 2026
+## Implementazione storica Firebase integrata — 6 novembre 2026 (non attiva per il fitness Kinde)
 
 1. **Prima della revoca:** backup JSON facoltativo, offerto senza renderlo un ostacolo all'esercizio della revoca. Il file esportato è sotto il controllo dell'utente e contiene dati in chiaro.
 2. **Revoca account:** sospensione immediata delle funzionalità fitness. La conferma trusted registra `health_consent_withdrawals/{uid}` e accoda `health_data_erasures/{uid}` nella **stessa transazione Firestore**. Worker con lease/retry e cron cancellano i dati applicativi, verificano i residui e rimuovono la chiave cloud soltanto alla finalizzazione sicura. **Firebase Authentication rimane attiva come identità di account**, salvo richiesta distinta di cancellazione account.
@@ -49,11 +63,11 @@ L'endpoint rights-only può continuare a gestire stati di revoca previsti dal pr
 - Guest, guest→account, logout, export precedente alla revoca e account deletion separata.
 - Rules Emulator, CI canonica exact-SHA, accessibilità e UI su dispositivi, temi e viewport pertinenti.
 
-## Gate pre-utenti esterni — aperto
+## Evidenze e verifiche residue della baseline Firebase — storico, non gate Kinde
 
 - [x] Decisione prodotto e implementazione integrate: PR #826 (revoca con cancellazione automatica e backup precedente facoltativo), PR #829 (rimozione riaccettazione offline obsoleta).
 - [ ] Collaudo end-to-end **autenticato** con dati sintetici su dispositivi distinti, inclusi fallimenti, retry, copie offline e verifica delle raccolte/chiave cloud. CI e deploy non sostituiscono la prova runtime.
-- [ ] Verifica live di Firestore location, PITR/backup e regole di restore, configurazioni Firebase/App Check, trattamento log e trasferimenti dei provider.
+- [ ] Verifica live di Firestore location, PITR/backup e regole di restore, configurazioni Firebase/App Check, trattamento log e trasferimenti dei provider **solo se ancora pertinenti al loro uso effettivo legacy**; il gate Cloudflare è quello nella prima tabella.
 - [ ] Verificare DPA, subprocessori, localizzazione, trasferimenti, log, email/OAuth e retention dei fornitori **effettivamente usati al GO Cloudflare/Kinde**; il vecchio Vercel sospeso non è automaticamente un requisito contrattuale del nuovo stack.
 - [ ] Matrice per finalità con artt. 6 e 9, minimizzazione e termini motivati per marker/ricevute/Auth/copie provider, procedura diritti e screening DPIA validati da professionista competente.
 - [ ] Informativa pubblica e documenti approvati per i primi utenti esterni; decisione GO motivata. Sino ad allora: **NO-GO**.

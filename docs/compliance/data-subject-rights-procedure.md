@@ -1,81 +1,68 @@
-# Procedura diritti interessati — TheLogBook
+# Procedura per i diritti degli interessati — TheLogBook
 
-> Procedura interna. Il canale privacy è indicato sotto; prima dell'apertura a terzi organizzare il monitoraggio e mantenere la procedura coerente con le capacità tecniche effettive.
+> Procedura **interna** per il servizio destinato a utenti esterni. Revisione documentale 1 dicembre 2026. Non attesta procedure organizzative attive, collaudi Production o validazione giuridica.
 
-## Canali
+## Perimetro e canale
 
-- Privacy: `thelogbook.privacy@gmail.com` (recapito dichiarato, funzionamento confermato dal product owner il 5 novembre 2026; organizzare controllo periodico della casella e registrazione delle richieste)
-- Supporto: `[SUPPORT_EMAIL]`
-- Capacità tecniche per perimetro: guest con backup/esportazioni locali; il flusso account Firebase legacy include rettifica, revoca/riaccettazione e cancellazione trusted dei dati distinta dall'identità. Il percorso account Kinde/Workers/D1 resta candidato non esposto pubblicamente per fitness e diritti; le capacità effettive vanno riverificate prima di trattare richieste reali. Per contratti e limiti usare [Consenso](../../.agents/rules/health-consent.md), [Ciclo account](../../.agents/rules/account-lifecycle.md) e [Portabilità](../../.agents/rules/backup-and-portability.md); questa procedura non certifica collaudi live.
+- **Contatto privacy dichiarato:** thelogbook.privacy@gmail.com. Il PO ne ha confermato il funzionamento il 5/11/2026; non è verificato il monitoraggio regolare, il presidio sostitutivo né il ciclo di cancellazione delle email. La casella è **Gmail consumer**, non un servizio con DPA Google Workspace attestato.
+- **Confine pubblico osservato nel repository:** pagine e gateway Kinde **identity-only**. Funzioni fitness cloud, consenso trusted D1, export rights-only e cancellazione Kinde-last sono candidati senza GO integrato. Non rappresentare le capacità di codice, CI o test locali come esiti Production.
+- **Guest:** archivio locale gestito sul dispositivo; distinguere capacità effettive di esportazione e cancellazione del dispositivo dall'assistenza del titolare. Non affermare di poter leggere o cancellare da remoto un archivio guest.
+- **Legacy:** i percorsi Firebase/Firestore/Vercel ancora presenti nel codice non definiscono la procedura del nuovo servizio; eventuali dati legacy richiederebbero inventario e mandato separati, non una migrazione automatica.
 
-## Decisione operativa aggiornata — 6 novembre 2026
+## Ricezione, apertura e scadenze
 
-Alla revoca del consenso salute (account), le funzioni fitness sono sospese subito; il backend trusted **accoda automaticamente la cancellazione dei dati applicativi quando la revoca viene confermata**, senza eliminare l'identità Firebase Auth. Il backup JSON è offerto prima della revoca ed è **facoltativo**: una mancata esportazione non blocca la revoca. Il worker registra stati `requested/deleting/verifying/failed/complete`; solo un `complete` con prova dell'epoch autorizza la pulizia locale. Per revoche offline, distinguere stato locale pending e registrazione server. La modalità ospite purga l'archivio locale e termina la sessione. L'account deletion rimane una richiesta distinta.
+1. Ricevere richieste sul canale pubblicato, anche quando formulate senza terminologia giuridica o provenienti da un indirizzo diverso da quello dell'account; non imporre il solo pulsante nell'app come canale esclusivo. Non chiedere di inviare password, token o dati sanitari non necessari via email.
+2. Registrare un identificativo di caso DSR-ANNO-NNN, data/ora UTC della ricezione, diritto richiesto, identificativo minimo del richiedente, sistemi da considerare, responsabile e **scadenza di calendario**. Verificare l'identità in modo proporzionato; informazioni supplementari solo in caso di ragionevoli dubbi e nella misura necessaria (art. 12(6)). Documentare il motivo, senza raccogliere documenti d'identità sistematicamente.
+3. Rispondere senza ingiustificato ritardo e di norma **entro un mese dalla ricezione** (art. 12(3)). Solo quando necessario per complessità/numero di richieste, proroga fino a **due mesi ulteriori**, comunicando all'interessato entro il primo mese proroga e motivazione. Il mancato seguito richiede le comunicazioni previste dall'art. 12(4), senza silenzio o chiusura automatica.
+4. Trattare gratuitamente di regola; eventuale contributo o rifiuto per richieste manifestamente infondate/eccessive richiede valutazione e motivazione conformi all'art. 12(5). Per una richiesta impossibile da identificare applicare art. 11/12 con motivazione ed eventuale assistenza, non cancellazione indiscriminata.
+5. Conservare nel case file soltanto informazioni essenziali, esito, eccezioni, prova di invio della risposta e scadenza. La **durata di conservazione dei case file e delle email resta da determinare e validare**, non scegliere automaticamente 30 giorni o tempo indefinito.
 
-Le precedenti note sulla cancellazione **solo su richiesta separata** sono storiche e non descrivono il nuovo flusso approvato. Restano verifiche legali/provider aperte per la conservazione delle prove tecniche e le copie non direttamente controllabili dal client.
+## Istruzioni operative per diritto e dataset
 
-## Apertura del caso
-
-Assegnare un identificativo `DSR-[YYYY]-[NNN]` e registrare soltanto quanto necessario:
-
-- data e ora di ricezione;
-- diritto richiesto;
-- canale di ricezione;
-- account o identità interessata;
-- verifica dell'identità proporzionata al rischio;
-- sistemi da interrogare;
-- termine di risposta;
-- azioni eseguite;
-- risposta ed esito;
-- eventuale motivo di limitazione o rifiuto.
-
-Non richiedere più dati identificativi di quanto necessario a verificare il richiedente.
-
-## Tempi
-
-Usare come riferimento l'Art. 12 GDPR: risposta senza ingiustificato ritardo e, in generale, entro un mese dalla richiesta. Eventuali proroghe sono ammesse soltanto alle condizioni previste dalla normativa e devono essere comunicate con relativa motivazione.
-
-## Mappatura diritto → capacità
-
-| Diritto | Capacità/procedura corrente |
+| Richiesta | Azione e controllo obbligatorio |
 |---|---|
-| Accesso | Informazioni sul trattamento + raccolta dei dati applicabili; usare export quando adeguato alla richiesta concreta |
-| Rettifica | Funzioni di modifica in app; intervento documentato se un dato non è editabile direttamente |
-| Cancellazione | La revoca trusted avvia automaticamente la cancellazione dei dati applicativi mantenendo Firebase Auth; `Elimina account` è distinto. Verificare il job corretto, l'epoch, la chiave cloud e il cleanup locale autorizzato; considerare copie provider e file esportati |
-| Portabilità | Backup JSON / export CSV; verificare che il formato copra il perimetro richiesto |
-| Limitazione | `[DEFINE_IF_REQUIRED]`; non esiste oggi un flag generico di restriction |
-| Opposizione | Valutare i trattamenti effettivamente basati sul legittimo interesse, inclusi eventuali log tecnici dei fornitori se questa è la base giuridica applicabile; non presumere un servizio di telemetria applicativa |
-| Revoca consenso dati salute | Blocco immediato fitness; esportazione JSON facoltativa **prima** della conferma, erasure automatica al trusted withdraw (PR #826), senza eliminare Auth. Pending offline non equivale a successo server; re-consenso solo dopo job completo e archivio vuoto. Collaudo multi-device e validazione legale restano aperti |
-| Reclamo | Informare del diritto di rivolgersi all'autorità di controllo competente |
+| **Informazione/accesso (art. 15)** | Identificare tutte le categorie pertinenti della [matrice](processing-record-template.md): identità Kinde, sessioni, eventuale ciphertext e dati locali accessibili, prove di consenso, log, email/case file. L'export JSON/CSV, se disponibile, non sostituisce automaticamente tutte le informazioni dell'art. 15. Non divulgare altri owner, segreti o dati di terzi. |
+| **Rettifica (art. 16)** | Distinguere dato modificabile dall'interessato, attributi Kinde e dati non direttamente modificabili. Verificare esito e propagazione; non sovrascrivere ricevute/epoch di sicurezza. |
+| **Cancellazione (art. 17)** | Distinguere: revoca salute (account preservato), eliminazione account (identità Kinde per ultima) e inattività (decisione 12 mesi non attestata attiva). Non comunicare “completato” prima della prova trusted dell'erasure applicabile; verificare marker minimi, copie provider e dispositivi offline. |
+| **Limitazione (art. 18)** | Nessun interruttore generico di restriction verificato: gestione individuale con valutazione competente; non improvvisare flag o cancellazioni. Registrare esigenza e misura sicura approvata, eventualmente assegnare implementazione a T1. |
+| **Portabilità (art. 20)** | Verificare condizioni di applicabilità, dati effettivamente coperti, formato, identità/owner e completezza. Esportazioni locali/copy JSON/CSV possono non includere account, metadati e backup; non dichiararle complete senza confronto col dataset. |
+| **Opposizione (art. 21)** | Individuare i singoli trattamenti su art. 6(1)(e)/(f), compresi eventuali log di sicurezza; documentare valutazione e decisione, senza presumere che tutto il servizio sia fondato sul legittimo interesse. |
+| **Revoca del consenso sanitario (art. 7(3))** | Bloccare tempestivamente il fitness sul dispositivo; backup JSON facoltativo **prima** della conferma. Se account online, richiedere conferma trusted di revoca ed erasure; se offline, registrare pending e non promettere l'esecuzione cloud finché non riconciliata. Nuovo consenso solo su archivio vuoto dopo prova trusted completa. Non cancellare l'identità come effetto implicito. |
+| **Reclamo o richieste ulteriori** | Informare della possibilità di ricorso al Garante; verificare obblighi e competenze applicabili, instradando gli incidenti al [runbook](incident-breach-runbook.md). |
 
-## Gestione della revoca e richieste successive — issue #824
+## Percorso multi-sistema e verifica della revoca
 
-**Comportamento del repository:** la revoca sospende immediatamente il fitness. Se online, il backend registra la revoca e accoda il job di erasure **nella stessa transazione**; in assenza di rete lo stato locale è pending finché non avviene la riconciliazione trusted. La cancellazione riguarda archivi applicativi e chiave cloud, **non** Firebase Authentication. Il guest elimina i dati locali e termina la sessione. Il vecchio percorso di cancellazione solo dopo un secondo clic e la riaccettazione offline di archivi precedenti sono superati dalle PR #826/#829.
+1. Classificare contesto **guest locale**, **Kinde identity-only**, **candidato Kinde/D1 fitness**, o **legacy separato**. Registrare quale stato è stato *osservato* e quale è soltanto atteso. Verificare l'account attraverso sessione e prova proporzionata anche quando l'email è cambiata o non è più verificabile; non bloccare automaticamente i diritti.
+2. Prima di ogni azione identificare perimetro e proprietario: dispositivo/IndexedDB, identità e sessioni Kinde, Workers e D1 app/Recovery, eventuali copie/backup/log dei fornitori, casella Gmail e case file. Verificare le capacità e gli accessi disponibili, senza recuperare segreti o dati di altri account.
+3. Per la **revoca salute**, distinguere evento locale pending, conferma trusted, job richiesto/in corso/failed/complete e pulizia locale owner-scoped. Solo lo stato server finale con prove di epoch/chiave/marker applicabili può attestare erasure cloud. La riaccettazione dopo revoca non recupera il journal cancellato e non è consentita sul vecchio archivio. I file esportati e dispositivi perennemente offline non sono rimovibili a distanza.
+4. Per la **cancellazione account**, seguire il contratto candidato [CF-06](../../.agents/rules/account-cf06-erasure.md): deny/anti-resurrection, prova di eliminazione dell'app e Recovery e soltanto alla fine l'identità Kinde. Ricevuta di avvio, timeout, lost ACK o cookie recovery **non** equivalgono a completion.
+5. Per l'**inattività**, la soglia decisa è 12 mesi di calendario UTC dall'ultima attività autenticata osservata online, consultazioni comprese, senza email preventiva. È una **decisione prodotto da validare**, non prova che cron o cancellazione siano attivi. Non utilizzare la sola assenza di sync per dichiarare inattività.
+6. Acquisire le prove minime di esito per ogni sistema realmente interessato; annotare limiti, backup, ragioni di eventuale conservazione o impossibilità. Non esportare dati salute via email non protetta come comodità operativa.
+7. Inviare la risposta con attività compiute, esclusioni motivate, eventuale limitazione/proroga e possibilità di reclamo; chiudere solo dopo la prova della risposta e dell'esito. In caso di impedimento tecnico, mantenere il caso aperto e assegnare requisito tecnico a T1 senza dichiarare successo.
 
-L'utente può esportare facoltativamente i dati **prima della revoca**; la scelta di non esportare non la impedisce. Durante un job attivo non è garantita l'esportazione cloud completa: non tentare di ignorare i guard di cancellazione e non presentare copie parziali come complete. Gestire eventuali domande di accesso o portabilità successive sulla base dei dati realmente esistenti, delle copie disponibili e degli obblighi applicabili; motivare l'eventuale impossibilità con risposta individuale, non con un presunto diritto di retention indefinita.
+## Scheda minima per un caso di esercizio dei diritti (bozza organizzativa)
 
-**Verifica del completamento:** distinguere local pending, revoca trusted e job `requested/deleting/verifying/failed/complete`. Prima di affermare la cancellazione, controllare prova trusted `complete`, epoch/revisione coerenti, chiave cloud eliminata, sottoraccolte previste e residui inattesi, pulizia owner-scoped locale. Dopo la retention di 30 giorni della ricevuta, il GET può ricostruire il completamento dalla epoch server persistente solo con UID coerente, consenso ancora `withdrawn`, `revision = erasedBeforeRevision + 1` e chiave cloud assente; non dedurlo dal marker client. Verificare separatamente l'eventuale copia provider e i limiti dei dispositivi offline. Un job fallito o una copia non verificata devono essere dichiarati come tali. La cancellazione dell'identità Auth richiede la procedura account deletion separata.
+Compilare **solo in un archivio privato autorizzato**, con accesso limitato: **non** inserire casi reali, UID, email, copie di documenti, token o dati sanitari in GitHub, issue, PR, log CI o fixture. Lo schema è pronto per essere valutato, ma non stabilisce un sistema di ticketing né una durata di conservazione.
 
-**Resta aperto prima di utenti esterni:** determinare per finalità basi giuridiche artt. 6 e 9, libertà del consenso, conservazione e accessi dei marker/receipt/Auth/log/case file, procedure presso i fornitori e trasferimenti. Il codice e le regressioni non sostituiscono collaudi autenticati multi-dispositivo né parere professionale. Vedi [gate di consenso](health-consent-release-gate.md), [retention](retention-schedule.md) e [registro fornitori](vendor-transfer-register.md).
+| Campo minimo | Istruzione e vincolo |
+|---|---|
+| ID e date | `DSR-ANNO-NNN`; data/ora UTC di **ricezione**, data della risposta, scadenza del mese di calendario e, se approvata/motivata, estensione comunicata entro il primo mese. Non usare un contatore fisso di 30 giorni. |
+| Richiesta e canale | Diritto/i richiesti, eventuale chiarimento, canale di risposta appropriato e recapito minimo necessario, senza trascrivere l'intera email quando evitabile. |
+| Identificazione e ambito | Stato `da verificare/verificato/dubbio motivato/non identificabile`, metodo e motivazione essenziali, categoria `guest`, `identity-only`, `Kinde/D1 candidato` oppure `legacy separato`. Non acquisire documenti di identità sistematicamente. |
+| Owner interno e fasi | Responsabile operativo, eventuale sostituto, stato `ricevuto/istruttoria/in attesa tecnica/in attesa chiarimenti/risposto/chiuso` e riferimento privato alle prove. La richiesta non è chiusa perché un job è stato solo avviato. |
+| Sistemi esaminati | Perimetro effettivo per dispositivo, Kinde, Worker/D1 app e Recovery, provider e Gmail/case file. Per ogni sistema: `non applicabile/non accessibile/da verificare/esito verificato` e motivo; mai dichiarare «nessun dato» basandosi sul solo silenzio API. |
+| Azione ed esito | Decisione motivata per ogni diritto; attestazione dell'azione realmente conclusa, eventuali limiti (offline, esportazioni, backup, dati di terzi), motivo di conservazione residua e prova minima di risposta. |
+| Escalation e sicurezza | Blocco esterno o rischio incidente, data di escalation al [runbook](incident-breach-runbook.md), dipendenza tecnico-legale/CF interessata e misura temporanea autorizzata. Vietati reset e cancellazioni indiscriminate. |
+| Chiusura e retention | Responsabile e data dell'esito; **scadenza di cancellazione del fascicolo da definire e validare** insieme a inbox, allegati e risposte. Eventuale sospensione motivata della cancellazione richiede verifica legale. |
 
-## Flusso operativo
+Se un'operazione sul server è `pending`, `failed`, non raggiungibile o richiede accesso Production non autorizzato, registrare il blocco e comunicare in modo accurato lo stato effettivo; **non** qualificare l'azione come conclusa. L'adozione del template richiede approvazione organizzativa, accessi protetti, presidio della casella e verifica del canale di risposta.
 
-1. Ricevere e classificare la richiesta.
-2. Verificare l'identità in modo proporzionato.
-3. Identificare tutti i sistemi pertinenti: dispositivo, Firestore/Auth, eventuali log tecnici presso i fornitori e case file; non attribuire alla PWA code diagnostiche applicative non più presenti.
-4. Eseguire le azioni consentite dagli strumenti correnti.
-5. Se un sistema richiede un intervento manuale, registrare chi lo ha eseguito e l'evidenza minima.
-6. Controllare che l'esito sia coerente su tutti i sistemi interessati.
-7. Rispondere in linguaggio chiaro indicando cosa è stato fatto, eventuali eccezioni e i relativi motivi.
-8. Chiudere il caso soltanto dopo verifica dell'esito.
+## Presidio da predisporre e approvare prima degli utenti esterni
 
-## Chiusura del caso
+- [ ] Responsabile e sostituto della casella con frequenza di controllo che rispetti le scadenze; accessi minimi, MFA, canale di escalation e registro ricezioni senza informazioni sanitarie superflue.
+- [ ] Modello di identificazione proporzionato, comunicazione di risposta/proroga/rifiuto e modalità di trasmissione sicura; template da validare.
+- [ ] Retention del case file, inbox/allegati e risposte, criteri di eliminazione, eventuale legal hold motivato e verifica dei diritti anche presso i fornitori.
+- [ ] Collaudi integrati autorizzati del candidato su revoca, account deletion, rights-only, offline, reinstallazione/dispositivo alternativo e backup, con evidenze separate da test e CI; fonte tecnica #1063.
+- [ ] Validazione professionale della matrice, degli obblighi e delle eccezioni; registrare revisore, data e versione applicabile.
 
-Prima della chiusura:
-
-- `[ ]` tutti i sistemi pertinenti sono stati considerati;
-- `[ ]` le evidenze conservate sono minimizzate;
-- `[ ]` eventuali dati non cancellati sono indicati con motivazione e durata;
-- `[ ]` la risposta finale è stata inviata;
-- `[ ]` eventuali gap sistemici emersi hanno una remediation assegnata;
-- `[ ]` RoPA, DPIA, retention o informativa sono stati aggiornati se la richiesta ha evidenziato un cambiamento necessario.
+**Fonti:** [GDPR artt. 11–22](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679); [EDPB, Linee guida 01/2022 sul diritto d'accesso](https://www.edpb.europa.eu/documents/guideline/guidelines-012022-on-data-subject-rights-right-of-access_it). Questa procedura non costituisce parere legale.

@@ -8,6 +8,8 @@
 
 **Decisione del product owner:** l'account cloud viene cancellato dopo **12 mesi senza attività autenticata rilevata online**, senza email preventiva. È una scelta del servizio, non una durata prescritta dal GDPR. L'utilizzo esclusivamente offline non rinnova il termine: il proprietario ha accettato questo rischio, che va spiegato all'utente.
 
+**Il testo pubblico oggi descrive la cancellazione dopo 12 mesi come già operante, mentre non vi è evidenza di attivazione del processo Kinde/D1.** Prima di pubblicare un aggiornamento legale o di aprire ad altri utenti, coordinare con T1 e con il revisore la formulazione, la versione delle informative e la prova runtime, senza cambiare il contratto Auth/consenso unilateralmente. Non abilitare cron su questa base documentale.
+
 Il candidato tecnico deve ancora dimostrare in Production: attività foreground autentica senza falso aggiornamento da sync in background, scadenza di calendario UTC, race con login e altri dispositivi, erasure sotto lease con verifica primaria, Recovery anti-resurrection e identità Kinde rimossa per ultima. La presenza del codice e della CI non attesta l'attivazione del cron né la cancellazione effettiva.
 
 ## Matrice delle categorie di dati
@@ -29,6 +31,21 @@ Il candidato tecnico deve ancora dimostrare in Production: attività foreground 
 | **Cloudflare Web Analytics** | Statistiche aggregate di traffico e prestazioni | Solo per configurazione e finalità approvate, senza trasmissione di contenuti salute o identità | Autorizzato come feature finale; `rum=manual`, `auto_install=false`, ruleset disabilitato al readback |
 | **Email al contatto Privacy (Gmail consumer)** | Risposta a richieste ed esercizio diritti | Tempo necessario a istruire la richiesta e documentarne l'esito, salvo obblighi legali e tutela concreta di diritti; eliminare il superfluo | Google non offre DPA da responsabile per Gmail consumer; verificare idoneità, accessi e procedura di pulizia |
 
+## Controlli di ciclo di vita, trigger e scadenze — ancora da approvare
+
+| Classe di dato / copia | Evento tecnico | Verifica necessaria prima della dichiarazione di cancellazione | Decisione giuridica residua |
+|---|---|---|---|
+| Contenuti fitness cifrati D1 | Revoca trusted, account deletion o inattività | Prova terminale owner+epoch, assenza payload/chiave quando richiesta, Recovery separata; un ACK perso non è successo | Conservazione e trattamento degli eventuali marker dopo revoca, inclusa condizione art. 9 |
+| Identità Kinde e sessioni | Account deletion **distinta**, Kinde-last | Conferma da identity provider, negazione accessi, log/copie separati | Obblighi e tempi delle copie Kinde, esercizio diritti sul provider |
+| Marker deny, consenso e ricevute | Finalizzazione o scadenza specifica del protocollo | Controllo anti-resurrection dopo restore e deduplicazione; non purgare una prova necessaria a bloccare replay | Minimizzazione, base art. 6 e condizione art. 9 ove possibile, termine motivato |
+| Backup/Time Travel D1 e fornitori | Finestra di retention del provider | D1 7 giorni Free / 30 Paid dove applicabile **non** prova tempi di cancellazione delle altre copie, né cancellazione immediata dal backup | Periodi e deroghe del fornitore, trasparenza e obblighi contrattuali |
+| Cookie e log di sicurezza | Scadenza token/log o revoca sessione | Verificare scopo, accessi, TTL, backup e contenuto IP/URL; non confondere cookie browser con log server | Base, durata, informativa e diritti |
+| Case file e messaggi Gmail privacy | Esito/chiusura del caso ed eventuale contenzioso | Pulizia separata di fascicolo, inbox, allegati, bozze/cestino, copie terzi nei limiti del servizio | **Nessun termine approvato**; evitare durata indefinita o cancellazione immediata che impedisca prova legittima |
+
+**Calcolo della scelta «12 mesi» da validare prima dell'attivazione:** evento iniziale misurabile (es. creazione account **se legalmente approvata**), ultimo uso autenticato **osservato online** incluse consultazioni, corretto calendario UTC su cambio anno/mese e 29 febbraio, contemporaneità con login/multidevice e clock non affidabile, fallimenti provider e protezione anti-false-delete. Non introdurre una «proroga tacita» o preavvisi email contrari alla decisione del PO senza una nuova decisione di prodotto. La scelta senza email e il rischio offline **non** eliminano il dovere di trasparenza, proporzionalità o protezione contro errori.
+
+**Prima di operare in Production:** motivazione legale dei 12 mesi, responsabilità e informativa validate; prova tecnica CF-06/08/09 e GO specifico a cron, account e dati. La presenza di una colonna «evento» non abilita automaticamente job o cancellazioni.
+
 ## Basi giuridiche e criteri di proporzionalità
 
 - **Account e servizio richiesto:** art. 6(1)(b) quando il trattamento è effettivamente necessario all'esecuzione del servizio.
@@ -36,6 +53,10 @@ Il candidato tecnico deve ancora dimostrare in Production: attività foreground 
 - **Sicurezza e prevenzione abusi:** art. 6(1)(f), previo bilanciamento e minimizzazione dei dati tecnici necessari.
 - **Obblighi, richieste privacy, prove di erasure:** art. 6(1)(c) quando applicabile; difesa di diritti e dati residui richiedono una finalità e un termine effettivamente motivati.
 - **Analytics aggregate:** esaminare la configurazione effettiva e l'applicabilità delle norme ePrivacy prima di abilitare il beacon. L'assenza di cookie non è una conclusione automatica su ogni obbligo.
+
+Per scegliere le basi delle singole finalità usare [istruttoria Art. 6/9 e LIA](legal-basis-assessment.md). Per le risposte degli interessati e la durata dei fascicoli usare [playbook organizzativo](privacy-operations-playbook.md). Nessuna retention è qui equiparata a un termine di legge senza prova dell'obbligo.
+
+**Diritti e conservazione dei fascicoli:** per richieste privacy ricevute via Gmail consumer occorre stabilire un responsabile del presidio, frequenza di controllo, criterio di identificazione, retention delle email/allegati/case file e verifiche di cancellazione. Non sostituire una durata inventata alla valutazione degli obblighi. Vedere [procedura diritti](data-subject-rights-procedure.md) e [matrice Art. 30](processing-record-template.md).
 
 ## Gate prima di utenti esterni
 

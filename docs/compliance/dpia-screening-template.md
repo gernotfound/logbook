@@ -35,6 +35,10 @@
 6. **Fornitori e trasferimenti non adeguatamente governati:** DPA/ruoli, subprocessori, giurisdizioni, durate backup e log, eventuali trasferimenti extra SEE, autorizzazione minima e procedure d'incidente.
 7. **Richieste privacy via email consumer:** esposizione di identità e contenuti al provider della casella; limitare informazioni richieste, accessi, conservazione e inoltri.
 
+## Istruttoria dettagliata e distinzione dai criteri del Garante
+
+La [bozza DPIA completa di matrice dei rischi](dpia-risk-assessment-draft.md) applica singolarmente i **nove criteri WP248 richiamati dal Garante** e documenta segnali, controevidenze, misure e prove mancanti. Non dedurre «assenza di rischio elevato» dalla mancata dimostrazione di larga scala o dall'assenza di profilazione. La presenza di più indizi e dei rischi su revoca, erasure e utenti offline giustifica **cautelativamente la preparazione** della DPIA, la cui conclusione giuridica compete al titolare/revisore. Fonti: [elenco Garante art. 35(4)](https://www.garanteprivacy.it/home/docweb/-/docweb-display/docweb/9058979) e [Garante DPIA](https://www.garanteprivacy.it/valutazione-d-impatto-della-protezione-dei-dati-dpia-).
+
 ## Esito dello screening
 
 **Decisione cautelativa di progetto: predisporre una DPIA completa prima di rendere disponibili le funzioni fitness a utenti esterni.** L'esito è motivato dalla combinazione di cronologie sanitarie potenzialmente dettagliate, account/cloud, sincronizzazione multi-dispositivo e complessità di revoca/cancellazione. Non costituisce l'affermazione che ogni app di fitness sia automaticamente soggetta a DPIA obbligatoria: la qualificazione giuridica finale, la probabilità e gravità dei rischi residui e l'eventuale necessità di consultazione preventiva vanno decise sul trattamento effettivo.
