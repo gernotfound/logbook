@@ -1,5 +1,24 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-05/06/08 · Rights-only dopo cancellazione account (T1, candidato 01/12/2026)
+
+**Finding verificato in codice:** la D1 Recovery registra l'account erasure
+in `recovery_account_erasure_denials`, ma lascia lo stato di consenso sanitario
+`withdrawn` se lo era già. La precedente verifica rights-only guardava
+solo stato withdrawn e cutoff terminale: un rollback della D1 applicativa
+poteva far riconsegnare ciphertext e ADK storici nonostante la cancellazione
+account già accettata. Il candidato nel branch `T1` / PR #1605 completa
+la prova rights-only con il deny account nella stessa lettura primaria
+del registro esterno, sia per document scan sia per rilascio ADK, con
+readback post-crypto. Test sintetici OAuth Kinde/SQLite e race di erasure;
+nessuna D1 Production alterata o account reale cancellato.
+
+Il fix resta candidato non integrato e non certifica rollout dei binding
+Kinde/AuthGate, stato open Recovery, cancelleria provider, restore o GO
+fitness. Diritti dopo la sola revoca sanitaria restano ammessi nel perimetro
+già autorizzato; dopo decisione di cancellazione account sono negati.
+
+
 ## CF-03/08 · Fence identità account Kinde — candidato T1, 01/12/2026
 
 Il branch `T1` (PR #1605) contiene il primo collegamento candidato tra

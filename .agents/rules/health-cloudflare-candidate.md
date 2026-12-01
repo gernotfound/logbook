@@ -1,5 +1,28 @@
 # Consenso e diritti salute Kinde/D1 — candidato CF-05/06
 
+## CF-05/06/08 — Cancellazione account prevale su diritti post-revoca (T1, candidato 01/12/2026)
+
+La sola revoca sanitaria consente un recupero temporaneo **di ciphertext e
+ADK preesistente** finché il job sanitario è pendente e la D1 Recovery
+indipendente prova lo stesso stato `withdrawn` senza cutoff terminale.
+L'accettazione successiva di **cancellazione account** ha priorità:
+`recovery_account_erasure_denials` deve bloccare ogni nuova lettura
+rights-only, anche se la D1 applicativa ripristinata continua a presentare
+principal/sessione attiva, consent withdrawn e job pending. Il trigger
+Recovery non trasforma in `blocked` una floor sanitaria già `withdrawn`;
+perciò il solo controllo stato/cutoff era insufficiente.
+
+Il guard comune `requireIndependentOwnerFence(..., 'rights')` legge il
+deny account **nella stessa SELECT primaria** del floor/cutoff e rifiuta
+valori mancanti, nonzero o anomalie. Si applica a `/v1/rights/scan` e
+`/v1/cloud-key/rights-export`, entrambe con controllo ripetuto dopo gli
+effetti asincroni e nessuna riemissione di ADK. Regressioni su due SQLite
+indipendenti con callback Kinde firmato sintetico coprono
+withdraw→rights→account deny, altro owner e deny durante unwrap.
+Non è una prova di erasure completa, data recovery o permesso di rilascio
+Production; il frontend pubblico rimane identity-only.
+
+
 **Quando leggere:** consenso iniziale Kinde, revoca, riaccettazione, rights-only, export ed erasure D1, inclusi race, lost ACK e recovery.
 
 **Non inferire:** consenso guest, snapshot locale o prova di job non autorizzano il cloud né provano cancellazione completa.
