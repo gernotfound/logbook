@@ -24,6 +24,7 @@ describe('Empirical Challenger: Sleep Format HH:MM Adversarial Stress Test Suite
         it('rejects non-clock numeric inputs without converting pre-launch values', () => {
             for (const input of [0, 0.01, 7.5, 24, NaN, Infinity, '0', '7', '7,5', '8h', '7.5H']) {
                 expect(formatSleepTime(input)).toBe('');
+                expect(parseSleepInput(input)).toBeNull();
             }
         });
 
@@ -37,6 +38,9 @@ describe('Empirical Challenger: Sleep Format HH:MM Adversarial Stress Test Suite
             expect(formatSleepTime(NaN)).toBe('');
             expect(formatSleepTime(Infinity)).toBe('');
             expect(formatSleepTime(-Infinity)).toBe('');
+            expect(formatSleepTime(Number.MAX_SAFE_INTEGER)).toBe('');
+            expect(formatSleepTime(-0.0001)).toBe('');
+            expect(formatSleepTime(23.99)).toBe('');
         });
 
         it('handles valid time strings in various formats', () => {
@@ -45,6 +49,8 @@ describe('Empirical Challenger: Sleep Format HH:MM Adversarial Stress Test Suite
             expect(formatSleepTime('7:30')).toBe('07:30');
             expect(formatSleepTime('7:5')).toBe('07:05');
             expect(formatSleepTime('0:0')).toBe('00:00');
+            expect(formatSleepTime('0:00')).toBe('00:00');
+            expect(formatSleepTime('00:0')).toBe('00:00');
             expect(formatSleepTime('23:59')).toBe('23:59');
             expect(formatSleepTime('  08:15  ')).toBe('08:15');
         });
@@ -72,11 +78,18 @@ describe('Empirical Challenger: Sleep Format HH:MM Adversarial Stress Test Suite
                 '::',
                 ':30',
                 '08:',
-                '   '
+                '   ',
+                '-00:30', '99:99', '12:60', '23:60', '24:59', '00:99',
+                '10:100', '100:00', '12:00:00', '12:--',
+                '<script>alert(1)</script>', '8 hours', '8h30m',
+                '8:30am', '8:30 PM', 'eight hours', 'N/A', 'true', 'false',
+                '24.0', '7.5h', ' 8.25 h '
             ];
 
             for (const item of malformed) {
                 expect(formatSleepTime(item), `Expected empty string for malformed input: "${item}"`).toBe('');
+                expect(parseSleepInput(item)).toBeNull();
+                expect(isSleepTimeValid(item)).toBe(false);
             }
         });
 

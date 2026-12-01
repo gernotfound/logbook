@@ -1,95 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Logic } from '../../../src/lib/logic';
 import { NutritionDaySchema } from '../../../src/lib/schema';
 import { mergeNutrition } from '../../../src/lib/merge';
 import { Exporter } from '../../../src/lib/export';
 
-describe('Empirical Challenger: Deep Adversarial Sleep Format Suite (R1)', () => {
+describe('Sleep schema, merge and CSV boundary regressions', () => {
 
-    describe('1. Logic.formatSleepTime, parseSleepInput & isSleepTimeValid Extreme Inputs', () => {
-        it('tests boundary values and extreme clock inputs', () => {
-            expect(Logic.formatSleepTime('00:00')).toBe('00:00');
-            expect(Logic.formatSleepTime('23:59')).toBe('23:59');
-            expect(Logic.formatSleepTime(0)).toBe('');
-            expect(Logic.formatSleepTime(24)).toBe('');
-
-            expect(Logic.formatSleepTime('24:00')).toBe('');
-            expect(Logic.parseSleepInput('24:00')).toBeNull();
-            expect(Logic.isSleepTimeValid('24:00')).toBe(false);
-
-            expect(Logic.formatSleepTime('24')).toBe('');
-            expect(Logic.formatSleepTime('24.0')).toBe('');
-            expect(Logic.parseSleepInput('24')).toBeNull();
-            expect(Logic.isSleepTimeValid('24')).toBe(false);
-
-            expect(Logic.formatSleepTime('0:0')).toBe('00:00');
-            expect(Logic.formatSleepTime('7:5')).toBe('07:05');
-            expect(Logic.formatSleepTime('0:00')).toBe('00:00');
-            expect(Logic.formatSleepTime('00:0')).toBe('00:00');
-        });
-
-        it('tests negative numbers and negative time strings', () => {
-            expect(Logic.formatSleepTime('-01:00')).toBe('');
-            expect(Logic.formatSleepTime('-00:30')).toBe('');
-            expect(Logic.formatSleepTime('-7.5')).toBe('');
-            expect(Logic.formatSleepTime(-1)).toBe('');
-            expect(Logic.formatSleepTime(-0.0001)).toBe('');
-            expect(Logic.formatSleepTime(-24)).toBe('');
-
-            expect(Logic.parseSleepInput('-01:00')).toBeNull();
-            expect(Logic.parseSleepInput('-7.5')).toBeNull();
-            expect(Logic.isSleepTimeValid('-01:00')).toBe(false);
-            expect(Logic.isSleepTimeValid('-7.5')).toBe(false);
-        });
-
-        it('tests invalid clock minutes and overflow hours', () => {
-            const invalidTimes = [
-                '99:99', '12:60', '23:60', '24:59', '00:99', '25:00', '10:100', '100:00',
-                '08:30:00', '12:00:00', '::', ':', ':30', '08:', '12:--'
-            ];
-
-            for (const val of invalidTimes) {
-                expect(Logic.formatSleepTime(val)).toBe('');
-                expect(Logic.parseSleepInput(val)).toBeNull();
-                expect(Logic.isSleepTimeValid(val)).toBe(false);
-            }
-        });
-
-        it('tests non-numeric and injection strings', () => {
-            const nonNumeric = [
-                'abc', 'null', 'undefined', '[object Object]', '<script>alert(1)</script>',
-                '8 hours', '8h30m', '8:30am', '8:30 PM', 'eight hours', 'N/A', 'true', 'false'
-            ];
-
-            for (const val of nonNumeric) {
-                expect(Logic.formatSleepTime(val)).toBe('');
-                expect(Logic.parseSleepInput(val)).toBeNull();
-                expect(Logic.isSleepTimeValid(val)).toBe(false);
-            }
-        });
-
-        it('rejects numeric, decimal, and suffixed sleep aliases', () => {
-            for (const value of [0, 7.5, 23.99, '7,5', '7.5h', ' 8.25 h ']) {
-                expect(Logic.formatSleepTime(value)).toBe('');
-                expect(Logic.parseSleepInput(value)).toBeNull();
-            }
-        });
-
-        it('tests special IEEE-754 floats and non-primitive types safely', () => {
-            expect(Logic.formatSleepTime(NaN)).toBe('');
-            expect(Logic.formatSleepTime(Infinity)).toBe('');
-            expect(Logic.formatSleepTime(-Infinity)).toBe('');
-            expect(Logic.formatSleepTime(Number.MAX_SAFE_INTEGER)).toBe('');
-            expect(Logic.formatSleepTime(null)).toBe('');
-            expect(Logic.formatSleepTime(undefined)).toBe('');
-            expect(Logic.formatSleepTime({} as any)).toBe('');
-            expect(Logic.formatSleepTime([] as any)).toBe('');
-            expect(Logic.formatSleepTime(true as any)).toBe('');
-            expect(Logic.formatSleepTime(false as any)).toBe('');
-        });
-    });
-
-    describe('2. NutritionDaySchema & safeOptionalSleepTime Stress Tests', () => {
+    describe('NutritionDaySchema & safeOptionalSleepTime boundary inputs', () => {
         it('preserves current HH:MM while rejecting numeric and suffixed fields', () => {
             const raw = {
                 date: '2026-08-20',
@@ -157,7 +73,7 @@ describe('Empirical Challenger: Deep Adversarial Sleep Format Suite (R1)', () =>
         });
     });
 
-    describe('3. mergeNutrition Deterministic Conflict Resolution & Sleep Preservation', () => {
+    describe('mergeNutrition deterministic conflict resolution & sleep preservation', () => {
         it('preserves non-overlapping dates from cloud and guest', () => {
             const cloud = {
                 '2026-08-18': { date: '2026-08-18', kcal: 2000, carbs: 200, pro: 150, fat: 50, sleepHours: '08:00' }
@@ -246,7 +162,7 @@ describe('Empirical Challenger: Deep Adversarial Sleep Format Suite (R1)', () =>
         });
     });
 
-    describe('4. CSV Export Sleep Formatting & Sentence Case Header Verification', () => {
+    describe('CSV export sleep formatting & sentence case headers', () => {
         it('exports all 5 sleep columns with Italian sentence case headers', async () => {
             let capturedFilename = '';
             let capturedContent = '';
