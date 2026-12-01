@@ -38,13 +38,15 @@ export function installWithdrawalWebLocks(): void {
     const queue = new Map<string, Promise<void>>();
     vi.stubGlobal('navigator', {
         locks: {
-            request: <T>(name: string, options: { mode: string }, callback: () => Promise<T>): Promise<T> => {
+            request: <T>(name: string, options: { mode: string; ifAvailable?: boolean },
+                callback: (lock: Lock | null) => Promise<T>): Promise<T> => {
                 if (options.mode !== 'exclusive') throw new Error('test requires exclusive lock');
+                if (options.ifAvailable && queue.has(name)) return callback(null);
                 const preceding = queue.get(name) ?? Promise.resolve();
                 let release!: () => void;
                 const held = new Promise<void>(resolve => { release = resolve; });
                 queue.set(name, held);
-                return preceding.then(callback).finally(() => {
+                return preceding.then(() => callback({ name, mode: 'exclusive' } as Lock)).finally(() => {
                     release();
                     if (queue.get(name) === held) queue.delete(name);
                 });
