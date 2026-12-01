@@ -352,6 +352,12 @@ converte un timeout in ACK. Una risposta arrivata dopo logout, nuovo
 owner/generazione o chiusura dello scope è respinta senza pubblicare
 plaintext. Se il recheck fallisce, il vecchio scope viene chiuso;
 una nuova apertura richiede una nuova readiness completa.
+Se la rete cade durante il submit online dopo la verifica della
+durabilità locale, `offline-pending` mostra soltanto lo stato del
+salvataggio. Cookie, owner, consenso, scadenza, controllo del vault e
+purge continuano a recintare questo stato. Gli editor e la vista restano
+chiusi. Al ritorno online si riapre l'archivio con readiness trusted e
+si riconcilia la ricevuta originale prima di consentire un nuovo intento.
 Un errore terminale durante il submit rilascia lo stesso scope
 senza eliminare ciphertext o journal. Le regressioni coprono React e
 Worker/AuthGate/D1/IndexedDB sintetici con risposta persa **dopo**

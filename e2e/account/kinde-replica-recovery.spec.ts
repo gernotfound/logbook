@@ -169,6 +169,11 @@ test('recovers the original D1 receipt after both the commit reply and immediate
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
             .toBe('186');
 
+        await first.context().setOffline(true);
+        await expect.poll(() => first.evaluate(() => window.kindeReplicaFixture!.isOfflinePendingCurrent())).toBe(true);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.isCurrent())).toBe(false);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
+        await first.context().setOffline(false);
         await first.reload();
         expect(await first.evaluate(() => window.kindeReplicaFixture)).toBeUndefined();
         await loadKindeReplica(first);

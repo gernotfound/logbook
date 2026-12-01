@@ -17,7 +17,7 @@ import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-ht
 import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
-import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner, vaultControlKey } from '../../../src/lib/sync/secureArchiveSession';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { beginLocalPurge } from '../../../src/lib/sync/localPurgeFence';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
@@ -747,6 +747,63 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
             await realm.refresh();
             expect(fixture.count('sync_receipts', uid)).toBe(receipts);
             expect(isVaultUnlocked(owner)).toBe(false);
+        } finally { fixture.close(); }
+    });
+
+    it('preserves a durable local save when the network drops after D1 records its receipt', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            let cutOnCommit = false;
+            const send: typeof fetch = async (input, init) => {
+                if (!online) throw new TypeError('synthetic offline transport');
+                const response = await client.send(input, init);
+                if (cutOnCommit && String(input) === '/v1/sync/commit') {
+                    expect(response.ok).toBe(true);
+                    cutOnCommit = false;
+                    online = false;
+                    throw new TypeError('synthetic lost commit reply');
+                }
+                return response;
+            };
+            const request = { ...client, send, expected };
+            const realm = await openKindeCandidateFitnessRealm(request);
+            cutOnCommit = true;
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '186' } }))
+                .resolves.toEqual({ kind: 'local-pending', pendingCount: 1 });
+            expect(online).toBe(false);
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(realm.isOfflinePendingCurrent()).toBe(true);
+            expect(realm.isCurrent()).toBe(false);
+            expect(realm.snapshot()).toBeNull();
+            expect(isVaultUnlocked(owner)).toBe(false);
+            expect(await get('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
+
+            // Observing a change to the control retires this proof even if
+            // another tab later restores the original metadata.
+            const controlKey = vaultControlKey(owner);
+            const control = localStorage.getItem(controlKey);
+            expect(control).not.toBeNull();
+            localStorage.removeItem(controlKey);
+            expect(realm.isOfflinePendingCurrent()).toBe(false);
+            localStorage.setItem(controlKey, control!);
+            expect(realm.isOfflinePendingCurrent()).toBe(false);
+
+            online = true;
+            const paths = client.paths.length;
+            await expect(realm.submit({ type: 'profile.patch', patch: { neck: '40' } }))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(client.paths).toHaveLength(paths);
+            realm.close();
+            expect(realm.isOfflinePendingCurrent()).toBe(false);
+
+            const reopened = await openKindeCandidateFitnessRealm(request);
+            expect(reopened.snapshot()?.data.profile?.height).toBe('186');
+            expect(reopened.snapshot()?.data.profile?.neck).not.toBe('40');
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(client.paths.filter(path => path === '/v1/sync/commit')).toHaveLength(1);
+            reopened.close();
         } finally { fixture.close(); }
     });
 

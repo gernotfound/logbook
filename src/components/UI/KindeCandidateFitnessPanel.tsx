@@ -109,7 +109,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             )}
                         </div>
                     )}
-                    {phase !== 'unavailable' && <>
+                    {phase !== 'unavailable' && phase !== 'offline-pending' && <>
                         {/* Section changes preserve all editors. During receipt recheck,
                             preserve only the original mounted components that retain
                             device drafts or nested tabs; others must reset pending UI. */}
