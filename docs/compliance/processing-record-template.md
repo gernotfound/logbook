@@ -57,7 +57,7 @@ Secondo le [FAQ del Garante sul registro](https://www.garanteprivacy.it/registro
 
 ## Tracciabilità e revisione
 
-- Verificato su GitHub main fdf8dcf833c4ffd4ed6e633240b483800c3aeab7 (01/12/2026): AGENTS, regole consenso/telemetria/erasure, pagine Privacy/Termini, quadro Cloudflare e issue #824. La verifica del repository **non** prova l'uso da parte di utenti esterni.
+- Verificato su GitHub main fdf8dcf833c4ffd4ed6e633240b483800c3aeab7 (01/12/2026): AGENTS, regole consenso/telemetria/erasure, pagine Privacy/Termini e quadro Cloudflare. La verifica del repository **non** prova l'uso da parte di utenti esterni.
 - Readback Cloudflare in sola lettura (01/12/2026): due D1 TheLogBook Production con jurisdiction eu; quattro Worker TheLogBook elencati. Nessun test D1 scrittura o audit dei dati/log.
 - Fonti normative da sottoporre a validazione: [GDPR artt. 6–9, 12–22, 30, 35](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679), [EDPB diritto d'accesso](https://www.edpb.europa.eu/documents/guideline/guidelines-012022-on-data-subject-rights-right-of-access_it), [Garante DPIA](https://www.garanteprivacy.it/valutazione-d-impatto-della-protezione-dei-dati-dpia-).
 - **Revisioni legali richieste:** valutazione ruolo, basi per ciascuna riga, minimizzazione, DPIA, retention, contratti, diritti e versioni pubbliche. Data/firma del revisore: **mancanti**.
