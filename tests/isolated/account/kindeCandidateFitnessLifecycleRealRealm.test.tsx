@@ -60,14 +60,16 @@ describe('real React Kinde lifecycle with isolated D1 and encrypted device journ
         const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
         const originalFetch = globalThis.fetch;
         try {
+            // The real consent Worker calls crypto.subtle before the React realm
+            // opens. jsdom's Crypto implementation lacks Node Web Crypto.
+            Object.defineProperty(globalThis, 'crypto', {
+                configurable: true, value: webcrypto,
+            });
             await fixture.consent(uid);
             const session = fixture.sessions.get(uid);
             if (!session) throw new Error('Missing synthetic verified Kinde session');
             Object.defineProperty(document, 'cookie', {
                 configurable: true, get: () => '__Host-logbook_csrf=' + session.csrf,
-            });
-            Object.defineProperty(globalThis, 'crypto', {
-                configurable: true, value: webcrypto,
             });
             globalThis.fetch = async (input, init) => {
                 const path = String(input);
