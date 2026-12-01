@@ -27,7 +27,7 @@
 
 ## HOST-2 — Retry dello smoke Static Assets durante la propagazione edge (01/12/2026)
 
-Lo smoke di rilascio del workflow `.github/workflows/cloudflare-candidate.yml` controlla HTML sia su `/` sia su `/index.html` (URL precached dal Service Worker), manifest, Service Worker e shortcut SPA confrontando i byte del build dello SHA esatto. Le letture di queste risorse non devono usare `curl --fail` fuori da un ramo condizionale sotto `set -e`: un HTTP 404 temporaneo fermerebbe il job prima del secondo tentativo. Il controllo esegue ora fino a quattro richieste finite per URL (timeout di 15 secondi ciascuna), include le icone PNG/SVG/ICO generate da `prebuild`, lo script/CSS di bootstrap `appearance.js`/`appearance.css` e `loading-wait.svg` prima del rendering React; inoltre verifica sui byte effettivamente serviti che HTML principale, SW, manifest e bootstrap JS/CSS abbiano `Cache-Control: no-store`. Accetta soltanto un trasferimento riuscito con byte identici e MIME/status attesi; anche dopo un fallimento persistente esegue la diagnostica senza trasformare il risultato in successo. I test sintetici lanciano gli estratti reali del workflow contro un server locale (404 temporaneo, connessione interrotta, 404 persistente, shortcut, icone, bootstrap, MIME alterato e header cache errati/assenti). I chunk JS/CSS conservano il proprio verificatore bounded a otto tentativi.
+Lo smoke di rilascio del workflow `.github/workflows/cloudflare-candidate.yml` controlla HTML sia su `/` sia su `/index.html` (URL precached dal Service Worker), manifest, Service Worker e shortcut SPA confrontando i byte del build dello SHA esatto. Le letture di queste risorse non devono usare `curl --fail` fuori da un ramo condizionale sotto `set -e`: un HTTP 404 temporaneo fermerebbe il job prima del secondo tentativo. Il controllo esegue ora fino a quattro richieste finite per URL (timeout di 15 secondi ciascuna), include le icone PNG/SVG/ICO generate da `prebuild`, lo script/CSS di bootstrap `appearance.js`/`appearance.css` e `loading-wait.svg` prima del rendering React; inoltre verifica sui byte effettivamente serviti che HTML principale, SW, manifest, bootstrap JS/CSS, pagine legali e scorciatoia `/?tab=training` abbiano `Cache-Control: no-store`. Accetta soltanto un trasferimento riuscito con byte identici e MIME/status attesi; anche dopo un fallimento persistente esegue la diagnostica senza trasformare il risultato in successo. I test sintetici lanciano gli estratti reali del workflow contro un server locale (404 temporaneo, connessione interrotta, 404 persistente, shortcut, icone, bootstrap, MIME alterato e header cache errati/assenti). I chunk JS/CSS conservano il proprio verificatore bounded a otto tentativi.
 
 **Limitazioni:** lo smoke da una singola esecuzione non prova convergenza di tutti i PoP, integrità degli asset di versioni ritirate, disponibilità offline su Safari/iOS, sicurezza della barriera di persistenza, né rollback live. Cloudflare documenta il rischio di *version skew*: una vecchia scheda può richiedere un chunk hash non presente nella release corrente. Prima di un rollback verificare il candidato e l'eventuale disponibilità dei vecchi asset, applicare soltanto con GO specifico e ripetere smoke e prove PWA senza cancellare IndexedDB o journal. DNSSEC rimane un intervento separato su Cloudflare e registrar, vietato senza autorizzazione.
 
@@ -54,6 +54,17 @@ con gateway/API correnti né esito di un rollback. Il provider non ha fornito
 in questo controllo metriche aggregate di richieste/errore/CPU;
 quindi nessun margine Free è attestato e la stima di carico rimane
 coordinata con [CF-00 #1054](https://github.com/gernotfound/logbook/issues/1054).
+
+**Dimensioni verificate sul build già distribuito (non sul candidato T4):**
+[workflow main #46633764121](https://github.com/gernotfound/logbook/actions/runs/46633764121)
+per `fdf8dcf833c4ffd4ed6e633240b483800c3aeab7` riporta
+162 file JS/CSS `dist/assets` nel log Vite, il più grande
+`firebase-firestore` a circa 468 kB, e precache PWA di 174 voci
+(2.216 KiB secondo Vite). Sono ordini di grandezza effettivi del build,
+ben sotto i limiti Cloudflare di 20.000 asset/versione e 25 MiB/file;
+non attestano traffico, costo Worker/D1, quota residua, né dimensioni
+di file non inclusi nel log Vite. Confrontare il prossimo build
+dopo merge sul suo SHA, senza usare queste misure storiche come GO.
 
 La documentazione ufficiale Cloudflare conferma che gli asset statici
 serviti senza esecuzione Worker non consumano richieste Worker, mentre
