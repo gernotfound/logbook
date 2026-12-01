@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, type KindeCandidateAccess } from './kindeCandidateClient';
 import { withKindeCandidateLocalReadiness } from './kindeCandidateLocalReadiness';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
@@ -18,6 +19,8 @@ import type { KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
 import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import { assertNoLocalPurge } from '../sync/localPurgeFence';
+import { readVaultControl, type PersistedVaultControl } from '../sync/secureArchiveSession';
 import { userOwner } from '../sync/owner';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { LocalWriteGuard } from '../sync/localDomainCommit';
@@ -45,6 +48,7 @@ type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
 
 export type KindeCandidateFitnessRealm = {
     isCurrent: () => boolean;
+    isOfflinePendingCurrent: () => boolean;
     snapshot: () => KindeCandidateFitnessSnapshot | null;
     refresh: () => Promise<KindeCandidateFitnessSnapshot>;
     submit: (operation: DomainOperationBatch) => Promise<MutationOutcome>;
@@ -99,6 +103,7 @@ export async function openKindeCandidateFitnessRealm({
     let workoutDraft: Awaited<ReturnType<typeof openKindeCandidateWorkoutDraft>> | null = null;
     let historyWorkoutDraft: KindeCatalogDraftController<KindeHistoryWorkoutDraft> | null = null;
     let needsReconciliation = false;
+    let pendingVault: PersistedVaultControl | null = null;
     let sessionPermit: KindeSessionDeadline | null = null;
     const offline = () => navigator.onLine === false;
     const current = () => {
@@ -119,6 +124,17 @@ export async function openKindeCandidateFitnessRealm({
     // Retained views and edit witnesses also need its offline replica/vault
     // fence; using the view check inside the journal would make it recursive.
     const viewPermitted = () => permitted() && (!offline() || offlineJournal?.isCurrent() === true);
+    // Evidence about an already saved operation can outlive the offline view.
+    // It does not carry an unlocked key or entitle the caller to read the archive.
+    const isOfflinePendingCurrent = () => {
+        if (!offline() || !pendingVault) return false;
+        try {
+            assertNoLocalPurge(owner);
+            if (permitted() && equal(readVaultControl(owner), pendingVault)) return true;
+        } catch { /* An unreadable fence cannot preserve the status. */ }
+        pendingVault = null;
+        return false;
+    };
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
     const closeDrafts = () => {
         routineDraft?.handle.close();
@@ -163,6 +179,7 @@ export async function openKindeCandidateFitnessRealm({
         sessionPermit = permit;
         offlineJournal = journal;
         needsReconciliation = false;
+        pendingVault = null;
         visible = snapshot;
         return structuredClone(snapshot);
     };
@@ -202,14 +219,18 @@ export async function openKindeCandidateFitnessRealm({
             }
             if (needsReconciliation) throw new KindeCandidateBoundaryError();
             offlineJournal = null;
+            const vaultBeforeSubmit = readVaultControl(owner);
             const result = await submitKindeCandidateDomainIntent({
                 ...request, stillCurrent: permitted, operation, beforeCommit,
             });
             requirePermit();
             saved?.();
-            // A pending journal is not a cloud checkpoint. Recover only
-            // through a later explicit trusted refresh, never fake success.
-            if (result.kind !== 'local-pending') {
+            // A pending journal must be reconciled before another online intent.
+            // Preserve only the evidence needed to report the durable local save.
+            if (result.kind === 'local-pending') {
+                needsReconciliation = true;
+                pendingVault = vaultBeforeSubmit?.phase === 'active' ? vaultBeforeSubmit : null;
+            } else {
                 try { await load(); } catch {
                     visible = null;
                     sessionPermit = null;
@@ -262,6 +283,7 @@ export async function openKindeCandidateFitnessRealm({
 
     return {
         isCurrent: viewPermitted,
+        isOfflinePendingCurrent,
         snapshot: () => viewPermitted() && visible && (offline() || !needsReconciliation)
             ? structuredClone(visible) : null,
         close: () => {
@@ -269,6 +291,7 @@ export async function openKindeCandidateFitnessRealm({
             closeDrafts();
             visible = null;
             offlineJournal = null;
+            pendingVault = null;
             sessionPermit = null;
         },
         refresh: async () => {
@@ -278,6 +301,7 @@ export async function openKindeCandidateFitnessRealm({
             busy = true;
             visible = null;
             offlineJournal = null;
+            pendingVault = null;
             sessionPermit = null;
             try { return await load(); }
             finally { busy = false; }

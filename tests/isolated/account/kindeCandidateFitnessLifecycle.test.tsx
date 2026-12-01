@@ -35,6 +35,7 @@ const signedOut = () => ({
 function mockRealm() {
     const mock = {
         isCurrent: vi.fn(() => true),
+        isOfflinePendingCurrent: vi.fn(() => false),
         snapshot: vi.fn(() => snapshot),
         refresh: vi.fn(async () => snapshot),
         submit: vi.fn(async () => ({ kind: 'cloud-acknowledged' as const, operations: 1 })),
@@ -189,6 +190,40 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         act(() => { window.dispatchEvent(new Event('focus')); });
         expect(fake.close).toHaveBeenCalledTimes(1);
         expect(result.current.state.phase).toBe('closed');
+    });
+
+    it('reports the verified local save after losing the offline view and hides it on invalidation', async () => {
+        const fake = mockRealm();
+        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        const witness = result.current.captureEditWitness();
+        fake.submit.mockImplementationOnce(async () => {
+            fake.isCurrent.mockReturnValue(false);
+            fake.isOfflinePendingCurrent.mockReturnValue(true);
+            window.dispatchEvent(new Event('offline'));
+            return { kind: 'local-pending', pendingCount: 1 } as never;
+        });
+
+        await act(async () => {
+            await expect(result.current.submit({ type: 'profile.patch', patch: { height: '181' } }))
+                .resolves.toEqual({ kind: 'local-pending', pendingCount: 1 });
+        });
+        expect(result.current.state).toEqual({ phase: 'offline-pending', view: session.view });
+        expect(result.current.captureEditWitness()).toBeNull();
+        expect(witness?.isCurrent()).toBe(false);
+        expect(fake.snapshot).toHaveBeenCalledOnce();
+        act(() => { window.dispatchEvent(new Event('offline')); });
+        expect(result.current.state.phase).toBe('offline-pending');
+        await expect(result.current.recheck()).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(fake.refresh).not.toHaveBeenCalled();
+        expect(fake.submit).toHaveBeenCalledOnce();
+
+        fake.isOfflinePendingCurrent.mockReturnValue(false);
+        act(() => { window.dispatchEvent(new Event('offline')); });
+        expect(result.current.state.phase).toBe('closed');
+        expect(fake.close).toHaveBeenCalledOnce();
     });
 
     it('rechecks a pending ciphertext journal without dispatching the same intent twice', async () => {
