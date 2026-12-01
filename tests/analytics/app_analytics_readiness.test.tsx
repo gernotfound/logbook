@@ -33,8 +33,9 @@ describe('Retired usage analytics boundary', () => {
     expect(retention).not.toContain('| Consenso analytics |');
     expect(rights).not.toContain('revoca Analytics');
     expect(rights).not.toContain('| Revoca Analytics |');
-    // The health-data consent withdrawal contract is separate and remains in scope.
-    expect(rights).toContain('| Revoca consenso dati salute |');
+    // The health-data withdrawal right must remain documented independently of retired analytics consent.
+    expect(rights).toMatch(/^\|\s*\*\*?Revoca (?:del )?consenso (?:sanitario|dati salute)\b[^\n]*\|/im);
+    expect(rights).toMatch(/non cancellare l'identità come effetto implicito/i);
   });
 
   it('restricts the Hosting CSP from contacting retired Analytics endpoints', () => {
