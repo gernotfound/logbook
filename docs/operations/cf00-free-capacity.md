@@ -40,7 +40,7 @@ I campioni Analytics SQL storici [CF-07](cf07-edge-security-audit-20261130.md) (
 | Ordinario | 30 | 600 | 55 | 256 KiB |
 | Intenso | 70 | 3.500 | 125 | 512 KiB |
 
-Lo spazio ipotetico è maggiorato di un coefficiente **1,35** per SQLite/indici, senza presupporre la dimensione effettiva dei ciphertext. La riserva prudenziale di **20%** sulle quote giornaliere è un'ipotesi, non un rilievo del consumo di Piantee: budget di pianificazione 80.000 ingressi Worker, 4 milioni righe lette, 80.000 scritte. Il limite duro del provider resta invariato. Si suppone 40% delle richieste fra 20:00–22:00 ora locale e burst **10 volte** la media di tale finestra. I req/s di picco non implicano un throughput garantito di D1.
+Per la tabella seguente si assume **un anno** di archivio sintetico. La crescita aggiuntiva annuale ipotizzata è di **48 KiB** per utente leggero, **128 KiB** per utente ordinario e **256 KiB** per utente intenso; è un parametro illustrativo, non misurato e non associato a dati reali. Lo spazio ipotetico è maggiorato di un coefficiente **1,35** per SQLite/indici, senza presupporre la dimensione effettiva dei ciphertext. La riserva prudenziale di **20%** sulle quote giornaliere è un'ipotesi, non un rilievo del consumo di Piantee: budget di pianificazione 80.000 ingressi Worker, 4 milioni righe lette, 80.000 scritte. Il limite duro del provider resta invariato. Si suppone 40% delle richieste fra 20:00–22:00 ora locale e burst **10 volte** la media di tale finestra. I req/s di picco non implicano un throughput garantito di D1.
 
 | DAU | Profilo | Richieste/giorno | D1 lette/giorno | D1 scritte/giorno | DB app MB, ipotesi | Burst 10x req/s | Esito puramente aritmetico |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -53,6 +53,8 @@ Lo spazio ipotetico è maggiorato di un coefficiente **1,35** per SQLite/indici,
 | 1.000 | Leggero | 12.000 | 120.000 | 18.000 | 176,9 | 6,67 | Nel budget |
 | 1.000 | Ordinario | 30.000 | 600.000 | 55.000 | 353,9 | 16,67 | Nel budget; DB al 71% del limite Free |
 | 1.000 | Intenso | 70.000 | 3.500.000 | **125.000** | **707,8** | 38,89 | **SUPERAMENTO**: D1 scritture (+25.000) e spazio DB (+207,8 MB) |
+
+**Sensibilità pluriennale locale (solo formula, nessuna query D1):** `calculateCapacity(utenti, 'typical', { years: N })` aggiunge 128 KiB per utente per ogni anno oltre il primo; lo script ammette 1–30 anni. Per 500 DAU ordinari: **176,9 MB** a 1 anno, **353,9 MB** a 3 anni, **530,8 MB** a 5 anni (**oltre 500 MB per singola D1**). Per 1.000 DAU ordinari: **353,9 MB** a 1 anno, **530,8 MB** a 2 anni, **707,8 MB** a 3 anni e **1.061,7 MB** a 5 anni. Sono stime illustrative dello spazio di un archivio cumulato; il modello mantiene costanti le righe D1 giornaliere per costruzione e **non simula** la maggiore scansione o il costo dei checkpoint/recovery con la crescita storica. Non dimensionare la retention Production con tali coefficienti senza misurare ciphertext, indici, receipts e politiche di compattazione.
 
 Nel profilo ordinario, i 100/500/1.000 DAU richiederebbero rispettivamente 5,5%/27,5%/55% della quota D1 write senza buffer (6,9%/34,4%/68,8% del budget interno 80.000). La dimensione media e la vita utile dei dati non sono misurate: archivi pluriennali reali possono essere molto più grandi. I limiti applicativi di diagnosi restore 512 owner e di export 64 MiB sono **distinti** dal budget D1 e vanno provati contro dataset pluriennali reali-sintetici.
 

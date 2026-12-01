@@ -9,23 +9,24 @@ export const FREE_LIMITS_2026_12_01 = Object.freeze({
 });
 
 export const PROFILES = Object.freeze({
-  light: Object.freeze({ requestPerUserDay: 12, readPerUserDay: 120, writtenPerUserDay: 18, storedKiBPerUser: 128 }),
-  typical: Object.freeze({ requestPerUserDay: 30, readPerUserDay: 600, writtenPerUserDay: 55, storedKiBPerUser: 256 }),
-  heavy: Object.freeze({ requestPerUserDay: 70, readPerUserDay: 3500, writtenPerUserDay: 125, storedKiBPerUser: 512 }),
+  light: Object.freeze({ requestPerUserDay: 12, readPerUserDay: 120, writtenPerUserDay: 18, storedKiBPerUser: 128, annualGrowthKiBPerUser: 48 }),
+  typical: Object.freeze({ requestPerUserDay: 30, readPerUserDay: 600, writtenPerUserDay: 55, storedKiBPerUser: 256, annualGrowthKiBPerUser: 128 }),
+  heavy: Object.freeze({ requestPerUserDay: 70, readPerUserDay: 3500, writtenPerUserDay: 125, storedKiBPerUser: 512, annualGrowthKiBPerUser: 256 }),
 });
 
 // The 20% reserve and the SQLite/index multiplier are assumptions, not measured allocations.
-export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, storageMultiplier = 1.35 } = {}) {
+export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, storageMultiplier = 1.35, years = 1 } = {}) {
   if (!Number.isSafeInteger(users) || users < 0) throw new RangeError('invalid user count');
   if (!Object.hasOwn(PROFILES, profile)) throw new RangeError('unknown profile');
   if (!Number.isFinite(reserve) || reserve < 0 || reserve >= 1) throw new RangeError('invalid reserve');
   if (!Number.isFinite(storageMultiplier) || storageMultiplier < 1) throw new RangeError('invalid storage multiplier');
+  if (!Number.isSafeInteger(years) || years < 1 || years > 30) throw new RangeError('invalid retention years');
   const p = PROFILES[profile];
   const metrics = {
     workerRequestsPerDay: users * p.requestPerUserDay,
     d1RowsReadPerDay: users * p.readPerUserDay,
     d1RowsWrittenPerDay: users * p.writtenPerUserDay,
-    d1BytesPerDatabase: Math.ceil(users * p.storedKiBPerUser * 1024 * storageMultiplier),
+    d1BytesPerDatabase: Math.ceil(users * (p.storedKiBPerUser + (years - 1) * p.annualGrowthKiBPerUser) * 1024 * storageMultiplier),
     kindeMonthlyActiveUsers: users,
   };
   const quotas = Object.fromEntries(Object.entries(metrics).map(([k, used]) => {
@@ -35,7 +36,7 @@ export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, s
       state: used > limit ? 'EXCEEDS_FREE' : used > budget ? 'BUFFER_EXCEEDED' : 'WITHIN_PLANNING_BUDGET' }];
   }));
   return {
-    users, profile, reserve, storageMultiplier, quotas,
+    users, profile, years, reserve, storageMultiplier, quotas,
     // 40% of daily dynamic calls in two evening hours; 10x burst is hypothetical.
     eveningMeanRequestsPerSecond: metrics.workerRequestsPerDay * 0.4 / 7200,
     tenfoldBurstRequestsPerSecond: metrics.workerRequestsPerDay * 4 / 7200,

@@ -196,10 +196,18 @@ void test('CF-00 Free synthetic capacity keeps a shared-account planning reserve
   assert.equal(heavy.quotas.d1RowsWrittenPerDay.state, 'EXCEEDS_FREE');
   assert.equal(heavy.quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
   assert.equal(heavy.quotas.workerRequestsPerDay.state, 'WITHIN_PLANNING_BUDGET');
+  assert.equal(calculateCapacity(1000, 'typical', { years: 1 }).quotas.d1BytesPerDatabase.used, 353_894_400);
+  assert.equal(calculateCapacity(1000, 'typical', { years: 2 }).quotas.d1BytesPerDatabase.used, 530_841_600);
+  assert.equal(calculateCapacity(500, 'typical', { years: 5 }).quotas.d1BytesPerDatabase.used, 530_841_600);
+  assert.equal(calculateCapacity(1000, 'typical', { years: 2 }).quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
+  assert.equal(calculateCapacity(500, 'typical', { years: 5 }).quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
+  assert.equal(calculateCapacity(1000, 'typical', { years: 5 }).quotas.d1RowsWrittenPerDay.used, 55_000);
   assert.ok(calculateCapacity(1000, 'typical').quotas.d1RowsWrittenPerDay.used >
     calculateCapacity(500, 'typical').quotas.d1RowsWrittenPerDay.used);
   assert.match(formatCapacityTable(), /1000 \| heavy/);
   assert.throws(() => calculateCapacity(-1), RangeError);
   assert.throws(() => calculateCapacity(100, 'unknown'), RangeError);
   assert.throws(() => calculateCapacity(100, 'light', { reserve: 1 }), RangeError);
+  assert.throws(() => calculateCapacity(100, 'light', { years: 0 }), RangeError);
+  assert.throws(() => calculateCapacity(100, 'light', { years: 31 }), RangeError);
 });
