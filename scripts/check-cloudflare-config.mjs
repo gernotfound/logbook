@@ -130,7 +130,9 @@ if (!productionWorkflow.includes('dist/appearance.js dist/appearance.css dist/lo
     !productionWorkflow.includes('/appearance.css:200\\ text/css*') ||
     !productionWorkflow.includes('/loading-wait.svg:200\\ image/svg+xml*') ||
     !productionWorkflow.includes("grep -Eqi '^cache-control: .*no-store' /tmp/cloudflare-served-headers") ||
-    !productionWorkflow.includes('Missing no-store on verified public asset')) {
+    !productionWorkflow.includes('Missing no-store on verified public asset') ||
+    !productionWorkflow.includes('/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js') ||
+    !productionWorkflow.includes('Missing no-store on verified PWA shortcut')) {
   failures.push('Cloudflare release must validate bootstrap script/style/mascot bytes, MIME and mutable no-store headers');
 }
 // The PWA build generates launcher icons in prebuild, but the CDN still must
