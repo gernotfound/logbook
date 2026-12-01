@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AUTH_HTTP_NAVIGATION_DENYLIST } from '../../src/lib/pwaHttpNavigationBoundary';
 
@@ -31,12 +30,5 @@ describe('PWA trusted HTTP navigation boundary', () => {
     }
   });
 
-  it('is wired into the production Workbox navigation route, not merely a dormant helper', () => {
-    const swSource = readFileSync('src/sw.ts', 'utf8');
-    expect(swSource).toContain("import { AUTH_HTTP_NAVIGATION_DENYLIST } from './lib/pwaHttpNavigationBoundary'");
-    expect(swSource).toContain(
-      "denylist: [/^\\/__\\//, /^\\/(?:about|privacy|terms|verifica-accesso)(?:\\/|\\.html|$)/, AUTH_HTTP_NAVIGATION_DENYLIST]",
-    );
-    expect(swSource).toContain("createHandlerBoundToURL('/index.html')");
-  });
+
 });

@@ -228,4 +228,34 @@ test.describe('Offline scenarios & Background suspension', () => {
     await expect(page.getByText('Scheda aggiornamento PWA', { exact: true })).toBeVisible();
   });
 
+
+  test('a controlling Service Worker passes OAuth and private API navigations to HTTP instead of serving the app shell', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'TheLogBook' })).toBeVisible();
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+
+    const intercepted: string[] = [];
+    await page.route('**/*', async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/auth/kinde/callback' || path === '/v1/sync/read') {
+        intercepted.push(path);
+        await route.fulfill({
+          status: 200, contentType: 'text/plain',
+          body: 'synthetic HTTP navigation: ' + path,
+          headers: { 'cache-control': 'no-store' },
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    for (const path of ['/api/auth/kinde/callback?code=synthetic&state=synthetic', '/v1/sync/read']) {
+      const pathname = new URL(path, page.url()).pathname;
+      await page.goto(path);
+      await expect(page.locator('body')).toHaveText('synthetic HTTP navigation: ' + pathname);
+    }
+    expect(intercepted).toEqual(['/api/auth/kinde/callback', '/v1/sync/read']);
+  });
+
 });
