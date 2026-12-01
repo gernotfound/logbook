@@ -8,7 +8,7 @@ import { commitSyntheticBatch, prepareFixture, readReceipt, readSyntheticState }
 import worker, { PasswordProbe } from '../../cloudflare/cf00/probe-worker.mjs';
 import { calculateCapacity, formatCapacityTable, FREE_LIMITS_2026_12_01, estimateMonthlyAccountFlows, estimateFullScanSensitivity } from '../../scripts/cf00-capacity-model.mjs';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
-import { readDocumentPage, readReplicaControl, readReceipt } from '../../cloudflare/api/d1-document-store.mjs';
+import { readDocumentPage, readReplicaControl, readReceipt as readProductionReceipt } from '../../cloudflare/api/d1-document-store.mjs';
 import { readReplicaMutationReceipt, readPublicCheckpointClock } from '../../cloudflare/api/replica-maintenance.mjs';
 
 class LocalD1Statement {
@@ -271,7 +271,7 @@ void test('CF-00 production SQL query plans use owner-scoped indexes under the c
   await readDocumentPage(capture, uid, 1, 1, null, null, session);
   await readDocumentPage(capture, uid, 1, 1, 'history_months/2026-01', 0, session);
   await readReplicaControl(capture, uid, 1, 1, session);
-  await readReceipt(capture, uid, 1, 1, 'cf00batch000000001', session);
+  await readProductionReceipt(capture, uid, 1, 1, 'cf00batch000000001', session);
   await readReplicaMutationReceipt(capture, uid, 1, 1, 'cf00mutation000000001', session);
   await assert.rejects(readPublicCheckpointClock(capture, uid, 1, session), /invalid-cloud-clock/);
   const sqlite = new DatabaseSync(':memory:');

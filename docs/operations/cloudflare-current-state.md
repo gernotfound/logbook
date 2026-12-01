@@ -2,7 +2,7 @@
 
 ## CF-00 · Quota Free e modello sintetico (01/12/2026; T2)
 
-[Capacità e limiti Free — fonte operativa](cf00-free-capacity.md): quote ufficiali, inventario provider read-only del 01/12, modello riproducibile per 100/500/1.000 DAU e precondizioni del GO. **Nessun benchmark fitness Production**; il piano Kinde Free è attestato solo da un readback storico del 30/11, non da nuova verifica in tenant. Il GET aggregato Analytics SQL 01/12 è stato rifiutato con **HTTP 403**. Resta **NO-GO fitness**; la checklist B1–B5 è solo nella [#1054](https://github.com/gernotfound/logbook/issues/1054).
+[Capacità e limiti Free — fonte operativa](cf00-free-capacity.md): quote ufficiali, inventario provider read-only del 01/12, piano di scansioni SQL e modello riproducibile per 100/500/1.000 DAU. Zona Free Website verificata ma account Workers/billing non leggibile (403), Analytics SQL aggregato non leggibile (403), nuova quota Observability Free 0,5 GB/giorno dal 01/12; condizioni prima del GO. **Nessun benchmark fitness Production**; il piano Kinde Free è attestato solo da un readback storico del 30/11, non da nuova verifica in tenant. Il GET aggregato Analytics SQL 01/12 è stato rifiutato con **HTTP 403**. Resta **NO-GO fitness**; la checklist B1–B5 è solo nella [#1054](https://github.com/gernotfound/logbook/issues/1054).
 
 
 ## CF-05 · SEC-1: preflight KEK Production e stato T3 (30/11/2026)
