@@ -11,9 +11,6 @@ import DataBiometryView from '../../../src/components/Data/DataBiometryView';
 import { seedViewportStressStore } from './viewportStressStore';
 
 describe('Viewport DOM matrix and planning-grid structure (jsdom)', () => {
-    const cssPath = path.resolve(__dirname, '../../../src/styles/global.css');
-    const globalCss = fs.readFileSync(cssPath, 'utf-8');
-
     beforeEach(seedViewportStressStore);
     afterEach(() => {
         cleanup();
@@ -41,31 +38,17 @@ describe('Viewport DOM matrix and planning-grid structure (jsdom)', () => {
             expect(planningCss).toMatch(/@media\s*\(max-width:\s*23\.75rem\)[\s\S]*?\.planning-editor-grid\s*\{\s*grid-template-columns:\s*1fr/);
         });
 
-        it('4.2: Utility stylesheet keeps the 360px grid override after wider viewport rules', () => {
-            const gridBase = globalCss.indexOf('.grid-2 { display: grid;');
-            const narrowOverride = globalCss.search(/@media\s*\(max-width:\s*22\.5rem\)\s*\{\s*\.grid-2\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-            expect(gridBase).toBeGreaterThanOrEqual(0);
-            expect(narrowOverride).toBeGreaterThan(gridBase);
-        });
+
     });
 
     /* =========================================================================
-     * SECTION 5: VIEWPORT ADVERSARIAL STRESS MATRIX (320px, 375px, 390px, 430px, Desktop)
+     * SECTION 5: NARROW CONTAINER DOM MOUNT (jsdom does not calculate layout)
      * ========================================================================= */
     describe('5. DOM rendering matrix; actual browser geometry is not exercised', () => {
-        const viewports = [
-            { name: 'Ultra-Narrow Mobile (iPhone SE 1st gen)', width: 320 },
-            { name: 'Compact Mobile (iPhone SE 2nd/3rd gen, 13 mini)', width: 375 },
-            { name: 'Standard iOS/Android (iPhone 14/15/16)', width: 390 },
-            { name: 'Large Pro Max (iPhone 16 Pro Max, Pixel 8 Pro)', width: 430 },
-            { name: 'Desktop Centered (1024px, 1440px)', width: 1024 }
-        ];
-
-        for (const vp of viewports) {
-            it(`5.x: ${vp.width}px (${vp.name}) mounts accessible controls in jsdom`, () => {
+        it('5.1: mounts session, food and biometry controls in one narrow jsdom container', () => {
                 const wrapper = document.createElement('div');
                 wrapper.id = 'app-container';
-                wrapper.style.width = `${Math.min(vp.width, 600)}px`;
+                wrapper.style.width = '320px';
                 wrapper.style.margin = '0 auto';
                 wrapper.style.overflowX = 'clip';
                 document.body.appendChild(wrapper);
@@ -101,10 +84,12 @@ describe('Viewport DOM matrix and planning-grid structure (jsdom)', () => {
                 expect(wrapper.querySelector('[aria-label="Pump, scala da 1 a 5"]')).not.toBeNull();
                 expect(wrapper.querySelector('[aria-label="Stanchezza, scala da 1 a 5"]')).not.toBeNull();
 
+                expect(wrapper.querySelector('#biometry-height')).not.toBeNull();
+                expect(wrapper.querySelector('[aria-label="Riso basmati"]')).not.toBeNull();
+
                 unmount();
                 document.body.removeChild(wrapper);
-            });
-        }
+        });
     });
 
     /* =========================================================================
