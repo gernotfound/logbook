@@ -1,12 +1,17 @@
 import 'fake-indexeddb/auto';
 import { webcrypto } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { clear } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import api from '../../../cloudflare/api/worker.mjs';
-import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
-import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
-import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
+// The canonical D1 fixture loads migrations using file: import.meta.url.
+// Vite/jsdom rewrites static imports to an HTTP module URL, so native Node
+// loading is required here; do not mock migrations or authorization triggers.
+const requireNode = createRequire(process.cwd() + '/package.json');
+const api = requireNode('./cloudflare/api/worker.mjs').default;
+const kinde = requireNode('./cloudflare/auth/kinde-http-worker.mjs').default;
+const { routeCandidateFirstPartyApi } = requireNode('./cloudflare/first-party-api-candidate.mjs');
+const { createCloudKeyHttpFixture, ORIGIN } = requireNode('./tests/cloudflare/cloud-key-http-fixture.mjs');
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
