@@ -46,6 +46,6 @@ Le SCC, il Data Privacy Framework e le decisioni di adeguatezza **non** sono sin
 - [ ] Retention, log, backup, erasure e assistenza DSR ottenuti dal fornitore o residui resi espliciti in informativa e DPIA.
 - [ ] Gmail consumer valutato per idoneità, accessi, tutela dei contenuti e eventuale alternativa decisa dal titolare.
 - [ ] Revisione professionale, firma/data `[DA COMPLETARE]`; revisione dei testi pubblici/versioni a cura di T1 dopo verifica runtime.
-- [ ] Registrare in [#824](https://github.com/gernotfound/logbook/issues/824) soltanto lo stato **senza dati o contratti riservati**.
+- [ ] Registrare l'esito nel [dossier compliance](README.md) o nel registro operativo pertinente, **senza dati o contratti riservati**.
 
 **Fonti ufficiali:** [GDPR artt. 28 e 44–49](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679), [Cloudflare DPA](https://www.cloudflare.com/cloudflare-customer-dpa/), [Kinde subprocessori](https://docs.kinde.com/trust-center/privacy-and-compliance/sub-processors/), [Kinde Trust Center](https://trust.kinde.com/), [Google Gmail consumer](https://support.google.com/policies/answer/9581826?hl=en).
