@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { commitSyntheticBatch, prepareFixture, readReceipt, readSyntheticState } from '../../cloudflare/cf00/contract.mjs';
 import worker, { PasswordProbe } from '../../cloudflare/cf00/probe-worker.mjs';
-import { calculateCapacity, formatCapacityTable, FREE_LIMITS_2026_12_01 } from '../../scripts/cf00-capacity-model.mjs';
+import { calculateCapacity, formatCapacityTable, FREE_LIMITS_2026_12_01, estimateMonthlyAccountFlows } from '../../scripts/cf00-capacity-model.mjs';
 
 class LocalD1Statement {
   constructor(db, sql, bindings = []) { this.db = db; this.sql = sql; this.bindings = bindings; }
@@ -213,4 +213,21 @@ void test('CF-00 Free synthetic capacity keeps a shared-account planning reserve
   assert.throws(() => calculateCapacity(100, 'light', { years: 0 }), RangeError);
   assert.throws(() => calculateCapacity(100, 'light', { years: 31 }), RangeError);
   assert.throws(() => calculateCapacity(Number.MAX_SAFE_INTEGER, 'heavy'), RangeError);
+});
+
+void test('CF-00 isolates Kinde M2M erasure tokens from auth mail and identifies token ceiling', () => {
+  const cases = [100, 500, 1000].map(users => estimateMonthlyAccountFlows(users));
+  assert.deepEqual(cases.map(x => x.authEmails), [110, 550, 1100]);
+  assert.deepEqual(cases.map(x => x.m2mTokens), [1, 5, 10]);
+  assert.deepEqual(cases.map(x => x.m2mWithinFree), [true, true, true]);
+  const retried = estimateMonthlyAccountFlows(1000, { providerAttemptsPerErasure: 5 });
+  assert.equal(retried.m2mTokens, 50);
+  assert.equal(retried.authEmails, 1100);
+  assert.equal(estimateMonthlyAccountFlows(1000, { signupPercent: 0,
+    resetPercent: 0, erasurePercent: 0 }).authEmails, 0);
+  assert.equal(estimateMonthlyAccountFlows(100, { passwordlessEmailLoginsPerUser: 3 }).authEmails, 410);
+  assert.equal(estimateMonthlyAccountFlows(10000, { providerAttemptsPerErasure: 30 }).m2mWithinFree, false);
+  assert.throws(() => estimateMonthlyAccountFlows(-1), RangeError);
+  assert.throws(() => estimateMonthlyAccountFlows(100, { resetPercent: 101 }), RangeError);
+  assert.throws(() => estimateMonthlyAccountFlows(100, { providerAttemptsPerErasure: 0 }), RangeError);
 });

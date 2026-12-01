@@ -14,6 +14,43 @@ const PROFILES = Object.freeze({
   heavy: Object.freeze({ requestPerUserDay: 70, readPerUserDay: 3500, writtenPerUserDay: 125, storedKiBPerUser: 512, annualGrowthKiBPerUser: 256 }),
 });
 
+
+/**
+ * Sensitivity only: authentication mail and erasure jobs have different billing units.
+ * Password-based returning logins do not imply an email per login; M2M token
+ * generation occurs after a validated erasure lease, not for each user login.
+ */
+export function estimateMonthlyAccountFlows(users, {
+  signupPercent = 100, resetPercent = 10, erasurePercent = 1,
+  providerAttemptsPerErasure = 1, passwordlessEmailLoginsPerUser = 0,
+} = {}) {
+  if (!Number.isSafeInteger(users) || users < 0) throw new RangeError('invalid user count');
+  for (const percent of [signupPercent, resetPercent, erasurePercent]) {
+    if (!Number.isSafeInteger(percent) || percent < 0 || percent > 100) {
+      throw new RangeError('invalid monthly percentage');
+    }
+  }
+  if (!Number.isSafeInteger(providerAttemptsPerErasure) || providerAttemptsPerErasure < 1
+    || providerAttemptsPerErasure > 100
+    || !Number.isSafeInteger(passwordlessEmailLoginsPerUser)
+    || passwordlessEmailLoginsPerUser < 0 || passwordlessEmailLoginsPerUser > 31) {
+    throw new RangeError('invalid monthly frequency');
+  }
+  const percentOf = percent => Number((BigInt(users) * BigInt(percent) + 99n) / 100n);
+  const signups = percentOf(signupPercent), resets = percentOf(resetPercent);
+  const erasures = percentOf(erasurePercent);
+  const authEmails = signups + resets + users * passwordlessEmailLoginsPerUser;
+  const m2mTokens = erasures * providerAttemptsPerErasure;
+  if (!Number.isSafeInteger(authEmails) || !Number.isSafeInteger(m2mTokens)) {
+    throw new RangeError('monthly estimate too large');
+  }
+  return {
+    users, signups, resets, erasures, authEmails, m2mTokens,
+    m2mTokenLimit: FREE_LIMITS_2026_12_01.kindeM2mTokensIncluded,
+    m2mWithinFree: m2mTokens <= FREE_LIMITS_2026_12_01.kindeM2mTokensIncluded,
+  };
+}
+
 // The 20% reserve and the SQLite/index multiplier are assumptions, not measured allocations.
 export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, storageMultiplier = 1.35, years = 1 } = {}) {
   if (!Number.isSafeInteger(users) || users < 0) throw new RangeError('invalid user count');
@@ -51,8 +88,8 @@ export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, s
     // 40% of daily dynamic calls in two evening hours; 10x burst is hypothetical.
     eveningMeanRequestsPerSecond: metrics.workerRequestsPerDay * 0.4 / 7200,
     tenfoldBurstRequestsPerSecond: metrics.workerRequestsPerDay * 4 / 7200,
-    illustrativeFirstMonthAuthEmails: users + Math.ceil(users * 0.1),
-    illustrativeMonthAccountDeletions: Math.ceil(users * 0.01),
+    illustrativeFirstMonthAuthEmails: estimateMonthlyAccountFlows(users).authEmails,
+    illustrativeMonthAccountDeletions: estimateMonthlyAccountFlows(users).erasures,
   };
 }
 
