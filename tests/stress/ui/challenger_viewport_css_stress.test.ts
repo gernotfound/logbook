@@ -18,7 +18,7 @@ function findSmallNativeInputFontSizes(sourceText: string, fileName: string): st
                         || !attr.initializer.expression || !ts.isObjectLiteralExpression(attr.initializer.expression)) continue;
                     for (const prop of attr.initializer.expression.properties) {
                         if (!ts.isPropertyAssignment(prop)
-                            || prop.name.getText(source).replace(/^['\"]|['\"]$/g, '') !== 'fontSize') continue;
+                            || prop.name.getText(source).replace(/^['"]|['"]$/g, '') !== 'fontSize') continue;
                         const value = prop.initializer;
                         let pixels: number | null = null;
                         if (ts.isNumericLiteral(value)) pixels = Number(value.text);
