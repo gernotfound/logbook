@@ -184,10 +184,16 @@ jobs:
             # Workers deployments propagate across edge locations. Permit a
             # bounded convergence window, but accept only verified bytes.
             for attempt in 1 2 3 4; do
-              initial_http="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors \
+              : > /tmp/cloudflare-served-asset
+              : > /tmp/cloudflare-served-headers
+              if ! initial_http="$(curl --silent --show-error --max-time 15 \
                 -H 'Accept-Encoding: identity' --dump-header /tmp/cloudflare-served-headers \
                 --write-out '%{http_code} %{content_type}' \
-                "${CLOUDFLARE_APP_ORIGIN}${path}" -o /tmp/cloudflare-served-asset)"
+                "${CLOUDFLARE_APP_ORIGIN}${path}" -o /tmp/cloudflare-served-asset)"; then
+                initial_http="network-error (${initial_http})"
+                if [ "${attempt}" != 4 ]; then sleep 3; fi
+                continue
+              fi
               if node scripts/verify-cloudflare-served-asset.mjs \
                   "${path}" "${local_file}" /tmp/cloudflare-served-asset; then
                 case "${path}:${initial_http}" in
@@ -227,10 +233,16 @@ jobs:
           # exact bytes after bounded edge propagation, not just HTTP 200.
           shortcut_verified=false
           for attempt in 1 2 3 4; do
-            shortcut_http="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors \
+            : > /tmp/cloudflare-tab-shortcut
+            : > /tmp/cloudflare-tab-headers
+            if ! shortcut_http="$(curl --silent --show-error --max-time 15 \
               -H 'Accept-Encoding: identity' -H 'Sec-Fetch-Mode: navigate' -H 'Accept: text/html' \
               --dump-header /tmp/cloudflare-tab-headers --write-out '%{http_code} %{content_type}' \
-              "${CLOUDFLARE_APP_ORIGIN}/?tab=training" -o /tmp/cloudflare-tab-shortcut)"
+              "${CLOUDFLARE_APP_ORIGIN}/?tab=training" -o /tmp/cloudflare-tab-shortcut)"; then
+              shortcut_http="network-error (${shortcut_http})"
+              if [ "${attempt}" != 4 ]; then sleep 3; fi
+              continue
+            fi
             if node scripts/verify-cloudflare-served-asset.mjs \
                 / dist/index.html /tmp/cloudflare-tab-shortcut; then
               case "${shortcut_http}" in

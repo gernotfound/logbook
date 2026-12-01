@@ -25,6 +25,12 @@
 > ulteriori migrazioni richiedono un aggiornamento revisionato dei pin e
 > del preflight, non un workflow temporaneo concorrente.
 
+## HOST-2 — Retry dello smoke Static Assets durante la propagazione edge (01/12/2026)
+
+Lo smoke di rilascio del workflow `.github/workflows/cloudflare-candidate.yml` controlla HTML, manifest, Service Worker e shortcut SPA confrontando i byte del build dello SHA esatto. Le letture di queste risorse non devono usare `curl --fail` fuori da un ramo condizionale sotto `set -e`: un HTTP 404 temporaneo fermerebbe il job prima del secondo tentativo. Il controllo esegue ora fino a quattro richieste finite per URL (timeout di 15 secondi ciascuna), accetta soltanto un trasferimento riuscito con byte identici e MIME/status attesi; anche dopo un fallimento persistente esegue la diagnostica senza trasformare il risultato in successo. I test sintetici lanciano gli estratti reali del workflow contro un server locale (404 temporaneo, connessione interrotta, 404 persistente e shortcut). I chunk JS/CSS conservano il proprio verificatore bounded a otto tentativi.
+
+**Limitazioni:** lo smoke da una singola esecuzione non prova convergenza di tutti i PoP, integrità degli asset di versioni ritirate, disponibilità offline su Safari/iOS, sicurezza della barriera di persistenza, né rollback live. Cloudflare documenta il rischio di *version skew*: una vecchia scheda può richiedere un chunk hash non presente nella release corrente. Prima di un rollback verificare il candidato e l'eventuale disponibilità dei vecchi asset, applicare soltanto con GO specifico e ripetere smoke e prove PWA senza cancellare IndexedDB o journal. DNSSEC rimane un intervento separato su Cloudflare e registrar, vietato senza autorizzazione.
+
 ## CF-02 — Audit ripetibile degli schemi Production (sola lettura)
 
 Eseguire `node scripts/verify-cf02-production-schema.mjs` con
