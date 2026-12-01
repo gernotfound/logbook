@@ -32,6 +32,14 @@ Nelle colonne Art. 6 e Art. 9, «candidato» indica una **ipotesi da validare** 
 | Log provider, email di accesso e backup/PITR | Protezione, continuità e supporto tecnico; Cloudflare, Kinde, loro subprocessori | Per trattamento: 6(1)(b), 6(1)(f) o 6(1)(c) da confermare | Evitare dati salute nei log; potenziale inferenza da identificativi e metadati | Verificare policy effettive e trasferimenti extra SEE; D1 EU non copre Worker/log/email |
 | Richieste diritti e incidenti inviate alla casella Gmail consumer | Risposta e prova minima di gestione; gestore e Google per la casella | 6(1)(c) se obbligo applicabile; eventuale tutela di diritti da motivare | Può contenere dati salute comunicati spontaneamente; minimizzare | Durata del case file e cancellazione email da definire; nessun DPA Gmail consumer |
 
+## Completezza del registro Art. 30 e responsabilità di aggiornamento
+
+La matrice per dataset è uno strumento interno di **analisi**, ma prima di qualificarla come registro firmato verificare che per i trattamenti effettivi riporti nome/contatti del titolare e dell'eventuale DPO, finalità, categorie interessati/dati, destinatari, trasferimenti verso paesi terzi **con garanzie concrete**, termini di cancellazione ove possibile e descrizione generale delle misure tecniche/organizzative. Distinguere registrazioni del titolare e del responsabile quando applicabile; un URL al provider non prova una specifica garanzia di trasferimento.
+
+**Esenzione sotto i 250 addetti:** non concludere automaticamente che un servizio amatoriale non richieda registro. L'art. 30(5) prevede eccezioni, incluse attività non occasionali, rischio e trattamento di categorie particolari: gli utenti esterni possono rendere il registro necessario anche con un solo gestore. [Garante — Registro delle attività](https://www.garanteprivacy.it/registro-delle-attivita-di-trattamento).
+
+**Responsabile degli aggiornamenti:** `[TITOLARE/REFERENTE_DA_ASSEGNARE]`; ultimo aggiornamento e versione validata `[DATA/SHA/REVISIONE_MANCANTI]`. Nessuna firma è dichiarata presente.
+
 ## Istruttoria per finalità e separazione delle basi
 
 La [valutazione Art. 6/9 con eventuale LIA](legal-basis-assessment.md) esamina, per ciascuna riga, necessità del contratto, obbligo legale specifico, interesse legittimo bilanciato e trattamento sanitario anche **dopo revoca**. Non approva da sola le ipotesi della matrice. La [DPIA preliminare](dpia-risk-assessment-draft.md) mantiene rischio iniziale/residuo non classificato finché non ci sono prove della nuova baseline e una decisione del titolare.

@@ -14,6 +14,24 @@ Le coppie [Privacy statica](../../public/privacy.html) / [Privacy React](../../s
 | Termini, HTML e React: revoca «da Impostazioni → Privacy» e cancellazione cloud al momento della revoca | Il flusso trusted Kinde/D1, rights-only e la UI fitness non sono ancora in esercizio nel confine pubblico identity-only. Il contratto Firebase legacy non ne certifica la parità. | Verificare che ogni pulsante e stato citato sia disponibile nella release destinata al pubblico; non trasformare una revoca `staged/pending` in prova di erasure e non confondere revoca sanitaria con eliminazione dell'identità. |
 | Entrambe le informative: basi giuridiche, destinatari, dati salute, tempi di conservazione e trasferimenti | [Registro trattamenti](processing-record-template.md), [fornitori](vendor-transfer-register.md), [retention](retention-schedule.md) e [DPIA](dpia-screening-template.md) riportano basi/art. 9, DPA, copia dei provider e valutazioni **ancora da validare**. | Approvazione competente prima di dichiarazioni definitive: fornitori effettivi, scopo di ogni trattamento, cookie/ePrivacy, retention e condizioni dei diritti, distinte dall'accesso tecnico disponibile. |
 
+## Checklist di completezza dell'informativa (art. 13 GDPR)
+
+Questa ricognizione riguarda **informazioni attualmente leggibili nel codice**, non un giudizio di liceità dei trattamenti. Valutare sulla release e sul tenant concreti **entrambe** le rappresentazioni della Privacy (HTML e React), i Termini e le schermate che acquisiscono scelte. L'art. 13 richiede informazioni riferite ai trattamenti effettivi: il fatto che un campo sia «presente» non dimostra che sia corretto.
+
+| Contenuto richiesto, quando applicabile | Riscontro nel codice / lacuna da verificare prima del GO |
+|---|---|
+| Identità e contatti del titolare; eventuale rappresentante/DPO | Identità persona fisica ed email pubblicate; titolo del ruolo, contatto adeguato alla situazione, eventuali altri recapiti e obbligo DPO **ancora da validare**. Non affermare che l'art. 13 imponga sempre un recapito postale distinto: richiede contatti utilizzabili. |
+| Finalità e base per **ogni** trattamento; interesse specifico ex art. 6(1)(f) | Privacy raggruppa servizio/account, salute, sicurezza, richieste. [Istruttoria per finalità](legal-basis-assessment.md) mostra che basi, necessità e LIA non sono approvate. Distinguere accesso, security log, marker residuali, Analytics futuro e modalità guest. |
+| Destinatari, trasferimenti extra SEE e garanzie disponibili | Kinde, Cloudflare, Google e possibili paesi sono menzionati, ma [DPA e trasferimenti](vendor-dpa-due-diligence.md) non sono convalidati sul tenant: non dichiarare garanzie specifiche non acquisite; indicare come ottenere informazioni realmente possedute. |
+| Periodi o criteri di conservazione per categoria | La regola 12 mesi è presentata come attiva, senza prova; copie Kinde/D1/Recovery, log, case file e termini delle prove residue sono **da definire e validare**. Una formula generica «per il tempo necessario» non giustifica da sola ogni dataset. |
+| Diritti, revoca del consenso, reclamo e modalità effettive | Privacy elenca accesso, rettifica, limitazione, cancellazione, portabilità, opposizione, revoca e reclamo; verificare i casi non automatizzati, possibili restrizioni ed esercizio attraverso email anche se la UI fitness non è disponibile. |
+| Obbligatorietà/conseguenze del conferimento; eventuali decisioni automatizzate art. 22 | La Privacy spiega i dati necessari all'account, ma le conseguenze per singola funzione e l'eventuale presenza/assenza di decisioni automatizzate **devono essere verificate** prima di una dichiarazione definitiva. La cancellazione per inattività non costituisce automaticamente decisione art. 22, ma va valutata rispetto al rischio di perdita dei dati. |
+| Integrità/versioni e disponibilità del testo | Testi React/HTML, `LEGAL_VERSIONS`, Worker `CONSENT_PRIVACY_VERSION`, accesso senza account e riaccettazione dopo modifiche sostanziali: da aggiornare **insieme** dopo la verifica runtime a cura di T1. |
+
+**Rilievo concreto:** non considerare il riferimento all'Australia o alle «clausole contrattuali standard eventualmente pertinenti» come prova del meccanismo applicabile a Kinde/AWS; un utente dovrebbe ricevere informazioni specifiche per i trasferimenti realmente utilizzati. Non introdurre da T3 da solo nuovi testi pubblici/versioni, perché modificano il contratto di accettazione e dipendono da T1 e validazione legale.
+
+Fonti: [GDPR artt. 12–14](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679), [Garante — informativa e doveri del titolare](https://www.garanteprivacy.it/home/docweb/-/docweb-display/docweb/8981258).
+
 ## Bozze *non pubblicabili* di formulazione intermedia
 
 Da usare soltanto per una revisione coordinata, **se** T1 conferma ancora il confine identity-only:

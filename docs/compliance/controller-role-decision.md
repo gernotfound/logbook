@@ -22,6 +22,19 @@
 
 L'eventuale responsabilità del gestore come titolare va valutata per le finalità e i mezzi da lui determinati. La qualifica dei fornitori non si può dedurre automaticamente dal nome del servizio, dalla presenza di Firebase Admin o dalla cifratura.
 
+## Istruttoria fattuale preliminare — separata dalla qualifica giuridica
+
+| Soggetto / trattamento | Fatti oggi documentati | Ipotesi **da confermare** |
+|---|---|---|
+| Gestore della PWA verso utenti esterni | Decide finalità del diario personale, scelta di Kinde/Cloudflare, funzioni account/guest, vincoli maggiorenni, consenso, cifratura e durata dell'inattività | **Candidato titolare** per le finalità proprie del servizio. Una persona fisica può essere titolare senza società; il carattere gratuito non estende automaticamente l'eccezione domestica ai terzi. |
+| Kinde per autenticazione | Tenant usato per identità, credenziali, Google Sign-In, verifica/reset e metadati sessione; scelte e DPA applicabili non tutti acquisiti | Ruolo di **responsabile** per attività delegate da accertare nel DPA; eventuali finalità autonome e provider AWS email richiedono separata qualificazione. |
+| Cloudflare Workers / D1 | Gateway e infrastruttura; due D1 Production separate in jurisdiction EU (readback precedente); dati fitness account solo candidati | Qualificazione di **responsabile** per trattamenti per conto del gestore, mentre security/edge/log e attività proprie sono da valutare per finalità e contratto. |
+| Google OAuth | Servizio opzionale di identità esterno a Kinde, scope minimi documentati al checkpoint | Ruoli e accessi specifici di Google come identity provider: **non** dedurre che il DPA Cloudflare/Kinde copra Google. |
+| Gmail consumer casella privacy | Gestisce corrispondenza del titolare, con possibili contenuti sensibili; Google dichiara assenza di DPA processor consumer | **Da decidere con professionista** ruolo e idoneità del canale; non assimilare Gmail consumer a Google Workspace. |
+| Guest locale | Archivio sul dispositivo senza cloud account, ma il sito e i metadati di rete sono erogati dal gestore | Separare operazioni sotto controllo del browser/utente e dati di rete del gestore; non presumere un unico ruolo/base per entrambi. |
+
+Questa ricognizione **non** decide la titolarità congiunta, non sostituisce le [linee guida EDPB 07/2020](https://www.edpb.europa.eu/public-consultations/guidelines-072020-on-the-concepts-of-controller-and-processor-in-the-gdpr_it) o i contratti. Per la determinazione definitiva registrare chi stabilisce finalità e mezzi essenziali di ogni trattamento, chi agisce su istruzioni e le eventuali finalità proprie.
+
 ## Esito da approvare
 
 - Ruolo del gestore rispetto alle attività rilevate: `[TITOLARE / ALTRO / DA VALIDARE]`.

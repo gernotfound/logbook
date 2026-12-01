@@ -26,11 +26,25 @@ Incident ID: `INC-[YYYY]-[NNN]`.
 6. Verificare se il problema è ancora attivo.
 7. Avvisare `[INCIDENT_OWNER]` e `[PRIVACY_OWNER]`.
 
+## 2-bis. Notifiche dai fornitori e momento di conoscenza
+
+Quando Cloudflare, Kinde, Google o un altro fornitore comunica un incidente, acquisire **ora UTC di ricezione, mittente/canale, sistemi e informazioni disponibili** senza copiare segreti, UID o interi dataset sanitari in strumenti non autorizzati. Verificare che il messaggio sia autentico prima di seguire link o richieste di accesso; un avviso di sicurezza generico **non** è automaticamente una violazione di dati personali di TheLogBook.
+
+- **Se il fornitore agisce da responsabile per quel trattamento**, l'art. 33(2) prevede notifica al titolare *senza ingiustificato ritardo* dalla conoscenza della violazione. Controllare nel DPA applicabile **canale, tempi, contenuti, cooperazione e subresponsabili**; non presumerli dalle policy pubbliche.
+- **Per il titolare**, registrare separatamente primo segnale interno, quando si è acquisita ragionevole conoscenza della violazione e quando il fornitore ha informato il titolare. Secondo l'EDPB il titolare è *in linea di principio* consapevole quando il responsabile lo informa; non rinviare artificialmente la decorrenza delle 72 ore aspettando una root cause definitiva, un rapporto finale o una comunicazione del provider se la conoscenza è già stata acquisita.
+- Per un fornitore che tratti dati per **finalità autonome**, la qualificazione dei ruoli e dei distinti obblighi va verificata. L'esistenza di un alert, un attacco bloccato o un guasto di disponibilità non giustifica da sola né esclude una notifica: documentare rischio e conseguenze per le persone.
+- Conservare nel fascicolo riservato la cronologia minima e le decisioni **anche quando il caso viene qualificato come non notificabile**. Chiedere tempestivamente al fornitore solo informazioni necessarie; nessuna richiesta di log contenenti dati personali reali o nuova configurazione Production è autorizzata da questo runbook.
+
+Fonte: [EDPB, linee guida 9/2022 sulla notifica dei data breach](https://www.edpb.europa.eu/documents/guideline/guidelines-92022-on-personal-data-breach-notification-under-gdpr_en) e [GDPR art. 33(2)](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679).
+
 ## 3. Scheda incidente
 
 | Campo | Valore |
 |---|---|
 | ID | `[INC_ID]` |
+| Primo segnale e fonte | `[UTC_TIMESTAMP / SOURCE]` |
+| Conoscenza qualificata del titolare | `[UTC_TIMESTAMP / ELEMENTI_NOTI]` |
+| Avviso provider e ruolo | `[UTC_TIMESTAMP / PROVIDER / PROCESSOR_O_TITOLARE_DA_VERIFICARE]` |
 | Scoperta | `[UTC_TIMESTAMP]` |
 | Fonte | `[SOURCE]` |
 | Sistemi | `[SYSTEMS]` |
