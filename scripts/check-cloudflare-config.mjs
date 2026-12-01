@@ -46,8 +46,8 @@ if (wrangler.workers_dev !== false || wrangler.preview_urls !== false ||
 // independent Firestore reconciliation to finish before an identity-only PWA.
 if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Production') ||
     !productionWorkflow.includes('CLOUDFLARE_APP_ORIGIN: https://thelogbook.me') ||
-    !productionWorkflow.includes('workflows:\n      - Milestone Verification') ||
-    !productionWorkflow.includes("github.event.workflow_run.event == 'push'") ||
+    !productionWorkflow.includes('workflows:\n      - Cloudflare Kinde HTTP Worker (private, main-only)') ||
+    !productionWorkflow.includes("github.event.workflow_run.event == 'workflow_run'") ||
     !productionWorkflow.includes('verification.yml/runs?event=push&head_sha=') ||
     !productionWorkflow.includes('Main Release Gate') ||
     !productionWorkflow.includes('Security / CodeQL') ||
@@ -59,6 +59,7 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
     !productionWorkflow.includes("github.event.workflow_run.head_repository.full_name == github.repository") ||
     !productionWorkflow.includes('git ls-remote --exit-code origin refs/heads/main') ||
     !productionWorkflow.includes('ref: ${{ env.EXPECTED_SHA }}') ||
+    !productionWorkflow.includes('node scripts/cloudflare-private-deploy-plan.mjs --verify-frontend-upstream') ||
     !productionWorkflow.includes("test \"$(git rev-parse HEAD)\" = \"${EXPECTED_SHA}\"")) {
   failures.push('Cloudflare release must publish exact verified current main to thelogbook.me');
 }

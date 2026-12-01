@@ -3,7 +3,7 @@ name: Cloudflare Workers Static Assets Production
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] Deploy only gated, exact current main SHA after exact verified Main Release Gate and CodeQL.
     workflows:
-      - Milestone Verification
+      - Cloudflare Kinde HTTP Worker (private, main-only)
     types:
       - completed
     branches:
@@ -32,7 +32,7 @@ jobs:
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
-       github.event.workflow_run.event == 'push')
+       github.event.workflow_run.event == 'workflow_run')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -91,6 +91,12 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - name: Attest upstream private Kinde workflow on the exact SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_RUN_ID: ${{ github.event.workflow_run.id }}
+          UPSTREAM_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: node scripts/cloudflare-private-deploy-plan.mjs --verify-frontend-upstream
       - name: Verify npm runtime
         run: |
           set -euo pipefail
@@ -120,11 +126,12 @@ jobs:
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
-       github.event.workflow_run.event == 'push')
+       github.event.workflow_run.event == 'workflow_run')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
     env:
       EXPECTED_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_sha || github.event.workflow_run.head_sha }}
       CLOUDFLARE_APP_ORIGIN: https://thelogbook.me
@@ -155,6 +162,12 @@ jobs:
           for resource in dist/index.html dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css dist/sw.js dist/manifest.webmanifest dist/appearance.js dist/appearance.css dist/loading-wait.svg dist/icon-192.png dist/icon-512.png dist/icon-maskable-512.png dist/icon.svg dist/apple-touch-icon.png dist/favicon.png dist/favicon.ico dist/_headers; do
             test -s "${resource}" || { echo "Missing ${resource}"; exit 1; }
           done
+      - name: Attest upstream private Kinde workflow on the exact SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_RUN_ID: ${{ github.event.workflow_run.id }}
+          UPSTREAM_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: node scripts/cloudflare-private-deploy-plan.mjs --verify-frontend-upstream
       - name: Attest Kinde private Worker and complete server-side OAuth secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

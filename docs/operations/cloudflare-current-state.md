@@ -1,5 +1,11 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Coordinamento rilascio Cloudflare — candidato 01/12/2026
+
+Il precedente trigger parallelo su `Milestone Verification` poteva avviare lo smoke frontend mentre Kinde non aveva ancora terminato il deployment: nella run frontend #46650446771 (primo attempt) l'attestazione Kinde ha rifiutato il binding `RECOVERY_DB` ancora assente, mentre API/AuthGate erano già pronti. Lo stesso SHA è poi passato al secondo attempt senza bypass.
+
+Il candidato di rilascio cambia la catena automatica in `Milestone Verification` → `Cloudflare Isolated D1 API (private only)` → `Cloudflare Kinde HTTP Worker (private, main-only)` → `Cloudflare Workers Static Assets Production`, rispettando i **tre livelli massimi** di `workflow_run` dopo la CI. Ciascun passaggio esige run/attempt, stesso SHA, branch/repository trusted, conclusione e job richiesto `success`; Main Release Gate, CodeQL, readback Cloudflare, main lease e smoke finale restano obbligatori. I controlli di skip dei Worker che non sono cambiati conservano l'obbligo di readback live (nessun redeploy evitabile). Il dispatch manuale del frontend può procedere solo con Kinde già attestato sullo stesso SHA. Questa sezione descrive una **proposta non ancora distribuita**; un merge va seguito da CI post-merge e attestazioni provider.
+
 ## T1 — Preflight Recovery/Kinde Production e piano rollout (01/12/2026)
 
 [Procedura coordinata CRITICAL](cf03-recovery-identity-rollout.md)

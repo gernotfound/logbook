@@ -135,7 +135,7 @@ void test('deployment changes only Kinde Worker after exact-main verification an
 
   assert.match(yml, /github.ref == 'refs\/heads\/main'/);
   assert.match(yml, /Verify completed exact-main release and decide deployment relevance/);
-  assert.match(yml, /github\.event\.workflow_run\.event == 'push'/);
+  assert.match(yml, /github\.event\.workflow_run\.event == 'workflow_run'/);
   assert.match(yml, /git ls-remote --exit-code origin refs\/heads\/main/);
   assert.match(yml, /npx --yes wrangler@4\.159\.0 deploy --dry-run --config cloudflare\/auth\/wrangler\.kinde\.isolated\.jsonc/);
   assert.match(yml, /command: deploy --config cloudflare\/auth\/wrangler\.kinde\.isolated\.jsonc/);
