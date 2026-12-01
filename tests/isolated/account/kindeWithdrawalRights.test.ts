@@ -72,12 +72,14 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
             const second = withdrawKindeCandidateHealthConsent({
                 ...secondClient, send: secondSend, expected, confirmsErasure: true,
             });
-            await Promise.resolve();
+            // The second confirmation is denied while the first preflight is
+            // in flight, not queued for a potentially later destructive send.
+            await expect(second).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(secondRequests).toBe(0);
             releaseFirst();
-            const settled = await Promise.allSettled([first, second]);
-            expect(settled[0].status).toBe('fulfilled');
-            expect(settled[1].status).toBe('rejected');
+            await expect(first).resolves.toEqual({
+                kind: 'withdrawal-recorded', deletionStatus: 'pending',
+            });
             expect(firstRequests).toBeGreaterThan(0);
             expect(secondRequests).toBe(0);
             expect(fixture.count('health_erasure_jobs', uid)).toBe(1);
