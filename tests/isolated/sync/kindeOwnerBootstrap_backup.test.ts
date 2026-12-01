@@ -13,11 +13,44 @@ import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { commitDomainOperations } from '../../../src/lib/sync/localDomainCommit';
 import { requireUnlockedLocalKey } from '../../../src/lib/sync/secureArchiveSession';
+import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 
 const catalogSource = bootstrapMocks.catalogSource;
 const claimSource = bootstrapMocks.claimSource;
 
 describe('Kinde synthetic owner: restorable portable backup evidence', () => {
+    it('never provisions an account ADK when evidence or backup export sees a missing cloud key', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            // Create only the device vault. Consent is trusted, but no cloud ADK
+            // has been issued: an explicit export must not silently issue one.
+            const grant = await createAndMigrateVault(owner);
+            try {
+                const paths: string[] = [];
+                const session = firstPartySession(fixture, (path, _init, response) => {
+                    paths.push(path);
+                    return response;
+                });
+                await expect(prepareKindeCandidatePreWithdrawalJson({
+                    ...session, expected: principal,
+                })).rejects.toThrow();
+                await expect(prepareKindeCandidatePortableBackupJson({
+                    ...session, expected: principal,
+                })).rejects.toThrow();
+                expect(paths.filter(path => path.startsWith('/v1/cloud-key/'))).toEqual([
+                    '/v1/cloud-key/recovery-inspect',
+                    '/v1/cloud-key/recovery-inspect',
+                ]);
+                expect(paths).not.toContain('/v1/cloud-key/sync');
+                expect(paths).not.toContain('/v1/sync/scan');
+                expect(fixture.count('cloud_key_issuance', uid)).toBe(0);
+                expect(fixture.count('cloud_account_keys', uid)).toBe(0);
+                expect(fixture.count('sync_documents', uid)).toBe(0);
+            } finally { grant.release(); }
+        } finally { fixture.close(); }
+    });
+
     it('prepares importable Schema 3 with real D1 data, an unsent local edit and device drafts', async () => {
         const realClaim = await vi.importActual<typeof import('../../../src/lib/sync/kindeCandidateReplicaClaimBridge')>(
             '../../../src/lib/sync/kindeCandidateReplicaClaimBridge',
@@ -78,6 +111,8 @@ describe('Kinde synthetic owner: restorable portable backup evidence', () => {
             expect(withNewConsent.data.profile).toEqual(backup.userData.profile);
             expect(() => decodeImport(JSON.parse(prepared.json), 'user:' + 'k_' + 'B'.repeat(43)))
                 .toThrow();
+            expect(seen.slice(start)).toContain('/v1/cloud-key/recovery-inspect');
+            expect(seen.slice(start)).not.toContain('/v1/cloud-key/sync');
             expect(seen.slice(start)).toContain('/v1/sync/scan');
             expect(seen.slice(start)).not.toContain('/v1/sync/commit');
             expect(seen.slice(start)).not.toContain('/v1/rights/scan');
