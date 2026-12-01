@@ -167,6 +167,35 @@ snapshot precedente. Entrambi gli stati possono superare il censimento dei
 documenti cifrati o ogni altra mutazione di business. Il test è **solo SQLite
 locale**, non prova un restore Cloudflare né la conservazione degli ACK.
 
+## REST-2 — limite dimostrabile del restore post-bookmark (fixture, non collaudo live)
+
+La regressione `cf08-independent-owner-fence.node.mjs` conserva la D1
+applicativa prima della creazione di un secondo principal **identity-only**,
+senza consenso salute. La registrazione successiva e una sessione trusted sono
+presenti nella D1 corrente, ma assenti nella copia fisica precedente.
+Il censimento della D1 corrente rifiuta il principal privo di copertura
+indipendente, mentre quello della D1 precedente può ancora restituire
+`consistent-for-diagnostics-only`: la D1 Recovery non contiene una prova
+dell'esistenza del principal creato dopo il bookmark.
+
+La regressione `cf08-restore-preflight.node.mjs` simula anche una
+`replica/cancel` che ha prodotto `not-committed` avanzando la revisione
+primaria. Dopo un rollback **fisico** della sola D1 applicativa, con
+`RECOVERY_DB` e generazione invariati nella fixture, la richiesta originale
+può nuovamente superare il confronto-and-swap e registrare la replica. Ciò
+**non prova** che una route fitness sia pubblica o che un rollback sia
+avvenuto su Cloudflare: riproduce il failure path sotto credenziali/consenso
+sintetici e senza un nuovo pin anti-rollback.
+
+**STOP operativo:** non attribuire a un censimento dei soli owner/floor o a
+un precedente `not-committed` valore di prova dopo Time Travel. Prima di
+qualsiasi riapertura servono una fonte autenticata indipendente delle identità,
+sessioni e mutazioni post-bookmark, quiescenza del traffico, invalidazione
+documentata di prove CAS/sessioni precedenti, una generazione Recovery
+autenticamente avanzata, salvaguardia degli altri owner e recovery dei
+journal senza ACK inventati. La disponibilità di bookmark o le regressioni
+verdi non rendono supportato un restore completo o selettivo.
+
 ## Regole di blocco prima di qualsiasi prova provider
 
 1. **GO e isolamento:** identificare account, database ID e binding reali
