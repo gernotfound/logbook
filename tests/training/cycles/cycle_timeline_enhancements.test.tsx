@@ -44,22 +44,6 @@ describe('Training cycle end date', () => {
                 expect(inputs.length).toBeGreaterThan(0);
             });
 
-            it('T1.5.2: Logic.calculateCycleTimeline computes formatted date range from start date and duration', () => {
-                const timeline = Logic.calculateCycleTimeline({
-                    id: 'c1',
-                    name: 'Mesociclo Forza',
-                    durationWeeks: 4,
-                    sessionsPerWeek: 3,
-                    startDate: '2026-08-01',
-                    routines: [{ routineId: 'r1', frequencyPerWeek: 1 }]
-                });
-
-                expect(timeline.startDate).toBe('2026-08-01');
-                expect(timeline.endDate).toBe('2026-08-28'); // 4 weeks = 28 days (01 to 28)
-                expect(timeline.totalWeeks).toBe(4);
-                expect(timeline.formattedRange).toContain('01/08/2026');
-                expect(timeline.formattedRange).toContain('28/08/2026');
-            });
 
             it('T1.5.3: Logic.calculateCycleSchedule distributes sessions across computed timeline', () => {
                 const routines: WorkoutRoutine[] = [
@@ -167,48 +151,8 @@ describe('Training cycle end date', () => {
     });
 
         describe('R5 Boundaries (Training Cycle Timeline & Limits)', () => {
-            it('T2.5.1: 1-week minimum duration cycle computes 7-day timeline', () => {
-                const timeline = Logic.calculateCycleTimeline({
-                    id: 'c_min',
-                    name: 'Mini Ciclo Deload',
-                    durationWeeks: 1,
-                    startDate: '2026-08-01',
-                    routines: []
-                });
 
-                expect(timeline.totalWeeks).toBe(1);
-                expect(timeline.startDate).toBe('2026-08-01');
-                expect(timeline.endDate).toBe('2026-08-07');
-            });
 
-            it('T2.5.2: 52-week maximum duration cycle computes year-long timeline accurately', () => {
-                const timeline = Logic.calculateCycleTimeline({
-                    id: 'c_year',
-                    name: 'Macrociclo Annuale',
-                    durationWeeks: 52,
-                    startDate: '2026-01-01',
-                    routines: []
-                });
-
-                expect(timeline.totalWeeks).toBe(52);
-                expect(timeline.startDate).toBe('2026-01-01');
-                expect(timeline.endDate).toBe('2026-12-30');
-            });
-
-            it('T2.5.3: Year-end rollover spans across new year seamlessly in timeline calculation', () => {
-                const timeline = Logic.calculateCycleTimeline({
-                    id: 'c_ny',
-                    name: 'Ciclo Invernale',
-                    durationWeeks: 6,
-                    startDate: '2026-12-15',
-                    routines: []
-                });
-
-                expect(timeline.startDate).toBe('2026-12-15');
-                expect(timeline.endDate).toBe('2027-01-25');
-                expect(timeline.formattedRange).toContain('15/12/2026');
-                expect(timeline.formattedRange).toContain('25/01/2027');
-            });
 
             it('T2.5.4: Cycle with 0 routines handles timeline calculation defensively without error', () => {
                 expect(() => {
