@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import frontend from '../../cloudflare/auth-proxy.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
+import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import { candidateApiRoutePolicy } from '../../cloudflare/api-route-policy.mjs';
-import { fixture, ORIGIN, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptance } from './kinde-http-worker-fixture.mjs';
+import { fixture, ORIGIN, ISSUER, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptance } from './kinde-http-worker-fixture.mjs';
 
 const DELETION_START = '/api/auth/kinde/deletion/start';
 const DELETION_CALLBACK = '/api/auth/kinde/deletion/callback';
@@ -467,6 +468,35 @@ void test('real email-proof removal requires a new epoch and denies the original
     assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
     await assert.rejects(issueVerifiedSession(f.db, verified.uid));
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
+  } finally { f.close(); }
+});
+
+void test('independent denial blocks re-provisioning an account missing from restored application D1', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const subject = 'kp_deleted_before_snapshot';
+    const uid = await deriveKindeOwnerId(ISSUER, subject);
+    f.setSubject(subject);
+    f.env.RECOVERY_DB.sqlite.prepare(
+      'INSERT INTO recovery_account_erasure_denials(uid,intent_digest) VALUES (?,?)'
+    ).run(uid, 'd'.repeat(64));
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 0,
+      'application snapshot has lost the original principal');
+    const started = await f.handler(f.post(START), f.env);
+    assert.equal(started.status, 303);
+    const redirect = new URL(started.headers.get('Location'));
+    f.setNonce(redirect.searchParams.get('nonce'));
+    const browser = started.headers.getSetCookie()[0].split(';')[0];
+    const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-restored&state='
+      + redirect.searchParams.get('state'), { headers: { cookie: browser } });
+    const blocked = await f.handler(callback, f.env);
+    assert.equal(blocked.status, 503);
+    assert.equal(blocked.headers.getSetCookie().length, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
+    assert.equal((await f.handler(callback, f.env)).status, 400, 'one-use state is still consumed');
   } finally { f.close(); }
 });
 
