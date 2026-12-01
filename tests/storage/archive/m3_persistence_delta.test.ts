@@ -26,6 +26,7 @@ import type { UserData, Exercise, Food, CatalogOverrides } from '../../../src/ty
 describe('M3: Storage & Persistence Delta Isolation Suite', () => {
     let mockBatch: any;
     let capturedUserDocData: any;
+    let capturedSealedUserDoc: unknown;
 
     beforeEach(async () => {
         vi.clearAllMocks();
@@ -35,10 +36,12 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
         await prepareUnlockedTestArchive('user:test-user-id');
         DB.resetCache();
         capturedUserDocData = null;
+        capturedSealedUserDoc = null;
 
         mockBatch = {
             set: vi.fn((ref: any, data: any) => {
                 if (ref?.path === 'users/test-user-id' && data?._sealed) {
+                    capturedSealedUserDoc = data;
                     capturedUserDocData = openTestCloudBusiness(data);
                 }
             }),
@@ -145,8 +148,10 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
                 ['custom_food_clear_whey', 'custom_food_rice_creme']
             );
 
-            // Document size is tiny (< 15KB, well below 950KB limit)
-            expect(JSON.stringify(capturedUserDocData).length).toBeLessThan(15000);
+            // Inspect the encoded sealed write, not the smaller decrypted business payload.
+            // JSON bytes are a conservative diagnostic, not Firestore's exact wire size.
+            expect(capturedSealedUserDoc).not.toBeNull();
+            expect(new TextEncoder().encode(JSON.stringify(capturedSealedUserDoc)).byteLength).toBeLessThan(15000);
         });
 
         it('persists modified catalog overrides and hidden IDs accurately to Firestore', async () => {

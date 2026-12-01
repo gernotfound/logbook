@@ -1,6 +1,77 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import { parse } from '@babel/parser';
+
+// Parse TSX with the repository's existing parser instead of inferring JSX
+// structure from a regex. Dynamic values still require browser verification.
+type AstNode = { type: string; [key: string]: unknown };
+
+function isAstNode(value: unknown): value is AstNode {
+    return typeof value === 'object' && value !== null
+        && 'type' in value && typeof value.type === 'string';
+}
+
+function findSmallNativeInputFontSizes(sourceText: string, fileName: string): string[] {
+    const ast = parse(sourceText, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] });
+    const violations: string[] = [];
+
+    function visit(node: unknown): void {
+        if (Array.isArray(node)) {
+            node.forEach(visit);
+            return;
+        }
+        if (!isAstNode(node)) return;
+
+        if (node.type === 'JSXOpeningElement') {
+            const name = node.name;
+            const element = isAstNode(name) && name.type === 'JSXIdentifier' ? name.name : null;
+            if (element === 'input' || element === 'select' || element === 'textarea') {
+                const attributes = Array.isArray(node.attributes) ? node.attributes : [];
+                for (const attribute of attributes) {
+                    if (!isAstNode(attribute) || attribute.type !== 'JSXAttribute'
+                        || !isAstNode(attribute.name) || attribute.name.name !== 'style'
+                        || !isAstNode(attribute.value) || attribute.value.type !== 'JSXExpressionContainer'
+                        || !isAstNode(attribute.value.expression)
+                        || attribute.value.expression.type !== 'ObjectExpression') continue;
+                    const props = attribute.value.expression.properties;
+                    for (const property of Array.isArray(props) ? props : []) {
+                        if (!isAstNode(property) || property.type !== 'ObjectProperty'
+                            || !isAstNode(property.key)
+                            || !(property.key.name === 'fontSize' || property.key.value === 'fontSize')) continue;
+                        const value = property.value;
+                        if (!isAstNode(value)) continue;
+                        let pixels: number | null = null;
+                        if (value.type === 'NumericLiteral' && typeof value.value === 'number') {
+                            pixels = value.value;
+                        } else if (value.type === 'UnaryExpression' && value.operator === '-'
+                            && isAstNode(value.argument) && value.argument.type === 'NumericLiteral'
+                            && typeof value.argument.value === 'number') {
+                            pixels = -value.argument.value;
+                        } else if (value.type === 'StringLiteral' && typeof value.value === 'string') {
+                            const match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|rem)$/.exec(value.value.trim());
+                            if (match) pixels = Number(match[1]) * (match[2] === 'rem' ? 16 : 1);
+                        }
+                        if (pixels !== null && pixels < 16) {
+                            const line = (property.loc as { start?: { line?: number } } | undefined)?.start?.line ?? '?';
+                            const literal = typeof value.start === 'number' && typeof value.end === 'number'
+                                ? sourceText.slice(value.start, value.end) : '<static value>';
+                            violations.push(fileName + ':' + line + ' ' + element + ' fontSize=' + literal);
+                        }
+                    }
+                }
+            }
+        }
+
+        for (const [key, child] of Object.entries(node)) {
+            if (key !== 'loc' && key !== 'extra' && key !== 'comments' && key !== 'tokens'
+                && key !== 'errors' && (Array.isArray(child) || isAstNode(child))) visit(child);
+        }
+    }
+
+    visit(ast);
+    return violations;
+}
 
 // These are source-level guards, not proof of browser layout. Actual geometry
 // is covered by e2e/ui/challenger-chat20-browser-geometry.spec.ts.
@@ -37,6 +108,9 @@ describe('Viewport CSS and source conformance', () => {
             const mediaQueryMatch = globalCss.match(/@media\s*\(max-width:\s*22\.5rem\)\s*\{\s*\.grid-2\s*\{([^}]+)\}/);
             expect(mediaQueryMatch, 'Must define the 360px single-column breakpoint for .grid-2').not.toBeNull();
             expect(mediaQueryMatch![1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+            const baseRule = globalCss.match(/\.grid-2\s*\{/);
+            expect(baseRule?.index).toBeDefined();
+            expect(mediaQueryMatch!.index).toBeGreaterThan(baseRule!.index!);
         });
 
         it('1.3: .section-divider and .section-divider-last are defined with proper border, padding and margin', () => {
@@ -124,32 +198,32 @@ describe('Viewport CSS and source conformance', () => {
             }
         });
 
-        it('6.3: No input/select/textarea in src/components declares an inline fontSize < 16px', () => {
+        it('6.3: native form controls do not declare a static inline fontSize below 16px', () => {
             function walkDir(dir: string): string[] {
-                let results: string[] = [];
-                const list = fs.readdirSync(dir);
-                list.forEach(file => {
-                    const fullPath = path.join(dir, file);
-                    const stat = fs.statSync(fullPath);
-                    if (stat && stat.isDirectory()) {
-                        results = results.concat(walkDir(fullPath));
-                    } else if (fullPath.endsWith('.tsx') || fullPath.endsWith('.ts')) {
-                        results.push(fullPath);
-                    }
+                return fs.readdirSync(dir).flatMap(entry => {
+                    const file = path.join(dir, entry);
+                    if (fs.statSync(file).isDirectory()) return walkDir(file);
+                    return /\.tsx?$/.test(file) ? [file] : [];
                 });
-                return results;
             }
 
-            const allFiles = walkDir(path.resolve(__dirname, '../../../src/components'));
-            for (const file of allFiles) {
-                const content = fs.readFileSync(file, 'utf-8');
-                // Regex looking specifically for <input, <select, or <textarea with inline fontSize < 16px
-                const inputTagRegex = /<(?:input|select|textarea)\b[^>]*style=\{\{[^}]*fontSize:\s*['"](?:1[0-5]px|0\.[0-9]+rem)['"][^}]*\}\}[^>]*\/?>/gs;
-                const badMatches = content.match(inputTagRegex);
-                expect(
-                    badMatches,
-                    `File ${path.basename(file)} contains dangerous form input fontSize < 16px: ${badMatches?.join(', ')}`
-                ).toBeNull();
-            }
+            const violations = walkDir(path.resolve(__dirname, '../../../src/components'))
+                .flatMap(file => findSmallNativeInputFontSizes(fs.readFileSync(file, 'utf-8'), file));
+            expect(violations).toEqual([]);
+        });
+
+        it('6.4: detects numeric JSX fonts as well as px/rem strings without flagging safe sizes', () => {
+            const jsx = [
+                '<div>',
+                '  <input style={{ fontSize: 12 }} />',
+                '  <select style={{ fontSize: "15px" }} />',
+                '  <textarea style={{ fontSize: "0.9rem" }} />',
+                '  <input style={{ fontSize: "16px" }} />',
+                '  <input style={{ fontSize: 1 }} />',
+                '  <CustomInput style={{ fontSize: 12 }} />',
+                '</div>',
+            ].join('\n');
+            expect(findSmallNativeInputFontSizes(jsx, 'fixture.tsx')).toHaveLength(4);
+            expect(findSmallNativeInputFontSizes('<input style={{ fontSize: "1rem" }} />', 'safe.tsx')).toEqual([]);
         });
     });});

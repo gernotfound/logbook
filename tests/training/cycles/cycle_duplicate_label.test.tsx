@@ -23,6 +23,14 @@ describe('Collision-safe cycle duplication labels', () => {
                         durationWeeks: 6,
                         routines: [{ routineId: 'r_1', frequencyPerWeek: 2 }],
                         isActive: true
+                    },
+                    {
+                        id: 'cycle_2', name: 'Mesociclo Massa - 1', durationWeeks: 6,
+                        routines: [{ routineId: 'r_1', frequencyPerWeek: 2 }]
+                    },
+                    {
+                        id: 'cycle_3', name: 'Mesociclo Massa - 3', durationWeeks: 6,
+                        routines: [{ routineId: 'r_1', frequencyPerWeek: 2 }]
                     }
                 ],
                 activeCycleId: 'cycle_1',
@@ -40,10 +48,10 @@ describe('Collision-safe cycle duplication labels', () => {
     });
 
     describe('Cycle name duplication', () => {
-        it('TrainingPlanning assigns a collision-safe numeric suffix when duplicating a cycle', async () => {
+        it('TrainingPlanning chooses the first unused suffix and preserves the active cycle', async () => {
             render(<TrainingPlanning />);
 
-            const optionsBtn = screen.getByTitle('Opzioni');
+            const optionsBtn = screen.getAllByTitle('Opzioni')[0];
             await act(async () => {
                 fireEvent.click(optionsBtn);
             });
@@ -54,7 +62,12 @@ describe('Collision-safe cycle duplication labels', () => {
             });
 
             const cycles = useAppStore.getState().userData?.trainingCycles || [];
-            expect(cycles.some(c => c.name === 'Mesociclo Massa - 1')).toBe(true);
+            const duplicates = cycles.filter(c => c.name === 'Mesociclo Massa - 2');
+            expect(duplicates).toHaveLength(1);
+            expect(new Set(cycles.map(c => c.name)).size).toBe(cycles.length);
+            expect(new Set(cycles.map(c => c.id)).size).toBe(cycles.length);
+            expect(duplicates[0]).toMatchObject({ isActive: false, routines: [{ routineId: 'r_1', frequencyPerWeek: 2 }] });
+            expect(useAppStore.getState().userData?.activeCycleId).toBe('cycle_1');
         });
     });
 });

@@ -102,7 +102,8 @@ describe('measurement inputs and Navy provenance', () => {
             const expected = calculateBodyFatByMethod('navy_male', {
                 height: 180, waist: 85.5, neck: 38,
             });
-            expect(expected).not.toBeNull();
+            // Independently calculated and rounded from the male Navy formula.
+            expect(expected).toBe(16.5);
             const memory = useAppStore.getState().userData?.nutrition?.[DATE];
             const durable = (await readLocal(owner))?.data.nutrition?.[DATE];
             for (const day of [memory, durable]) {
