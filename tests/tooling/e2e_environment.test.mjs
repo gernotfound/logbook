@@ -52,6 +52,8 @@ describe('E2E runner isolation', () => {
     expect(needsAlternatePwaBuild(['--project', 'chromium', '--shard', '4/4'])).toBe(false);
     expect(needsAlternatePwaBuild(['--project=chromium'])).toBe(true);
     expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/5'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4', '--grep', 'PWA'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4', 'e2e/pwa/pwa-upgrade.spec.ts'])).toBe(true);
     expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4', '--shard=2/4'])).toBe(true);
     expect(needsAlternatePwaBuild([])).toBe(true);
     expect(needsAlternatePwaBuild(['--project=unknown'])).toBe(true);

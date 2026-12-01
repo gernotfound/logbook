@@ -16,15 +16,18 @@ export function withSafariCIWorkers(args, isCI) {
 export function needsAlternatePwaBuild(args) {
   const projects = [];
   const shards = [];
+  let filteredOrUnknown = false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === '--project' && index + 1 < args.length) projects.push(args[++index]);
     else if (arg.startsWith('--project=')) projects.push(arg.slice('--project='.length));
     else if (arg === '--shard' && index + 1 < args.length) shards.push(args[++index]);
     else if (arg.startsWith('--shard=')) shards.push(arg.slice('--shard='.length));
+    else filteredOrUnknown = true;
   }
   if (projects.length === 1 && projects[0] === 'mobile-safari') return false;
-  if (projects.length !== 1 || projects[0] !== 'chromium'
+  // --grep, filename filters or an unknown CLI option can change sharding.
+  if (filteredOrUnknown || projects.length !== 1 || projects[0] !== 'chromium'
     || shards.length !== 1 || !/^[1-4]\/4$/.test(shards[0])) return true;
   return shards[0] === '2/4';
 }
