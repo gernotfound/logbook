@@ -60,6 +60,13 @@ autenticata indipendente; il codice **non può** accertare la provenienza
 di una variabile d'ambiente. Usa esclusivamente `SELECT` sulla D1
 Recovery Production canonica, con due letture che racchiudono la verifica
 delle versioni attive di AuthGate e Kinde (inclusi pin e flag).
+Il testimone aggregato include owner, somma `change_seq`, cutoff, cutoff
+finalizzati e deny account, così un cambiamento osservabile delle decisioni
+tra le letture blocca il readback anche con `mode/generation` invariati.
+Le due credenziali devono essere distinte, con scope effettivi controllati
+dall'operatore; questo non prova autenticità del pin o della storia esterna.
+L'aggregazione richiede la lettura delle revisioni owner e può consumare
+budget D1 proporzionale alla numerosità; errore/quota comporta STOP.
 Non modifica la D1, i binding, i secret o il percorso fitness.
 
 Il risultato di coerenza è marcato `operationalReadiness=not-attested`.
