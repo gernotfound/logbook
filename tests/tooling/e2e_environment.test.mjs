@@ -45,9 +45,24 @@ describe('E2E runner isolation', () => {
       'http://user:password@127.0.0.1:4173', 'http://127.0.0.1',
     ]) expect(() => assertLoopbackE2eUrl(unsafe)).toThrow();
   });
+  it('selects the alternate PWA bundle only for the verified Chromium upgrade shard', () => {
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4'])).toBe(false);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=2/4'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=3/4'])).toBe(false);
+    expect(needsAlternatePwaBuild(['--project', 'chromium', '--shard', '4/4'])).toBe(false);
+    expect(needsAlternatePwaBuild(['--project=chromium'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/5'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4', '--grep', 'PWA'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4', 'e2e/pwa/pwa-upgrade.spec.ts'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4', '--shard=2/4'])).toBe(true);
+    expect(needsAlternatePwaBuild([])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=unknown'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=mobile-safari', '--shard=1/4'])).toBe(false);
+  });
+
   it('only skips the alternate PWA build when the requested project is exclusively mobile-safari', () => {
     expect(needsAlternatePwaBuild([])).toBe(true);
-    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4'])).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4'])).toBe(false);
     expect(needsAlternatePwaBuild(['--project', 'chromium', '--shard=2/4'])).toBe(true);
     expect(needsAlternatePwaBuild(['--project=mobile-safari', '--shard=1/4'])).toBe(false);
     expect(needsAlternatePwaBuild(['--project', 'mobile-safari'])).toBe(false);

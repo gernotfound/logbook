@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url';
 // Pre-enforcement, read-only inventory. This never approves unseal, key recovery,
 // rollback, or fitness; a D1 bookmark cannot attest an independent custodian.
 const ROOT = new URL('../cloudflare/', import.meta.url);
+// Pin the only Production D1 destinations: manifest file contents must never select an outbound host or database.
+const APP_DATABASE_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+const RECOVERY_DATABASE_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
 const EXPECTED_OBJECTS = new Map([
   ['recovery_control', 'table'],
   ['recovery_owner_fences', 'table'],
@@ -45,6 +48,8 @@ function manifest() {
   assert.equal(app?.binding, 'DB');
   assert.equal(recovery?.binding, 'RECOVERY_DB');
   assert.notEqual(app.database_id, recovery.database_id);
+  assert.equal(app.database_id, APP_DATABASE_ID, 'unapproved application D1 destination');
+  assert.equal(recovery.database_id, RECOVERY_DATABASE_ID, 'unapproved Recovery D1 destination');
   assert.equal(recovery.migrations_dir, '../recovery/migrations');
   for (const item of [app, recovery]) {
     assert.match(item.database_id ?? '', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
@@ -185,8 +190,8 @@ export async function inspectSealedProductionRecovery({ account, token, request 
     'unexpected D1 query envelope');
     return data.result[0].results;
   }
-  const a = expected.app.database_id;
-  const r = expected.recovery.database_id;
+  const a = APP_DATABASE_ID;
+  const r = RECOVERY_DATABASE_ID;
   const controlSql = "SELECT singleton,mode,generation, "
     + "(SELECT COUNT(*) FROM recovery_owner_fences) AS owners, "
     + "(SELECT COUNT(*) FROM recovery_erasure_cutoffs) AS cutoffs, "

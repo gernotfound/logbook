@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigFromFile } from 'vite';
-import { compareAssignments, normalizePlaywrightLocation, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
+import { compareAssignments, normalizePlaywrightLocation, validateUpgradeShardAssignment, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
@@ -88,6 +88,17 @@ await test('Safari CI worker allocation preserves browser and shard selection', 
 await test('rejects Playwright sharding loss and duplicate test identities', () => {
   const tests = ['e2e/a.spec.ts:3:1 › first', 'e2e/a.spec.ts:4:1 › second'];
   assert.match(compareAssignments(tests, { shard1: [tests[0]], shard2: [tests[0]] }, 'Playwright').join('\n'), /duplicate.*undiscovered/s);
+});
+
+await test('rejects any moved or missing real PWA upgrade shard before skipping its alternate build', () => {
+  const upgrade = 'e2e/pwa/pwa-upgrade.spec.ts:24:1 › real two-build journey';
+  assert.deepEqual(validateUpgradeShardAssignment({
+    'chromium-1': ['e2e/ui/example.spec.ts:4:1 › unrelated'],
+    'chromium-2': [upgrade], 'chromium-3': [], 'chromium-4': [],
+  }), []);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [upgrade], 'chromium-2': [] }).join('\n'), /chromium-2/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-2': [] }).join('\n'), /observed none/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-2': [upgrade], 'chromium-3': [upgrade] }).join('\n'), /chromium-3/);
 });
 
 await test('normalizes Playwright CLI filenames on POSIX and Windows to the tracked E2E path', () => {
