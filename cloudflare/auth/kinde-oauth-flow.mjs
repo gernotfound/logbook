@@ -287,7 +287,9 @@ export function createKindeOAuthFlow(configuration, {
     || (requireAccountAccess !== null && typeof requireAccountAccess !== 'function')) {
     throw new TypeError('invalid-kinde-oauth-dependencies');
   }
-  const provision = createKindePrincipalProvisioner(config, keySet, ensureErasureTarget);
+  const provision = createKindePrincipalProvisioner(
+    config, keySet, ensureErasureTarget, requireAccountAccess,
+  );
 
   async function start(db, request) {
     const url = requestUrl(request, config.appOrigin, START_PATH, 'POST')

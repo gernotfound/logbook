@@ -6,7 +6,9 @@ Il branch `T1` (PR #1605) contiene il primo collegamento candidato tra
 callback OAuth/sessione Kinde, AuthGate privato e deny indipendente in
 Recovery: la funzione condivisa richiede configurazione esplicita, D1
 indipendente, pin esterno della generazione aperta e readback bounded.
-Il callback controlla prima e dopo l'emissione dei cookie; le risposte
+Il provisioner verifica Recovery **prima** di registrare una nuova
+identità nella D1 applicativa; il callback ricontrolla prima e dopo
+l'emissione dei cookie. Le risposte
 sessione/claim autorizzato sono bloccate se una decisione irreversibile
 è sopravvissuta a un rollback applicativo. Regressioni su due SQLite
 indipendenti, OAuth firmato sintetico e Worker reali del repository

@@ -470,6 +470,28 @@ void test('real email-proof removal requires a new epoch and denies the original
   } finally { f.close(); }
 });
 
+void test('sealed Recovery rejects Kinde before a new account is written to application D1', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
+    const started = await f.handler(f.post(START), f.env);
+    assert.equal(started.status, 303, 'OAuth may start before its verified UID is known');
+    const redirect = new URL(started.headers.get('Location'));
+    f.setNonce(redirect.searchParams.get('nonce'));
+    const browserCookie = started.headers.getSetCookie()[0].split(';')[0];
+    const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-sealed&state='
+      + redirect.searchParams.get('state'), { headers: { cookie: browserCookie } });
+    const blocked = await f.handler(callback, f.env);
+    assert.equal(blocked.status, 503);
+    assert.equal(blocked.headers.getSetCookie().length, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
+    assert.equal((await f.handler(callback, f.env)).status, 400);
+  } finally { f.close(); }
+});
+
 void test('opt-in Recovery fences Kinde identity, callback issuance and every private AuthGate route', async () => {
   const f = await fixture();
   try {

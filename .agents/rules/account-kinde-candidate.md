@@ -3,7 +3,8 @@
 ## CF-03 / CF-08 — Accesso account Kinde protetto da Recovery (T1 candidato 01/12/2026)
 
 Il codice candidato aggiunge lo stesso controllo `requirePinnedIdentityRecoveryAccess`
-al callback OAuth Kinde (prima e dopo l'emissione della sessione), al
+al provisioner Kinde **prima di scrivere il principal**, al callback
+OAuth (prima e dopo l'emissione della sessione), al
 readback `/api/auth/session` e all'AuthGate privato per tutte le route
 autenticate. Con `CF08_IDENTITY_RECOVERY_FENCE=enabled` il Worker richiede
 `RECOVERY_DB` distinto dal binding applicativo e il pin esterno
