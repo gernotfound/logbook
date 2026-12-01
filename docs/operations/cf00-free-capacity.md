@@ -1,0 +1,63 @@
+# CF-00 — fattibilità e capacità dei piani gratuiti
+
+**Rilevazione fonti e provider:** 1 dicembre 2026. **Baseline di codice:** main fdf8dcf833c4ffd4ed6e633240b483800c3aeab7 (v2.849.0). **Perimetro:** quota documentata + readback provider in sola lettura + modello sintetico. **Non** è un benchmark del percorso fitness e **non** costituisce GO. L'unica checklist normativa B1–B5 resta nella [issue #1054](https://github.com/gernotfound/logbook/issues/1054).
+
+## Limiti Free verificati su documentazione ufficiale
+
+| Risorsa | Piano Free | Condizione rilevante |
+| --- | --- | --- |
+| Workers HTTP dinamico | 100.000 richieste/giorno per account, reset 00:00 UTC | CPU massima 10 ms **per invocazione**, memoria 128 MB, 50 subrequests/invocazione. Superamento CPU: errore 1102. |
+| Workers cron | 5 Cron Trigger/account, CPU ordinaria 10 ms | Un job di erasure complesso non è automaticamente eseguibile in un unico cron Free. |
+| Static Assets | Invocazioni asset dirette gratuite e illimitate, 20.000 file/versione Free, 25 MiB/file | I percorsi run_worker_first attivano il Worker: a quota esaurita possono rispondere 429 senza fallback statico. |
+| D1 Free | 5.000.000 righe lette/giorno e 100.000 scritte/giorno, reset 00:00 UTC | Quota **per account** su tutte le D1. Superato il limite, le query falliscono fino al reset; indici/scan/trigger influiscono sulle righe effettive. |
+| D1 spazio | 500 MB **per singolo database**, 5 GB/account, massimo 10 database/account | Per la D1 applicativa TheLogBook il primo vincolo è 500 MB, indipendentemente dallo spazio inutilizzato su altri DB. |
+| D1 SQL | 50 query di binding per richiesta Free, 100 parametri, 2 MB per campo/riga, 50 MB di risultato, 30 s query | Un batch conta come una chiamata per il limite di invocazione, ma tutte le istruzioni consumano righe. D1 è single-threaded e può rispondere overloaded. |
+| D1 Time Travel | 7 giorni Free, 10 restore in 10 minuti per DB | Non è un backup con KEK indipendente; non autorizza alcun restore Production. |
+| Kinde Free | 10.500 MAU inclusi, email/password e Google; 2.000 token M2M inclusi | I token M2M riguardano chiamate server/Management, non il numero di login; 1 giorno di audit log e 1 ora di runtime log sul Free. |
+| Kinde email/Management | Workflow email standard inclusi; Management soggetta a rate-limit e concurrency, HTTP 429 con RateLimit-Reset | **Non verificati** invii email realmente inclusi, throughput OTP/reset, deliverability, mittente, scanner link, privacy e limiti del tenant Production. |
+
+Fonti ufficiali controllate il 01/12/2026: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) (ultimo aggiornamento 25/11/2026), [Workers pricing — service bindings](https://developers.cloudflare.com/workers/platform/pricing/), [Static Assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) (ultimo aggiornamento 30/10/2026), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) (20/11/2026), [D1 Free enforcement](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/), [Kinde pricing](https://www.kinde.com/pricing/), [Kinde Management API rate limits](https://docs.kinde.com/developer-tools/kinde-api/api-rate-limits/) e [Kinde auth email](https://docs.kinde.com/authenticate/about-auth/user-communication/).
+
+Sul modello di pricing Workers **Standard**, le chiamate ai Worker interni tramite service binding non producono automaticamente una seconda tariffa per richiesta: usare come base gli **ingressi HTTP dinamici**, non moltiplicare per tre soltanto perché esistono frontend, API e AuthGate. Le subrequest e il consumo CPU dei diversi Worker restano vincoli indipendenti. La quota effettiva del piano Free e il metering aggregato vanno confermati sul provider; la proprietà usage_model=standard non prova il contratto di billing.
+
+## Infrastruttura osservata in lettura, 01/12/2026
+
+Il connettore Cloudflare ha restituito cinque Worker nello stesso account: **quattro TheLogBook** (frontend, API privata, AuthGate privato, Kinde HTTP privato) e **uno Piantee**. La D1 applicativa TheLogBook è **thelogbook-prod-app-eu-fresh-20261129**, jurisdiction eu, replica disabilitata, file_size API **376.832 byte**, 29 tabelle. La D1 Recovery separata è **thelogbook-prod-recovery-eu-fresh-20261129**, jurisdiction eu, replica disabilitata, file_size API **61.440 byte**, 5 tabelle. Una terza D1, **piantee-db**, condivide l'account. Il file_size è una fotografia metadata, non una quantità di dati salute né una previsione pluriennale.
+
+I binding letti confermano D1_API e KINDE_HTTP sul frontend; DB applicativa su API/AuthGate/Kinde, RECOVERY_DB solo sull'API. Il binding CLOUD_ACCOUNT_KEK_V1 è presente come secret_text **senza leggere il valore**. I cinque Worker non hanno cron attivi al readback. Il rate limiter di Kinde è 20/60 s; quello AuthGate è 60/60 s. Questi sono limiter approssimati per colo, **non** protezioni WAF a monte di ogni costo Worker. Il provider ha restituito usage_model=standard, ma non un campo che dimostri l'effettivo piano economico Free. Il tenant Kinde non è stato letto: configurazione documentata/storica non equivale a prova delle condizioni attuali.
+
+I campioni Analytics SQL storici [CF-07](cf07-edge-security-audit-20261130.md) (30/11 UTC) sono campionati e riguardano il frontend ancora **identity-only**, non il flusso fitness. Non usarli per estrapolare consumi D1, CPU o disponibilità di 100–1.000 account.
+
+## Simulazione parametrica, non misura
+
+**Comando riproducibile:** node scripts/cf00-capacity-model.mjs. Gli input rappresentano **100% utenti attivi ogni giorno** (DAU; gli stessi utenti contano come MAU ai fini della soglia Kinde); non sono statistiche degli utenti reali. Lo script non effettua richieste esterne, non apre D1, non usa dati personali e non prova CPU/latenza.
+
+| Profilo sintetico | Richieste HTTP dinamiche per DAU/giorno | Righe D1 lette per DAU/giorno | Righe D1 scritte per DAU/giorno | Volume app ipotetico per utente |
+| --- | ---: | ---: | ---: | ---: |
+| Leggero | 12 | 120 | 18 | 128 KiB |
+| Ordinario | 30 | 600 | 55 | 256 KiB |
+| Intenso | 70 | 3.500 | 125 | 512 KiB |
+
+Lo spazio ipotetico è maggiorato di un coefficiente **1,35** per SQLite/indici, senza presupporre la dimensione effettiva dei ciphertext. La riserva prudenziale di **20%** sulle quote giornaliere è un'ipotesi, non un rilievo del consumo di Piantee: budget di pianificazione 80.000 ingressi Worker, 4 milioni righe lette, 80.000 scritte. Il limite duro del provider resta invariato. Si suppone 40% delle richieste fra 20:00–22:00 ora locale e burst **10 volte** la media di tale finestra. I req/s di picco non implicano un throughput garantito di D1.
+
+| DAU | Profilo | Richieste/giorno | D1 lette/giorno | D1 scritte/giorno | DB app MB, ipotesi | Burst 10x req/s | Esito puramente aritmetico |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 100 | Leggero | 1.200 | 12.000 | 1.800 | 17,7 | 0,67 | Nel budget |
+| 100 | Ordinario | 3.000 | 60.000 | 5.500 | 35,4 | 1,67 | Nel budget |
+| 100 | Intenso | 7.000 | 350.000 | 12.500 | 70,8 | 3,89 | Nel budget |
+| 500 | Leggero | 6.000 | 60.000 | 9.000 | 88,5 | 3,33 | Nel budget |
+| 500 | Ordinario | 15.000 | 300.000 | 27.500 | 176,9 | 8,33 | Nel budget |
+| 500 | Intenso | 35.000 | 1.750.000 | 62.500 | 353,9 | 19,44 | Nel budget; rimangono 17.500 scritture sulla riserva |
+| 1.000 | Leggero | 12.000 | 120.000 | 18.000 | 176,9 | 6,67 | Nel budget |
+| 1.000 | Ordinario | 30.000 | 600.000 | 55.000 | 353,9 | 16,67 | Nel budget; DB al 71% del limite Free |
+| 1.000 | Intenso | 70.000 | 3.500.000 | **125.000** | **707,8** | 38,89 | **SUPERAMENTO**: D1 scritture (+25.000) e spazio DB (+207,8 MB) |
+
+Nel profilo ordinario, i 100/500/1.000 DAU richiederebbero rispettivamente 5,5%/27,5%/55% della quota D1 write senza buffer (6,9%/34,4%/68,8% del budget interno 80.000). La dimensione media e la vita utile dei dati non sono misurate: archivi pluriennali reali possono essere molto più grandi. I limiti applicativi di diagnosi restore 512 owner e di export 64 MiB sono **distinti** dal budget D1 e vanno provati contro dataset pluriennali reali-sintetici.
+
+**Sensibilità Kinde non misurata:** ipotizzando che tutti gli utenti siano nuovi iscritti nello stesso mese e il 10% chieda un reset, si avrebbero 110/550/1.100 email di autenticazione rispettivamente per 100/500/1.000 utenti. Con l'1% di account da cancellare al mese, 1/5/10 richieste di erasure. Non equivalgono a token M2M usati o messaggi autorizzati dal provider: dipendono da sessione, cache, API e politiche di throttling. L'effettivo piano Kinde e la quota delle email sono precondizioni ancora mancanti. Non è prevista posta applicativa aggiuntiva.
+
+## Esaurimento quote e GO
+
+**Contratto da verificare sul flusso vero:** 429 Worker, errore 1102 CPU, D1 quota/esaurimento spazio/overloaded e Kinde 429 non devono mai produrre ACK fittizi, avanzare un watermark non confermato, cancellare journal locale, rimuovere ciphertext, trasformare un errore in esito positivo di erasure o aggirare consenso/owner. Conservare dato locale cifrato, distinguere errore netto da risposta ambigua, verificare la ricevuta durevole esatta prima di ripetere una mutazione dubbia. Retry differiti, limitati e con jitter; evitare tempeste al reset 00:00 UTC. In caso di cancellazione account, richiedere conferma server della cancellazione Kinde; la revoca del consenso non deve essere annullata da retry.
+
+**Questi contratti non sono stati provati sul percorso fitness Production** e le suite sintetiche CF-00 esistenti non bastano. Il responsabile applicativo T1 possiede eventuali correzioni di sync, consenso, cifratura e cancellazione. Servono prima del GO una vertical slice autorizzata, misure limitate per percorso (CPU per invocazione, rows_read/rows_written per query D1, carico cold/warm, backup/export, secondo dispositivo, consenso/revoca, erasure e restore), osservabilità aggregata dei costi condivisi e regressioni di quota/timeout/lost-ACK/offline. Nessuno stress su Production né database remoto di prova. **Stato B5: decisione finale non assunta; fitness pubblico NO-GO, Free plausibile solo come ipotesi per profili leggeri/ordinari.**
