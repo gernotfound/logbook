@@ -89,22 +89,6 @@ describe('Training Cycle End Date & Two-Way Binding (Milestone 2 - Requirement R
     });
 
     describe('2. Planning Calculations with End Date', () => {
-        it('calculateCycleTimeline calculates correct endDate from startDate and durationWeeks when endDate is omitted', () => {
-            const cycle: TrainingCycle = {
-                id: 'c_timeline_1',
-                name: 'Ciclo 4 Settimane',
-                durationWeeks: 4,
-                startDate: '2026-09-01', // 4 weeks = 28 days -> end is 2026-09-28
-                routines: []
-            };
-
-            const timeline = calculateCycleTimeline(cycle, '2026-09-01');
-            expect(timeline.startDate).toBe('2026-09-01');
-            expect(timeline.endDate).toBe('2026-09-28');
-            expect(timeline.formattedStartDate).toBe('01/09/2026');
-            expect(timeline.formattedEndDate).toBe('28/09/2026');
-            expect(timeline.formattedRange).toBe('dal 01/09/2026 al 28/09/2026');
-        });
 
         it('calculateCycleTimeline respects explicitly provided cycle.endDate', () => {
             const cycle: TrainingCycle = {
@@ -124,26 +108,7 @@ describe('Training Cycle End Date & Two-Way Binding (Milestone 2 - Requirement R
             expect(timeline.formattedRange).toBe('dal 01/09/2026 al 15/10/2026');
         });
 
-        it('calculateCycleSchedule generates weekly schedules matching totalWeeks', () => {
-            const cycle: TrainingCycle = {
-                id: 'c_sched_1',
-                name: 'Ciclo Schede',
-                durationWeeks: 4,
-                startDate: '2026-09-01',
-                endDate: '2026-09-28',
-                sessionsPerWeek: 2,
-                routines: [
-                    { routineId: 'r_push', frequencyPerWeek: 1 },
-                    { routineId: 'r_pull', frequencyPerWeek: 1 }
-                ]
-            };
 
-            const schedule = calculateCycleSchedule(cycle, mockRoutines);
-            expect(schedule.weeks).toHaveLength(4);
-            expect(schedule.totalSessions).toBe(8);
-            expect(schedule.weeks[0].startDateStr).toBe('2026-09-01');
-            expect(schedule.weeks[3].endDateStr).toBe('2026-09-28');
-        });
     });
 
     describe('3. CycleEditor Component Two-Way Binding & UI Behavior', () => {

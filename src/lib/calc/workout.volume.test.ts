@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateEffectiveSetWeight, calculateSetVolume, calculateWorkoutVolume } from './workout';
+import type { Exercise, WorkoutSession } from '../../types';
 
 describe('observed mechanical volume', () => {
     it('rejects partial or fractional repetitions instead of silently rounding them down', () => {
@@ -61,4 +62,42 @@ describe('finite workout mechanical volume', () => {
             { exId: 'big', sets: [{ kg: '1e308', reps: '10' }] },
         ] })).toBe(Infinity);
     });
+
+    it('preserves a mixed session across free weights, bodyweight, equipment and dropsets', () => {
+        const userWeight = 80;
+        const library: Exercise[] = [
+            { id: 'lib_bench', name: 'Bench', setsCount: 3, sets: [] },
+            { id: 'lib_dips', name: 'Dips', setsCount: 3, isBodyweight: true, equipmentWeight: 0, sets: [] },
+            { id: 'lib_legpress', name: 'Leg Press', setsCount: 3, equipmentWeight: 45, sets: [] }
+        ];
+
+        const session: Partial<WorkoutSession> = {
+            exercises: [
+                {
+                    exId: 'lib_bench', sessionNote: '',
+                    sets: [
+                        { id: 's1', kg: '100', reps: '10' }, // 100 * 10 = 1000
+                        { id: 's2', kg: '100', reps: '8', segments: [{ technique: 'dropset' as const, id: 's3', kg: '80', reps: '5' }] } // 100*8 + 80*5 = 800 + 400 = 1200
+                    ]
+                },
+                {
+                    exId: 'lib_dips', sessionNote: '',
+                    sets: [
+                        { id: 's4', kg: '0', reps: '10' }, // (0 + 80) * 10 = 800
+                        { id: 's5', kg: '20', reps: '5' }   // (20 + 80) * 5 = 500
+                    ]
+                },
+                {
+                    exId: 'lib_legpress', sessionNote: '',
+                    sets: [
+                        { id: 's6', kg: '100', reps: '10' } // (100 + 45) * 10 = 1450
+                    ]
+                }
+            ]
+        };
+
+        const totalVol = calculateWorkoutVolume(session as WorkoutSession, library, userWeight);
+        // Expected: 1000 + 1200 + 800 + 500 + 1450 = 4950
+        expect(totalVol).toBe(4950);
+    })
 });

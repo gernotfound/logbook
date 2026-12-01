@@ -26,8 +26,8 @@ function props(choice: boolean, onChoice: (choice: boolean) => void,
     };
 }
 
-describe('Kinde measurement BF draft choice', () => {
-    it('uses a persisted controlled opt-in rather than local-only checkbox state', () => {
+describe('Measurement controlled BF option (presentation only)', () => {
+    it('reads the opt-in from props and forwards it without claiming durable storage', () => {
         const onChoice = vi.fn();
         const onSave = vi.fn().mockResolvedValue(true);
         const { rerender } = render(<DataMeasurements {...props(false, onChoice, onSave)} />);

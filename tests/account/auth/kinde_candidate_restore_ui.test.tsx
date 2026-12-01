@@ -60,6 +60,34 @@ describe('CF-05 candidate-only restore entry', () => {
         expect(status.textContent).not.toContain('conferma cloud ancora in attesa');
     });
 
+    it.each([
+        ['already-current', /nessuna modifica necessaria/i],
+        ['local-metadata-restored', /Nessuna nuova ricevuta cloud/i],
+    ] as const)('reports verified %s without claiming cloud replication', async (kind, message) => {
+        const restore = vi.fn<Session['restoreCandidateBackup']>().mockResolvedValue({ kind });
+        const ui = mount(restore);
+        fireEvent.change(ui.file, { target: { files: [selected('{}')] } });
+        fireEvent.click(ui.confirm);
+        fireEvent.click(ui.start);
+        expect((await screen.findByRole('status')).textContent).toMatch(message);
+        expect(screen.queryByText(/Ripristino confermato dal server/)).toBeNull();
+        expect(restore).toHaveBeenCalledOnce();
+    });
+
+    it('clears an earlier outcome and confirmation when another file is selected', async () => {
+        const restore = vi.fn<Session['restoreCandidateBackup']>().mockResolvedValue({ kind: 'already-current' });
+        const ui = mount(restore);
+        fireEvent.change(ui.file, { target: { files: [selected('{}')] } });
+        fireEvent.click(ui.confirm);
+        fireEvent.click(ui.start);
+        await screen.findByText(/nessuna modifica necessaria/i);
+        fireEvent.change(ui.file, { target: { files: [selected('{"new":true}')] } });
+        expect(screen.queryByText(/nessuna modifica necessaria/i)).toBeNull();
+        expect((ui.confirm as HTMLInputElement).checked).toBe(false);
+        expect((ui.start as HTMLButtonElement).disabled).toBe(true);
+        expect(restore).toHaveBeenCalledOnce();
+    });
+
     it('never calls restore for unreadable JSON or unmounted pending file read', async () => {
         const restore = vi.fn<Session['restoreCandidateBackup']>()
             .mockResolvedValue({ kind: 'cloud-acknowledged' });

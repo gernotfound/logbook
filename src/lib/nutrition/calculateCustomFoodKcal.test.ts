@@ -22,6 +22,9 @@ describe('calculateCustomFoodKcal — production preview', () => {
         { name: 'high but finite values', args: [5000, 2000, 1000], result: 37000 },
         { name: 'fractional rounding boundary', args: [0.125, 0.125, 0.125], result: 2 },
         { name: 'nonfinite numeric input', args: ['1e309', 0, 0], result: 0 },
+        { name: 'incomplete scientific notation', args: ['1e', '2', '3'], result: 35 },
+        { name: 'hexadecimal text does not count as a nutrient', args: ['0x10', 0, 0], result: 0 },
+        { name: 'numeric text with trailing characters is not accepted as a nutrient', args: ['12abc', 5, 2], result: 38 },
         { name: 'partial nutrient strings', args: ['25g', 10, 0], result: 40 },
         { name: 'arithmetic overflow', args: [1e308, 1e308, 1e308], result: 0 },
     ])('$name', ({ args, result }) => {
