@@ -10,23 +10,21 @@ export function withSafariCIWorkers(args, isCI) {
 }
 
 /**
- * The second Vite bundle is only needed by a selected real PWA upgrade journey.
- * A missing or unrecognizable Playwright listing must never silently omit it.
+ * The real PWA upgrade journey is pinned to Chromium 2/4 by test:discovery.
+ * Unknown project/shard selections build both bundles rather than omit coverage.
  */
-export function needsAlternatePwaBuild(args, listing) {
+export function needsAlternatePwaBuild(args) {
   const projects = [];
+  const shards = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === '--project' && index + 1 < args.length) projects.push(args[++index]);
     else if (arg.startsWith('--project=')) projects.push(arg.slice('--project='.length));
+    else if (arg === '--shard' && index + 1 < args.length) shards.push(args[++index]);
+    else if (arg.startsWith('--shard=')) shards.push(arg.slice('--shard='.length));
   }
   if (projects.length === 1 && projects[0] === 'mobile-safari') return false;
-  if (typeof listing !== 'string') return true;
-
-  const count = listing.match(/Total: (\d+) tests? in \d+ files?/);
-  const selected = listing.split(/\r?\n/).filter(line =>
-    /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+(?:e2e\/)?[^\s:]+\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
-  // Shard discovery must be complete before optimizing away a production build.
-  if (!count || Number(count[1]) === 0 || selected.length !== Number(count[1])) return true;
-  return selected.some(line => /(?:^|\/)pwa-upgrade\.spec\.ts:\d+:\d+/.test(line));
+  if (projects.length !== 1 || projects[0] !== 'chromium'
+    || shards.length !== 1 || !/^[1-4]\/4$/.test(shards[0])) return true;
+  return shards[0] === '2/4';
 }
