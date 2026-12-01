@@ -7,6 +7,92 @@ import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-ca
 import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { fixture, ORIGIN, ISSUER, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptance } from './kinde-http-worker-fixture.mjs';
 
+void test('account erasure deny closes Kinde rights key and ciphertext after prior health withdrawal', async () => {
+  const f = await fixture();
+  try {
+    const first = await f.login();
+    const uid = (await (await f.handler(f.post(SESSION, first.cookie), f.env)).json()).uid;
+    assert.equal((await cloudCall(f, '/v1/consent/initial', first, acceptance)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/cloud-key/sync', first)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/consent/withdraw', first, {
+      action: 'withdraw', expectedRevision: 1, confirmsErasure: true,
+    })).status, 200);
+    const page = { after: null, expectedRevision: null };
+    assert.equal((await cloudCall(f, '/v1/cloud-key/rights-export', first)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/rights/scan', first, page)).status, 200);
+    const registry = f.env.RECOVERY_DB.sqlite;
+    const floor = registry.prepare('SELECT status, consent_revision FROM recovery_owner_fences WHERE uid=?').get(uid);
+    assert.equal(floor.status, 'withdrawn');
+    assert.equal(floor.consent_revision, 1);
+    assert.equal(f.sqlite.prepare("SELECT status FROM auth_principals WHERE uid=?").get(uid).status, 'active');
+
+    // The application D1 still shows a valid session and pending health job,
+    // just as a restored snapshot may. The independent account decision wins.
+    registry.prepare('INSERT INTO recovery_account_erasure_denials(uid,intent_digest) VALUES (?,?)')
+      .run(uid, 'a'.repeat(64));
+    const unchanged = registry.prepare(
+      'SELECT status, consent_revision FROM recovery_owner_fences WHERE uid=?'
+    ).get(uid);
+    assert.equal(unchanged.status, floor.status, 'account denial cannot rewrite a withdrawn health floor');
+    assert.equal(unchanged.consent_revision, floor.consent_revision);
+    assert.equal((await f.handler(f.post(SESSION, first.cookie), f.env)).status, 200,
+      'without the separate candidate Kinde opt-in, AuthGate still sees restored app identity');
+    assert.equal((await cloudCall(f, '/v1/cloud-key/rights-export', first)).status, 503);
+    assert.equal((await cloudCall(f, '/v1/rights/scan', first, page)).status, 503);
+
+    f.setSubject('kp_second_rights_owner');
+    const second = await f.login();
+    assert.equal((await cloudCall(f, '/v1/consent/initial', second, acceptance)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/cloud-key/sync', second)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/consent/withdraw', second, {
+      action: 'withdraw', expectedRevision: 1, confirmsErasure: true,
+    })).status, 200);
+    assert.equal((await cloudCall(f, '/v1/cloud-key/rights-export', second)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/rights/scan', second, page)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/cloud-key/rights-export', first)).status, 503);
+  } finally { f.close(); }
+});
+
+void test('a new account erasure deny during rights ADK unwrap cannot return the key', async () => {
+  const f = await fixture();
+  try {
+    const login = await f.login();
+    const uid = (await (await f.handler(f.post(SESSION, login.cookie), f.env)).json()).uid;
+    assert.equal((await cloudCall(f, '/v1/consent/initial', login, acceptance)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/cloud-key/sync', login)).status, 200);
+    assert.equal((await cloudCall(f, '/v1/consent/withdraw', login, {
+      action: 'withdraw', expectedRevision: 1, confirmsErasure: true,
+    })).status, 200);
+    const recovery = f.env.RECOVERY_DB;
+    let rightsProofReads = 0;
+    f.env.RECOVERY_DB = {
+      withSession(policy) {
+        const primary = recovery.withSession(policy);
+        return { prepare(sql) {
+          const statement = primary.prepare(sql);
+          if (!sql.includes('AS account_erasure_denied')) return statement;
+          return { bind(...args) {
+            const bound = statement.bind(...args);
+            return { async first() {
+              rightsProofReads += 1;
+              if (rightsProofReads === 2) {
+                recovery.sqlite.prepare(
+                  'INSERT INTO recovery_account_erasure_denials(uid,intent_digest) VALUES (?,?)'
+                ).run(uid, 'b'.repeat(64));
+              }
+              return bound.first();
+            } };
+          } };
+        } };
+      },
+    };
+    assert.equal((await cloudCall(f, '/v1/cloud-key/rights-export', login)).status, 503);
+    assert.equal(rightsProofReads, 2, 'a second rights read must observe the post-unwrap denial');
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cloud_account_keys WHERE uid=?').get(uid).n, 1,
+      'a rejected rights read never deletes the original encrypted ADK');
+  } finally { f.close(); }
+});
+
 void test('Kinde callback crosses consent and D1 replica gates only after explicit verified acceptance', async () => {
   const f = await fixture();
   try {

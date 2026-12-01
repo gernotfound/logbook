@@ -11,6 +11,7 @@ import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { createKindeErasureKeyring } from '../jobs/kinde-erasure-keyring.mjs';
 import { createKindeErasureTargetWriter } from '../jobs/kinde-erasure-target-store.mjs';
+import { requirePinnedIdentityRecoveryAccess, requirePinnedIdentityRecoveryReady } from '../recovery/account-erasure-denials.mjs';
 
 const ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
@@ -85,6 +86,7 @@ async function sessionStatus(request, env) {
     }
     // Identity status reflects the gate; fitness permissions are enforced elsewhere.
     if (!validateClaims(claims)) return json('unavailable', 503);
+    await requirePinnedIdentityRecoveryAccess(env, claims.uid);
     return Response.json({
       authenticated: true, uid: claims.uid, emailVerified: claims.emailVerified,
       fenceEpoch: claims.fenceEpoch,
@@ -215,6 +217,8 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
       }
       const flow = createKindeOAuthFlow(configuration, {
         ...dependencies, ensureErasureTarget: await optionalErasureEnrollment(env),
+        requireAccountAccess: uid => requirePinnedIdentityRecoveryAccess(env, uid),
+        requireRecoveryReady: () => requirePinnedIdentityRecoveryReady(env),
       });
       return callback ? flow.complete(env.DB, request) : flow.start(env.DB, request);
     } catch { return json('unavailable', 503); }

@@ -58,7 +58,7 @@ export async function handleKindeManualDeletion(request, env, flow) {
       await readOpenRecoveryGeneration(env.RECOVERY_DB, generation);
       const claims = await verifiedDeletionClaims(request, env);
       if (!claims) return unavailable(403);
-      await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid);
+      await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid, generation);
       const target = await env.DB.withSession('first-primary').prepare(`
         SELECT target.uid FROM kinde_erasure_targets target
         JOIN auth_principals principal ON principal.uid = target.uid
@@ -67,8 +67,7 @@ export async function handleKindeManualDeletion(request, env, flow) {
       if (target?.uid !== claims.uid) return unavailable();
       const started = await flow.start(env.DB, request, claims);
       if (started.status !== 303) return started;
-      await readOpenRecoveryGeneration(env.RECOVERY_DB, generation);
-      await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid);
+      await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid, generation);
       return started;
     }
     const result = await confirmKindeManualErasure(env.DB, env.RECOVERY_DB,

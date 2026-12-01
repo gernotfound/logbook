@@ -1,5 +1,114 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## T1 — Preflight Recovery/Kinde Production e piano rollout (01/12/2026)
+
+[Procedura coordinata CRITICAL](cf03-recovery-identity-rollout.md)
+(prima di binding, flag, unseal o collaudi umani). GitHub:
+verificare gli SHA attuali; PR draft T1 #1605. **Readback Cloudflare in sola lettura:** D1 app
+Production `eu` con 21 migrazioni, Recovery separata `eu` con 5
+migrazioni; Recovery `sealed` / gen 1, zero deny account e floor,
+1 principal e 1 sessione attivi ma zero target Kinde cifrati,
+consensi/soggetti sanitari e ciphertext. Kinde/AuthGate senza
+`RECOVERY_DB`; API privata con Recovery separata. Workers.dev,
+preview e schedules disabilitati sui tre Worker privati.
+La preparazione tecnica nel ramo T1 rafforza la prova di negazione
+account+generazione in **entrambe** le letture primary del guard.
+I **manifest candidati T1** aggiungono un binding Recovery inerte
+a Kinde e AuthGate, senza opt-in né pin; le whitelist pre-deploy
+ammettono il binding mancante solo prima della distribuzione, mentre
+il readback finale richiede la D1 separata su entrambi i Worker.
+Questi cambiamenti non sono ancora in Production: merge T1 avvierebbe
+deploy automatici e serve GO specifico. L'account già presente
+era soltanto un test per il PO: **non è un blocco all'enforcement
+identità**, né autorizza reset, cancellazioni o backfill.
+Fitness e cancellazione account reale restano NO-GO.
+
+
+## T1 CF-03/08 — Preflight Kinde prima di redirect OAuth (01/12/2026, candidato)
+
+Il branch T1 / PR #1605 rafforza l'attivazione futura del guard identità
+Recovery: se esplicitamente abilitato, login e registrazione Kinde
+richiedono una generazione Recovery **open** e pinnata, dopo il rate limit
+ma prima del salvataggio dello state PKCE; lo stato viene ricontrollato
+dopo il salvataggio e prima del redirect. Il callback mantiene la
+verifica owner-specific su deny indipendente; start e callback non sono
+equivalenti. Failure di binding, pin, sealed e race ritorna 503
+senza cookie e senza redirect. La mancata corrispondenza del
+database Recovery non viene assorbita da fallback applicativi.
+
+**Preflight runtime verificato in sola lettura:** D1 Recovery Production
+`eu` `sealed` / gen1, schema deny account presente; AuthGate e Kinde
+HTTP con solo binding `DB`, API privata con `DB` + `RECOVERY_DB`.
+Quindi opt-in non attivabile senza configurazione coordinata e permesso
+operativo specifico; una pubblicazione non coordinata può interrompere
+login e sessioni. Nessun nuovo flag o binding nel manifest di rilascio,
+nessun unseal e nessun GO fitness.
+
+
+## CF-05/06/08 · Rights-only dopo cancellazione account (T1, candidato 01/12/2026)
+
+**Finding verificato in codice:** la D1 Recovery registra l'account erasure
+in `recovery_account_erasure_denials`, ma lascia lo stato di consenso sanitario
+`withdrawn` se lo era già. La precedente verifica rights-only guardava
+solo stato withdrawn e cutoff terminale: un rollback della D1 applicativa
+poteva far riconsegnare ciphertext e ADK storici nonostante la cancellazione
+account già accettata. Il candidato nel branch `T1` / PR #1605 completa
+la prova rights-only con il deny account nella stessa lettura primaria
+del registro esterno, sia per document scan sia per rilascio ADK, con
+readback post-crypto. Test sintetici OAuth Kinde/SQLite e race di erasure;
+nessuna D1 Production alterata o account reale cancellato.
+
+Il fix resta candidato non integrato e non certifica rollout dei binding
+Kinde/AuthGate, stato open Recovery, cancelleria provider, restore o GO
+fitness. Diritti dopo la sola revoca sanitaria restano ammessi nel perimetro
+già autorizzato; dopo decisione di cancellazione account sono negati.
+
+
+## CF-03/08 · Fence identità account Kinde — candidato T1, 01/12/2026
+
+Il branch `T1` (PR #1605) contiene il primo collegamento candidato tra
+callback OAuth/sessione Kinde, AuthGate privato e deny indipendente in
+Recovery: la funzione condivisa richiede configurazione esplicita, D1
+indipendente, pin esterno della generazione aperta e readback bounded.
+Il provisioner verifica Recovery **prima** di registrare una nuova
+identità nella D1 applicativa; il callback ricontrolla prima e dopo
+l'emissione dei cookie. Le risposte
+sessione/claim autorizzato sono bloccate se una decisione irreversibile
+è sopravvissuta a un rollback applicativo. Regressioni su due SQLite
+indipendenti, OAuth firmato sintetico e Worker reali del repository
+coprono deny, nuove sessioni, isolamento UID, registry sealed/mancante
+e pin obsoleto.
+
+**Questo è solo candidato:** nessun `CF08_IDENTITY_RECOVERY_FENCE`
+nei manifest Production, nessun binding `RECOVERY_DB` nei Worker
+Kinde/AuthGate. L'assenza del flag lascia invariato il percorso pubblico
+identity-only; la verifica Recovery aggiuntiva **non è ancora attiva**.
+Dopo l'eventuale gate tecnico occorrerà approvare e verificare binding,
+IAM, pin, stato open, rollout coordinato, osservabilità e rollback
+prima dell'abilitazione. Un controllo HTTP positivo non dimostra
+cold-restore KEK, multi-device o GO salute; nessuna operazione live
+è stata compiuta da questa modifica.
+
+
+## CF-08 · Censimento delle identità Kinde senza consenso (T1, candidato 01/12/2026)
+
+Il preflight **solo diagnostico** di restore censisce ora anche `auth_principals`
+della D1 applicativa, con limiti bounded, due letture e controllo degli stati
+fra i checkpoint. Un principal non presente in `sync_subjects` è coperto
+soltanto da un intento di cancellazione verificato contro il deny indipendente.
+Un account identity-only attivo senza consenso non possiede ancora una prova
+di copertura esterna: il censimento lo segnala come `blocked`, invece di
+restituire un falso `consistent-for-diagnostics-only`. Le regressioni usano
+D1 SQLite sintetiche con e senza sessione dell'account non coperto.
+
+**Candidato T1, non integrato e non eseguito su Production:** resta possibile
+perdere sessioni o modifiche post-bookmark fra due letture, e non esiste
+uno snapshot atomico fra D1 applicativa e Recovery. L'esito diagnostico
+favorevole non consente restore, riapertura di sessioni o GO fitness.
+Le barriere runtime di login e i protocolli di ripristino restano aperti
+in #1062.
+
+
 ## CF-00 · Quota Free e modello sintetico (01/12/2026; T2)
 
 [Capacità e limiti Free — fonte operativa](cf00-free-capacity.md): quote ufficiali, inventario provider read-only del 01/12, piano di scansioni SQL e modello riproducibile per 100/500/1.000 DAU. Zona Free Website verificata ma account Workers/billing non leggibile (403), Analytics SQL aggregato non leggibile (403), nuova quota Observability Free 0,5 GB/giorno dal 01/12; condizioni prima del GO. **Nessun benchmark fitness Production**; il piano Kinde Free è attestato solo da un readback storico del 30/11, non da nuova verifica in tenant; il listino include **1 webhook**, con route candidata firmata `user.deleted` CF-06 tuttora non attivata e slot live non censiti. Il GET aggregato Analytics SQL 01/12 è stato rifiutato con **HTTP 403**. Resta **NO-GO fitness**; la checklist B1–B5 è solo nella [#1054](https://github.com/gernotfound/logbook/issues/1054).

@@ -11,7 +11,7 @@ const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'u
 const gate = JSON.parse(readFileSync('cloudflare/auth/wrangler.isolated.jsonc', 'utf8'));
 const validate = (a, g) => validateIsolatedWorkers(a, g);
 
-void test('isolated Workers share the EU D1 and gate via private service binding', () => {
+void test('isolated Workers share the approved EU app and independent Recovery D1 via private binding', () => {
   assert.deepEqual(validate(api, gate), []);
 });
 void test('rejects accidental Worker public exposure', () => {
@@ -31,6 +31,11 @@ void test('rejects database substitutions and missing private authorization', ()
     [{ ...api.d1_databases[0] }, { ...api.d1_databases[1], database_id: api.d1_databases[0].database_id }],
     [{ ...api.d1_databases[0] }, { ...api.d1_databases[1], binding: 'DB' }],
   ]) assert.notDeepEqual(validate({ ...api, d1_databases: altered }, gate), []);
+  for (const altered of [
+    gate.d1_databases.slice(0, 1),
+    [{ ...gate.d1_databases[0] }, { ...gate.d1_databases[1], database_id: 'foreign' }],
+    [{ ...gate.d1_databases[0] }, { ...gate.d1_databases[1], database_id: gate.d1_databases[0].database_id }],
+  ]) assert.notDeepEqual(validate(api, { ...gate, d1_databases: altered }), []);
 
 });
 void test('rejects missing rate limiter, origin changes and injected vars', () => {
@@ -42,7 +47,7 @@ void test('rejects missing rate limiter, origin changes and injected vars', () =
 const kinde = JSON.parse(readFileSync('cloudflare/auth/wrangler.kinde.isolated.jsonc', 'utf8'));
 const frontend = JSON.parse(readFileSync('cloudflare/wrangler.jsonc', 'utf8'));
 
-void test('pre-activation Kinde Worker shares only the isolated EU D1 and private Auth Gate', () => {
+void test('Kinde Worker candidate pins the app and separate Recovery EU D1 and private Auth Gate', () => {
   assert.deepEqual(validateIsolatedKindeCandidate(kinde, gate, frontend), []);
 });
 void test('pre-activation Kinde rejects public routes, wrong storage, no rate limiter or checked-in secrets', () => {
@@ -53,6 +58,9 @@ void test('pre-activation Kinde rejects public routes, wrong storage, no rate li
     { ...kinde, assets: { directory: '../dist' } },
     { ...kinde, services: [] },
     { ...kinde, d1_databases: [{ ...kinde.d1_databases[0], database_id: 'wrong' }] },
+    { ...kinde, d1_databases: kinde.d1_databases.slice(0, 1) },
+    { ...kinde, d1_databases: [{ ...kinde.d1_databases[0] }, { ...kinde.d1_databases[1], database_id: 'wrong' }] },
+    { ...kinde, d1_databases: [{ ...kinde.d1_databases[0] }, { ...kinde.d1_databases[1], database_id: kinde.d1_databases[0].database_id }] },
     { ...kinde, ratelimits: [] },
     { ...kinde, vars: { APP_ORIGIN: 'https://wrong.example' } },
     { ...kinde, vars: { ...kinde.vars, KINDE_CLIENT_SECRET: 'synthetic-do-not-use' } },

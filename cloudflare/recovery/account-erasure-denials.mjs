@@ -11,20 +11,73 @@ const INTENT_CONTEXT = 'thelogbook:kinde-erasure-intent:v1';
  * restored database still presents an active principal or session.
  * @param {{ withSession: (policy: 'first-primary') => any }} recoveryDb
  * @param {string} uid
+ * @param {number | null} [expectedGeneration]
  */
-export async function requireIndependentAccountAccess(recoveryDb, uid) {
+export async function requireIndependentAccountAccess(recoveryDb, uid, expectedGeneration = null) {
   if (!UID.test(uid)) throw new IndependentFenceUnavailableError();
   try {
+    // One primary SQLite snapshot must prove both the open generation and
+    // absence of an irreversible account denial. Separate reads can straddle
+    // an erasure without noticing the unchanged Recovery generation.
     const row = await recoveryDb.withSession('first-primary').prepare(`
-      SELECT mode, EXISTS (
+      SELECT mode, generation, EXISTS (
         SELECT 1 FROM recovery_account_erasure_denials WHERE uid = ?
       ) AS denied FROM recovery_control WHERE singleton = 1
     `).bind(uid).first();
-    if (row?.mode === 'open' && row.denied === 0) return;
+    if (row?.mode === 'open' && row.denied === 0
+      && Number.isSafeInteger(row.generation) && row.generation >= 1
+      && (expectedGeneration === null || row.generation === expectedGeneration)) {
+      return row.generation;
+    }
   } catch {
     // Sealed, unknown or unavailable registry must stop access.
   }
   throw new IndependentFenceUnavailableError();
+}
+
+/**
+ * Candidate-only identity/session Recovery guard, shared by Kinde callback,
+ * session readback and AuthGate. Absent opt-in preserves the existing
+ * identity-only Production flow; any explicit invalid value fails closed.
+ * The external generation pin must be provisioned independently of the D1
+ * subject to rollback. This is not a distributed transaction: all private
+ * routes must enforce the same guard before functional activation.
+ *
+ * @param {any} env
+ */
+function pinnedIdentityRecovery(env) {
+  if (env?.CF08_IDENTITY_RECOVERY_FENCE === undefined) return null;
+  if (env.CF08_IDENTITY_RECOVERY_FENCE !== 'enabled'
+    || !env.DB || !env.RECOVERY_DB || env.DB === env.RECOVERY_DB
+    || typeof env.RECOVERY_DB.withSession !== 'function') {
+    throw new IndependentFenceUnavailableError();
+  }
+  const pin = env.CF06_RECOVERY_GENERATION;
+  if (typeof pin !== 'string' || !/^[1-9][0-9]{0,14}$/.test(pin)
+    || !Number.isSafeInteger(Number(pin)) || String(Number(pin)) !== pin) {
+    throw new IndependentFenceUnavailableError();
+  }
+  return { db: env.RECOVERY_DB, generation: Number(pin) };
+}
+
+/** Before a new hosted OAuth redirect, reject a sealed or stale Recovery
+ * deployment without creating reusable browser state. The subject is not
+ * authenticated yet, so the owner-denial check still belongs to callback. */
+export async function requirePinnedIdentityRecoveryReady(env) {
+  const pinned = pinnedIdentityRecovery(env);
+  if (pinned) await readOpenRecoveryGeneration(pinned.db, pinned.generation);
+}
+
+/** @param {any} env
+ * @param {string} uid
+ */
+export async function requirePinnedIdentityRecoveryAccess(env, uid) {
+  const pinned = pinnedIdentityRecovery(env);
+  if (!pinned) return;
+  const generation = await requireIndependentAccountAccess(pinned.db, uid, pinned.generation);
+  // A denial inserted between primary reads must be observed before this
+  // request can emit cookies or AuthGate claims.
+  await requireIndependentAccountAccess(pinned.db, uid, generation);
 }
 
 /** @param {import('../jobs/kinde-erasure-intent.mjs').ErasureIntent} intent */

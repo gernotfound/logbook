@@ -7,8 +7,11 @@ const WORKER = 'thelogbook-cf03-kinde-http-isolated';
 const GATE = 'thelogbook-cf03-auth-gate-isolated';
 const DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
 const PRIOR_DB_ID = '9aa51833-8adc-495f-bdfc-93b5542e8023';
-// Allow the previous binding only for the deploy's preparatory readback;
-// the completed Kinde Worker must target the fresh app D1.
+const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
+const PRIOR_RECOVERY_DB_ID = '19dad53f-0dda-4503-b161-758ac8cb7b21';
+// A pre-deploy readback can see the previous app D1 and an auth Worker
+// without the inert Recovery binding. Final readback requires both D1s
+// on the current UUIDs; the opt-in flag remains absent from the manifest.
 const CORE_BINDINGS = ['APP_ORIGIN', 'AUTH_GATE', 'AUTH_RATE_LIMITER', 'DB'];
 const OAUTH_SECRETS = [
   'KINDE_ISSUER', 'KINDE_CLIENT_ID', 'KINDE_CLIENT_SECRET',
@@ -48,7 +51,9 @@ export async function verifyPrivateKindeWorker({ account, bearer, request = fetc
   // Before provisioning, the isolated Worker intentionally has no credentials.
   assert.ok(secrets.length === 0 || secrets.length === OAUTH_SECRETS.length,
     'Kinde private Worker has an incomplete OAuth secret configuration');
-  const expected = [...CORE_BINDINGS, ...(secrets.length ? OAUTH_SECRETS : [])].sort();
+  const hasRecovery = bindings.some(binding => binding.name === 'RECOVERY_DB');
+  const expected = [...CORE_BINDINGS, ...(hasRecovery || !allowPriorDb ? ['RECOVERY_DB'] : []),
+    ...(secrets.length ? OAUTH_SECRETS : [])].sort();
   assert.deepEqual(bindings.map(binding => binding.name).sort(), expected,
     'Kinde private Worker has a missing or unapproved binding');
   for (const name of OAUTH_SECRETS) {
@@ -66,6 +71,15 @@ export async function verifyPrivateKindeWorker({ account, bearer, request = fetc
     && (binding('DB').id === DB_ID || (allowPriorDb && binding('DB').id === PRIOR_DB_ID))
     && (!binding('DB').database_id || binding('DB').database_id === binding('DB').id),
   'Kinde private Worker D1 UUID does not match isolated schema');
+  if (hasRecovery) {
+    const recovery = binding('RECOVERY_DB');
+    const expectedRecoveryId = binding('DB').id === PRIOR_DB_ID
+      ? PRIOR_RECOVERY_DB_ID : RECOVERY_DB_ID;
+    assert.ok(recovery?.type === 'd1' && recovery.id === expectedRecoveryId
+      && (!recovery.database_id || recovery.database_id === recovery.id)
+      && recovery.id !== binding('DB').id,
+    'Kinde independent Recovery D1 UUID mismatch');
+  }
   assert.ok(binding('AUTH_GATE')?.type === 'service'
     && binding('AUTH_GATE').service === GATE,
   'Kinde private Worker Auth Gate service is missing');

@@ -3,6 +3,7 @@
 // This Worker has no public route and cannot mint an identity on request.
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { candidateApiRoutePolicy } from '../api-route-policy.mjs';
+import { requirePinnedIdentityRecoveryAccess } from '../recovery/account-erasure-denials.mjs';
 
 export const SESSION_COOKIE = '__Host-logbook_session';
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -160,6 +161,9 @@ async function authorize(request, env) {
   if (policy.csrfRequired && !csrfVerified) {
     return json({ error: 'csrf-required' }, 403);
   }
+  // With the opt-in enabled, a restored active principal/session cannot
+  // bypass a terminal erasure decision in the independent Recovery D1.
+  await requirePinnedIdentityRecoveryAccess(env, row.uid);
   return json({
     uid: row.uid,
     authenticated: true,

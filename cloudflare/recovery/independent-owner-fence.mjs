@@ -46,13 +46,16 @@ async function readRegistry(db, uid, checkRights = false) {
   const cutoffSql = checkRights ? `, EXISTS (
     SELECT 1 FROM recovery_erasure_cutoffs c WHERE c.uid = f.uid
       AND c.consent_revision = f.consent_revision AND c.fence_epoch = f.fence_epoch
-  ) AS erasure_cutoff` : '';
+  ) AS erasure_cutoff, EXISTS (
+    SELECT 1 FROM recovery_account_erasure_denials a WHERE a.uid = f.uid
+  ) AS account_erasure_denied` : '';
   const row = await primary(db).prepare(`SELECT c.mode, f.uid, f.status,
     f.consent_revision, f.fence_epoch, f.erased_before_revision, f.change_seq, c.generation${cutoffSql}
     FROM recovery_control c LEFT JOIN recovery_owner_fences f ON f.uid = ?
     WHERE c.singleton = 1`).bind(uid).first();
   return row ? { mode: row.mode, generation: row.generation,
-    owner: row.uid ? shape(row) : null, erasureCutoff: row.erasure_cutoff } : null;
+    owner: row.uid ? shape(row) : null, erasureCutoff: row.erasure_cutoff,
+    accountErasureDenied: row.account_erasure_denied } : null;
 }
 
 /**
@@ -76,7 +79,8 @@ export async function requireIndependentOwnerFence(fenceDb, subject, purpose = '
     }
     if (purpose === 'fitness' ? subject.status !== 'active'
       : subject.status !== 'withdrawn'
-        || (purpose === 'rights' && current.erasureCutoff !== 0)
+        || (purpose === 'rights'
+          && (current.erasureCutoff !== 0 || current.accountErasureDenied !== 0))
         || (purpose === 'erasure' && subject.erasedBeforeRevision >= subject.consentRevision)
         || (purpose === 'terminal'
           && (subject.consentRevision < 2 || subject.erasedBeforeRevision !== subject.consentRevision))) {

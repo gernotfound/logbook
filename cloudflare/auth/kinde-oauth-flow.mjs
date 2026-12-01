@@ -276,14 +276,23 @@ function exchangeCode(fetchImpl, config, code, verifier, signal) {
  * @param {{ issuer: string, clientId: string, clientSecret: string, apiAudience: string, appOrigin: string }} configuration
  * @param {{ rateLimit?: (request: Request) => Promise<boolean>, fetchImpl?: typeof fetch,
  * keySet?: (header: import('jose').JWSHeaderParameters, token: import('jose').FlattenedJWSInput) => Promise<CryptoKey | Uint8Array>,
- * ensureErasureTarget?: (db: any, owner: {uid: string, subject: string, authEpoch: number}) => Promise<void> }} [dependencies]
+ * ensureErasureTarget?: (db: any, owner: {uid: string, subject: string, authEpoch: number}) => Promise<void>,
+ * requireAccountAccess?: (uid: string) => Promise<void>,
+ * requireRecoveryReady?: () => Promise<void> }} [dependencies]
  */
-export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fetch, keySet, ensureErasureTarget = null } = {}) {
+export function createKindeOAuthFlow(configuration, {
+  rateLimit, fetchImpl = fetch, keySet, ensureErasureTarget = null, requireAccountAccess = null,
+  requireRecoveryReady = null,
+} = {}) {
   const config = requireConfiguration(configuration);
-  if (typeof rateLimit !== 'function' || typeof fetchImpl !== 'function') {
+  if (typeof rateLimit !== 'function' || typeof fetchImpl !== 'function'
+    || (requireAccountAccess !== null && typeof requireAccountAccess !== 'function')
+    || (requireRecoveryReady !== null && typeof requireRecoveryReady !== 'function')) {
     throw new TypeError('invalid-kinde-oauth-dependencies');
   }
-  const provision = createKindePrincipalProvisioner(config, keySet, ensureErasureTarget);
+  const provision = createKindePrincipalProvisioner(
+    config, keySet, ensureErasureTarget, requireAccountAccess,
+  );
 
   async function start(db, request) {
     const url = requestUrl(request, config.appOrigin, START_PATH, 'POST')
@@ -294,6 +303,9 @@ export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fet
     if (!db || typeof db.withSession !== 'function') return denied(503);
     try {
       if (await rateLimit(request) !== true) return denied(429);
+      // The registry must be usable before sending someone to Kinde. The
+      // callback will separately verify the signed owner and its denial.
+      if (requireRecoveryReady !== null) await requireRecoveryReady();
       const now = Date.now();
       if (!Number.isSafeInteger(now) || now < 1 || now > Number.MAX_SAFE_INTEGER - STATE_LIFETIME_MS) {
         throw new KindeOAuthError();
@@ -319,6 +331,9 @@ export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fet
         'INSERT INTO auth_oauth_attempts (state_hash, browser_hash, code_verifier, nonce, issued_at_ms, expires_at_ms) VALUES (?, ?, ?, ?, ?, ?)'
       ).bind(stateHash, browserHash, verifier, nonce, now, now + STATE_LIFETIME_MS).run();
       if (inserted?.success !== true || inserted.meta?.changes !== 1) throw new KindeOAuthError();
+      // A seal between the first proof and the persisted attempt must never
+      // yield a redirect. The unreturned PKCE attempt expires normally.
+      if (requireRecoveryReady !== null) await requireRecoveryReady();
 
       const authorize = authorizeUrl(config, { state, nonce, codeChallenge },
         url.pathname === REGISTER_PATH ? 'create' : null);
@@ -374,10 +389,14 @@ export function createKindeOAuthFlow(configuration, { rateLimit, fetchImpl = fet
         throw error;
       }
       phase = 'session';
+      // Denial may survive an application D1 rollback. No cookie may be
+      // delivered without fresh Recovery proof on both sides of issuance.
+      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
       const issued = await issueVerifiedSession(db, principal.uid);
       if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
         throw new KindeOAuthError();
       }
+      if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
       const headers = noStoreHeaders();
       // The app reads back the session through its identity gate. Keep the
       // return URL independent of all callback parameters and credentials.

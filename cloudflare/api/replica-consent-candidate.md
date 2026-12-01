@@ -1,5 +1,18 @@
 # API private — replica cifrata, consenso e chiavi candidate
 
+## T1 CF-05/06 — Rights-only precedence of independent account erasure
+
+The recovery registry records account-erasure decisions independently of the
+application's restored health-consent tables. An already-withdrawn health floor
+does not change status when a later account-erasure denial is inserted. Both
+`/v1/rights/scan` and `/v1/cloud-key/rights-export` therefore require
+`recovery_account_erasure_denials` to be absent in the **same first-primary
+query** as the withdrawn floor and terminal cutoff. An account decision
+supersedes rights-only retrieval even with a still-valid restored app session,
+original acceptance, pending health-erasure job and wrapped ADK. This remains
+a candidate-only private API, not a Public fitness release.
+
+
 **Quando leggere:** read cifrato, rights-only, full-schema, consenso iniziale, ADK/KEK, policy e limiti del trasporto D1.
 
 **Non inferire:** test isolati o status 200 non attestano consenso cloud, dati accessibili o GO pubblico.

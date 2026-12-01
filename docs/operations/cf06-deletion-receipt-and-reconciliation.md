@@ -1,5 +1,21 @@
 # CF-06 — Ricevuta account Kinde, recupero e preflight
 
+## Aggiornamento preflight (01/12/2026, T1)
+
+Readback aggregato Production: un principal e una sessione non revocata,
+zero `kinde_erasure_targets`, richieste o intenti di cancellazione;
+Recovery separata `sealed` / generazione 1 e zero deny account.
+Schema: 21 migrazioni app, 5 Recovery, entrambe D1 EU.
+Il product owner ha chiarito che l'identità già presente era un test:
+**non impone migrazione, enrollment o un blocco all'enforcement
+Recovery identity-only**. Non comporta tuttavia permesso di eliminarla
+o azzerare dati Production. La cancellazione account per i futuri
+utenti necessita comunque prova Kinde verificata e enrollment cifrato
+sotto keyring recuperabile prima del GO CF-06.
+Per binding Kinde/AuthGate e flag Recovery usare
+[piano CF-03/08](cf03-recovery-identity-rollout.md), tuttora non attivato.
+
+
 **Candidato, non attivato in Production.** Questo documento riguarda la cancellazione completa dell'account; revoca dei soli dati salute, esportazione e pulizia del dispositivo sono operazioni distinte. Contratto normativo: [CF-06](../../.agents/rules/account-cf06-erasure.md). Registro servizi: [inventario](external-services-register.md).
 
 ## Ordine di attivazione e collaudo — STOP prima di chiedere login

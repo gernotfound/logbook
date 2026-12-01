@@ -110,6 +110,9 @@ export async function fixture() {
           CONSENT_PRIVACY_VERSION: '1.3.10',
           CONSENT_TERMS_VERSION: '1.2.6',
           API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+          RECOVERY_DB: env.RECOVERY_DB,
+          CF06_RECOVERY_GENERATION: env.CF06_RECOVERY_GENERATION,
+          CF08_IDENTITY_RECOVERY_FENCE: env.CF08_IDENTITY_RECOVERY_FENCE,
         });
       },
     },
