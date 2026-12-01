@@ -50,14 +50,18 @@ La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'
 | File | Scopo | Stato prima dell'apertura a utenti esterni |
 |---|---|---|
 | [`processing-record-template.md`](processing-record-template.md) | Registro trattamenti / RoPA | Compilare e firmare |
+| [`legal-basis-assessment.md`](legal-basis-assessment.md) | Istruttoria per art. 6, art. 9, consenso salute e LIA | Ipotesi documentate; basi e libertà consenso da validare |
 | [`controller-role-decision.md`](controller-role-decision.md) | Valutazione del ruolo del gestore e dei fornitori | Validare professionalmente |
 | [`dpia-screening-template.md`](dpia-screening-template.md) | Screening Art. 35 e decisione DPIA | Completare e firmare |
+| [`dpia-risk-assessment-draft.md`](dpia-risk-assessment-draft.md) | Istruttoria Art. 35(7), criteri Garante, necessità/proporzionalità e scenari di danno | Rischi residui da valutare e decisione formale da approvare |
 | [`retention-schedule.md`](retention-schedule.md) | Durate, trigger di cancellazione e verifiche | Approvare e allineare al runtime |
 | [`incident-breach-runbook.md`](incident-breach-runbook.md) | Gestione incidenti e data breach | Assegnare contatti e provare il flusso |
 | [`vendor-transfer-register.md`](vendor-transfer-register.md) | Fornitori, subprocessori e trasferimenti | Verificare contratti e localizzazioni |
+| [`vendor-dpa-due-diligence.md`](vendor-dpa-due-diligence.md) | Matrice contrattuale Cloudflare, Kinde, Google OAuth e Gmail consumer | Applicabilità DPA/trasferimenti al tenant da dimostrare |
 | [`technical-organizational-measures.md`](technical-organizational-measures.md) | TOM / misure Art. 32 | Verificare elementi esterni |
 | [`dpo-assessment-template.md`](dpo-assessment-template.md) | Valutazione obbligo DPO | Compilare e riesaminare su aumento scala |
 | [`data-subject-rights-procedure.md`](data-subject-rights-procedure.md) | Accesso, rettifica, portabilità, cancellazione, revoche | Assegnare canale privacy |
+| [`privacy-operations-playbook.md`](privacy-operations-playbook.md) | Presidio organizzativo, ruoli, continuità, scadenze, eccezioni e incidenti | Solo bozza, senza personale/accessi/retention approvati |
 | [`public-notice-runtime-reconciliation.md`](public-notice-runtime-reconciliation.md) | Handoff per coerenza Privacy/Termini pubblici e funzioni realmente abilitate | **Bozza interna** per T1 e revisore; nessuna modifica a pagine pubbliche o versioni legali; LEGAL-4 ancora aperta |
 | [`health-consent-release-gate.md`](health-consent-release-gate.md) | Decisione prodotto e gate **attuale Kinde/D1**, con precedente Firebase separato | Target fitness NO-GO; serve prova integrata CF-09, documenti/versioni coerenti e validazione legale; PR #826/#829 sono solo evidenze legacy |
 | [`health-consent-technical-protocol.md`](health-consent-technical-protocol.md) | Matrice revoca/riaccettazione **candidata Kinde/D1** e appendice storica Firebase | Server, offline/ACK perso, erasure e diritti da dimostrare sul runtime target; legacy non certifica il nuovo stack |

@@ -29,6 +29,10 @@ Il codice e il servizio pubblico hanno ancora confini diversi: la pagina Kinde �
 
 **Aggiornamento delle fonti ufficiali (01/12/2026):** [Kinde GDPR/DPA](https://docs.kinde.com/trust-center/privacy-and-compliance/gdpr/) conferma che il DPA va richiesto al supporto, [Kinde subprocessori](https://docs.kinde.com/trust-center/privacy-and-compliance/sub-processors/) è il riferimento da confrontare con il tenant, [Cloudflare Customer DPA](https://www.cloudflare.com/cloudflare-customer-dpa/) descrive l'applicazione contrattuale ai trattamenti in qualità di responsabile, [Google Privacy Help](https://support.google.com/policies/answer/9581826?hl=en) conferma l'assenza di DPA per Gmail consumer. Nessuna di queste pagine dimostra firma/accettazione nel tenant, garanzia per il singolo trasferimento o idoneità della casella Gmail; ottenere e conservare prova contrattuale prima del GO.
 
+## Due diligence contrattuale approfondita
+
+La [matrice dedicata](vendor-dpa-due-diligence.md) distingue **documenti pubblici disponibili** da DPA/adesioni verificabili per il tenant, ruoli per finalità, scelte di subprocessori, trattamenti oltre il SEE, retention, accessi e richieste ancora da inviare. Documenta anche la posizione esplicita di Google su **Gmail consumer non processor** e l'eventuale decisione di prodotto relativa al canale delle richieste. Non sono stati acquisiti documenti privati né contattati fornitori: LEGAL-3 rimane aperta.
+
 ## Checklist obbligatoria prima del GO per ciascun provider effettivo
 
 - [ ] DPA, ruolo (titolare/responsabile) e contatti privacy/security pertinenti al **piano effettivamente utilizzato**.

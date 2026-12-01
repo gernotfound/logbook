@@ -32,6 +32,12 @@ Nelle colonne Art. 6 e Art. 9, «candidato» indica una **ipotesi da validare** 
 | Log provider, email di accesso e backup/PITR | Protezione, continuità e supporto tecnico; Cloudflare, Kinde, loro subprocessori | Per trattamento: 6(1)(b), 6(1)(f) o 6(1)(c) da confermare | Evitare dati salute nei log; potenziale inferenza da identificativi e metadati | Verificare policy effettive e trasferimenti extra SEE; D1 EU non copre Worker/log/email |
 | Richieste diritti e incidenti inviate alla casella Gmail consumer | Risposta e prova minima di gestione; gestore e Google per la casella | 6(1)(c) se obbligo applicabile; eventuale tutela di diritti da motivare | Può contenere dati salute comunicati spontaneamente; minimizzare | Durata del case file e cancellazione email da definire; nessun DPA Gmail consumer |
 
+## Istruttoria per finalità e separazione delle basi
+
+La [valutazione Art. 6/9 con eventuale LIA](legal-basis-assessment.md) esamina, per ciascuna riga, necessità del contratto, obbligo legale specifico, interesse legittimo bilanciato e trattamento sanitario anche **dopo revoca**. Non approva da sola le ipotesi della matrice. La [DPIA preliminare](dpia-risk-assessment-draft.md) mantiene rischio iniziale/residuo non classificato finché non ci sono prove della nuova baseline e una decisione del titolare.
+
+Secondo le [FAQ del Garante sul registro](https://www.garanteprivacy.it/registro-delle-attivita-di-trattamento), un numero ridotto di addetti non elimina automaticamente la necessità di un registro se si trattano categorie particolari o trattamenti non occasionali; confermare il perimetro giuridico e la versione firmata del registro.
+
 ## Principi di decisione prima del rilascio
 
 1. **Art. 6 e art. 9 sono piani distinti.** Il consenso esplicito art. 9(2)(a) non sostituisce una base art. 6; la semplice disponibilità della funzione non prova necessità ex art. 6(1)(b). Valutare libertà del consenso e conseguenze del diniego ai sensi dell'art. 7.
