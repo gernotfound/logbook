@@ -23,6 +23,7 @@ function harness(reply = async () => new Response(null, {
   const requests = [];
   const env = {
     APP_ORIGIN: ORIGIN,
+    SESSION_RATE_LIMITER: { limit: async () => ({ success: true }) },
     KINDE_HTTP: {
       fetch: async request => {
         requests.push(request);
@@ -55,6 +56,9 @@ void test('frontend mounts only enumerated Kinde and private D1 routes, never a 
     binding: 'D1_API', service: 'thelogbook-api-isolated',
   }]);
   assert.deepEqual(config.vars, { APP_ORIGIN: ORIGIN });
+  assert.deepEqual(config.ratelimits, [{
+    name: 'SESSION_RATE_LIMITER', namespace_id: '31005', simple: { limit: 180, period: 60 },
+  }]);
   assert.equal('D1_TEST_OWNER_SHA256' in config.vars, false);
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
@@ -128,6 +132,70 @@ void test('all unrecognized session/health/API boundaries fail closed', async ()
   assert.equal(auth.status, 401);
   assert.equal(auth.headers.get('cache-control'), 'no-store');
   assert.equal(requests.length, 1);
+});
+
+void test('public session gets a network budget without sending network attributes to Kinde', async () => {
+  const { env, requests } = harness(async () => new Response(null, {
+    status: 401, headers: { 'Cache-Control': 'no-store' },
+  }));
+  const keys = [];
+  env.SESSION_RATE_LIMITER.limit = async ({ key }) => {
+    keys.push(key);
+    return { success: true };
+  };
+  const path = '/api/auth/session';
+  const client = (ip, cf, headers = {}) => {
+    const req = post(path, { 'cf-connecting-ip': ip, ...headers });
+    if (cf) Object.defineProperty(req, 'cf', { value: { colo: 'SYN' } });
+    return req;
+  };
+  for (const request of [
+    client('2001:db8:101:1::10', true),
+    client('2001:0db8:0101:0001:2::11', true),
+    client('2001:db8:101:2::10', true),
+    client('192.0.2.21', false),
+    client('192.0.2.22', true, { 'cf-worker': 'fixture.invalid' }),
+  ]) {
+    assert.equal((await frontend.fetch(request, env)).status, 401);
+  }
+  assert.equal(keys.length, 5);
+  assert.match(keys[0], /^[0-9a-f]{64}$/);
+  assert.equal(keys[0], keys[1], 'same attribution prefix shares the budget');
+  assert.notEqual(keys[0], keys[2], 'unrelated prefix has its own budget');
+  assert.deepEqual(keys.slice(3), ['unattributed', 'unattributed']);
+  for (const req of requests) {
+    for (const name of ['cf-connecting-ip', 'cf-worker', 'x-logbook-oauth-bucket']) {
+      assert.equal(req.headers.has(name), false);
+    }
+    assert.ok([...req.headers.values()].every(value => !keys.includes(value)));
+  }
+});
+
+void test('public session rate denial and unavailable limiter stop before the private service', async () => {
+  const { env, requests } = harness();
+  const path = '/api/auth/session';
+  const calls = [];
+  const limited = { limit: async params => { calls.push(params); return { success: false }; } };
+  const gated = { ...env, SESSION_RATE_LIMITER: limited };
+  assert.equal((await frontend.fetch(get(path), gated)).status, 405);
+  assert.equal((await frontend.fetch(post(path, { Origin: 'https://other.invalid' }), gated)).status, 403);
+  assert.equal(calls.length, 0, 'invalid outer requests do not consume the session budget');
+  const denied = await frontend.fetch(post(path), gated);
+  assert.equal(denied.status, 429);
+  assert.equal(denied.headers.get('cache-control'), 'no-store');
+  assert.equal(calls.length, 1);
+  for (const limiter of [
+    undefined,
+    { limit: async () => ({}) },
+    { limit: async () => { throw Error('unavailable'); } },
+  ]) {
+    const response = await frontend.fetch(post(path), { ...env, SESSION_RATE_LIMITER: limiter });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+  assert.equal(requests.length, 0);
+  assert.equal((await frontend.fetch(post(paths[0]), gated)).status, 303);
+  assert.equal(calls.length, 1, 'OAuth start uses its own private limit');
 });
 
 void test('missing service, wrong site, denied origins and unsupported methods never create OAuth state', async () => {

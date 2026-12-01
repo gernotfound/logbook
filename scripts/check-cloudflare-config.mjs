@@ -36,6 +36,13 @@ if (wrangler.main !== './auth-proxy.mjs' || wrangler.assets?.directory !== '../d
     !reviewedTestGate) {
   failures.push('Frontend must expose only the reviewed OAuth and private-D1 paths via exact bindings');
 }
+if (wrangler.ratelimits?.length !== 1
+    || wrangler.ratelimits[0]?.name !== 'SESSION_RATE_LIMITER'
+    || wrangler.ratelimits[0]?.namespace_id !== '31005'
+    || wrangler.ratelimits[0]?.simple?.limit !== 180
+    || wrangler.ratelimits[0]?.simple?.period !== 60) {
+  failures.push('Frontend must configure the reviewed public session rate limiter');
+}
 if (wrangler.workers_dev !== false || wrangler.preview_urls !== false ||
     JSON.stringify(wrangler.routes) !== JSON.stringify([{ pattern: 'thelogbook.me', custom_domain: true }]) ||
     wrangler.route || wrangler.triggers) {

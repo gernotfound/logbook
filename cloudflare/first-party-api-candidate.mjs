@@ -1,7 +1,7 @@
 // First-party boundary for the staged Kinde/D1 cutover. Its callers
 // must be deliberately enabled in the frontend Worker configuration after GO.
 // Never fall back to Static Assets for recognized API paths.
-import { edgeOAuthRateBucket, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
+import { edgeOAuthRateBucket, edgeSessionRateKey, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
 import { candidateApiRoutePolicy } from './api-route-policy.mjs';
 import { KINDE_DELETION_WEBHOOK_PATH, MAX_KINDE_WEBHOOK_BYTES } from './auth/kinde-deletion-webhook.mjs';
 
@@ -63,7 +63,7 @@ function permittedRoute(path) {
  * Redirects are handled by the browser, never followed by this Worker with
  * cookies, and unrecognized paths cannot be rewritten to the SPA shell.
  */
-export async function routeCandidateFirstPartyApi(request, env) {
+export async function routeCandidateFirstPartyApi(request, env, { enforcePublicSessionLimit = false } = {}) {
   let url;
   try { url = new URL(request.url); } catch { return denied(404); }
   const route = permittedRoute(url.pathname);
@@ -88,6 +88,18 @@ export async function routeCandidateFirstPartyApi(request, env) {
   }
   const service = env[route.binding];
   if (!service || typeof service.fetch !== 'function') return denied(503);
+
+  // The public ingress consumes its own network budget before calling
+  // Kinde. AuthGate still checks the private session and its per-cookie limit.
+  if (enforcePublicSessionLimit && url.pathname === '/api/auth/session') {
+    const limiter = env.SESSION_RATE_LIMITER;
+    if (typeof limiter?.limit !== 'function') return denied(503);
+    try {
+      const result = await limiter.limit({ key: await edgeSessionRateKey(request) });
+      if (result?.success === false) return denied(429);
+      if (result?.success !== true) return denied(503);
+    } catch { return denied(503); }
+  }
 
   // Only the fields required by the candidate Workers cross the service
   // boundary. User-controlled x-original-*, Authorization and forwarded-host

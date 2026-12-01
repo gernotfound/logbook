@@ -341,6 +341,12 @@ jobs:
               --write-out '%{http_code}' "${CLOUDFLARE_APP_ORIGIN}${path}")"
             test "${status}" = 405 || { echo "Unexpected Kinde method response ${path}: ${status}"; exit 1; }
           done
+          # A same-origin request without session credentials must reach the
+          # normal signed-out path through the active frontend limiter.
+          session_status="$(curl --silent --show-error --output /tmp/kinde-signed-out-probe \
+            --write-out '%{http_code}' --header "Origin: ${CLOUDFLARE_APP_ORIGIN}" \
+            --data '' "${CLOUDFLARE_APP_ORIGIN}/api/auth/session")"
+          test "${session_status}" = 401 || { echo "Unexpected signed-out session response: ${session_status}"; exit 1; }
           for path in /api/auth/kinde/unapproved /v1/cloud-key/sync /v1/consent/status; do
             status="$(curl --silent --show-error --output /tmp/kinde-isolation-probe \
               --write-out '%{http_code}' "${CLOUDFLARE_APP_ORIGIN}${path}")"

@@ -35,6 +35,7 @@ export default {
       APP_ORIGIN: env?.APP_ORIGIN,
       KINDE_HTTP: env?.KINDE_HTTP,
       D1_API: env?.D1_API,
-    });
+      SESSION_RATE_LIMITER: env?.SESSION_RATE_LIMITER,
+    }, { enforcePublicSessionLimit: true });
   },
 };

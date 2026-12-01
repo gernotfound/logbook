@@ -201,6 +201,7 @@ void test('CF-07: oversized AuthGate claims fail closed across public session an
   const privateEnv = { APP_ORIGIN: ORIGIN, AUTH_GATE: gate };
   const gateway = {
     APP_ORIGIN: ORIGIN,
+    SESSION_RATE_LIMITER: { limit: async () => ({ success: true }) },
     KINDE_HTTP: { fetch: request => handler(request, privateEnv) },
   };
   const session = await frontend.fetch(new Request(ORIGIN + '/api/auth/session', {
@@ -239,7 +240,8 @@ void test('CF-07: partial or unexpected 2xx AuthGate status cannot grant a sessi
     const publicResponse = await frontend.fetch(new Request(ORIGIN + '/api/auth/session', {
       method: 'POST', headers: { origin: ORIGIN, 'sec-fetch-site': 'same-origin' },
     }), {
-      APP_ORIGIN: ORIGIN, KINDE_HTTP: {
+      APP_ORIGIN: ORIGIN, SESSION_RATE_LIMITER: { limit: async () => ({ success: true }) },
+      KINDE_HTTP: {
         fetch: request => handler(request, { APP_ORIGIN: ORIGIN, AUTH_GATE: gate }),
       },
     });
