@@ -36,7 +36,6 @@ export async function requireIndependentAccountAccess(recoveryDb, uid) {
  * routes must enforce the same guard before functional activation.
  *
  * @param {any} env
- * @param {string} uid
  */
 function pinnedIdentityRecovery(env) {
   if (env?.CF08_IDENTITY_RECOVERY_FENCE === undefined) return null;
@@ -61,6 +60,9 @@ export async function requirePinnedIdentityRecoveryReady(env) {
   if (pinned) await readOpenRecoveryGeneration(pinned.db, pinned.generation);
 }
 
+/** @param {any} env
+ * @param {string} uid
+ */
 export async function requirePinnedIdentityRecoveryAccess(env, uid) {
   const pinned = pinnedIdentityRecovery(env);
   if (!pinned) return;
