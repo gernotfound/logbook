@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { commitSyntheticBatch, prepareFixture, readReceipt, readSyntheticState } from '../../cloudflare/cf00/contract.mjs';
 import worker, { PasswordProbe } from '../../cloudflare/cf00/probe-worker.mjs';
+import { calculateCapacity, formatCapacityTable, FREE_LIMITS_2026_12_01 } from '../../scripts/cf00-capacity-model.mjs';
 
 class LocalD1Statement {
   constructor(db, sql, bindings = []) { this.db = db; this.sql = sql; this.bindings = bindings; }
@@ -180,4 +181,25 @@ void test('work factor probes use synthetic data and do not expose hash output',
   assert.deepEqual([s.N, s.r, s.p], [16384, 8, 5]);
   assert.ok(s.wallMs > 0);
   assert.ok(!('hash' in s));
+});
+
+
+void test('CF-00 Free synthetic capacity keeps a shared-account planning reserve separate from hard quota', () => {
+  const x = calculateCapacity(1000, 'typical');
+  assert.equal(x.quotas.workerRequestsPerDay.used, 30_000);
+  assert.equal(x.quotas.d1RowsReadPerDay.used, 600_000);
+  assert.equal(x.quotas.d1RowsWrittenPerDay.used, 55_000);
+  assert.equal(x.quotas.d1RowsWrittenPerDay.planningBudget, 80_000);
+  assert.equal(x.quotas.d1RowsWrittenPerDay.limit, FREE_LIMITS_2026_12_01.d1RowsWrittenPerDay);
+  assert.equal(x.illustrativeFirstMonthAuthEmails, 1100);
+  const heavy = calculateCapacity(1000, 'heavy');
+  assert.equal(heavy.quotas.d1RowsWrittenPerDay.state, 'EXCEEDS_FREE');
+  assert.equal(heavy.quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
+  assert.equal(heavy.quotas.workerRequestsPerDay.state, 'WITHIN_PLANNING_BUDGET');
+  assert.ok(calculateCapacity(1000, 'typical').quotas.d1RowsWrittenPerDay.used >
+    calculateCapacity(500, 'typical').quotas.d1RowsWrittenPerDay.used);
+  assert.match(formatCapacityTable(), /1000 \| heavy/);
+  assert.throws(() => calculateCapacity(-1), RangeError);
+  assert.throws(() => calculateCapacity(100, 'unknown'), RangeError);
+  assert.throws(() => calculateCapacity(100, 'light', { reserve: 1 }), RangeError);
 });

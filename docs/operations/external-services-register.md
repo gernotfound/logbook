@@ -1,5 +1,10 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+## CF-00 · Inventario quote Free (readback 01/12/2026, solo lettura)
+
+[Runbook e modello Free](cf00-free-capacity.md): Cloudflare lista **cinque Worker** complessivi (quattro TheLogBook, uno Piantee), due D1 TheLogBook Production EU indipendenti più una D1 Piantee sul medesimo account; replica D1 disabilitata. Dimensioni file API del readback: app **376.832 byte**, Recovery **61.440 byte**. Zero cron sui cinque Worker. Binding AUTH_RATE_LIMITER **20/60 s** e API_RATE_LIMITER **60/60 s**; servizio D1_API su frontend. Cloudflare usage_model=standard **non dimostra** il piano Free effettivo e Kinde plan/emails non sono stati riletti. Nessun segreto, record utente o dato sanitario letto; nessuna modifica provider. Quote pubblicate valide **a condizione** che si applichi Workers Free; distinguere limiti account condivisi, limite per D1 e traffico Kinde.
+
+
 ## CF-02 · T1 — readback attuale e confini operativi (30/11/2026)
 
 Check GitHub `main` `4c45c50c253a0ce7e59fb592aac1a0547f356895`
