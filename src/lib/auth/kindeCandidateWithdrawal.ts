@@ -156,12 +156,13 @@ export async function withdrawKindeCandidateHealthConsent({
         check();
         throw new KindeCandidateBoundaryError();
     }
-    // Serialize the entire preflight/POST/readback across tabs sharing origin
-    // storage. A failed preflight leaves staged:1, but a queued gesture cannot
-    // silently become a retry of an already ambiguous pending:1.
+    // A competing confirmation must fail immediately, not queue and become
+    // an unintended first POST after the active preflight fails offline.
+    // The acquired lock covers preflight/POST/readback across same-origin tabs.
     try {
         return await navigator.locks.request('thelogbook:health-withdrawal:' + owner,
-            { mode: 'exclusive' }, async () => {
+            { mode: 'exclusive', ifAvailable: true }, async lock => {
+        if (!lock) throw new KindeCandidateBoundaryError();
         // Persist the user's negative decision before any network dependency.
         // A staged intent is the only resumable state: no destructive POST has
         // been attempted. Pending/withdrawn/unknown states must never be resent.
