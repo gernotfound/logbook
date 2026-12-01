@@ -81,7 +81,10 @@ IAM, continuità del consenso o GO fitness. Il precedente comando
 **solo** i Worker ed è insufficiente come gate operativo completo.
 Il nuovo programma rimane diagnostico: i preflight di custodia, pin
 autenticato e restore, il censimento di revoche e il GO specifico
-precedono qualsiasi attivazione.
+precedono qualsiasi attivazione. Il [runbook di recupero](cloudflare-d1-recovery.md)
+documenta anche la coppia di archivi cifrati offsite e il verificatore
+offline dell'integrità dei byte firmati: non sostituisce la prova di restore,
+la custodia del minimo monotono né la storia di tutte le scritture.
 
 ## Gate indipendenti prima di qualsiasi modifica
 
