@@ -27,7 +27,7 @@
 
 ## HOST-2 — Retry dello smoke Static Assets durante la propagazione edge (01/12/2026)
 
-Lo smoke di rilascio del workflow `.github/workflows/cloudflare-candidate.yml` controlla HTML, manifest, Service Worker e shortcut SPA confrontando i byte del build dello SHA esatto. Le letture di queste risorse non devono usare `curl --fail` fuori da un ramo condizionale sotto `set -e`: un HTTP 404 temporaneo fermerebbe il job prima del secondo tentativo. Il controllo esegue ora fino a quattro richieste finite per URL (timeout di 15 secondi ciascuna), include le icone PNG/SVG/ICO generate da `prebuild` e accetta soltanto un trasferimento riuscito con byte identici e MIME/status attesi; anche dopo un fallimento persistente esegue la diagnostica senza trasformare il risultato in successo. I test sintetici lanciano gli estratti reali del workflow contro un server locale (404 temporaneo, connessione interrotta, 404 persistente e shortcut). I chunk JS/CSS conservano il proprio verificatore bounded a otto tentativi.
+Lo smoke di rilascio del workflow `.github/workflows/cloudflare-candidate.yml` controlla HTML, manifest, Service Worker e shortcut SPA confrontando i byte del build dello SHA esatto. Le letture di queste risorse non devono usare `curl --fail` fuori da un ramo condizionale sotto `set -e`: un HTTP 404 temporaneo fermerebbe il job prima del secondo tentativo. Il controllo esegue ora fino a quattro richieste finite per URL (timeout di 15 secondi ciascuna), include le icone PNG/SVG/ICO generate da `prebuild`, lo script/CSS di bootstrap `appearance.js`/`appearance.css` e `loading-wait.svg` prima del rendering React; inoltre verifica sui byte effettivamente serviti che HTML principale, SW, manifest e bootstrap JS/CSS abbiano `Cache-Control: no-store`. Accetta soltanto un trasferimento riuscito con byte identici e MIME/status attesi; anche dopo un fallimento persistente esegue la diagnostica senza trasformare il risultato in successo. I test sintetici lanciano gli estratti reali del workflow contro un server locale (404 temporaneo, connessione interrotta, 404 persistente, shortcut, icone, bootstrap, MIME alterato e header cache errati/assenti). I chunk JS/CSS conservano il proprio verificatore bounded a otto tentativi.
 
 **Limitazioni:** lo smoke da una singola esecuzione non prova convergenza di tutti i PoP, integrità degli asset di versioni ritirate, disponibilità offline su Safari/iOS, sicurezza della barriera di persistenza, né rollback live. Cloudflare documenta il rischio di *version skew*: una vecchia scheda può richiedere un chunk hash non presente nella release corrente. Prima di un rollback verificare il candidato e l'eventuale disponibilità dei vecchi asset, applicare soltanto con GO specifico e ripetere smoke e prove PWA senza cancellare IndexedDB o journal. DNSSEC rimane un intervento separato su Cloudflare e registrar, vietato senza autorizzazione.
 
@@ -42,6 +42,34 @@ Lo smoke di rilascio del workflow `.github/workflows/cloudflare-candidate.yml` c
 5. **Postflight e recupero:** leggere nuovamente Cloudflare per versione al 100%, Custom Domain, route, binding e URL alternativi; eseguire smoke HTTPS byte-esatto usando il build **della versione tornata attiva**, MIME/header, SW, manifest, icone, 404 e shortcut. Verificare separatamente caricamento con schede precedenti e nuove, offline/online, prompt-update, mancata persistenza e Safari/iOS fisico in un'unica accettazione pianificata. Se la verifica fallisce: interrompere ulteriori cambi autonomi, preservare dati/sessioni/cache, registrare l'errore e preparare con nuovo GO un roll-forward verso una versione nota e verificata. Non certificare la sicurezza del recovery sulla sola base del readback.
 
 **Prova effettuata in questo filone:** soltanto inventario read-only e procedura documentata. **Nessun rollback o ripristino live autorizzato/eseguito.**
+
+## HOST-4 — Inventario e limiti operativi Static Assets (sola lettura, 01/12/2026)
+
+Il readback dei deployment/versioni Cloudflare conferma `thelogbook-frontend`
+sul deployment `faa5c40c-19e5-4611-a7dc-861118707a06`, versione
+`94fa194a-8ebc-43bb-88ff-bc3a960bd352` al 100%, e la presenza di
+almeno due versioni precedenti visibili nell'elenco. Questa è una prova di
+**esistenza di versioni**, non di recuperabilità del build, compatibilità
+con gateway/API correnti né esito di un rollback. Il provider non ha fornito
+in questo controllo metriche aggregate di richieste/errore/CPU;
+quindi nessun margine Free è attestato e la stima di carico rimane
+coordinata con [CF-00 #1054](https://github.com/gernotfound/logbook/issues/1054).
+
+La documentazione ufficiale Cloudflare conferma che gli asset statici
+serviti senza esecuzione Worker non consumano richieste Worker, mentre
+`run_worker_first` ricade nelle quote Worker Free. Il Worker frontend
+non deve diventare un proxy indiscriminato per gli asset mancanti. Una
+nuova release che non comprende più il chunk hash di una vecchia scheda
+può produrre 404 (*version skew*), nonostante la CI sulla versione nuova:
+il retry bounded dello smoke NON risolve la compatibilità a lungo termine.
+Per mitigare il rischio bisogna preservare/validare i chunk effettivamente
+richiesti dalle versioni ancora supportate, oppure pianificare un
+roll-forward compatibile; non dichiarare una copertura inesistente né
+passare a un fallback HTML per JS/CSS. Riferimenti:
+[Static Assets/limiti](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/),
+[Version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/),
+[Rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/).
+Il rilascio o rollback live rimane soggetto a GO specifico.
 
 ## CF-02 — Audit ripetibile degli schemi Production (sola lettura)
 
