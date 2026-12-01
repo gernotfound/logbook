@@ -1,6 +1,46 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as ts from 'typescript';
+
+// Only statically known inline JSX font sizes are decidable here; computed
+// styles and actual browser zoom still require browser-level verification.
+function findSmallNativeInputFontSizes(sourceText: string, fileName: string): string[] {
+    const source = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const violations: string[] = [];
+    function visit(node: ts.Node) {
+        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+            const element = node.tagName.getText(source);
+            if (element === 'input' || element === 'select' || element === 'textarea') {
+                for (const attr of node.attributes.properties) {
+                    if (!ts.isJsxAttribute(attr) || attr.name.getText(source) !== 'style'
+                        || !attr.initializer || !ts.isJsxExpression(attr.initializer)
+                        || !attr.initializer.expression || !ts.isObjectLiteralExpression(attr.initializer.expression)) continue;
+                    for (const prop of attr.initializer.expression.properties) {
+                        if (!ts.isPropertyAssignment(prop)
+                            || prop.name.getText(source).replace(/^['\"]|['\"]$/g, '') !== 'fontSize') continue;
+                        const value = prop.initializer;
+                        let pixels: number | null = null;
+                        if (ts.isNumericLiteral(value)) pixels = Number(value.text);
+                        else if (ts.isPrefixUnaryExpression(value) && value.operator === ts.SyntaxKind.MinusToken
+                            && ts.isNumericLiteral(value.operand)) pixels = -Number(value.operand.text);
+                        else if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
+                            const match = /^([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+))(px|rem)$/.exec(value.text.trim());
+                            if (match) pixels = Number(match[1]) * (match[2] === 'rem' ? 16 : 1);
+                        }
+                        if (pixels !== null && pixels < 16) {
+                            const line = source.getLineAndCharacterOfPosition(prop.getStart(source)).line + 1;
+                            violations.push(`${fileName}:${line} ${element} fontSize=${value.getText(source)}`);
+                        }
+                    }
+                }
+            }
+        }
+        ts.forEachChild(node, visit);
+    }
+    visit(source);
+    return violations;
+}
 
 // These are source-level guards, not proof of browser layout. Actual geometry
 // is covered by e2e/ui/challenger-chat20-browser-geometry.spec.ts.
@@ -37,6 +77,9 @@ describe('Viewport CSS and source conformance', () => {
             const mediaQueryMatch = globalCss.match(/@media\s*\(max-width:\s*22\.5rem\)\s*\{\s*\.grid-2\s*\{([^}]+)\}/);
             expect(mediaQueryMatch, 'Must define the 360px single-column breakpoint for .grid-2').not.toBeNull();
             expect(mediaQueryMatch![1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+            const baseRule = globalCss.match(/\.grid-2\s*\{/);
+            expect(baseRule?.index).toBeDefined();
+            expect(mediaQueryMatch!.index).toBeGreaterThan(baseRule!.index!);
         });
 
         it('1.3: .section-divider and .section-divider-last are defined with proper border, padding and margin', () => {
@@ -124,32 +167,32 @@ describe('Viewport CSS and source conformance', () => {
             }
         });
 
-        it('6.3: No input/select/textarea in src/components declares an inline fontSize < 16px', () => {
+        it('6.3: native form controls do not declare a static inline fontSize below 16px', () => {
             function walkDir(dir: string): string[] {
-                let results: string[] = [];
-                const list = fs.readdirSync(dir);
-                list.forEach(file => {
-                    const fullPath = path.join(dir, file);
-                    const stat = fs.statSync(fullPath);
-                    if (stat && stat.isDirectory()) {
-                        results = results.concat(walkDir(fullPath));
-                    } else if (fullPath.endsWith('.tsx') || fullPath.endsWith('.ts')) {
-                        results.push(fullPath);
-                    }
+                return fs.readdirSync(dir).flatMap(entry => {
+                    const file = path.join(dir, entry);
+                    if (fs.statSync(file).isDirectory()) return walkDir(file);
+                    return /\\.tsx?$/.test(file) ? [file] : [];
                 });
-                return results;
             }
 
-            const allFiles = walkDir(path.resolve(__dirname, '../../../src/components'));
-            for (const file of allFiles) {
-                const content = fs.readFileSync(file, 'utf-8');
-                // Regex looking specifically for <input, <select, or <textarea with inline fontSize < 16px
-                const inputTagRegex = /<(?:input|select|textarea)\b[^>]*style=\{\{[^}]*fontSize:\s*['"](?:1[0-5]px|0\.[0-9]+rem)['"][^}]*\}\}[^>]*\/?>/gs;
-                const badMatches = content.match(inputTagRegex);
-                expect(
-                    badMatches,
-                    `File ${path.basename(file)} contains dangerous form input fontSize < 16px: ${badMatches?.join(', ')}`
-                ).toBeNull();
-            }
+            const violations = walkDir(path.resolve(__dirname, '../../../src/components'))
+                .flatMap(file => findSmallNativeInputFontSizes(fs.readFileSync(file, 'utf-8'), file));
+            expect(violations).toEqual([]);
+        });
+
+        it('6.4: detects numeric JSX fonts as well as px/rem strings without flagging safe sizes', () => {
+            const jsx = [
+                '<div>',
+                '  <input style={{ fontSize: 12 }} />',
+                '  <select style={{ fontSize: "15px" }} />',
+                '  <textarea style={{ fontSize: "0.9rem" }} />',
+                '  <input style={{ fontSize: "16px" }} />',
+                '  <input style={{ fontSize: 1 }} />',
+                '  <CustomInput style={{ fontSize: 12 }} />',
+                '</div>',
+            ].join('\\n');
+            expect(findSmallNativeInputFontSizes(jsx, 'fixture.tsx')).toHaveLength(4);
+            expect(findSmallNativeInputFontSizes('<input style={{ fontSize: "1rem" }} />', 'safe.tsx')).toEqual([]);
         });
     });});
