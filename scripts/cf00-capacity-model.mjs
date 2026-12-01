@@ -51,6 +51,42 @@ export function estimateMonthlyAccountFlows(users, {
   };
 }
 
+/**
+ * Hypothetical complete pagination of monthly encrypted documents. The
+ * 8-document page size comes from the production D1 readDocumentPage
+ * boundary; statement count excludes authorization and D1 provider metering.
+ * This is a pressure scenario, not telemetry or an entitlement estimate.
+ */
+export function estimateFullScanSensitivity(users, {
+  years = 1, activeDevicesPerUser = 1, dailyScanPercent = 20,
+} = {}) {
+  if (!Number.isSafeInteger(users) || users < 0
+    || !Number.isSafeInteger(years) || years < 1 || years > 30
+    || !Number.isSafeInteger(activeDevicesPerUser) || activeDevicesPerUser < 1
+    || activeDevicesPerUser > 5
+    || !Number.isSafeInteger(dailyScanPercent) || dailyScanPercent < 0
+    || dailyScanPercent > 100) throw new RangeError('invalid full scan scenario');
+  // One root plus two month shards (training and nutrition) per month:
+  // 25 documents at year 1, 121 at year 5. Real sparsity can be lower.
+  const documentsPerOwner = 1 + years * 24;
+  const pagesPerFullScan = Math.ceil(documentsPerOwner / 8);
+  const ownersScanningPerDay = Number(
+    (BigInt(users) * BigInt(dailyScanPercent) + 99n) / 100n
+  );
+  const pageRequestsPerDay = ownersScanningPerDay * activeDevicesPerUser * pagesPerFullScan;
+  const pageSqlStatementsPerDay = pageRequestsPerDay * 2;
+  if (!Number.isSafeInteger(pageSqlStatementsPerDay)) {
+    throw new RangeError('full scan estimate exceeds exact precision');
+  }
+  return {
+    users, years, activeDevicesPerUser, dailyScanPercent,
+    documentsPerOwner, pagesPerFullScan, ownersScanningPerDay,
+    pageRequestsPerDay, pageSqlStatementsPerDay,
+    // The full clock query uses json_each per document. It has no 8-doc page cap.
+    clockDocumentsParsedPerInvocation: documentsPerOwner,
+  };
+}
+
 // The 20% reserve and the SQLite/index multiplier are assumptions, not measured allocations.
 export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, storageMultiplier = 1.35, years = 1 } = {}) {
   if (!Number.isSafeInteger(users) || users < 0) throw new RangeError('invalid user count');
