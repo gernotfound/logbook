@@ -362,6 +362,35 @@ void test('operator census scans both full D1 tables while sealed, not caller-se
   }
 });
 
+void test('operator census blocks an unconsented Kinde identity and its live session without independent coverage', async () => {
+  const app = new DatabaseSync(':memory:');
+  const ledger = new DatabaseSync(':memory:');
+  try {
+    app.exec('PRAGMA foreign_keys=ON');
+    applyCurrentD1Schema(app);
+    applyCurrentD1RecoverySchema(ledger);
+    const db = new D1Sqlite(app);
+    const registry = new D1Sqlite(ledger);
+    addOwner(app, 'owner-a');
+    await enrollIndependentOwner(registry, 'owner-a');
+    await recordVerifiedInitialConsent(db, registry, 'owner-a');
+    assert.deepEqual(await inspectRestoredD1Census(db, registry),
+      { outcome: 'consistent-for-diagnostics-only' });
+
+    const uid = 'k_' + 'z'.repeat(43);
+    const now = Date.now() - 1000;
+    app.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)")
+      .run(uid, now);
+    assert.deepEqual(await inspectRestoredD1Census(db, registry),
+      { outcome: 'blocked', reason: 'identity-only-principal-uncovered' });
+
+    app.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+      .run('a'.repeat(64), uid, 'b'.repeat(64), now, now + 60_000, now + 120_000);
+    assert.deepEqual(await inspectRestoredD1Census(db, registry),
+      { outcome: 'blocked', reason: 'identity-only-principal-uncovered' });
+  } finally { app.close(); ledger.close(); }
+});
+
 void test('diagnostic census cannot prove that a whole-D1 rollback preserved another owner session', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-cross-owner-'));
   const snapshotPath = join(dir, 'old-application.sqlite');

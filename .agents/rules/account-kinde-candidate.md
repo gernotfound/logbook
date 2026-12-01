@@ -1,5 +1,79 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
+## T1 — Recovery identity guard: snapshot e piano rollout (01/12/2026)
+
+Il controllo identity-only opzionale legge due volte la D1 Recovery
+`first-primary`: **ogni lettura SQL congiunta** verifica `mode=open`,
+`generation` esterna pinnata e assenza di
+`recovery_account_erasure_denials` per l'UID OIDC firmato. In precedenza
+l'ultima prova controllava soltanto la generazione; un deny scritto
+fra le letture poteva lasciar passare una richiesta con identità o cookie
+già emesso. La seconda prova account+generazione rifiuta quel race.
+Questo controllo riduce la finestra, ma **non** costituisce una
+transazione atomica fra D1 né una garanzia contro scritture successive
+alla risposta. I check di conservazione della sessione e dei dati
+rimangono indipendenti.
+
+La sequenza consentita per il rollout è documentata in
+[CF-03 Recovery identity rollout](../../docs/operations/cf03-recovery-identity-rollout.md).
+La D1 Recovery Production sealed/1 e i binding Kinde/AuthGate live
+mancanti impediscono l'attivazione. I **manifest candidati T1** ora
+includono il binding Recovery inerte verso la D1 EU esistente, ma
+**non** includono il flag né la generazione esterna. Il merge attiverebbe
+deploy privati automatici e richiede autorizzazione specifica al
+cambiamento Production, controllo dei privilegi e dei cinque segreti
+Kinde già esistenti. Non tentare un bypass identity-only
+dopo che una decisione terminale è registrata.
+
+
+## CF-03/08 — Preflight OAuth sul registro Recovery (T1, candidato 01/12/2026)
+
+La guardia identity-only resta **opt-in**, non abilitata nei manifest
+Production: `CF08_IDENTITY_RECOVERY_FENCE=enabled` richiede in entrambi i
+Worker privati Kinde/AuthGate `DB`, `RECOVERY_DB` indipendente e
+`CF06_RECOVERY_GENERATION` esterno canonico. Il callback e l'AuthGate
+continuano a verificare il deny account per UID, prima e dopo l'emissione
+di sessioni e claim.
+
+Con l'opt-in attivo, `/api/auth/kinde/start` e
+`/api/auth/kinde/register` verificano **prima di scrivere lo state PKCE**
+che Recovery sia `open` alla generazione esterna pinnata. La verifica
+segue il rate limit OAuth e viene ripetuta **dopo l'INSERT**, prima del
+redirect. Se il registro è sigillato, manca o cambia generazione, il Worker
+risponde 503 senza cookie e senza redirect Kinde; una PKCE scritta durante
+il cambio di stato resta inutilizzabile senza il cookie non emesso e viene
+smaltita dalla normale scadenza. La verificabilità dell'UID richiede
+invece il callback OIDC firmato e resta distinta dal preflight anonimo.
+
+L'opt-in è **ancora bloccato**: Recovery Production risultava sealed/gen1
+nel readback 01/12, i Worker Kinde/AuthGate non avevano `RECOVERY_DB` e il
+frontend pubblico rimane identity-only. Nessun aggiornamento manifest
+Production, unseal, provider write o GO fitness è implicito nel candidato.
+
+
+## CF-03 / CF-08 — Accesso account Kinde protetto da Recovery (T1 candidato 01/12/2026)
+
+Il codice candidato aggiunge lo stesso controllo `requirePinnedIdentityRecoveryAccess`
+al provisioner Kinde **prima di scrivere il principal**, al callback
+OAuth (prima e dopo l'emissione della sessione), al
+readback `/api/auth/session` e all'AuthGate privato per tutte le route
+autenticate. Con `CF08_IDENTITY_RECOVERY_FENCE=enabled` il Worker richiede
+`RECOVERY_DB` distinto dal binding applicativo e il pin esterno
+`CF06_RECOVERY_GENERATION` esatto: verifica generazione aperta, assenza
+di deny account, poi la stessa generazione aperta. Inconsistenze, quota,
+timeout o registro sigillato negano accesso, senza UID o successo presunto.
+Il logout non deve dipendere dal consenso salute.
+
+**NON ATTIVO IN PRODUCTION:** il flag non compare nei manifest Worker e
+i Worker Kinde/AuthGate non dispongono del binding `RECOVERY_DB`.
+Finché manca l'opt-in, questo controllo addizionale non viene eseguito:
+la PWA mantiene identity-only, senza fitness pubblico. Prima del GO
+occorre verificare IAM/binding live, pin esterno e accensione coordinata
+Kinde/AuthGate, non solo il codice o un singolo servizio. Una D1 aperta
+con due letture non fornisce transazione atomica cross-D1: replay,
+restore/seal e sessioni post-bookmark restano controlli obbligatori.
+
+
 **Quando leggere:** accesso e composizione React Kinde, editor fitness candidato, journal cloud, guest boundary, UI diritti e backup.
 
 **Non inferire:** una feature implementata in codice candidato non equivale a montaggio nel frontend pubblico o autorizzazione fitness.

@@ -22,7 +22,12 @@ export class KindePrincipalProvisionError extends Error {
  * unverified, client-provided UID or a race between separate identity tables.
  * Deleted/disabled principals are not recreated or reactivated on sign-in.
  */
-export function createKindePrincipalProvisioner(configuration, keySet, ensureErasureTarget = null) {
+export function createKindePrincipalProvisioner(
+  configuration, keySet, ensureErasureTarget = null, requireAccountAccess = null,
+) {
+  if (requireAccountAccess !== null && typeof requireAccountAccess !== 'function') {
+    throw new TypeError('invalid-kinde-principal-dependencies');
+  }
   const verifyLoginProof = createKindeLoginProofVerifier(configuration, keySet);
   return async function provisionVerifiedPrincipal(db, oauthTokens, trustedNonce) {
     if (!db || typeof db.withSession !== 'function') {
@@ -45,6 +50,9 @@ export function createKindePrincipalProvisioner(configuration, keySet, ensureEra
     }
     try {
       const uid = await deriveKindeOwnerId(identity.issuer, identity.subject);
+      // Recovery must be checked before even provisioning the principal:
+      // a sealed registry must not leave a newly-created identity in D1.
+      if (requireAccountAccess !== null) await requireAccountAccess(uid);
       // The read follows the insert on one primary-started D1 session.
       // An ambiguous/failed write never returns a UID or an auth success.
       const session = db.withSession('first-primary');

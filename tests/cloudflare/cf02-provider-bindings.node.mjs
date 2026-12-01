@@ -20,6 +20,7 @@ const settings = {
   [gate]: { bindings: [
     ...legal,
     { type: 'd1', name: 'DB', id: db, database_id: db },
+    { type: 'd1', name: 'RECOVERY_DB', id: registry, database_id: registry },
     { type: 'ratelimit', name: 'API_RATE_LIMITER', namespace_id: '31003' },
   ] },
   [dataWorker]: { bindings: [
@@ -67,12 +68,32 @@ void test('verifies real Worker binding shapes and uses no D1 SQL permissions', 
 });
 
 void test('rejects absent D1 binding, authorization service or limiter', async () => {
-  for (const [name, bindingName] of [[gate, 'DB'], [gate, 'API_RATE_LIMITER'],
+  for (const [name, bindingName] of [[gate, 'DB'], [gate, 'RECOVERY_DB'], [gate, 'API_RATE_LIMITER'],
     [dataWorker, 'DB'], [dataWorker, 'RECOVERY_DB'], [dataWorker, 'AUTH_GATE']]) {
     const path = '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/' + name + '/settings';
     const bindings = settings[name].bindings.filter(item => item.name !== bindingName);
     const mock = cloudflareMock({ [path]: { success: true, result: { bindings } } });
     await assert.rejects(verifyPrivateWorkerBindings(args(mock)), /binding|absent|incorrect/);
+  }
+});
+
+void test('pre-deploy AuthGate without Recovery is allowed only as a transitory readback', async () => {
+  const path = '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/' + gate + '/settings';
+  const original = settings[gate].bindings;
+  const legacy = cloudflareMock({ [path]: { success: true, result: {
+    bindings: original.filter(binding => binding.name !== 'RECOVERY_DB'),
+  } } });
+  await assert.rejects(verifyPrivateWorkerBindings(args(legacy)), /binding/);
+  await verifyPrivateWorkerBindings({ ...args(legacy), allowPriorPair: true });
+
+  for (const bad of [
+    original.map(b => b.name === 'RECOVERY_DB' ? { ...b, id: 'foreign' } : b),
+    original.map(b => b.name === 'RECOVERY_DB' ? { ...b, type: 'plain_text' } : b),
+    [...original, original.find(b => b.name === 'RECOVERY_DB')],
+  ]) {
+    const wrong = cloudflareMock({ [path]: { success: true, result: { bindings: bad } } });
+    await assert.rejects(verifyPrivateWorkerBindings({ ...args(wrong), allowPriorPair: true }),
+      /Recovery|binding/);
   }
 });
 
@@ -148,8 +169,9 @@ void test('private Worker deployment preflights and rechecks the KEK after exact
 
 void test('cutover preflight accepts only a known, correctly paired old D1 without relaxing final attestation', async () => {
   const prefix = '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/';
-  const gatePrior = settings[gate].bindings.map(binding => binding.name === 'DB'
-    ? { ...binding, id: priorDb, database_id: priorDb } : binding);
+  const gatePrior = settings[gate].bindings.filter(binding => binding.name !== 'RECOVERY_DB')
+    .map(binding => binding.name === 'DB'
+      ? { ...binding, id: priorDb, database_id: priorDb } : binding);
   const apiPrior = settings[dataWorker].bindings.map(binding => binding.name === 'DB'
     ? { ...binding, id: priorDb, database_id: priorDb }
     : binding.name === 'RECOVERY_DB'
@@ -158,7 +180,7 @@ void test('cutover preflight accepts only a known, correctly paired old D1 witho
     [prefix + gate + '/settings']: { success: true, result: { bindings: gatePrior } },
     [prefix + dataWorker + '/settings']: { success: true, result: { bindings: apiPrior } },
   });
-  await assert.rejects(verifyPrivateWorkerBindings(args(old)), /D1 UUID/);
+  await assert.rejects(verifyPrivateWorkerBindings(args(old)), /D1 UUID|binding/);
   await verifyPrivateWorkerBindings({ ...args(old), allowPriorPair: true });
   const mixedRecovery = apiPrior.map(binding => binding.name === 'RECOVERY_DB'
     ? { ...binding, id: registry, database_id: registry } : binding);

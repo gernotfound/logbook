@@ -17,6 +17,8 @@ const LEGAL_BINDINGS = [
   ['CONSENT_PRIVACY_VERSION', '1.3.10'],
   ['CONSENT_TERMS_VERSION', '1.2.6'],
 ];
+// The pre-deploy gate may also observe AuthGate without RECOVERY_DB while
+// the inert binding rollout is pending. Strict readback requires both D1s.
 // Read-only preflight may observe the last deployed legal revision. After the
 // two private Workers are deployed, the strict readback must see only current.
 const PRIOR_LEGAL_BINDINGS = [
@@ -62,9 +64,11 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
       assert.equal(kek.length, 1, 'private API KEK binding missing or duplicated');
       assert.equal(kek[0].type, 'secret_text', 'private API KEK must remain a secret');
     }
+    const hasRecovery = bindings.some(binding => binding.name === 'RECOVERY_DB');
     const expectedNames = [
       ...LEGAL_BINDINGS.map(([key]) => key), 'DB',
-      ...(name === DATA_WORKER_NAME ? ['AUTH_GATE', 'CLOUD_ACCOUNT_KEK_V1', 'RECOVERY_DB'] : ['API_RATE_LIMITER']),
+      ...(name === DATA_WORKER_NAME ? ['AUTH_GATE', 'CLOUD_ACCOUNT_KEK_V1', 'RECOVERY_DB']
+        : ['API_RATE_LIMITER', ...(hasRecovery || !allowPriorPair ? ['RECOVERY_DB'] : [])]),
     ].sort();
     assert.deepEqual(bindings.map(binding => binding.name).sort(), expectedNames,
       name + ': missing, duplicated or unapproved binding');
@@ -91,6 +95,15 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
         binding.type === 'service' && binding.service === GATE_NAME),
         'private API authorization binding absent');
     } else {
+      if (hasRecovery) {
+        const recovery = bindings.find(binding => binding.name === 'RECOVERY_DB');
+        const expectedRecoveryId = appBinding.id === PRIOR_DB_ID
+          ? PRIOR_RECOVERY_DB_ID : RECOVERY_DB_ID;
+        assert.ok(recovery?.type === 'd1' && recovery.id === expectedRecoveryId
+          && (!recovery.database_id || recovery.database_id === recovery.id)
+          && recovery.id !== appBinding.id,
+        'Auth Gate independent Recovery D1 binding absent or incorrect');
+      }
       assert.ok(bindings.some(binding => binding.name === 'API_RATE_LIMITER' &&
         (binding.type === 'ratelimit' || binding.type === 'rate_limit') &&
         binding.namespace_id === '31003'),
