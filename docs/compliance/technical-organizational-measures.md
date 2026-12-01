@@ -1,10 +1,24 @@
 # Misure tecniche e organizzative — TheLogBook
 
-> Scheda TOM Art. 32 **non validata**. La tabella sotto conserva la baseline Firebase/Vercel al 13/11/2026, non una certificazione dello stato live. Al checkpoint di codice del 26/11 il frontend pubblico monta guest + identità Kinde; il fitness Workers/D1 resta isolato. I Worker privati, i test e le configurazioni live richiedono prove separate: vedere [quadro operativo](../operations/cloudflare-current-state.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
+> Scheda TOM Art. 32 **non validata**. Ricognizione documentale 01/12/2026: il pubblico resta **identity-only Kinde**, il fitness Cloudflare/D1 senza GO. La sezione corrente distingue misure candidate, readback e prove mancanti; le successive tabelle Firebase/Vercel sono un inventario **storico**, non attestazioni del nuovo backend. Vedere [quadro operativo](../operations/cloudflare-current-state.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
 
 **Fonte tecnica:** [AGENTS](../../AGENTS.md) e i contratti specialistici collegati. Le righe su provider e smoke descrivono evidenze da acquisire o checkpoint datati, non nuove verifiche live.
 
-## Misure tecniche osservabili nel repository
+## Target Cloudflare/Kinde — controlli e prove richieste prima del GO
+
+| Ambito | Contratto del target e confine di fiducia | Evidenza mancante / responsabile tecnico |
+|---|---|---|
+| Identità e sessione | Kinde email/password e Google opzionale; sessione e owner/epoch verificati nei Worker, non dal body del client; protezione CSRF, cookie e replay. | Prova autenticata autorizzata, multi-sessione, logout/reset, revoca sessione e isolamento: CF-03 #1057. |
+| Dati salute | Fitness/account con consenso esplicito distinto e dati cifrati nel target; vault locale/device e chiave cloud indipendenti, nessuna E2EE dichiarata. | KEK/restore, errori di cifratura, fail-closed, consenso trusted e custodia server verificati end-to-end: CF-05 #1059, CF-08 #1062. |
+| Replica e offline | Journal durevole prima della rete, ACK reali, nessuna resurrezione di operazioni da owner/epoch precedente, nessun sync guest cloud. | Test di crash, conflitti, più dispositivi, Safari/iOS, concorrenza e recovery con owner sintetico: CF-04 #1058, CF-09 #1063. |
+| Revoca sanitaria | Marker locale bloccante prima del POST esplicito, conferma trusted D1, job di erasure e prova terminale app + Recovery; Kinde preservato. | Leggere [protocollo target](health-consent-technical-protocol.md); non trasformare receipt pending/ACK perso in cancellazione completa: CF-05 #1059. |
+| Account deletion e inattività | Flusso distinto con deny anti-resurrection e Kinde-last; scelta 12 mesi UTC da validare, senza email preventiva; nessun cron autorizzato da questa tabella. | Prove provider/Recovery/owner e gate specifico prima di esecuzione Production: CF-06 #1060, CF-08 #1062. |
+| Infrastruttura e log | Frontend Workers Static Assets, API Worker, D1 app e Recovery **Production** separate in giurisdizione UE; D1 EU non implica Worker, log, OAuth ed email soltanto UE. | Readback D1/Worker 01/12 nella [matrice fornitori](vendor-transfer-register.md); IAM, retention/log/regioni, DPA e trasferimenti ancora da acquisire: CF-02 #1056, LEGAL-3 #824. |
+| Telemetria e HTTP | SDK errori client ritirati; Cloudflare Web Analytics approvato ma non abilitato automaticamente al readback; HTTP headers/CSP e limitazioni API da verificare sulla release. | Verificare on/off RUM, minimizzazione, sicurezza browser, rate limit ed enforcement senza deduzioni dal manifesto: CF-07 #1061. |
+| Disponibilità e sicurezza | CI exact-SHA e CodeQL misurano il codice; ripristino delle chiavi, backup, accessi provider, incident response e cancellazione copie sono controlli separati. | Prove runtime e registro incidenti; non considerare test verdi come GO: [gate salute](health-consent-release-gate.md), [runbook](incident-breach-runbook.md). |
+| Diritti e organizzazione | Casella privacy Gmail consumer distinta dall'Auth; richieste entro termini, verifica identità proporzionata e conservazione minima dei fascicoli. | Presidio, retention email, contratti e valutazione professionale ancora assenti: [procedura diritti](data-subject-rights-procedure.md), [#824](https://github.com/gernotfound/logbook/issues/824). |
+
+## Inventario tecnico storico Firebase/Vercel — non attestazione Cloudflare
 
 | Area | Misura | Evidenza/stato |
 |---|---|---|
@@ -23,7 +37,7 @@
 | Deploy | Riconciliazione Firestore ancora attiva; Firebase Hosting dichiarato disabilitato e **non** da riattivare; Vercel backend main-only; futuro rilascio Workers/D1 richiede gate e smoke separati | Workflow GitHub + `vercel.json` + [runbook](../operations/cloudflare-workers-migration.md) |
 | PWA update | Reload barrier prima dell'update | Implementato/testato |
 
-## Misure esterne da verificare
+## Readback storici dei servizi legacy — non verifiche live di Kinde/D1
 
 | Sistema | Controllo | Stato |
 |---|---|---|
@@ -58,7 +72,7 @@ Allegare/archiviare:
 
 1. SHA Production e CI verde;
 2. release verificata del frontend/API **Cloudflare** e configurazione D1/Workers/Auth/email, con prove separate del runtime; nessun ritorno a Firebase Hosting come rollback;
-3. Rules/App Check live verificati;
+3. sessione Kinde e autorizzazioni owner/epoch/CSRF applicate nei Worker, isolamento D1 e Recovery, chiavi e deny anti-resurrection verificati sul runtime autorizzato; controlli Firestore Rules/App Check solo se ancora pertinenti ai servizi legacy effettivamente attivi;
 4. elenco env richieste senza valori segreti;
 5. risultati smoke account/deletion pertinenti;
 6. data ultima review accessi amministrativi;
