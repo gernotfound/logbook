@@ -38,6 +38,22 @@ const pureNodeSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
   'tests/analytics/r1_tdee_empirical_challenge.test.ts',
   'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
   'tests/analytics/analytics.test.ts',
+  'src/lib/calc/analytics.boundaries.test.ts',
+  'src/lib/calc/analytics.combinations.test.ts',
+  'src/lib/calc/analytics.regressions.test.ts',
+  'src/lib/calc/analytics.test.ts',
+  'src/lib/calc/bodyFat.test.ts',
+  'src/lib/calc/dailyMacroTarget.test.ts',
+  'src/lib/calc/foodSearch.test.ts',
+  'src/lib/calc/homeHealthMetrics.test.ts',
+  'src/lib/calc/homeTrainingMetrics.test.ts',
+  'src/lib/calc/progression-history.test.ts',
+  'src/lib/calc/progressionHistory.test.ts',
+  'src/lib/calc/routineFromWorkout.test.ts',
+  'src/lib/calc/searchPerformance.test.ts',
+  'src/lib/calc/workout.volume.test.ts',
+  'src/lib/calc/workoutReport.test.ts',
+  'src/lib/utils/dateNavigator.test.ts',
 ] : [];
 
 
