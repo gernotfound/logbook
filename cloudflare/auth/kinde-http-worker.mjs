@@ -6,6 +6,7 @@ import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion 
 import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';
 import { acceptKindeDeletionWebhook, KINDE_DELETION_WEBHOOK_PATH } from './kinde-deletion-webhook.mjs';
 import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
+import { fetchPrivateAuthGate } from './private-auth-gate-response.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { createKindeErasureKeyring } from '../jobs/kinde-erasure-keyring.mjs';
@@ -68,7 +69,7 @@ async function optionalErasureEnrollment(env) {
 async function sessionStatus(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return json('unavailable', 503);
   try {
-    const response = await env.AUTH_GATE.fetch(new Request(INTERNAL_AUTH, {
+    const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
       method: 'POST',
       headers: {
         origin: env.APP_ORIGIN,
@@ -77,12 +78,11 @@ async function sessionStatus(request, env) {
         cookie: request.headers.get('cookie') ?? '',
       },
     }));
-    if (!response.ok) {
-      return json(response.status === 401 || response.status === 403
-        ? 'unauthorized' : response.status === 429 ? 'rate-limited' : 'unavailable',
-      [401, 403, 429].includes(response.status) ? response.status : 503);
+    if (status < 200 || status >= 300) {
+      return json(status === 401 || status === 403
+        ? 'unauthorized' : status === 429 ? 'rate-limited' : 'unavailable',
+      [401, 403, 429].includes(status) ? status : 503);
     }
-    const claims = await response.json();
     // Identity status reflects the gate; fitness permissions are enforced elsewhere.
     if (!validateClaims(claims)) return json('unavailable', 503);
     return Response.json({

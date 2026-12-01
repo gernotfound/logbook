@@ -1,7 +1,7 @@
 {
   "name": "logbook",
   "private": true,
-  "version": "2.844.0",
+  "version": "2.845.0",
   "type": "module",
   "packageManager": "npm@11.21.0",
   "engines": {
@@ -97,7 +97,8 @@
     "source-map-js": "1.2.2",
     "glob": "14.0.6",
     "qs": "6.16.1",
-    "picomatch": "file:vendor/picomatch"
+    "picomatch": "file:vendor/picomatch",
+    "cross-spawn": "7.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
