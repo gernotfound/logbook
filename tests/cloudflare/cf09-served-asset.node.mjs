@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { matchesServedCloudflareAsset } from '../../scripts/verify-cloudflare-served-asset.mjs';
+import { hasNoStoreInFinalResponse } from '../../scripts/verify-cloudflare-cache-control.mjs';
 
 const expected = Buffer.from('User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.me/sitemap.xml\n');
 const managed = [
@@ -243,7 +244,7 @@ async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/
   mkdirSync(join(directory, 'dist'));
   writeFileSync(join(directory, 'dist', 'index.html'), 'synthetic-shell');
   if (!shortcut && targetPath !== '/' && targetPath !== '/index.html') writeFileSync(join(directory, 'dist', targetPath.slice(1)), 'synthetic-icon-bytes');
-  for (const script of ['verify-cloudflare-served-asset.mjs', 'cloudflare-asset-mismatch-diagnostics.sh']) {
+  for (const script of ['verify-cloudflare-served-asset.mjs', 'verify-cloudflare-cache-control.mjs', 'cloudflare-asset-mismatch-diagnostics.sh']) {
     copyFileSync(fileURLToPath(new URL('../../scripts/' + script, import.meta.url)), join(directory, 'scripts', script));
   }
   const urls = [];
@@ -412,4 +413,29 @@ void test('PWA deep-link shortcut must not accept cacheable shell response', asy
   assert.equal(result.code, 1, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/?tab=training']);
   assert.match(result.stdout, /Missing no-store on verified PWA shortcut/);
+});
+
+void test('no-store verifier reads only final HTTP response headers and exact directives', () => {
+  const valid = 'HTTP/2 200\r\nCache-Control: no-cache, no-store, must-revalidate\r\n\r\n';
+  assert.equal(hasNoStoreInFinalResponse(valid), true);
+  assert.equal(hasNoStoreInFinalResponse('HTTP/2 200\r\nCache-Control: public, max-age=3600\r\n\r\n'), false);
+  assert.equal(hasNoStoreInFinalResponse('HTTP/2 200\r\nCache-Control: x-no-store, max-age=3600\r\n\r\n'), false);
+  assert.equal(hasNoStoreInFinalResponse('HTTP/2 200\r\nCache-Control: no-store-fake\r\n\r\n'), false);
+  const redirect = 'HTTP/1.1 302 Found\r\nCache-Control: no-store\r\nLocation: /index.html\r\n\r\n' +
+    'HTTP/2 200\r\nCache-Control: public, max-age=3600\r\n\r\n';
+  assert.equal(hasNoStoreInFinalResponse(redirect), false);
+  const proxy = 'HTTP/1.1 200 Connection established\r\nCache-Control: no-store\r\n\r\n' +
+    'HTTP/2 200\r\nCache-Control: public, max-age=3600\r\n\r\n';
+  assert.equal(hasNoStoreInFinalResponse(proxy), false);
+  assert.equal(hasNoStoreInFinalResponse('HTTP/2 200\r\nX-Cache-Control: no-store\r\n\r\n'), false);
+  assert.equal(hasNoStoreInFinalResponse('Cache-Control: no-store\r\n\r\n'), false);
+});
+
+void test('real release smoke rejects a no-store lookalike in Cache-Control', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-shell',
+      cacheControl: 'public, max-age=3600, x-no-store' },
+  ]);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/$/m);
 });

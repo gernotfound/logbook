@@ -205,7 +205,7 @@ jobs:
                 # Require the no-store contract on the actual successful response.
                 case "${path}" in
                   /|/index.html|/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js|/manifest.webmanifest|/appearance.js|/appearance.css)
-                    if ! grep -Eqi '^cache-control: .*no-store' /tmp/cloudflare-served-headers; then
+                    if ! node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-served-headers; then
                       echo "Missing no-store on verified public asset: ${path}"
                       exit 1
                     fi ;;
@@ -225,7 +225,7 @@ jobs:
           curl --fail --silent --show-error -D /tmp/cloudflare-headers -o /dev/null "${CLOUDFLARE_APP_ORIGIN}/"
           grep -qi '^x-content-type-options: nosniff' /tmp/cloudflare-headers
           grep -qi '^content-security-policy:' /tmp/cloudflare-headers
-          grep -qi '^cache-control: .*no-store' /tmp/cloudflare-headers
+          node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-headers
           grep -qi '^x-robots-tag: noindex, nofollow' /tmp/cloudflare-headers
 
           # HTML and hashed chunks can temporarily resolve against different
@@ -257,7 +257,7 @@ jobs:
                 / dist/index.html /tmp/cloudflare-tab-shortcut; then
               case "${shortcut_http}" in
                 200\ text/html*)
-                  if ! grep -Eqi '^cache-control: .*no-store' /tmp/cloudflare-tab-headers; then
+                  if ! node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-tab-headers; then
                     echo 'Missing no-store on verified PWA shortcut'
                     exit 1
                   fi

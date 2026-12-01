@@ -129,7 +129,9 @@ if (!productionWorkflow.includes('dist/appearance.js dist/appearance.css dist/lo
     !productionWorkflow.includes('/appearance.js:200\\ application/javascript*') ||
     !productionWorkflow.includes('/appearance.css:200\\ text/css*') ||
     !productionWorkflow.includes('/loading-wait.svg:200\\ image/svg+xml*') ||
-    !productionWorkflow.includes("grep -Eqi '^cache-control: .*no-store' /tmp/cloudflare-served-headers") ||
+    !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-served-headers') ||
+    !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-tab-headers') ||
+    !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-headers') ||
     !productionWorkflow.includes('Missing no-store on verified public asset') ||
     !productionWorkflow.includes('/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js') ||
     !productionWorkflow.includes('Missing no-store on verified PWA shortcut')) {
