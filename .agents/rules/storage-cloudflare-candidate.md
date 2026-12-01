@@ -1,5 +1,14 @@
 # Replica cifrata Cloudflare — candidato CF-03/04
 
+**CF-08 / census identity-only (T1):** un preflight di restore che conta
+solo `sync_subjects` può omettere i principal Kinde creati prima del primo
+consenso. L'operatore deve contare e leggere anche i principal bounded e
+bloccare una identità priva sia di subject sia di intento di erasure
+attestato dal deny indipendente. Due letture stabili restano diagnosi,
+non snapshot distribuito né autorizzazione al ripristino. Le sessioni
+emesse dopo il bookmark non sono ricostruite dal solo censimento.
+
+
 **Quando leggere:** trasporto D1, binding replica, claim/retirement, cloud key, checkpoint, ACK, retry e recovery con Kinde.
 
 **Non inferire:** un Worker privato o uno schema D1 presente non attestano un fitness account pubblico, né un ACK senza readback.

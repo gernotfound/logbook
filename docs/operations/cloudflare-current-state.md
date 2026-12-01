@@ -1,5 +1,24 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-08 · Censimento delle identità Kinde senza consenso (T1, candidato 01/12/2026)
+
+Il preflight **solo diagnostico** di restore censisce ora anche `auth_principals`
+della D1 applicativa, con limiti bounded, due letture e controllo degli stati
+fra i checkpoint. Un principal non presente in `sync_subjects` è coperto
+soltanto da un intento di cancellazione verificato contro il deny indipendente.
+Un account identity-only attivo senza consenso non possiede ancora una prova
+di copertura esterna: il censimento lo segnala come `blocked`, invece di
+restituire un falso `consistent-for-diagnostics-only`. Le regressioni usano
+D1 SQLite sintetiche con e senza sessione dell'account non coperto.
+
+**Candidato T1, non integrato e non eseguito su Production:** resta possibile
+perdere sessioni o modifiche post-bookmark fra due letture, e non esiste
+uno snapshot atomico fra D1 applicativa e Recovery. L'esito diagnostico
+favorevole non consente restore, riapertura di sessioni o GO fitness.
+Le barriere runtime di login e i protocolli di ripristino restano aperti
+in #1062.
+
+
 ## CF-05 · SEC-1: preflight KEK Production e stato T3 (30/11/2026)
 
 **Baseline GitHub:** la [PR #1592](https://github.com/gernotfound/logbook/pull/1592)

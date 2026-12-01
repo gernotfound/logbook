@@ -11,7 +11,8 @@ const MAX_OWNERS = 512;
 const COUNTS = Object.freeze({
   restored: `SELECT
     (SELECT COUNT(*) FROM (SELECT 1 FROM sync_subjects LIMIT ${MAX_OWNERS + 1})) AS owners,
-    (SELECT COUNT(*) FROM (SELECT 1 FROM kinde_account_erasure_intents LIMIT ${MAX_OWNERS + 1})) AS accounts`,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM kinde_account_erasure_intents LIMIT ${MAX_OWNERS + 1})) AS accounts,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM auth_principals LIMIT ${MAX_OWNERS + 1})) AS principals`,
   independent: `SELECT singleton, mode, generation,
     EXISTS (SELECT 1 FROM recovery_erasure_cutoffs WHERE finalized = 0) AS pending_cutoff,
     (SELECT COUNT(*) FROM (SELECT 1 FROM recovery_owner_fences LIMIT ${MAX_OWNERS + 1})) AS owners,
@@ -37,6 +38,9 @@ const ACCOUNT_SQL = `SELECT ${QUALIFIED_INTENT_COLUMNS}, p.status AS principal_s
   ORDER BY i.uid LIMIT ?`;
 const DENIAL_SQL = `SELECT d.uid, d.intent_digest FROM recovery_account_erasure_denials d
   ORDER BY d.uid LIMIT ?`;
+// Identity-only principals are real accounts even before first health consent.
+const PRINCIPAL_SQL = `SELECT uid, status, auth_epoch FROM auth_principals
+  ORDER BY uid LIMIT ?`;
 
 class CensusFailure extends Error {
   constructor(reason) { super(reason); this.reason = reason; }
@@ -72,7 +76,8 @@ function metadata(app, registry) {
     'independent-coverage-empty');
   requireEvidence(restoredCount === independentCount, 'owner-coverage-mismatch');
   return { generation: registry.generation, restoredCount, independentCount,
-    intentCount: count(app?.accounts), denialCount: count(registry?.accounts) };
+    intentCount: count(app?.accounts), denialCount: count(registry?.accounts),
+    principalCount: count(app?.principals) };
 }
 function normalizedRows(rows, independent) {
   requireEvidence(Array.isArray(rows), 'scan-unavailable');
@@ -109,10 +114,11 @@ async function readAccountSnapshot(restored, independent) {
   return {
     intents: await readBoundedRows(restored, ACCOUNT_SQL),
     denials: await readBoundedRows(independent, DENIAL_SQL),
+    principals: await readBoundedRows(restored, PRINCIPAL_SQL),
   };
 }
 
-async function inspectAccountCoverage({ intents, denials }) {
+async function inspectAccountCoverage({ intents, denials, principals }, subjects) {
   // A local decision awaiting independent denial or acceptance is not safe
   // to discard on restore. Reconcile it separately; never synthesize proof.
   requireEvidence(intents.every(row => row && row.request_uid !== null), 'account-erasure-intent-pending');
@@ -143,6 +149,27 @@ async function inspectAccountCoverage({ intents, denials }) {
         && row.completed_at_ms >= row.confirmed_at_ms, 'account-erasure-completion-inconsistent');
     }
   }
+  // An account created before health consent has no sync_subjects row.
+  // Only a validated, independently denied erasure intent can cover it.
+  const subjectsByUid = new Set(subjects.map(row => row.uid));
+  const acceptedIntents = new Set(intents.map(row => row.uid));
+  const principalUids = new Set();
+  let previousPrincipal = '';
+  for (const principal of principals) {
+    requireEvidence(principal && typeof principal.uid === 'string'
+      && principal.uid.length > 0 && principal.uid.length <= 128
+      && principal.uid.trim() === principal.uid && !principal.uid.includes('/')
+      && principal.uid > previousPrincipal
+      && ['active', 'disabled', 'deleted'].includes(principal.status)
+      && Number.isSafeInteger(principal.auth_epoch) && principal.auth_epoch >= 1,
+    'identity-principal-snapshot-invalid');
+    previousPrincipal = principal.uid;
+    principalUids.add(principal.uid);
+    requireEvidence(subjectsByUid.has(principal.uid) || acceptedIntents.has(principal.uid),
+      'identity-only-principal-uncovered');
+  }
+  requireEvidence(subjects.every(row => principalUids.has(row.uid)),
+    'identity-subject-principal-mismatch');
 }
 
 /**
@@ -171,6 +198,8 @@ export async function inspectRestoredD1Census(restoredDb, independentDb) {
 
     requireEvidence(firstAccounts.intents.length === before.intentCount
       && firstAccounts.denials.length === before.denialCount, 'account-erasure-coverage-mismatch');
+    requireEvidence(firstAccounts.principals.length === before.principalCount,
+      'identity-principal-coverage-mismatch');
 
     // A second full read detects ordinary concurrent insert/update/delete,
     // while the final control generation check detects seal/unseal changes.
@@ -180,14 +209,17 @@ export async function inspectRestoredD1Census(restoredDb, independentDb) {
     const secondAccounts = await readAccountSnapshot(restored, independent);
     // Hash validation is asynchronous: the final seal/generation witness must
     // follow it, or a registry change during digesting can escape the check.
-    await inspectAccountCoverage(secondAccounts);
+    await inspectAccountCoverage(secondAccounts, secondRestored);
     const closingApp = await restored.prepare(COUNTS.restored).first();
     const after = metadata(closingApp, await registryMetadata(independent));
     requireEvidence(secondAccounts.intents.length === after.intentCount
       && secondAccounts.denials.length === after.denialCount, 'account-erasure-coverage-mismatch');
+    requireEvidence(secondAccounts.principals.length === after.principalCount,
+      'identity-principal-coverage-mismatch');
     requireEvidence(before.generation === after.generation
       && before.restoredCount === after.restoredCount
       && before.independentCount === after.independentCount
+      && before.principalCount === after.principalCount
       && JSON.stringify(firstRestored) === JSON.stringify(secondRestored)
       && JSON.stringify(firstIndependent) === JSON.stringify(secondIndependent)
       && JSON.stringify(firstAccounts) === JSON.stringify(secondAccounts),
