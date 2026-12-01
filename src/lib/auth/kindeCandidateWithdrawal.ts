@@ -54,7 +54,7 @@ function originalConsentingPrincipal(expected: Readonly<Principal>): boolean {
  */
 async function readWithdrawalState(
     expected: Principal, send: typeof fetch, current: () => boolean,
-    browserCookies: () => string, csrf: string,
+    browserCookies: () => string, csrf: string, allowTerminal = false,
 ): Promise<'active' | 'withdrawn'> {
     const confirmIdentity = async () => {
         const identity = await readKindeCandidateIdentity({
@@ -63,11 +63,13 @@ async function readWithdrawalState(
         if (!current() || identity.kind === 'signed-out'
             || identity.principal.uid !== expected.uid
             || identity.principal.fenceEpoch !== expected.fenceEpoch
-            || identity.principal.healthConsentRevision !== 1) {
+            || (identity.principal.healthConsentRevision !== 1
+                && !(allowTerminal && identity.principal.healthConsentRevision === 2))) {
             throw new KindeCandidateBoundaryError();
         }
+        return identity.principal.healthConsentRevision;
     };
-    await confirmIdentity();
+    const identityRevision = await confirmIdentity();
     let response: Response;
     try {
         response = await send('/v1/consent/status', {
@@ -94,7 +96,8 @@ async function readWithdrawalState(
     }
     let result: 'active' | 'withdrawn';
     if (state.status === 'active') {
-        if (state.fenceEpoch !== expected.fenceEpoch || !parseKindeConsentProof(state)) {
+        if (identityRevision !== 1 || state.fenceEpoch !== expected.fenceEpoch
+            || !parseKindeConsentProof(state)) {
             throw new KindeCandidateBoundaryError();
         }
         result = 'active';
@@ -103,15 +106,18 @@ async function readWithdrawalState(
         // Auth principal. The Worker has verified its immutable SQL proof.
         const original = state.revision === 1 && state.fenceEpoch === expected.fenceEpoch;
         const terminal = state.revision === 2 && state.fenceEpoch === expected.fenceEpoch + 1;
-        if (keys !== 'fenceEpoch,revision,status,uid' || (!original && !terminal)) {
+        if (keys !== 'fenceEpoch,revision,status,uid' || (!original && !terminal)
+            || (original && identityRevision !== 1)
+            || (terminal && (!allowTerminal || identityRevision !== 2))) {
             throw new KindeCandidateBoundaryError();
         }
         result = 'withdrawn';
     } else {
         throw new KindeCandidateBoundaryError();
     }
-    await confirmIdentity();
-    if (!current()) throw new KindeCandidateBoundaryError();
+    // Identity and SQL must describe the same consent generation on both sides
+    // of the read; accepting a revision-2 consent status never grants fitness.
+    if (await confirmIdentity() !== identityRevision || !current()) throw new KindeCandidateBoundaryError();
     return result;
 }
 
@@ -271,7 +277,7 @@ export async function reconcileKindeCandidateWithdrawal({
     // The server's status endpoint authenticates UID, session, consent epoch
     // and primary D1 evidence. Recovery never sends a second withdrawal POST.
     const status = await readWithdrawalState(
-        expected, send, current, browserCookies, fence.csrfToken,
+        expected, send, current, browserCookies, fence.csrfToken, true,
     );
     check();
     const after = readBrowserValueStrict(marker);

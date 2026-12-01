@@ -56,3 +56,21 @@ void test('CF-07: valid bounded JSON succeeds, malformed UTF-8 and redirect do n
   const redirect = new Response(null, { status: 302, headers: { location: 'https://other.invalid/' } });
   assert.equal(await boundedKindeManagementJson(redirect, 2048, signal), null);
 });
+
+
+void test('CF-07: Management JSON permits exactly 256 data chunks plus EOF, never 257', async () => {
+  const valid = { code: 'OK', message: 'Synthetic only' };
+  const makeResponse = count => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(JSON.stringify(valid)));
+      for (let index = 1; index < count; index++) controller.enqueue(new Uint8Array(0));
+      controller.close();
+    },
+  }), { headers: jsonHeaders });
+  assert.deepEqual(await boundedKindeManagementJson(
+    makeResponse(256), 2048, new AbortController().signal,
+  ), valid);
+  assert.equal(await boundedKindeManagementJson(
+    makeResponse(257), 2048, new AbortController().signal,
+  ), null);
+});

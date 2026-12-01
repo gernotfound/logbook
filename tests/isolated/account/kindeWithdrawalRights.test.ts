@@ -6,6 +6,8 @@ vi.mock('../../../src/lib/firebase', () => {
 });
 
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
+import healthErasureWorker from '../../../cloudflare/jobs/health-erasure-worker.mjs';
+import { readKindeCandidateIdentity } from '../../../src/lib/auth/kindeCandidateIdentity';
 import { KindeCandidateBoundaryError, readKindeCandidateAccess } from '../../../src/lib/auth/kindeCandidateClient';
 import { readKindeCandidateWithdrawalMarker, reconcileKindeCandidateWithdrawal, withdrawKindeCandidateHealthConsent } from '../../../src/lib/auth/kindeCandidateWithdrawal';
 import { withKindeCandidateRightsKey } from '../../../src/lib/auth/kindeCandidateRightsKey';
@@ -353,6 +355,81 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
         } finally {
             fixture.close();
         }
+    });
+
+
+    it('recovers a lost reply after genuine D1 terminal erasure advances only the consent generation', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            let destructivePosts = 0;
+            const client = browser(fixture, (path, response) => {
+                if (path === '/v1/consent/withdraw') {
+                    destructivePosts += 1;
+                    throw new TypeError('reply lost after D1 withdrawal');
+                }
+                return response;
+            });
+            await expect(withdrawKindeCandidateHealthConsent({
+                ...client, expected, confirmsErasure: true,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('pending');
+
+            const scheduledEnv = {
+                ...fixture.env, CF06_ERASURE_RUN_ENABLED: 'enabled',
+                CF06_RECOVERY_GENERATION: '2',
+            };
+            expect((await healthErasureWorker.scheduled({}, scheduledEnv)).outcome).toBe('awaiting-keys');
+            fixture.sqlite.prepare(
+                "UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=? AND status='processing'",
+            ).run(Date.now() - 1000, uid);
+            expect(await healthErasureWorker.scheduled({}, scheduledEnv)).toEqual({
+                outcome: 'complete', keyDisposition: 'never-issued',
+            });
+            expect(fixture.sqlite.prepare('SELECT consent_revision AS revision, fence_epoch AS epoch FROM sync_subjects WHERE uid=?')
+                .get(uid)).toMatchObject({ revision: 2, epoch: 2 });
+            expect(fixture.sqlite.prepare('SELECT auth_epoch AS epoch FROM auth_principals WHERE uid=?')
+                .get(uid)).toMatchObject({ epoch: 1 });
+            expect(await readKindeCandidateIdentity(client)).toMatchObject({
+                kind: 'email-verified', principal: { uid, fenceEpoch: 1, healthConsentRevision: 2 },
+            });
+            expect(await readKindeCandidateAccess(client)).toMatchObject({
+                kind: 'consent-suspended', status: 'withdrawn',
+                principal: { uid, fenceEpoch: 1, healthConsentRevision: 2 },
+            });
+            await expect(reconcileKindeCandidateWithdrawal({ ...client, expected }))
+                .resolves.toEqual({ kind: 'withdrawal-proven' });
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('withdrawn');
+            expect(destructivePosts).toBe(1);
+            expect(isKindeAccountLocalFitnessClear(owner, 2)).toBe(false);
+            expect((await fixture.call(uid, '/v1/cloud-key/sync')).response.status).not.toBe(200);
+            // Repeated verification remains read-only even after terminal proof.
+            await expect(reconcileKindeCandidateWithdrawal({ ...client, expected }))
+                .resolves.toEqual({ kind: 'withdrawal-proven' });
+            expect(destructivePosts).toBe(1);
+        } finally { fixture.close(); }
+    });
+
+    it('rejects a future identity revision while primary SQL is only pending', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            await fixture.withdraw(uid);
+            localStorage.setItem(marker, 'pending:1');
+            const client = browser(fixture, async (path, response) => {
+                if (path !== '/api/auth/session') return response;
+                const current = await response.json() as Record<string, unknown>;
+                return Response.json({ ...current, healthConsentRevision: 2 }, {
+                    headers: { 'Cache-Control': 'no-store' },
+                });
+            });
+            await expect(reconcileKindeCandidateWithdrawal({ ...client, expected }))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('pending');
+            expect(fixture.sqlite.prepare('SELECT consent_revision AS revision FROM sync_subjects WHERE uid=?')
+                .get(uid)).toMatchObject({ revision: 1 });
+            expect(isKindeAccountLocalFitnessClear(owner, 1)).toBe(false);
+        } finally { fixture.close(); }
     });
 
     it('does not clear a pending user decision when the primary still reports active', async () => {

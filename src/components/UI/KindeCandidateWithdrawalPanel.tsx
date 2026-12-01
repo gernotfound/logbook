@@ -20,6 +20,8 @@ export function KindeCandidateWithdrawalPanel({
     session: Session; allowBackup?: boolean; allowWithdrawal?: boolean;
 }) {
     const uid = 'principal' in session.view ? session.view.principal.uid : '';
+    const terminalErasure = session.view.phase === 'consent-suspended'
+        && session.view.principal.healthConsentRevision === 2;
     const [marker, setMarker] = useState<KindeCandidateWithdrawalMarker>(
         () => readKindeCandidateWithdrawalMarker(uid),
     );
@@ -121,9 +123,9 @@ export function KindeCandidateWithdrawalPanel({
                 )}
                 {(marker === 'pending' || marker === 'withdrawn') && phase !== 'confirmed' && (
                     <>
-                        <p role="status">Revoca in verifica. La risposta può essere
-                            andata persa o il job di cancellazione può essere già iniziato.
-                            Non invieremo una seconda richiesta di revoca.</p>
+                        <p role="status">{terminalErasure
+                            ? 'La cancellazione sanitaria è attestata dal server. Verifica la revoca locale senza inviare altre richieste di cancellazione.'
+                            : 'Revoca in verifica. La risposta può essere andata persa o il job di cancellazione può essere già iniziato. Non invieremo una seconda richiesta di revoca.'}</p>
                         <button type="button" className="btn"
                             disabled={inFlight} onClick={reconcile}>
                             Verifica stato della revoca
@@ -137,8 +139,9 @@ export function KindeCandidateWithdrawalPanel({
                     </button>
                 )}
                 {phase === 'confirmed' && (
-                    <p role="status">Revoca attestata dal server. La cancellazione è
-                        stata accodata o avviata: non è confermato che sia completa.</p>
+                    <p role="status">{terminalErasure
+                        ? 'Cancellazione sanitaria completata e attestata dal server. Le funzioni fitness restano sospese.'
+                        : 'Revoca attestata dal server. La cancellazione è stata accodata o avviata: non è confermato che sia completa.'}</p>
                 )}
                 {phase === 'error' && marker === 'none' && (
                     <p role="alert">Non è stato possibile avviare la revoca.

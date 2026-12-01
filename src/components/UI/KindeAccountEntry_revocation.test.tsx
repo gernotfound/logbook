@@ -238,6 +238,37 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         expect(unlockVaultForOwner).not.toHaveBeenCalled();
     });
 
+
+    it('shows read-only reconciliation after terminal SQL erasure and never offers another withdrawal', async () => {
+        localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'pending:1');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 2 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'consent-suspended',
+            principal: { ...confirmed.principal, healthConsentRevision: 2 },
+            status: 'withdrawn',
+        });
+        vi.mocked(reconcileKindeCandidateWithdrawal).mockImplementationOnce(async () => {
+            localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'withdrawn');
+            return { kind: 'withdrawal-proven' };
+        });
+
+        render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
+        const verify = await screen.findByRole('button', { name: 'Verifica stato della revoca' });
+        expect(screen.getByText(/La cancellazione sanitaria è attestata dal server/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Revoca consenso e avvia cancellazione' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Verifica dati cloud ancora disponibili' })).toBeNull();
+        fireEvent.click(verify);
+        await waitFor(() => expect(reconcileKindeCandidateWithdrawal).toHaveBeenCalledOnce());
+        expect(reconcileKindeCandidateWithdrawal).toHaveBeenCalledWith({
+            expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
+            stillCurrent: expect.any(Function),
+        });
+        expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
+        expect(prepareKindeCandidateRightsJson).not.toHaveBeenCalled();
+    });
+
     it('permits explicit withdrawal even after email verification is lost, without granting a backup vault', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             kind: 'email-unverified', principal: { ...principal, healthConsentRevision: 1, emailVerified: false },

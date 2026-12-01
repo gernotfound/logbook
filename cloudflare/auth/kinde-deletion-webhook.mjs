@@ -42,7 +42,7 @@ async function boundedToken(request) {
     totalTimer = setTimeout(() => resolve(timedOut), BODY_READ_TIMEOUT_MS);
   });
   try {
-    for (let chunks = 0; chunks < MAX_KINDE_WEBHOOK_CHUNKS; chunks += 1) {
+    for (let chunks = 0; chunks <= MAX_KINDE_WEBHOOK_CHUNKS; chunks += 1) {
       let idleTimer;
       const idleDeadline = new Promise(resolve => {
         idleTimer = setTimeout(() => resolve(timedOut), BODY_READ_IDLE_TIMEOUT_MS);
@@ -54,6 +54,7 @@ async function boundedToken(request) {
       if (next === timedOut) return { status: 503 };
       const { done, value } = next;
       if (done) { finished = true; break; }
+      if (chunks === MAX_KINDE_WEBHOOK_CHUNKS) return { status: 400 };
       size += value.byteLength;
       if (size > MAX_KINDE_WEBHOOK_BYTES) return { status: 400 };
       try { content += decoder.decode(value, { stream: true }); }

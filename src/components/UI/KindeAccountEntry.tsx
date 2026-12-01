@@ -235,15 +235,16 @@ function KindeAccountEntryView({
             )}
             {candidateEnabled && candidateLifecycleEnabled
                 && phase === 'email-unverified' && 'principal' in view
-                && view.principal.healthConsentRevision === 1 && (
+                && (view.principal.healthConsentRevision === 1 || view.principal.healthConsentRevision === 2) && (
                     <Suspense fallback={<p role="status">Caricamento gestione del consenso…</p>}>
                         <KindeCandidateWithdrawalPanel key={String(view.generation) + ':' + view.principal.uid
-                            + ':' + String(view.principal.fenceEpoch)} session={session} allowBackup={false} />
+                            + ':' + String(view.principal.fenceEpoch)} session={session} allowBackup={false}
+                            allowWithdrawal={view.principal.healthConsentRevision === 1} />
                     </Suspense>
                 )}
             {candidateEnabled && candidateLifecycleEnabled
                 && phase === 'consent-suspended' && 'principal' in view
-                && view.principal.healthConsentRevision === 1 && (
+                && (view.principal.healthConsentRevision === 1 || view.principal.healthConsentRevision === 2) && (
                     <Suspense fallback={<p role="status">Caricamento stato della revoca…</p>}>
                         <KindeCandidateWithdrawalPanel key={String(view.generation) + ':' + view.principal.uid
                             + ':' + String(view.principal.fenceEpoch)} session={session}
