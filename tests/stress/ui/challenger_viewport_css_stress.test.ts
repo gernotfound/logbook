@@ -1,44 +1,75 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as ts from 'typescript';
+import { parse } from '@babel/parser';
 
-// Only statically known inline JSX font sizes are decidable here; computed
-// styles and actual browser zoom still require browser-level verification.
+// Parse TSX with the repository's existing parser instead of inferring JSX
+// structure from a regex. Dynamic values still require browser verification.
+type AstNode = { type: string; [key: string]: unknown };
+
+function isAstNode(value: unknown): value is AstNode {
+    return typeof value === 'object' && value !== null
+        && 'type' in value && typeof value.type === 'string';
+}
+
 function findSmallNativeInputFontSizes(sourceText: string, fileName: string): string[] {
-    const source = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const ast = parse(sourceText, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] });
     const violations: string[] = [];
-    function visit(node: ts.Node) {
-        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-            const element = node.tagName.getText(source);
+
+    function visit(node: unknown): void {
+        if (Array.isArray(node)) {
+            node.forEach(visit);
+            return;
+        }
+        if (!isAstNode(node)) return;
+
+        if (node.type === 'JSXOpeningElement') {
+            const name = node.name;
+            const element = isAstNode(name) && name.type === 'JSXIdentifier' ? name.name : null;
             if (element === 'input' || element === 'select' || element === 'textarea') {
-                for (const attr of node.attributes.properties) {
-                    if (!ts.isJsxAttribute(attr) || attr.name.getText(source) !== 'style'
-                        || !attr.initializer || !ts.isJsxExpression(attr.initializer)
-                        || !attr.initializer.expression || !ts.isObjectLiteralExpression(attr.initializer.expression)) continue;
-                    for (const prop of attr.initializer.expression.properties) {
-                        if (!ts.isPropertyAssignment(prop)
-                            || prop.name.getText(source).replace(/^['"]|['"]$/g, '') !== 'fontSize') continue;
-                        const value = prop.initializer;
+                const attributes = Array.isArray(node.attributes) ? node.attributes : [];
+                for (const attribute of attributes) {
+                    if (!isAstNode(attribute) || attribute.type !== 'JSXAttribute'
+                        || !isAstNode(attribute.name) || attribute.name.name !== 'style'
+                        || !isAstNode(attribute.value) || attribute.value.type !== 'JSXExpressionContainer'
+                        || !isAstNode(attribute.value.expression)
+                        || attribute.value.expression.type !== 'ObjectExpression') continue;
+                    const props = attribute.value.expression.properties;
+                    for (const property of Array.isArray(props) ? props : []) {
+                        if (!isAstNode(property) || property.type !== 'ObjectProperty'
+                            || !isAstNode(property.key)
+                            || !(property.key.name === 'fontSize' || property.key.value === 'fontSize')) continue;
+                        const value = property.value;
+                        if (!isAstNode(value)) continue;
                         let pixels: number | null = null;
-                        if (ts.isNumericLiteral(value)) pixels = Number(value.text);
-                        else if (ts.isPrefixUnaryExpression(value) && value.operator === ts.SyntaxKind.MinusToken
-                            && ts.isNumericLiteral(value.operand)) pixels = -Number(value.operand.text);
-                        else if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
-                            const match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|rem)$/.exec(value.text.trim());
+                        if (value.type === 'NumericLiteral' && typeof value.value === 'number') {
+                            pixels = value.value;
+                        } else if (value.type === 'UnaryExpression' && value.operator === '-'
+                            && isAstNode(value.argument) && value.argument.type === 'NumericLiteral'
+                            && typeof value.argument.value === 'number') {
+                            pixels = -value.argument.value;
+                        } else if (value.type === 'StringLiteral' && typeof value.value === 'string') {
+                            const match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|rem)$/.exec(value.value.trim());
                             if (match) pixels = Number(match[1]) * (match[2] === 'rem' ? 16 : 1);
                         }
                         if (pixels !== null && pixels < 16) {
-                            const line = source.getLineAndCharacterOfPosition(prop.getStart(source)).line + 1;
-                            violations.push(`${fileName}:${line} ${element} fontSize=${value.getText(source)}`);
+                            const line = (property.loc as { start?: { line?: number } } | undefined)?.start?.line ?? '?';
+                            const literal = typeof value.start === 'number' && typeof value.end === 'number'
+                                ? sourceText.slice(value.start, value.end) : '<static value>';
+                            violations.push(fileName + ':' + line + ' ' + element + ' fontSize=' + literal);
                         }
                     }
                 }
             }
         }
-        ts.forEachChild(node, visit);
+
+        for (const [key, child] of Object.entries(node)) {
+            if (key !== 'loc' && key !== 'extra' && key !== 'comments' && key !== 'tokens'
+                && key !== 'errors' && (Array.isArray(child) || isAstNode(child))) visit(child);
+        }
     }
-    visit(source);
+
+    visit(ast);
     return violations;
 }
 
