@@ -396,3 +396,20 @@ void test('release validates direct precached /index.html bytes, MIME and no-sto
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/index.html']);
 });
+
+void test('release legal stylesheet rejects cacheable response despite matching bytes and MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/css', body: 'synthetic-icon-bytes', cacheControl: 'public, max-age=600' },
+  ], false, '/legal-pages.css');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/legal-pages.css/);
+});
+
+void test('PWA deep-link shortcut must not accept cacheable shell response', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-shell', cacheControl: 'public, max-age=300' },
+  ], true);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/?tab=training']);
+  assert.match(result.stdout, /Missing no-store on verified PWA shortcut/);
+});
