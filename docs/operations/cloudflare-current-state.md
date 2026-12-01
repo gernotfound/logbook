@@ -997,7 +997,7 @@ Ordine di lavoro per ridurre la distanza dal prodotto completo:
    nel ramo pubblico. Nessun toggle `identityOnly` come scorciatoia.
 3. **P0 pre-GO — prove esterne**: quote/costi Free (#1054), offline,
    Safari/iOS e PWA su dispositivi, backup/restore, erasure e privacy
-   (#1062/#824/#835), sicurezza e rollback (#1061/#1063). Solo dopo un
+   (#1062), sicurezza e rollback (#1061/#1063). Solo dopo un
    flusso rappresentativo misurare il benchmark completo 100/500/1.000
    utenti, come già deciso in #1054.
 
