@@ -1,5 +1,31 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
+## T1 — Recovery identity guard: snapshot e piano rollout (01/12/2026)
+
+Il controllo identity-only opzionale legge due volte la D1 Recovery
+`first-primary`: **ogni lettura SQL congiunta** verifica `mode=open`,
+`generation` esterna pinnata e assenza di
+`recovery_account_erasure_denials` per l'UID OIDC firmato. In precedenza
+l'ultima prova controllava soltanto la generazione; un deny scritto
+fra le letture poteva lasciar passare una richiesta con identità o cookie
+già emesso. La seconda prova account+generazione rifiuta quel race.
+Questo controllo riduce la finestra, ma **non** costituisce una
+transazione atomica fra D1 né una garanzia contro scritture successive
+alla risposta. I check di conservazione della sessione e dei dati
+rimangono indipendenti.
+
+La sequenza consentita per il rollout è documentata in
+[CF-03 Recovery identity rollout](../../docs/operations/cf03-recovery-identity-rollout.md).
+La D1 Recovery Production sealed/1 e i binding Kinde/AuthGate live
+mancanti impediscono l'attivazione. I **manifest candidati T1** ora
+includono il binding Recovery inerte verso la D1 EU esistente, ma
+**non** includono il flag né la generazione esterna. Il merge attiverebbe
+deploy privati automatici e richiede autorizzazione specifica al
+cambiamento Production, controllo dei privilegi e dei cinque segreti
+Kinde già esistenti. Non tentare un bypass identity-only
+dopo che una decisione terminale è registrata.
+
+
 ## CF-03/08 — Preflight OAuth sul registro Recovery (T1, candidato 01/12/2026)
 
 La guardia identity-only resta **opt-in**, non abilitata nei manifest

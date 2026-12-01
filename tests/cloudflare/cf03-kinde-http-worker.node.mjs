@@ -634,6 +634,49 @@ void test('opt-in Recovery fences Kinde identity, callback issuance and every pr
   } finally { f.close(); }
 });
 
+void test('opt-in AuthGate observes an account denial between Recovery snapshots', async () => {
+  const f = await fixture();
+  try {
+    const login = await f.login();
+    const before = await f.handler(f.post(SESSION, login.cookie), f.env);
+    const { uid } = await before.json();
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const recovery = f.env.RECOVERY_DB;
+    let reads = 0;
+    f.env.RECOVERY_DB = {
+      withSession(mode) {
+        const db = recovery.withSession(mode);
+        return { prepare(sql) {
+          const statement = db.prepare(sql);
+          if (!sql.includes('AS denied FROM recovery_control')) return statement;
+          return { bind(...args) {
+            const bound = statement.bind(...args);
+            return { async first() {
+              if (++reads === 2) {
+                // A terminal decision may commit after the first primary
+                // owner proof without changing registry mode or generation.
+                recovery.sqlite.prepare(
+                  'INSERT INTO recovery_account_erasure_denials(uid,intent_digest) VALUES (?,?)'
+                ).run(uid, 'a'.repeat(64));
+              }
+              return bound.first();
+            } };
+          } };
+        } };
+      },
+    };
+    const denied = await f.handler(f.post(SESSION, login.cookie), f.env);
+    assert.equal(reads, 2, 'two independent owner+generation snapshots are mandatory');
+    assert.equal(denied.status, 503, 'do not return an authenticated identity after the deny');
+    assert.equal(denied.headers.getSetCookie().length, 0);
+    assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(uid).status,
+      'active', 'a restored application principal is not proof against Recovery');
+    assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 503);
+    assert.equal((await cloudCall(f, '/v1/consent/status', login)).status, 503);
+  } finally { f.close(); }
+});
+
 void test('opt-in identity Recovery refuses missing, aliased, unpinned and resealed registries', async () => {
   const f = await fixture();
   try {
@@ -671,17 +714,20 @@ void test('a Recovery seal during OAuth issuance cannot return a successful cook
         const db = recovery.withSession(mode);
         return { prepare(sql) {
           const statement = db.prepare(sql);
-          if (!sql.includes('SELECT mode, generation FROM recovery_control')) return statement;
-          return { async first() {
-            // Trigger only on the first independent read after a real
-            // session INSERT, irrespective of how many earlier guards exist.
-            if (!sealedAfterIssuance && f.sqlite.prepare(
-              'SELECT COUNT(*) AS n FROM auth_sessions'
-            ).get().n === 1) {
-              sealedAfterIssuance = true;
-              recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
-            }
-            return statement.first();
+          if (!sql.includes('AS denied FROM recovery_control')) return statement;
+          return { bind(...args) {
+            const bound = statement.bind(...args);
+            return { async first() {
+              // Trigger only on the first combined owner/generation proof
+              // after the durable session INSERT, not during OAuth start.
+              if (!sealedAfterIssuance && f.sqlite.prepare(
+                'SELECT COUNT(*) AS n FROM auth_sessions'
+              ).get().n === 1) {
+                sealedAfterIssuance = true;
+                recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
+              }
+              return bound.first();
+            } };
           } };
         } };
       },
@@ -700,6 +746,52 @@ void test('a Recovery seal during OAuth issuance cannot return a successful cook
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1,
       'unreturned random session token is not an authenticated user receipt');
     assert.equal((await f.handler(callback, f.env)).status, 400);
+  } finally { f.close(); }
+});
+
+void test('a terminal account denial during OAuth issuance prevents returning any session cookie', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const recovery = f.env.RECOVERY_DB;
+    let postIssueReads = 0;
+    f.env.RECOVERY_DB = {
+      withSession(mode) {
+        const db = recovery.withSession(mode);
+        return { prepare(sql) {
+          const statement = db.prepare(sql);
+          if (!sql.includes('AS denied FROM recovery_control')) return statement;
+          return { bind(...args) {
+            const bound = statement.bind(...args);
+            return { async first() {
+              if (f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n === 1
+                && ++postIssueReads === 2) {
+                const { uid } = f.sqlite.prepare('SELECT uid FROM auth_principals').get();
+                recovery.sqlite.prepare(
+                  'INSERT INTO recovery_account_erasure_denials(uid,intent_digest) VALUES (?,?)'
+                ).run(uid, 'b'.repeat(64));
+              }
+              return bound.first();
+            } };
+          } };
+        } };
+      },
+    };
+    const started = await f.handler(f.post(START), f.env);
+    assert.equal(started.status, 303);
+    const url = new URL(started.headers.get('Location'));
+    f.setNonce(url.searchParams.get('nonce'));
+    const browser = started.headers.getSetCookie()[0].split(';')[0];
+    const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-denial-race&state='
+      + url.searchParams.get('state'), { headers: { cookie: browser } });
+    const completed = await f.handler(callback, f.env);
+    assert.equal(postIssueReads, 2, 'the second post-issuance Recovery snapshot must execute');
+    assert.equal(completed.status, 503);
+    assert.equal(completed.headers.getSetCookie().length, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1,
+      'a durable token that was never returned must not authorize its holder');
+    assert.equal((await f.handler(callback, f.env)).status, 400, 'callback remains one-use');
   } finally { f.close(); }
 });
 

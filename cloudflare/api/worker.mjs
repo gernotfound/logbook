@@ -10,7 +10,7 @@ import consentWorker from './consent-worker.mjs';
 import logoutWorker from './logout-worker.mjs';
 import cloudKeyWorker from './cloud-key-worker.mjs';
 import { commitEncryptedBatch, readAccessState, readCloudKeyPrecondition, readCommitOutcome, readDocumentPage, readReceipt, readReplicaControl, readRightsAccessState, readRightsDocumentPage, readSnapshot } from './d1-document-store.mjs';
-import { readOpenRecoveryGeneration, requireIndependentOwnerFence } from '../recovery/independent-owner-fence.mjs';
+import { requireIndependentOwnerFence } from '../recovery/independent-owner-fence.mjs';
 import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
 import { recordKindeForegroundActivity } from '../auth/kinde-foreground-activity.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
@@ -167,14 +167,11 @@ async function handler(request, env) {
     if (!z.strictObject({}).safeParse(await jsonBounded(request, maxBodyBytes)).success) {
       throw new BadInput('invalid-input', 400);
     }
-    const generation = await readOpenRecoveryGeneration(env.RECOVERY_DB);
-    await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid);
-    await readOpenRecoveryGeneration(env.RECOVERY_DB, generation);
+    const generation = await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid);
     const result = await recordKindeForegroundActivity(env.DB, claims);
     if (result.outcome === 'unauthorized') throw new BadInput('unauthorized', 403);
     if (result.outcome !== 'recorded' && result.outcome !== 'observed') throw new BadInput('activity-unavailable', 503);
-    await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid);
-    await readOpenRecoveryGeneration(env.RECOVERY_DB, generation);
+    await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid, generation);
     return reply({ outcome: result.outcome });
   }
   if (!env.DB || typeof env.DB.prepare !== 'function' || typeof env.DB.batch !== 'function') {

@@ -26,7 +26,24 @@ declare global {
     interface Window { kindeReplicaFixture?: KindeCandidateFitnessRealm }
 }
 
-async function buildClient(kind: 'fitness' | 'planning' | 'consent' | 'withdrawal') {
+type ClientKind = 'fitness' | 'planning' | 'consent' | 'withdrawal';
+type ClientBundle = { code: string; css: string };
+
+// Bundles depend only on tracked source, not a test's cookies, D1, vault or
+// browser context. Cache only compilation, never any per-test state.
+const clientBundles = new Map<ClientKind, Promise<ClientBundle>>();
+function buildClient(kind: ClientKind): Promise<ClientBundle> {
+    const cached = clientBundles.get(kind);
+    if (cached) return cached;
+    const pending = compileClient(kind).catch(error => {
+        clientBundles.delete(kind);
+        throw error;
+    });
+    clientBundles.set(kind, pending);
+    return pending;
+}
+
+async function compileClient(kind: ClientKind): Promise<ClientBundle> {
     const entry = kind === 'planning'
         ? new URL('./kindePlanningBrowserEntry.ts', import.meta.url)
         : kind === 'consent'

@@ -11,16 +11,24 @@ const INTENT_CONTEXT = 'thelogbook:kinde-erasure-intent:v1';
  * restored database still presents an active principal or session.
  * @param {{ withSession: (policy: 'first-primary') => any }} recoveryDb
  * @param {string} uid
+ * @param {number | null} [expectedGeneration]
  */
-export async function requireIndependentAccountAccess(recoveryDb, uid) {
+export async function requireIndependentAccountAccess(recoveryDb, uid, expectedGeneration = null) {
   if (!UID.test(uid)) throw new IndependentFenceUnavailableError();
   try {
+    // One primary SQLite snapshot must prove both the open generation and
+    // absence of an irreversible account denial. Separate reads can straddle
+    // an erasure without noticing the unchanged Recovery generation.
     const row = await recoveryDb.withSession('first-primary').prepare(`
-      SELECT mode, EXISTS (
+      SELECT mode, generation, EXISTS (
         SELECT 1 FROM recovery_account_erasure_denials WHERE uid = ?
       ) AS denied FROM recovery_control WHERE singleton = 1
     `).bind(uid).first();
-    if (row?.mode === 'open' && row.denied === 0) return;
+    if (row?.mode === 'open' && row.denied === 0
+      && Number.isSafeInteger(row.generation) && row.generation >= 1
+      && (expectedGeneration === null || row.generation === expectedGeneration)) {
+      return row.generation;
+    }
   } catch {
     // Sealed, unknown or unavailable registry must stop access.
   }
@@ -66,9 +74,10 @@ export async function requirePinnedIdentityRecoveryReady(env) {
 export async function requirePinnedIdentityRecoveryAccess(env, uid) {
   const pinned = pinnedIdentityRecovery(env);
   if (!pinned) return;
-  const generation = await readOpenRecoveryGeneration(pinned.db, pinned.generation);
-  await requireIndependentAccountAccess(pinned.db, uid);
-  await readOpenRecoveryGeneration(pinned.db, generation);
+  const generation = await requireIndependentAccountAccess(pinned.db, uid, pinned.generation);
+  // A denial inserted between primary reads must be observed before this
+  // request can emit cookies or AuthGate claims.
+  await requireIndependentAccountAccess(pinned.db, uid, generation);
 }
 
 /** @param {import('../jobs/kinde-erasure-intent.mjs').ErasureIntent} intent */

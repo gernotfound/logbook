@@ -1,5 +1,29 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## T1 — Preflight Recovery/Kinde Production e piano rollout (01/12/2026)
+
+[Procedura coordinata CRITICAL](cf03-recovery-identity-rollout.md)
+(prima di binding, flag, unseal o collaudi umani). GitHub:
+verificare gli SHA attuali; PR draft T1 #1605. **Readback Cloudflare in sola lettura:** D1 app
+Production `eu` con 21 migrazioni, Recovery separata `eu` con 5
+migrazioni; Recovery `sealed` / gen 1, zero deny account e floor,
+1 principal e 1 sessione attivi ma zero target Kinde cifrati,
+consensi/soggetti sanitari e ciphertext. Kinde/AuthGate senza
+`RECOVERY_DB`; API privata con Recovery separata. Workers.dev,
+preview e schedules disabilitati sui tre Worker privati.
+La preparazione tecnica nel ramo T1 rafforza la prova di negazione
+account+generazione in **entrambe** le letture primary del guard.
+I **manifest candidati T1** aggiungono un binding Recovery inerte
+a Kinde e AuthGate, senza opt-in né pin; le whitelist pre-deploy
+ammettono il binding mancante solo prima della distribuzione, mentre
+il readback finale richiede la D1 separata su entrambi i Worker.
+Questi cambiamenti non sono ancora in Production: merge T1 avvierebbe
+deploy automatici e serve GO specifico. L'account già presente
+era soltanto un test per il PO: **non è un blocco all'enforcement
+identità**, né autorizza reset, cancellazioni o backfill.
+Fitness e cancellazione account reale restano NO-GO.
+
+
 ## T1 CF-03/08 — Preflight Kinde prima di redirect OAuth (01/12/2026, candidato)
 
 Il branch T1 / PR #1605 rafforza l'attivazione futura del guard identità

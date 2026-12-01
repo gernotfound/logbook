@@ -25,19 +25,17 @@ export function validateIsolatedWorkers(api, gate) {
     check(!['route', 'routes', 'assets', 'triggers', 'unsafe'].some(key => Object.hasOwn(cfg, key)),
       label + ': unexpected external surface');
     const db = cfg.d1_databases?.[0];
-    check(cfg.d1_databases?.length === (label === 'api' ? 2 : 1)
+    check(cfg.d1_databases?.length === 2
       && db?.binding === 'DB' && db?.database_name === DB_NAME
       && db?.database_id === DB_ID && db?.migrations_dir === migrations,
     label + ': unverified D1 target');
-    if (label === 'api') {
-      const recovery = cfg.d1_databases?.[1];
-      check(recovery?.binding === 'RECOVERY_DB'
-        && recovery?.database_name === RECOVERY_DB_NAME
-        && recovery?.database_id === RECOVERY_DB_ID
-        && recovery?.migrations_dir === '../recovery/migrations'
-        && recovery.database_id !== db?.database_id,
-      'api: independent recovery D1 binding missing or incorrect');
-    }
+    const recovery = cfg.d1_databases?.[1];
+    check(recovery?.binding === 'RECOVERY_DB'
+      && recovery?.database_name === RECOVERY_DB_NAME
+      && recovery?.database_id === RECOVERY_DB_ID
+      && recovery?.migrations_dir === '../recovery/migrations'
+      && recovery?.database_id !== db?.database_id,
+    label + ': independent recovery D1 binding missing or incorrect');
     check(cfg.vars?.API_ORIGIN === ORIGIN &&
       cfg.vars?.CONSENT_PRIVACY_VERSION === '1.3.10' &&
       cfg.vars?.CONSENT_TERMS_VERSION === '1.2.6' &&
@@ -74,11 +72,19 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
     && !['route', 'routes', 'assets', 'triggers', 'unsafe'].some(key => Object.hasOwn(kinde ?? {}, key)),
   'kinde: public exposure');
   const db = kinde?.d1_databases?.[0], gateDb = gate?.d1_databases?.[0];
-  check(kinde?.d1_databases?.length === 1 && db?.binding === 'DB'
+  check(kinde?.d1_databases?.length === 2 && db?.binding === 'DB'
     && db?.database_name === DB_NAME && db?.database_id === DB_ID
     && db?.migrations_dir === '../api/migrations'
     && gateDb?.database_name === db?.database_name && gateDb?.database_id === db?.database_id,
   'kinde: wrong or inconsistent D1');
+  const recovery = kinde?.d1_databases?.[1], gateRecovery = gate?.d1_databases?.[1];
+  check(recovery?.binding === 'RECOVERY_DB'
+    && recovery?.database_name === RECOVERY_DB_NAME
+    && recovery?.database_id === RECOVERY_DB_ID
+    && recovery?.migrations_dir === '../recovery/migrations'
+    && recovery?.database_id !== db?.database_id
+    && gateRecovery?.database_id === recovery?.database_id,
+  'kinde: missing or inconsistent independent recovery D1');
   check(kinde?.services?.length === 1
     && kinde?.services[0]?.binding === 'AUTH_GATE'
     && kinde?.services[0]?.service === GATE && gate?.name === GATE,

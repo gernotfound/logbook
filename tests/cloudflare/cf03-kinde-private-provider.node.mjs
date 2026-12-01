@@ -12,8 +12,10 @@ const zone = 'abcdef0123456789abcdef0123456789';
 const routesPath = '/client/v4/zones/' + zone + '/workers/routes';
 const id = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
 const priorId = '9aa51833-8adc-495f-bdfc-93b5542e8023';
+const recoveryId = 'b06447f8-47f2-476e-9772-332af43f1c29';
 const bindings = [
   { name: 'DB', type: 'd1', id, database_id: id },
+  { name: 'RECOVERY_DB', type: 'd1', id: recoveryId, database_id: recoveryId },
   { name: 'AUTH_GATE', type: 'service', service: 'thelogbook-cf03-auth-gate-isolated' },
   { name: 'AUTH_RATE_LIMITER', type: 'ratelimit', namespace_id: '31004' },
   { name: 'APP_ORIGIN', type: 'plain_text', text: 'https://thelogbook.me' },
@@ -48,7 +50,7 @@ void test('reads exact private binding set and URL isolation, without SQL writes
 });
 
 void test('refuses every absent or altered binding, including malicious secret injection', async () => {
-  for (const name of ['DB', 'AUTH_GATE', 'AUTH_RATE_LIMITER', 'APP_ORIGIN']) {
+  for (const name of ['DB', 'RECOVERY_DB', 'AUTH_GATE', 'AUTH_RATE_LIMITER', 'APP_ORIGIN']) {
     const client = fakeClient({ [prefix + '/settings']: {
       success: true, result: { bindings: bindings.filter(b => b.name !== name) },
     } });
@@ -56,6 +58,8 @@ void test('refuses every absent or altered binding, including malicious secret i
   }
   for (const altered of [
     bindings.map(b => b.name === 'DB' ? { ...b, id: 'wrong' } : b),
+    bindings.map(b => b.name === 'RECOVERY_DB' ? { ...b, id: 'wrong' } : b),
+    bindings.map(b => b.name === 'RECOVERY_DB' ? { ...b, type: 'plain_text' } : b),
     bindings.map(b => b.name === 'AUTH_GATE' ? { ...b, service: 'wrong' } : b),
     bindings.map(b => b.name === 'AUTH_RATE_LIMITER' ? { ...b, namespace_id: 'wrong' } : b),
     bindings.map(b => b.name === 'APP_ORIGIN' ? { ...b, text: 'https://wrong.invalid' } : b),
@@ -150,13 +154,28 @@ void test('deployment changes only Kinde Worker after exact-main verification an
 });
 
 void test('only explicit cutover preflight tolerates prior app D1; post-deploy remains new-only', async () => {
-  const previous = bindings.map(binding => binding.name === 'DB'
-    ? { ...binding, id: priorId, database_id: priorId } : binding);
+  const previous = bindings.filter(binding => binding.name !== 'RECOVERY_DB')
+    .map(binding => binding.name === 'DB'
+      ? { ...binding, id: priorId, database_id: priorId } : binding);
   const client = fakeClient({ [prefix + '/settings']: {
     success: true, result: { bindings: previous },
   } });
   await assert.rejects(verifyPrivateKindeWorker(args(client)), /D1 UUID/);
   await verifyPrivateKindeWorker({ ...args(client), allowPriorDb: true });
+});
+
+void test('Kinde current app binding without Recovery is only acceptable for pre-deploy', async () => {
+  const path = prefix + '/settings';
+  const legacy = fakeClient({ [path]: { success: true, result: {
+    bindings: bindings.filter(binding => binding.name !== 'RECOVERY_DB'),
+  } } });
+  await assert.rejects(verifyPrivateKindeWorker(args(legacy)), /missing or unapproved/);
+  await verifyPrivateKindeWorker({ ...args(legacy), allowPriorDb: true });
+  const foreign = fakeClient({ [path]: { success: true, result: {
+    bindings: bindings.map(b => b.name === 'RECOVERY_DB' ? { ...b, id: 'wrong' } : b),
+  } } });
+  await assert.rejects(verifyPrivateKindeWorker({ ...args(foreign), allowPriorDb: true }),
+    /Recovery/);
 });
 
 void test('OAuth secrets are accepted only when all five names exist as server-only secrets', async () => {

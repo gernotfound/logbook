@@ -152,7 +152,7 @@ jobs:
           test -n "${CLOUDFLARE_APP_ORIGIN}"
           test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"
           test "$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')" = "${EXPECTED_SHA}"
-          for resource in dist/index.html dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css dist/sw.js dist/manifest.webmanifest dist/_headers; do
+          for resource in dist/index.html dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css dist/sw.js dist/manifest.webmanifest dist/appearance.js dist/appearance.css dist/loading-wait.svg dist/icon-192.png dist/icon-512.png dist/icon-maskable-512.png dist/icon.svg dist/apple-touch-icon.png dist/favicon.png dist/favicon.ico dist/_headers; do
             test -s "${resource}" || { echo "Missing ${resource}"; exit 1; }
           done
       - name: Attest Kinde private Worker and complete server-side OAuth secrets
@@ -176,23 +176,51 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for path in / /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /robots.txt /sitemap.xml /verifica-accesso /verifica-accesso.js; do
+          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do
             local_file="dist/${path#/}"
             if [ "${path}" = "/" ]; then local_file="dist/index.html"; fi
             if [ "${path}" = "/about" ] || [ "${path}" = "/privacy" ] || [ "${path}" = "/terms" ] || [ "${path}" = "/verifica-accesso" ]; then local_file="dist${path}.html"; fi
             verified=false
+            # Cloudflare's default HTML handling may canonicalize /index.html
+            # to /. Follow at most one hop; accept only this same-origin target.
+            redirect_options=()
+            if [ "${path}" = "/index.html" ]; then redirect_options=(--location --max-redirs 1); fi
             # Workers deployments propagate across edge locations. Permit a
             # bounded convergence window, but accept only verified bytes.
             for attempt in 1 2 3 4; do
-              initial_http="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors \
-                -H 'Accept-Encoding: identity' --dump-header /tmp/cloudflare-served-headers \
-                --write-out '%{http_code} %{content_type}' \
-                "${CLOUDFLARE_APP_ORIGIN}${path}" -o /tmp/cloudflare-served-asset)"
+              : > /tmp/cloudflare-served-asset
+              : > /tmp/cloudflare-served-headers
+              if ! initial_http="$(curl --silent --show-error --max-time 15 \
+                -H 'Accept-Encoding: identity' "${redirect_options[@]}" --dump-header /tmp/cloudflare-served-headers \
+                --write-out '%{http_code} %{content_type} %{url_effective}' \
+                "${CLOUDFLARE_APP_ORIGIN}${path}" -o /tmp/cloudflare-served-asset)"; then
+                initial_http="network-error (${initial_http})"
+                if [ "${attempt}" != 4 ]; then sleep 3; fi
+                continue
+              fi
+              if [ "${path}" = "/index.html" ]; then
+                effective_url="${initial_http##* }"
+                if [ "${effective_url}" != "${CLOUDFLARE_APP_ORIGIN}/" ] &&
+                   [ "${effective_url}" != "${CLOUDFLARE_APP_ORIGIN}/index.html" ]; then
+                  echo "Unexpected canonical index redirect: ${effective_url}"
+                  exit 1
+                fi
+              fi
               if node scripts/verify-cloudflare-served-asset.mjs \
                   "${path}" "${local_file}" /tmp/cloudflare-served-asset; then
                 case "${path}:${initial_http}" in
-                  /:200\ text/html*|/about:200\ text/html*|/privacy:200\ text/html*|/terms:200\ text/html*|/verifica-accesso:200\ text/html*|/verifica-accesso.js:200\ text/javascript*|/verifica-accesso.js:200\ application/javascript*|/legal-pages.css:200\ text/css*|/sw.js:200\ text/javascript*|/sw.js:200\ application/javascript*|/manifest.webmanifest:200\ application/manifest+json*|/manifest.webmanifest:200\ application/json*|/robots.txt:200\ text/plain*|/sitemap.xml:200\ application/xml*|/sitemap.xml:200\ text/xml*) ;;
+                  /:200\ text/html*|/index.html:200\ text/html*|/about:200\ text/html*|/privacy:200\ text/html*|/terms:200\ text/html*|/verifica-accesso:200\ text/html*|/verifica-accesso.js:200\ text/javascript*|/verifica-accesso.js:200\ application/javascript*|/legal-pages.css:200\ text/css*|/sw.js:200\ text/javascript*|/sw.js:200\ application/javascript*|/manifest.webmanifest:200\ application/manifest+json*|/manifest.webmanifest:200\ application/json*|/appearance.js:200\ text/javascript*|/appearance.js:200\ application/javascript*|/appearance.css:200\ text/css*|/loading-wait.svg:200\ image/svg+xml*|/robots.txt:200\ text/plain*|/sitemap.xml:200\ application/xml*|/sitemap.xml:200\ text/xml*|/icon-192.png:200\ image/png*|/icon-512.png:200\ image/png*|/icon-maskable-512.png:200\ image/png*|/apple-touch-icon.png:200\ image/png*|/favicon.png:200\ image/png*|/icon.svg:200\ image/svg+xml*|/favicon.ico:200\ image/x-icon*|/favicon.ico:200\ image/vnd.microsoft.icon*) ;;
                   *) echo "Unexpected public page status/MIME: ${path} ${initial_http}"; exit 1 ;;
+                esac
+                # A stale cacheable shell, SW or bootstrap asset can keep an
+                # installed PWA on mixed versions even when bytes match today.
+                # Require the no-store contract on the actual successful response.
+                case "${path}" in
+                  /|/index.html|/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js|/manifest.webmanifest|/appearance.js|/appearance.css)
+                    if ! node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-served-headers; then
+                      echo "Missing no-store on verified public asset: ${path}"
+                      exit 1
+                    fi ;;
                 esac
                 verified=true
                 break
@@ -209,7 +237,7 @@ jobs:
           curl --fail --silent --show-error -D /tmp/cloudflare-headers -o /dev/null "${CLOUDFLARE_APP_ORIGIN}/"
           grep -qi '^x-content-type-options: nosniff' /tmp/cloudflare-headers
           grep -qi '^content-security-policy:' /tmp/cloudflare-headers
-          grep -qi '^cache-control: .*no-store' /tmp/cloudflare-headers
+          node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-headers
           grep -qi '^x-robots-tag: noindex, nofollow' /tmp/cloudflare-headers
 
           # HTML and hashed chunks can temporarily resolve against different
@@ -227,14 +255,26 @@ jobs:
           # exact bytes after bounded edge propagation, not just HTTP 200.
           shortcut_verified=false
           for attempt in 1 2 3 4; do
-            shortcut_http="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors \
+            : > /tmp/cloudflare-tab-shortcut
+            : > /tmp/cloudflare-tab-headers
+            if ! shortcut_http="$(curl --silent --show-error --max-time 15 \
               -H 'Accept-Encoding: identity' -H 'Sec-Fetch-Mode: navigate' -H 'Accept: text/html' \
               --dump-header /tmp/cloudflare-tab-headers --write-out '%{http_code} %{content_type}' \
-              "${CLOUDFLARE_APP_ORIGIN}/?tab=training" -o /tmp/cloudflare-tab-shortcut)"
+              "${CLOUDFLARE_APP_ORIGIN}/?tab=training" -o /tmp/cloudflare-tab-shortcut)"; then
+              shortcut_http="network-error (${shortcut_http})"
+              if [ "${attempt}" != 4 ]; then sleep 3; fi
+              continue
+            fi
             if node scripts/verify-cloudflare-served-asset.mjs \
                 / dist/index.html /tmp/cloudflare-tab-shortcut; then
               case "${shortcut_http}" in
-                200\ text/html*) shortcut_verified=true; break ;;
+                200\ text/html*)
+                  if ! node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-tab-headers; then
+                    echo 'Missing no-store on verified PWA shortcut'
+                    exit 1
+                  fi
+                  shortcut_verified=true
+                  break ;;
               esac
             fi
             if [ "${attempt}" != 4 ]; then sleep 3; fi

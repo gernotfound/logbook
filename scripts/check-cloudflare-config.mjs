@@ -114,10 +114,40 @@ if (!productionWorkflow.includes('dist/verifica-accesso.html dist/verifica-acces
     !productionWorkflow.includes('/verifica-accesso.js:200\\ text/javascript*')) {
   failures.push('Kinde diagnostic HTML/JS must be checked byte-exact with explicit MIME and no OAuth state creation');
 }
-if (!productionWorkflow.includes('for path in / /about /privacy /terms /legal-pages.css') ||
+if (!productionWorkflow.includes('for path in / /index.html /about /privacy /terms /legal-pages.css') ||
     !productionWorkflow.includes('dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css') ||
+    !productionWorkflow.includes('/index.html:200\\ text/html*') ||
+    !productionWorkflow.includes('redirect_options=(--location --max-redirs 1)') ||
+    !productionWorkflow.includes('%{url_effective}') ||
+    !productionWorkflow.includes('Unexpected canonical index redirect') ||
     !productionWorkflow.includes('Unexpected public page status/MIME')) {
   failures.push('Public HTML must be verified byte-for-byte by the Cloudflare production smoke');
+}
+// The bootstrap theme script, stylesheet and loading mascot are consumed
+// before React mounts. Check the release gate observes the actual CDN
+// responses, including executable MIME and no-store for mutable entry files.
+if (!productionWorkflow.includes('dist/appearance.js dist/appearance.css dist/loading-wait.svg') ||
+    !productionWorkflow.includes('/appearance.js /appearance.css /loading-wait.svg') ||
+    !productionWorkflow.includes('/appearance.js:200\\ text/javascript*') ||
+    !productionWorkflow.includes('/appearance.js:200\\ application/javascript*') ||
+    !productionWorkflow.includes('/appearance.css:200\\ text/css*') ||
+    !productionWorkflow.includes('/loading-wait.svg:200\\ image/svg+xml*') ||
+    !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-served-headers') ||
+    !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-tab-headers') ||
+    !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-headers') ||
+    !productionWorkflow.includes('Missing no-store on verified public asset') ||
+    !productionWorkflow.includes('/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js') ||
+    !productionWorkflow.includes('Missing no-store on verified PWA shortcut')) {
+  failures.push('Cloudflare release must validate bootstrap script/style/mascot bytes, MIME and mutable no-store headers');
+}
+// The PWA build generates launcher icons in prebuild, but the CDN still must
+// deliver the matching files with image MIME instead of an HTML fallback.
+if (!productionWorkflow.includes('/icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico') ||
+    !productionWorkflow.includes('dist/icon-192.png dist/icon-512.png dist/icon-maskable-512.png dist/icon.svg dist/apple-touch-icon.png dist/favicon.png dist/favicon.ico') ||
+    !productionWorkflow.includes('/icon-192.png:200\\ image/png*') ||
+    !productionWorkflow.includes('/icon.svg:200\\ image/svg+xml*') ||
+    !productionWorkflow.includes('/favicon.ico:200\\ image/vnd.microsoft.icon*')) {
+  failures.push('Cloudflare release must validate generated PWA launcher icons byte-exact with correct MIME');
 }
 if (!productionWorkflow.includes('for attempt in 1 2 3 4; do') ||
     !productionWorkflow.includes('if [ "${attempt}" != 4 ]; then sleep 3; fi') ||
