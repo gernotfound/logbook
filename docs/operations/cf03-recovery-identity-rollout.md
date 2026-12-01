@@ -43,8 +43,19 @@ Il comando read-only `node scripts/check-cloudflare-recovery-phase-d1.mjs
 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (sola lettura Worker),
 `CLOUDFLARE_D1_READ_TOKEN` (sola lettura D1) e, per ogni fase diversa
 da `inert`, `LOGBOOK_EXPECTED_RECOVERY_GENERATION` fornito da
-una **fonte esterna al database/Worker**, custodita e autenticata con procedura
-separata. Non ricavare il valore atteso leggendo prima la stessa D1.
+una **fonte esterna al database/Worker**. Prima di interrogare Cloudflare, il
+CLI richiede inoltre un'attestazione firmata offline
+(`LOGBOOK_RECOVERY_PIN_ATTESTATION_FILE`), la chiave pubblica Ed25519 SPKI
+precedentemente autenticata (`LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI`, DER base64)
+e il minimo monotono mantenuto fuori dalla D1
+(`LOGBOOK_RECOVERY_MINIMUM_GENERATION`). La firma deve essere quella
+dell'attestazione operativa approvata, non generata dal verificatore.
+La chiave privata di firma non va inserita in repository, CI, provider o chat.
+Non ricavare pin, chiave pubblica o minimo leggendo la stessa D1.
+La verifica della firma prova soltanto la corrispondenza a **quella**
+chiave pubblica: fonte, controllo degli accessi e persistenza anti-rollback
+della chiave pubblica e del minimo richiedono evidenze indipendenti.
+La fase `inert` non richiede né genera una firma.
 
 Per `inert` sono richiesti `sealed/generation=1` e l'assenza del valore
 di generazione atteso. Per le fasi successive sono richiesti `open`,
