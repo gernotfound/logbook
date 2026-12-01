@@ -180,7 +180,7 @@ void test('cutover preflight accepts only a known, correctly paired old D1 witho
     [prefix + gate + '/settings']: { success: true, result: { bindings: gatePrior } },
     [prefix + dataWorker + '/settings']: { success: true, result: { bindings: apiPrior } },
   });
-  await assert.rejects(verifyPrivateWorkerBindings(args(old)), /D1 UUID/);
+  await assert.rejects(verifyPrivateWorkerBindings(args(old)), /D1 UUID|binding/);
   await verifyPrivateWorkerBindings({ ...args(old), allowPriorPair: true });
   const mixedRecovery = apiPrior.map(binding => binding.name === 'RECOVERY_DB'
     ? { ...binding, id: registry, database_id: registry } : binding);

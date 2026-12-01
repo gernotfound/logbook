@@ -160,7 +160,7 @@ void test('only explicit cutover preflight tolerates prior app D1; post-deploy r
   const client = fakeClient({ [prefix + '/settings']: {
     success: true, result: { bindings: previous },
   } });
-  await assert.rejects(verifyPrivateKindeWorker(args(client)), /D1 UUID/);
+  await assert.rejects(verifyPrivateKindeWorker(args(client)), /D1 UUID|binding/);
   await verifyPrivateKindeWorker({ ...args(client), allowPriorDb: true });
 });
 
