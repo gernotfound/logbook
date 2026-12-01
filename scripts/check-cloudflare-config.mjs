@@ -160,8 +160,8 @@ if (!productionWorkflow.includes('/icon-192.png /icon-512.png /icon-maskable-512
     !productionWorkflow.includes('/favicon.ico:200\\ image/vnd.microsoft.icon*')) {
   failures.push('Cloudflare release must validate generated PWA launcher icons byte-exact with correct MIME');
 }
-if (!productionWorkflow.includes('for attempt in 1 2 3 4; do') ||
-    !productionWorkflow.includes('if [ "${attempt}" != 4 ]; then sleep 3; fi') ||
+if ((productionWorkflow.match(/for attempt in \$\(seq 1 8\); do/g) ?? []).length !== 2 ||
+    (productionWorkflow.match(/if \[ "\$\{attempt\}" != 8 \]; then sleep 3; fi/g) ?? []).length !== 4 ||
     !productionWorkflow.includes('if node scripts/verify-cloudflare-served-asset.mjs') ||
     !productionWorkflow.includes('if [ "${verified}" != true ]; then') ||
     !productionWorkflow.includes('bash scripts/cloudflare-asset-mismatch-diagnostics.sh') ||

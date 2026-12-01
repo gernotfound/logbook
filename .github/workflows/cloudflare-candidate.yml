@@ -211,7 +211,7 @@ jobs:
             if [ "${path}" = "/index.html" ]; then redirect_options=(--location --max-redirs 1); fi
             # Workers deployments propagate across edge locations. Permit a
             # bounded convergence window, but accept only verified bytes.
-            for attempt in 1 2 3 4; do
+            for attempt in $(seq 1 8); do
               : > /tmp/cloudflare-served-asset
               : > /tmp/cloudflare-served-headers
               if ! initial_http="$(curl --silent --show-error --max-time 15 \
@@ -219,7 +219,7 @@ jobs:
                 --write-out '%{http_code} %{content_type} %{url_effective}' \
                 "${CLOUDFLARE_APP_ORIGIN}${path}" -o /tmp/cloudflare-served-asset)"; then
                 initial_http="network-error (${initial_http})"
-                if [ "${attempt}" != 4 ]; then sleep 3; fi
+                if [ "${attempt}" != 8 ]; then sleep 3; fi
                 continue
               fi
               if [ "${path}" = "/index.html" ]; then
@@ -249,7 +249,7 @@ jobs:
                 verified=true
                 break
               fi
-              if [ "${attempt}" != 4 ]; then sleep 3; fi
+              if [ "${attempt}" != 8 ]; then sleep 3; fi
             done
             if [ "${verified}" != true ]; then
               bash scripts/cloudflare-asset-mismatch-diagnostics.sh \
@@ -278,7 +278,7 @@ jobs:
           # A query-string shortcut is still the same app shell. Validate
           # exact bytes after bounded edge propagation, not just HTTP 200.
           shortcut_verified=false
-          for attempt in 1 2 3 4; do
+          for attempt in $(seq 1 8); do
             : > /tmp/cloudflare-tab-shortcut
             : > /tmp/cloudflare-tab-headers
             if ! shortcut_http="$(curl --silent --show-error --max-time 15 \
@@ -286,7 +286,7 @@ jobs:
               --dump-header /tmp/cloudflare-tab-headers --write-out '%{http_code} %{content_type}' \
               "${CLOUDFLARE_APP_ORIGIN}/?tab=training" -o /tmp/cloudflare-tab-shortcut)"; then
               shortcut_http="network-error (${shortcut_http})"
-              if [ "${attempt}" != 4 ]; then sleep 3; fi
+              if [ "${attempt}" != 8 ]; then sleep 3; fi
               continue
             fi
             if node scripts/verify-cloudflare-served-asset.mjs \
@@ -301,7 +301,7 @@ jobs:
                   break ;;
               esac
             fi
-            if [ "${attempt}" != 4 ]; then sleep 3; fi
+            if [ "${attempt}" != 8 ]; then sleep 3; fi
           done
           if [ "${shortcut_verified}" != true ]; then
             bash scripts/cloudflare-asset-mismatch-diagnostics.sh \
