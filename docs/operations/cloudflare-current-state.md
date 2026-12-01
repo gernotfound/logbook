@@ -1,5 +1,13 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## Checkpoint attuale GitHub e rilascio frontend — 01/12/2026
+
+**Ultima baseline verificata:** [`main 5afd003930a2a44527400e40aaa8a76d50b6cf47`](https://github.com/gernotfound/logbook/commit/5afd003930a2a44527400e40aaa8a76d50b6cf47), v2.859.0, [PR #1614](https://github.com/gernotfound/logbook/pull/1614) integrata. [Main Release Gate e CodeQL](https://github.com/gernotfound/logbook/actions/runs/46671103828) riusciti; [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/46671637834) e [Kinde](https://github.com/gernotfound/logbook/actions/runs/46671704641) riusciti. [Static Assets](https://github.com/gernotfound/logbook/actions/runs/46671807686) ha fallito al primo tentativo sul byte-match di `/index.html` dopo il deploy, ma il secondo tentativo **è riuscito sullo stesso SHA**, incluso smoke dei byte pubblici e lease. Una finestra bounded più ampia, senza allentare il confronto, è in [PR draft #1615](https://github.com/gernotfound/logbook/pull/1615), **non integrata né distribuita** a questo checkpoint.
+
+La catena di rilascio [#1610](https://github.com/gernotfound/logbook/pull/1610) e il rafforzamento [#1611](https://github.com/gernotfound/logbook/pull/1611) sono **già integrati**. Anche [#1605](https://github.com/gernotfound/logbook/pull/1605), [#1612](https://github.com/gernotfound/logbook/pull/1612) e [#1613](https://github.com/gernotfound/logbook/pull/1613) sono stati integrati; ciò **non attiva** automaticamente Recovery enforcement, unseal, salute, cancellazione reale né GO fitness. Il frontend pubblico resta Kinde **identity-only**. L'attivazione dei gate identità/Recovery e le prove provider devono seguire [la procedura dedicata](cf03-recovery-identity-rollout.md), con autorizzazioni specifiche dove previste.
+
+**Nota di lettura:** le sezioni datate che seguono conservano checkpoint preparatori e descrivono talvolta le PR #1605, #1610 e #1611 come «candidate» o «non ancora integrate». Quelle frasi sono **storiche** e non rappresentano più lo stato del codice o il deployment attuale. Le evidenze runtime sono riferite alle rispettive run e non garantiscono uno stato futuro del provider; prima di ulteriori operazioni ricontrollare SHA, branch, issue, configurazione Cloudflare e vincoli di `AGENTS.md`.
+
 ## TEST — hardening pre-pubblicazione frontend (candidato, 01/12/2026)
 
 Il branch `TEST-cloudflare-release-order-20261201` recepisce da `main` la catena
