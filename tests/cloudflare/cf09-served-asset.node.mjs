@@ -259,6 +259,7 @@ async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/
     if (chosen.cacheControl !== null) {
       responseHeaders['Cache-Control'] = chosen.cacheControl ?? 'no-cache, no-store, must-revalidate';
     }
+    if (chosen.location !== undefined) responseHeaders.Location = chosen.location;
     response.writeHead(chosen.status, responseHeaders);
     response.end(chosen.body);
   });
@@ -438,4 +439,23 @@ void test('real release smoke rejects a no-store lookalike in Cache-Control', as
   ]);
   assert.equal(result.code, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /Missing no-store on verified public asset: \/$/m);
+});
+
+void test('release /index.html accepts only a one-hop same-origin canonical redirect with verified shell', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 307, mime: 'text/html', location: '/', body: '' },
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ], false, '/index.html');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/index.html', '/']);
+});
+
+void test('release /index.html rejects redirects to other same-origin HTML pages', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 307, mime: 'text/html', location: '/privacy', body: '' },
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ], false, '/index.html');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/index.html', '/privacy']);
+  assert.match(result.stdout, /Unexpected canonical index redirect/);
 });

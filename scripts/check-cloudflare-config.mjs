@@ -117,6 +117,9 @@ if (!productionWorkflow.includes('dist/verifica-accesso.html dist/verifica-acces
 if (!productionWorkflow.includes('for path in / /index.html /about /privacy /terms /legal-pages.css') ||
     !productionWorkflow.includes('dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css') ||
     !productionWorkflow.includes('/index.html:200\\ text/html*') ||
+    !productionWorkflow.includes('redirect_options=(--location --max-redirs 1)') ||
+    !productionWorkflow.includes('%{url_effective}') ||
+    !productionWorkflow.includes('Unexpected canonical index redirect') ||
     !productionWorkflow.includes('Unexpected public page status/MIME')) {
   failures.push('Public HTML must be verified byte-for-byte by the Cloudflare production smoke');
 }

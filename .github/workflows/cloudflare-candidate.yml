@@ -181,18 +181,30 @@ jobs:
             if [ "${path}" = "/" ]; then local_file="dist/index.html"; fi
             if [ "${path}" = "/about" ] || [ "${path}" = "/privacy" ] || [ "${path}" = "/terms" ] || [ "${path}" = "/verifica-accesso" ]; then local_file="dist${path}.html"; fi
             verified=false
+            # Cloudflare's default HTML handling may canonicalize /index.html
+            # to /. Follow at most one hop; accept only this same-origin target.
+            redirect_options=()
+            if [ "${path}" = "/index.html" ]; then redirect_options=(--location --max-redirs 1); fi
             # Workers deployments propagate across edge locations. Permit a
             # bounded convergence window, but accept only verified bytes.
             for attempt in 1 2 3 4; do
               : > /tmp/cloudflare-served-asset
               : > /tmp/cloudflare-served-headers
               if ! initial_http="$(curl --silent --show-error --max-time 15 \
-                -H 'Accept-Encoding: identity' --dump-header /tmp/cloudflare-served-headers \
-                --write-out '%{http_code} %{content_type}' \
+                -H 'Accept-Encoding: identity' "${redirect_options[@]}" --dump-header /tmp/cloudflare-served-headers \
+                --write-out '%{http_code} %{content_type} %{url_effective}' \
                 "${CLOUDFLARE_APP_ORIGIN}${path}" -o /tmp/cloudflare-served-asset)"; then
                 initial_http="network-error (${initial_http})"
                 if [ "${attempt}" != 4 ]; then sleep 3; fi
                 continue
+              fi
+              if [ "${path}" = "/index.html" ]; then
+                effective_url="${initial_http##* }"
+                if [ "${effective_url}" != "${CLOUDFLARE_APP_ORIGIN}/" ] &&
+                   [ "${effective_url}" != "${CLOUDFLARE_APP_ORIGIN}/index.html" ]; then
+                  echo "Unexpected canonical index redirect: ${effective_url}"
+                  exit 1
+                fi
               fi
               if node scripts/verify-cloudflare-served-asset.mjs \
                   "${path}" "${local_file}" /tmp/cloudflare-served-asset; then
