@@ -283,6 +283,8 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 
 **MUST (versione futura):** il reload `update-required` non può interpretare un envelope IndexedDB di versione sconosciuta, ma deve comunque rifiutare la navigazione se `localPersistenceBlocked` è attivo. Dopo qualsiasi attesa del Service Worker, ricontrollare sessione e persistenza e rinnovare lo snapshot sincrono owner-scoped del workout prima del reload: un errore emerso nell'attesa non può diventare perdita silenziosa di modifiche.
 
+**MUST (aggiornamento obbligatorio offline):** se non è online e non è stata verificata l'attivazione di un Service Worker sostitutivo già installato, non ricaricare la stessa shell incompatibile. Conservare snapshot e journal, mostrare l'errore nel gate di aggiornamento e permettere un nuovo tentativo dopo il ritorno della rete. Un worker soltanto `waiting` non è prova di attivazione.
+
 **MUST (CRITICAL, controllo del reload PWA):** il callback `onNeedReload` di Workbox non deve avviare autonomamente una navigazione quando il nuovo service worker prende il controllo. Soltanto il percorso esplicito dell'utente può ricaricare, dopo attivazione verificata e seconda barriera di persistenza immediatamente prima della navigazione. Un'attivazione lenta non equivale a fallimento; chiudere l'avviso durante l'attesa deve annullare il reload differito, anche se il worker si attiva successivamente. La presa di controllo in altre schede non autorizza a ricaricarle senza i rispettivi controlli di durabilità.
 
 ## Merge deterministico (Guest → Cloud)
