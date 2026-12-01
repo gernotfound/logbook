@@ -564,7 +564,7 @@ void test('a Recovery seal during OAuth issuance cannot return a successful cook
     f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
     f.env.CF06_RECOVERY_GENERATION = '2';
     const recovery = f.env.RECOVERY_DB;
-    let generationReads = 0;
+    let sealedAfterIssuance = false;
     f.env.RECOVERY_DB = {
       withSession(mode) {
         const db = recovery.withSession(mode);
@@ -572,8 +572,12 @@ void test('a Recovery seal during OAuth issuance cannot return a successful cook
           const statement = db.prepare(sql);
           if (!sql.includes('SELECT mode, generation FROM recovery_control')) return statement;
           return { async first() {
-            generationReads += 1;
-            if (generationReads === 3) {
+            // Trigger only on the first independent read after a real
+            // session INSERT, irrespective of how many earlier guards exist.
+            if (!sealedAfterIssuance && f.sqlite.prepare(
+              'SELECT COUNT(*) AS n FROM auth_sessions'
+            ).get().n === 1) {
+              sealedAfterIssuance = true;
               recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
             }
             return statement.first();
@@ -589,7 +593,7 @@ void test('a Recovery seal during OAuth issuance cannot return a successful cook
     const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-racing&state='
       + url.searchParams.get('state'), { headers: { cookie: browser } });
     const completed = await f.handler(callback, f.env);
-    assert.equal(generationReads, 3, 'second readback must observe post-issuance seal');
+    assert.equal(sealedAfterIssuance, true, 'the race must occur after a durable session INSERT');
     assert.equal(completed.status, 503);
     assert.equal(completed.headers.getSetCookie().length, 0);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1,
