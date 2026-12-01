@@ -41,6 +41,71 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
     });
 
 
+    it('serializes competing tabs through preflight and POST: one send and one server job', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const firstClient = browser(fixture);
+            const secondClient = browser(fixture);
+            let releaseFirst!: () => void;
+            let firstEntered!: () => void;
+            const paused = new Promise<void>(resolve => { releaseFirst = resolve; });
+            const reached = new Promise<void>(resolve => { firstEntered = resolve; });
+            let firstRequests = 0;
+            let secondRequests = 0;
+            const firstSend: typeof fetch = async (input, init) => {
+                if (String(input) === '/api/auth/session' && firstRequests++ === 0) {
+                    firstEntered();
+                    await paused;
+                }
+                return firstClient.send(input, init);
+            };
+            const secondSend: typeof fetch = async (input, init) => {
+                secondRequests += 1;
+                return secondClient.send(input, init);
+            };
+            const first = withdrawKindeCandidateHealthConsent({
+                ...firstClient, send: firstSend, expected, confirmsErasure: true,
+            });
+            await reached;
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('staged');
+            const second = withdrawKindeCandidateHealthConsent({
+                ...secondClient, send: secondSend, expected, confirmsErasure: true,
+            });
+            await Promise.resolve();
+            expect(secondRequests).toBe(0);
+            releaseFirst();
+            const settled = await Promise.allSettled([first, second]);
+            expect(settled[0].status).toBe('fulfilled');
+            expect(settled[1].status).toBe('rejected');
+            expect(firstRequests).toBeGreaterThan(0);
+            expect(secondRequests).toBe(0);
+            expect(fixture.count('health_erasure_jobs', uid)).toBe(1);
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('withdrawn');
+        } finally { fixture.close(); }
+    });
+
+    it('persists staged intent but never attempts a POST without cross-tab Web Locks', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            vi.stubGlobal('navigator', {});
+            const client = browser(fixture);
+            let requests = 0;
+            const send: typeof fetch = (...args) => {
+                requests += 1;
+                return client.send(...args);
+            };
+            await expect(withdrawKindeCandidateHealthConsent({
+                ...client, send, expected, confirmsErasure: true,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(requests).toBe(0);
+            expect(fixture.count('health_erasure_jobs', uid)).toBe(0);
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('staged');
+            expect(isKindeAccountLocalFitnessClear(owner, 1)).toBe(false);
+        } finally { fixture.close(); }
+    });
+
     it('fences offline before a network preflight and sends only after renewed confirmation', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
