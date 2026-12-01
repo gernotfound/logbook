@@ -200,7 +200,7 @@ void test('CSP permits only the Kinde hosted form redirect, never a wildcard des
   assert.doesNotMatch(csp, /form-action [^;]*\*/);
 });
 
-void test('Static Assets deploy follows exact-SHA completed private Kinde release, not Firestore'), () => {
+void test('Static Assets deploy follows exact-SHA completed private Kinde release, not Firestore', () => {
   const workflow = readFileSync(
     new URL('../../.github/workflows/cloudflare-candidate.yml', import.meta.url), 'utf8',
   );
