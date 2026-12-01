@@ -202,6 +202,8 @@ void test('CF-00 Free synthetic capacity keeps a shared-account planning reserve
   assert.equal(calculateCapacity(1000, 'typical', { years: 2 }).quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
   assert.equal(calculateCapacity(500, 'typical', { years: 5 }).quotas.d1BytesPerDatabase.state, 'EXCEEDS_FREE');
   assert.equal(calculateCapacity(1000, 'typical', { years: 5 }).quotas.d1RowsWrittenPerDay.used, 55_000);
+  assert.equal(calculateCapacity(1, 'light', { storageMultiplier: 1.000001 }).quotas.d1BytesPerDatabase.used, 131073);
+  assert.equal(calculateCapacity(1, 'light', { storageMultiplier: 1 }).quotas.d1BytesPerDatabase.used, 131072);
   assert.ok(calculateCapacity(1000, 'typical').quotas.d1RowsWrittenPerDay.used >
     calculateCapacity(500, 'typical').quotas.d1RowsWrittenPerDay.used);
   assert.match(formatCapacityTable(), /1000 \| heavy/);
@@ -210,4 +212,5 @@ void test('CF-00 Free synthetic capacity keeps a shared-account planning reserve
   assert.throws(() => calculateCapacity(100, 'light', { reserve: 1 }), RangeError);
   assert.throws(() => calculateCapacity(100, 'light', { years: 0 }), RangeError);
   assert.throws(() => calculateCapacity(100, 'light', { years: 31 }), RangeError);
+  assert.throws(() => calculateCapacity(Number.MAX_SAFE_INTEGER, 'heavy'), RangeError);
 });

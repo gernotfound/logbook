@@ -8,7 +8,7 @@ export const FREE_LIMITS_2026_12_01 = Object.freeze({
   kindeMonthlyActiveUsers: 10_500, kindeM2mTokensIncluded: 2_000,
 });
 
-export const PROFILES = Object.freeze({
+const PROFILES = Object.freeze({
   light: Object.freeze({ requestPerUserDay: 12, readPerUserDay: 120, writtenPerUserDay: 18, storedKiBPerUser: 128, annualGrowthKiBPerUser: 48 }),
   typical: Object.freeze({ requestPerUserDay: 30, readPerUserDay: 600, writtenPerUserDay: 55, storedKiBPerUser: 256, annualGrowthKiBPerUser: 128 }),
   heavy: Object.freeze({ requestPerUserDay: 70, readPerUserDay: 3500, writtenPerUserDay: 125, storedKiBPerUser: 512, annualGrowthKiBPerUser: 256 }),
@@ -22,11 +22,22 @@ export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, s
   if (!Number.isFinite(storageMultiplier) || storageMultiplier < 1) throw new RangeError('invalid storage multiplier');
   if (!Number.isSafeInteger(years) || years < 1 || years > 30) throw new RangeError('invalid retention years');
   const p = PROFILES[profile];
+  const baseKiB = users * (p.storedKiBPerUser + (years - 1) * p.annualGrowthKiBPerUser);
+  const baseBytes = baseKiB * 1024;
+  // Fractional binary floating-point can round an exact whole byte upward
+  // (e.g. 530841600.00000006). Quantize the planning factor to 6 decimals
+  // and compute ceiling in integer arithmetic rather than fabricating a byte.
+  const multiplierMillionths = Math.round(storageMultiplier * 1_000_000);
+  if (!Number.isSafeInteger(baseBytes) || !Number.isSafeInteger(multiplierMillionths)) {
+    throw new RangeError('storage model exceeds exact integer precision');
+  }
+  const expandedBytes = (BigInt(baseBytes) * BigInt(multiplierMillionths) + 999_999n) / 1_000_000n;
+  if (expandedBytes > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('storage model too large');
   const metrics = {
     workerRequestsPerDay: users * p.requestPerUserDay,
     d1RowsReadPerDay: users * p.readPerUserDay,
     d1RowsWrittenPerDay: users * p.writtenPerUserDay,
-    d1BytesPerDatabase: Math.ceil(users * (p.storedKiBPerUser + (years - 1) * p.annualGrowthKiBPerUser) * 1024 * storageMultiplier),
+    d1BytesPerDatabase: Number(expandedBytes),
     kindeMonthlyActiveUsers: users,
   };
   const quotas = Object.fromEntries(Object.entries(metrics).map(([k, used]) => {
