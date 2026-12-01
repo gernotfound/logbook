@@ -119,6 +119,15 @@ if (!productionWorkflow.includes('for path in / /about /privacy /terms /legal-pa
     !productionWorkflow.includes('Unexpected public page status/MIME')) {
   failures.push('Public HTML must be verified byte-for-byte by the Cloudflare production smoke');
 }
+// The PWA build generates launcher icons in prebuild, but the CDN still must
+// deliver the matching files with image MIME instead of an HTML fallback.
+if (!productionWorkflow.includes('/icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico') ||
+    !productionWorkflow.includes('dist/icon-192.png dist/icon-512.png dist/icon-maskable-512.png dist/icon.svg dist/apple-touch-icon.png dist/favicon.png dist/favicon.ico') ||
+    !productionWorkflow.includes('/icon-192.png:200\\ image/png*') ||
+    !productionWorkflow.includes('/icon.svg:200\\ image/svg+xml*') ||
+    !productionWorkflow.includes('/favicon.ico:200\\ image/vnd.microsoft.icon*')) {
+  failures.push('Cloudflare release must validate generated PWA launcher icons byte-exact with correct MIME');
+}
 if (!productionWorkflow.includes('for attempt in 1 2 3 4; do') ||
     !productionWorkflow.includes('if [ "${attempt}" != 4 ]; then sleep 3; fi') ||
     !productionWorkflow.includes('if node scripts/verify-cloudflare-served-asset.mjs') ||

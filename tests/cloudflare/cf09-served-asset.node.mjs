@@ -224,24 +224,25 @@ void test('diagnostic recovery after the last bounded retry cannot bypass the sm
 // Static assertions alone cannot catch set -e terminating before bounded retries.
 const releaseWorkflow = readFileSync(new URL('../../.github/workflows/cloudflare-candidate.yml', import.meta.url), 'utf8');
 
-function releaseShellSmoke(shortcut) {
+function releaseShellSmoke(shortcut, targetPath = '/') {
   const beginning = shortcut
     ? '          shortcut_verified=false'
-    : '          for path in / /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /robots.txt /sitemap.xml /verifica-accesso /verifica-accesso.js; do';
+    : '          for path in / /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do';
   const ending = shortcut ? '\n          # Missing static resources' : '\n          done';
   const start = releaseWorkflow.indexOf(beginning);
   assert.notEqual(start, -1, 'release smoke entry point must exist');
   const end = releaseWorkflow.indexOf(ending, start);
   assert.notEqual(end, -1, 'release smoke must have a finite shell boundary');
   const snippet = releaseWorkflow.slice(start, end + (shortcut ? 0 : ending.length));
-  return shortcut ? snippet : snippet.replace(beginning, '          for path in /; do');
+  return shortcut ? snippet : snippet.replace(beginning, `          for path in ${targetPath}; do`);
 }
 
-async function runReleaseShellSmoke(responses, shortcut = false) {
+async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/') {
   const directory = mkdtempSync(join(tmpdir(), 'cf09-release-shell-'));
   mkdirSync(join(directory, 'scripts'));
   mkdirSync(join(directory, 'dist'));
   writeFileSync(join(directory, 'dist', 'index.html'), 'synthetic-shell');
+  if (!shortcut && targetPath !== '/') writeFileSync(join(directory, 'dist', targetPath.slice(1)), 'synthetic-icon-bytes');
   for (const script of ['verify-cloudflare-served-asset.mjs', 'cloudflare-asset-mismatch-diagnostics.sh']) {
     copyFileSync(fileURLToPath(new URL('../../scripts/' + script, import.meta.url)), join(directory, 'scripts', script));
   }
@@ -263,7 +264,7 @@ async function runReleaseShellSmoke(responses, shortcut = false) {
     });
     const origin = 'http://127.0.0.1:' + server.address().port;
     return await new Promise((done, fail) => {
-      const child = spawn('bash', ['-c', 'set -euo pipefail\n' + releaseShellSmoke(shortcut)], {
+      const child = spawn('bash', ['-c', 'set -euo pipefail\n' + releaseShellSmoke(shortcut, targetPath)], {
         cwd: directory,
         env: {
           ...process.env,
@@ -321,4 +322,23 @@ void test('release PWA shortcut smoke retries transient 404 and verifies the app
   ], true);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/?tab=training', '/?tab=training']);
+});
+
+
+void test('release PWA icon smoke retries edge 404 then verifies exact PNG bytes and MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 404, mime: 'text/html', body: 'old static edge' },
+    { status: 200, mime: 'image/png', body: 'synthetic-icon-bytes' },
+  ], false, '/icon-192.png');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/icon-192.png', '/icon-192.png']);
+  assert.match(result.stdout, /Cloudflare asset verified/);
+});
+
+void test('release PWA icon smoke rejects matching bytes with invalid MIME', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-icon-bytes' },
+  ], false, '/icon-192.png');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Unexpected public page status\/MIME/);
 });
