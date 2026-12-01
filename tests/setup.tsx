@@ -1,22 +1,25 @@
 import { vi, beforeEach, afterEach } from 'vitest';
 
-// Model the browser's origin-scoped Web Locks across concurrent UI callbacks.
-// The queue is shared by each mounted AuthProvider in the test realm.
-const guestLockQueue = new Map<string, Promise<void>>();
+// Origin-scoped exclusive locks protect owner and guest lifecycles across tabs.
+// ifAvailable must invoke the callback with null immediately when a lock is
+// occupied or queued: waiting here would hide real editor contention failures.
+const webLockQueue = new Map<string, Promise<void>>();
 Object.defineProperty(navigator, 'locks', {
   configurable: true,
   value: {
-    request: async <T,>(name: string, options: LockOptions, callback: (lock: Lock) => Promise<T>): Promise<T> => {
-      const preceding = guestLockQueue.get(name) ?? Promise.resolve();
+    request: async <T,>(name: string, options: LockOptions, callback: (lock: Lock | null) => Promise<T>): Promise<T> => {
+      if (options.mode !== 'exclusive') throw new TypeError('Fixture supports only exclusive Web Locks');
+      if (options.ifAvailable && webLockQueue.has(name)) return callback(null);
+      const preceding = webLockQueue.get(name) ?? Promise.resolve();
       let release!: () => void;
       const held = new Promise<void>(resolve => { release = resolve; });
-      guestLockQueue.set(name, held);
+      webLockQueue.set(name, held);
       await preceding;
       try {
-        return await callback({ name, mode: options.mode ?? 'exclusive' } as Lock);
+        return await callback({ name, mode: 'exclusive' } as Lock);
       } finally {
         release();
-        if (guestLockQueue.get(name) === held) guestLockQueue.delete(name);
+        if (webLockQueue.get(name) === held) webLockQueue.delete(name);
       }
     },
   },

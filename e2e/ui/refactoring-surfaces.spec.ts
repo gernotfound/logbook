@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '../fixtures';
 import type { TestInfo } from '@playwright/test';
+import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 
 test.describe.configure({ retries: 0 });
 
@@ -13,7 +14,11 @@ const viewports = [{ width: 320, height: 568 }, { width: 1280, height: 900 }];
 
 async function capture(page: Page, testInfo: TestInfo, surface: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await testInfo.attach(surface, { body: await page.screenshot({ fullPage: surface !== 'data-detail', animations: 'disabled' }), contentType: 'image/png' });
+  // Ordinary CI checks geometry without generating 224 screenshot attachments.
+  // Playwright captures failures; explicit diagnostics can retain all surfaces.
+  if (process.env.LOGBOOK_E2E_CAPTURE_SURFACES === '1') {
+    await testInfo.attach(surface, { body: await page.screenshot({ fullPage: surface !== 'data-detail', animations: 'disabled' }), contentType: 'image/png' });
+  }
 }
 
 async function enterGuest(page: Page, viewport: (typeof viewports)[number], appearance: (typeof appearances)[number]) {
@@ -23,10 +28,7 @@ async function enterGuest(page: Page, viewport: (typeof viewports)[number], appe
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', appearance.resolved);
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', appearance.preference);
-  await page.getByRole('button', { name: 'Continua senza account' }).click();
-  await page.getByText('Aggiornamento Termini e Privacy').waitFor();
-  for (const checkbox of await page.locator('input[type="checkbox"]').all()) await checkbox.check();
-  await page.getByRole('button', { name: 'Accetta e Continua' }).click();
+  await continueAsGuestWithLegalConsent(page);
 }
 
 // Independent surface journeys keep expensive WebKit screenshots out of a single

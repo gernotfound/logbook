@@ -17,6 +17,8 @@ export default defineConfig({
   use: {
     baseURL: testBaseURL,
     trace: 'on-first-retry',
+    // Capture a browser failure even when a suite intentionally disables retries.
+    screenshot: 'only-on-failure',
   },
   projects: [
     {
