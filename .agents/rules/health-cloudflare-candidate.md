@@ -55,7 +55,14 @@ preflight fallisce prima di `pending:1`, il marker `staged:1`
 rimane bloccante e può essere completato, senza sbloccare dati,
 **solo con una nuova conferma esplicita dell'utente** e gli stessi
 guard di owner/sessione/CSRF. Nessun invio automatico al rientro online.
-Il marker locale non attesta mai erasure completata.
+Un Web Lock esclusivo per owner (`thelogbook:health-withdrawal:` + owner)
+serializza **preflight, promozione a pending, singolo POST e readback**
+fra schede dello stesso origin. Se Web Locks manca o l'acquisizione
+fallisce, il client conserva `staged:1` e rifiuta l'invio; non usa un
+mutex di sola memoria né il marker `localStorage` come CAS atomico.
+Questo coordinamento non copre dispositivi o contenitori browser separati:
+i trigger D1 devono rimanere il confine autorevole. Il marker locale
+non attesta mai erasure completata.
 
 La revoca rimane disponibile anche se l'email Kinde non è più
 verificata, purché la sessione abbia il consenso originario verificato
