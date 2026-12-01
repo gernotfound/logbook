@@ -87,6 +87,54 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
         } finally { fixture.close(); }
     });
 
+    it('cannot queue an earlier tab click into a fresh send after offline preflight failure', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const firstClient = browser(fixture);
+            let releaseFirst!: () => void;
+            let firstEntered!: () => void;
+            const paused = new Promise<void>(resolve => { releaseFirst = resolve; });
+            const reached = new Promise<void>(resolve => { firstEntered = resolve; });
+            let requests = 0;
+            const firstSend: typeof fetch = async (input, init) => {
+                requests += 1;
+                if (String(input) === '/api/auth/session') {
+                    firstEntered();
+                    await paused;
+                    throw new TypeError('offline during trusted preflight');
+                }
+                return firstClient.send(input, init);
+            };
+            const first = withdrawKindeCandidateHealthConsent({
+                ...firstClient, send: firstSend, expected, confirmsErasure: true,
+            });
+            await reached;
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('staged');
+            const second = browser(fixture);
+            let secondRequests = 0;
+            const secondSend: typeof fetch = (...args) => {
+                secondRequests += 1;
+                return second.send(...args);
+            };
+            await expect(withdrawKindeCandidateHealthConsent({
+                ...second, send: secondSend, expected, confirmsErasure: true,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            releaseFirst();
+            await expect(first).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(requests).toBe(1);
+            expect(secondRequests).toBe(0);
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('staged');
+            expect(fixture.count('health_erasure_jobs', uid)).toBe(0);
+            // Only a new user-initiated call after failure may start the first
+            // destructive POST; no previously queued action is ever resumed.
+            await expect(withdrawKindeCandidateHealthConsent({
+                ...second, expected, confirmsErasure: true,
+            })).resolves.toMatchObject({ kind: 'withdrawal-recorded' });
+            expect(fixture.count('health_erasure_jobs', uid)).toBe(1);
+        } finally { fixture.close(); }
+    });
+
     it('persists staged intent but never attempts a POST without cross-tab Web Locks', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
