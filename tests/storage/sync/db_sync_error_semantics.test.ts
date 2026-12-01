@@ -39,6 +39,7 @@ describe('DB.saveUserData cloud transaction failure semantics', () => {
         const result = await DB.saveUserData(state);
         expect(runTransaction).toHaveBeenCalled();
         const retained = await readLocal(OWNER);
+        expect(retained?.data.profile?.height).toBe('180');
         expect(retained?.pending.length).toBeGreaterThan(0);
         expect(retained?.pending.every(operation =>
             operation.actorId === retained.actorId && operation.seq <= retained.actorSeq,

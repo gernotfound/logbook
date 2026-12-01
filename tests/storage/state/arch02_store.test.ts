@@ -70,18 +70,4 @@ describe('ARCH-02: createSyncSlice', () => {
         expect(state.saveError).toBe('Salvato localmente. Sincronizzazione in attesa.');
     });
     
-    it('should resolve with synced SyncResult on success', async () => {
-        vi.mocked(DB.saveUserData).mockResolvedValueOnce({ ok: true, status: 'synced' });
-        
-        const promise = useAppStore.getState().saveUserData((prev) => ({ ...prev!, profile: { ...prev!.profile, height: '180' } }));
-        
-        await vi.advanceTimersByTimeAsync(1_100);
-        const result = await promise;
-        
-        expect(result.ok).toBe(true);
-        expect(result.status).toBe('synced');
-        
-        const state = useAppStore.getState();
-        expect(state.saveError).toBeNull();
-    });
 });

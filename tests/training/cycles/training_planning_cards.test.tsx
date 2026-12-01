@@ -56,17 +56,21 @@ describe('Training Planning & Volume Calculations', () => {
 
             // Click edit
             fireEvent.click(editItem);
-            expect(onEdit).toHaveBeenCalledWith(testCycle);
+            expect(onEdit).toHaveBeenCalledExactlyOnceWith(testCycle);
+            expect(onSetActive).not.toHaveBeenCalled();
 
             // Re-open and click duplicate
             fireEvent.click(optionsBtn);
             fireEvent.click(screen.getByRole('menuitem', { name: /Duplica/i }));
-            expect(onDuplicate).toHaveBeenCalledWith(testCycle);
+            expect(onDuplicate).toHaveBeenCalledExactlyOnceWith(testCycle);
+            expect(onSetActive).not.toHaveBeenCalled();
 
             // Re-open and click delete
             fireEvent.click(optionsBtn);
             fireEvent.click(screen.getByRole('menuitem', { name: /Elimina/i }));
-            expect(onDelete).toHaveBeenCalledWith(testCycle);
+            expect(onDelete).toHaveBeenCalledExactlyOnceWith(testCycle);
+            expect(onSetActive).not.toHaveBeenCalled();
+            expect(onDeactivate).not.toHaveBeenCalled();
         });
     });
 
@@ -104,6 +108,7 @@ describe('Training Planning & Volume Calculations', () => {
 
             // Open ContextMenu
             fireEvent.click(optionsBtn);
+            expect(screen.getByRole('menu')).toBeDefined();
             // onToggleExpand must NOT have been called due to stopPropagation
             expect(onToggle).not.toHaveBeenCalled();
 
@@ -115,8 +120,9 @@ describe('Training Planning & Volume Calculations', () => {
 
             // Click edit item
             fireEvent.click(editItem);
-            expect(onEdit).toHaveBeenCalledWith(mockRoutine);
+            expect(onEdit).toHaveBeenCalledExactlyOnceWith(mockRoutine);
             expect(onToggle).not.toHaveBeenCalled();
+            expect(screen.queryByRole('menu')).toBeNull();
         });
 
         it('triggers onDelete without toggling expansion when clicking Elimina scheda', () => {
@@ -142,8 +148,9 @@ describe('Training Planning & Volume Calculations', () => {
 
             const deleteItem = screen.getByRole('menuitem', { name: /Elimina/i });
             fireEvent.click(deleteItem);
-            expect(onDelete).toHaveBeenCalledWith('r_test', expect.anything());
+            expect(onDelete).toHaveBeenCalledExactlyOnceWith('r_test', expect.anything());
             expect(onToggle).not.toHaveBeenCalled();
+            expect(screen.queryByRole('menu')).toBeNull();
         });
 
         it('toggles expansion when clicking card header outside ContextMenu', () => {
@@ -164,6 +171,6 @@ describe('Training Planning & Volume Calculations', () => {
             );
 
             fireEvent.click(screen.getByText('Scheda Test Upper'));
-            expect(onToggle).toHaveBeenCalledWith('r_test');
+            expect(onToggle).toHaveBeenCalledExactlyOnceWith('r_test');
         });
     });});
