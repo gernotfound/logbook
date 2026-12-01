@@ -25,16 +25,29 @@ function networkBucket(value) {
   }
 }
 
-/** @param {Request & { cf?: unknown }} request */
-export async function edgeOAuthRateBucket(request) {
+/**
+ * @param {Request & { cf?: unknown }} request
+ * @param {'oauth' | 'session'} purpose
+ */
+async function edgeRateBucket(request, purpose) {
   // Workers can change apparent client metadata on subrequests. Treat those
   // and requests lacking edge metadata as unattributed, in a separate budget.
   if (!request.cf || request.headers.has('cf-worker')) return null;
   const network = networkBucket(request.headers.get('cf-connecting-ip') ?? '');
   if (!network) return null;
-  const input = new TextEncoder().encode('thelogbook:oauth-rate:v1:' + network);
+  const input = new TextEncoder().encode('thelogbook:' + purpose + '-rate:v1:' + network);
   const digest = await crypto.subtle.digest('SHA-256', input);
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** @param {Request & { cf?: unknown }} request */
+export function edgeOAuthRateBucket(request) {
+  return edgeRateBucket(request, 'oauth');
+}
+
+/** @param {Request & { cf?: unknown }} request */
+export async function edgeSessionRateKey(request) {
+  return (await edgeRateBucket(request, 'session')) ?? 'unattributed';
 }
 
 /** @param {Request} request */

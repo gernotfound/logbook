@@ -140,7 +140,8 @@ void test('new signup route is private, method-bound and identical to login CSRF
 });
 
 void test('session failures propagate without fallback to a third-party provider', async () => {
-  const env = { APP_ORIGIN: ORIGIN, KINDE_HTTP: { fetch: async () => Response.json({
+  const env = { APP_ORIGIN: ORIGIN, SESSION_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    KINDE_HTTP: { fetch: async () => Response.json({
     error: 'not-signed-in',
   }, { status: 401, headers: { 'Cache-Control': 'no-store' } }) } };
   const response = await handler.fetch(req('/api/auth/session', {

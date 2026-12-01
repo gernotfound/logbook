@@ -54,6 +54,13 @@
       "service": "thelogbook-api-isolated"
     }
   ],
+  "ratelimits": [
+    {
+      "name": "SESSION_RATE_LIMITER",
+      "namespace_id": "31005",
+      "simple": { "limit": 180, "period": 60 }
+    }
+  ],
   "vars": {
     "APP_ORIGIN": "https://thelogbook.me"
   }

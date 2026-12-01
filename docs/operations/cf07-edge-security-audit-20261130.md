@@ -25,7 +25,29 @@ L'incidente storico [#1036](https://github.com/gernotfound/logbook/issues/1036) 
 - **Secondo difetto in codice candidato CF-06:** i lettori delle risposte Kinde Management (DELETE/GET e token M2M) limitavano i byte, ma potevano attendere indefinitamente lo stream o `cancel()` anche dopo una risposta HTTP iniziale. Il nuovo lettore comune collega il limite di lettura al `AbortSignal` della richiesta outbound (5 s), pone un tetto alle parti ricevute, controlla byte/UTF-8/JSON e non attende la cancellazione. Timeout, risposta incompleta o malformata rimangono `unconfirmed`/token non disponibile; non producono prova di cancellazione né receipt. Le regressioni usano solo stream sintetici e cancellazione che non termina. Il job resta non attivato nel provider secondo il readback precedente.
 - **Terzo difetto trasversale (DEF-2/4):** uno stream sintetico che emette senza fine blocchi vuoti soddisfa i limiti in byte, mentre la catena di microtask può impedire ai timer di timeout di essere eseguiti. I lettori di body D1, webhook Kinde e risposta OAuth Kinde hanno ora un budget finito anche sul **numero di chunk**. L'API D1 consente più chunk al crescere del limite byte della route (minimo 256), poi risponde 413 senza scrivere receipt o ACK; il webhook rifiuta con 400 prima della verifica JWT/D1; la risposta OAuth fallisce in modalità chiusa. Il test usa stream locali con `cancel()` volutamente non risolto e controlla anche un JSON legittimo frammentato in 128 parti. Queste prove non dimostrano buffering, chunking o timeout della rete Cloudflare/Kinde Production.
 
-## DEF-3 — Rate limiting: livelli e residui
+## DEF-3 · Limite del gateway per il controllo sessione
+
+Il frontend pubblico applica un budget separato a `POST /api/auth/session`
+prima di invocare il Worker Kinde. Il limite iniziale è 180 richieste ogni
+60 secondi per IPv4 o prefisso IPv6 /64, per location Cloudflare. Le richieste
+prive di attribuzione affidabile condividono un budget separato. Il valore
+iniziale lascia margine ai browser dietro NAT. La serie aggregata del 01/12
+non consente di stimare i picchi di una singola rete.
+
+Il gateway rifiuta con 429 al superamento del budget e con 503 quando il
+binding non è disponibile. Nessun IP o digest del budget sessione attraversa
+il service binding. AuthGate conserva il proprio limite per sessione.
+OAuth, logout, webhook e il blocco pubblico delle API fitness restano
+fuori da questo contatore. Il workflow verifica anche il normale 401 senza
+cookie con una singola richiesta, senza creare sessioni.
+
+Il [limite nativo Workers](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+è approssimativo per location. Dopo il rilascio, leggere la configurazione
+della versione attiva e osservare i 429 aggregati su questa route prima di
+valutare una correzione di soglia. Mancano ancora prove di quota complessiva
+e falsi positivi in condizioni d'uso reali.
+
+## DEF-3 — Rate limiting: livelli e residui (checkpoint pre-intervento)
 
 Readback Production: il Worker Kinde ha `AUTH_RATE_LIMITER` **20/60 s** e AuthGate ha `API_RATE_LIMITER` **60/60 s**. Il gateway invia un digest del client edge per fase OAuth; IPv6 usa /64; il Worker privato applica un bucket separato per richieste senza attribuzione trusted. AuthGate limita per hash del token di sessione, prima della query D1; cookie casuali distinti producono tuttavia chiavi distinte. Questi limiti sono **approssimati per colo** secondo [Cloudflare Rate Limiting bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/), non un tetto globale rigido né un filtro prima di ogni invocazione Worker. Un flood di token casuali, richieste statiche o invii Kinde hosted può quindi consumare risorse fuori dal perimetro di questi contatori.
 

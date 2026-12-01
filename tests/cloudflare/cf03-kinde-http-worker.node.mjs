@@ -246,6 +246,7 @@ void test('edge OAuth rate limiting separates clients, groups IPv6 and ignores s
     };
     const env = {
       APP_ORIGIN: ORIGIN,
+      SESSION_RATE_LIMITER: { limit: async () => ({ success: true }) },
       KINDE_HTTP: { fetch(request) {
         forwarded.push(request);
         return f.handler(request, f.env);

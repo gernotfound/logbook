@@ -91,9 +91,8 @@ async function authorize(request, env) {
     return json({ error: 'unavailable' }, 503);
   }
   const tokenHash = await hashSessionSecret(token);
-  // Approximate per-location protection against accidental/abusive session
-  // traffic, not a globally strict login/email abuse quota. CF-07 still needs
-  // WAF/edge protections against random-token floods before D1.
+  // Per-location session budget remains independent of the public network
+  // budget. The private routes still need authorization before touching D1.
   const limited = await env.API_RATE_LIMITER.limit({ key: 'sync:' + tokenHash });
   if (!limited || limited.success !== true) return json({ error: 'rate-limited' }, 429);
 
