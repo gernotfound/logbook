@@ -15,6 +15,40 @@ inventari e verifiche non distruttive; nessuna nuova D1 test/staging.
 Un restore reale, anche per collaudo, richiede inventario, sicurezza
 dimostrata e **GO specifico**, non derivabile da questa guida o da #1053.
 
+## Fase B — inventario Production sigillata, senza abilitazione (01/12/2026)
+
+Il verificatore storico `scripts/verify-cloudflare-recovery-d1-schema.mjs` controlla la
+**D1 di collaudo del 16/11, oggi ritirata**: non usarlo come attestazione delle due D1
+Production fresh start. Il preflight attuale è
+`node scripts/verify-cloudflare-production-recovery-preflight.mjs`, con
+`CLOUDFLARE_ACCOUNT_ID` e un `CLOUDFLARE_API_TOKEN` limitato alle letture D1.
+Il comando accetta solo metadata/bookmark GET e query D1 SQL `SELECT`, non
+contiene operazioni di mutazione e non legge né stampa segreti, UID o ciphertext.
+
+Il risultato `consistent-sealed-inventory-only` attesta **soltanto** l'inventario
+non distruttivo e sigillato: target UUID distinti e previsti nei manifest,
+giurisdizione EU, replica disabilitata, entrambi i ledger completi, trigger
+anti-regressione/anti-replace presenti, `sealed/generation=1`, assenza di floor,
+cutoff e deny, due letture del controllo Recovery uguali che racchiudono
+l'inventario applicativo. Il conteggio delle chiavi wrapped, issuance e identità
+è un numero aggregato, **non** una prova della loro recuperabilità. Un mismatch,
+drift o errore API fallisce chiuso. Le due letture non creano uno snapshot
+atomico cross-D1, non escludono un rollback ABA fra controlli e non attestano
+custodia esterna, cold-restore KEK, pin, IAM o readiness di rollout. Se il
+registro è già stato aperto, questo **preflight della sola baseline sigillata**
+deve rifiutare l'esito: usare il piano fase-specifico CF-03/08, non modificarne
+i limiti o correggere i dati Production per farlo passare.
+
+**Readback eseguito il 01/12/2026 senza scritture:** API/AuthGate/Kinde con D1
+app e Recovery indipendenti, secret `CLOUD_ACCOUNT_KEK_V1` presente per nome e
+tipo sul Worker API, D1 app ledger 21/21, Recovery ledger 5/5,
+`sealed/generation=1`, owner/cutoff/deny zero, ADK wrapped/issuance zero,
+cron zero. Presenza del secret e dati zero **non provano** una copia indipendente
+della medesima KEK; non c'è una ADK Production emessa con cui dimostrare un
+ripristino storico. Il requisito SEC-1 resta aperto e va affrontato tramite
+la procedura di custodia non delegabile, con GO specifico per qualsiasi
+esercitazione operativa e senza condividere segreti in chat o GitHub.
+
 ## Decisione tecnica sul tipo di recupero
 
 | Caso | Capacità attuale | Condizione di sicurezza |
