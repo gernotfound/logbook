@@ -96,7 +96,7 @@ void test('sealed Production inventory rejects substitution, drift, opening and 
 });
 
 void test('operator Production inspector submits only read-only SELECT queries and never grants rollout', async () => {
-  const { evidence, mainDb, recoveryDb } = fixture();
+  const { evidence, mainDb } = fixture();
   const seen = [];
   let controls = 0;
   const request = async (url, options) => {
