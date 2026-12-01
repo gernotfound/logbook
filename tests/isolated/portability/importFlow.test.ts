@@ -1,14 +1,19 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const ui = vi.hoisted(() => ({
-    state: { userData: null as any, syncHealth: 'synced' },
+    state: { userData: null as any, dataOwner: 'user:a', syncHealth: 'synced' },
     durable: { data: null as any, revision: 7 },
     confirm: vi.fn(),
     alert: vi.fn(),
     current: true,
+    session: { owner: 'user:a', epoch: 0 },
 }));
 vi.mock('../../../src/store/useAppStore', () => ({ useAppStore: { getState: () => ui.state } }));
 vi.mock('../../../src/store/useDialogStore', () => ({ useDialogStore: { getState: () => ({ showConfirm: ui.confirm, showAlert: ui.alert }) } }));
-vi.mock('../../../src/lib/sync/session', () => ({ captureSession: () => ({ owner: 'user:a', epoch: 0 }), isCurrentSession: () => ui.current }));
+vi.mock('../../../src/lib/sync/session', () => ({
+    captureSession: () => ({ ...ui.session }),
+    isCurrentSession: (snapshot: { owner: string; epoch: number }) =>
+        ui.current && snapshot.owner === ui.session.owner && snapshot.epoch === ui.session.epoch,
+}));
 vi.mock('../../../src/lib/sync/localRepository', () => ({
     readLocal: vi.fn(async () => ({ data: structuredClone(ui.durable.data), revision: ui.durable.revision })),
 }));
@@ -18,7 +23,8 @@ import { UserDataSchema } from '../../../src/lib/schema';
 const payload = createBackup(UserDataSchema.parse({ profile: { height: '180' } }) as any, 'user:a');
 const file = { content: JSON.stringify(payload) } as unknown as File;
 beforeEach(() => {
-    vi.resetAllMocks(); ui.current = true; ui.state = { userData: UserDataSchema.parse({ profile: { height: '170' } }), syncHealth: 'synced' };
+    vi.resetAllMocks(); ui.current = true; ui.session = { owner: 'user:a', epoch: 0 };
+    ui.state = { userData: UserDataSchema.parse({ profile: { height: '170' } }), dataOwner: 'user:a', syncHealth: 'synced' };
     ui.durable = { data: structuredClone(ui.state.userData), revision: 7 };
     ui.confirm.mockResolvedValue(true);
     vi.stubGlobal('FileReader', class {
@@ -63,6 +69,18 @@ it('cancels after an account change during confirmation', async () => {
     await expect(Exporter.importFromJson(file, { uid: 'a' }, save)).rejects.toThrow('Sessione cambiata');
     expect(save).not.toHaveBeenCalled(); expect(ui.alert).not.toHaveBeenCalled();
 });
+it('rejects an A-to-B-to-A session replacement during confirmation, even with the original owner', async () => {
+    ui.confirm.mockImplementation(async () => {
+        ui.session = { owner: 'user:b', epoch: 1 };
+        ui.session = { owner: 'user:a', epoch: 2 };
+        return true;
+    });
+    const save = vi.fn();
+    await expect(Exporter.importFromJson(file, { uid: 'a' }, save)).rejects.toThrow('Sessione cambiata');
+    expect(save).not.toHaveBeenCalled();
+    expect(ui.state.dataOwner).toBe('user:a');
+});
+
 it('propagates storage rejection and never announces success', async () => {
     const save = vi.fn().mockRejectedValue(new Error('quota exceeded'));
     await expect(Exporter.importFromJson(file, { uid: 'a' }, save)).rejects.toThrow('quota');

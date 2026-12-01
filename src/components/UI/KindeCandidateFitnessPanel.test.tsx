@@ -41,7 +41,7 @@ const recheck = vi.fn().mockResolvedValue(undefined);
 const trustedView = { phase: 'consent-confirmed' };
 const ready = {
     phase: 'ready', view: trustedView,
-    snapshot: { owner: 'k_account', principal: {}, data: { pendingConflicts: {} } },
+    snapshot: { owner: 'user:k_' + 'F'.repeat(43), principal: { uid: 'k_' + 'F'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 }, data: { pendingConflicts: {} } },
     hasPendingJournal: false,
 } as unknown as ReturnType<typeof useKindeCandidateFitnessLifecycle>['state'];
 
