@@ -66,6 +66,40 @@ export function validateStressAssignment(files, selected) {
   return issues;
 }
 
+// The math suites run with Node and the isolated storage-only setup, not
+// jsdom's Firebase/browser fixture. They remain listed exactly once in CI.
+export function validatePureNodeOwnership(assignments) {
+  const pure = [
+    "tests/analytics/r1_tdee_empirical_challenge.test.ts",
+    "tests/analytics/r2_workout_report_empirical_challenge.test.ts",
+    "tests/analytics/analytics.test.ts",
+    "src/lib/calc/analytics.boundaries.test.ts",
+    "src/lib/calc/analytics.combinations.test.ts",
+    "src/lib/calc/analytics.regressions.test.ts",
+    "src/lib/calc/analytics.test.ts",
+    "src/lib/calc/bodyFat.test.ts",
+    "src/lib/calc/dailyMacroTarget.test.ts",
+    "src/lib/calc/foodSearch.test.ts",
+    "src/lib/calc/homeHealthMetrics.test.ts",
+    "src/lib/calc/homeTrainingMetrics.test.ts",
+    "src/lib/calc/progression-history.test.ts",
+    "src/lib/calc/progressionHistory.test.ts",
+    "src/lib/calc/routineFromWorkout.test.ts",
+    "src/lib/calc/searchPerformance.test.ts",
+    "src/lib/calc/workout.volume.test.ts",
+    "src/lib/calc/workoutReport.test.ts",
+    "src/lib/utils/dateNavigator.test.ts"
+  ];
+  return pure.flatMap(path => {
+    const owners = Object.entries(assignments)
+      .filter(([, files]) => files.includes(path))
+      .map(([runner]) => runner);
+    return owners.length === 1 && owners[0] === 'isolated'
+      ? [] : ['Pure Node suite must be assigned only to isolated: ' + path
+        + ' (found ' + (owners.join(', ') || 'none') + ')'];
+  });
+}
+
 export function ungroupedMajorSuiteTests(files) {
   const large = new Set(['isolated', 'stress', 'training', 'ui', 'storage', 'system']);
   return files.filter(file => {
@@ -171,6 +205,7 @@ function verify() {
     runners['m8-' + (index + 1)] = vitestList('m8-' + (index + 1), 'test:m8', m8.config, m8.files);
   }
   const failures = compareAssignments(nodeTests, runners, 'Vitest/Node');
+  failures.push(...validatePureNodeOwnership(runners));
   const nativeNodeTests = trackedFiles.filter(file => nativeNodeTestFile.test(file));
   failures.push(...compareAssignments(nativeNodeTests, {
     'node --test': discoverNativeNodeTests(pkg.scripts),

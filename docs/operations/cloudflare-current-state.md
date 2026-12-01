@@ -1,5 +1,19 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## HOST-1 — HSTS Production attivato il 01/12/2026
+
+**GO mirato del proprietario:** richiesta «facciamolo» riferita esplicitamente a «Verificare HTTPS da rete esterna e attivare gradualmente HSTS». Ambito **solo HSTS** per `thelogbook.me`: nessun permesso implicito per DNSSEC, registrar/DS, DNS, certificati o servizi a pagamento.
+
+**Preflight prima della scrittura:** Cloudflare GET: zona `active`, `Always Use HTTPS=on`, SSL mode `full`, TLS min 1.2 e TLS 1.3 `on`; pack certificate advanced/universal `active` per apex e wildcard; Custom Domain Production assegnato a `thelogbook-frontend`; record apex proxied; HSTS inizialmente disabilitato (`max_age=0`, senza subdomains/preload/nosniff). [Smoke HTTPS GitHub sul main v2.865.0](https://github.com/gernotfound/logbook/actions/runs/46697283200) `success`; inoltre un client esterno di lettura web ha recuperato `https://thelogbook.me/` prima e dopo la modifica e `https://thelogbook.me/?tab=training` dopo. La richiesta `http://` restituisce contenuti tramite la stessa fonte, ma **non espone status/Location/header**, quindi non prova un 301/302 né il redirect path/query; `curl` dall'ambiente di lavoro non riesce a risolvere il dominio. Il provider conferma il redirect desiderato tramite `Always Use HTTPS=on`, prova distinta dal client HTTP.
+
+**Scrittura Cloudflare autorizzata ed eseguita:** singola `PATCH /zones/{zone_id}/settings/security_header` con `strict_transport_security={enabled:true,max_age:2592000,include_subdomains:false,preload:false,nosniff:false}`. La risposta PATCH e il successivo GET Cloudflare attestano **esattamente** i valori impostati: **HSTS attivo a livello di configurazione provider, 30 giorni (2.592.000 s)**; mantenuti `nosniff=false`, `include_subdomains=false`, `preload=false`. Nessun record DNS, nameserver, impostazione DNSSEC, certificato, Worker o D1 modificato in questo intervento.
+
+**Limite postflight:** il client esterno disponibile mostra contenuti HTTPS anche dopo l'operazione, ma **non consente di leggere le intestazioni HTTP**. Non dichiarare verificata la ricezione del `Strict-Transport-Security: max-age=2592000` dal browser, né la redirezione HTTP→HTTPS da rete esterna; un readback Cloudflare non certifica l'effettiva consegna dell'header. Mancano verifica con client esterno che riporti status/Location/header, monitoraggio della compatibilità reale e accettazione iOS. Non aumentare `max-age`, abilitare preload/subdomains o disabilitare HTTPS senza nuovo GO.
+
+**Recupero:** in caso di malfunzionamento attribuibile a HSTS, mantenere HTTPS attivo e verificare prima il guasto; una eventuale variazione `max-age=0` richiede autorizzazione appropriata e verifica header servito via HTTPS. I browser che hanno memorizzato la policy potrebbero mantenerla finché non ricevono l'header aggiornato o finché non scadono i 30 giorni. DNSSEC rimane `disabled` in attesa di IONOS, senza collegamento operativo a questa modifica. [Runbook](cloudflare-workers-migration.md#host-1--hsts-attivato-checklist-di-verifica-e-recupero-01122026) · [registro servizi](external-services-register.md#host-1--hsts-abilitato-su-cloudflare-01122026).
+
+---
+
 ## HOST-1 · DNSSEC / HSTS / DNS — preflight operativo 01/12/2026
 
 **Checkpoint operativo 01/12/2026 — risposta IONOS in attesa:** il product owner riferisce di aver **inviato un'email** al supporto IONOS per chiedere supporto all'inserimento/rimozione del `DS` con nameserver Cloudflare esterni, presenza di DS presso il registro `.me`, vincoli Domain Guard/DNS Pro e procedura di recupero. Invio **dichiarato dal proprietario**, non verificato tramite sistema di posta; risposta/accettazione tecnica e intervento **non** ricevuti né attestati. Non preparare o inviare parametri DNSKEY/DS ipotetici, non attivare DNSSEC mentre questo gate è aperto.

@@ -25,6 +25,16 @@
 > ulteriori migrazioni richiedono un aggiornamento revisionato dei pin e
 > del preflight, non un workflow temporaneo concorrente.
 
+## HOST-1 — HSTS attivato: checklist di verifica e recupero (01/12/2026)
+
+**Stato operativo successivo al preflight qui sotto:** HSTS **ON** per `thelogbook.me` su Cloudflare, `max-age=2592000` (30 giorni), `include_subdomains=false`, `preload=false`, `nosniff=false`. PATCH provider e GET di readback concordano; HTTPS obbligatorio e certificate packs attivi già verificati. La sezione «Preflight ... (NESSUNA modifica eseguita)» è uno **snapshot storico precedente** alla scrittura HSTS, non l'attuale stato live. DNSSEC rimane disattivato e soggetto alla risposta di IONOS.
+
+**Verifica indipendente ancora da eseguire** (senza scritture): da un client esterno con accesso ai raw header effettuare `GET https://thelogbook.me/`, verificarne il certificato e la presenza esatta dell'header `Strict-Transport-Security: max-age=2592000` **senza** `includeSubDomains` o `preload`; effettuare `GET http://thelogbook.me/?tab=training` senza seguire redirect, verificare risposta HTTP 301/302/308 e `Location: https://thelogbook.me/?tab=training` conservando path/query, poi verificare pagina HTTPS finale e login pubblico senza cancellare sessioni. La fonte di fetch esterno usata il 01/12 rende il contenuto, non gli header/status, quindi questa prova non è stata soddisfatta. Su un ambiente dotato di DNS e curl, usare `curl -sS -D - -o /dev/null 'https://thelogbook.me/'` e `curl -sS -D - -o /dev/null 'http://thelogbook.me/?tab=training'`, senza `-k`; conservare solo status e intestazioni non sensibili. Ripetere da più reti quando necessario; non eseguire stress o modifiche ai dati Production.
+
+**Protezione e rollback:** non cambiare DNS proxied→DNS-only, NS o SSL/TLS né sospendere Cloudflare mentre HSTS è in cache nei browser. Se occorre spegnere la policy HSTS, proporre con GO specifico `max-age=0` servito via HTTPS sano, verificare la consegna al client e tenere conto dei browser con policy già memorizzata. Il solo reset nella dashboard non è prova della revoca della policy memorizzata dai browser. Non attivare preload/includeSubDomains né allungare la durata senza nuova autorizzazione; documentare esito e data di qualsiasi successiva variazione.
+
+---
+
 ## HOST-1 — Preflight DNSSEC, HSTS e DNS (NESSUNA modifica eseguita)
 
 **Fonte live:** [quadro operativo, verifica del 01/12/2026](cloudflare-current-state.md#host-1--dnssec--hsts--dns--preflight-operativo-01122026). Stato di partenza Cloudflare: DNSSEC `disabled`, HSTS `off`, Always Use HTTPS `on`, certificati advanced/universal `active`, apex su `thelogbook-frontend`, 11 record DNS e nessun `www`. La zona contiene servizi email (MX/TXT e CNAME di verifica); preservarne record e routing. Il progetto usa Workers Static Assets/Kinde **identity-only**, non la release fitness. **Non modificare impostazioni provider su un GO generico.**

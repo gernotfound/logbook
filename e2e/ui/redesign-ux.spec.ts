@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '../fixtures';
+import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 
 test.use({ viewport: { width: 320, height: 850 } });
 
@@ -98,10 +99,7 @@ test('Kinde entry scrolls without leaking local registration inputs or overflowi
 
 async function continueAsGuest(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Continua senza account' }).click();
-  await page.getByText('Aggiornamento Termini e Privacy').waitFor();
-  for (const checkbox of await page.locator('input[type="checkbox"]').all()) await checkbox.check();
-  await page.getByRole('button', { name: 'Accetta e Continua' }).click();
+  await continueAsGuestWithLegalConsent(page);
   await page.getByRole('button', { name: 'Allenamento', exact: true }).waitFor();
 }
 

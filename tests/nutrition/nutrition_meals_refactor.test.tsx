@@ -112,7 +112,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
         expect(addFood).toHaveBeenCalledWith(food, 'Colazione');
 
         fireEvent.click(screen.getByRole('button', { name: 'Modifica porzione di Avena' }));
-        expect(screen.getByRole('heading', { level: 2, name: /Modifica porzione/i })).toBeDefined();
+        screen.getByRole('heading', { level: 2, name: /Modifica porzione/i });
 
         fireEvent.click(screen.getByRole('button', { name: 'Rimuovi' }));
         expect(removeFood).toHaveBeenCalledWith('m1');
@@ -176,11 +176,11 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
             fireEvent.click(await screen.findByRole('button', { name: 'Opzioni' }));
             fireEvent.click(screen.getByRole('menuitem', { name: 'Modifica' }));
             expect(screen.getByTestId('nutrition-tab').textContent).toBe('meals');
-            expect(screen.getByRole('heading', { name: 'Modifica alimento' })).toBeDefined();
+            screen.getByRole('heading', { name: 'Modifica alimento' });
             fireEvent.click(screen.getByRole('button', { name: 'Salva modifiche' }));
             await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
             expect(screen.getByTestId('nutrition-tab').textContent).toBe('meals');
-            expect(screen.getByRole('heading', { name: 'Modifica alimento' })).toBeDefined();
+            screen.getByRole('heading', { name: 'Modifica alimento' });
             // The shared UI harness supplies an already-resolved dialog stub;
             // assert the actual alert callback and wait for the form to unlock.
             expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith("Errore durante il salvataggio dell'alimento.");

@@ -102,9 +102,9 @@ describe('UI Alignments - R3 & R4', () => {
                 setSelectedDate: mockSetSelectedDate,
             });
 
-            expect(screen.getByRole('button', { name: 'Giorno precedente' })).toBeDefined();
-            expect(screen.getByRole('button', { name: 'Giorno successivo' })).toBeDefined();
-            expect(screen.getByText('OGGI')).toBeDefined();
+            screen.getByRole('button', { name: 'Giorno precedente' });
+            screen.getByRole('button', { name: 'Giorno successivo' });
+            screen.getByText('OGGI');
 
             // Next button is disabled when date is today
             const nextBtn = screen.getByRole('button', { name: 'Giorno successivo' }) as HTMLButtonElement;
@@ -134,8 +134,8 @@ describe('UI Alignments - R3 & R4', () => {
                 onDeleteMeasurement,
             });
 
-            expect(screen.getByText(/Modifica misurazione/i)).toBeDefined();
-            expect(screen.getByText(/Salva modifiche/i)).toBeDefined();
+            screen.getByText(/Modifica misurazione/i);
+            screen.getByText(/Salva modifiche/i);
             expect(screen.queryByRole('button', { name: 'Annulla' })).toBeNull();
             fireEvent.click(screen.getByRole('button', { name: /Elimina/i }));
             expect(onDeleteMeasurement).toHaveBeenCalledWith(pastDate);
@@ -155,9 +155,9 @@ describe('UI Alignments - R3 & R4', () => {
 
         it('DataView integrates selectedDate and renders DataMeasurements properly', () => {
             render(<DataView subTab="measurements" />);
-            expect(screen.getByText('Misurazioni')).toBeDefined();
-            expect(screen.getByRole('button', { name: 'Giorno precedente' })).toBeDefined();
-            expect(screen.getByRole('button', { name: 'Giorno successivo' })).toBeDefined();
+            screen.getByText('Misurazioni');
+            screen.getByRole('button', { name: 'Giorno precedente' });
+            screen.getByRole('button', { name: 'Giorno successivo' });
         });
 
         it('useNutritionMeasurements hook loads past day values when selectedDate is provided', () => {
@@ -379,8 +379,8 @@ describe('UI Alignments - R3 & R4', () => {
             expect(inputContainer?.style.alignItems).toBe('center');
             expect(inputContainer?.style.display).toBe('flex');
 
-            expect(screen.getByText('↳ Dropset 1')).toBeDefined();
-            expect(screen.getByText('↳ Isometria 1')).toBeDefined();
+            screen.getByText('↳ Dropset 1');
+            screen.getByText('↳ Isometria 1');
             expect(document.querySelectorAll('.session-advanced-segment-grid.compact')).toHaveLength(2);
         });
     });

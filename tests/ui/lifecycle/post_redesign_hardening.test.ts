@@ -140,7 +140,7 @@ describe('post-redesign UI hardening', () => {
     expect(routines).toMatch(/\.routine-editor-close\s*\{[^}]*min-height:\s*2\.75rem[^}]*padding:\s*0 \.875rem/);
   });
 
-  it('keeps compact interactive controls at the 44px minimum target', () => {
+  it('guards the declared 44px minimum for routine controls; browser tests verify rendered targets', () => {
     const routineSurfaces = [
       'src/components/Training/routines/RoutineExerciseItem.tsx',
       'src/components/Training/routines/RoutineExerciseTargets.tsx',
