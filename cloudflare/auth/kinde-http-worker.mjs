@@ -11,7 +11,7 @@ import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { createKindeErasureKeyring } from '../jobs/kinde-erasure-keyring.mjs';
 import { createKindeErasureTargetWriter } from '../jobs/kinde-erasure-target-store.mjs';
-import { requirePinnedIdentityRecoveryAccess } from '../recovery/account-erasure-denials.mjs';
+import { requirePinnedIdentityRecoveryAccess, requirePinnedIdentityRecoveryReady } from '../recovery/account-erasure-denials.mjs';
 
 const ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
@@ -218,6 +218,7 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
       const flow = createKindeOAuthFlow(configuration, {
         ...dependencies, ensureErasureTarget: await optionalErasureEnrollment(env),
         requireAccountAccess: uid => requirePinnedIdentityRecoveryAccess(env, uid),
+        requireRecoveryReady: () => requirePinnedIdentityRecoveryReady(env),
       });
       return callback ? flow.complete(env.DB, request) : flow.start(env.DB, request);
     } catch { return json('unavailable', 503); }

@@ -505,12 +505,19 @@ void test('sealed Recovery rejects Kinde before a new account is written to appl
   try {
     f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
     f.env.CF06_RECOVERY_GENERATION = '2';
-    f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
     const started = await f.handler(f.post(START), f.env);
-    assert.equal(started.status, 303, 'OAuth may start before its verified UID is known');
+    assert.equal(started.status, 303);
     const redirect = new URL(started.headers.get('Location'));
     f.setNonce(redirect.searchParams.get('nonce'));
     const browserCookie = started.headers.getSetCookie()[0].split(';')[0];
+    f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
+    const refusedStart = await f.handler(f.post(START), f.env);
+    assert.equal(refusedStart.status, 503, 'do not redirect to Kinde when Recovery is sealed');
+    assert.equal(refusedStart.headers.get('location'), null);
+    assert.equal(refusedStart.headers.getSetCookie().length, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
+    // A login that started while open must also be refused if the registry
+    // becomes unavailable before the signed callback proves its owner.
     const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-sealed&state='
       + redirect.searchParams.get('state'), { headers: { cookie: browserCookie } });
     const blocked = await f.handler(callback, f.env);
@@ -519,6 +526,70 @@ void test('sealed Recovery rejects Kinde before a new account is written to appl
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 0);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
     assert.equal((await f.handler(callback, f.env)).status, 400);
+  } finally { f.close(); }
+});
+
+void test('Kinde OAuth start refuses partial or stale Recovery config without creating PKCE state', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    for (const route of [START, '/api/auth/kinde/register']) {
+      const first = await f.handler(f.post(route), f.env);
+      assert.equal(first.status, 303, 'fully pinned open Recovery permits initial OAuth redirect');
+    }
+    const before = f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n;
+    for (const changes of [
+      { CF08_IDENTITY_RECOVERY_FENCE: 'disabled' },
+      { CF06_RECOVERY_GENERATION: undefined },
+      { CF06_RECOVERY_GENERATION: '02' },
+      { CF06_RECOVERY_GENERATION: '3' },
+      { RECOVERY_DB: undefined },
+      { RECOVERY_DB: f.env.DB },
+      { RECOVERY_DB: { withSession() { throw new Error('D1 unavailable'); } } },
+    ]) {
+      for (const route of [START, '/api/auth/kinde/register']) {
+        const refused = await f.handler(f.post(route), { ...f.env, ...changes });
+        assert.equal(refused.status, 503, route + ': incomplete Recovery setup');
+        assert.equal(refused.headers.get('location'), null);
+        assert.equal(refused.headers.getSetCookie().length, 0);
+        assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n,
+          before, 'a rejected start must not mint a reusable OAuth state');
+      }
+    }
+  } finally { f.close(); }
+});
+
+void test('Recovery seal between preflight and OAuth state insertion withholds browser redirect', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const recovery = f.env.RECOVERY_DB;
+    let reads = 0;
+    f.env.RECOVERY_DB = {
+      withSession(mode) {
+        const db = recovery.withSession(mode);
+        return { prepare(sql) {
+          const stmt = db.prepare(sql);
+          if (!sql.includes('SELECT mode, generation FROM recovery_control')) return stmt;
+          return { async first() {
+            if (++reads === 2) {
+              recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
+            }
+            return stmt.first();
+          } };
+        } };
+      },
+    };
+    const refused = await f.handler(f.post(START), f.env);
+    assert.equal(reads, 2, 'the second independent read follows durable state insertion');
+    assert.equal(refused.status, 503);
+    assert.equal(refused.headers.get('location'), null);
+    assert.equal(refused.headers.getSetCookie().length, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1,
+      'an orphan PKCE state is not a browser credential and is bounded by expiry');
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 0);
   } finally { f.close(); }
 });
 

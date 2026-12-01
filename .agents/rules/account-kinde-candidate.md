@@ -1,5 +1,30 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
+## CF-03/08 — Preflight OAuth sul registro Recovery (T1, candidato 01/12/2026)
+
+La guardia identity-only resta **opt-in**, non abilitata nei manifest
+Production: `CF08_IDENTITY_RECOVERY_FENCE=enabled` richiede in entrambi i
+Worker privati Kinde/AuthGate `DB`, `RECOVERY_DB` indipendente e
+`CF06_RECOVERY_GENERATION` esterno canonico. Il callback e l'AuthGate
+continuano a verificare il deny account per UID, prima e dopo l'emissione
+di sessioni e claim.
+
+Con l'opt-in attivo, `/api/auth/kinde/start` e
+`/api/auth/kinde/register` verificano **prima di scrivere lo state PKCE**
+che Recovery sia `open` alla generazione esterna pinnata. La verifica
+segue il rate limit OAuth e viene ripetuta **dopo l'INSERT**, prima del
+redirect. Se il registro è sigillato, manca o cambia generazione, il Worker
+risponde 503 senza cookie e senza redirect Kinde; una PKCE scritta durante
+il cambio di stato resta inutilizzabile senza il cookie non emesso e viene
+smaltita dalla normale scadenza. La verificabilità dell'UID richiede
+invece il callback OIDC firmato e resta distinta dal preflight anonimo.
+
+L'opt-in è **ancora bloccato**: Recovery Production risultava sealed/gen1
+nel readback 01/12, i Worker Kinde/AuthGate non avevano `RECOVERY_DB` e il
+frontend pubblico rimane identity-only. Nessun aggiornamento manifest
+Production, unseal, provider write o GO fitness è implicito nel candidato.
+
+
 ## CF-03 / CF-08 — Accesso account Kinde protetto da Recovery (T1 candidato 01/12/2026)
 
 Il codice candidato aggiunge lo stesso controllo `requirePinnedIdentityRecoveryAccess`

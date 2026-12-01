@@ -38,8 +38,8 @@ export async function requireIndependentAccountAccess(recoveryDb, uid) {
  * @param {any} env
  * @param {string} uid
  */
-export async function requirePinnedIdentityRecoveryAccess(env, uid) {
-  if (env?.CF08_IDENTITY_RECOVERY_FENCE === undefined) return;
+function pinnedIdentityRecovery(env) {
+  if (env?.CF08_IDENTITY_RECOVERY_FENCE === undefined) return null;
   if (env.CF08_IDENTITY_RECOVERY_FENCE !== 'enabled'
     || !env.DB || !env.RECOVERY_DB || env.DB === env.RECOVERY_DB
     || typeof env.RECOVERY_DB.withSession !== 'function') {
@@ -50,9 +50,23 @@ export async function requirePinnedIdentityRecoveryAccess(env, uid) {
     || !Number.isSafeInteger(Number(pin)) || String(Number(pin)) !== pin) {
     throw new IndependentFenceUnavailableError();
   }
-  const generation = await readOpenRecoveryGeneration(env.RECOVERY_DB, Number(pin));
-  await requireIndependentAccountAccess(env.RECOVERY_DB, uid);
-  await readOpenRecoveryGeneration(env.RECOVERY_DB, generation);
+  return { db: env.RECOVERY_DB, generation: Number(pin) };
+}
+
+/** Before a new hosted OAuth redirect, reject a sealed or stale Recovery
+ * deployment without creating reusable browser state. The subject is not
+ * authenticated yet, so the owner-denial check still belongs to callback. */
+export async function requirePinnedIdentityRecoveryReady(env) {
+  const pinned = pinnedIdentityRecovery(env);
+  if (pinned) await readOpenRecoveryGeneration(pinned.db, pinned.generation);
+}
+
+export async function requirePinnedIdentityRecoveryAccess(env, uid) {
+  const pinned = pinnedIdentityRecovery(env);
+  if (!pinned) return;
+  const generation = await readOpenRecoveryGeneration(pinned.db, pinned.generation);
+  await requireIndependentAccountAccess(pinned.db, uid);
+  await readOpenRecoveryGeneration(pinned.db, generation);
 }
 
 /** @param {import('../jobs/kinde-erasure-intent.mjs').ErasureIntent} intent */

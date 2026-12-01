@@ -1,5 +1,26 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## T1 CF-03/08 — Preflight Kinde prima di redirect OAuth (01/12/2026, candidato)
+
+Il branch T1 / PR #1605 rafforza l'attivazione futura del guard identità
+Recovery: se esplicitamente abilitato, login e registrazione Kinde
+richiedono una generazione Recovery **open** e pinnata, dopo il rate limit
+ma prima del salvataggio dello state PKCE; lo stato viene ricontrollato
+dopo il salvataggio e prima del redirect. Il callback mantiene la
+verifica owner-specific su deny indipendente; start e callback non sono
+equivalenti. Failure di binding, pin, sealed e race ritorna 503
+senza cookie e senza redirect. La mancata corrispondenza del
+database Recovery non viene assorbita da fallback applicativi.
+
+**Preflight runtime verificato in sola lettura:** D1 Recovery Production
+`eu` `sealed` / gen1, schema deny account presente; AuthGate e Kinde
+HTTP con solo binding `DB`, API privata con `DB` + `RECOVERY_DB`.
+Quindi opt-in non attivabile senza configurazione coordinata e permesso
+operativo specifico; una pubblicazione non coordinata può interrompere
+login e sessioni. Nessun nuovo flag o binding nel manifest di rilascio,
+nessun unseal e nessun GO fitness.
+
+
 ## CF-05/06/08 · Rights-only dopo cancellazione account (T1, candidato 01/12/2026)
 
 **Finding verificato in codice:** la D1 Recovery registra l'account erasure
