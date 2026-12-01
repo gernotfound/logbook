@@ -444,6 +444,16 @@ void test('frontend requires a successful exact-SHA completed Kinde release, inc
   assert.throws(() => verifyFrontendPrivateReady({ ...args, eventName: 'workflow_dispatch',
     api: path => path.includes('/cloudflare-kinde-private.yml/runs?')
       ? { workflow_runs: [] } : api(path) }), /Missing completed/);
+  for (const recent of [
+    { ...base, id: 53, conclusion: 'failure' },
+    { ...base, id: 53, status: 'in_progress', conclusion: null },
+  ]) {
+    const newest = path => path.includes('/cloudflare-kinde-private.yml/runs?')
+      ? { workflow_runs: [recent, base] } : api(path);
+    assert.throws(() => verifyFrontendPrivateReady({
+      ...args, eventName: 'workflow_dispatch', api: newest,
+    }), /Missing completed/, 'an older successful run must not mask the latest failed or pending one');
+  }
 });
 
 void test('explicit manual Kinde deploy still requires the exact successful main gate and never skips', async () => {
@@ -483,4 +493,10 @@ void test('private release chain follows main gate then API, Kinde and frontend 
   assert.doesNotMatch(frontend, /workflows:\n      - Milestone Verification/);
   assert.equal(frontend.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-frontend-upstream/g)?.length, 2);
   assert.match(frontend, /github\.event\.workflow_run\.event == 'workflow_run'/);
+  const kindeProof = frontend.indexOf('      - name: Attest Kinde private Worker and complete server-side OAuth secrets');
+  const apiProof = frontend.indexOf('      - name: Attest current private API and AuthGate bindings');
+  const lease = frontend.indexOf('      - name: Confirm exact-main lease immediately before publishing');
+  const publish = frontend.indexOf('      - name: Deploy Workers Static Assets on thelogbook.me');
+  assert.ok(kindeProof >= 0 && apiProof > kindeProof && lease > apiProof && publish > lease,
+    'provider readbacks and exact-main lease must precede frontend publishing');
 });

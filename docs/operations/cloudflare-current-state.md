@@ -1,5 +1,18 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## TEST — hardening pre-pubblicazione frontend (candidato, 01/12/2026)
+
+Il branch `TEST-cloudflare-release-order-20261201` recepisce da `main` la catena
+di eventi proposta nella PR #1610 (CI → API/AuthGate → Kinde → frontend).
+Non reintroduce il precedente coordinamento con polling: prima di pubblicare
+Static Assets rafforza il gate con il readback strict di **entrambi** i Worker
+privati (Kinde e API/AuthGate) e con un nuovo controllo di `main` immediatamente
+prima del comando Wrangler. Inoltre un dispatch manuale frontend rifiuta il
+riutilizzo di una vecchia run Kinde riuscita se la più recente sullo stesso
+SHA è fallita o non è terminata. Regression test sintetici in
+`tests/cloudflare/cf02-api-isolation.node.mjs`; nessun rilascio o modifica
+Production prevista dalla sola PR TEST.
+
 ## Coordinamento rilascio Cloudflare — candidato 01/12/2026
 
 Il precedente trigger parallelo su `Milestone Verification` poteva avviare lo smoke frontend mentre Kinde non aveva ancora terminato il deployment: nella run frontend #46650446771 (primo attempt) l'attestazione Kinde ha rifiutato il binding `RECOVERY_DB` ancora assente, mentre API/AuthGate erano già pronti. Lo stesso SHA è poi passato al secondo attempt senza bypass.

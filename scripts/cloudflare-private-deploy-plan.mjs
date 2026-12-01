@@ -182,10 +182,20 @@ export function verifyFrontendPrivateReady({ repository, sha, eventName, runId, 
   }
   const runs = api('repos/' + repository + '/actions/workflows/cloudflare-kinde-private.yml'
     + '/runs?event=workflow_run&head_sha=' + sha + '&per_page=100').workflow_runs;
-  const run = runs?.find(candidate => isSuccessfulRun(candidate, {
+  // A manual retry cannot use an older success to bypass a newer failed or
+  // unfinished automatic release of the same main SHA.
+  if (!Array.isArray(runs)) throw new Error('Missing trusted Kinde release inventory');
+  const trusted = runs.filter(candidate => candidate?.head_sha === sha
+    && candidate.head_branch === 'main'
+    && candidate.path === privateKindePath && candidate.event === 'workflow_run'
+    && candidate.repository?.full_name === repository
+    && candidate.head_repository?.full_name === repository
+    && Number.isSafeInteger(candidate.id) && candidate.id > 0
+    && Number.isSafeInteger(candidate.run_attempt) && candidate.run_attempt > 0);
+  const run = trusted.sort((a, b) => b.id - a.id)[0];
+  if (!isSuccessfulRun(run, {
     repository, sha, path: privateKindePath, event: 'workflow_run',
-  }));
-  if (!run) throw new Error('Missing completed exact-SHA private Kinde release');
+  })) throw new Error('Missing completed exact-SHA private Kinde release');
   return requirePrivateUpstream({
     repository, sha, workflowPath: privateKindePath, runId: run.id,
     runAttempt: run.run_attempt, api,
