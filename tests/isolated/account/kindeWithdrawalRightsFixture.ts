@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import api from '../../../cloudflare/api/worker.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
@@ -33,6 +33,26 @@ export function browser(fixture: Fixture, inspect: (path: string, response: Resp
     return { send, browserCookies, stillCurrent: () => true,
         replaceCookie(value: string) { cookie = value; } };
 }
+/** A shared, FIFO origin lock: overlapping browser callbacks cannot both own a withdrawal. */
+export function installWithdrawalWebLocks(): void {
+    const queue = new Map<string, Promise<void>>();
+    vi.stubGlobal('navigator', {
+        locks: {
+            request: <T>(name: string, options: { mode: string }, callback: () => Promise<T>): Promise<T> => {
+                if (options.mode !== 'exclusive') throw new Error('test requires exclusive lock');
+                const preceding = queue.get(name) ?? Promise.resolve();
+                let release!: () => void;
+                const held = new Promise<void>(resolve => { release = resolve; });
+                queue.set(name, held);
+                return preceding.then(callback).finally(() => {
+                    release();
+                    if (queue.get(name) === held) queue.delete(name);
+                });
+            },
+        },
+    });
+}
+
 export async function provisionKey(fixture: Fixture): Promise<Uint8Array> {
     const response = await fixture.call(uid, '/v1/cloud-key/sync');
     expect(response.response.status).toBe(200);
