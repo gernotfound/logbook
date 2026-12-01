@@ -227,7 +227,7 @@ const releaseWorkflow = readFileSync(new URL('../../.github/workflows/cloudflare
 function releaseShellSmoke(shortcut, targetPath = '/') {
   const beginning = shortcut
     ? '          shortcut_verified=false'
-    : '          for path in / /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do';
+    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do';
   const ending = shortcut ? '\n          # Missing static resources' : '\n          done';
   const start = releaseWorkflow.indexOf(beginning);
   assert.notEqual(start, -1, 'release smoke entry point must exist');
@@ -242,7 +242,7 @@ async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/
   mkdirSync(join(directory, 'scripts'));
   mkdirSync(join(directory, 'dist'));
   writeFileSync(join(directory, 'dist', 'index.html'), 'synthetic-shell');
-  if (!shortcut && targetPath !== '/') writeFileSync(join(directory, 'dist', targetPath.slice(1)), 'synthetic-icon-bytes');
+  if (!shortcut && targetPath !== '/' && targetPath !== '/index.html') writeFileSync(join(directory, 'dist', targetPath.slice(1)), 'synthetic-icon-bytes');
   for (const script of ['verify-cloudflare-served-asset.mjs', 'cloudflare-asset-mismatch-diagnostics.sh']) {
     copyFileSync(fileURLToPath(new URL('../../scripts/' + script, import.meta.url)), join(directory, 'scripts', script));
   }
@@ -387,4 +387,12 @@ void test('release bootstrap JavaScript refuses missing no-store even when bytes
   ], false, '/appearance.js');
   assert.equal(result.code, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /Missing no-store on verified public asset: \/appearance.js/);
+});
+
+void test('release validates direct precached /index.html bytes, MIME and no-store', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/html', body: 'synthetic-shell' },
+  ], false, '/index.html');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.deepEqual(result.urls, ['/index.html']);
 });
