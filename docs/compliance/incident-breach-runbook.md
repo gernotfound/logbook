@@ -10,7 +10,7 @@ Aprire un incidente quando esiste o è ragionevole sospettare:
 - leakage fra account/dispositivi;
 - perdita, corruzione o cancellazione non intenzionale di dati;
 - compromissione credenziali/segreti;
-- Rules/App Check/IAM configurati in modo da ampliare accessi;
+- sessioni Kinde, API Workers, binding D1/Recovery, IAM o regole legacy Firestore/App Check configurati in modo da ampliare accessi;
 - esposizione di log/telemetria con dati personali;
 - violazione presso un fornitore che coinvolga TheLogBook.
 
