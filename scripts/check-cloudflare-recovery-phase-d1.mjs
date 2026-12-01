@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyPrivateWorkerBindings } from './verify-cloudflare-api-provider.mjs';
 import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-provider.mjs';
 import { expectedIdentityRecoveryBindings } from './verify-cloudflare-identity-recovery.mjs';
+import { verifyRecoveryPinAttestation } from './verify-cloudflare-recovery-pin-attestation.mjs';
 
 const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
 // A stable control row alone misses owner/cutoff/deny writes that do not bump
@@ -118,13 +120,30 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const [phase, ...rest] = process.argv.slice(2);
   assert.ok(phase && rest.length === 0,
     'usage: check-cloudflare-recovery-phase-d1.mjs inert|pinned|auth-gate-only|armed');
-  inspectIdentityRecoveryPhase({
-    account: process.env.CLOUDFLARE_ACCOUNT_ID,
-    workerToken: process.env.CLOUDFLARE_API_TOKEN,
-    d1ReadToken: process.env.CLOUDFLARE_D1_READ_TOKEN,
-    phase, generation: process.env.LOGBOOK_EXPECTED_RECOVERY_GENERATION,
+  Promise.resolve().then(() => {
+    if (phase !== 'inert') {
+      // An operator-supplied generation string is not proof of provenance.
+      // Refuse to query Workers/D1 in open phases until the offline signature
+      // and the independently kept monotone floor both validate.
+      const evidencePath = process.env.LOGBOOK_RECOVERY_PIN_ATTESTATION_FILE;
+      assert.ok(typeof evidencePath === 'string' && evidencePath.length > 0,
+        'missing independent Recovery pin attestation path');
+      const attestation = JSON.parse(readFileSync(evidencePath, 'utf8'));
+      verifyRecoveryPinAttestation({
+        attestation,
+        trustedSpkiBase64: process.env.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI,
+        minimumGeneration: process.env.LOGBOOK_RECOVERY_MINIMUM_GENERATION,
+        expectedGeneration: process.env.LOGBOOK_EXPECTED_RECOVERY_GENERATION,
+      });
+    }
+    return inspectIdentityRecoveryPhase({
+      account: process.env.CLOUDFLARE_ACCOUNT_ID,
+      workerToken: process.env.CLOUDFLARE_API_TOKEN,
+      d1ReadToken: process.env.CLOUDFLARE_D1_READ_TOKEN,
+      phase, generation: process.env.LOGBOOK_EXPECTED_RECOVERY_GENERATION,
+    });
   }).then(value => console.log(JSON.stringify(value)), () => {
-    console.error('Recovery D1/Worker phase mismatch or unavailable: STOP, no rollout attested');
+    console.error('Recovery D1/Worker phase or external pin evidence mismatch: STOP, no rollout attested');
     process.exitCode = 1;
   });
 }
