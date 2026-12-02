@@ -16,7 +16,7 @@ export function withSafariCIWorkers(args, isCI) {
  */
 export function needsAlternatePwaBuild(args, listing) {
   if (typeof listing === 'string') {
-    return /e2e\/pwa\/(?:kinde-)?pwa-upgrade\.spec\.ts:\d+:\d+/.test(listing);
+    return /(?:e2e\/)?pwa\/(?:kinde-)?pwa-upgrade\.spec\.ts:\d+:\d+/.test(listing);
   }
   const projects = [];
   const shards = [];
