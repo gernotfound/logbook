@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, test, expect, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import HomeView from '../../../src/components/Home/HomeView';
@@ -14,12 +14,19 @@ import SettingsView from '../../../src/components/SettingsView';
 describe('Cross-module minimal data UI fail-safe', () => {
   beforeEach(async () => { await prepareUnlockedTestArchive(); });
 
+    test('Home mostra un contenuto osservabile con dati vuoti', async () => {
+      const view = renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, { userData: emptyUserData });
+      expect(view.container.querySelector('#view-home')).not.toBeNull();
+      await act(async () => {
+        await Promise.all([
+          import('../../../src/components/analytics/WeeklyVolumeChart'),
+          import('../../../src/components/analytics/VolumeCaloriesCorrelationChart'),
+        ]);
+      });
+      expect(view.container.querySelector('#home-analytics-section')).not.toBeNull();
+    });
+
     const emptyViews = [
-      {
-        name: 'Home',
-        render: () => renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, { userData: emptyUserData }),
-        assertVisible: () => expect(document.querySelector('#view-home')).not.toBeNull(),
-      },
       {
         name: 'Impostazioni',
         render: () => renderWithAuthenticatedTestOwner(<SettingsView />, { userData: emptyUserData }),

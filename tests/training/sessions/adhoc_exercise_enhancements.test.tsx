@@ -146,10 +146,10 @@ describe('Ad-hoc workout exercises', () => {
 
                 let completion!: Promise<unknown>;
                 act(() => { completion = result.current.endWorkout(); });
-                await vi.waitFor(() => {
-                    expect(useAppStore.getState().userData?.history?.some(workout => workout.id === activeSession.id)).toBe(true);
-                });
                 await act(async () => {
+                    await vi.waitFor(() => {
+                        expect(useAppStore.getState().userData?.history?.some(workout => workout.id === activeSession.id)).toBe(true);
+                    });
                     // Drive the production flush boundary, rather than leaving
                     // a debounced cloud save pending inside React's async act.
                     await useAppStore.getState().flushPendingSyncs();
@@ -202,10 +202,10 @@ describe('Ad-hoc workout exercises', () => {
 
                 let completion!: Promise<unknown>;
                 act(() => { completion = result.current.endWorkout(); });
-                await vi.waitFor(() => {
-                    expect(useAppStore.getState().userData?.history?.some(workout => workout.id === activeSession.id)).toBe(true);
-                });
                 await act(async () => {
+                    await vi.waitFor(() => {
+                        expect(useAppStore.getState().userData?.history?.some(workout => workout.id === activeSession.id)).toBe(true);
+                    });
                     // Drive the production flush boundary, rather than leaving
                     // a debounced cloud save pending inside React's async act.
                     await useAppStore.getState().flushPendingSyncs();

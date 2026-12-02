@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { renderWithAuthenticatedTestOwner, renderWithProviders, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 
@@ -32,11 +32,18 @@ describe('Render Test Suite - Zero Crash Verification', () => {
     await screen.findByRole('navigation');
   });
 
-  test('renders HomeView without crashing', () => {
+  test('renders HomeView without crashing', async () => {
     const onNavigateMock = vi.fn();
     const { container } = renderWithAuthenticatedTestOwner(<HomeView onNavigate={onNavigateMock} />);
     expect(container.querySelector('#view-home')).not.toBeNull();
     screen.getByText(/TheLogBook/i);
+    await act(async () => {
+      await Promise.all([
+        import('../../../src/components/analytics/WeeklyVolumeChart'),
+        import('../../../src/components/analytics/VolumeCaloriesCorrelationChart'),
+      ]);
+    });
+    expect(container.querySelector('#home-analytics-section')).not.toBeNull();
   });
 
   test('renders TrainingView with its active session panel', () => {
