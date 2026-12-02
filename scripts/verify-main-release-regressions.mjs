@@ -99,6 +99,25 @@ const rejects = [
       [{ number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }]);
     f.responses.get(root + '/pulls/8').base.sha = 'e'.repeat(40);
   }],
+  ['fallback PR has an unrelated head tree', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100',
+      [{ number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }]);
+    f.responses.get(root + '/commits/' + head).commit.tree.sha = 'e'.repeat(40);
+  }],
+  ['fallback cannot replace pre-merge canonical verification', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100',
+      [{ number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }]);
+    f.responses.get(root + '/commits/' + head + '/check-runs?check_name=Canonical%20Verification&per_page=100')
+      .check_runs[0].completed_at = '2026-11-04T11:05:00Z';
+  }],
+  ['fallback rejects PR associated with another repository', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100',
+      [{ number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }]);
+    f.responses.get(root + '/pulls/8').head.repo.full_name = 'untrusted/logbook';
+  }],
   ['fallback PR lacking a true merge timestamp', f => {
     f.responses.set(root + '/commits/' + sha + '/pulls', []);
     f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100',
