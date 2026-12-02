@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, test, expect, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner, renderWithProviders, emptyUserData } from '../../setup';
+import { act, screen } from '@testing-library/react';
+import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import HomeView from '../../../src/components/Home/HomeView';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
@@ -14,20 +14,27 @@ import SettingsView from '../../../src/components/SettingsView';
 describe('Cross-module minimal data UI fail-safe', () => {
   beforeEach(async () => { await prepareUnlockedTestArchive(); });
 
+    test('Home mostra un contenuto osservabile con dati vuoti', async () => {
+      const view = renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, { userData: emptyUserData });
+      expect(view.container.querySelector('#view-home')).not.toBeNull();
+      await act(async () => {
+        await Promise.all([
+          import('../../../src/components/analytics/WeeklyVolumeChart'),
+          import('../../../src/components/analytics/VolumeCaloriesCorrelationChart'),
+        ]);
+      });
+      expect(view.container.querySelector('#home-analytics-section')).not.toBeNull();
+    });
+
     const emptyViews = [
       {
-        name: 'Home',
-        render: () => renderWithProviders(<HomeView onNavigate={() => {}} />, { userData: emptyUserData }),
-        assertVisible: () => expect(document.querySelector('#view-home')).not.toBeNull(),
-      },
-      {
         name: 'Impostazioni',
-        render: () => renderWithProviders(<SettingsView />, { userData: emptyUserData }),
+        render: () => renderWithAuthenticatedTestOwner(<SettingsView />, { userData: emptyUserData }),
         assertVisible: () => expect(document.querySelector('#view-settings')).not.toBeNull(),
       },
       {
         name: 'Pianificazione nutrizionale',
-        render: () => renderWithProviders(<NutritionPlanning />, { userData: emptyUserData }),
+        render: () => renderWithAuthenticatedTestOwner(<NutritionPlanning />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByRole('button', { name: 'Salva pianificazione' })).not.toBeNull(),
       },
       {
@@ -37,17 +44,17 @@ describe('Cross-module minimal data UI fail-safe', () => {
       },
       {
         name: 'Schede allenamento',
-        render: () => renderWithProviders(<TrainingRoutines />, { userData: emptyUserData }),
+        render: () => renderWithAuthenticatedTestOwner(<TrainingRoutines />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByText('Nessuna scheda creata.')).not.toBeNull(),
       },
       {
         name: 'Storico allenamenti',
-        render: () => renderWithProviders(<TrainingHistory />, { userData: emptyUserData }),
+        render: () => renderWithAuthenticatedTestOwner(<TrainingHistory />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByRole('heading', { name: 'Storico allenamenti' })).not.toBeNull(),
       },
       {
         name: 'Libreria esercizi',
-        render: () => renderWithProviders(<TrainingExercises />, { userData: emptyUserData }),
+        render: () => renderWithAuthenticatedTestOwner(<TrainingExercises />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByRole('heading', { name: 'Esercizi' })).not.toBeNull(),
       },
     ];
@@ -66,7 +73,7 @@ describe('Cross-module minimal data UI fail-safe', () => {
           avgMacros: { carbsPerKg: 3.5, proPerKg: 2.0, fatPerKg: 1.0 },
         },
       };
-      renderWithProviders(<NutritionPlanning />, { userData: incompleteUserData });
+      renderWithAuthenticatedTestOwner(<NutritionPlanning />, { userData: incompleteUserData });
       expect(screen.getByRole('heading', { name: /TDEE \(normocalorica\)/ })).toBeDefined();
       expect(screen.getByRole('button', { name: 'Salva pianificazione' })).toBeDefined();
     });

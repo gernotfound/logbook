@@ -1,4 +1,5 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { relative, resolve, isAbsolute } from 'node:path';
 import { createRequire } from 'node:module';
@@ -37,6 +38,7 @@ export function discoverNativeNodeTests(scripts, entry = 'test:pwa:m7') {
   return selected;
 }
 const vitestExecutable = resolve(root, 'node_modules/vitest/vitest.mjs');
+const execFileAsync = promisify(execFile);
 
 export function compareAssignments(expectedItems, assignments, label) {
   const expected = new Set(expectedItems);
@@ -114,16 +116,40 @@ export function ungroupedTestFiles(files) {
     && !file.slice('tests/'.length).includes('/') && testFile.test(file));
 }
 
-function execute(label, command, args, lifecycle) {
-  const child = spawnSync(command, args, {
-    cwd: root,
-    env: { ...process.env, npm_lifecycle_event: lifecycle, NO_COLOR: '1', FORCE_COLOR: '0' },
-    encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
-  });
-  if (child.error || child.status !== 0) {
-    throw new Error(label + ': failed to list tests: ' + (child.error?.message || child.stderr || child.stdout || child.status));
+// Bound concurrency: discovery runs real CLI processes without competing unboundedly for CI resources.
+export async function collectDiscoveryResults(tasks, concurrency = 2) {
+  if (!Number.isInteger(concurrency) || concurrency < 1) throw new RangeError('Invalid discovery concurrency');
+  const results = new Array(tasks.length);
+  const errors = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
+    while (next < tasks.length) {
+      const index = next++;
+      try { results[index] = await tasks[index](); }
+      catch (error) { errors.push({ index, error }); }
+    }
+  }));
+  if (errors.length) {
+    errors.sort((a, b) => a.index - b.index);
+    throw new Error(errors.map(({ index, error }) => 'Discovery task ' + index + ': '
+      + (error instanceof Error ? error.message : String(error))).join('\n'), { cause: errors[0].error });
   }
-  return child.stdout;
+  return results;
+}
+
+async function execute(label, command, args, lifecycle) {
+  try {
+    const { stdout } = await execFileAsync(command, args, {
+      cwd: root,
+      env: { ...process.env, npm_lifecycle_event: lifecycle, NO_COLOR: '1', FORCE_COLOR: '0' },
+      encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
+    });
+    return stdout;
+  } catch (error) {
+    throw new Error(label + ': failed to list tests: '
+      + (error instanceof Error ? error.message : String(error))
+      + (error?.stderr ? '\n' + error.stderr : ''), { cause: error });
+  }
 }
 
 function normalizeFile(file) {
@@ -131,8 +157,8 @@ function normalizeFile(file) {
   return (isAbsolute(unix) ? relative(root, unix) : unix.replace(/^\.\//, '')).replaceAll('\\', '/');
 }
 
-function vitestList(label, lifecycle, config, filters = []) {
-  const output = execute(label, process.execPath, [vitestExecutable, 'list', '--filesOnly', '--config', config, ...filters], lifecycle);
+async function vitestList(label, lifecycle, config, filters = []) {
+  const output = await execute(label, process.execPath, [vitestExecutable, 'list', '--filesOnly', '--config', config, ...filters], lifecycle);
   const paths = output.split(/\r?\n/).map(normalizeFile).filter(path => testFile.test(path));
   if (!paths.length) throw new Error(label + ': Vitest reported no matching files: ' + output.slice(0, 1000));
   return paths;
@@ -148,11 +174,11 @@ function commandFiles(script) {
   return { config, files };
 }
 
-// The E2E runner discovers its selected Playwright tests before building.
-// Both real-SW journeys must be assigned exactly once in a Chromium shard.
+// Both real-SW journeys must be selected by exactly one Chromium shard.
+// Identity is based on file and full title, not unstable transpiled line numbers.
 export function validateUpgradeShardAssignment(shards) {
   const failures = [];
-  for (const path of ['e2e/pwa/pwa-upgrade.spec.ts:', 'e2e/pwa/kinde-pwa-upgrade.spec.ts:']) {
+  for (const path of ['e2e/pwa/pwa-upgrade.spec.ts › ', 'e2e/pwa/kinde-pwa-upgrade.spec.ts › ']) {
     const assigned = Object.entries(shards)
       .flatMap(([shard, tests]) => tests.filter(test => test.startsWith(path)).map(() => shard));
     if (assigned.length !== 1 || !/^chromium-[1-4]$/.test(assigned[0])) {
@@ -168,45 +194,63 @@ export function normalizePlaywrightLocation(location) {
   return (normalized.startsWith('e2e/') ? '' : 'e2e/') + normalized;
 }
 
-function playwrightList(project, shard) {
-  const args = [require.resolve('@playwright/test/cli'), 'test', '--list', '--project=' + project];
+// Transpiler source locations can differ between a full --list and a shard.
+// Identify the same test by its file and complete title, not a line number.
+export function normalizePlaywrightTestIdentity(location, title) {
+  const file = normalizePlaywrightLocation(location).replace(/:\d+:\d+$/, '');
+  return file + ' › ' + title.trim();
+}
+
+// CI normally enables Playwright's HTML reporter. Parallel --list processes
+// must use a stdout-only reporter or they race on playwright-report/index.html.
+export function playwrightDiscoveryArgs(project, shard) {
+  const args = ['test', '--list', '--reporter=list', '--project=' + project];
   if (shard) args.push('--shard=' + shard + '/4');
-  const output = execute('Playwright ' + project + (shard || 'all'), process.execPath, args, 'test:e2e');
+  return args;
+}
+
+async function playwrightList(project, shard) {
+  const args = [require.resolve('@playwright/test/cli'), ...playwrightDiscoveryArgs(project, shard)];
+  const output = await execute('Playwright ' + project + (shard || 'all'), process.execPath, args, 'test:e2e');
   const tests = [];
   for (const line of output.split(/\r?\n/)) {
     const match = line.match(/^\s*\[(chromium|mobile-safari)\]\s+›\s+((?:e2e\/)?[^\s:]+\.spec\.ts:\d+:\d+)\s+›\s+(.+)$/);
     if (match) {
       if (match[1] !== project) throw new Error('Unexpected Playwright project ' + match[1]);
-      tests.push(normalizePlaywrightLocation(match[2]) + ' › ' + match[3].trim());
+      tests.push(normalizePlaywrightTestIdentity(match[2], match[3]));
     }
   }
   if (!tests.length) throw new Error('No Playwright tests parsed for ' + project + ': ' + output.slice(0, 1500));
   return tests;
 }
 
-function verify() {
+async function verify() {
   const trackedFiles = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
     .split('\0').filter(Boolean).map(normalizeFile);
   const tracked = trackedFiles.filter(file => testFile.test(file));
   const nodeTests = tracked.filter(file => !file.startsWith('e2e/'));
   const browserFiles = tracked.filter(file => file.startsWith('e2e/'));
   const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
-  const runners = {
-    general: vitestList('general', 'test', 'vitest.config.ts'),
-    isolated: vitestList('isolated', 'test:isolated', 'vitest.isolated.config.ts'),
-    hardening: vitestList('hardening', 'test:hardening', 'vitest.hardening.config.ts'),
-    stress: vitestList('stress', 'test:stress', 'vitest.stress.config.ts'),
-    fuzz: vitestList('fuzz', 'test:fuzz', 'vitest.fuzz.config.ts'),
-    recovery: vitestList('recovery', 'test:recovery', 'vitest.recovery.config.ts'),
-    gc: vitestList('gc', 'test:gc', 'vitest.gc.config.ts'),
-    emulator: vitestList('emulator', 'test:rules', 'vitest.emulator.config.ts'),
-  };
   const m7 = commandFiles(pkg.scripts['test:m7']);
-  runners.m7 = vitestList('m7', 'test:m7', m7.config, m7.files);
-  for (const [index, script] of pkg.scripts['test:m8'].split(/\s*&&\s*/).entries()) {
-    const m8 = commandFiles(script);
-    runners['m8-' + (index + 1)] = vitestList('m8-' + (index + 1), 'test:m8', m8.config, m8.files);
-  }
+  const specs = [
+    ['general', () => vitestList('general', 'test', 'vitest.config.ts')],
+    ['isolated', () => vitestList('isolated', 'test:isolated', 'vitest.isolated.config.ts')],
+    ['hardening', () => vitestList('hardening', 'test:hardening', 'vitest.hardening.config.ts')],
+    ['stress', () => vitestList('stress', 'test:stress', 'vitest.stress.config.ts')],
+    ['fuzz', () => vitestList('fuzz', 'test:fuzz', 'vitest.fuzz.config.ts')],
+    ['recovery', () => vitestList('recovery', 'test:recovery', 'vitest.recovery.config.ts')],
+    ['gc', () => vitestList('gc', 'test:gc', 'vitest.gc.config.ts')],
+    ['emulator', () => vitestList('emulator', 'test:rules', 'vitest.emulator.config.ts')],
+    ['m7', () => vitestList('m7', 'test:m7', m7.config, m7.files)],
+    ...pkg.scripts['test:m8'].split(/\s*&&\s*/).map((script, index) => {
+      const m8 = commandFiles(script);
+      const name = 'm8-' + (index + 1);
+      return [name, () => vitestList(name, 'test:m8', m8.config, m8.files)];
+    }),
+  ];
+  const runners = Object.fromEntries(await collectDiscoveryResults(specs.map(
+    ([name, run]) => async () => [name, await run()],
+  )));
   const failures = compareAssignments(nodeTests, runners, 'Vitest/Node');
   failures.push(...validatePureNodeOwnership(runners));
   const nativeNodeTests = trackedFiles.filter(file => nativeNodeTestFile.test(file));
@@ -219,15 +263,22 @@ function verify() {
   const misplaced = ungroupedMajorSuiteTests(tracked);
   if (misplaced.length) failures.push('Large and specialized test suites need functional subfolders: ' + misplaced.join(', '));
   if (ungrouped.length) failures.push('Tests must be grouped under tests/<area>/: ' + ungrouped.join(', '));
+  const browserSpecs = ['chromium', 'mobile-safari'].flatMap(project => [
+    [project, () => playwrightList(project)],
+    ...[1, 2, 3, 4].map(shard => [project + '-' + shard, () => playwrightList(project, shard)]),
+  ]);
+  const browserResults = Object.fromEntries(await collectDiscoveryResults(browserSpecs.map(
+    ([name, run]) => async () => [name, await run()],
+  )));
   const projectListings = {};
   for (const project of ['chromium', 'mobile-safari']) {
-    const full = playwrightList(project);
+    const full = browserResults[project];
     projectListings[project] = full;
-    const shards = Object.fromEntries([1, 2, 3, 4].map(shard => [project + '-' + shard, playwrightList(project, shard)]));
+    const shards = Object.fromEntries([1, 2, 3, 4].map(shard => [project + '-' + shard, browserResults[project + '-' + shard]]));
     failures.push(...compareAssignments(full, shards, 'Playwright ' + project));
     if (project === 'chromium') failures.push(...validateUpgradeShardAssignment(shards));
   }
-  const browserSeen = [...new Set(Object.values(projectListings).flat().map(test => test.split(/:\d+:\d+/)[0]))];
+  const browserSeen = [...new Set(Object.values(projectListings).flat().map(test => test.split(' › ')[0]))];
   const browserMissing = browserFiles.filter(file => !browserSeen.includes(file));
   const browserUnexpected = browserSeen.filter(file => !browserFiles.includes(file));
   for (const file of browserMissing) failures.push('Playwright: spec without runnable tests ' + file);
@@ -237,6 +288,5 @@ function verify() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { verify(); }
-  catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
+  verify().catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
 }

@@ -3,7 +3,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react';
 import WeeklyVolumeChart from '../../src/components/analytics/WeeklyVolumeChart';
 import VolumeCaloriesCorrelationChart from '../../src/components/analytics/VolumeCaloriesCorrelationChart';
 import HomeView from '../../src/components/Home/HomeView';
-import { renderWithProviders } from '../setup';
+import { renderWithAuthenticatedTestOwner } from '../setup';
 import type { WorkoutSession, NutritionDay, Exercise } from '../../src/types';
 
 describe('Analytics UI Components & Dashboard Integration', () => {
@@ -47,7 +47,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
 
     describe('WeeklyVolumeChart', () => {
         it('renders chart card header in sentence case', async () => {
-            renderWithProviders(
+            renderWithAuthenticatedTestOwner(
                 <WeeklyVolumeChart
                     history={mockHistory}
                     library={mockLibrary}
@@ -59,8 +59,8 @@ describe('Analytics UI Components & Dashboard Integration', () => {
             expect(await screen.findByText(/Attuale:/i)).toBeDefined();
         });
 
-        it('changes the selected period when a volume chart button is clicked', () => {
-            renderWithProviders(
+        it('changes the selected period when a volume chart button is clicked', async () => {
+            renderWithAuthenticatedTestOwner(
                 <WeeklyVolumeChart
                     history={mockHistory}
                     library={mockLibrary}
@@ -69,15 +69,18 @@ describe('Analytics UI Components & Dashboard Integration', () => {
                 />
             );
 
+            await screen.findByText(/Attuale:/i);
             const btn4 = screen.getByRole('button', { name: '4 sett' });
             const btn8 = screen.getByRole('button', { name: '8 sett' });
             const btn12 = screen.getByRole('button', { name: '12 sett' });
 
             expect(btn8.getAttribute('aria-pressed')).toBe('true');
             fireEvent.click(btn4);
+            await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'));
             expect(btn4.getAttribute('aria-pressed')).toBe('true');
             expect(btn8.getAttribute('aria-pressed')).toBe('false');
             fireEvent.click(btn12);
+            await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'));
             expect(btn12.getAttribute('aria-pressed')).toBe('true');
             expect(btn4.getAttribute('aria-pressed')).toBe('false');
         });
@@ -98,7 +101,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
                     }]
                 }
             ];
-            renderWithProviders(
+            renderWithAuthenticatedTestOwner(
                 <WeeklyVolumeChart
                     history={history}
                     library={mockLibrary}
@@ -119,7 +122,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
         });
 
         it('renders empty state when history is empty', async () => {
-            renderWithProviders(
+            renderWithAuthenticatedTestOwner(
                 <WeeklyVolumeChart
                     history={[]}
                     library={mockLibrary}
@@ -134,7 +137,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
 
     describe('VolumeCaloriesCorrelationChart', () => {
         it('renders correlation chart header and plots a real matching nutrition day', async () => {
-            renderWithProviders(
+            renderWithAuthenticatedTestOwner(
                 <VolumeCaloriesCorrelationChart
                     history={mockHistory}
                     nutrition={mockNutrition}
@@ -149,7 +152,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
         });
 
         it('renders empty state when no workouts or calories exist', async () => {
-            renderWithProviders(
+            renderWithAuthenticatedTestOwner(
                 <VolumeCaloriesCorrelationChart
                     history={[]}
                     nutrition={{}}
@@ -164,7 +167,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
 
     describe('HomeView Analytics Integration', () => {
         it('renders HomeView with analytics section and existing widgets', async () => {
-            renderWithProviders(<HomeView onNavigate={() => {}} />);
+            renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />);
 
             // Existing elements
             expect(screen.getByText('TheLogBook')).toBeDefined();

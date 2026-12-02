@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner, renderWithProviders, emptyUserData } from '../../setup';
+import { act, cleanup } from '@testing-library/react';
+import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
@@ -21,6 +21,7 @@ describe('Live session exercise library updates', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
@@ -86,7 +87,7 @@ describe('Live session exercise library updates', () => {
                 const libDef = { id: 'ex_lat', name: 'Lat Machine', notes: 'Altezza cuscino 3, presa prona' };
                 const exItem = { exId: 'ex_lat', sessionNote: '', sets: [] };
 
-                const { container } = renderWithProviders(
+                const { container } = renderWithAuthenticatedTestOwner(
                     <SessionExerciseCard
                         exItem={exItem}
                         exIndex={0}
@@ -123,7 +124,7 @@ describe('Live session exercise library updates', () => {
             it('T1.3.4: Deleted or missing library item gracefully falls back to "Esercizio rimosso"', () => {
                 const exItem = { exId: 'non_existent_ex_id', sessionNote: '', sets: [] };
 
-                const { container } = renderWithProviders(
+                const { container } = renderWithAuthenticatedTestOwner(
                     <SessionExerciseCard
                         exItem={exItem}
                         exIndex={0}
@@ -188,6 +189,7 @@ describe('Live session exercise library updates', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();

@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
-import { renderWithProviders } from '../../setup';
+import { renderWithAuthenticatedTestOwner } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { mockLibrary } from './exerciseSearchTestFixture';
 import { RoutineEditor } from '../../../src/components/Training/routines/RoutineEditor';
@@ -13,7 +13,7 @@ import { RoutineEditor } from '../../../src/components/Training/routines/Routine
 
         it('3.1: RoutineEditor contains ExerciseSearchDropdown instead of legacy select', () => {
             const onAddExercise = vi.fn();
-            const { container } = renderWithProviders(
+            const { container } = renderWithAuthenticatedTestOwner(
                 <RoutineEditor
                     routineName="Nuova Scheda"
                     setRoutineName={vi.fn()}
@@ -62,7 +62,7 @@ import { RoutineEditor } from '../../../src/components/Training/routines/Routine
 
         it('3.2: Typing typo query in RoutineEditor dropdown and selecting adds correct exercise', () => {
             const onAddExercise = vi.fn();
-            const { container } = renderWithProviders(
+            const { container } = renderWithAuthenticatedTestOwner(
                 <RoutineEditor
                     routineName="Scheda Gambe"
                     setRoutineName={vi.fn()}

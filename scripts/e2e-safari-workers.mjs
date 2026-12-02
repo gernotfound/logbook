@@ -13,25 +13,15 @@ export function withSafariCIWorkers(args, isCI) {
  * Playwright fullyParallel can move a PWA journey between shards as tests are
  * added. The runner passes the actual --list selection and only builds the
  * second bundle for a shard containing one of the two real-SW journeys.
+ * Without parseable --list output the decision fails closed; old hard-coded
+ * shard indices are not proof that the upgrade test was selected.
  */
-export function needsAlternatePwaBuild(args, listing) {
-  if (typeof listing === 'string') {
-    return /(?:e2e\/)?pwa\/(?:kinde-)?pwa-upgrade\.spec\.ts:\d+:\d+/.test(listing);
+export function needsAlternatePwaBuild(_args, listing) {
+  if (typeof listing !== 'string' || !listing.trim()) {
+    throw new Error('Playwright --list output required before deciding whether to build the alternate PWA bundle');
   }
-  const projects = [];
-  const shards = [];
-  let filteredOrUnknown = false;
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg === '--project' && index + 1 < args.length) projects.push(args[++index]);
-    else if (arg.startsWith('--project=')) projects.push(arg.slice('--project='.length));
-    else if (arg === '--shard' && index + 1 < args.length) shards.push(args[++index]);
-    else if (arg.startsWith('--shard=')) shards.push(arg.slice('--shard='.length));
-    else filteredOrUnknown = true;
-  }
-  if (projects.length === 1 && projects[0] === 'mobile-safari') return false;
-  // --grep, filename filters or an unknown CLI option can change sharding.
-  if (filteredOrUnknown || projects.length !== 1 || projects[0] !== 'chromium'
-    || shards.length !== 1 || !/^[1-4]\/4$/.test(shards[0])) return true;
-  return shards[0] === '2/4';
+  const discovered = listing.split(/\r?\n/).filter(line => /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+/.test(line));
+  if (!discovered.length) throw new Error('Playwright --list did not report any recognized test identities');
+  return discovered.some(line =>
+    /^\s*\[chromium\]\s+›\s+(?:e2e[\\/])?pwa[\\/](?:kinde-)?pwa-upgrade\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
 }

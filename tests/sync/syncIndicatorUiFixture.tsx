@@ -1,5 +1,5 @@
 import { vi, type Mock } from 'vitest';
-import { act } from '@testing-library/react';
+import { act, cleanup } from '@testing-library/react';
 import { renderWithProviders, defaultMockUserData, type RenderOptions } from '../setup';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { useAppStore } from '../../src/store/useAppStore';
@@ -32,6 +32,7 @@ export async function setupSyncUiTest(reloadMocks: ReloadBoundaryMocks) {
 }
 
 export function teardownSyncUiTest() {
+  cleanup();
   act(() => {
     clearSyncTimers();
     useAppStore.getState().resetStore();
@@ -44,7 +45,20 @@ export function teardownSyncUiTest() {
 
 export async function renderSettledApp(options: RenderOptions = {}) {
   const result = renderWithProviders(<><ReloadPrompt /><App /></>, options);
-  await act(async () => { await Promise.resolve(); });
+  // These specs immediately exercise sync transitions under fake timers. Resolve
+  // the real lazy Home view inside act so its Suspense reveal cannot race them.
+  await act(async () => { await import('../../src/components/Home/HomeView'); });
+  if (!result.container.querySelector('#view-home')) {
+    throw new Error('Sync UI fixture: lazy Home view did not finish rendering');
+  }
+  // Home mounts two independently lazy charts after the view itself resolves.
+  // Wait for their real modules too, before advancing timers or changing sync state.
+  await act(async () => {
+    await Promise.all([
+      import('../../src/components/analytics/WeeklyVolumeChart'),
+      import('../../src/components/analytics/VolumeCaloriesCorrelationChart'),
+    ]);
+  });
   return result;
 }
 

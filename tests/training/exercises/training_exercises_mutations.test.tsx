@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
 import { emptyUserData, idbStore } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
@@ -19,6 +19,7 @@ describe('Exercise library mutation and owner-scoped persistence', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
@@ -145,7 +146,7 @@ describe('Exercise library mutation and owner-scoped persistence', () => {
             expect(alert).toHaveBeenCalledWith("Errore durante la duplicazione dell'esercizio.");
             expect(useAppStore.getState().userData?.library).toHaveLength(1);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
             alert.mockRestore();
             log.mockRestore();
         }
@@ -245,7 +246,7 @@ describe('Exercise library mutation and owner-scoped persistence', () => {
                 await act(async () => { confirm(true); await pending; });
                 expect(dispatch).not.toHaveBeenCalled();
             } finally {
-                useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+                act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
                 showConfirm.mockReset().mockResolvedValue(true);
                 if (action === 'restore') await clearCatalogCache();
             }

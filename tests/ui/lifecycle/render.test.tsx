@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { renderWithAuthenticatedTestOwner, renderWithProviders, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 
@@ -32,16 +32,23 @@ describe('Render Test Suite - Zero Crash Verification', () => {
     await screen.findByRole('navigation');
   });
 
-  test('renders HomeView without crashing', () => {
+  test('renders HomeView without crashing', async () => {
     const onNavigateMock = vi.fn();
-    const { container } = renderWithProviders(<HomeView onNavigate={onNavigateMock} />);
+    const { container } = renderWithAuthenticatedTestOwner(<HomeView onNavigate={onNavigateMock} />);
     expect(container.querySelector('#view-home')).not.toBeNull();
     screen.getByText(/TheLogBook/i);
+    await act(async () => {
+      await Promise.all([
+        import('../../../src/components/analytics/WeeklyVolumeChart'),
+        import('../../../src/components/analytics/VolumeCaloriesCorrelationChart'),
+      ]);
+    });
+    expect(container.querySelector('#home-analytics-section')).not.toBeNull();
   });
 
   test('renders TrainingView with its active session panel', () => {
     const setSubTabMock = vi.fn();
-    renderWithProviders(
+    renderWithAuthenticatedTestOwner(
       <TrainingView subTab="session" setSubTab={setSubTabMock} />
     );
     expect(screen.getByRole('tab', { name: 'Sessione' }).getAttribute('aria-selected')).toBe('true');
@@ -51,7 +58,7 @@ describe('Render Test Suite - Zero Crash Verification', () => {
 
   test('renders TrainingView with routines subtab', async () => {
     const setSubTabMock = vi.fn();
-    renderWithProviders(
+    renderWithAuthenticatedTestOwner(
       <TrainingView subTab="routines" setSubTab={setSubTabMock} />
     );
     expect(screen.getByRole('tab', { name: 'Schede' }).getAttribute('aria-selected')).toBe('true');
@@ -60,7 +67,7 @@ describe('Render Test Suite - Zero Crash Verification', () => {
 
   test('renders TrainingView with history subtab', async () => {
     const setSubTabMock = vi.fn();
-    renderWithProviders(
+    renderWithAuthenticatedTestOwner(
       <TrainingView subTab="history" setSubTab={setSubTabMock} />
     );
     expect(screen.getByRole('tab', { name: 'Storico' }).getAttribute('aria-selected')).toBe('true');
@@ -69,7 +76,7 @@ describe('Render Test Suite - Zero Crash Verification', () => {
 
   test('renders TrainingView with exercises subtab', async () => {
     const setSubTabMock = vi.fn();
-    renderWithProviders(
+    renderWithAuthenticatedTestOwner(
       <TrainingView subTab="exercises" setSubTab={setSubTabMock} />
     );
     expect(screen.getByRole('tab', { name: 'Esercizi' }).getAttribute('aria-selected')).toBe('true');
@@ -109,23 +116,23 @@ describe('Render Test Suite - Zero Crash Verification', () => {
   });
 
   test('renders TrainingRoutines without crashing', () => {
-    renderWithProviders(<TrainingRoutines />);
+    renderWithAuthenticatedTestOwner(<TrainingRoutines />);
     screen.getByRole('button', { name: 'Crea scheda' });
   });
 
   test('renders TrainingHistory / HistoryView without crashing', () => {
-    renderWithProviders(<TrainingHistory />);
+    renderWithAuthenticatedTestOwner(<TrainingHistory />);
     screen.getByText(/Storico Allenamenti/i);
   });
 
   test('renders TrainingExercises without crashing', () => {
-    renderWithProviders(<TrainingExercises />);
+    renderWithAuthenticatedTestOwner(<TrainingExercises />);
     screen.getByRole('button', { name: /Crea esercizio/i });
   });
 
   test('renders NutritionView with meals subtab', () => {
     const setSubTabMock = vi.fn();
-    renderWithProviders(
+    renderWithAuthenticatedTestOwner(
       <NutritionView subTab="meals" setSubTab={setSubTabMock} />
     );
     expect(screen.getByRole('tab', { name: 'Pasti' }).getAttribute('aria-selected')).toBe('true');
@@ -133,12 +140,12 @@ describe('Render Test Suite - Zero Crash Verification', () => {
   });
 
   test('renders NutritionMeals without crashing', () => {
-    renderWithProviders(<NutritionMeals />);
+    renderWithAuthenticatedTestOwner(<NutritionMeals />);
     screen.getByText(/Cerca Alimento/i);
   });
 
   test('renders NutritionPlanning without crashing', () => {
-    renderWithProviders(<NutritionPlanning />);
+    renderWithAuthenticatedTestOwner(<NutritionPlanning />);
     screen.getByText(/Pianificazione Macro/i);
   });
   test('renders CustomFoodForm without crashing', () => {
@@ -146,7 +153,7 @@ describe('Render Test Suite - Zero Crash Verification', () => {
     const setCfDataMock = vi.fn();
     const saveCustomFoodMock = vi.fn();
     const setShowCustomModalMock = vi.fn();
-    const { container } = renderWithProviders(
+    const { container } = renderWithAuthenticatedTestOwner(
       <CustomFoodForm
         cfData={cfData}
         setCfData={setCfDataMock}
@@ -159,24 +166,24 @@ describe('Render Test Suite - Zero Crash Verification', () => {
   });
 
   test('renders SettingsView without crashing', () => {
-    renderWithProviders(<SettingsView />);
+    renderWithAuthenticatedTestOwner(<SettingsView />);
     screen.getByRole('button', { name: /Account e accesso/i });
   });
 
   test('renders DataView without crashing', () => {
-    renderWithProviders(<DataView />);
+    renderWithAuthenticatedTestOwner(<DataView />);
     screen.getByText(/Nuova misurazione/i);
   });
 
   test('renders WorkoutTimer without crashing', () => {
-    const { container } = renderWithProviders(
+    const { container } = renderWithAuthenticatedTestOwner(
       <WorkoutTimer />
     );
     expect(container.textContent).toMatch(/\d{2}:\d{2}/);
   });
 
   test('renders MuscleModel without crashing', () => {
-    const { container } = renderWithProviders(<MuscleModel selectedMuscles={['chest']} />);
+    const { container } = renderWithAuthenticatedTestOwner(<MuscleModel selectedMuscles={['chest']} />);
     expect(container.querySelector('svg')).not.toBeNull();
   });
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, test, expect } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
-import { renderWithProviders, emptyUserData } from '../setup';
+import { renderWithAuthenticatedTestOwner, emptyUserData } from '../setup';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { Logic } from '../../src/lib/logic';
 import { FoodSchema } from '../../src/lib/schema';
@@ -232,7 +232,7 @@ describe('Nutrition numeric and hostile search inputs', () => {
         );
       }
 
-      renderWithProviders(<SearchHarness />, { userData: { ...emptyUserData, customFoods: foods } });
+      renderWithAuthenticatedTestOwner(<SearchHarness />, { userData: { ...emptyUserData, customFoods: foods } });
       const searchInput = screen.getByPlaceholderText(/Cerca alimento/i) as HTMLInputElement;
       const identities = screen.getByTestId('search-identities');
       const metacharacters = '[.*+?^$()|[\\]\\\\]';

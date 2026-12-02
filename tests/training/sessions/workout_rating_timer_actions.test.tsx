@@ -4,7 +4,7 @@ import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import React from 'react';
 import { screen, act, fireEvent } from '@testing-library/react';
-import { renderWithProviders, renderWithAuthenticatedTestOwner } from '../../setup';
+import { renderWithAuthenticatedTestOwner } from '../../setup';
 import { Logic } from '../../../src/lib/logic';
 import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
 import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
@@ -131,7 +131,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
       expect(before).toMatch(/^tlb-sealed:v1:/);
       expect(localStorage.getItem(deviceKey('timer', owner))).toBeNull();
 
-      const { container } = renderWithProviders(<WorkoutTimer />);
+      const { container } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
       expect(readWorkoutTimerSnapshot(owner)).toEqual(running);
 
       act(() => {

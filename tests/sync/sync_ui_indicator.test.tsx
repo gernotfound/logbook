@@ -128,13 +128,15 @@ describe('Sync UI — indicator', () => {
         await initializeLocal(owner, baseData);
         await commitDomainOperations(owner, { type: 'active-workout.set', workout }, baseData);
 
-        useAppStore.setState({
-          userData: { ...defaultMockUserData, activeWorkout: workout },
-          localWorkout: workout,
-          syncing: false,
-          syncHealth: 'local-pending',
-          syncPresentation: 'normal',
-          saveError: null,
+        await act(async () => {
+          useAppStore.setState({
+            userData: { ...defaultMockUserData, activeWorkout: workout },
+            localWorkout: workout,
+            syncing: false,
+            syncHealth: 'local-pending',
+            syncPresentation: 'normal',
+            saveError: null,
+          });
         });
 
         let resolveRemote!: (value: { ok: true; status: 'synced' }) => void;

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, vi } from 'vitest';
+import { cleanup } from '@testing-library/react';
 import { captureSession } from '../../../src/lib/sync/session';
 import type { ExerciseLibraryItem } from '../../../src/types';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -98,6 +99,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    cleanup();
     window.localStorage.clear();
     useAppStore.getState().resetStore();
     vi.restoreAllMocks();

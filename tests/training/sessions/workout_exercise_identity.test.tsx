@@ -5,7 +5,8 @@ import { persistPlainWorkoutSnapshot } from '../../../src/lib/sync/workoutDevice
 import { renderHook, act } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
-import { SessionExerciseSchema } from '../../../src/lib/schema';
+import { SessionExerciseSchema, UserDataSchema } from '../../../src/lib/schema';
+import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
 import type { WorkoutSession } from '../../../src/types';
 import { installWorkoutReorderFixture } from './workoutReorderFixture';
@@ -39,10 +40,14 @@ describe('Workout session identity and device snapshot integrity', () => {
 
         it('1.3: startWorkout automatically generates stable id (se_...) for each exercise', async () => {
             const owner = captureSession().owner;
+            const initialData = UserDataSchema.parse(useAppStore.getState().userData);
+            await initializeLocal(owner, initialData);
+            useAppStore.setState({ userData: initialData, dataOwner: owner });
             const { result } = renderHook(() => useWorkoutSession());
 
             await act(async () => {
                 await result.current.startWorkout('rot_1');
+                await useAppStore.getState().flushPendingSyncs();
             });
 
             const active = useAppStore.getState().localWorkout;
@@ -53,6 +58,10 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(active?.exercises[1].id).toBeDefined();
             expect(active?.exercises[1].id).toMatch(/^se_/);
             expect(active?.exercises[0].id).not.toBe(active?.exercises[1].id);
+            const durable = await readLocal(owner);
+            expect(durable?.data.activeWorkout?.id).toBe(active?.id);
+            expect(durable?.data.activeWorkout?.exercises.map(exercise => exercise.id))
+                .toEqual(active?.exercises.map(exercise => exercise.id));
             expect(localStorage.getItem(protectedDeviceKey('workout', owner))).toMatch(/^tlb-sealed:v1:/);
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
         });
@@ -68,12 +77,15 @@ describe('Workout session identity and device snapshot integrity', () => {
                     { id: 'se_existing_1', exId: 'ex_bench', sessionNote: '', sets: [] }
                 ]
             };
-            useAppStore.setState({ localWorkout: initialWorkout });
+            const initialData = UserDataSchema.parse({ ...useAppStore.getState().userData!, activeWorkout: initialWorkout });
+            await initializeLocal(owner, initialData);
+            useAppStore.setState({ localWorkout: initialWorkout, userData: initialData, dataOwner: owner });
 
             const { result } = renderHook(() => useWorkoutSession());
 
-            act(() => {
+            await act(async () => {
                 result.current.addExtraExercise('ex_pullup');
+                await useAppStore.getState().flushPendingSyncs();
             });
 
             const updated = useAppStore.getState().localWorkout;
@@ -82,6 +94,10 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(updated?.exercises[1].id).toBeDefined();
             expect(updated?.exercises[1].id).toMatch(/^se_/);
             expect(updated?.exercises[1].id).not.toBe('se_existing_1');
+            const durable = await readLocal(owner);
+            expect(durable?.data.activeWorkout?.exercises.map(exercise => exercise.exId))
+                .toEqual(['ex_bench', 'ex_pullup']);
+            expect(durable?.data.activeWorkout?.exercises[1].id).toBe(updated?.exercises[1].id);
             expect(localStorage.getItem(protectedDeviceKey('workout', owner))).toMatch(/^tlb-sealed:v1:/);
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
         });

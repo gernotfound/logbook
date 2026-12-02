@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigFromFile } from 'vite';
-import { compareAssignments, normalizePlaywrightLocation, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
+import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, normalizePlaywrightTestIdentity, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
@@ -23,6 +23,26 @@ await test('requires functional subfolders for large suites without restricting 
     'e2e/offline.spec.ts', 'e2e/pwa/offline.spec.ts', 'e2e/fixtures.ts',
     'tests/isolated/browserStorageSetup.ts', 'tests/emulator/firestore.test.ts',
   ]), ['tests/stress/challenger_ui_stress.test.ts', 'tests/training/cycle_example.test.ts', 'e2e/offline.spec.ts']);
+});
+
+await test('bounded discovery preserves ordering, enforces resource limits, and fails closed', async () => {
+  let active = 0;
+  let peak = 0;
+  const tasks = Array.from({ length: 7 }, (_, index) => async () => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise(resolve => setTimeout(resolve, 2));
+    active -= 1;
+    return index;
+  });
+  assert.deepEqual(await collectDiscoveryResults(tasks, 2), [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(peak, 2);
+  assert.equal(active, 0);
+  await assert.rejects(collectDiscoveryResults([
+    async () => { throw new Error('injected list failure'); },
+    async () => 'checked anyway',
+  ], 2), /injected list failure/);
+  await assert.rejects(collectDiscoveryResults([], 0), /Invalid discovery concurrency/);
 });
 
 await test('accepts complete one-to-one discovery', () => {
@@ -119,14 +139,23 @@ await test('Safari CI worker allocation preserves browser and shard selection', 
     [...safari, '--workers=2']);
 });
 
+await test('parallel Playwright discovery overrides the shared HTML reporter', () => {
+  assert.deepEqual(playwrightDiscoveryArgs('chromium'), [
+    'test', '--list', '--reporter=list', '--project=chromium',
+  ]);
+  assert.deepEqual(playwrightDiscoveryArgs('mobile-safari', 1), [
+    'test', '--list', '--reporter=list', '--project=mobile-safari', '--shard=1/4',
+  ]);
+});
+
 await test('rejects Playwright sharding loss and duplicate test identities', () => {
   const tests = ['e2e/a.spec.ts:3:1 › first', 'e2e/a.spec.ts:4:1 › second'];
   assert.match(compareAssignments(tests, { shard1: [tests[0]], shard2: [tests[0]] }, 'Playwright').join('\n'), /duplicate.*undiscovered/s);
 });
 
 await test('both real PWA upgrade journeys are discovered exactly once regardless of Chromium shard', () => {
-  const guest = 'e2e/pwa/pwa-upgrade.spec.ts:24:1 › guest two-build journey';
-  const kinde = 'e2e/pwa/kinde-pwa-upgrade.spec.ts:8:1 › Kinde two-build journey';
+  const guest = 'e2e/pwa/pwa-upgrade.spec.ts › guest two-build journey';
+  const kinde = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › Kinde two-build journey';
   assert.deepEqual(validateUpgradeShardAssignment({
     'chromium-1': [kinde], 'chromium-2': [guest], 'chromium-3': [], 'chromium-4': [],
   }), []);
@@ -143,6 +172,21 @@ await test('normalizes Playwright CLI filenames on POSIX and Windows to the trac
   assert.equal(normalizePlaywrightLocation('e2e/accessibility.spec.ts:33:1'), 'e2e/accessibility.spec.ts:33:1');
   assert.equal(normalizePlaywrightLocation('account\\guest-revocation.spec.ts:18:4'), 'e2e/account/guest-revocation.spec.ts:18:4');
   assert.equal(normalizePlaywrightLocation('e2e\\account\\guest-revocation.spec.ts:18:4'), 'e2e/account/guest-revocation.spec.ts:18:4');
+});
+
+await test('Playwright discovery identity ignores unstable source locations without losing test titles', () => {
+  const file = 'ui/refactoring-surfaces.spec.ts';
+  const title = 'training setup and routines at 320px in light/dark';
+  const expected = 'e2e/' + file + ' › ' + title;
+  assert.equal(normalizePlaywrightTestIdentity(file + ':38:5', title), expected);
+  assert.equal(normalizePlaywrightTestIdentity(file + ':61:5', title), expected);
+  assert.notEqual(normalizePlaywrightTestIdentity(file + ':61:5', title + ' other'), expected);
+  assert.deepEqual(compareAssignments([expected], {
+    'chromium-1': [normalizePlaywrightTestIdentity(file + ':38:5', title)],
+  }, 'Playwright'), []);
+  assert.match(compareAssignments([expected], {
+    'chromium-1': [expected], 'chromium-2': [expected],
+  }, 'Playwright').join('\n'), /duplicate/);
 });
 
 await test('critical coverage selection is invariant under functional test folder moves', () => {

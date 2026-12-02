@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDataSchema } from '../../src/lib/schema';
 import { storageOwner } from '../../src/lib/sync/session';
@@ -46,6 +46,7 @@ describe('failed domain result preserves user edits', () => {
     });
 
     afterEach(() => {
+        cleanup();
         useAppStore.setState({ dispatchDomainOperation: originalDispatch });
         vi.restoreAllMocks();
     });

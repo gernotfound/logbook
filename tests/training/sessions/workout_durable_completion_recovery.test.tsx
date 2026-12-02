@@ -41,7 +41,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(readWorkoutTimerSnapshot(owner)).toEqual(snapshot);
             expect(readDeviceValueStrict(draftName, owner)).not.toBeNull();
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
 
@@ -292,7 +292,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('Durata non valida'));
             expect(useAppStore.getState().localWorkout?.manualDurationStr).toBe('00:90:00');
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }
     });
 
@@ -315,7 +315,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(useAppStore.getState().localWorkout?.routineName).toBe('Modifica più recente');
             expect(useAppStore.getState().localWorkout?.isEditingHistory).toBe(true);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }
     });
 
@@ -348,7 +348,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(alert).not.toHaveBeenCalled();
             expect(useAppStore.getState().localWorkout?.id).toBe(editor.id);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
 
@@ -387,7 +387,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             act(() => { useAppStore.setState({ localWorkout: { ...editor, routineName: 'Ancora modificato' } }); });
             await act(async () => { finish({ ok: true, status: 'synced' }); expect(await retry).toBe(false); });
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: dispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: dispatch }); });
         }
     });
 
@@ -417,7 +417,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(useAppStore.getState().localWorkout?.id).toBe(suspended.id);
             expect(localStorage.getItem(protectedDeviceKey('history-editor-context', owner))).toBeNull();
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }
     });
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, fireEvent, renderHook } from '@testing-library/react';
-import { renderWithProviders, emptyUserData, idbStore } from '../../setup';
+import { act, fireEvent, renderHook, cleanup } from '@testing-library/react';
+import { renderWithAuthenticatedTestOwner, emptyUserData, idbStore } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
@@ -23,6 +23,7 @@ describe('Ad-hoc workout exercises', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
@@ -145,10 +146,10 @@ describe('Ad-hoc workout exercises', () => {
 
                 let completion!: Promise<unknown>;
                 act(() => { completion = result.current.endWorkout(); });
-                await vi.waitFor(() => {
-                    expect(useAppStore.getState().userData?.history?.some(workout => workout.id === activeSession.id)).toBe(true);
-                });
                 await act(async () => {
+                    await vi.waitFor(() => {
+                        expect(useAppStore.getState().userData?.history?.some(workout => workout.id === activeSession.id)).toBe(true);
+                    });
                     // Drive the production flush boundary, rather than leaving
                     // a debounced cloud save pending inside React's async act.
                     await useAppStore.getState().flushPendingSyncs();
@@ -201,10 +202,10 @@ describe('Ad-hoc workout exercises', () => {
 
                 let completion!: Promise<unknown>;
                 act(() => { completion = result.current.endWorkout(); });
-                await vi.waitFor(() => {
-                    expect(useAppStore.getState().userData?.history?.some(workout => workout.id === activeSession.id)).toBe(true);
-                });
                 await act(async () => {
+                    await vi.waitFor(() => {
+                        expect(useAppStore.getState().userData?.history?.some(workout => workout.id === activeSession.id)).toBe(true);
+                    });
                     // Drive the production flush boundary, rather than leaving
                     // a debounced cloud save pending inside React's async act.
                     await useAppStore.getState().flushPendingSyncs();
@@ -231,6 +232,7 @@ describe('Ad-hoc workout exercises', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
@@ -325,7 +327,7 @@ describe('Ad-hoc workout exercises', () => {
 
                 const onUpdateSet = vi.fn();
 
-                const { container } = renderWithProviders(
+                const { container } = renderWithAuthenticatedTestOwner(
                     <SessionExerciseCard
                         exItem={exItem}
                         exIndex={0}

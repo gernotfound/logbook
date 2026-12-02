@@ -101,7 +101,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
         // Rehydrate from the owner-scoped device snapshot while the editor is open.
         const reopened = getInitialLocalWorkout(owner, active, [old]);
         expect(reopened?.isEditingHistory).toBe(true);
-        useAppStore.setState({ localWorkout: reopened });
+        act(() => { useAppStore.setState({ localWorkout: reopened }); });
 
         let canceled = false;
         await act(async () => { canceled = await result.current.cancelHistoryEdit(); });
@@ -184,7 +184,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(dispatch).not.toHaveBeenCalled();
             expect(useAppStore.getState().localWorkout?.id).toBe(original.id);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
 
@@ -210,7 +210,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect((await readLocal(owner))?.data.history?.some(w => w.id === original.id)).toBe(false);
             expect((await readLocal(owner))?.data.activeWorkout?.id).toBe(original.id);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
 
@@ -247,7 +247,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
                 expect(useDialogStore.getState().showAlert).not.toHaveBeenCalled();
                 expect(useAppStore.getState().localWorkout?.id).toBe(active.id);
             } finally {
-                useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+                act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
             }
         },
     );
@@ -295,7 +295,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(durable?.data.activeWorkout?.id).toBe(active.id);
             expect(durable?.data.history?.some(item => item.id === active.id)).toBe(false);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
     });

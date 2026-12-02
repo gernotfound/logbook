@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { captureSession } from '../../../src/lib/sync/session';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { renderWithAuthenticatedTestOwner } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { SessionExerciseCard } from '../../../src/components/Training/session/SessionExerciseCard';
@@ -199,7 +199,13 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
             const posBtns = screen.getAllByRole('button', { name: 'Cambia posizione esercizio' });
             fireEvent.click(posBtns[0]); // open dropdown for exercise #1
             const posOption2 = screen.getAllByRole('button', { name: /2ª posizione/i })[0];
-            fireEvent.click(posOption2);
+            await act(async () => {
+                fireEvent.click(posOption2);
+                await useAppStore.getState().flushPendingSyncs();
+            });
+
+            const durable = await readLocal(owner);
+            expect(durable?.data.activeWorkout?.exercises.map(exercise => exercise.id)).toEqual(['se_2', 'se_1']);
 
             // Workout state in store should now have Squat first, Bench second
             const state = useAppStore.getState();
@@ -248,7 +254,12 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
             const posBtns2 = screen.getAllByRole('button', { name: 'Cambia posizione esercizio' });
             fireEvent.click(posBtns2[0]); // open dropdown for exercise #1
             const posOption2b = screen.getAllByRole('button', { name: /2ª posizione/i })[0];
-            fireEvent.click(posOption2b);
+            await act(async () => {
+                fireEvent.click(posOption2b);
+                await useAppStore.getState().flushPendingSyncs();
+            });
+            const durable = await readLocal(owner);
+            expect(durable?.data.activeWorkout?.exercises.map(exercise => exercise.id)).toEqual(['se_2', 'se_1']);
 
             // After move, Setup panel should remain open on ex_bench (now at index 1)
             const setupInputAfter = container.querySelector('#setup-se_1') as HTMLInputElement;

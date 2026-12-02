@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, cleanup } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useTrainingExercises } from '../../../src/hooks/useTrainingExercises';
 import type { Exercise } from '../../../src/types';
@@ -16,6 +16,7 @@ describe('Exercise library draft identity and encrypted recovery', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();

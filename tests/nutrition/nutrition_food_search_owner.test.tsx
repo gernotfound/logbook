@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useNutritionMeals } from '../../src/hooks/useNutritionMeals';
 import { useAppStore } from '../../src/store/useAppStore';
@@ -18,7 +18,10 @@ function ownerWithFood(id: string, name: string) {
 }
 
 describe('owner-scoped food search', () => {
-    afterEach(() => useAppStore.setState({ userData: previousData, dataOwner: previousOwner }));
+    afterEach(() => {
+        cleanup();
+        useAppStore.setState({ userData: previousData, dataOwner: previousOwner });
+    });
 
     it('drops the previous owners search hits during an authenticated owner transition', () => {
         const writableAuth = auth as unknown as { currentUser: typeof auth.currentUser };
@@ -78,7 +81,7 @@ describe('owner-scoped food search', () => {
             await act(async () => { complete({ ok: true, status: 'synced' }); await saving; });
             expect(result.current.searchQuery).toBe('riso');
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
 
@@ -108,8 +111,8 @@ describe('owner-scoped food search', () => {
                 await act(async () => { rejectSave(new Error('old account write rejected')); await saving; });
                 expect(alert).not.toHaveBeenCalled();
             } finally {
-                useAppStore.setState({ dispatchDomainOperation: previousDispatch });
-                useDialogStore.setState({ showAlert: previousAlert });
+                act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
+                act(() => { useDialogStore.setState({ showAlert: previousAlert }); });
             }
         },
     );

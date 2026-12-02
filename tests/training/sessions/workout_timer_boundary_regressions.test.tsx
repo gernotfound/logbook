@@ -19,12 +19,12 @@ describe('Workout timer and session fail-safe', () => {
 
     test('WorkoutTimer handles absent, stopped and future device-timer snapshots', () => {
       const owner = storageOwner();
-      const { container: c1, unmount: unmount1 } = renderWithProviders(<WorkoutTimer />);
+      const { container: c1, unmount: unmount1 } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
       expect(c1.textContent).toContain('00:00');
       unmount1();
 
       writeWorkoutTimerSnapshot(stoppedWorkoutTimer(), owner);
-      const { container: c2, unmount: unmount2 } = renderWithProviders(<WorkoutTimer />);
+      const { container: c2, unmount: unmount2 } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
       expect(c2.textContent).toContain('00:00');
       unmount2();
 
@@ -33,7 +33,7 @@ describe('Workout timer and session fail-safe', () => {
         version: 1, state: 'running',
         startTime: Date.now() + 10000, accumulated: 0,
       }, owner);
-      const { container: c3 } = renderWithProviders(<WorkoutTimer />);
+      const { container: c3 } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
       expect(c3.textContent).toContain('00:00');
     });
 
