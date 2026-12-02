@@ -92,7 +92,8 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
 
   // The public ingress consumes its own network budget before calling
   // Kinde. AuthGate still checks the private session and its per-cookie limit.
-  if (enforcePublicSessionLimit && url.pathname === '/api/auth/session') {
+  if (enforcePublicSessionLimit && (url.pathname === '/api/auth/session'
+    || url.pathname === '/api/auth/kinde/transfer/status')) {
     const limiter = env.SESSION_RATE_LIMITER;
     if (typeof limiter?.limit !== 'function') return denied(503);
     try {
