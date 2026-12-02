@@ -208,12 +208,26 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         const source = await inspectKindeGuestTransferSource();
         const before = await get(guestKey);
         const key = 'logbook:v2:guest:kinde-transfer-intent';
-        const original = Storage.prototype.setItem;
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, name, value) {
-            if (name === key) throw new DOMException('Quota exhausted', 'QuotaExceededError');
-            return original.call(this, name, value);
-        });
+        const original = localStorage;
+        let failedWrites = 0;
+        // The browser storage gateway uses the installed global Storage. Wrap
+        // that boundary rather than spying on a prototype that jsdom bypasses.
+        vi.stubGlobal('localStorage', {
+            getItem: (name: string) => original.getItem(name),
+            setItem: (name: string, value: string) => {
+                if (name === key) {
+                    failedWrites += 1;
+                    throw new DOMException('Quota exhausted', 'QuotaExceededError');
+                }
+                original.setItem(name, value);
+            },
+            removeItem: (name: string) => original.removeItem(name),
+            clear: () => original.clear(),
+            key: (index: number) => original.key(index),
+            get length() { return original.length; },
+        } satisfies Storage);
         await expect(reserveKindeGuestTransferIntent(source, 'login')).rejects.toThrow();
+        expect(failedWrites).toBe(1);
         expect(sessionStorage.getItem('logbook:kinde-guest-transfer-tab-intent')).toBeNull();
         expect(localStorage.getItem(key)).toBeNull();
         expect(await get(guestKey)).toBe(before);
