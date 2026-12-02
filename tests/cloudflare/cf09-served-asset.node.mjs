@@ -296,7 +296,7 @@ async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/
       child.once('close', code => done({ code, stdout, stderr, urls }));
     });
     const sleepCalls = existsSync(sleepLog)
-      ? readFileSync(sleepLog, 'utf8').trim().split('\\n') : [];
+      ? readFileSync(sleepLog, 'utf8').trim().split('\n') : [];
     assert.ok(sleepCalls.every(seconds => seconds === '3' || seconds === '0'),
       'release smoke must request only the reviewed retry/diagnostic delays');
     return { ...result, sleepCalls };
@@ -313,8 +313,8 @@ void test('release HTML smoke retries a transient edge 404 and requires exact by
   ]);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/', '/']);
-  assert.match(result.stdout, /Cloudflare asset verified/);  assert.deepEqual(result.sleepCalls, ['3']);
-
+  assert.match(result.stdout, /Cloudflare asset verified/);
+  assert.deepEqual(result.sleepCalls, ['3']);
 });
 
 void test('release HTML smoke accepts late edge convergence only with exact bytes', async () => {
@@ -324,8 +324,8 @@ void test('release HTML smoke accepts late edge convergence only with exact byte
   ]);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/', '/', '/', '/', '/']);
-  assert.match(result.stdout, /Cloudflare asset verified/);  assert.deepEqual(result.sleepCalls, Array(4).fill('3'));
-
+  assert.match(result.stdout, /Cloudflare asset verified/);
+  assert.deepEqual(result.sleepCalls, Array(4).fill('3'));
 });
 
 void test('release HTML smoke retries an interrupted transfer without accepting incomplete bytes', async () => {
@@ -335,18 +335,18 @@ void test('release HTML smoke retries an interrupted transfer without accepting 
   ]);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/', '/']);
+  assert.deepEqual(result.sleepCalls, ['3']);
 });
 
-void test('release HTML smoke rejects errors after eight attempts  assert.deepEqual(result.sleepCalls, ['3']);
- even if diagnostics recover', async () => {
+void test('release HTML smoke rejects errors after eight attempts even if diagnostics recover', async () => {
   const result = await runReleaseShellSmoke([
     ...Array.from({ length: 8 }, () => ({ status: 404, mime: 'text/html', body: 'missing' })),
     { status: 200, mime: 'text/html', body: 'synthetic-shell' },
   ]);
   assert.equal(result.code, 1, result.stdout + result.stderr);
   assert.equal(result.urls.length, 10);
-  assert.match(result.stdout, /exact: bytes recovered; the initial mismatch still fails this deployment/);  assert.deepEqual(result.sleepCalls, [...Array(7).fill('3'), '0', '0']);
-
+  assert.match(result.stdout, /exact: bytes recovered; the initial mismatch still fails this deployment/);
+  assert.deepEqual(result.sleepCalls, [...Array(7).fill('3'), '0', '0']);
   assert.match(result.stdout, /Deployment rejected/);
   assert.doesNotMatch(result.stdout, /Cloudflare asset verified/);
 });
@@ -357,10 +357,9 @@ void test('release PWA shortcut smoke retries transient 404 and verifies the app
     { status: 200, mime: 'text/html', body: 'synthetic-shell' },
   ], true);
   assert.equal(result.code, 0, result.stdout + result.stderr);
-  assert.deepEqual(result.urls, ['/?tab=training', '/?tab=training']); 
+  assert.deepEqual(result.urls, ['/?tab=training', '/?tab=training']);
   assert.deepEqual(result.sleepCalls, ['3']);
 });
-
 
 void test('release PWA icon smoke retries edge 404 then verifies exact PNG bytes and MIME', async () => {
   const result = await runReleaseShellSmoke([
@@ -368,7 +367,7 @@ void test('release PWA icon smoke retries edge 404 then verifies exact PNG bytes
     { status: 200, mime: 'image/png', body: 'synthetic-icon-bytes' },
   ], false, '/icon-192.png');
   assert.equal(result.code, 0, result.stdout + result.stderr);
-  assert.deepEqual(result.urls, ['/icon-192.png', '/icon-192.png']); 
+  assert.deepEqual(result.urls, ['/icon-192.png', '/icon-192.png']);
   assert.deepEqual(result.sleepCalls, ['3']);
   assert.match(result.stdout, /Cloudflare asset verified/);
 });
@@ -388,7 +387,7 @@ void test('release bootstrap JavaScript tolerates transient 404 only with exact 
     { status: 200, mime: 'application/javascript', body: 'synthetic-icon-bytes' },
   ], false, '/appearance.js');
   assert.equal(result.code, 0, result.stdout + result.stderr);
-  assert.deepEqual(result.urls, ['/appearance.js', '/appearance.js']); 
+  assert.deepEqual(result.urls, ['/appearance.js', '/appearance.js']);
   assert.deepEqual(result.sleepCalls, ['3']);
 });
 
