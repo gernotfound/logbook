@@ -358,6 +358,11 @@ salvataggio. Cookie, owner, consenso, scadenza, controllo del vault e
 purge continuano a recintare questo stato. Gli editor e la vista restano
 chiusi. Al ritorno online si riapre l'archivio con readiness trusted e
 si riconcilia la ricevuta originale prima di consentire un nuovo intento.
+Se il writer ha già verificato la ricevuta D1 e persistito l'ACK, un errore
+della rilettura sposta la UI in `refresh-required`. Finché sessione,
+consenso, scadenza, controllo vault e purge restano validi, è visibile
+solo la conferma cloud. Gli editor restano rimossi fino a una nuova readiness
+trusted. Riaprire l'archivio non ripete l'operazione originale.
 Un errore terminale durante il submit rilascia lo stesso scope
 senza eliminare ciphertext o journal. Le regressioni coprono React e
 Worker/AuthGate/D1/IndexedDB sintetici con risposta persa **dopo**

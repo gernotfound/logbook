@@ -807,6 +807,79 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
         } finally { fixture.close(); }
     });
 
+    it.each(['offline', 'session read unavailable'])(
+        'retains a verified D1 ACK when archive readback fails (%s)',
+        async failure => {
+            const fixture = await createCloudKeyHttpFixture([uid]);
+            try {
+                await fixture.consent(uid);
+                const client = browser(fixture);
+                let blockReadiness = false;
+                const send: typeof fetch = async (input, init) => {
+                    if (blockReadiness && String(input) === '/api/auth/session') {
+                        throw new TypeError('synthetic readback failure');
+                    }
+                    const response = await client.send(input, init);
+                    if (String(input) === '/v1/sync/receipt' && response.ok) {
+                        blockReadiness = true;
+                        if (failure === 'offline') online = false;
+                    }
+                    return response;
+                };
+                const realm = await openKindeCandidateFitnessRealm({ ...client, send, expected });
+                await expect(realm.submit({ type: 'profile.patch', patch: { height: '188' } }))
+                    .resolves.toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+                expect(blockReadiness).toBe(true);
+                expect(realm.isConfirmedRefreshCurrent()).toBe(true);
+                expect(realm.isOfflinePendingCurrent()).toBe(false);
+                expect(realm.isCurrent()).toBe(false);
+                expect(realm.snapshot()).toBeNull();
+                expect(isVaultUnlocked(owner)).toBe(false);
+                expect(await get('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
+
+                const calls = client.paths.length;
+                await expect(realm.submit({ type: 'profile.patch', patch: { neck: '40' } }))
+                    .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(client.paths).toHaveLength(calls);
+
+                online = true;
+                blockReadiness = false;
+                await expect(realm.refresh()).resolves.toMatchObject({ data: { profile: { height: '188' } } });
+                expect(realm.snapshot()?.data.profile?.neck).not.toBe('40');
+                expect(realm.isConfirmedRefreshCurrent()).toBe(false);
+                expect(realm.isCurrent()).toBe(true);
+                expect(client.paths.filter(path => path === '/v1/sync/commit')).toHaveLength(1);
+                expect(fixture.count('sync_receipts', uid)).toBe(1);
+                realm.close();
+            } finally { fixture.close(); }
+        },
+    );
+
+    it('does not present a confirmed save across session rotation during archive readback', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            let receiptRead = false;
+            const send: typeof fetch = async (input, init) => {
+                if (receiptRead && String(input) === '/api/auth/session') client.rotate();
+                const response = await client.send(input, init);
+                if (String(input) === '/v1/sync/receipt' && response.ok) receiptRead = true;
+                return response;
+            };
+            const realm = await openKindeCandidateFitnessRealm({ ...client, send, expected });
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '188' } }))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(receiptRead).toBe(true);
+            expect(realm.isConfirmedRefreshCurrent()).toBe(false);
+            expect(realm.snapshot()).toBeNull();
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(client.paths.filter(path => path === '/v1/sync/commit')).toHaveLength(1);
+            expect(isVaultUnlocked(owner)).toBe(false);
+            realm.close();
+        } finally { fixture.close(); }
+    });
+
     it('applies the deadline again inside IndexedDB after a local writer yields', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
