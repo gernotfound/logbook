@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { mockLibrary } from './exerciseSearchTestFixture';
 import { ExerciseSearchDropdown } from '../../../src/components/Training/ExerciseSearchDropdown';
 import type { ExerciseLibraryItem } from '../../../src/types';
@@ -177,7 +177,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
 
             const input = container.querySelector('input') as HTMLInputElement;
             fireEvent.focus(input);
-            input.focus();
+            act(() => { input.focus(); });
             expect(document.activeElement).toBe(input);
             expect(container.querySelector('[role="listbox"]')).not.toBeNull();
 

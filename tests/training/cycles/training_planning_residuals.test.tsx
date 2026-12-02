@@ -182,7 +182,7 @@ describe('training planning residual regressions', () => {
         await act(async () => { finish(); });
         expect((activate as HTMLButtonElement).disabled).toBe(false);
         expect(container.querySelector('.planning-cycle-item')?.getAttribute('aria-busy')).toBe('false');
-        fireEvent.click(activate);
+        await act(async () => { fireEvent.click(activate); });
         expect(onSetActive).toHaveBeenCalledTimes(2);
     });
 

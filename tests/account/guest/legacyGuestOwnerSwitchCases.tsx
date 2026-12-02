@@ -42,14 +42,13 @@ export function registerLegacyGuestOwnerSwitchCases({
         render(<AuthProvider><App /></AuthProvider>);
         let aRun!: Promise<void>;
         act(() => { (auth as any).currentUser = userA; aRun = authCallback(userA); });
-        await aCommitEntered;
+        await act(async () => { await aCommitEntered; });
         expect(screen.getByRole('status', { name: 'Preparazione account in corso' })).toBeTruthy();
         let bRun!: Promise<void>;
         act(() => { (auth as any).currentUser = userB; bRun = authCallback(userB); });
         // B must wait behind A's held guest lifecycle lock. Releasing A's
         // suspended local commit comes BEFORE observing B's rejection.
-        releaseACommit();
-        await act(async () => { await aRun; await bRun; });
+        await act(async () => { releaseACommit(); await aRun; await bRun; });
 
         // B cannot inherit the merge/skip decision that was bound to A.
         await waitFor(() => expect(screen.getByText('Accesso non completato')).toBeTruthy());
@@ -71,8 +70,10 @@ export function registerLegacyGuestOwnerSwitchCases({
         let retryB!: Promise<void>;
         act(() => { retryB = authCallback(userB); });
         await waitFor(() => expect(DB.loadCloudPayload).toHaveBeenCalledTimes(2));
-        releaseBCloud({ data: cloudB, completeMonths: [], cloudDocuments: new Map() });
-        await act(async () => { await retryB; });
+        await act(async () => {
+            releaseBCloud({ data: cloudB, completeMonths: [], cloudDocuments: new Map() });
+            await retryB;
+        });
 
         await waitFor(() => expect(document.getElementById('app-container')).toBeTruthy());
         expect(localStorage.getItem(GUEST_KEY)).toBeNull();
