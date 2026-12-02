@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,19 @@ import { test } from 'node:test';
 import { withFixture } from './cf02-documents-fixture.mjs';
 import { inspectOfflineRecoverySqlitePair } from '../../scripts/check-cloudflare-recovery-sqlite-snapshot.mjs';
 
+function addRealD1ProviderMetadata(sqlite, migrationDirectory) {
+  // A D1-managed SQLite image has two provider-owned tables in addition to
+  // application migrations. This fixture mirrors read-only provider metadata.
+  sqlite.exec('CREATE TABLE _cf_KV (\\n        key TEXT PRIMARY KEY,\\n        value BLOB\\n      ) WITHOUT ROWID');
+  sqlite.exec('CREATE TABLE "d1_migrations"(\\n\\t\\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\\n\\t\\tname       TEXT UNIQUE,\\n\\t\\tapplied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\\n)');
+  const names = readdirSync(new URL(migrationDirectory, import.meta.url))
+    .filter(name => /^[0-9]{4}_[a-z0-9_]+\\.sql$/.test(name)).sort();
+  for (const [index, name] of names.entries()) {
+    sqlite.prepare('INSERT INTO d1_migrations (id, name) VALUES (?, ?)').run(index + 1, name);
+  }
+  return names.length;
+}
+
 void test('REST-4: cold SQLite copy checks full schema, data integrity and external sealed generation', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-sqlite-'));
   const applicationPath = join(dir, 'application.sqlite');
@@ -16,6 +29,10 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
   try {
     await withFixture(async (app, _other, recovery) => {
       recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed', generation=3");
+      const appMigrations = addRealD1ProviderMetadata(app.sqlite, '../../cloudflare/api/migrations/');
+      const recoveryMigrations = addRealD1ProviderMetadata(recovery.sqlite, '../../cloudflare/recovery/migrations/');
+      assert.equal(appMigrations, 21);
+      assert.equal(recoveryMigrations, 5);
       app.sqlite.prepare('VACUUM INTO ?').run(applicationPath);
       recovery.sqlite.prepare('VACUUM INTO ?').run(recoveryPath);
       const opts = { applicationPath, recoveryPath, expectedGeneration: '3' };
@@ -79,6 +96,24 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
       assert.throws(() => inspectOfflineRecoverySqlitePair({
         ...opts, applicationPath: wildcardHiding, expectedGeneration: '5',
       }), /schema differs/);
+
+      const absentMigration = join(dir, 'missing-migration.sqlite');
+      copyFileSync(applicationPath, absentMigration);
+      const missing = new DatabaseSync(absentMigration);
+      try { missing.exec('DELETE FROM d1_migrations WHERE id = 21'); }
+      finally { missing.close(); }
+      assert.throws(() => inspectOfflineRecoverySqlitePair({
+        ...opts, applicationPath: absentMigration, expectedGeneration: '5',
+      }), /migration ledger differs/);
+
+      const alteredProvider = join(dir, 'altered-provider-metadata.sqlite');
+      copyFileSync(recoveryPath, alteredProvider);
+      const extraProvider = new DatabaseSync(alteredProvider);
+      try { extraProvider.exec('ALTER TABLE _cf_KV ADD COLUMN unexpected TEXT'); }
+      finally { extraProvider.close(); }
+      assert.throws(() => inspectOfflineRecoverySqlitePair({
+        ...opts, recoveryPath: alteredProvider, expectedGeneration: '5',
+      }), /provider schema missing or unexpected/);
 
       const brokenFk = join(dir, 'dangling-foreign-key.sqlite');
       copyFileSync(applicationPath, brokenFk);
