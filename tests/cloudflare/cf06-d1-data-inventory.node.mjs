@@ -38,10 +38,12 @@ function verifyClassification(db, entries, reviewedColumns, ownerLinks, scope) {
     else assert.ok(columns.includes(owner), name + ' owner column missing');
     if (owner === 'uid') assert.ok(columns.includes('uid'), name);
     if (owner === 'cursor_uid') assert.equal(account, 'control', name);
+    // node:sqlite returns null-prototype rows; normalize for strict comparisons.
     const actualLinks = db.prepare(`
       SELECT "table" AS parent, "from" AS childColumn, "to" AS parentColumn,
         on_delete AS onDelete FROM pragma_foreign_key_list(?)
-    `).all(name);
+    `).all(name).map(({ parent, childColumn, parentColumn, onDelete }) =>
+      ({ parent, childColumn, parentColumn, onDelete }));
     if (owner === 'uid' && !ROOT_OWNER_TABLES[scope].includes(name)) {
       const expected = ownerLinks[name];
       assert.ok(Array.isArray(expected) && expected.length === 2, name + ' missing owner link review');
