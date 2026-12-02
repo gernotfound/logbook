@@ -117,13 +117,10 @@ const COUNTS_SQL = `SELECT
   (SELECT COUNT(*) FROM kinde_account_erasure_completions) AS completions,
   (SELECT COUNT(*) FROM kinde_erasure_targets) AS targets`;
 
-export async function readCf06Snapshot({ phase, account, token, request = fetch, historicalNames = null }) {
-  assert.ok(phase === 'before' || phase === 'after');
+/** Read-only inventory shared by independently pinned schema transitions. */
+export async function readCf06Inventory({ account, token, request = fetch }) {
   assert.match(account ?? '', /^[0-9a-f]{32}$/, 'Invalid Cloudflare account');
   assert.ok(typeof token === 'string' && token.length > 0, 'Missing separate D1 migration token');
-  // The actual production workflow passes no override: any pending migration
-  // after 0021 aborts before contacting D1 or running Wrangler migrations.
-  verifyCf06MigrationSource(historicalNames === null ? {} : { names: historicalNames });
 
   async function read(target, endpoint, sql) {
     const response = await request(`${API}/accounts/${account}/d1/database/${target.id}${endpoint}`, {
@@ -152,7 +149,15 @@ export async function readCf06Snapshot({ phase, account, token, request = fetch,
     'SELECT mode, generation FROM recovery_control WHERE singleton = 1');
   recovery.denials = await read(TARGETS.recovery, '/query',
     'SELECT COUNT(*) AS count FROM recovery_account_erasure_denials');
-  return { phase, app, recovery };
+  return { app, recovery };
+}
+
+export async function readCf06Snapshot({ phase, account, token, request = fetch, historicalNames = null }) {
+  assert.ok(phase === 'before' || phase === 'after');
+  // The historical 0021 operator workflow remains intentionally pinned;
+  // pending 0022 must be rejected before any remote read or write.
+  verifyCf06MigrationSource(historicalNames === null ? {} : { names: historicalNames });
+  return { phase, ...await readCf06Inventory({ account, token, request }) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
