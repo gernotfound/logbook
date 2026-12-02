@@ -12,6 +12,7 @@ import { lockAllVaults } from '../sync/secureArchiveSession';
 import { useAppStore } from '../../store/useAppStore';
 import { assertKindeGuestTransferSourceStillIntact, inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
 import {
+    abandonKindeGuestTransferIntentExplicitly,
     cancelKindeGuestTransferIntent,
     readKindeGuestTransferIntentForOwnTab,
     reserveKindeGuestTransferIntent,
@@ -230,6 +231,49 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         await expect(revalidateKindeGuestTransferIntent(intent, source)).rejects.toThrow();
         expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
         expect(await get(guestKey)).toBe(newest);
+    });
+
+
+    it('can explicitly retire a stranded reservation after losing sessionStorage, without touching business', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const original = await get(guestKey);
+        sessionStorage.clear();
+        expect(() => readKindeGuestTransferIntentForOwnTab()).toThrow();
+        await abandonKindeGuestTransferIntentExplicitly(intent.id);
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
+        expect(await get(guestKey)).toBe(original);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+        await expect(reserveKindeGuestTransferIntent(source, 'register')).resolves.toMatchObject({
+            mode: 'register',
+        });
+    });
+
+    it('does not let explicit recovery retire a new attempt or another guest generation', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const stored = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent');
+        await expect(abandonKindeGuestTransferIntentExplicitly('e'.repeat(32))).rejects.toThrow();
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(stored);
+        localStorage.setItem(GUEST_SESSION_KEY, 'a'.repeat(32));
+        await expect(abandonKindeGuestTransferIntentExplicitly(intent.id)).rejects.toThrow();
+        await expect(cancelKindeGuestTransferIntent(intent.id)).rejects.toThrow();
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(stored);
+    });
+
+    it('fails closed on forged receipt fields or revoked guest consent', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const key = 'logbook:v2:guest:kinde-transfer-intent';
+        const raw = localStorage.getItem(key)!;
+        localStorage.setItem(key, JSON.stringify({ ...intent, boundUid: 'foreign-account' }));
+        expect(() => readKindeGuestTransferIntentForOwnTab()).toThrow();
+        await expect(abandonKindeGuestTransferIntentExplicitly(intent.id)).rejects.toThrow();
+        localStorage.setItem(key, raw);
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        expect(() => readKindeGuestTransferIntentForOwnTab()).toThrow();
+        await expect(revalidateKindeGuestTransferIntent(intent, source)).rejects.toThrow();
+        expect(localStorage.getItem(key)).toBe(raw);
     });
 
 });
