@@ -817,7 +817,7 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
                 const after = await readAuthenticatedCloudflareCheckpoint(
                     () => transport.scanAll(), uid, accountKey, 1, client.stillCurrent,
                 );
-                expect(after.documents.get('')?.business.profile).toMatchObject({ height: '183' });
+                expect(after.documents.get('')?.business).toMatchObject({ profile: { height: '183' }, legalConsent: null });
                 const persisted = await unlockVaultForOwner(owner);
                 try {
                     const local = (await readLocal(owner))!;
@@ -827,6 +827,7 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
                     expect(local.cloudflareReplicaClaim).toBeUndefined();
                     expect(local.cloudflareDelivery).toBeUndefined();
                     expect(local.retiredReplicaTransferDraft).toEqual(draft);
+                    expect(local.data.legalConsent).toEqual(draft?.sourceData.legalConsent);
                 } finally { persisted.release(); }
                 reopened.close();
             } finally { accountKey.fill(0); }

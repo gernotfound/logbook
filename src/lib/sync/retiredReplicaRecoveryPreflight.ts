@@ -291,6 +291,16 @@ export function preflightRetiredReplicaRecovery(
 
     const base = projectDocuments(local.baseline, catalog);
     const current = projectDocuments(local.data, catalog);
+    const baseRoot = base.get('');
+    const currentRoot = current.get('');
+    // Hydration obtains consent from the trusted Kinde/D1 status, while a
+    // normal fitness write leaves the corresponding encrypted field null.
+    // Compare that exact cloud representation only when local consent agrees.
+    if (baseRoot && currentRoot && cloud.documents.get('')?.business.legalConsent === null
+        && equal(local.baseline.legalConsent, local.data.legalConsent)) {
+        baseRoot.legalConsent = null;
+        currentRoot.legalConsent = null;
+    }
     // A divergent cloud is not evidence of a remote conflict until the
     // original journal itself accounts for the local business version.
     // Keep this proof ahead of diagnostics that compare local and remote.

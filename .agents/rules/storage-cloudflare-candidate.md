@@ -325,6 +325,12 @@ viene sequenziato sul checkpoint remoto; il replay di **tutti** i documenti
 proposti deve essere identico nella proiezione business prima del CAS cifrato.
 Il CAS ricontrolla epoch/owner tramite guard, replica/journal di origine,
 intent e revisione osservata; rigetta edit concorrenti senza purge.
+Il consenso trusted nel vault proviene dal controllo Kinde/D1. Nella
+proiezione usata dal preflight un campo `legalConsent: null` nel documento
+fitness cifrato è compatibile soltanto con la stessa prova locale in baseline
+e dati. Il confronto dei metadati causali resta esatto. L'adozione conserva
+il consenso locale nell'archivio e compila il journal sui documenti cloud,
+senza introdurre il consenso come operazione fitness.
 L'escrow, con tutte le versioni originali, resta cifrato nell'archivio anche
 dopo un futuro ACK; l'ACK ordinario richiede una distinta receipt D1
 content-bound. L'accesso candidato non installa un owner fitness pubblico.

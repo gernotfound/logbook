@@ -126,7 +126,11 @@ export async function adoptRetiredReplicaHandoff(
         }
         saved = validateLocalEnvelope({
             ...current, actorId, actorSeq: sequenced.actorSeq, clock: sequenced.clock,
-            baseline, data, pending: sequenced.operations, replica: claim.identity,
+            // Consent is trusted state installed by the Kinde bridge. It is
+            // not re-adopted or journaled from the encrypted fitness root.
+            baseline: { ...baseline, legalConsent: current.baseline.legalConsent },
+            data: { ...data, legalConsent: current.data.legalConsent },
+            pending: sequenced.operations, replica: claim.identity,
             syncMetaByDocument: checkpoint.syncMetaByDocument,
             completeMonths: [...new Set([...current.completeMonths,
                 ...[...proposed.keys()].filter(path => path !== '').map(path => path.split('/')[1])])],

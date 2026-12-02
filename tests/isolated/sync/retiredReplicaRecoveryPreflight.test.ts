@@ -621,6 +621,23 @@ describe('retired replica handoff to a new causal actor', () => {
             .business.profile).toMatchObject({ height: '171' });
     });
 
+    it('matches a null cloud consent field while preserving separately trusted local consent', async () => {
+        const original = (await readLocal(owner))!;
+        const cloud = await checkpoint();
+        const root = cloud.documents.get('')!;
+        const withCloudConsent = (consent: unknown) => ({ ...cloud, documents: new Map(cloud.documents)
+            .set('', { ...root, business: { ...root.business, legalConsent: consent } }) });
+        expect(preflightRetiredReplicaRecovery(uid, original, withCloudConsent(null), control(), catalog))
+            .toMatchObject({ kind: 'baseline-unchanged' });
+        expect(preflightRetiredReplicaRecovery(uid, original,
+            withCloudConsent({ ...legal, acceptedAt: '2026-11-17T00:00:00.000Z' }), control(), catalog))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+        expect(preflightRetiredReplicaRecovery(uid, {
+            ...original, data: { ...original.data, legalConsent: { ...legal, acceptedAt: '2026-11-17T00:00:00.000Z' } },
+        }, withCloudConsent(null), control(), catalog))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'local-replay-diverged' });
+    });
+
     it.each(['rollback', 'document', 'metadata', 'active-lineage', 'possible-lost-ack'] as const)(
         'preserves the unclaimed transfer and ciphertext if first staging sees %s', async reason => {
             const original = (await readLocal(owner))!;
