@@ -18,14 +18,20 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
     const originalController = await first.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
     expect(originalController).toContain('/sw.js');
+    const originalAppEntry = await first.evaluate(() => document.querySelector<HTMLScriptElement>(
+      'script[type="module"][src^="/assets/"]',
+    )?.getAttribute('src'));
+    expect(originalAppEntry).toMatch(/^\/assets\/.+\.js$/);
 
     await first.addScriptTag({ type: 'module', url: new URL(oldBridge, first.url()).href });
     await first.waitForFunction(() => Boolean(window.kindePwaBridge));
     await first.evaluate(async () => { await window.kindePwaBridge!.open(); });
+    const previousVersion = await first.evaluate(() => window.kindePwaBridge!.version);
+    expect(previousVersion).not.toContain('-e2e-next');
     expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.owner))
       .toBe('user:k_' + 'T'.repeat(43));
     expect(await first.evaluate(() => window.kindePwaBridge!.verifyReload())).toBe(true);
-    firstCommitStatuses.length = 0;
+    expect(firstCommitStatuses).toEqual([]);
     allowFirstCommit();
 
     // Persist the Kinde intent offline in the real browser IndexedDB, not in
@@ -86,11 +92,17 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     await expect(first.locator('html')).not.toHaveAttribute('data-kinde-pwa-build', 'previous');
     await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
     expect(await first.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain('/sw.js');
+    const nextAppEntry = await first.evaluate(() => document.querySelector<HTMLScriptElement>(
+      'script[type="module"][src^="/assets/"]',
+    )?.getAttribute('src'));
+    expect(nextAppEntry).toMatch(/^\/assets\/.+\.js$/);
+    expect(nextAppEntry).not.toBe(originalAppEntry);
 
     // The new JavaScript realm has no retained plaintext, so reopen using the
     // same test entry *from the next build* and verify the actual pending batch.
     await first.addScriptTag({ type: 'module', url: new URL(newBridge, first.url()).href });
     await first.waitForFunction(() => Boolean(window.kindePwaBridge));
+    expect(await first.evaluate(() => window.kindePwaBridge!.version)).toBe(process.env.LOGBOOK_E2E_NEXT_VERSION);
     await first.evaluate(async () => { await window.kindePwaBridge!.open(); });
     expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.data.profile?.height)).toBe('183');
     expect(await readKindeSealedArchive(first)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
