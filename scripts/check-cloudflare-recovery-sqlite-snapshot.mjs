@@ -70,9 +70,10 @@ function verifyProviderTables(db, migrations) {
   // and a one-to-one ordered migration ledger on the reconstructed snapshot.
   const providerTables = db.prepare(`SELECT name, sql FROM sqlite_schema
     WHERE type = 'table' AND name IN ('_cf_KV', 'd1_migrations')
-    ORDER BY name`).all();
+    ORDER BY name`).all().map(row => ({ name: row.name, sql: row.sql }));
   assert.deepEqual(providerTables, PROVIDER_TABLES, 'D1 provider schema missing or unexpected');
-  const actual = db.prepare('SELECT id, name FROM d1_migrations ORDER BY id').all();
+  const actual = db.prepare('SELECT id, name FROM d1_migrations ORDER BY id').all()
+    .map(row => ({ id: row.id, name: row.name }));
   assert.deepEqual(actual, migrations.map((name, index) => ({ id: index + 1, name })),
     'D1 applied migration ledger differs from local complete manifest');
 }
