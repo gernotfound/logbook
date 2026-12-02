@@ -20,6 +20,9 @@ const ROOT_OWNER_TABLES = Object.freeze({
 function verifyClassification(db, entries, reviewedColumns, ownerLinks, scope) {
   assert.deepEqual(tableNames(db), Object.keys(entries).sort(), 'every D1 table needs an explicit classification');
   assert.ok(ROOT_OWNER_TABLES[scope], 'unknown D1 scope');
+  // Schema-declared owner links do not protect rows if FK enforcement is disabled.
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1,
+    'foreign-key enforcement must be enabled for owner inventory checks');
   const linkedOwnerTables = Object.entries(entries).filter(([name, entry]) =>
     entry[0] === 'uid' && !ROOT_OWNER_TABLES[scope].includes(name)).map(([name]) => name).sort();
   assert.deepEqual(Object.keys(ownerLinks).sort(), linkedOwnerTables,
@@ -86,6 +89,10 @@ void test('the full actual application and recovery schemas have classified tabl
   app.exec('ALTER TABLE auth_principals ADD COLUMN future_personal_field TEXT');
   assert.throws(() => verifyClassification(app, inventory.application, inventory.reviewedSchemaColumns.application,
     inventory.reviewedOwnerLinks.application, 'application'), /auth_principals columns require inventory review/);
+  recovery.exec('ALTER TABLE recovery_account_erasure_denials ADD COLUMN future_subject TEXT');
+  assert.throws(() => verifyClassification(recovery, inventory.recovery, inventory.reviewedSchemaColumns.recovery,
+    inventory.reviewedOwnerLinks.recovery, 'recovery'),
+    /recovery_account_erasure_denials columns require inventory review/);
 });
 
 
@@ -110,6 +117,13 @@ void test('computed personal columns and unlinked owner tables cannot silently i
     future_personal_child: ['auth_principals', 'RESTRICT'] };
   assert.throws(() => verifyClassification(fresh, entries, reviewedColumns, reviewedLinks, 'application'),
     /future_personal_child owner reference must be enforced by SQLite/);
+  fresh.exec('DROP TABLE future_personal_child');
+  fresh.exec('CREATE TABLE future_personal_child (uid TEXT PRIMARY KEY REFERENCES auth_principals(uid) ON DELETE CASCADE)');
+  assert.throws(() => verifyClassification(fresh, entries, reviewedColumns, reviewedLinks, 'application'),
+    /future_personal_child owner reference must be enforced by SQLite/);
+  fresh.exec('PRAGMA foreign_keys = OFF');
+  assert.throws(() => verifyClassification(fresh, entries, reviewedColumns, reviewedLinks, 'application'),
+    /foreign-key enforcement must be enabled/);
 });
 
 void test('explicit runtime cleanup allowlists and orphan-health proof agree with the inventory', (t) => {
