@@ -3,7 +3,7 @@ import type { OutgoingHttpHeaders } from 'node:http';
 import api from '../../cloudflare/api/worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import {
-    CALLBACK, ISSUER, ORIGIN, fixture as createKindeHttpFixture,
+    ISSUER, ORIGIN, fixture as createKindeHttpFixture,
 } from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
 import { buildClient, startHttpsFixture } from './kindeReplicaFixture';
 
@@ -22,8 +22,24 @@ export async function withKindeHostedPwa<T>(
     const client = await buildClient('account-app');
     const provider = await createKindeHttpFixture();
     const contexts: BrowserContext[] = [];
-    let server: Awaited<ReturnType<typeof startHttpsFixture>> | undefined;
+    type TlsFixture = Awaited<ReturnType<typeof startHttpsFixture>>;
+    let server: TlsFixture | undefined;
+    let issuerServer: TlsFixture | undefined;
     try {
+        // Use an actual second TLS origin for the hosted redirect. A synthetic
+        // origin fulfilled by Playwright does not exercise browser navigation.
+        const issuerListening = issuerServer = await startHttpsFixture(async (incoming, outgoing) => {
+            const url = new URL(incoming.url ?? '/', ISSUER);
+            if (incoming.method !== 'GET' || url.pathname !== '/oauth2/auth' || url.origin !== ISSUER || !server) {
+                outgoing.writeHead(404).end();
+                return;
+            }
+            const location = provider.authorizeBrowser(url, server.origin);
+            outgoing.writeHead(303, { Location: location, 'Cache-Control': 'no-store' }).end();
+        });
+        const browserIssuer = new URL(issuerListening.origin);
+        // Same loopback address, different site for the browser's cookie policy.
+        browserIssuer.hostname = 'localhost';
         const listening = server = await startHttpsFixture(async (incoming, outgoing) => {
             const origin = server!.origin;
             const url = new URL(incoming.url ?? '/', origin);
@@ -65,9 +81,13 @@ export async function withKindeHostedPwa<T>(
             const cookies = response.headers.getSetCookie();
             if (cookies.length > 0) outgoingHeaders['set-cookie'] = cookies;
             const location = response.headers.get('location');
-            if (location && new URL(location, ORIGIN).origin === ORIGIN) {
+            if (location) {
                 const target = new URL(location, ORIGIN);
-                outgoingHeaders.location = new URL(target.pathname + target.search, origin).href;
+                if (target.origin === ORIGIN) {
+                    outgoingHeaders.location = new URL(target.pathname + target.search, origin).href;
+                } else if (target.origin === ISSUER) {
+                    outgoingHeaders.location = new URL(target.pathname + target.search, browserIssuer).href;
+                }
             }
             outgoing.writeHead(response.status, outgoingHeaders).end(Buffer.from(await response.arrayBuffer()));
         });
@@ -77,16 +97,13 @@ export async function withKindeHostedPwa<T>(
                 serviceWorkers: 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
             });
             contexts.push(context);
-            await context.route('**/*', async route => {
+            await context.route('**/*', route => {
                 const request = route.request();
                 const url = new URL(request.url());
-                if (url.origin === listening.origin) return route.continue();
-                if (url.origin === ISSUER && url.pathname === '/oauth2/auth' && request.isNavigationRequest()) {
-                    const location = provider.authorizeBrowser(url, listening.origin);
-                    if (new URL(location).pathname !== CALLBACK) throw new Error('Unexpected browser callback');
-                    return route.fulfill({ status: 303, headers: { location, 'cache-control': 'no-store' } });
-                }
-                return route.abort('blockedbyclient');
+                const permitted = url.origin === listening.origin
+                    || (url.origin === browserIssuer.origin && url.pathname === '/oauth2/auth'
+                        && request.isNavigationRequest());
+                return permitted ? route.continue() : route.abort('blockedbyclient');
             });
             const page = await context.newPage();
             await page.goto(listening.origin);
@@ -102,7 +119,7 @@ export async function withKindeHostedPwa<T>(
     } finally {
         try { await Promise.all(contexts.map(context => context.close())); }
         finally {
-            try { await server?.close(); }
+            try { await Promise.all([server?.close(), issuerServer?.close()]); }
             finally { provider.close(); }
         }
     }

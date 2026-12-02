@@ -47,7 +47,7 @@ export function buildClient(kind: ClientKind): Promise<ClientBundle> {
 
 async function compileClient(kind: ClientKind): Promise<ClientBundle> {
     const entries: Record<ClientKind, URL> = {
-        'account-app': new URL('./kindeAppBrowserEntry.ts', import.meta.url),
+        'account-app': new URL('./kindeAppBrowserEntry.tsx', import.meta.url),
         planning: new URL('./kindePlanningBrowserEntry.ts', import.meta.url),
         consent: new URL('../../src/lib/auth/kindeCandidateConsent.ts', import.meta.url),
         withdrawal: new URL('../../src/lib/auth/kindeCandidateWithdrawal.ts', import.meta.url),
@@ -190,7 +190,7 @@ export async function startHttpsFixture(serve: (request: IncomingMessage, respon
         const certFile = join(work, 'cert.pem');
         execFileSync('openssl', [
             'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-            '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
+            '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost',
             '-keyout', keyFile, '-out', certFile,
         ], { stdio: 'ignore' });
         const [key, cert] = await Promise.all([readFile(keyFile), readFile(certFile)]);

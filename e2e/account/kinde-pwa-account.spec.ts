@@ -3,7 +3,13 @@ import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive } from './kindeReplicaFixture';
 
 async function signIn(page: Page) {
-    await page.getByRole('button', { name: 'Accedi con Kinde' }).click();
+    const [start, callback] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/kinde/start', { timeout: 15_000 }),
+        page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/kinde/callback', { timeout: 15_000 }),
+        page.getByRole('button', { name: 'Accedi con Kinde' }).click(),
+    ]);
+    expect(start.status()).toBe(303);
+    expect(callback.status()).toBe(303);
     await expect(page.getByText('Identità e consenso verificati.', { exact: true })
         .or(page.getByRole('button', { name: 'Conferma consenso' }))).toBeVisible();
     const cookies = await page.context().cookies(page.url());
