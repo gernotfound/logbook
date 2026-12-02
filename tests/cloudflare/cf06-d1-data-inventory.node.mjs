@@ -126,6 +126,33 @@ void test('computed personal columns and unlinked owner tables cannot silently i
     /foreign-key enforcement must be enabled/);
 });
 
+void test('terminal account completion cannot omit a physical erasure category', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec('PRAGMA foreign_keys = ON');
+  applyCurrentD1Schema(db);
+  const terminalGuards = db.prepare(
+    "SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' " +
+    "AND tbl_name = 'kinde_account_erasure_completions' " +
+    "AND name IN ('kinde_account_erasure_completion_fence', 'kinde_account_erasure_activity_terminal_fence')"
+  ).all();
+  assert.deepEqual(terminalGuards.map(row => row.name).sort(),
+    ['kinde_account_erasure_activity_terminal_fence', 'kinde_account_erasure_completion_fence']);
+  const sql = terminalGuards.map(row => row.sql).join('\n');
+  const requiredEmpty = Object.entries(inventory.application)
+    .filter(([, entry]) => ['account-chunk', 'health-chunk', 'health-terminal'].includes(entry[3]))
+    .map(([name]) => name);
+  assert.equal(requiredEmpty.length, 8, 'review the physical erasure categories if policy changes');
+  for (const name of requiredEmpty) {
+    // Match a positive EXISTS inside the BEFORE INSERT fence, not a mere
+    // table name or a NOT EXISTS in unrelated trigger code.
+    const exists = new RegExp('\\b(?:WHEN|OR)\\s+EXISTS\\s*\\(\\s*SELECT\\s+1\\s+FROM\\s+' + name + '\\b', 'i');
+    assert.match(sql, exists, name + ' needs a terminal residue fence');
+  }
+  assert.doesNotMatch(sql.replace('FROM auth_sessions', 'FROM removed_session_guard'),
+    /\b(?:WHEN|OR)\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+auth_sessions\b/i);
+});
+
 void test('explicit runtime cleanup allowlists and orphan-health proof agree with the inventory', (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
