@@ -409,7 +409,12 @@ void test('Kinde selects the newest exact-main verification from unfiltered trus
     await assert.rejects(planVerifiedPrivateRelease(f.options), /Missing trusted completed/);
     assert.equal(f.planCalls.length, 0);
   }
-  for (const patch of [{ conclusion: 'failure' }, { status: 'in_progress', conclusion: null }]) {
+  for (const patch of [
+    { conclusion: 'failure' }, { status: 'in_progress', conclusion: null },
+    { run_attempt: 0 }, { path: '.github/workflows/other.yml' },
+    { repository: { full_name: 'other/logbook' } },
+    { head_repository: { full_name: 'fork/logbook' } }, { id: 0 },
+  ]) {
     const newer = { ...valid.verificationRun, id: 45, ...patch };
     const f = releaseFixture({ workflowPath: kindeWorkflow,
       verificationRuns: [newer, valid.verificationRun],

@@ -235,14 +235,14 @@ export async function verifyCompletedMainRelease({ repository, sha, runId, runAt
     // a newer failed or unfinished run must never be hidden by an older PASS.
     const listed = api(root + 'workflows/verification.yml/runs?per_page=100').workflow_runs;
     if (!Array.isArray(listed)) throw new Error('Missing trusted completed exact-main verification run');
-    run = listed.filter(candidate => candidate?.head_sha === sha
-      && candidate.head_branch === 'main'
-      && candidate.path === verificationPath && candidate.event === 'push'
-      && candidate.repository?.full_name === repository
-      && candidate.head_repository?.full_name === repository
-      && Number.isSafeInteger(candidate.id) && candidate.id > 0
-      && Number.isSafeInteger(candidate.run_attempt) && candidate.run_attempt > 0)
-      .sort((a, b) => b.id - a.id)[0];
+    // Do not discard malformed same-SHA main pushes before choosing the newest run:
+    // doing so could let an older successful run authorize an ambiguous release.
+    const candidates = listed.filter(candidate => candidate?.head_sha === sha
+      && candidate.head_branch === 'main' && candidate.event === 'push');
+    if (candidates.some(candidate => !Number.isSafeInteger(candidate.id) || candidate.id <= 0)) {
+      throw new Error('Missing trusted completed exact-main verification run');
+    }
+    run = candidates.sort((a, b) => b.id - a.id)[0];
   }
   if (!isSuccessfulRun(run, { repository, sha, path: verificationPath, event: 'push' })
     || (eventName === 'workflow_run' && (String(run.id) !== runId || String(run.run_attempt) !== runAttempt))) {
