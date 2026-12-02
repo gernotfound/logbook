@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { KindeCandidateSettings } from './KindeCandidateSettings';
@@ -11,7 +11,7 @@ vi.mock('../../hooks/usePWAInstall', () => ({
 }));
 
 describe('Kinde owner Settings', () => {
-    afterEach(() => useAppearanceStore.setState({ preference: 'system', resolvedTheme: 'light' }));
+    afterEach(() => { act(() => { useAppearanceStore.setState({ preference: 'system', resolvedTheme: 'light' }); }); });
 
     it('uses device-only appearance without guest business state and keeps account management available', () => {
         const onBack = vi.fn();

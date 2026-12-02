@@ -506,7 +506,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         }
         const { rerender } = render(<Candidate session={confirmed(1)} />);
         expect(screen.queryByRole('button', { name: 'Salva pianificazione' })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Apri account' }));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Apri account' })); });
         fireEvent.change(await screen.findByLabelText(/Giorni ON/), { target: { value: '3' } });
         fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'Prova' } });
         fireEvent.click(screen.getByRole('button', { name: 'Salva pianificazione' }));
@@ -518,7 +518,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             origin: 'user-edited',
         });
         expect(screen.queryByRole('button', { name: 'Salva pianificazione' })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica salvataggio' }));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Verifica salvataggio' })); });
         expect(await screen.findByDisplayValue('Prova')).toBeDefined();
         expect(screen.queryByRole('status')).toBeNull();
         expect(fake.refresh).toHaveBeenCalledTimes(1);

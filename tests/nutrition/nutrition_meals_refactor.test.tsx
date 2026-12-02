@@ -45,7 +45,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
         }
     });
 
-    it('preserves date navigation, search add, meal editing, and removal callbacks', () => {
+    it('preserves date navigation, search add, meal editing, and removal callbacks', async () => {
         const setSelectedDate = vi.fn();
         const handleSearch = vi.fn();
         const addFood = vi.fn();
@@ -115,7 +115,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Modifica porzione di Avena' }));
         screen.getByRole('heading', { level: 2, name: /Modifica porzione/i });
 
-        fireEvent.click(screen.getByRole('button', { name: 'Rimuovi' }));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Rimuovi' })); });
         expect(removeFood).toHaveBeenCalledWith('m1');
     });
 

@@ -243,7 +243,7 @@ describe('pre-session readiness contract', () => {
             expect(useAppStore.getState().localWorkout?.waterLiters).toBeUndefined();
             expect(dispatchDomainOperation).not.toHaveBeenCalled();
 
-            fireEvent.click(screen.getByRole('button', { name: 'Salva e termina' }));
+            await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Salva e termina' })); });
 
             await waitFor(() => expect(dispatchDomainOperation).toHaveBeenCalledTimes(1));
             const operation = dispatchDomainOperation.mock.calls[0][0];

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import { act, screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
@@ -97,7 +97,7 @@ describe('Training cycle end date', () => {
                 expect(container.textContent).toContain((screen.getByLabelText('Data di fine') as HTMLInputElement).value);
             });
 
-            it('T1.5.5: Submitting CycleEditor form produces valid TrainingCycle conforming to schema', () => {
+            it('T1.5.5: Submitting CycleEditor form produces valid TrainingCycle conforming to schema', async () => {
                 const onSave = vi.fn();
                 const routines: WorkoutRoutine[] = [{ id: 'r1', name: 'Scheda A', exercises: [] }];
 
@@ -121,7 +121,7 @@ describe('Training cycle end date', () => {
 
                 // Submit
                 const submitBtn = screen.getByText(/Salva ciclo/i);
-                fireEvent.click(submitBtn);
+                await act(async () => { fireEvent.click(submitBtn); });
 
                 expect(onSave).toHaveBeenCalledTimes(1);
                 const savedCycle = onSave.mock.calls[0][0];

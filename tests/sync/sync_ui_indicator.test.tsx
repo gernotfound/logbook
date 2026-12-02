@@ -93,7 +93,7 @@ describe('Sync UI — indicator', () => {
             workout,
           });
         });
-        void quietPromise?.catch(() => {});
+        // Preserve the immediate presentation assertion before settling either durable operation.
         expect(useAppStore.getState().syncPresentation).toBe('quiet-workout');
 
         act(() => {
@@ -110,8 +110,13 @@ describe('Sync UI — indicator', () => {
             activePains: [],
           });
         });
-        void finalPromise?.catch(() => {});
         expect(useAppStore.getState().syncPresentation).toBe('normal');
+        // Flush only after checking both in-flight states; otherwise later chart
+        // renders escape React's test boundary and can mask stale sync updates.
+        await act(async () => {
+          await useAppStore.getState().flushPendingSyncs();
+          await Promise.allSettled([quietPromise, finalPromise]);
+        });
       });
 
 

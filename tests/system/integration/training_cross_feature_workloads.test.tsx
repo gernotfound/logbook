@@ -174,7 +174,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
             expect(state.userData?.routines?.[0].exercises.length).toBe(1);
         });
 
-        it('T4.3: Scenario: "12-Week Mesociclo Setup & Routine Rotation Preview"', () => {
+        it('T4.3: Scenario: "12-Week Mesociclo Setup & Routine Rotation Preview"', async () => {
             const routines: WorkoutRoutine[] = [
                 { id: 'r1', name: 'Upper Power', exercises: [] },
                 { id: 'r2', name: 'Lower Power', exercises: [] },
@@ -212,7 +212,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
 
             // Submit
             const submitBtn = screen.getByText(/Salva ciclo/i);
-            fireEvent.click(submitBtn);
+            await act(async () => { fireEvent.click(submitBtn); });
 
             expect(onSaveCycle).toHaveBeenCalledTimes(1);
             const savedCycle: TrainingCycle = onSaveCycle.mock.calls[0][0];
