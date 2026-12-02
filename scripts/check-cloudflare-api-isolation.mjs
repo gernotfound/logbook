@@ -107,6 +107,7 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
     && frontend?.main === './auth-proxy.mjs'
     && frontend?.assets?.run_worker_first?.join(',') ===
       ['/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
+    '/api/auth/kinde/transfer/status',
         '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback', '/api/auth/kinde/deletion/status',
         '/api/auth/kinde/deletion/event',
         '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES].join(',')
