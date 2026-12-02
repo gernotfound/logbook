@@ -65,7 +65,7 @@ type EntryProps = {
     // continues observing Kinde identity without enabling fitness or D1.
     candidateMode?: 'preparation' | 'fitness';
     candidateActivityEnabled?: boolean;
-    // A second opt-in isolates destructive withdrawal and post-revocation rights.
+    // Preparation-only screens require a separate lifecycle opt-in; fitness always keeps withdrawal and rights.
     candidateLifecycleEnabled?: boolean;
     onLocalGuest?: (stillCurrent: () => boolean) => Promise<void>;
 };
