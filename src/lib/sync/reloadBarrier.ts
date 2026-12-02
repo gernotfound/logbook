@@ -69,7 +69,7 @@ function isConsentSuspended(owner: string): boolean {
         || status === 'erasure-required' || status === 'stale-request';
 }
 
-export async function prepareForReload(options: ReloadOptions = {}) {
+export async function prepareForReload(options: ReloadOptions = {}): Promise<ReturnType<typeof captureSession> & { kindeReloadEpoch?: number }> {
     const session = captureSession();
     flushSync(() => draftRegistry.flushAll({ strict: true }));
     // Kinde fitness owns a separate encrypted journal and does not install a
