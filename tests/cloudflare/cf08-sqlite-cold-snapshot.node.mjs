@@ -70,6 +70,16 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
         ...opts, applicationPath: modifiedApp, expectedGeneration: '5',
       }), /schema differs/);
 
+      const wildcardHiding = join(dir, 'sqlite-like-wildcard.sqlite');
+      copyFileSync(applicationPath, wildcardHiding);
+      const unexpected = new DatabaseSync(wildcardHiding);
+      try { unexpected.exec('CREATE TABLE sqliteXshadow (hidden INTEGER)'); }
+      finally { unexpected.close(); }
+      // A LIKE 'sqlite_%' filter would incorrectly hide this user table.
+      assert.throws(() => inspectOfflineRecoverySqlitePair({
+        ...opts, applicationPath: wildcardHiding, expectedGeneration: '5',
+      }), /schema differs/);
+
       const brokenFk = join(dir, 'dangling-foreign-key.sqlite');
       copyFileSync(applicationPath, brokenFk);
       const dangling = new DatabaseSync(brokenFk);
