@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, fireEvent, render, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, cleanup } from '@testing-library/react';
 import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
@@ -26,6 +26,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();

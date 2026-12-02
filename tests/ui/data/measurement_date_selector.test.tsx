@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, renderHook, act } from '@testing-library/react';
+import { render, screen, renderHook, act, cleanup } from '@testing-library/react';
 import { emptyUserData, idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -24,6 +24,7 @@ describe('Measurement date navigation', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
@@ -239,6 +240,7 @@ describe('Measurement date navigation', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();

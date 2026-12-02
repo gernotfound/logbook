@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useNutritionMeals } from '../../src/hooks/useNutritionMeals';
 import { useAppStore } from '../../src/store/useAppStore';
@@ -18,7 +18,10 @@ function ownerWithFood(id: string, name: string) {
 }
 
 describe('owner-scoped food search', () => {
-    afterEach(() => useAppStore.setState({ userData: previousData, dataOwner: previousOwner }));
+    afterEach(() => {
+        cleanup();
+        useAppStore.setState({ userData: previousData, dataOwner: previousOwner });
+    });
 
     it('drops the previous owners search hits during an authenticated owner transition', () => {
         const writableAuth = auth as unknown as { currentUser: typeof auth.currentUser };

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, renderHook, act } from '@testing-library/react';
+import { render, screen, fireEvent, renderHook, act, cleanup } from '@testing-library/react';
 import React from 'react';
 import DataMeasurements from '../../../src/components/Data/DataMeasurements';
 import DataView from '../../../src/components/Data/DataView';
@@ -87,6 +87,7 @@ describe('UI Alignments - R3 & R4', () => {
     });
 
     afterEach(() => {
+        cleanup();
         vi.restoreAllMocks();
         useAppStore.getState().resetStore();
     });
