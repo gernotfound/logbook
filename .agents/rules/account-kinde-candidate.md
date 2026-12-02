@@ -16,9 +16,9 @@ rimangono indipendenti.
 
 La sequenza consentita per il rollout è documentata in
 [CF-03 Recovery identity rollout](../../docs/operations/cf03-recovery-identity-rollout.md).
-Il binding Recovery inerte verso la D1 EU è distribuito su entrambi i
-Worker dalla PR #1605. Il pin esterno e la flag restano assenti dai
-manifest. Prima di abilitarli occorrono prove indipendenti di recovery,
+La PR #1605 ha introdotto il binding Recovery inerte nei due Worker.
+I manifest dichiarano `RECOVERY_DB` e preservano le variabili esterne con
+`keep_vars`. Prima di abilitarli occorrono prove indipendenti di recovery,
 readback delle versioni attive e rilascio coordinato. Una decisione
 terminale già registrata richiede continuità del controllo anche durante
 una sospensione o un ripristino.
@@ -59,12 +59,12 @@ di deny account, poi la stessa generazione aperta. Inconsistenze, quota,
 timeout o registro sigillato negano accesso, senza UID o successo presunto.
 Il logout non deve dipendere dal consenso salute.
 
-**NON ATTIVO IN PRODUCTION:** il flag non compare nei manifest Worker e
-i Worker Kinde/AuthGate non dispongono del binding `RECOVERY_DB`.
-Finché manca l'opt-in, questo controllo addizionale non viene eseguito:
-la PWA mantiene identity-only, senza fitness pubblico. Prima del GO
-occorre verificare IAM/binding live, pin esterno e accensione coordinata
-Kinde/AuthGate, non solo il codice o un singolo servizio. Una D1 aperta
+Il binding `RECOVERY_DB` consente di raggiungere il registro. Per attestare
+la protezione in Production verificare IAM, binding e fase sulle versioni
+che servono traffico su **entrambi** i Worker, poi confrontare il pin esterno
+con la generazione aperta della D1 indipendente. Il [runbook Recovery](../../docs/operations/cf03-recovery-identity-rollout.md)
+distingue binding inerte, pin presente e attivazione coordinata. Senza opt-in
+il controllo addizionale resta spento. Una D1 aperta
 con due letture non fornisce transazione atomica cross-D1: replay,
 restore/seal e sessioni post-bookmark restano controlli obbligatori.
 
@@ -73,7 +73,7 @@ restore/seal e sessioni post-bookmark restano controlli obbligatori.
 
 **Non inferire:** una feature implementata in codice candidato non equivale a montaggio nel frontend pubblico o autorizzazione fitness.
 
-**Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); verificare [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
+**Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); i gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Composizione React candidata:** `App` monta l’ingresso Kinde e il suo
 lifecycle fitness in base alla modalità dell’unico osservatore condiviso
@@ -85,9 +85,9 @@ React. I test sintetici montano lo stesso `App` con il provider esplicito
 Il mount candidato non è autorizzazione: il realm si apre soltanto dopo consenso
 trusted, sessione/epoch e readiness cifrata; Kinde non diventa un finto
 `currentUser` Firebase e nessun writer guest può essere riusato.
-L'attivazione del candidato non deve essere rilasciata prima di
-chiudere i gate in [stato Cloudflare](../../docs/operations/cloudflare-current-state.md),
-compresi Recovery, lifecycle account e prove PWA sui dispositivi reali.
+Preparare e provare il candidato con accesso pubblico chiuso. L'ammissione
+ristretta richiede C0–C5 verificati e il GO C6 della #1063. Il collaudo
+su provider e dispositivi reali alimenta la decisione separata di apertura pubblica.
 Preservare i test del percorso identity-only e del candidato isolato fino al cutover provato.
 
 **Contratto Production dopo il ritiro del collaudo (candidato 29/11/2026):**
@@ -99,8 +99,8 @@ solo il Worker Kinde compone rispettivamente il login hosted o
 Le credenziali non passano dalla PWA. Il vecchio `/?collaudo-kinde=1`
 non monta più fitness/consenso; ogni `/v1/*` candidato resta 404
 nel Worker pubblico anche se flag di test obsoleti sono presenti.
-Kinde identity-only **non concede accesso salute**, e il recovery D1
-resta sigillato. I checkpoint sottostanti sono storici e non autorizzano
+Kinde identity-only **non concede accesso salute**. Verificare modalità e
+generazione correnti della D1 nel preflight Recovery. I checkpoint sottostanti sono storici e non autorizzano
 la riapertura dell'ambiente di prova.
 
 ### CF-03 — Prenotazione locale guest→Kinde (candidato, 02/12/2026)

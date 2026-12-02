@@ -6,9 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** i checkpoint datati descrivono il candidato e non certificano il runtime pubblico; usare [quadro operativo Cloudflare](../../docs/operations/cloudflare-current-state.md) per l'ultimo readback documentato.
-
-> **Checkpoint 24/11:** gli incrementi datati nei dossier collegati descrivono anche stadi storici. La [mappa corrente](../../docs/operations/cloudflare-current-state.md) distingue le funzioni candidate già integrate da quelle mancanti. Il pubblico resta identity-only.
+Per il lavoro corrente consultare i gate della [#1063](https://github.com/gernotfound/logbook/issues/1063). Il [registro Cloudflare](../../docs/operations/cloudflare-current-state.md) conserva i readback datati del candidato e del percorso pubblico identity-only.
 
 ## Percorsi specialistici (lettura selettiva)
 

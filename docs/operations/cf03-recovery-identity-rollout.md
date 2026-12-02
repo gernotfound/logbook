@@ -1,6 +1,6 @@
 # CF-03/08 — Attivazione coordinata della barriera Recovery per Kinde/AuthGate
 
-**Procedura candidata · CRITICAL · non autorizza modifiche Production.** Ambito: Worker Kinde HTTP, AuthGate privato, D1 applicativa e Recovery D1 indipendente. Non apre le API fitness né sostituisce le prove CF-05/06/09. Fonti normative: [AGENTS.md](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [Kinde candidato](../../.agents/rules/account-kinde-candidate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md), [stato Cloudflare](cloudflare-current-state.md). Prima di eseguire un singolo passo verificare HEAD e provider effettivi: questo file non è un censimento live.
+**Procedura candidata · CRITICAL · non autorizza modifiche Production.** Ambito: Worker Kinde HTTP, AuthGate privato, D1 applicativa e Recovery D1 indipendente. Non apre le API fitness né sostituisce le prove CF-05/06/09. Fonti normative: [AGENTS.md](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [Kinde candidato](../../.agents/rules/account-kinde-candidate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md). Le fasi A–D qui sotto riguardano il solo rollout Recovery. Per i prerequisiti del collaudo fitness usare C0–C6 della [#1063](https://github.com/gernotfound/logbook/issues/1063). Prima di eseguire un singolo passo verificare HEAD e provider effettivi: questo file non è un censimento live.
 
 ## Fase A completata. Attivazione in attesa di prove
 
