@@ -23,8 +23,12 @@ function makeSentinel() {
 
 let mockRequest: ReturnType<typeof vi.fn>;
 let sentinel: ReturnType<typeof makeSentinel>;
+let initialWakeLock: PropertyDescriptor | undefined;
+let initialVisibility: PropertyDescriptor | undefined;
 
 beforeEach(() => {
+    initialWakeLock = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+    initialVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
     sentinel = makeSentinel();
     mockRequest = vi.fn().mockResolvedValue(sentinel);
     Object.defineProperty(navigator, 'wakeLock', {
@@ -40,7 +44,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
+    if (initialWakeLock) Object.defineProperty(navigator, 'wakeLock', initialWakeLock);
+    else Reflect.deleteProperty(navigator, 'wakeLock');
+    if (initialVisibility) Object.defineProperty(document, 'visibilityState', initialVisibility);
+    else Reflect.deleteProperty(document, 'visibilityState');
 });
 
 // -------- Tests --------

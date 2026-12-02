@@ -396,4 +396,23 @@ describe('service worker registration and visibility checks', () => {
     unmount();
     vi.useRealTimers();
   });
+  test('teardown restores browser property descriptors after hidden SW and fake-timer simulations', () => {
+    const originalWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    const originalVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: vi.fn() }, configurable: true,
+    });
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    const beforeFakeClock = Date.now();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2010-01-01T00:00:00.000Z'));
+    expect(Date.now()).toBe(Date.parse('2010-01-01T00:00:00.000Z'));
+
+    teardownReloadPromptTest();
+
+    expect(Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')).toEqual(originalWorker);
+    expect(Object.getOwnPropertyDescriptor(document, 'visibilityState')).toEqual(originalVisibility);
+    expect(Date.now()).toBeGreaterThan(beforeFakeClock - 60_000);
+  });
+
 });

@@ -36,7 +36,9 @@ function workout(id: string, reps = '8'): WorkoutSession {
 }
 
 describe('Audit 18 device-critical persistence', () => {
+    let initialVisibility: PropertyDescriptor | undefined;
     beforeEach(async () => {
+        initialVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
         localStorage.clear();
         owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
@@ -60,6 +62,8 @@ describe('Audit 18 device-critical persistence', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+        if (initialVisibility) Object.defineProperty(document, 'visibilityState', initialVisibility);
+        else Reflect.deleteProperty(document, 'visibilityState');
     });
 
     it.each([

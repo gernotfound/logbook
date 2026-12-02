@@ -22,7 +22,9 @@ const redirectRejected = Object.assign(new Error('redirect rejected'), { code: '
 let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
 describe('Google redirect lifecycle', () => {
+  let initialVisibility: PropertyDescriptor | undefined;
   beforeEach(() => {
+    initialVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
     vi.clearAllMocks();
     sessionStorage.clear();
     vi.mocked(getRedirectResult).mockResolvedValue(null);
@@ -34,6 +36,8 @@ describe('Google redirect lifecycle', () => {
 
   afterEach(() => {
     consoleErrorSpy.mockRestore();
+    if (initialVisibility) Object.defineProperty(document, 'visibilityState', initialVisibility);
+    else Reflect.deleteProperty(document, 'visibilityState');
   });
 
   it.each([

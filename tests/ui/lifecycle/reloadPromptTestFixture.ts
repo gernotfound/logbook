@@ -7,7 +7,8 @@ import * as pwaUpdateModule from '../../../src/lib/pwaUpdate';
 // Live bindings retain the per-test mock identities consumed by the SW adapter.
 export let mockSetNeedRefresh = vi.fn<(value: React.SetStateAction<boolean>) => void>();
 export let mockUpdateServiceWorker = vi.fn<(reloadPage?: boolean) => Promise<void>>();
-const originalServiceWorker = navigator.serviceWorker;
+const originalServiceWorkerDescriptor = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+const originalVisibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
 const originalStorageGetItem = localStorageMock.getItem.getMockImplementation()!;
 
 export function setupReloadPromptTest() {
@@ -20,10 +21,10 @@ export function setupReloadPromptTest() {
 }
 
 export function teardownReloadPromptTest() {
+  vi.useRealTimers();
   vi.restoreAllMocks();
-  Object.defineProperty(navigator, 'serviceWorker', {
-    value: originalServiceWorker,
-    writable: true,
-    configurable: true,
-  });
+  if (originalServiceWorkerDescriptor) Object.defineProperty(navigator, 'serviceWorker', originalServiceWorkerDescriptor);
+  else Reflect.deleteProperty(navigator, 'serviceWorker');
+  if (originalVisibilityDescriptor) Object.defineProperty(document, 'visibilityState', originalVisibilityDescriptor);
+  else Reflect.deleteProperty(document, 'visibilityState');
 }

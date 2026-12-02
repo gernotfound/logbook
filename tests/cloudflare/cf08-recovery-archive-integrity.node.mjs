@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -103,6 +103,13 @@ void test('REST-4: paired synthetic D1 snapshots can be independently verified a
       assert.equal((await inspectRecoveryArchive(signed)).result,
         'signed-archive-bytes-match-only');
 
+      const appLink = join(dir, 'app-symlink.sqlite');
+      const recoveryLink = join(dir, 'recovery-symlink.sqlite');
+      symlinkSync(appPath, appLink);
+      symlinkSync(recPath, recoveryLink);
+      await assert.rejects(inspectRecoveryArchive({ ...signed, appArchivePath: appLink }), /ELOOP/);
+      await assert.rejects(inspectRecoveryArchive({ ...signed, recoveryArchivePath: recoveryLink }), /ELOOP/);
+
       const manifestPath = join(dir, 'signed-manifest.json');
       writeFileSync(manifestPath, JSON.stringify(signed.attestation));
       const cli = fileURLToPath(new URL(
@@ -118,6 +125,13 @@ void test('REST-4: paired synthetic D1 snapshots can be independently verified a
       });
       assert.equal(ok.status, 0, ok.stderr);
       assert.equal(JSON.parse(ok.stdout).operationalReadiness, 'not-attested');
+      const manifestLink = join(dir, 'manifest-symlink.json');
+      symlinkSync(manifestPath, manifestLink);
+      const refusedLink = spawnSync(process.execPath, [cli, manifestLink, appPath, recPath], {
+        env, encoding: 'utf8', timeout: 5000,
+      });
+      assert.equal(refusedLink.status, 1);
+      assert.match(refusedLink.stderr, /STOP; no restore authorized/);
       const blocked = spawnSync(process.execPath, [cli, manifestPath, appPath, recPath], {
         env: { ...env, LOGBOOK_RECOVERY_ARCHIVE_MINIMUM_SEQUENCE: '6' },
         encoding: 'utf8', timeout: 5000,

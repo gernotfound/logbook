@@ -8,16 +8,19 @@ import {
   verifyRecoveryPinAttestation,
 } from '../../scripts/verify-cloudflare-recovery-pin-attestation.mjs';
 
+const expectedDatabaseId = 'b06447f8-47f2-476e-9772-332af43f1c29';
+const expectedFormat = 'thelogbook-cf08-recovery-pin-v1';
+
 function signedEvidence(generation = '2') {
   const keys = generateKeyPairSync('ed25519');
   const publicSpki = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
   const message = Buffer.from('TheLogBook:CF08:recovery-pin:v1'
-    + String.fromCharCode(10) + RECOVERY_PIN_DATABASE_ID
+    + String.fromCharCode(10) + expectedDatabaseId
     + String.fromCharCode(10) + generation + String.fromCharCode(10));
   assert.deepEqual(recoveryPinMessage(generation), message,
     'signature canonical bytes must match an independently built oracle');
   const attestation = {
-    format: RECOVERY_PIN_FORMAT, databaseId: RECOVERY_PIN_DATABASE_ID,
+    format: expectedFormat, databaseId: expectedDatabaseId,
     generation, signatureBase64: sign(null, message, keys.privateKey).toString('base64'),
   };
   return {
@@ -27,6 +30,9 @@ function signedEvidence(generation = '2') {
 }
 
 void test('signed external Recovery generation matches trusted key and independent floor', () => {
+  // A drift in production constants must fail independently of the synthetic signer.
+  assert.equal(RECOVERY_PIN_DATABASE_ID, expectedDatabaseId);
+  assert.equal(RECOVERY_PIN_FORMAT, expectedFormat);
   for (const generation of ['2', '3', '100']) {
     const evidence = signedEvidence(generation);
     const result = verifyRecoveryPinAttestation(evidence);

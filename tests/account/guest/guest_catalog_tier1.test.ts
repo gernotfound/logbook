@@ -137,8 +137,14 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             // Step 1: Initial Cold State (using a populated fixture since seed is empty)
             const stage1Catalog = {
                 manifest: { version: '1.0.0', schemaVersion: 1, docRefs: { exercises: 'exercises_v1', foods: 'foods_v1' }, itemCounts: { exercises: 5, foods: 5 } },
-                exercises: Array.from({ length: 5 }, (_, i) => ({ id: `ex-${i}`, name: `Ex ${i}`, isDefault: true, setsCount: 3 } as any)),
-                foods: Array.from({ length: 5 }, (_, i) => ({ id: `food-${i}`, name: `Food ${i}`, isCustom: false } as any))
+                exercises: Array.from({ length: 5 }, (_, i) => ({
+                    id: `ex-${i}`, name: `Ex ${i}`, isDefault: true, setsCount: 3,
+                    trackingType: 'weight_reps', muscles: ['chest'],
+                })),
+                foods: Array.from({ length: 5 }, (_, i) => ({
+                    id: `food-${i}`, name: `Food ${i}`, isCustom: false,
+                    kcal: 100 + i, pro: 10 + i, carbs: 20 + i, fat: 5 + i,
+                }))
             } as any;
 
             let visibleExercises = resolveEffectiveExercises(stage1Catalog.exercises);
@@ -146,13 +152,15 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             expect(visibleExercises.length).toBeGreaterThan(0);
             expect(visibleFoods.length).toBeGreaterThan(0);
 
-            // Step 2: IDB Cache retrieval
+            // Step 2: Same-process cached snapshot. Cold IndexedDB reopens are verified by catalogIntegrity.test.ts.
             await saveCatalogToCache(stage1Catalog);
             const stage2Catalog = await getCachedCatalog();
             visibleExercises = resolveEffectiveExercises(stage2Catalog.exercises);
             visibleFoods = resolveEffectiveFoods(stage2Catalog.foods);
             expect(visibleExercises.length).toBe(stage1Catalog.exercises.length);
-            expect(visibleFoods.length).toBe(stage1Catalog.foods.length);
+            expect(visibleFoods.map(food => [food.id, food.kcal])).toEqual(
+                stage1Catalog.foods.map((food: { id: string; kcal: number }) => [food.id, food.kcal])
+            );
 
             // Step 3: Remote Sync with same version (0 extra reads, no empty flash)
             const mockDb: any = { type: 'firestore_mock' };
@@ -174,7 +182,9 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             visibleFoods = resolveEffectiveFoods(syncResult.catalog.foods);
             // Verify that the previously visible items didn't disappear during the sync check
             expect(visibleExercises.length).toBe(stage1Catalog.exercises.length);
-            expect(visibleFoods.length).toBe(stage1Catalog.foods.length);
+            expect(visibleFoods.map(food => [food.id, food.kcal])).toEqual(
+                stage1Catalog.foods.map((food: { id: string; kcal: number }) => [food.id, food.kcal])
+            );
         });
 
         it('T1.6: Remote sync updates catalog seamlessly when a newer manifest version is detected', async () => {
