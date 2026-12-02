@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useSyncExternalStore, Suspense, lazy } from 'react';
 import { useAuth } from './hooks/useAuth';
+import { useSharedKindeAccountSession } from './contexts/auth/kindeAccountSessionContext';
 import { useAppStore } from './store/useAppStore';
 import { requiredUpdateHardReload } from './lib/sync/safeReload';
 import { scheduleSequentialIdlePreload } from './lib/backgroundPreload';
@@ -80,6 +81,7 @@ function App() {
 
 function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
   const { currentUser, loading, isGuest, guestMigrationStatus, retryGuestMigration, emailVerificationRequired, loginAsGuest } = useAuth();
+  const kindeFitnessCandidate = useSharedKindeAccountSession()?.mode === 'fitness';
   const healthConsentStatus = useSyncExternalStore(subscribeHealthConsent, () => currentUser ? currentHealthConsentStatus(currentUser.uid) : isGuest ? getGuestHealthConsentStatus() : currentHealthConsentStatus(undefined), () => 'checking' as const);
   useEffect(() => {
     if (!currentUser || isGuest || emailVerificationRequired) return;
@@ -289,7 +291,9 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
         <GlobalDialog />
         <div className="auth-entry">
           <h1 className="auth-entry-title">TheLogBook</h1>
-          <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />
+          {kindeFitnessCandidate
+            ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled onLocalGuest={loginAsGuest} />
+            : <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />}
         </div>
       </div>
     );

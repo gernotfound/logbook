@@ -1,0 +1,109 @@
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import type { OutgoingHttpHeaders } from 'node:http';
+import api from '../../cloudflare/api/worker.mjs';
+import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import {
+    CALLBACK, ISSUER, ORIGIN, fixture as createKindeHttpFixture,
+} from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
+import { buildClient, startHttpsFixture } from './kindeReplicaFixture';
+
+const entry = '/kinde-account-app.mjs';
+const stylesheet = '/kinde-account-app.css';
+
+// The browser navigates through the real first-party gateway and Worker.
+// Only TLS loopback is forwarded to an actual network server.
+export async function withKindeHostedPwa<T>(
+    browser: Browser,
+    run: (devices: {
+        first: Page; second: Page; sessions: () => number;
+        tokenExchanges: () => number; receipts: () => number;
+    }) => Promise<T>,
+): Promise<T> {
+    const client = await buildClient('account-app');
+    const provider = await createKindeHttpFixture();
+    const contexts: BrowserContext[] = [];
+    let server: Awaited<ReturnType<typeof startHttpsFixture>> | undefined;
+    try {
+        const listening = server = await startHttpsFixture(async (incoming, outgoing) => {
+            const origin = server!.origin;
+            const url = new URL(incoming.url ?? '/', origin);
+            if (url.origin !== origin) { outgoing.writeHead(400).end(); return; }
+            if (incoming.method === 'GET') {
+                if (url.pathname === '/') {
+                    outgoing.writeHead(200, {
+                        'Content-Type': 'text/html; charset=utf-8',
+                        'Referrer-Policy': 'same-origin',
+                    }).end(`<!doctype html><html lang="it"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TheLogBook</title><link rel="stylesheet" href="${stylesheet}"><div id="root"></div><script type="module" src="${entry}"></script></html>`);
+                    return;
+                }
+                if (url.pathname === entry) {
+                    outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(client.code);
+                    return;
+                }
+                if (url.pathname === stylesheet) {
+                    outgoing.writeHead(200, { 'Content-Type': 'text/css' }).end(client.css);
+                    return;
+                }
+            }
+
+            const headers = new Headers();
+            for (const [name, value] of Object.entries(incoming.headers)) {
+                if (typeof value === 'string') headers.set(name, value);
+            }
+            if (headers.get('origin') === origin) headers.set('origin', ORIGIN);
+            let body = '';
+            incoming.setEncoding('utf8');
+            for await (const chunk of incoming) body += chunk;
+            const response = await routeCandidateFirstPartyApi(new Request(ORIGIN + url.pathname + url.search, {
+                method: incoming.method, headers, body: body || null,
+            }), {
+                APP_ORIGIN: ORIGIN,
+                KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
+                D1_API: { fetch: (request: Request) => api.fetch(request, { ...provider.env, API_ORIGIN: ORIGIN }) },
+            });
+            const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(response.headers);
+            const cookies = response.headers.getSetCookie();
+            if (cookies.length > 0) outgoingHeaders['set-cookie'] = cookies;
+            const location = response.headers.get('location');
+            if (location && new URL(location, ORIGIN).origin === ORIGIN) {
+                const target = new URL(location, ORIGIN);
+                outgoingHeaders.location = new URL(target.pathname + target.search, origin).href;
+            }
+            outgoing.writeHead(response.status, outgoingHeaders).end(Buffer.from(await response.arrayBuffer()));
+        });
+
+        const createDevice = async () => {
+            const context = await browser.newContext({
+                serviceWorkers: 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
+            });
+            contexts.push(context);
+            await context.route('**/*', async route => {
+                const request = route.request();
+                const url = new URL(request.url());
+                if (url.origin === listening.origin) return route.continue();
+                if (url.origin === ISSUER && url.pathname === '/oauth2/auth' && request.isNavigationRequest()) {
+                    const location = provider.authorizeBrowser(url, listening.origin);
+                    if (new URL(location).pathname !== CALLBACK) throw new Error('Unexpected browser callback');
+                    return route.fulfill({ status: 303, headers: { location, 'cache-control': 'no-store' } });
+                }
+                return route.abort('blockedbyclient');
+            });
+            const page = await context.newPage();
+            await page.goto(listening.origin);
+            return page;
+        };
+        const first = await createDevice();
+        const second = await createDevice();
+        return await run({
+            first, second, tokenExchanges: provider.calls,
+            sessions: () => Number(provider.sqlite.prepare('SELECT COUNT(*) AS count FROM auth_sessions').get().count),
+            receipts: () => Number(provider.sqlite.prepare('SELECT COUNT(*) AS count FROM sync_receipts').get().count),
+        });
+    } finally {
+        try { await Promise.all(contexts.map(context => context.close())); }
+        finally {
+            try { await server?.close(); }
+            finally { provider.close(); }
+        }
+    }
+}

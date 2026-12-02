@@ -28,13 +28,13 @@ declare global {
     interface Window { kindeReplicaFixture?: KindeCandidateFitnessRealm }
 }
 
-type ClientKind = 'fitness' | 'planning' | 'consent' | 'withdrawal';
+type ClientKind = 'fitness' | 'planning' | 'consent' | 'withdrawal' | 'account-app';
 type ClientBundle = { code: string; css: string };
 
 // Bundles depend only on tracked source, not a test's cookies, D1, vault or
 // browser context. Cache only compilation, never any per-test state.
 const clientBundles = new Map<ClientKind, Promise<ClientBundle>>();
-function buildClient(kind: ClientKind): Promise<ClientBundle> {
+export function buildClient(kind: ClientKind): Promise<ClientBundle> {
     const cached = clientBundles.get(kind);
     if (cached) return cached;
     const pending = compileClient(kind).catch(error => {
@@ -46,13 +46,13 @@ function buildClient(kind: ClientKind): Promise<ClientBundle> {
 }
 
 async function compileClient(kind: ClientKind): Promise<ClientBundle> {
-    const entry = kind === 'planning'
-        ? new URL('./kindePlanningBrowserEntry.ts', import.meta.url)
-        : kind === 'consent'
-            ? new URL('../../src/lib/auth/kindeCandidateConsent.ts', import.meta.url)
-            : kind === 'withdrawal'
-                ? new URL('../../src/lib/auth/kindeCandidateWithdrawal.ts', import.meta.url)
-                : new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url);
+    const entries: Record<ClientKind, URL> = {
+        'account-app': new URL('./kindeAppBrowserEntry.ts', import.meta.url),
+        planning: new URL('./kindePlanningBrowserEntry.ts', import.meta.url),
+        consent: new URL('../../src/lib/auth/kindeCandidateConsent.ts', import.meta.url),
+        withdrawal: new URL('../../src/lib/auth/kindeCandidateWithdrawal.ts', import.meta.url),
+        fitness: new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url),
+    };
     const output = await build({
         configFile: false, envDir: false, publicDir: false, logLevel: 'error',
         define: {
@@ -62,10 +62,11 @@ async function compileClient(kind: ClientKind): Promise<ClientBundle> {
         build: {
             write: false,
             lib: {
-                entry: fileURLToPath(entry),
+                entry: fileURLToPath(entries[kind]),
                 formats: ['es'],
             },
-            ...(kind === 'planning' ? { rolldownOptions: { output: { codeSplitting: false } } } : {}),
+            ...((kind === 'planning' || kind === 'account-app')
+                ? { rolldownOptions: { output: { codeSplitting: false } } } : {}),
         },
     });
     const builds = Array.isArray(output) ? output : [output];
@@ -182,7 +183,7 @@ export async function readKindeSealedArchive(page: Page): Promise<unknown> {
     });
 }
 
-async function startHttpsFixture(serve: (request: IncomingMessage, response: ServerResponse) => Promise<void>) {
+export async function startHttpsFixture(serve: (request: IncomingMessage, response: ServerResponse) => Promise<void>) {
     const work = await mkdtemp(join(tmpdir(), 'kinde-replica-e2e-'));
     try {
         const keyFile = join(work, 'key.pem');
