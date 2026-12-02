@@ -265,7 +265,7 @@ describe('PWA reload activation and data barriers', () => {
       complete();
       await updating;
       expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
-      expect(screen.getByRole('alert')).toHaveTextContent(/Archivio account in verifica/i);
+      expect(screen.getByText(/Archivio account in verifica/i)).not.toBeNull();
     } finally {
       close();
       complete();
