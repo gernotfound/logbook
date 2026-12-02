@@ -45,7 +45,12 @@ export function teardownSyncUiTest() {
 
 export async function renderSettledApp(options: RenderOptions = {}) {
   const result = renderWithProviders(<><ReloadPrompt /><App /></>, options);
-  await act(async () => { await Promise.resolve(); });
+  // These specs immediately exercise sync transitions under fake timers. Resolve
+  // the real lazy Home view inside act so its Suspense reveal cannot race them.
+  await act(async () => { await import('../../src/components/Home/HomeView'); });
+  if (!result.container.querySelector('#view-home')) {
+    throw new Error('Sync UI fixture: lazy Home view did not finish rendering');
+  }
   return result;
 }
 
