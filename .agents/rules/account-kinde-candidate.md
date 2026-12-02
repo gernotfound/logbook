@@ -103,6 +103,34 @@ Kinde identity-only **non concede accesso salute**, e il recovery D1
 resta sigillato. I checkpoint sottostanti sono storici e non autorizzano
 la riapertura dell'ambiente di prova.
 
+### CF-03 — Prenotazione locale guest→Kinde (candidato, 02/12/2026)
+
+Il controllo `inspectKindeGuestTransferSource()` verifica con la barriera PWA
+le bozze e il journal locale prima di osservare un archivio guest AEAD.
+`reserveKindeGuestTransferIntent()` registra, solo dopo una **scelta esplicita**
+del chiamante, un intento owner-scoped in `localStorage` e una ricevuta
+della scheda in `sessionStorage`, sotto Web Lock guest. Il record non contiene
+dati fitness, UID Kinde, token, consenso account o ciphertext. Comprende
+generazione guest, revisione, epoca del vault, marker di consenso e modalità
+login/registrazione. Una scheda diversa non può adottarlo come proprio;
+un record malformato, sconosciuto o scaduto non è un slot libero.
+
+Un reload ordinario che preserva `sessionStorage` consente la lettura
+dell'intento; la perdita della ricevuta impone una **nuova scelta esplicita**:
+`abandonKindeGuestTransferIntentExplicitly()` elimina soltanto il record
+non segreto dopo aver verificato la generazione guest e la leggibilità del
+vault, mai i business data. `revalidateKindeGuestTransferIntent()` richiede
+anche che l'archivio sorgente cifrato coincida ancora con quanto osservato.
+Una copia autentica non autorizza comunque l'importazione in Kinde.
+
+**Non ancora implementati:** correlazione con l'esito OAuth firmato della
+stessa navigazione, scelta UX, consenso sanitario Kinde trusted, merge
+causale, commit IndexedDB per owner, receipt D1 e cleanup guest solo
+dopo conferma autorevole. Il pubblico resta `identityOnly`, con blocco
+guest→Kinde; questi helper non sono montati nella PWA e non costituiscono
+GO fitness né prova Safari/Production. La sola prenotazione non assegna
+dati o autorizzazioni al futuro UID.
+
 ## Integrazioni candidate e checkpoint datati
 
 ### CF-03/04 — Navigazione delle sezioni fitness candidate (30/11/2026)
