@@ -3,13 +3,7 @@ import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive } from './kindeReplicaFixture';
 
 async function signIn(page: Page) {
-    const [start, callback] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/kinde/start', { timeout: 15_000 }),
-        page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/kinde/callback', { timeout: 15_000 }),
-        page.getByRole('button', { name: 'Accedi con Kinde' }).click(),
-    ]);
-    expect(start.status()).toBe(303);
-    expect(callback.status()).toBe(303);
+    await page.getByRole('button', { name: 'Accedi con Kinde' }).click();
     await expect(page.getByText('Identità e consenso verificati.', { exact: true })
         .or(page.getByRole('button', { name: 'Conferma consenso' }))).toBeVisible();
     const cookies = await page.context().cookies(page.url());
@@ -20,11 +14,15 @@ async function signIn(page: Page) {
 
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
     test.setTimeout(60_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses }) => {
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
         await expect(first.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
         expect(sessions()).toBe(0);
         await signIn(first);
+        // Observe the responses at the gateway. WebKit's navigation
+        // instrumentation can omit the initial 303 while following it.
+        const exchange = [{ route: 'start', status: 303 }, { route: 'callback', status: 303 }];
+        expect(oauthStatuses).toEqual(exchange);
         expect(tokenExchanges()).toBe(1);
         expect(sessions()).toBe(1);
 
@@ -41,6 +39,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect.poll(receipts).toBe(1);
 
         await signIn(second);
+        expect(oauthStatuses).toEqual([...exchange, ...exchange]);
         expect(tokenExchanges()).toBe(2);
         expect(sessions()).toBe(2);
         await expect(second.getByRole('button', { name: 'Conferma consenso' })).toHaveCount(0);

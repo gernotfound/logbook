@@ -3,12 +3,13 @@ import type { OutgoingHttpHeaders } from 'node:http';
 import api from '../../cloudflare/api/worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import {
-    ISSUER, ORIGIN, fixture as createKindeHttpFixture,
+    CALLBACK, ISSUER, ORIGIN, START, fixture as createKindeHttpFixture,
 } from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
 import { buildClient, startHttpsFixture } from './kindeReplicaFixture';
 
 const entry = '/kinde-account-app.mjs';
 const stylesheet = '/kinde-account-app.css';
+type OAuthStatus = { route: 'start' | 'callback'; status: number };
 
 // The browser navigates through the real first-party gateway and Worker.
 // Only TLS loopback is forwarded to an actual network server.
@@ -16,12 +17,13 @@ export async function withKindeHostedPwa<T>(
     browser: Browser,
     run: (devices: {
         first: Page; second: Page; sessions: () => number;
-        tokenExchanges: () => number; receipts: () => number;
+        tokenExchanges: () => number; receipts: () => number; oauthStatuses: readonly OAuthStatus[];
     }) => Promise<T>,
 ): Promise<T> {
     const client = await buildClient('account-app');
     const provider = await createKindeHttpFixture();
     const contexts: BrowserContext[] = [];
+    const oauthStatuses: OAuthStatus[] = [];
     type TlsFixture = Awaited<ReturnType<typeof startHttpsFixture>>;
     let server: TlsFixture | undefined;
     let issuerServer: TlsFixture | undefined;
@@ -77,6 +79,9 @@ export async function withKindeHostedPwa<T>(
                 KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
                 D1_API: { fetch: (request: Request) => api.fetch(request, { ...provider.env, API_ORIGIN: ORIGIN }) },
             });
+            if (url.pathname === START || url.pathname === CALLBACK) {
+                oauthStatuses.push({ route: url.pathname === START ? 'start' : 'callback', status: response.status });
+            }
             const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(response.headers);
             const cookies = response.headers.getSetCookie();
             if (cookies.length > 0) outgoingHeaders['set-cookie'] = cookies;
@@ -111,10 +116,15 @@ export async function withKindeHostedPwa<T>(
         };
         const first = await createDevice();
         const second = await createDevice();
+        const countRows = (table: 'auth_sessions' | 'sync_receipts') => {
+            const count = provider.sqlite.prepare('SELECT COUNT(*) AS count FROM ' + table).get()?.count;
+            if (typeof count !== 'number') throw new Error('D1 count unavailable for ' + table);
+            return count;
+        };
         return await run({
-            first, second, tokenExchanges: provider.calls,
-            sessions: () => Number(provider.sqlite.prepare('SELECT COUNT(*) AS count FROM auth_sessions').get().count),
-            receipts: () => Number(provider.sqlite.prepare('SELECT COUNT(*) AS count FROM sync_receipts').get().count),
+            first, second, tokenExchanges: provider.calls, oauthStatuses,
+            sessions: () => countRows('auth_sessions'),
+            receipts: () => countRows('sync_receipts'),
         });
     } finally {
         try { await Promise.all(contexts.map(context => context.close())); }
