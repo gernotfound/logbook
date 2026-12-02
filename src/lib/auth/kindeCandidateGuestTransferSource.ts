@@ -1,10 +1,11 @@
 import equal from 'fast-deep-equal';
 import type { UserData } from '../../types';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import { readBrowserValueStrict } from '../sync/browserStorage';
 import { readDeviceValueStrict } from '../sync/deviceStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { isReloadSessionCurrent, prepareForReload } from '../sync/reloadBarrier';
-import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
+import { captureSession, GUEST_SESSION_KEY, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 
 /**
@@ -19,6 +20,7 @@ export type KindeGuestTransferSource = {
         guestGeneration: string;
         sourceRevision: number;
         vaultEpoch: string;
+        guestConsentMarker: string | null;
     };
     // Guest legal consent is deliberately excluded. Kinde requires a distinct
     // trusted acceptance and never inherits permission from this snapshot.
@@ -76,8 +78,53 @@ export async function inspectKindeGuestTransferSource(
                 guestGeneration: session.guestSessionId!,
                 sourceRevision: first.revision,
                 vaultEpoch: vault.epoch,
+                guestConsentMarker: session.consentMarker ?? null,
             },
             data,
         };
+    });
+}
+
+/**
+ * Post-navigation preflight. The witness alone is not a permission or a
+ * successful import: the account transaction must revalidate this source
+ * again before its own write and retain the guest data until D1 confirms.
+ */
+export async function assertKindeGuestTransferSourceStillIntact(
+    source: KindeGuestTransferSource,
+    stillCurrent: () => boolean = () => true,
+): Promise<void> {
+    const current = () => {
+        try {
+            return stillCurrent() && source.kind === 'source-observed'
+                && isActiveGuestSession()
+                && readBrowserValueStrict(GUEST_SESSION_KEY) === source.witness.guestGeneration
+                && readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal')
+                    === source.witness.guestConsentMarker;
+        } catch { return false; }
+    };
+    if (!current()) throw new Error('Generazione sorgente ospite non più attiva.');
+    await withGuestLifecycleLock(async () => {
+        if (!current()) throw new Error('Generazione ospite cambiata.');
+        const key = requireUnlockedLocalKey('guest');
+        const vault = readVaultControl('guest');
+        if (!vault || vault.phase !== 'active' || vault.epoch !== source.witness.vaultEpoch) {
+            throw new Error('Archivio ospite cambiato: nessuna importazione.');
+        }
+        const original = await readLocal('guest');
+        if (!current() || requireUnlockedLocalKey('guest') !== key
+            || !original || original.revision !== source.witness.sourceRevision
+            || original.pending.length > 0 || original.replica !== null
+            || original.data.activeWorkout || readDeviceValueStrict('workout', 'guest') !== null
+            || original.cloudflareDelivery || original.cloudflareReplicaClaim
+            || original.cloudflareReplicaRetirement || original.cloudIntegrityFence) {
+            throw new Error('Archivio sorgente modificato o non trasferibile.');
+        }
+        const business = structuredClone(original.data);
+        delete business.legalConsent;
+        if (!equal(business, source.data) || !current()
+            || !equal(vault, readVaultControl('guest'))) {
+            throw new Error('Contenuti ospite cambiati: nessuna importazione.');
+        }
     });
 }
