@@ -46,7 +46,7 @@ export async function inspectKindeGuestTransferSource(
         throw new Error('Archivio ospite cambiato durante la preparazione: nessun trasferimento.');
     }
 
-    return withGuestLifecycleLock(async () => {
+    return withGuestLifecycleLock<KindeGuestTransferSource>(async () => {
         if (!current()) throw new Error('Generazione ospite sostituita.');
         const key = requireUnlockedLocalKey('guest');
         const vault = readVaultControl('guest');
