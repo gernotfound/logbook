@@ -19,6 +19,9 @@ import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidat
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner, vaultControlKey } from '../../../src/lib/sync/secureArchiveSession';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import { projectDocuments } from '../../../src/lib/sync/documentProjection';
+import { parseSyncMeta } from '../../../src/lib/sync/semanticProjection';
+import type { CachedGlobalCatalog } from '../../../src/types';
 import { acquireCloudflareAccountKeyCandidate } from '../../../src/lib/sync/cloudflareAccountKeyCandidate';
 import { readAuthenticatedCloudflareCheckpoint } from '../../../src/lib/sync/cloudReplicaCheckpoint';
 import { createCloudflareReplicaTransport } from '../../../src/lib/sync/cloudReplicaTransport';
@@ -782,17 +785,6 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
                 confirmation: { lastSeq, checkpointAtMs, leaseUntilMs },
             }, csrf)).resolves.toMatchObject({ action: 'retire' });
 
-            const saved = await preserveKindeCandidateRetiredReplicaTransferDraft(request);
-            const grant = await unlockVaultForOwner(owner);
-            let draft: RetiredReplicaTransferDraft | undefined;
-            try {
-                draft = (await readLocal(owner))!.retiredReplicaTransferDraft;
-                expect(draft?.sourcePending).toHaveLength(1);
-                expect((await readLocal(owner))!.cloudflareReplicaClaim).toBeUndefined();
-            } finally { grant.release(); }
-
-            const beforePeer = await transport.control();
-            expect(beforePeer.revision).toBe(saved.cloudRevision);
             const accountKey = await acquireCloudflareAccountKeyCandidate({
                 expected: { uid, fenceEpoch: 1, consentRevision: 1 },
                 purpose: 'recovery-inspect', stillCurrent: client.stillCurrent,
@@ -803,6 +795,29 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
                 const verified = await readAuthenticatedCloudflareCheckpoint(
                     async () => before, uid, accountKey, 1, client.stillCurrent,
                 );
+                const beforePreservation = await unlockVaultForOwner(owner);
+                try {
+                    const local = (await readLocal(owner))!;
+                    const cloudRoot = verified.documents.get('')!;
+                    const projected = projectDocuments(local.baseline, catalog as CachedGlobalCatalog).get('')!;
+                    expect(cloudRoot.business.legalConsent).toBeNull();
+                    expect(local.baseline.legalConsent).toEqual(local.data.legalConsent);
+                    expect({ ...projected, legalConsent: null }).toEqual(cloudRoot.business);
+                    expect(parseSyncMeta(local.syncMetaByDocument[''])).toEqual(parseSyncMeta(cloudRoot.sync));
+                } finally { beforePreservation.release(); }
+
+                const saved = await preserveKindeCandidateRetiredReplicaTransferDraft(request);
+                const grant = await unlockVaultForOwner(owner);
+                let draft: RetiredReplicaTransferDraft | undefined;
+                try {
+                    const local = (await readLocal(owner))!;
+                    draft = local.retiredReplicaTransferDraft;
+                    expect(draft?.sourcePending).toHaveLength(1);
+                    expect(local.cloudflareReplicaClaim).toBeUndefined();
+                } finally { grant.release(); }
+
+                const beforePeer = await transport.control();
+                expect(beforePeer.revision).toBe(saved.cloudRevision);
                 const competing = await transport.claimCheckpoint(
                     verified, beforePeer, crypto.randomUUID(), null, crypto.randomUUID(), csrf,
                 );
