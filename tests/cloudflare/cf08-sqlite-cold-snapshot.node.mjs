@@ -12,10 +12,10 @@ import { inspectOfflineRecoverySqlitePair } from '../../scripts/check-cloudflare
 function addRealD1ProviderMetadata(sqlite, migrationDirectory) {
   // A D1-managed SQLite image has two provider-owned tables in addition to
   // application migrations. This fixture mirrors read-only provider metadata.
-  sqlite.exec('CREATE TABLE _cf_KV (\\n        key TEXT PRIMARY KEY,\\n        value BLOB\\n      ) WITHOUT ROWID');
-  sqlite.exec('CREATE TABLE "d1_migrations"(\\n\\t\\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\\n\\t\\tname       TEXT UNIQUE,\\n\\t\\tapplied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\\n)');
+  sqlite.exec('CREATE TABLE _cf_KV (\n        key TEXT PRIMARY KEY,\n        value BLOB\n      ) WITHOUT ROWID');
+  sqlite.exec('CREATE TABLE "d1_migrations"(\n\t\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tname       TEXT UNIQUE,\n\t\tapplied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\n)');
   const names = readdirSync(new URL(migrationDirectory, import.meta.url))
-    .filter(name => /^[0-9]{4}_[a-z0-9_]+\\.sql$/.test(name)).sort();
+    .filter(name => /^[0-9]{4}_[a-z0-9_]+\.sql$/.test(name)).sort();
   for (const [index, name] of names.entries()) {
     sqlite.prepare('INSERT INTO d1_migrations (id, name) VALUES (?, ?)').run(index + 1, name);
   }
