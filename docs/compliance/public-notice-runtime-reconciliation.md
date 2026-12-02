@@ -1,12 +1,12 @@
 # Riconciliazione tra informative pubbliche e runtime — gate pre-GO
 
-> **Bozza tecnica non approvata legalmente.** Questa scheda non certifica che le informative pubblicate corrispondano al runtime. Prima di intervenire verificare il vero HEAD, i testi effettivamente serviti e la configurazione dei provider; i checkpoint riportati più sotto sono datati.
+> **Bozza tecnica e redazionale interna del 1 dicembre 2026, non approvata legalmente.** La ricognizione originaria osservava `main` `fdf8dcf833c4ffd4ed6e633240b483800c3aeab7`: è una prova storica, non lo stato corrente. La PR documentale T3 non era pubblicata al momento di tale ricognizione. Questa scheda non certifica che le informative oggi servite corrispondano al runtime: verificare nuovamente HEAD, pagine pubbliche e provider prima di intervenire.
 
 ## Problema dimostrato e fonti
 
 Le coppie [Privacy statica](../../public/privacy.html) / [Privacy React](../../src/pages/PrivacyPolicy.tsx) e [Termini statici](../../public/terms.html) / [Termini React](../../src/pages/TermsAndConditions.tsx) sono coerenti nel raccontare un prodotto **completo**, ma il [contratto del repository](../../AGENTS.md) e il [quadro operativo](../operations/cloudflare-current-state.md) indicano il frontend pubblico ancora **identity-only** per l'account. Il codice dei componenti non prova quanto il sito sia raggiungibile o quali funzioni un utente reale possa effettivamente esercitare.
 
-| Affermazione riscontrata nei testi | Evidenza contraria o mancante | Proposta da sottoporre a T1 e revisore legale |
+| Affermazione riscontrata nei testi | Evidenza contraria o mancante | Proposta da verificare tecnicamente e sottoporre a revisione legale |
 |---|---|---|
 | Privacy HTML: «i dati fitness supportati sono sincronizzati in forma cifrata»; React: «vengono sincronizzati» tramite Workers/D1 | Il percorso fitness Kinde/D1 è candidato e non esposto nel bootstrap pubblico autorizzato; D1 e binding presenti non provano consenso, ADK, sync o recupero. | Distinguere **funzioni disponibili ora** (identità Kinde e guest locale dove effettivamente verificato) da **funzioni fitness/cloud future**. Se si parla del futuro usare un tempo prospettico e dichiararne la non disponibilità; alla successiva apertura aggiornare entrambe le rappresentazioni con la funzionalità realmente collaudata. |
 | Privacy HTML: «Cloudflare Web Analytics fornisce statistiche»; React: «è utilizzato» | [Regola telemetria](../../.agents/rules/telemetry-and-privacy.md): integrazione approvata ma futura, senza beacon automatico; readback precedente: `rum=manual`, `auto_install=false`, ruleset disabilitato. Non è stato eseguito qui un readback live del beacon o della dashboard. | Non descrivere Analytics come **attualmente utilizzato** senza prova browser/asset/provider; trattare separatamente i log tecnici obbligatori. Se abilitato in futuro, controllare dati/URL inviati e requisiti ePrivacy e riallineare prima il testo pubblico. |
@@ -26,15 +26,15 @@ Questa ricognizione riguarda **informazioni attualmente leggibili nel codice**, 
 | Periodi o criteri di conservazione per categoria | La regola 12 mesi è presentata come attiva, senza prova; copie Kinde/D1/Recovery, log, case file e termini delle prove residue sono **da definire e validare**. Una formula generica «per il tempo necessario» non giustifica da sola ogni dataset. |
 | Diritti, revoca del consenso, reclamo e modalità effettive | Privacy elenca accesso, rettifica, limitazione, cancellazione, portabilità, opposizione, revoca e reclamo; verificare i casi non automatizzati, possibili restrizioni ed esercizio attraverso email anche se la UI fitness non è disponibile. |
 | Obbligatorietà/conseguenze del conferimento; eventuali decisioni automatizzate art. 22 | La Privacy spiega i dati necessari all'account, ma le conseguenze per singola funzione e l'eventuale presenza/assenza di decisioni automatizzate **devono essere verificate** prima di una dichiarazione definitiva. La cancellazione per inattività non costituisce automaticamente decisione art. 22, ma va valutata rispetto al rischio di perdita dei dati. |
-| Integrità/versioni e disponibilità del testo | Testi React/HTML, `LEGAL_VERSIONS`, Worker `CONSENT_PRIVACY_VERSION`, accesso senza account e riaccettazione dopo modifiche sostanziali: da aggiornare **insieme** dopo la verifica runtime a cura di T1. |
+| Integrità/versioni e disponibilità del testo | Testi React/HTML, `LEGAL_VERSIONS`, Worker `CONSENT_PRIVACY_VERSION`, accesso senza account e riaccettazione dopo modifiche sostanziali: da aggiornare **insieme** dopo una verifica runtime attuale. |
 
-**Rilievo concreto:** non considerare il riferimento all'Australia o alle «clausole contrattuali standard eventualmente pertinenti» come prova del meccanismo applicabile a Kinde/AWS; un utente dovrebbe ricevere informazioni specifiche per i trasferimenti realmente utilizzati. Non introdurre da T3 da solo nuovi testi pubblici/versioni, perché modificano il contratto di accettazione e dipendono da T1 e validazione legale.
+**Rilievo concreto:** non considerare il riferimento all'Australia o alle «clausole contrattuali standard eventualmente pertinenti» come prova del meccanismo applicabile a Kinde/AWS; un utente dovrebbe ricevere informazioni specifiche per i trasferimenti realmente utilizzati. Non introdurre unilateralmente nuovi testi pubblici/versioni: modificano il contratto di accettazione e richiedono coordinamento tecnico e revisione legale.
 
 Fonti: [GDPR artt. 12–14](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679), [Garante — informativa e doveri del titolare](https://www.garanteprivacy.it/home/docweb/-/docweb-display/docweb/8981258).
 
 ## Bozze *non pubblicabili* di formulazione intermedia
 
-Da usare soltanto per una revisione coordinata, **se** T1 conferma ancora il confine identity-only:
+Da usare soltanto per una revisione coordinata, **se** il readback corrente conferma ancora il confine identity-only:
 
 - **Funzioni cloud:** «Attualmente l'accesso con account è disponibile per registrazione e autenticazione. La sincronizzazione cloud dei dati fitness dell'account e le relative funzioni di consenso e cancellazione non sono ancora disponibili nel servizio pubblico. I dati della modalità ospite, se utilizzata, rimangono sul dispositivo.»
 - **Statistiche:** «Il servizio può trattare metadati tecnici necessari all'erogazione e alla sicurezza tramite i suoi fornitori. L'eventuale attivazione di Cloudflare Web Analytics sarà descritta nell'informativa applicabile prima del suo utilizzo.»
@@ -42,13 +42,13 @@ Da usare soltanto per una revisione coordinata, **se** T1 conferma ancora il con
 
 Le formule potrebbero non essere idonee per la versione pubblica; il professionista deve valutarne completezza, esattezza, basi e compatibilità con il funzionamento reale. **Non introdurre formule di futuro che nascondano trattamenti già attivi.**
 
-## Sequenza di integrazione che compete a T1
+## Sequenza di integrazione nel gate pre-GO della #1063
 
 1. **Rileggere HEAD e provider** (Worker frontend e privati, pagina effettivamente servita, RUM, disponibilità account/guest, job e cron) senza usare Production come sandbox.
 2. **Confermare le dichiarazioni vere per la release corrente** e far revisionare le nuove formulazioni. Non dedurre l'assenza di log o altri trattamenti dall'assenza di Web Analytics.
 3. **Modificare insieme le coppie HTML/React Privacy e Termini**, senza cambiare unilateralmente il comportamento degli account o dei dati salute. Rileggere anche le pagine di accesso/consenso e i link `/privacy`, `/terms`, `/about`.
 4. Se la modifica è materiale, **coordinare versione Privacy e/o Termini** da [`src/lib/legalVersions.ts`](../../src/lib/legalVersions.ts) ai boundary Worker `CONSENT_PRIVACY_VERSION`, fixture e test; verificare i casi di riaccettazione ed enforcement. Un bump della sola PWA non sostituisce la versione legale.
-5. Ottenere **exact-SHA CI/CodeQL, revisione competente, GO del proprietario, deployment e smoke** come evidenze distinte. La PR documentale T3 non autorizza nessuna di queste azioni.
+5. Ottenere **exact-SHA CI/CodeQL, revisione competente, GO del proprietario, deployment e smoke** come evidenze distinte. Nessun aggiornamento documentale, da solo, autorizza queste azioni.
 
 **Ownership:** la riconciliazione dei contenuti resta documentata nel [dossier compliance](README.md); coordinamento tecnico e collaudo integrato nel [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063). Non duplicare la campagna E2E né creare altre checklist concorrenti.
 
