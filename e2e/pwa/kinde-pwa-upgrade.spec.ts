@@ -1,0 +1,105 @@
+import { expect, test } from '../fixtures';
+import { readKindeSealedArchive, withKindeReplicaDevices } from '../account/kindeReplicaFixture';
+
+const preview = process.env.LOGBOOK_TEST_URL;
+const next = process.env.LOGBOOK_E2E_NEXT_URL;
+const oldBridge = process.env.LOGBOOK_E2E_KINDE_BRIDGE_PREVIOUS;
+const newBridge = process.env.LOGBOOK_E2E_KINDE_BRIDGE_NEXT;
+
+test('real two-build PWA update protects a Kinde encrypted offline journal and replays its exact D1 receipt once', async ({ browser }) => {
+  test.setTimeout(120_000);
+  if (!preview || !next || !oldBridge || !newBridge) {
+    throw new Error('Both real PWA builds and their shared-graph Kinde entries are mandatory');
+  }
+
+  await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
+    await first.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await first.reload();
+    await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+    const originalController = await first.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
+    expect(originalController).toContain('/sw.js');
+
+    await first.addScriptTag({ type: 'module', url: new URL(oldBridge, first.url()).href });
+    await first.waitForFunction(() => Boolean(window.kindePwaBridge));
+    await first.evaluate(async () => { await window.kindePwaBridge!.open(); });
+    expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.owner))
+      .toBe('user:k_' + 'T'.repeat(43));
+    expect(await first.evaluate(() => window.kindePwaBridge!.verifyReload())).toBe(true);
+    firstCommitStatuses.length = 0;
+    allowFirstCommit();
+
+    // Persist the Kinde intent offline in the real browser IndexedDB, not in
+    // React memory or a mocked transport. A cloud ACK must not be manufactured.
+    await first.context().setOffline(true);
+    await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+    expect(await first.evaluate(() => window.kindePwaBridge!.submit({
+      type: 'profile.patch', patch: { height: '183' },
+    }))).toMatchObject({ kind: 'local-pending', pendingCount: 1 });
+    const pending = await readKindeSealedArchive(first);
+    expect(pending).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+    expect(receipts()).toBe(0);
+    await first.context().setOffline(false);
+
+    // Fetch and install an actual replacement Service Worker from a different
+    // Vite build on this exact TLS origin; never fake waiting/skipWaiting.
+    switchPwaBuild();
+    await first.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) throw new Error('Original service worker missing');
+      await registration.update();
+    });
+    await expect.poll(() => first.evaluate(async () =>
+      (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
+    await expect(first.getByRole('button', { name: 'Aggiorna applicazione', exact: true })).toBeVisible();
+
+    await first.evaluate(() => {
+      document.documentElement.dataset.kindePwaBuild = 'previous';
+      const original = IDBObjectStore.prototype.get;
+      const ownerKey = 'logbook:v2:user:k_' + 'T'.repeat(43);
+      (window as Window & { restoreKindeRead?: () => void }).restoreKindeRead = () => {
+        IDBObjectStore.prototype.get = original;
+      };
+      IDBObjectStore.prototype.get = function(query: IDBValidKey | IDBKeyRange) {
+        if (this.name === 'keyval' && this.transaction.mode === 'readonly' && query === ownerKey) {
+          throw new DOMException('Synthetic Kinde IndexedDB read failure', 'UnknownError');
+        }
+        return original.call(this, query);
+      };
+    });
+
+    await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
+    await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('Synthetic Kinde IndexedDB read failure');
+    await expect(first.locator('html')).toHaveAttribute('data-kinde-pwa-build', 'previous');
+    expect(await first.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return { waiting: registration?.waiting?.state, active: navigator.serviceWorker.controller === registration?.active };
+    })).toEqual({ waiting: 'installed', active: true });
+    expect(receipts()).toBe(0);
+
+    await first.evaluate(() => {
+      const restore = (window as Window & { restoreKindeRead?: () => void }).restoreKindeRead;
+      if (!restore) throw new Error('Missing Kinde IndexedDB fault restoration');
+      restore();
+    });
+    expect(await readKindeSealedArchive(first)).toBe(pending);
+    await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
+    await expect(first.locator('html')).not.toHaveAttribute('data-kinde-pwa-build', 'previous');
+    await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+    expect(await first.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain('/sw.js');
+
+    // The new JavaScript realm has no retained plaintext, so reopen using the
+    // same test entry *from the next build* and verify the actual pending batch.
+    await first.addScriptTag({ type: 'module', url: new URL(newBridge, first.url()).href });
+    await first.waitForFunction(() => Boolean(window.kindePwaBridge));
+    await first.evaluate(async () => { await window.kindePwaBridge!.open(); });
+    expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.data.profile?.height)).toBe('183');
+    expect(await readKindeSealedArchive(first)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+    expect(firstCommitStatuses).toEqual([200]);
+    expect(receipts()).toBe(1);
+
+    // A second trusted read is not another write.
+    await first.evaluate(async () => { await window.kindePwaBridge!.verifyReload(); });
+    expect(receipts()).toBe(1);
+    await first.evaluate(() => window.kindePwaBridge!.close());
+  }, { pwaBuilds: { previous: preview, next }, initialConsent: true });
+});
