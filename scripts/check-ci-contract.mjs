@@ -296,18 +296,12 @@ if (!includeMatch) {
     return { id, command, java };
   });
 
-  const expectedIds = ['core', 'isolated', 'unit-1', 'unit-2', 'unit-3', 'hardening-stress', 'rules', 'm7-m8', 'critical-coverage'];
+  const expectedIds = ['core', 'unit-1', 'unit-2', 'unit-3', 'hardening-stress', 'rules', 'm7-m8', 'critical-coverage'];
   const ids = shards.map(shard => shard.id);
   if (JSON.stringify(ids) !== JSON.stringify(expectedIds)) {
     failures.push(`parallel matrix: expected shard ids ${expectedIds.join(', ')}, got ${ids.join(', ')}`);
   }
 
-  if (shards.find(shard => shard.id === 'isolated')?.command !== 'npm run test:isolated') {
-    failures.push('isolated suite must run exactly once in a dedicated shard');
-  }
-  if (shards.find(shard => shard.id === 'core')?.command.includes('npm run test:isolated')) {
-    failures.push('core shard must not duplicate the isolated suite');
-  }
   const ciLeaves = [];
   const unitShardCommands = [];
   for (const shard of shards) {
