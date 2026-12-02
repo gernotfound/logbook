@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, cleanup } from '@testing-library/react';
 import NutritionMeals from '../../src/components/Nutrition/NutritionMeals';
 import { useNutritionMeals } from '../../src/hooks/useNutritionMeals';
 import { emptyUserData, renderWithProviders } from '../setup';
@@ -75,6 +75,7 @@ describe('custom food editing identity', () => {
             }));
             await waitFor(() => expect(screen.queryByRole('heading', { name: 'Modifica alimento' })).toBeNull());
         } finally {
+            cleanup();
             useAppStore.setState({ dispatchDomainOperation: originalDispatch });
         }
     });

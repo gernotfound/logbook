@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { update } from 'idb-keyval';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
@@ -11,7 +11,10 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { emptyUserData, renderWithProviders } from '../../setup';
 
 const originalDispatch = useAppStore.getState().dispatchDomainOperation;
-afterEach(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
+afterEach(() => {
+    cleanup();
+    useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+});
 
 describe('home pain persistence', () => {
     it('observes a rejected domain write so it cannot become an unhandled rejection', async () => {
