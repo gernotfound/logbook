@@ -296,7 +296,7 @@ if (!includeMatch) {
     return { id, command, java };
   });
 
-  const expectedIds = ['core', 'isolated', 'unit-1', 'unit-2', 'unit-3', 'hardening-stress', 'rules', 'm7-m8', 'critical-coverage'];
+  const expectedIds = ['core', 'isolated', 'unit-1', 'unit-2', 'unit-3', 'unit-4', 'hardening-stress', 'rules', 'm7-m8', 'critical-coverage'];
   const ids = shards.map(shard => shard.id);
   if (JSON.stringify(ids) !== JSON.stringify(expectedIds)) {
     failures.push(`parallel matrix: expected shard ids ${expectedIds.join(', ')}, got ${ids.join(', ')}`);
@@ -323,7 +323,7 @@ if (!includeMatch) {
     }
     for (const part of splitChain(shard.command)) {
       if (part === 'npm audit --audit-level=high' || part === 'npm run test:security-static') continue;
-      if (/^npm run test -- --shard=[123]\/3$/.test(part)) {
+      if (/^npm run test -- --shard=[1-4]\/4$/.test(part)) {
         unitShardCommands.push(part);
         continue;
       }
@@ -337,12 +337,13 @@ if (!includeMatch) {
   }
 
   const expectedUnitShardCommands = [
-    'npm run test -- --shard=1/3',
-    'npm run test -- --shard=2/3',
-    'npm run test -- --shard=3/3',
+    'npm run test -- --shard=1/4',
+    'npm run test -- --shard=2/4',
+    'npm run test -- --shard=3/4',
+    'npm run test -- --shard=4/4',
   ];
   if (JSON.stringify([...unitShardCommands].sort()) !== JSON.stringify(expectedUnitShardCommands)) {
-    failures.push(`unit suite: expected deterministic 1/3 + 2/3 + 3/3 Vitest shards exactly once, got ${unitShardCommands.join(', ')}`);
+    failures.push(`unit suite: expected deterministic 1/4 + 2/4 + 3/4 + 4/4 Vitest shards exactly once, got ${unitShardCommands.join(', ')}`);
   } else {
     ciLeaves.push(...expandScript('test'));
   }
@@ -427,4 +428,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log('M8 CI contract OK: exact-SHA verification, three unit shards, eight project-isolated Playwright shards, runtime discovery checks and critical coverage are leaf-equivalent to verify:m8; CodeQL and Canonical Verification remain required.');
+console.log('M8 CI contract OK: exact-SHA verification, four unit shards, eight project-isolated Playwright shards, runtime discovery checks and critical coverage are leaf-equivalent to verify:m8; CodeQL and Canonical Verification remain required.');
