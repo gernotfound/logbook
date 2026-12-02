@@ -18,6 +18,7 @@ export async function withKindeHostedPwa<T>(
     run: (devices: {
         first: Page; second: Page; sessions: () => number;
         tokenExchanges: () => number; receipts: () => number; oauthStatuses: readonly OAuthStatus[];
+        setSubject: (subject: string) => void;
     }) => Promise<T>,
 ): Promise<T> {
     const client = await buildClient('account-app');
@@ -125,6 +126,7 @@ export async function withKindeHostedPwa<T>(
             first, second, tokenExchanges: provider.calls, oauthStatuses,
             sessions: () => countRows('auth_sessions'),
             receipts: () => countRows('sync_receipts'),
+            setSubject: provider.setSubject,
         });
     } finally {
         try { await Promise.all(contexts.map(context => context.close())); }

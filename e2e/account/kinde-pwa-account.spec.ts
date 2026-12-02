@@ -12,9 +12,17 @@ async function signIn(page: Page) {
     });
 }
 
+async function signOutFromArchive(page: Page) {
+    await page.getByRole('navigation', { name: 'Navigazione principale' })
+        .getByRole('button', { name: 'Home', exact: true }).click();
+    await page.getByRole('button', { name: 'Apri impostazioni' }).click();
+    await page.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
+    await expect(page.getByRole('button', { name: 'Accedi con Kinde' })).toBeVisible();
+}
+
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
-    test.setTimeout(60_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject }) => {
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
         await expect(first.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
         expect(sessions()).toBe(0);
@@ -46,5 +54,34 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
         expect(receipts()).toBe(1);
+
+        // The same browser now switches to another Kinde owner. Neither its
+        // previous vault nor its first consent is permission for this owner.
+        await signOutFromArchive(second);
+        setSubject('kp_synthetic_second_user_20261202');
+        await signIn(second);
+        const otherConsent = second.getByRole('button', { name: 'Conferma consenso' });
+        await expect(otherConsent).toBeDisabled();
+        await second.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await second.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await second.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await otherConsent.click();
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(second.getByLabel(/^Altezza/)).not.toHaveValue('184');
+        expect(receipts()).toBe(1);
+        await second.getByLabel(/^Altezza/).fill('176');
+        await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(2);
+
+        // Returning to A must recover A's own ciphertext, not B's latest
+        // profile, even though A and B have used the same browser origin.
+        await signOutFromArchive(second);
+        setSubject('kp_synthetic_user_20261114');
+        await signIn(second);
+        await expect(second.getByRole('button', { name: 'Conferma consenso' })).toHaveCount(0);
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
+        expect(receipts()).toBe(2);
+        expect(tokenExchanges()).toBe(4);
     });
 });
