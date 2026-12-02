@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "columns": [
     "ownerColumn",
     "dataClass",
@@ -532,6 +532,96 @@
       "recovery_account_erasure_denials": [
         "intent_digest",
         "uid"
+      ]
+    }
+  },
+  "reviewedOwnerLinks": {
+    "application": {
+      "auth_sessions": [
+        "auth_principals",
+        "RESTRICT"
+      ],
+      "sync_state": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "sync_documents": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "sync_replicas": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "sync_receipts": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "sync_replica_mutations": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "health_consent_acceptances": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "health_erasure_jobs": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "health_erasure_finalizations": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "cloud_key_issuance": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "cloud_account_keys": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "kinde_erasure_targets": [
+        "auth_principals",
+        "RESTRICT"
+      ],
+      "kinde_deletion_oauth_attempts": [
+        "auth_principals",
+        "RESTRICT"
+      ],
+      "kinde_account_erasure_intents": [
+        "auth_principals",
+        "RESTRICT"
+      ],
+      "kinde_account_erasure_requests": [
+        "kinde_account_erasure_intents",
+        "RESTRICT"
+      ],
+      "kinde_account_erasure_provider_progress": [
+        "kinde_account_erasure_requests",
+        "RESTRICT"
+      ],
+      "kinde_account_erasure_provider_events": [
+        "kinde_account_erasure_requests",
+        "RESTRICT"
+      ],
+      "kinde_account_erasure_completions": [
+        "kinde_account_erasure_requests",
+        "RESTRICT"
+      ],
+      "kinde_account_activity": [
+        "auth_principals",
+        "RESTRICT"
+      ],
+      "kinde_account_erasure_retries": [
+        "kinde_account_erasure_intents",
+        "CASCADE"
+      ]
+    },
+    "recovery": {
+      "recovery_erasure_cutoffs": [
+        "recovery_owner_fences",
+        "NO ACTION"
       ]
     }
   }
