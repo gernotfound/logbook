@@ -15,6 +15,7 @@ function fixture() {
   const responses = new Map([
     [root + '/commits/' + sha, { sha, parents: [{ sha: parent }], commit: { tree: { sha: tree } } }],
     [root + '/commits/' + sha + '/pulls', [{ number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }]],
+    [root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100', []],
     [root + '/pulls/8', {
       number: 8, merged: true, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha,
       base: { ref: 'main', sha: parent, repo: { full_name: repository } },
@@ -61,8 +62,61 @@ await test('attests a completed GitHub PR check and byte-identical squash tree',
   assert.deepEqual(result.verificationRuns, [77]);
 });
 
+await test('recovers a delayed commit association from the exact recent merged-PR record', async () => {
+  const f = fixture();
+  f.responses.set(root + '/commits/' + sha + '/pulls', []);
+  f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100', [
+    { number: 7, merged_at: '2026-11-04T10:00:00Z', merge_commit_sha: 'f'.repeat(40) },
+    { number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha },
+  ]);
+  const result = await f.run();
+  assert.equal(result.pr, 8);
+  assert.equal(result.head, head);
+  assert.equal(result.parent, parent);
+  assert.deepEqual(result.verificationRuns, [77]);
+});
+
+await test('never falls back from an inconsistent non-empty association', async () => {
+  const f = fixture();
+  f.responses.set(root + '/commits/' + sha + '/pulls', [
+    { number: 9, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: 'f'.repeat(40) },
+  ]);
+  // This data must not be queried when GitHub explicitly associates a different PR.
+  f.responses.delete(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100');
+  await assert.rejects(f.run(), /Main release rejected: commit must identify exactly one merged PR/);
+});
+
 const rejects = [
   ['unassociated direct push', f => f.responses.set(root + '/commits/' + sha + '/pulls', [])],
+  ['fallback merged PR with different hash', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100',
+      [{ number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: 'f'.repeat(40) }]);
+  }],
+  ['fallback PR does not attest a verified base', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100',
+      [{ number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }]);
+    f.responses.get(root + '/pulls/8').base.sha = 'e'.repeat(40);
+  }],
+  ['fallback PR lacking a true merge timestamp', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100',
+      [{ number: 8, merged_at: null, merge_commit_sha: sha }]);
+  }],
+  ['fallback ambiguous matching merged PRs', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100',
+      [{ number: 8, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha },
+       { number: 9, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }]);
+  }],
+  ['fallback endpoint returned malformed data', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.set(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100', {});
+  }],
+  ['unusable commit association payload', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', null);
+  }],
   ['multiple associated merges', f => f.responses.set(root + '/commits/' + sha + '/pulls',
     [f.responses.get(root + '/commits/' + sha + '/pulls')[0], { number: 9, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }])],
   ['non-squash merge', f => f.responses.get(root + '/commits/' + sha).parents.push({ sha: 'e'.repeat(40) })],
