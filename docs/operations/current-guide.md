@@ -8,6 +8,12 @@
 2. **Provider:** leggere sui rispettivi provider i quattro Worker TheLogBook, route, D1 applicativa e Recovery indipendente, versioni, ledger/schema, binding, segreti **solo per nome e tipo**, cron, quote e IAM. Verificare separatamente il tenant Kinde e email/Google. Non sostituire una misura runtime con una nota datata.
 3. **Prove e autorizzazioni:** CI e CodeQL sull'exact-SHA attestano il candidato, non il rilascio; merge, Main Release Gate, deploy e smoke hanno prove distinte. Prima di coinvolgere il product owner in un test manuale completare i preflight non interattivi. Attivazione fitness, DNS, chiavi, restore, erasure, cron e billing richiedono decisioni specifiche.
 
+## Percorso di lavoro sulla #1063
+
+Aprire soltanto le **[prossime tre azioni e il gate C0–C6](https://github.com/gernotfound/logbook/issues/1063)**. La [lista dettagliata dei 70 criteri](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7353479258) è un registro di accettazione, non 70 prerequisiti per C. I risultati si classificano separatamente per codice presente, CI, provider, runtime e autorizzazione. `JOB-3` (cron inattività) e gli audit non P0 sono pre-GO, mentre guard consenso/owner/cifratura, journal e Recovery anti-resurrection rimangono prerequisiti per qualsiasi dato sanitario Production.
+
+**Blocco concreto del cutover candidato:** `src/lib/auth/kindeCandidateGuestTransferIntent.ts` attualmente prenota il passaggio guest→Kinde prima di OAuth, ma **non trasferisce dati**; non attribuire questa capacità alla sola presenza del modulo. L'ingresso account pubblico resta `identity` e `cloudflare/auth-proxy.mjs` rifiuta i percorsi fitness. Un eventuale cutover deve prima dimostrare la transizione guest senza perdita, le verifiche di C0–C5 e un'ammissione **trusted, revocabile, limitata al soggetto autorizzato**, senza query flag o ripristino del vecchio test-owner. Né i manifest né un cambio React a `mode='fitness'` sono permessi di accesso.
+
 ## Baseline da ricontrollare nel codice, non nel registro storico
 
 - **Guest locale** sempre disponibile; **Kinde account** per email/password e Google. Il bootstrap client usa `mode='identity'` come default; la shell fitness account è candidata e separata dalla prova di rilascio.
