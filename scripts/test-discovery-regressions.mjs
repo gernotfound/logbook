@@ -86,6 +86,20 @@ await test('DOM-free math tests have exactly one Node owner, never the general j
     'src/lib/calc/workout.volume.test.ts',
     'src/lib/calc/workoutReport.test.ts',
     'src/lib/utils/dateNavigator.test.ts',
+    'src/components/Training/planning/cycleMacroVolume.test.ts',
+    'src/lib/calc/progression-inputs.test.ts',
+    'src/lib/calc/progression-records.test.ts',
+    'src/lib/calc/progression-techniques.test.ts',
+    'src/lib/calc/progression-timed.test.ts',
+    'src/lib/calc/workout.search.test.ts',
+    'src/lib/calc/workoutDuration.test.ts',
+    'src/lib/logic.planning.test.ts',
+    'src/lib/logic.test.ts',
+    'src/lib/logic.workout.test.ts',
+    'src/lib/nutrition/calculateCustomFoodKcal.test.ts',
+    'src/lib/nutrition/calculateLoggedMealTotals.test.ts',
+    'src/lib/nutrition/createLoggedMealItem.test.ts',
+    'src/lib/nutrition/customFoodDraft.test.ts',
   ];
   assert.deepEqual(validatePureNodeOwnership({ isolated: pure, general: [] }), []);
   assert.match(validatePureNodeOwnership({
@@ -289,6 +303,20 @@ await test('isolated runner rejects unsafe Firebase configuration before executi
     'src/lib/calc/workout.volume.test.ts',
     'src/lib/calc/workoutReport.test.ts',
     'src/lib/utils/dateNavigator.test.ts',
+    'src/components/Training/planning/cycleMacroVolume.test.ts',
+    'src/lib/calc/progression-inputs.test.ts',
+    'src/lib/calc/progression-records.test.ts',
+    'src/lib/calc/progression-techniques.test.ts',
+    'src/lib/calc/progression-timed.test.ts',
+    'src/lib/calc/workout.search.test.ts',
+    'src/lib/calc/workoutDuration.test.ts',
+    'src/lib/logic.planning.test.ts',
+    'src/lib/logic.test.ts',
+    'src/lib/logic.workout.test.ts',
+    'src/lib/nutrition/calculateCustomFoodKcal.test.ts',
+    'src/lib/nutrition/calculateLoggedMealTotals.test.ts',
+    'src/lib/nutrition/createLoggedMealItem.test.ts',
+    'src/lib/nutrition/customFoodDraft.test.ts',
   ]);
   assert.equal(isolated.config.test.maxWorkers, 2);
   assert.equal(isolated.config.test.env.VITE_ACCOUNT_DELETION_API_ORIGIN, 'http://127.0.0.1:9');
