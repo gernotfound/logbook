@@ -65,7 +65,7 @@ type EntryProps = {
     // continues observing Kinde identity without enabling fitness or D1.
     candidateMode?: 'preparation' | 'fitness';
     candidateActivityEnabled?: boolean;
-    // Preparation-only screens require a separate lifecycle opt-in; fitness always keeps withdrawal and rights.
+    // Destructive withdrawal and post-revocation rights require a second explicit opt-in.
     candidateLifecycleEnabled?: boolean;
     onLocalGuest?: (stillCurrent: () => boolean) => Promise<void>;
 };
@@ -153,7 +153,10 @@ function KindeAccountEntryView({
     const { phase } = view;
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
-    const showFitnessEntry = candidateEnabled && candidateMode === 'fitness' && phase === 'consent-confirmed';
+    // Never mount fitness without the separately authorized consent lifecycle.
+    const fitnessLifecycleMissing = candidateEnabled && candidateMode === 'fitness' && !candidateLifecycleEnabled;
+    const showFitnessEntry = candidateEnabled && !fitnessLifecycleMissing
+        && candidateMode === 'fitness' && phase === 'consent-confirmed';
     const titleId = useId();
     const management = (
         <>
@@ -230,6 +233,8 @@ function KindeAccountEntryView({
                         <Suspense fallback={<p role="status">Caricamento archivio account…</p>}>
                             <KindeCandidateFitnessPanel session={session} management={management} />
                         </Suspense>
+                    ) : fitnessLifecycleMissing ? (
+                        <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
                     ) : <><KindeCandidatePreparation session={session} />{management}</>}
                 </div>
             )}
@@ -289,16 +294,13 @@ function StandaloneKindeAccountEntry({
     guestArchivePresent = false, identityOnly = false, candidateMode, candidateActivityEnabled,
     candidateLifecycleEnabled = false, onLocalGuest,
 }: EntryProps) {
-    // A fitness realm must retain the user's withdrawal and rights path;
-    // the separate lifecycle opt-in is for preparation-only candidate screens.
-    const lifecycleEnabled = !identityOnly && (candidateLifecycleEnabled || candidateMode === 'fitness');
     const session = useKindeAccountSession({
         guestArchivePresent, identityOnly, candidatePreparationEnabled: !identityOnly && candidateMode !== undefined,
-        candidateLifecycleEnabled: lifecycleEnabled, candidateActivityEnabled,
+        candidateLifecycleEnabled, candidateActivityEnabled,
     });
     return <KindeAccountEntryView session={session} identityOnly={identityOnly}
         candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
-        candidateLifecycleEnabled={lifecycleEnabled} onLocalGuest={onLocalGuest} />;
+        candidateLifecycleEnabled={candidateLifecycleEnabled} onLocalGuest={onLocalGuest} />;
 }
 
 /**
@@ -311,8 +313,7 @@ export function KindeAccountEntry(props: EntryProps) {
     if (shared && !props.guestArchivePresent) {
         return <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
             candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
-            candidateLifecycleEnabled={props.candidateLifecycleEnabled || props.candidateMode === 'fitness'}
-            onLocalGuest={props.onLocalGuest} />;
+            candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />;
     }
     return <StandaloneKindeAccountEntry {...props} />;
 }
