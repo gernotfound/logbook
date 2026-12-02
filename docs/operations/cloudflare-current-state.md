@@ -1,5 +1,17 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## CF-09 · Barriera PWA Kinde, candidata e non distribuita (02/12/2026)
+
+**Stato GitHub verificato:** [PR #1633](https://github.com/gernotfound/logbook/pull/1633) sul branch `TEST-kinde-reload-vault-fence-20261202`, con base `main 8320030a573db94048e18bca9b3928e91bfbedc5` (v2.877.0). Il codice della barriera, prima di questo aggiornamento documentale, è nel commit [`a9bcdf7c`](https://github.com/gernotfound/logbook/commit/a9bcdf7cb3fedde49eb5b0fdf16e5d37ef7d1a57) (candidato v2.878.0). La [Milestone Verification #46868742114](https://github.com/gernotfound/logbook/actions/runs/46868742114) è **SUCCESS sullo SHA `a9bcdf7c`**, inclusi Canonical Verification, CodeQL e otto shard browser; il presente aggiornamento del file produce un nuovo SHA e richiede una nuova attestazione exact-SHA prima di rendere pronta la PR.
+
+**Contratto implementato, non ancora attivo nel percorso pubblico:** un realm Kinde fitness effettivamente aperto registra una protezione locale al documento distinta dalla sessione Firebase/guest; l'aggiornamento della PWA verifica owner, epoch, sessione/consenso, controllo vault e lettura autenticata dell'envelope cifrato IndexedDB con capability device temporanea, poi la rilascia. Writer in corso, archivio non leggibile, sessione scaduta/cambiata, chiusura o sostituzione del realm sospendono il reload. Il required-update sincrono non aggira la barriera asincrona. Il percorso `identityOnly` pubblico non monta il fitness e non viene abilitato da questa PR.
+
+**Prova browser sintetica:** due build Vite e Service Worker reali in Chromium con un ingresso Kinde di test nello stesso grafo Rollup dell'app, Worker/SQLite e IndexedDB sintetici su TLS loopback. Il test copre una pending cifrata creata offline, il blocco dell'attivazione SW davanti a un errore IndexedDB, il successivo aggiornamento dopo ripristino della lettura e la riapertura con **una sola ricevuta D1**, senza ACK inventati. Test isolati/UI controllano anche il fence, il cambio sessione e i failure path. Non è una prova su Safari/iPhone fisico, sessioni o consenso Production, backup/restore e rollback D1, custodia KEK o sincronizzazione multidispositivo reale.
+
+**Stato e dipendenze:** **candidato verificato in CI ma non integrato su `main`, non distribuito e non attivato.** Restano la verifica finale dello SHA dopo questo checkpoint, le eventuali review richieste, l'integrazione autorizzata, i gate post-merge e la checklist di accettazione [CF-09 #1063](https://github.com/gernotfound/logbook/issues/1063) con [CF-04 #1058](https://github.com/gernotfound/logbook/issues/1058). **Fitness Production NO-GO.** Nessun Worker, D1, segreto, DNS o dato reale è stato modificato da questo intervento.
+
+---
+
 ## HOST-1 — riscontro IONOS DNSSEC con nameserver esterni (02/12/2026)
 
 **Fonte e perimetro:** risposta dell'assistenza IONOS inoltrata dal product owner il 02/12, successiva alla richiesta informativa per `thelogbook.me`. La risposta conferma **la procedura documentata**, non l'effettiva creazione di un DS, un impegno su tempi di intervento o un permesso a modifiche Production. Non conservare identificativi cliente o contenuto integrale della corrispondenza nel repository.
