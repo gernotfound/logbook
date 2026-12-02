@@ -19,7 +19,7 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         publicFitness.unmount();
-        const candidate = render(<KindeAccountEntry candidateMode="fitness" />);
+        const candidate = render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
         await screen.findByRole('button', { name: 'Conferma consenso' });
         expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
         candidate.unmount();

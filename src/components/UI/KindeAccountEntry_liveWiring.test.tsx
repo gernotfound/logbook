@@ -21,6 +21,10 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
     acceptKindeCandidateInitialConsent: vi.fn(),
 }));
+vi.mock(import('../../lib/auth/kindeCandidateWithdrawal'), async importOriginal => ({
+    ...await importOriginal(),
+    withdrawKindeCandidateHealthConsent: vi.fn(),
+}));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
     KindeCandidateFitnessPanel: ({ management }: { management: ReactNode }) => (
@@ -139,6 +143,9 @@ describe('shared Kinde session → candidate account entry', () => {
 
     it('keeps withdrawal available with explicit lifecycle opt-in in shared and standalone fitness', async () => {
         managementFixture.visible = true;
+        vi.mocked(withdrawKindeCandidateHealthConsent).mockResolvedValue({
+            kind: 'withdrawal-recorded', deletionStatus: 'pending',
+        });
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
         });

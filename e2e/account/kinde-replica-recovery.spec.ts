@@ -15,9 +15,18 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
         await expect(loadKindeReplica(first)).rejects.toThrow();
         expect(replicaCount()).toBe(0);
 
-        expect(await acceptKindeReplicaInitialConsent(first)).toMatchObject({
-            kind: 'consent-confirmed', principal: { healthConsentRevision: 1, fenceEpoch: 1 },
-        });
+        await mountKindePlanning(first);
+        const confirmConsent = first.getByRole('button', { name: 'Conferma consenso' });
+        await expect(confirmConsent).toBeDisabled();
+        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await expect(confirmConsent).toBeDisabled();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await confirmConsent.click();
+        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
+        expect(replicaCount()).toBe(0);
+        expect(receipts()).toBe(0);
         await loadKindeReplica(first);
         await loadKindeReplica(second);
         expect(replicaCount()).toBe(2);
@@ -54,7 +63,7 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
             .toBe('182');
         expect(firstCommitStatuses).toEqual([200]);
         expect(receipts()).toBe(1);
-    }, { initialConsent: false });
+    }, { initialConsent: false, planningUi: true });
 });
 
 test('fences the old Kinde session while preserving and recovering its encrypted pending edit after same-owner reauthentication', async ({ browser }) => {
