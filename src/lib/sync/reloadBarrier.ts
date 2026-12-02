@@ -33,8 +33,11 @@ function isUnauthenticatedReloadSession(session: ReturnType<typeof captureSessio
 }
 
 export function isReloadSessionCurrent(session: ReturnType<typeof captureSession> & { kindeReloadEpoch?: number }): boolean {
-    return isKindeCandidateReloadCurrent(session.kindeReloadEpoch)
-        && (isUnauthenticatedReloadSession(session) || isCurrentSession(session));
+    const { kindeReloadEpoch, ...identitySession } = session;
+    // The Kinde reload generation is a document-local guard, not a legacy
+    // SessionSnapshot field. Keep the existing identity comparison exact.
+    return isKindeCandidateReloadCurrent(kindeReloadEpoch)
+        && (isUnauthenticatedReloadSession(identitySession) || isCurrentSession(identitySession));
 }
 
 export function prepareForRequiredUpdateReload() {
