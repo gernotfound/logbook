@@ -2,11 +2,12 @@ import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
-import { applyRemoteDocuments, projectDocuments, type DocumentData } from './documentProjection';
+import { applyRemoteDocuments, type DocumentData } from './documentProjection';
 import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValidation';
 import { normalizeStorageOwner } from './owner';
 import { checkpointFromCloudDocuments, type ReplicaCheckpoint } from './replicaProtocol';
 import { parseRetiredReplicaTransferDraft, type RetiredReplicaTransferDraft } from './retiredReplicaTransferDraftRecord';
+import { projectRetiredReplicaDocuments } from './retiredReplicaRecoveryPreflight';
 import { updateArchiveRecord } from './secureArchiveRepository';
 import { applySemanticOperations, diffDocuments, mergeVectors } from './semanticProjection';
 import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
@@ -83,8 +84,8 @@ export async function adoptRetiredReplicaHandoff(
     }
     const baseline = applyRemoteDocuments(source, remote, catalog);
     const data = applyRemoteDocuments(source, proposed, catalog);
-    const baseDocuments = projectDocuments(baseline, catalog);
-    const desiredDocuments = projectDocuments(data, catalog);
+    const baseDocuments = projectRetiredReplicaDocuments(baseline, catalog, remote.get(''));
+    const desiredDocuments = projectRetiredReplicaDocuments(data, catalog, proposed.get(''));
     const allPaths = new Set([...remote.keys(), ...proposed.keys()]);
     for (const path of allPaths) {
         if (!baseDocuments.has(path) && path !== '') baseDocuments.set(path, {});

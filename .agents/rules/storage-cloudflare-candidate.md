@@ -328,7 +328,10 @@ intent e revisione osservata; rigetta edit concorrenti senza purge.
 Il consenso trusted nel vault proviene dal controllo Kinde/D1. Nella
 proiezione usata dal preflight un campo `legalConsent: null` nel documento
 fitness cifrato è compatibile soltanto con la stessa prova locale in baseline
-e dati. Il confronto dei metadati causali resta esatto. L'adozione conserva
+e dati. La proiezione rappresenta anche un piano alimentare locale
+vuoto e senza origine con il `null` dell'assenza cloud. Un piano con
+contenuto o con origine resta un dato da confrontare. Il confronto dei
+metadati causali resta esatto. L'adozione conserva
 il consenso locale nell'archivio e compila il journal sui documenti cloud,
 senza introdurre il consenso come operazione fitness.
 L'escrow, con tutte le versioni originali, resta cifrato nell'archivio anche

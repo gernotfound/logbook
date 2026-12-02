@@ -638,6 +638,25 @@ describe('retired replica handoff to a new causal actor', () => {
             .toMatchObject({ kind: 'reconciliation-required', reason: 'local-replay-diverged' });
     });
 
+    it('matches only an absent plan without losing any saved planning field or origin', async () => {
+        const original = (await readLocal(owner))!;
+        const cloud = await checkpoint();
+        expect(cloud.documents.get('')?.business).toMatchObject({
+            nutritionPlanning: null, nutritionPlanningOrigin: null,
+        });
+        const preview = (planning: Pick<UserData, 'nutritionPlanning' | 'nutritionPlanningOrigin'>) =>
+            preflightRetiredReplicaRecovery(uid, {
+                ...original, baseline: { ...original.baseline, ...planning }, data: { ...original.data, ...planning },
+            }, cloud, control(), catalog);
+
+        expect(preview({ nutritionPlanning: {} as UserData['nutritionPlanning'] }))
+            .toMatchObject({ kind: 'baseline-unchanged' });
+        expect(preview({ nutritionPlanning: { notes: 'Piano già salvato' } as UserData['nutritionPlanning'] }))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+        expect(preview({ nutritionPlanning: {} as UserData['nutritionPlanning'], nutritionPlanningOrigin: 'user-edited' }))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+    });
+
     it.each(['rollback', 'document', 'metadata', 'active-lineage', 'possible-lost-ack'] as const)(
         'preserves the unclaimed transfer and ciphertext if first staging sees %s', async reason => {
             const original = (await readLocal(owner))!;

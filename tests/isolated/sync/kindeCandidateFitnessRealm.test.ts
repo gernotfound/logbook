@@ -802,7 +802,8 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
                     const projected = projectDocuments(local.baseline, catalog as CachedGlobalCatalog).get('')!;
                     expect(cloudRoot.business.legalConsent).toBeNull();
                     expect(local.baseline.legalConsent).toEqual(local.data.legalConsent);
-                    expect({ ...projected, legalConsent: null }).toEqual(cloudRoot.business);
+                    expect(projected.nutritionPlanning).toEqual({});
+                    expect({ ...projected, legalConsent: null, nutritionPlanning: null }).toEqual(cloudRoot.business);
                     expect(parseSyncMeta(local.syncMetaByDocument[''])).toEqual(parseSyncMeta(cloudRoot.sync));
                 } finally { beforePreservation.release(); }
 
@@ -832,7 +833,9 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
                 const after = await readAuthenticatedCloudflareCheckpoint(
                     () => transport.scanAll(), uid, accountKey, 1, client.stillCurrent,
                 );
-                expect(after.documents.get('')?.business).toMatchObject({ profile: { height: '183' }, legalConsent: null });
+                expect(after.documents.get('')?.business).toMatchObject({
+                    profile: { height: '183' }, legalConsent: null, nutritionPlanning: null,
+                });
                 const persisted = await unlockVaultForOwner(owner);
                 try {
                     const local = (await readLocal(owner))!;
