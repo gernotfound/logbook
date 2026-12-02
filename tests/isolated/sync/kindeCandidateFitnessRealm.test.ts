@@ -773,8 +773,8 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
             const transport = createCloudflareReplicaTransport(client.send);
             const csrf = fixture.sessions.get(uid)!.csrf;
             const initialControl = await transport.control();
-            const original = Object.values(initialControl.replicas).find(entry => entry.status === 'active')!;
-            const { slot, replicaId, generation, lastSeq, checkpointAtMs, leaseUntilMs } = original;
+            const [slot, original] = Object.entries(initialControl.replicas).find(([, entry]) => entry.status === 'active')!;
+            const { replicaId, generation, lastSeq, checkpointAtMs, leaseUntilMs } = original;
             await expect(transport.replayStoredRetirement({
                 mutationId: crypto.randomUUID(), expectedRevision: initialControl.revision,
                 expectedFenceEpoch: initialControl.fenceEpoch, consentRevision: initialControl.consentRevision,

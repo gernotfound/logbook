@@ -634,7 +634,7 @@ describe('retired replica handoff to a new causal actor', () => {
             const root = cloud.documents.get('')!;
             if (reason === 'document') candidate.documents.set('', { ...root, business: { ...root.business,
                 profile: { height: '178' } } });
-            if (reason === 'metadata') candidate.documents.set('', { ...root, sync: { ...root.sync,
+            if (reason === 'metadata') candidate.documents.set('', { ...root, sync: { ...parseSyncMeta(root.sync),
                 clock: { s05: 1 } } });
             const nextControl = { ...control(reason === 'active-lineage' ? { status: 'active' }
                 : reason === 'possible-lost-ack' ? { lastSeq: before.pending[0].seq } : {}), revision };
