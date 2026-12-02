@@ -1,10 +1,26 @@
-import { expect, test } from '../fixtures';
+import { expect, test, type Page } from '../fixtures';
 import { readKindeSealedArchive, withKindeReplicaDevices } from '../account/kindeReplicaFixture';
 
 const preview = process.env.LOGBOOK_TEST_URL;
 const next = process.env.LOGBOOK_E2E_NEXT_URL;
 const oldBridge = process.env.LOGBOOK_E2E_KINDE_BRIDGE_PREVIOUS;
 const newBridge = process.env.LOGBOOK_E2E_KINDE_BRIDGE_NEXT;
+
+async function openKindeWithDeadline(page: Page) {
+  await page.evaluate(async () => {
+    let timer: number | undefined;
+    try {
+      await Promise.race([
+        window.kindePwaBridge!.open(),
+        new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error('Kinde fitness realm did not open within 20 seconds')), 20_000);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) window.clearTimeout(timer);
+    }
+  });
+}
 
 test('real two-build PWA update protects a Kinde encrypted offline journal and replays its exact D1 receipt once', async ({ browser }) => {
   test.setTimeout(120_000);
@@ -34,7 +50,7 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
 
     await first.addScriptTag({ type: 'module', url: new URL(oldBridge, first.url()).href });
     await first.waitForFunction(() => Boolean(window.kindePwaBridge), null, { timeout: 15_000 });
-    await first.evaluate(async () => window.kindePwaBridge!.open(), null, { timeout: 20_000 });
+    await openKindeWithDeadline(first);
     const previousVersion = await first.evaluate(() => window.kindePwaBridge!.version);
     expect(previousVersion).not.toContain('-e2e-next');
     expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.owner))
@@ -112,7 +128,7 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     await first.addScriptTag({ type: 'module', url: new URL(newBridge, first.url()).href });
     await first.waitForFunction(() => Boolean(window.kindePwaBridge));
     expect(await first.evaluate(() => window.kindePwaBridge!.version)).toBe(process.env.LOGBOOK_E2E_NEXT_VERSION);
-    await first.evaluate(async () => window.kindePwaBridge!.open(), null, { timeout: 20_000 });
+    await openKindeWithDeadline(first);
     expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.data.profile?.height)).toBe('183');
     expect(await readKindeSealedArchive(first)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
     expect(firstCommitStatuses).toEqual([200]);
