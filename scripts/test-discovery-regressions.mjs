@@ -336,6 +336,35 @@ await test('isolated runner rejects unsafe Firebase configuration before executi
   assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata: VITE_FIREBASE_PROJECT_ID/);
 });
 
+await test('isolated import profiling is enabled only for the canonical CI runner', async () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const configPath = resolve(root, 'vitest.isolated.config.ts');
+  const previousCI = process.env.CI;
+  const previousLifecycle = process.env.npm_lifecycle_event;
+  try {
+    process.env.CI = 'true';
+    process.env.npm_lifecycle_event = 'test:isolated';
+    const canonical = await loadConfigFromFile({ command: 'serve', mode: 'test' }, configPath);
+    assert.deepEqual(canonical?.config.test?.experimental?.importDurations, { print: true, limit: 12 });
+    assert.equal(canonical?.config.experimental?.importDurations, undefined);
+    assert.equal(canonical?.config.test?.maxWorkers, 2);
+
+    process.env.npm_lifecycle_event = 'test:m8';
+    const focused = await loadConfigFromFile({ command: 'serve', mode: 'test' }, configPath);
+    assert.equal(focused?.config.test?.experimental?.importDurations, undefined);
+
+    process.env.npm_lifecycle_event = 'test:isolated';
+    delete process.env.CI;
+    const local = await loadConfigFromFile({ command: 'serve', mode: 'test' }, configPath);
+    assert.equal(local?.config.test?.experimental?.importDurations, undefined);
+  } finally {
+    if (previousCI === undefined) delete process.env.CI;
+    else process.env.CI = previousCI;
+    if (previousLifecycle === undefined) delete process.env.npm_lifecycle_event;
+    else process.env.npm_lifecycle_event = previousLifecycle;
+  }
+});
+
 await test('gc runner preserves causal test discovery and rejects external client endpoints', async () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const gc = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.gc.config.ts'));
