@@ -429,7 +429,9 @@ void test('Kinde selects the newest exact-main verification from unfiltered trus
 void test('only successful predecessor reconciliation permits a version-only skip', async () => {
   const good = releaseFixture();
   assert.equal(await planVerifiedPrivateRelease(good.options), false);
-  assert.ok(good.calls.some(path => path.includes('head_sha=' + parentSha)));
+  assert.ok(good.calls.some(path => path.includes('/cloudflare-api-isolated.yml/runs?per_page=100')));
+  assert.ok(!good.calls.some(path => path.includes('/cloudflare-api-isolated.yml/runs?')
+    && (path.includes('head_sha=') || path.includes('event='))));
   assert.deepEqual(good.planCalls, [[privateWorkflow, parentSha]]);
   const kinde = releaseFixture({ workflowPath: kindeWorkflow });
   assert.equal(await planVerifiedPrivateRelease(kinde.options), false);
@@ -443,6 +445,21 @@ void test('only successful predecessor reconciliation permits a version-only ski
   ]) {
     const f = releaseFixture({ ...config, plan: () => assert.fail('Unproven predecessor cannot justify skip') });
     assert.equal(await planVerifiedPrivateRelease(f.options), true);
+    assert.equal(f.planCalls.length, 0);
+  }
+  const predecessor = releaseFixture();
+  const older = predecessor.options.api('repos/' + repo
+    + '/actions/workflows/cloudflare-api-isolated.yml/runs?per_page=100').workflow_runs[0];
+  for (const patch of [
+    { conclusion: 'failure' }, { status: 'in_progress', conclusion: null },
+    { run_attempt: 0 }, { path: kindeWorkflow },
+    { repository: { full_name: 'other/logbook' } }, { id: 0 },
+  ]) {
+    const newer = { ...older, id: 55, ...patch };
+    const f = releaseFixture({ plan: () => assert.fail('Newest invalid release cannot justify skip') });
+    const guardedApi = path => path.includes('/cloudflare-api-isolated.yml/runs?')
+      ? { workflow_runs: [newer, older] } : f.options.api(path);
+    assert.equal(await planVerifiedPrivateRelease({ ...f.options, api: guardedApi }), true);
     assert.equal(f.planCalls.length, 0);
   }
   const unavailable = releaseFixture();
@@ -495,6 +512,12 @@ void test('frontend requires a successful exact-SHA completed Kinde release, inc
     runAttempt: '1', api };
   assert.equal(verifyFrontendPrivateReady(args), true);
   assert.equal(verifyFrontendPrivateReady({ ...args, eventName: 'workflow_dispatch' }), true);
+  const manualPaths = [];
+  assert.equal(verifyFrontendPrivateReady({ ...args, eventName: 'workflow_dispatch',
+    api: path => { manualPaths.push(path); return api(path); } }), true);
+  assert.ok(manualPaths.some(path => path.includes('/cloudflare-kinde-private.yml/runs?per_page=100')));
+  assert.ok(!manualPaths.some(path => path.includes('/cloudflare-kinde-private.yml/runs?')
+    && (path.includes('head_sha=') || path.includes('event='))));
   for (const patch of [
     { conclusion: 'failure' }, { status: 'in_progress' }, { head_sha: parentSha },
     { event: 'workflow_dispatch' }, { path: privateWorkflow },
@@ -513,6 +536,10 @@ void test('frontend requires a successful exact-SHA completed Kinde release, inc
   for (const recent of [
     { ...base, id: 53, conclusion: 'failure' },
     { ...base, id: 53, status: 'in_progress', conclusion: null },
+    { ...base, id: 53, run_attempt: 0 },
+    { ...base, id: 53, repository: { full_name: 'other/logbook' } },
+    { ...base, id: 53, path: privateWorkflow },
+    { ...base, id: 0 },
   ]) {
     const newest = path => path.includes('/cloudflare-kinde-private.yml/runs?')
       ? { workflow_runs: [recent, base] } : api(path);

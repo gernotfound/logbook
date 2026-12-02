@@ -161,6 +161,18 @@ function readJobs(api, repository, run) {
   return api('repos/' + repository + '/actions/runs/' + run.id + '/attempts/' + run.run_attempt + '/jobs?per_page=100').jobs;
 }
 
+// GitHub's filtered workflow index can omit a run that exists by ID.
+// Select by exact SHA/branch/event before validating the entire run. A newer
+// malformed same-SHA run must not let an older successful one authorize release.
+function newestExactMainRun({ api, repository, workflowFile, sha, event }) {
+  const listed = api('repos/' + repository + '/actions/workflows/' + workflowFile
+    + '/runs?per_page=100').workflow_runs;
+  if (!Array.isArray(listed)) return undefined;
+  const candidates = listed.filter(run => run?.head_sha === sha
+    && run.head_branch === 'main' && run.event === event);
+  if (candidates.some(run => !Number.isSafeInteger(run.id) || run.id <= 0)) return undefined;
+  return candidates.sort((a, b) => b.id - a.id)[0];
+}
 
 function requirePrivateUpstream({ repository, sha, workflowPath, runId, runAttempt, api }) {
   if (repository !== 'gernotfound/logbook' || !shaPattern.test(sha ?? '')
@@ -190,19 +202,11 @@ export function verifyFrontendPrivateReady({ repository, sha, eventName, runId, 
     || !shaPattern.test(sha ?? '')) {
     throw new Error('Untrusted frontend release event');
   }
-  const runs = api('repos/' + repository + '/actions/workflows/cloudflare-kinde-private.yml'
-    + '/runs?event=workflow_run&head_sha=' + sha + '&per_page=100').workflow_runs;
-  // A manual retry cannot use an older success to bypass a newer failed or
-  // unfinished automatic release of the same main SHA.
-  if (!Array.isArray(runs)) throw new Error('Missing trusted Kinde release inventory');
-  const trusted = runs.filter(candidate => candidate?.head_sha === sha
-    && candidate.head_branch === 'main'
-    && candidate.path === privateKindePath && candidate.event === 'workflow_run'
-    && candidate.repository?.full_name === repository
-    && candidate.head_repository?.full_name === repository
-    && Number.isSafeInteger(candidate.id) && candidate.id > 0
-    && Number.isSafeInteger(candidate.run_attempt) && candidate.run_attempt > 0);
-  const run = trusted.sort((a, b) => b.id - a.id)[0];
+  // A manual retry cannot use an older success to bypass a newer failed,
+  // unfinished or malformed automatic release of the same main SHA.
+  const run = newestExactMainRun({
+    api, repository, workflowFile: 'cloudflare-kinde-private.yml', sha, event: 'workflow_run',
+  });
   if (!isSuccessfulRun(run, {
     repository, sha, path: privateKindePath, event: 'workflow_run',
   })) throw new Error('Missing completed exact-SHA private Kinde release');
@@ -230,19 +234,9 @@ export async function verifyCompletedMainRelease({ repository, sha, runId, runAt
   if (eventName === 'workflow_run') {
     run = api(root + 'runs/' + runId);
   } else {
-    // Filtered workflow history can omit an existing run readable by ID.
-    // Select the newest trusted exact-main push from a bounded inventory;
-    // a newer failed or unfinished run must never be hidden by an older PASS.
-    const listed = api(root + 'workflows/verification.yml/runs?per_page=100').workflow_runs;
-    if (!Array.isArray(listed)) throw new Error('Missing trusted completed exact-main verification run');
-    // Do not discard malformed same-SHA main pushes before choosing the newest run:
-    // doing so could let an older successful run authorize an ambiguous release.
-    const candidates = listed.filter(candidate => candidate?.head_sha === sha
-      && candidate.head_branch === 'main' && candidate.event === 'push');
-    if (candidates.some(candidate => !Number.isSafeInteger(candidate.id) || candidate.id <= 0)) {
-      throw new Error('Missing trusted completed exact-main verification run');
-    }
-    run = candidates.sort((a, b) => b.id - a.id)[0];
+    run = newestExactMainRun({
+      api, repository, workflowFile: 'verification.yml', sha, event: 'push',
+    });
   }
   if (!isSuccessfulRun(run, { repository, sha, path: verificationPath, event: 'push' })
     || (eventName === 'workflow_run' && (String(run.id) !== runId || String(run.run_attempt) !== runAttempt))) {
@@ -263,10 +257,10 @@ export async function verifyCompletedMainRelease({ repository, sha, runId, runAt
 }
 
 function previousReleaseProven({ repository, sha, workflowPath, api }) {
-  const workflowFile = workflowPath.split('/').at(-1);
-  const runs = api('repos/' + repository + '/actions/workflows/' + workflowFile
-    + '/runs?event=workflow_run&head_sha=' + sha + '&per_page=100').workflow_runs;
-  const run = runs?.[0];
+  const run = newestExactMainRun({
+    api, repository, workflowFile: workflowPath.split('/').at(-1),
+    sha, event: 'workflow_run',
+  });
   if (!isSuccessfulRun(run, { repository, sha, path: workflowPath, event: 'workflow_run' })) return false;
   return successfulJobs(readJobs(api, repository, run), [privateWorkflows[workflowPath].job]);
 }
