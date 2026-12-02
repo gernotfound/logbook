@@ -5,10 +5,12 @@ import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
+import { updateArchiveRecord } from '../sync/secureArchiveRepository';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { lockAllVaults } from '../sync/secureArchiveSession';
 import { useAppStore } from '../../store/useAppStore';
-import { inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
+import { assertKindeGuestTransferSourceStillIntact, inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
 
 const generation = 'c'.repeat(32);
 const guestKey = 'logbook:v2:guest';
@@ -58,6 +60,29 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
         expect(await get(guestKey)).toBe(before);
         expect(await get('logbook:v2:user:guest')).toBeUndefined();
+    });
+
+    it('revalidates the same source after an OAuth-like navigation without rewriting it', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const before = await get(guestKey);
+        await expect(assertKindeGuestTransferSourceStillIntact(source)).resolves.toBeUndefined();
+        expect(await get(guestKey)).toBe(before);
+        source.data.profile!.height = '199';
+        await expect(assertKindeGuestTransferSourceStillIntact(source)).rejects.toThrow();
+        expect(await get(guestKey)).toBe(before);
+    });
+
+    it('rejects a concurrent guest edit and preserves the newest encrypted revision', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+            if (!current) throw new Error('Missing guest');
+            return { ...current, revision: current.revision + 1,
+                data: { ...current.data, profile: { ...current.data.profile, height: '185' } } };
+        });
+        const latest = await get(guestKey);
+        await expect(assertKindeGuestTransferSourceStillIntact(source)).rejects.toThrow();
+        expect(await get(guestKey)).toBe(latest);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('185');
     });
 
     it('rejects a replaced guest generation even if the old archive still exists', async () => {
