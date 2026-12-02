@@ -5,7 +5,7 @@ import {
 } from './kindeReplicaFixture';
 import type { DomainOperation } from '../../src/lib/sync/domainOperations';
 
-test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and a second browser profile', async ({ browser }) => {
+test('verifies first Kinde consent, sealed offline journal, exact D1 receipt, a second profile and withdrawal', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
         first, second, receipts, replicaCount, firstCommitStatuses, allowFirstCommit,
@@ -15,9 +15,18 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
         await expect(loadKindeReplica(first)).rejects.toThrow();
         expect(replicaCount()).toBe(0);
 
-        expect(await acceptKindeReplicaInitialConsent(first)).toMatchObject({
-            kind: 'consent-confirmed', principal: { healthConsentRevision: 1, fenceEpoch: 1 },
-        });
+        await mountKindePlanning(first);
+        const confirmConsent = first.getByRole('button', { name: 'Conferma consenso' });
+        await expect(confirmConsent).toBeDisabled();
+        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await expect(confirmConsent).toBeDisabled();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await confirmConsent.click();
+        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
+        expect(replicaCount()).toBe(0);
+        expect(receipts()).toBe(0);
         await loadKindeReplica(first);
         await loadKindeReplica(second);
         expect(replicaCount()).toBe(2);
@@ -54,7 +63,24 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
             .toBe('182');
         expect(firstCommitStatuses).toEqual([200]);
         expect(receipts()).toBe(1);
-    }, { initialConsent: false });
+
+        await mountKindePlanning(second);
+        await expect(second.getByRole('button', { name: 'Prepara backup JSON' })).toBeVisible();
+        const withdraw = second.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' });
+        await expect(withdraw).toBeDisabled();
+        await second.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }).check();
+        const receipt = second.waitForResponse(response => new URL(response.url()).pathname === '/v1/consent/withdraw'
+            && response.request().method() === 'POST');
+        await withdraw.click();
+        const response = await receipt;
+        expect(response.status()).toBe(200);
+        expect(await response.json()).toEqual({
+            status: 'withdrawn', revision: 1, fenceEpoch: 1, deletionStatus: 'pending',
+        });
+        await expect(second.getByText(/Le funzioni fitness sono sospese/)).toBeVisible();
+        await expect(second.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        expect(receipts()).toBe(1);
+    }, { initialConsent: false, planningUi: true });
 });
 
 test('fences the old Kinde session while preserving and recovering its encrypted pending edit after same-owner reauthentication', async ({ browser }) => {

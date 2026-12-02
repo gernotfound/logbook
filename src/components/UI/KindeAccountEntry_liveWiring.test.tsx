@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthContext, defaultAuthContext } from '../../contexts/AuthContextDef';
@@ -18,8 +19,22 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
     acceptKindeCandidateInitialConsent: vi.fn(),
 }));
+const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
-    KindeCandidateFitnessPanel: () => <div data-testid="verified-fitness-realm-entry" />,
+    KindeCandidateFitnessPanel: ({ management }: { management: ReactNode }) => (
+        <div data-testid="verified-fitness-realm-entry">
+            {managementFixture.visible ? management : null}
+        </div>
+    ),
+}));
+vi.mock('./KindeCandidateWithdrawalPanel', () => ({
+    KindeCandidateWithdrawalPanel: () => <div data-testid="candidate-withdrawal" />,
+}));
+vi.mock('./KindeCandidateReplicaRegistryPanel', () => ({
+    KindeCandidateReplicaRegistryPanel: () => null,
+}));
+vi.mock('./KindeCandidateRestorePanel', () => ({
+    KindeCandidateRestorePanel: () => null,
 }));
 
 function renderAccount(isGuest = false) {
@@ -78,6 +93,67 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(screen.getByRole('main').getAttribute('data-fitness-ready')).toBe('true');
         expect(acceptKindeCandidateInitialConsent).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+    });
+
+    it('never collects new health consent for a fitness candidate without the withdrawal capability', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(required);
+        render(<KindeAccountEntry candidateMode="fitness" />);
+        await screen.findByRole('alert');
+        expect(screen.getByText(/revoca e diritti non abilitati/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Conferma consenso' })).toBeNull();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+    });
+
+    it('fails closed without the second lifecycle opt-in on both fitness entry paths', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const shared = render(
+            <AuthContext.Provider value={defaultAuthContext}>
+                <KindeAccountSessionProvider mode="fitness">
+                    <KindeAccountEntry candidateMode="fitness" />
+                </KindeAccountSessionProvider>
+            </AuthContext.Provider>,
+        );
+        await screen.findByRole('alert');
+        expect(screen.getByText(/gestione della revoca e dei diritti non abilitata/)).toBeDefined();
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        expect(screen.queryByTestId('candidate-withdrawal')).toBeNull();
+        shared.unmount();
+
+        render(<KindeAccountEntry candidateMode="fitness" />);
+        await screen.findByRole('alert');
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        expect(screen.queryByTestId('candidate-withdrawal')).toBeNull();
+        expect(screen.getByRole('main').getAttribute('data-fitness-ready')).toBeNull();
+    });
+
+    it('keeps withdrawal available with explicit lifecycle opt-in in shared and standalone fitness', async () => {
+        managementFixture.visible = true;
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        try {
+            const shared = render(
+                <AuthContext.Provider value={defaultAuthContext}>
+                    <KindeAccountSessionProvider mode="fitness">
+                        <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />
+                    </KindeAccountSessionProvider>
+                </AuthContext.Provider>,
+            );
+            await screen.findByTestId('verified-fitness-realm-entry');
+            await screen.findByTestId('candidate-withdrawal');
+            shared.unmount();
+
+            render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
+            await screen.findByTestId('verified-fitness-realm-entry');
+            await screen.findByTestId('candidate-withdrawal');
+        } finally {
+            managementFixture.visible = false;
+        }
     });
 
     it('never requests account identity, consent or fitness while a local guest owns the device', async () => {

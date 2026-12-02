@@ -65,7 +65,7 @@ type EntryProps = {
     // continues observing Kinde identity without enabling fitness or D1.
     candidateMode?: 'preparation' | 'fitness';
     candidateActivityEnabled?: boolean;
-    // A second opt-in isolates destructive withdrawal and post-revocation rights.
+    // Destructive withdrawal and post-revocation rights require a second explicit opt-in.
     candidateLifecycleEnabled?: boolean;
     onLocalGuest?: (stillCurrent: () => boolean) => Promise<void>;
 };
@@ -153,7 +153,10 @@ function KindeAccountEntryView({
     const { phase } = view;
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
-    const showFitnessEntry = candidateEnabled && candidateMode === 'fitness' && phase === 'consent-confirmed';
+    // Never mount fitness without the separately authorized consent lifecycle.
+    const fitnessLifecycleMissing = candidateEnabled && candidateMode === 'fitness' && !candidateLifecycleEnabled;
+    const showFitnessEntry = candidateEnabled && !fitnessLifecycleMissing
+        && candidateMode === 'fitness' && phase === 'consent-confirmed';
     const titleId = useId();
     const management = (
         <>
@@ -214,8 +217,11 @@ function KindeAccountEntryView({
                     </nav>
                 </>
             )}
-            {phase === 'consent-required' && (
+            {phase === 'consent-required' && !fitnessLifecycleMissing && (
                 <KindeInitialConsentForm key={view.generation} busy={busy} onAccept={acceptConsent} />
+            )}
+            {phase === 'consent-required' && fitnessLifecycleMissing && (
+                <p role="alert">Consenso fitness candidato bloccato: revoca e diritti non abilitati.</p>
             )}
             {phase !== 'checking' && phase !== 'signed-out' && phase !== 'consent-required'
                 && phase !== 'guest-blocked' && (
@@ -230,6 +236,8 @@ function KindeAccountEntryView({
                         <Suspense fallback={<p role="status">Caricamento archivio account…</p>}>
                             <KindeCandidateFitnessPanel session={session} management={management} />
                         </Suspense>
+                    ) : fitnessLifecycleMissing ? (
+                        <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
                     ) : <><KindeCandidatePreparation session={session} />{management}</>}
                 </div>
             )}

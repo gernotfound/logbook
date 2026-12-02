@@ -7,7 +7,9 @@ const root = document.createElement('div');
 document.body.append(root);
 createRoot(root).render(createElement(Fragment, null,
     createElement(KindeAccountEntry, {
-        candidateMode: 'fitness', candidateActivityEnabled: document.body.hasAttribute('data-candidate-activity'),
+        candidateMode: 'fitness',
+        candidateLifecycleEnabled: true,
+        candidateActivityEnabled: document.body.hasAttribute('data-candidate-activity'),
     }),
     createElement(GlobalDialog),
 ));

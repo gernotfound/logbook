@@ -57,9 +57,13 @@ La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scri
 Il solo ingresso Kinde **candidato** può esporre revoca e diritti quando
 una modalità esplicita `candidateMode` è selezionata,
 `candidateLifecycleEnabled:true` è attivo e `identityOnly:false`.
-Il pubblico continua `identityOnly:true`,
-`candidatePreparationEnabled:false`; la nuova impostazione non è un
-permesso per pubblicare la D1 API o attivare account fitness.
+`candidateMode="fitness"` senza il secondo opt-in non raccoglie un nuovo
+consenso e non monta la shell fitness neppure se sessione e consenso
+sono verificati: la UI mostra uno stato bloccato, senza sbloccare dati
+o abilitare la revoca.
+Il provider pubblico resta `identityOnly:true` e
+`candidatePreparationEnabled:false`; la scelta del candidato non è
+un permesso per pubblicare la D1 API o attivare account fitness.
 
 La UI deve proporre il backup JSON **facoltativo e pre-revoca** prima
 della decisione distruttiva, senza richiederne il salvataggio. Una
