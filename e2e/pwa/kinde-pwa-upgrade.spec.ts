@@ -1,0 +1,201 @@
+import { expect, test, type Page } from '../fixtures';
+import { chromium } from '@playwright/test';
+import { readKindeSealedArchive, withKindeReplicaDevices } from '../account/kindeReplicaFixture';
+
+const preview = process.env.LOGBOOK_TEST_URL;
+const next = process.env.LOGBOOK_E2E_NEXT_URL;
+const oldBridge = process.env.LOGBOOK_E2E_KINDE_BRIDGE_PREVIOUS;
+const newBridge = process.env.LOGBOOK_E2E_KINDE_BRIDGE_NEXT;
+
+async function openKindeWithDeadline(page: Page) {
+  await page.evaluate(async () => {
+    let timer: number | undefined;
+    try {
+      await Promise.race([
+        window.kindePwaBridge!.open(),
+        new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error('Kinde fitness realm did not open within 20 seconds')), 20_000);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) window.clearTimeout(timer);
+    }
+  });
+}
+
+test('real two-build PWA update protects a Kinde encrypted offline journal and replays its exact D1 receipt once', async () => {
+  test.setTimeout(120_000);
+  if (!preview || !next || !oldBridge || !newBridge) {
+    throw new Error('Both real PWA builds and their shared-graph Kinde entries are mandatory');
+  }
+
+  // Playwright's context-level ignoreHTTPSErrors applies to the page, but
+  // Chromium rejects the synthetic self-signed certificate for SW scripts.
+  // This browser is dedicated to the loopback TLS fixture; outside requests
+  // remain blocked by its browser context. Production builds are unchanged.
+  const browser = await chromium.launch({ args: ['--ignore-certificate-errors'] });
+  try {
+    await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
+    const pageErrors: string[] = [];
+    const browserLog: string[] = [];
+    first.on('pageerror', error => pageErrors.push(error.message));
+    first.on('console', message => {
+      if (message.type() === 'error' || message.text().includes('SW ')) browserLog.push(message.text());
+    });
+    try {
+      await expect.poll(async () => first.evaluate(async () => {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        return registrations.some(registration => registration.active?.state === 'activated');
+      }), {
+        timeout: 12_000,
+        message: 'A real service worker must activate on the Kinde synthetic TLS origin',
+      }).toBe(true);
+    } catch (error) {
+      const diagnostics = await first.evaluate(async () => {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        let swResponse: unknown;
+        try {
+          const response = await fetch('/sw.js', { cache: 'no-store' });
+          swResponse = { status: response.status, type: response.headers.get('content-type'), bytes: (await response.text()).length };
+        } catch (failure) { swResponse = String(failure); }
+        let manualRegistrationProbe: unknown;
+        try {
+          const registration = await navigator.serviceWorker.register('/sw.js');
+          manualRegistrationProbe = {
+            scope: registration.scope,
+            active: registration.active?.state,
+            waiting: registration.waiting?.state,
+            installing: registration.installing?.state,
+          };
+          // This is a failure-only diagnostic. It never advances the test.
+          await registration.unregister();
+        } catch (failure) {
+          manualRegistrationProbe = failure instanceof Error
+            ? { name: failure.name, message: failure.message }
+            : String(failure);
+        }
+        return {
+          manualRegistrationProbe,
+          secure: window.isSecureContext,
+          registrations: registrations.map(registration => ({
+            scope: registration.scope,
+            active: registration.active?.state,
+            waiting: registration.waiting?.state,
+            installing: registration.installing?.state,
+          })),
+          swResponse,
+          documentTitle: document.title,
+          rootText: document.querySelector('#root')?.textContent?.slice(0, 250),
+          hasUpdateButton: Boolean(document.querySelector('[aria-label="Aggiorna applicazione"]')),
+          scripts: Array.from(document.querySelectorAll('script[src]'), script => script.getAttribute('src')).slice(-5),
+        };
+      });
+      throw new Error('Kinde TLS SW registration failed: ' + JSON.stringify({
+        diagnostics, pageErrors, browserLog, error: String(error),
+      }));
+    }
+    await first.reload();
+    await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', null, { timeout: 15_000 });
+    expect(pageErrors, 'PWA bootstrap errors before Kinde realm open').toEqual([]);
+    const originalController = await first.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
+    expect(originalController).toContain('/sw.js');
+    const originalAppEntry = await first.evaluate(() => document.querySelector<HTMLScriptElement>(
+      'script[type="module"][src^="/assets/"]',
+    )?.getAttribute('src'));
+    expect(originalAppEntry).toMatch(/^\/assets\/.+\.js$/);
+
+    await first.addScriptTag({ type: 'module', url: new URL(oldBridge, first.url()).href });
+    await first.waitForFunction(() => Boolean(window.kindePwaBridge), null, { timeout: 15_000 });
+    await openKindeWithDeadline(first);
+    const previousVersion = await first.evaluate(() => window.kindePwaBridge!.version);
+    expect(previousVersion).not.toContain('-e2e-next');
+    expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.owner))
+      .toBe('user:k_' + 'T'.repeat(43));
+    expect(await first.evaluate(() => window.kindePwaBridge!.verifyReload())).toBe(true);
+    expect(firstCommitStatuses).toEqual([]);
+    allowFirstCommit();
+
+    // Persist the Kinde intent offline in the real browser IndexedDB, not in
+    // React memory or a mocked transport. A cloud ACK must not be manufactured.
+    await first.context().setOffline(true);
+    await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+    expect(await first.evaluate(() => window.kindePwaBridge!.submit({
+      type: 'profile.patch', patch: { height: '183' },
+    }))).toMatchObject({ kind: 'local-pending', pendingCount: 1 });
+    const pending = await readKindeSealedArchive(first);
+    expect(pending).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+    expect(receipts()).toBe(0);
+    await first.context().setOffline(false);
+
+    // Fetch and install an actual replacement Service Worker from a different
+    // Vite build on this exact TLS origin; never fake waiting/skipWaiting.
+    switchPwaBuild();
+    await first.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) throw new Error('Original service worker missing');
+      await registration.update();
+    });
+    await expect.poll(() => first.evaluate(async () =>
+      (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
+    await expect(first.getByRole('button', { name: 'Aggiorna applicazione', exact: true })).toBeVisible();
+
+    await first.evaluate(() => {
+      document.documentElement.dataset.kindePwaBuild = 'previous';
+      const original = IDBObjectStore.prototype.get;
+      const ownerKey = 'logbook:v2:user:k_' + 'T'.repeat(43);
+      (window as Window & { restoreKindeRead?: () => void }).restoreKindeRead = () => {
+        IDBObjectStore.prototype.get = original;
+      };
+      IDBObjectStore.prototype.get = function(query: IDBValidKey | IDBKeyRange) {
+        if (this.name === 'keyval' && this.transaction.mode === 'readonly' && query === ownerKey) {
+          throw new DOMException('Synthetic Kinde IndexedDB read failure', 'UnknownError');
+        }
+        return original.call(this, query);
+      };
+    });
+
+    await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
+    await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('Synthetic Kinde IndexedDB read failure');
+    await expect(first.locator('html')).toHaveAttribute('data-kinde-pwa-build', 'previous');
+    expect(await first.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return { waiting: registration?.waiting?.state, active: navigator.serviceWorker.controller === registration?.active };
+    })).toEqual({ waiting: 'installed', active: true });
+    expect(receipts()).toBe(0);
+
+    await first.evaluate(() => {
+      const restore = (window as Window & { restoreKindeRead?: () => void }).restoreKindeRead;
+      if (!restore) throw new Error('Missing Kinde IndexedDB fault restoration');
+      restore();
+    });
+    expect(await readKindeSealedArchive(first)).toBe(pending);
+    await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
+    await expect(first.locator('html')).not.toHaveAttribute('data-kinde-pwa-build', 'previous');
+    await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+    expect(await first.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain('/sw.js');
+    const nextAppEntry = await first.evaluate(() => document.querySelector<HTMLScriptElement>(
+      'script[type="module"][src^="/assets/"]',
+    )?.getAttribute('src'));
+    expect(nextAppEntry).toMatch(/^\/assets\/.+\.js$/);
+    expect(nextAppEntry).not.toBe(originalAppEntry);
+
+    // The new JavaScript realm has no retained plaintext, so reopen using the
+    // same test entry *from the next build* and verify the actual pending batch.
+    await first.addScriptTag({ type: 'module', url: new URL(newBridge, first.url()).href });
+    await first.waitForFunction(() => Boolean(window.kindePwaBridge));
+    expect(await first.evaluate(() => window.kindePwaBridge!.version)).toBe(process.env.LOGBOOK_E2E_NEXT_VERSION);
+    await openKindeWithDeadline(first);
+    expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.data.profile?.height)).toBe('183');
+    expect(await readKindeSealedArchive(first)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+    expect(firstCommitStatuses).toEqual([200]);
+    expect(receipts()).toBe(1);
+
+    // A second trusted read is not another write.
+    await first.evaluate(async () => { await window.kindePwaBridge!.verifyReload(); });
+    expect(receipts()).toBe(1);
+    await first.evaluate(() => window.kindePwaBridge!.close());
+    }, { pwaBuilds: { previous: preview, next }, initialConsent: true });
+  } finally {
+    await browser.close();
+  }
+});

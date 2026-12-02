@@ -15,6 +15,7 @@ import { BufferedInput } from '../../../src/components/UI/BufferedInput';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import * as pwaUpdateModule from '../../../src/lib/pwaUpdate';
 import * as reloadBarrierModule from '../../../src/lib/sync/reloadBarrier';
+import { registerKindeCandidateReloadGuard } from '../../../src/lib/sync/kindeCandidateReloadFence';
 import { setupReloadPromptTest, teardownReloadPromptTest, mockSetNeedRefresh, mockUpdateServiceWorker } from './reloadPromptTestFixture';
 
 describe('PWA reload activation and data barriers', () => {
@@ -212,6 +213,63 @@ describe('PWA reload activation and data barriers', () => {
 
     expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledOnce();
     expect(screen.queryByText(/Sessione cambiata/i)).toBeNull();
+  });
+
+  test('a Kinde fitness realm with unreadable ciphertext blocks the real PWA button on an otherwise empty login page', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null,
+      syncing: false, localPersistenceBlocked: false });
+    const readback = vi.fn().mockRejectedValue(new Error('Archivio Kinde non leggibile'));
+    const close = registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: readback });
+    try {
+      vi.mocked(useRegisterSW).mockReturnValue({
+        needRefresh: [true, mockSetNeedRefresh],
+        offlineReady: [false, vi.fn()],
+        updateServiceWorker: mockUpdateServiceWorker,
+      });
+      render(<ReloadPrompt />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
+      });
+      expect(readback).toHaveBeenCalledOnce();
+      screen.getByText('Archivio Kinde non leggibile');
+      expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
+    } finally { close(); }
+  });
+
+  test('a Kinde fitness realm closing during IndexedDB verification cannot activate the waiting worker', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null,
+      syncing: false, localPersistenceBlocked: false });
+    let started!: () => void;
+    let complete!: () => void;
+    const began = new Promise<void>(resolve => { started = resolve; });
+    const heldReadback = new Promise<void>(resolve => { complete = resolve; });
+    const close = registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: async () => {
+      started();
+      await heldReadback;
+    } });
+    try {
+      vi.mocked(useRegisterSW).mockReturnValue({
+        needRefresh: [true, mockSetNeedRefresh],
+        offlineReady: [false, vi.fn()],
+        updateServiceWorker: mockUpdateServiceWorker,
+      });
+      render(<ReloadPrompt />);
+      const updating = act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
+        await began;
+      });
+      await began;
+      close();
+      complete();
+      await updating;
+      expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
+      expect(screen.getByText(/Archivio account in verifica/i)).not.toBeNull();
+    } finally {
+      close();
+      complete();
+    }
   });
 
   test('a failed durable reload barrier never attempts worker activation', async () => {
