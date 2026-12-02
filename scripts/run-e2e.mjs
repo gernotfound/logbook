@@ -1,5 +1,5 @@
 import { build, preview } from 'vite';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -20,7 +20,12 @@ const nextDirectory = await mkdtemp(join(tmpdir(), 'logbook-e2e-next-'));
 const servers = [];
 const nextVersion = `${require('../package.json').version}-e2e-next`;
 const playwrightArgs = process.argv.slice(2);
-const needsUpgradeBundle = needsAlternatePwaBuild(playwrightArgs);
+// Build only the real-SW journeys selected in this exact Playwright shard.
+// Inferring shard membership from filenames or a historical count is unsafe.
+const playwrightList = execFileSync(process.execPath, [
+  require.resolve('@playwright/test/cli'), 'test', ...playwrightArgs, '--list',
+], { encoding: 'utf8', env: process.env });
+const needsUpgradeBundle = needsAlternatePwaBuild(playwrightArgs, playwrightList);
 const pwaWithKindeBridge = needsUpgradeBundle ? {
   manifest: true,
   rollupOptions: {
