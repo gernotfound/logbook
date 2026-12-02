@@ -12,6 +12,14 @@ async function signIn(page: Page) {
     });
 }
 
+async function signOutFromArchive(page: Page) {
+    await page.getByRole('navigation', { name: 'Navigazione principale' })
+        .getByRole('button', { name: 'Home', exact: true }).click();
+    await page.getByRole('button', { name: 'Apri impostazioni' }).click();
+    await page.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
+    await expect(page.getByRole('button', { name: 'Accedi con Kinde' })).toBeVisible();
+}
+
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject }) => {
@@ -49,8 +57,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
 
         // The same browser now switches to another Kinde owner. Neither its
         // previous vault nor its first consent is permission for this owner.
-        await second.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
-        await expect(second.getByRole('button', { name: 'Accedi con Kinde' })).toBeVisible();
+        await signOutFromArchive(second);
         setSubject('kp_synthetic_second_user_20261202');
         await signIn(second);
         const otherConsent = second.getByRole('button', { name: 'Conferma consenso' });
@@ -68,8 +75,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
 
         // Returning to A must recover A's own ciphertext, not B's latest
         // profile, even though A and B have used the same browser origin.
-        await second.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
-        await expect(second.getByRole('button', { name: 'Accedi con Kinde' })).toBeVisible();
+        await signOutFromArchive(second);
         setSubject('kp_synthetic_user_20261114');
         await signIn(second);
         await expect(second.getByRole('button', { name: 'Conferma consenso' })).toHaveCount(0);
