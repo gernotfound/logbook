@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  recoveryPinMessage,
+  RECOVERY_PIN_DATABASE_ID, RECOVERY_PIN_FORMAT, recoveryPinMessage,
   verifyRecoveryPinAttestation,
 } from '../../scripts/verify-cloudflare-recovery-pin-attestation.mjs';
 
