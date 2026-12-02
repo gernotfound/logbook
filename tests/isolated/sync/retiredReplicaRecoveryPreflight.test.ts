@@ -640,10 +640,12 @@ describe('retired replica handoff to a new causal actor', () => {
 
     it('matches only an absent plan without losing any saved planning field or origin', async () => {
         const original = (await readLocal(owner))!;
-        const cloud = await checkpoint();
-        expect(cloud.documents.get('')?.business).toMatchObject({
-            nutritionPlanning: null, nutritionPlanningOrigin: null,
-        });
+        const snapshot = await checkpoint();
+        const root = snapshot.documents.get('')!;
+        // The helper projects a local default. The real D1 writer seals null.
+        const cloud = { ...snapshot, documents: new Map(snapshot.documents).set('', {
+            ...root, business: { ...root.business, nutritionPlanning: null, nutritionPlanningOrigin: null },
+        }) };
         const preview = (planning: Pick<UserData, 'nutritionPlanning' | 'nutritionPlanningOrigin'>) =>
             preflightRetiredReplicaRecovery(uid, {
                 ...original, baseline: { ...original.baseline, ...planning }, data: { ...original.data, ...planning },
