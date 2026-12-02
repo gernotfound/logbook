@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '../fixtures';
+import { chromium } from '@playwright/test';
 import { readKindeSealedArchive, withKindeReplicaDevices } from '../account/kindeReplicaFixture';
 
 const preview = process.env.LOGBOOK_TEST_URL;
@@ -22,13 +23,19 @@ async function openKindeWithDeadline(page: Page) {
   });
 }
 
-test('real two-build PWA update protects a Kinde encrypted offline journal and replays its exact D1 receipt once', async ({ browser }) => {
+test('real two-build PWA update protects a Kinde encrypted offline journal and replays its exact D1 receipt once', async () => {
   test.setTimeout(120_000);
   if (!preview || !next || !oldBridge || !newBridge) {
     throw new Error('Both real PWA builds and their shared-graph Kinde entries are mandatory');
   }
 
-  await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
+  // Playwright's context-level ignoreHTTPSErrors applies to the page, but
+  // Chromium rejects the synthetic self-signed certificate for SW scripts.
+  // This browser is dedicated to the loopback TLS fixture; outside requests
+  // remain blocked by its browser context. Production builds are unchanged.
+  const browser = await chromium.launch({ args: ['--ignore-certificate-errors'] });
+  try {
+    await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
     const pageErrors: string[] = [];
     const browserLog: string[] = [];
     first.on('pageerror', error => pageErrors.push(error.message));
@@ -187,5 +194,8 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     await first.evaluate(async () => { await window.kindePwaBridge!.verifyReload(); });
     expect(receipts()).toBe(1);
     await first.evaluate(() => window.kindePwaBridge!.close());
-  }, { pwaBuilds: { previous: preview, next }, initialConsent: true });
+    }, { pwaBuilds: { previous: preview, next }, initialConsent: true });
+  } finally {
+    await browser.close();
+  }
 });
