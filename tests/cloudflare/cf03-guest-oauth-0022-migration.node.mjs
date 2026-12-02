@@ -52,7 +52,7 @@ void test('0022 upgrades a populated 21-migration database without touching prin
       assert.equal(after.length, old.length, table);
       for (const [index, original] of old.entries()) {
         const { guest_transfer_hash: witness, ...existing } = after[index];
-        assert.deepEqual(existing, original, table + ' original columns');
+        assert.deepEqual(existing, { ...original }, table + ' original columns');
         if (table !== 'auth_principals') assert.equal(witness, null, table + ' initial witness');
       }
     }
@@ -130,7 +130,7 @@ void test('0022 Production verifier requires full DDL, exact 21→22 ledger and 
   }
   assert.throws(() => verifyGuestMigrationSource({
     appNames: [...manifests.app, '0023_surprise.sql'],
-  }), /only migration/);
+  }), /sole migration/);
   assert.throws(() => verifyGuestMigrationSource({
     recoveryNames: [...manifests.recovery, '0006_unapproved.sql'],
   }), /unchanged/);
