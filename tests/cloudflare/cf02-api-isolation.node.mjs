@@ -5,11 +5,35 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { validateIsolatedWorkers, validateIsolatedKindeCandidate } from '../../scripts/check-cloudflare-api-isolation.mjs';
-import { privateDeploymentPaths, mustDeployPrivateWorker, planFromGit, planVerifiedPrivateRelease, verifyFrontendPrivateReady } from '../../scripts/cloudflare-private-deploy-plan.mjs';
+import { githubApiArgs, privateDeploymentPaths, mustDeployPrivateWorker, planFromGit, planVerifiedPrivateRelease, verifyFrontendPrivateReady } from '../../scripts/cloudflare-private-deploy-plan.mjs';
 
 const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
 const gate = JSON.parse(readFileSync('cloudflare/auth/wrangler.isolated.jsonc', 'utf8'));
 const validate = (a, g) => validateIsolatedWorkers(a, g);
+
+void test('workflow run inventory is reduced before gh returns data without dropping gate identity fields', () => {
+  for (const workflow of ['verification', 'cloudflare-api-isolated', 'cloudflare-kinde-private']) {
+    const path = 'repos/' + repo + '/actions/workflows/' + workflow + '.yml/runs?per_page=100';
+    const args = githubApiArgs(path);
+    assert.deepEqual(args.slice(0, 3), ['api', path, '--jq']);
+    const projection = args[3];
+    assert.match(projection, /^\{workflow_runs: \[\.workflow_runs\[\] \| /);
+    for (const field of ['id', 'run_attempt', 'head_sha', 'head_branch', 'path',
+      'event', 'status', 'conclusion', 'repository', 'head_repository', 'full_name']) {
+      assert.ok(projection.includes(field), field + ' must survive the projection');
+    }
+    assert.ok(projection.length < 300);
+    assert.doesNotMatch(projection, /head_commit|pull_requests|actor|permissions|logs_url/);
+  }
+  for (const path of [
+    'repos/' + repo + '/actions/runs/42',
+    'repos/' + repo + '/actions/runs/42/attempts/1/jobs?per_page=100',
+    'repos/' + repo + '/actions/workflows/verification.yml/runs?per_page=50',
+    'repos/' + repo + '/actions/workflows/other.yml/runs?per_page=100',
+  ]) {
+    assert.deepEqual(githubApiArgs(path), ['api', path]);
+  }
+});
 
 void test('isolated Workers share the approved EU app and independent Recovery D1 via private binding', () => {
   assert.deepEqual(validate(api, gate), []);

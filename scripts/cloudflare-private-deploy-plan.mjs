@@ -138,8 +138,19 @@ export function planFromGit(workflowPath, baseSha, cwd = process.cwd()) {
   });
 }
 
+const workflowInventoryPath = /^repos\/[^/]+\/[^/]+\/actions\/workflows\/(?:verification|cloudflare-api-isolated|cloudflare-kinde-private)\.yml\/runs\?per_page=100$/;
+// Full GitHub workflow run objects can exceed execFileSync's output buffer.
+// Project only the security-relevant fields before the process returns bytes.
+const runInventoryProjection = '{workflow_runs: [.workflow_runs[] | {id,run_attempt,head_sha,head_branch,path,event,status,conclusion,repository:{full_name:.repository.full_name},head_repository:{full_name:.head_repository.full_name}}]}';
+
+export function githubApiArgs(path) {
+  return workflowInventoryPath.test(path)
+    ? ['api', path, '--jq', runInventoryProjection]
+    : ['api', path];
+}
+
 function githubApi(path) {
-  return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8' }));
+  return JSON.parse(execFileSync('gh', githubApiArgs(path), { encoding: 'utf8' }));
 }
 
 function isSuccessfulRun(run, { repository, sha, path, event }) {
