@@ -57,7 +57,7 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
     !productionWorkflow.includes("github.event.workflow_run.event == 'workflow_run'") ||
     !productionWorkflow.includes('node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release') ||
     productionWorkflow.includes('verification.yml/runs?event=push&head_sha=') ||
-    productionWorkflow.includes('actions/runs/' + '$' + '{gate_run_id}/jobs') ||
+    productionWorkflow.includes('actions/runs/${gate_run_id}/jobs') ||
     productionWorkflow.includes('firebase-firestore-production.yml/runs?') ||
     !productionWorkflow.includes("github.event.workflow_run.conclusion == 'success'") ||
     !productionWorkflow.includes("github.event.workflow_run.head_repository.full_name == github.repository") ||
