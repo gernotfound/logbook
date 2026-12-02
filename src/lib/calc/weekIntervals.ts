@@ -1,5 +1,10 @@
-import { startOfWeek, endOfWeek, subWeeks, format, parseISO, isValid } from 'date-fns';
-import { it } from 'date-fns/locale';
+import { startOfWeek } from 'date-fns/startOfWeek';
+import { endOfWeek } from 'date-fns/endOfWeek';
+import { subWeeks } from 'date-fns/subWeeks';
+import { format } from 'date-fns/format';
+import { parseISO } from 'date-fns/parseISO';
+import { isValid } from 'date-fns/isValid';
+import { it } from 'date-fns/locale/it';
 // Type-only reference to the public facade; no runtime dependency cycle.
 import type { WeekInterval } from './analytics';
 
