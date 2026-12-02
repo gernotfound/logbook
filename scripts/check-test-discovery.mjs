@@ -148,16 +148,19 @@ function commandFiles(script) {
   return { config, files };
 }
 
-// Keep shard-specific build selection honest when a new E2E test changes
-// Playwright's fully-parallel grouping. Never silently omit the two-build journey.
-export function validateUpgradeShardAssignment(shards, expectedShard = 'chromium-2') {
-  const assigned = Object.entries(shards)
-    .flatMap(([shard, tests]) => tests
-      .filter(test => test.startsWith('e2e/pwa/pwa-upgrade.spec.ts:'))
-      .map(() => shard));
-  if (assigned.length > 0 && assigned.every(shard => shard === expectedShard)) return [];
-  return ['real PWA upgrade journey must be assigned only to ' + expectedShard
-    + '; observed ' + (assigned.join(', ') || 'none')];
+// The E2E runner discovers its selected Playwright tests before building.
+// Both real-SW journeys must be assigned exactly once in a Chromium shard.
+export function validateUpgradeShardAssignment(shards) {
+  const failures = [];
+  for (const path of ['e2e/pwa/pwa-upgrade.spec.ts:', 'e2e/pwa/kinde-pwa-upgrade.spec.ts:']) {
+    const assigned = Object.entries(shards)
+      .flatMap(([shard, tests]) => tests.filter(test => test.startsWith(path)).map(() => shard));
+    if (assigned.length !== 1 || !/^chromium-[1-4]$/.test(assigned[0])) {
+      failures.push('real PWA upgrade journey ' + path + ' requires exactly one Chromium shard; observed '
+        + (assigned.join(', ') || 'none'));
+    }
+  }
+  return failures;
 }
 
 export function normalizePlaywrightLocation(location) {
