@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer } from 'node:https';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,7 @@ import kinde from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import type { KindeCandidateFitnessRealm } from '../../src/lib/auth/kindeCandidateFitnessRealm';
+import { assertLoopbackE2eUrl } from '../../scripts/e2e-environment.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../tests/cloudflare/cloud-key-http-fixture.mjs';
 
 const uid = 'k_' + 'T'.repeat(43);
@@ -219,23 +221,53 @@ export async function withKindeReplicaDevices<T>(
         renewFirstSession: () => Promise<void>;
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
+        switchPwaBuild: () => void;
     }) => Promise<T>,
     { planningUi = false, foregroundActivity = false, initialConsent = true, loseCommitAndReceiptReadback = false,
-        enableWithdrawal = false }: {
+        enableWithdrawal = false, pwaBuilds = null }: {
         planningUi?: boolean; foregroundActivity?: boolean; initialConsent?: boolean;
         loseCommitAndReceiptReadback?: boolean; enableWithdrawal?: boolean;
+        pwaBuilds?: { previous: string; next: string } | null;
     } = {},
 ): Promise<T> {
-    const client = await buildClient('fitness');
+    const client = pwaBuilds ? null : await buildClient('fitness');
     const planningClient = planningUi ? await buildClient('planning') : null;
     const consentClient = initialConsent ? null : await buildClient('consent');
     const withdrawalClient = enableWithdrawal ? await buildClient('withdrawal') : null;
     const fixture = await createCloudKeyHttpFixture([uid]);
+    // Only the test runner's local Vite previews are eligible as assets.
+    let pwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.previous) : null;
+    const nextPwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.next) : null;
     const contexts: Awaited<ReturnType<Browser['newContext']>>[] = [];
     let server: Awaited<ReturnType<typeof startHttpsFixture>> | undefined;
     let refuseFirstCommit = true;
     const firstCommitStatuses: number[] = [];
     const beforeFirstReads: Array<() => Promise<void>> = [];
+    const proxyPwaAsset = async (incoming: IncomingMessage, outgoing: ServerResponse, path: string) => {
+        if (!pwaPreview || incoming.method !== 'GET' || !path.startsWith('/') || path.startsWith('//')) {
+            throw new Error('Untrusted PWA preview request');
+        }
+        const target = new URL(pwaPreview);
+        await new Promise<void>((resolve, reject) => {
+            const upstream = httpRequest(target, {
+                method: 'GET', path, headers: {
+                    host: target.host,
+                    accept: typeof incoming.headers.accept === 'string' ? incoming.headers.accept : '*/*',
+                },
+            }, response => {
+                outgoing.writeHead(response.statusCode ?? 502, {
+                    ...response.headers,
+                    'cache-control': 'no-store',
+                });
+                response.pipe(outgoing);
+                response.once('end', resolve);
+                response.once('error', reject);
+            });
+            upstream.once('error', reject);
+            outgoing.once('close', () => upstream.destroy());
+            upstream.end();
+        });
+    };
     const receipts = () => {
         const count = fixture.count('sync_receipts', uid);
         if (typeof count !== 'number') throw new Error('Receipt count unavailable');
@@ -275,10 +307,13 @@ export async function withKindeReplicaDevices<T>(
                         Location: '/', 'Cache-Control': 'no-store',
                     }).end();
                 } else if (url.pathname === '/') {
-                    const styles = planningClient?.css ? `<link rel="stylesheet" href="${planningStylePath}">` : '';
-                    outgoing.writeHead(200, { 'Content-Type': 'text/html' })
-                        .end(`<!doctype html><title>Kinde replica fixture</title>${styles}<body${foregroundActivity ? ' data-candidate-activity' : ''}>`);
-                } else if (url.pathname === modulePath) {
+                    if (pwaBuilds) await proxyPwaAsset(incoming, outgoing, url.pathname + url.search);
+                    else {
+                        const styles = planningClient?.css ? `<link rel="stylesheet" href="${planningStylePath}">` : '';
+                        outgoing.writeHead(200, { 'Content-Type': 'text/html' })
+                            .end(`<!doctype html><title>Kinde replica fixture</title>${styles}<body${foregroundActivity ? ' data-candidate-activity' : ''}>`);
+                    }
+                } else if (url.pathname === modulePath && client) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(client.code);
                 } else if (url.pathname === consentModulePath && consentClient !== null) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(consentClient.code);
@@ -288,7 +323,8 @@ export async function withKindeReplicaDevices<T>(
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(planningClient.code);
                 } else if (url.pathname === planningStylePath && planningClient?.css) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/css' }).end(planningClient.css);
-                } else { outgoing.writeHead(404).end(); }
+                } else if (pwaBuilds) await proxyPwaAsset(incoming, outgoing, url.pathname + url.search);
+                else outgoing.writeHead(404).end();
                 return;
             }
             if (incoming.method !== 'POST' || incoming.headers.origin !== origin) {
@@ -325,7 +361,7 @@ export async function withKindeReplicaDevices<T>(
             outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(bytes);
         });
         async function createDevice(device: string) {
-            const context = await browser.newContext({ serviceWorkers: 'block', ignoreHTTPSErrors: true });
+            const context = await browser.newContext({ serviceWorkers: pwaBuilds ? 'allow' : 'block', ignoreHTTPSErrors: true });
             contexts.push(context);
             await context.route('**/*', route => new URL(route.request().url()).origin === listening.origin
                 ? route.continue() : route.abort('blockedbyclient'));
@@ -338,12 +374,16 @@ export async function withKindeReplicaDevices<T>(
         }
         const first = await createDevice('first');
         const second = await createDevice('second');
-        if (initialConsent) {
+        if (initialConsent && !pwaBuilds) {
             await loadKindeReplica(second);
             if (!planningUi) await loadKindeReplica(first, { loseCommitAndReceiptReadback });
         }
         return await run({
             first, second, receipts, firstCommitStatuses,
+            switchPwaBuild: () => {
+                if (!nextPwaPreview) throw new Error('No PWA upgrade fixture configured');
+                pwaPreview = nextPwaPreview;
+            },
             allowFirstCommit: () => { refuseFirstCommit = false; },
             beforeFirstDocumentRead: action => { beforeFirstReads.push(action); },
             renewFirstSession: async () => {
