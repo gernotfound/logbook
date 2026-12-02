@@ -35,6 +35,7 @@ import { captureActivitySteps } from '../../../src/lib/activity';
 import { requiredUpdateRecoveryRegistry } from '../../../src/lib/sync/requiredUpdateRecovery';
 import { readStableDeviceRecovery } from '../../../src/lib/backupDeviceSnapshot';
 import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
+import { isKindeCandidateReloadCurrent, verifyKindeCandidateReload } from '../../../src/lib/sync/kindeCandidateReloadFence';
 
 const uid = 'k_' + 'P'.repeat(43);
 const otherUid = 'k_' + 'Q'.repeat(43);
@@ -1332,4 +1333,54 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
             fixture.close();
         }
     });
+    it('fences PWA reload until the Kinde owner journal is durable and refuses rotated sessions', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            let entered!: () => void;
+            let releaseCommit!: () => void;
+            const enteredCommit = new Promise<void>(resolve => { entered = resolve; });
+            const heldCommit = new Promise<void>(resolve => { releaseCommit = resolve; });
+            const send: typeof fetch = async (input, init) => {
+                if (String(input) === '/v1/sync/commit') {
+                    entered();
+                    await heldCommit;
+                }
+                return client.send(input, init);
+            };
+            const realm = await openKindeCandidateFitnessRealm({ ...client, send, expected });
+            try {
+                const before = await verifyKindeCandidateReload();
+                expect(isKindeCandidateReloadCurrent(before)).toBe(true);
+                // The independent Kinde realm must not need a legacy Firebase
+                // reader or leave a DEK available to pass the reload check.
+                expect(authenticatedIdentitySource.readUid()).toBeNull();
+                expect(isVaultUnlocked(owner)).toBe(false);
+
+                const saving = realm.submit({ type: 'profile.patch', patch: { height: '181' } });
+                await enteredCommit;
+                expect(isKindeCandidateReloadCurrent(before)).toBe(false);
+                await expect(verifyKindeCandidateReload()).rejects.toThrow();
+                releaseCommit();
+                expect(await saving).toMatchObject({ kind: 'cloud-acknowledged', operations: 1 });
+                expect(fixture.count('sync_receipts', uid)).toBe(1);
+                expect(isVaultUnlocked(owner)).toBe(false);
+
+                const after = await verifyKindeCandidateReload();
+                expect(isKindeCandidateReloadCurrent(after)).toBe(true);
+                expect(isVaultUnlocked(owner)).toBe(false);
+                const ciphertext = await get<string>('logbook:v2:' + owner);
+                expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
+
+                client.rotate();
+                expect(isKindeCandidateReloadCurrent(after)).toBe(false);
+                await expect(verifyKindeCandidateReload()).rejects.toThrow();
+                expect(await get<string>('logbook:v2:' + owner)).toBe(ciphertext);
+                expect(fixture.count('sync_receipts', uid)).toBe(1);
+            } finally { realm.close(); }
+            expect(isKindeCandidateReloadCurrent(await verifyKindeCandidateReload())).toBe(true);
+        } finally { fixture.close(); }
+    });
+
 });
