@@ -3,6 +3,7 @@ import { isReloadSessionCurrent, prepareForReload } from '../src/lib/sync/reload
 import type { DomainOperationBatch } from '../src/lib/sync/domainOperations';
 
 type KindePwaBridge = {
+  version: string;
   open: () => Promise<void>;
   close: () => void;
   submit: (operation: DomainOperationBatch) => ReturnType<KindeCandidateFitnessRealm['submit']>;
@@ -21,6 +22,7 @@ const expected = { uid: 'k_' + 'T'.repeat(43), fenceEpoch: 1, healthConsentRevis
 let realm: KindeCandidateFitnessRealm | null = null;
 let generation = 0;
 const bridge: KindePwaBridge = {
+  version: __APP_VERSION__,
   open: async () => {
     if (realm) throw new Error('Candidate realm already opened');
     const currentGeneration = ++generation;
