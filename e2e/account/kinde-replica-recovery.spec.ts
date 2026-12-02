@@ -5,7 +5,7 @@ import {
 } from './kindeReplicaFixture';
 import type { DomainOperation } from '../../src/lib/sync/domainOperations';
 
-test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and a second browser profile', async ({ browser }) => {
+test('verifies first Kinde consent, sealed offline journal, exact D1 receipt, a second profile and withdrawal', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
         first, second, receipts, replicaCount, firstCommitStatuses, allowFirstCommit,
@@ -62,6 +62,23 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt and
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
             .toBe('182');
         expect(firstCommitStatuses).toEqual([200]);
+        expect(receipts()).toBe(1);
+
+        await mountKindePlanning(second);
+        await expect(second.getByRole('button', { name: 'Prepara backup JSON' })).toBeVisible();
+        const withdraw = second.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' });
+        await expect(withdraw).toBeDisabled();
+        await second.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }).check();
+        const receipt = second.waitForResponse(response => new URL(response.url()).pathname === '/v1/consent/withdraw'
+            && response.request().method() === 'POST');
+        await withdraw.click();
+        const response = await receipt;
+        expect(response.status()).toBe(200);
+        expect(await response.json()).toEqual({
+            status: 'withdrawn', revision: 1, fenceEpoch: 1, deletionStatus: 'pending',
+        });
+        await expect(second.getByText(/Le funzioni fitness sono sospese/)).toBeVisible();
+        await expect(second.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
         expect(receipts()).toBe(1);
     }, { initialConsent: false, planningUi: true });
 });

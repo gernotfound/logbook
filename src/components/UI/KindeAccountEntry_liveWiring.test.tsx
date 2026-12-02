@@ -6,8 +6,6 @@ import { KindeAccountSessionProvider } from '../../contexts/auth/KindeAccountSes
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
-import { withdrawKindeCandidateHealthConsent } from '../../lib/auth/kindeCandidateWithdrawal';
-import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { verified, required, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 
@@ -21,10 +19,6 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
     acceptKindeCandidateInitialConsent: vi.fn(),
 }));
-vi.mock(import('../../lib/auth/kindeCandidateWithdrawal'), async importOriginal => ({
-    ...await importOriginal(),
-    withdrawKindeCandidateHealthConsent: vi.fn(),
-}));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
     KindeCandidateFitnessPanel: ({ management }: { management: ReactNode }) => (
@@ -34,12 +28,7 @@ vi.mock('./KindeCandidateFitnessPanel', () => ({
     ),
 }));
 vi.mock('./KindeCandidateWithdrawalPanel', () => ({
-    KindeCandidateWithdrawalPanel: ({ session }: { session: ReturnType<typeof useKindeAccountSession> }) => (
-        <button type="button" data-testid="candidate-withdrawal"
-            onClick={() => { void session.withdrawCandidateConsent(true).catch(() => undefined); }}>
-            Verifica revoca nel lifecycle candidato
-        </button>
-    ),
+    KindeCandidateWithdrawalPanel: () => <div data-testid="candidate-withdrawal" />,
 }));
 vi.mock('./KindeCandidateReplicaRegistryPanel', () => ({
     KindeCandidateReplicaRegistryPanel: () => null,
@@ -143,9 +132,6 @@ describe('shared Kinde session → candidate account entry', () => {
 
     it('keeps withdrawal available with explicit lifecycle opt-in in shared and standalone fitness', async () => {
         managementFixture.visible = true;
-        vi.mocked(withdrawKindeCandidateHealthConsent).mockResolvedValue({
-            kind: 'withdrawal-recorded', deletionStatus: 'pending',
-        });
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
         });
@@ -165,8 +151,6 @@ describe('shared Kinde session → candidate account entry', () => {
             render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
             await screen.findByTestId('verified-fitness-realm-entry');
             await screen.findByTestId('candidate-withdrawal');
-            fireEvent.click(screen.getByRole('button', { name: 'Verifica revoca nel lifecycle candidato' }));
-            await waitFor(() => expect(withdrawKindeCandidateHealthConsent).toHaveBeenCalledTimes(1));
         } finally {
             managementFixture.visible = false;
         }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -243,6 +243,13 @@ async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/
   mkdirSync(join(directory, 'scripts'));
   mkdirSync(join(directory, 'dist'));
   writeFileSync(join(directory, 'dist', 'index.html'), 'synthetic-shell');
+  // Exercise the real release shell without sleeping between synthetic edge responses.
+  // Record every requested wait so a removed retry delay still fails this regression.
+  const testBin = join(directory, 'test-bin');
+  const sleepLog = join(directory, 'sleep-calls');
+  mkdirSync(testBin);
+  writeFileSync(join(testBin, 'sleep'),
+    '#!/bin/sh\nprintf "%s\\n" "$*" >> "$LOGBOOK_TEST_SLEEP_LOG"\n', { mode: 0o755 });
   if (!shortcut && targetPath !== '/' && targetPath !== '/index.html') writeFileSync(join(directory, 'dist', targetPath.slice(1)), 'synthetic-icon-bytes');
   for (const script of ['verify-cloudflare-served-asset.mjs', 'verify-cloudflare-cache-control.mjs', 'cloudflare-asset-mismatch-diagnostics.sh']) {
     copyFileSync(fileURLToPath(new URL('../../scripts/' + script, import.meta.url)), join(directory, 'scripts', script));
@@ -269,11 +276,13 @@ async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/
       server.listen(0, '127.0.0.1', done);
     });
     const origin = 'http://127.0.0.1:' + server.address().port;
-    return await new Promise((done, fail) => {
+    const result = await new Promise((done, fail) => {
       const child = spawn('bash', ['-c', 'set -euo pipefail\n' + releaseShellSmoke(shortcut, targetPath)], {
         cwd: directory,
         env: {
           ...process.env,
+          PATH: testBin + ':' + process.env.PATH,
+          LOGBOOK_TEST_SLEEP_LOG: sleepLog,
           CLOUDFLARE_APP_ORIGIN: origin,
           EXPECTED_SHA: smokeSha,
           CLOUDFLARE_DIAG_RETRY_DELAY_SECONDS: '0',
@@ -286,6 +295,11 @@ async function runReleaseShellSmoke(responses, shortcut = false, targetPath = '/
       child.once('error', fail);
       child.once('close', code => done({ code, stdout, stderr, urls }));
     });
+    const sleepCalls = existsSync(sleepLog)
+      ? readFileSync(sleepLog, 'utf8').trim().split('\n') : [];
+    assert.ok(sleepCalls.every(seconds => seconds === '3' || seconds === '0'),
+      'release smoke must request only the reviewed retry/diagnostic delays');
+    return { ...result, sleepCalls };
   } finally {
     if (server.listening) await new Promise(done => server.close(done));
     rmSync(directory, { recursive: true, force: true });
@@ -300,6 +314,7 @@ void test('release HTML smoke retries a transient edge 404 and requires exact by
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/', '/']);
   assert.match(result.stdout, /Cloudflare asset verified/);
+  assert.deepEqual(result.sleepCalls, ['3']);
 });
 
 void test('release HTML smoke accepts late edge convergence only with exact bytes', async () => {
@@ -310,6 +325,7 @@ void test('release HTML smoke accepts late edge convergence only with exact byte
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/', '/', '/', '/', '/']);
   assert.match(result.stdout, /Cloudflare asset verified/);
+  assert.deepEqual(result.sleepCalls, Array(4).fill('3'));
 });
 
 void test('release HTML smoke retries an interrupted transfer without accepting incomplete bytes', async () => {
@@ -319,6 +335,7 @@ void test('release HTML smoke retries an interrupted transfer without accepting 
   ]);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/', '/']);
+  assert.deepEqual(result.sleepCalls, ['3']);
 });
 
 void test('release HTML smoke rejects errors after eight attempts even if diagnostics recover', async () => {
@@ -329,6 +346,7 @@ void test('release HTML smoke rejects errors after eight attempts even if diagno
   assert.equal(result.code, 1, result.stdout + result.stderr);
   assert.equal(result.urls.length, 10);
   assert.match(result.stdout, /exact: bytes recovered; the initial mismatch still fails this deployment/);
+  assert.deepEqual(result.sleepCalls, [...Array(7).fill('3'), '0', '0']);
   assert.match(result.stdout, /Deployment rejected/);
   assert.doesNotMatch(result.stdout, /Cloudflare asset verified/);
 });
@@ -340,8 +358,8 @@ void test('release PWA shortcut smoke retries transient 404 and verifies the app
   ], true);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/?tab=training', '/?tab=training']);
+  assert.deepEqual(result.sleepCalls, ['3']);
 });
-
 
 void test('release PWA icon smoke retries edge 404 then verifies exact PNG bytes and MIME', async () => {
   const result = await runReleaseShellSmoke([
@@ -350,6 +368,7 @@ void test('release PWA icon smoke retries edge 404 then verifies exact PNG bytes
   ], false, '/icon-192.png');
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/icon-192.png', '/icon-192.png']);
+  assert.deepEqual(result.sleepCalls, ['3']);
   assert.match(result.stdout, /Cloudflare asset verified/);
 });
 
@@ -369,6 +388,7 @@ void test('release bootstrap JavaScript tolerates transient 404 only with exact 
   ], false, '/appearance.js');
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/appearance.js', '/appearance.js']);
+  assert.deepEqual(result.sleepCalls, ['3']);
 });
 
 void test('release bootstrap CSS fails closed on wrong MIME even if all bytes match', async () => {

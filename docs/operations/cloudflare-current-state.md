@@ -18,7 +18,15 @@
 
 ---
 
-## CF-09 · Barriera PWA Kinde, candidata e non distribuita (02/12/2026)
+## CF-09 · Rettifica dello stato della barriera PWA Kinde dopo merge (02/12/2026)
+
+**Stato GitHub successivo al checkpoint qui sotto:** la [PR #1633](https://github.com/gernotfound/logbook/pull/1633) è stata **squash-merged** in [`main 75854a5edf5997634c1235c790c544fd502ff2a6`](https://github.com/gernotfound/logbook/commit/75854a5edf5997634c1235c790c544fd502ff2a6). Il [Main Release Gate e CodeQL #46873668083](https://github.com/gernotfound/logbook/actions/runs/46873668083) e il [workflow Static Assets con smoke #46874366114](https://github.com/gernotfound/logbook/actions/runs/46874366114) risultano `success` sullo SHA integrato. La successiva [PR #1632](https://github.com/gernotfound/logbook/pull/1632), limitata a test/CI, porta `main` a [`cfc039c5551f`](https://github.com/gernotfound/logbook/commit/cfc039c5551fb9b60247d2c78c18fe84a2c5b9c5), con [Main Release Gate/CodeQL #46876459181](https://github.com/gernotfound/logbook/actions/runs/46876459181) e [Static Assets + smoke #46877160649](https://github.com/gernotfound/logbook/actions/runs/46877160649) riusciti.
+
+**Avanzamento concorrente verificato:** la [PR #1639](https://github.com/gernotfound/logbook/pull/1639) è stata integrata su [`main fae74dafa737e0bc47173dd66725660902eb8754`](https://github.com/gernotfound/logbook/commit/fae74dafa737e0bc47173dd66725660902eb8754) (v2.881.0) per rendere più efficienti i test di smoke Cloudflare, mantenendo i retry; non altera il fence della PR #1633. Il successo delle verifiche precedenti resta riferito ai rispettivi SHA, non attesta automaticamente la CI del commit successivo.
+
+**Perimetro della prova:** il fence protegge il vault/journal cifrato di un realm Kinde candidato durante gli update/reload della PWA; i test usano fixture sintetiche, compreso un browser Chromium con due build/SW. Il bootstrap pubblico in `src/App.tsx` resta `identityOnly`, con le API fitness ancora chiuse: **nessun GO fitness, nessuna prova Safari/iOS, multi-device reale, erasure o cold-restore KEK.** L'integrazione del codice non equivale ad attivazione funzionale. Le note immediatamente successive descrivono **lo stato pre-merge, superato dagli SHA sopra**, e restano soltanto come evidenza storica; usare [CF-04 #1058](https://github.com/gernotfound/logbook/issues/1058) e [CF-09 #1063](https://github.com/gernotfound/logbook/issues/1063) per i gate correnti.
+
+## CF-09 · Checkpoint storico pre-merge #1633 (02/12/2026)
 
 **Stato GitHub verificato:** [PR #1633](https://github.com/gernotfound/logbook/pull/1633) sul branch `TEST-kinde-reload-vault-fence-20261202`, riallineato alla base `main 08f4e4a8b47dc3e9afa5475e03602e6d6ec0e9c9` (v2.878.0). Il codice della barriera, prima di questo aggiornamento documentale, è nel commit [`a9bcdf7c`](https://github.com/gernotfound/logbook/commit/a9bcdf7cb3fedde49eb5b0fdf16e5d37ef7d1a57) (precedente candidato v2.878.0). La [Milestone Verification #46868742114](https://github.com/gernotfound/logbook/actions/runs/46868742114) è **SUCCESS sullo SHA `a9bcdf7c`**, inclusi Canonical Verification, CodeQL e otto shard browser; il presente aggiornamento del file produce un nuovo SHA e richiede una nuova attestazione exact-SHA prima di rendere pronta la PR.
 
