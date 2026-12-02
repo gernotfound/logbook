@@ -209,7 +209,7 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         const before = await get(guestKey);
         const key = 'logbook:v2:guest:kinde-transfer-intent';
         const original = Storage.prototype.setItem;
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, value) {
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, name, value) {
             if (name === key) throw new DOMException('Quota exhausted', 'QuotaExceededError');
             return original.call(this, name, value);
         });
