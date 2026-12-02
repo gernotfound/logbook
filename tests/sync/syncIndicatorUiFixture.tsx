@@ -51,6 +51,14 @@ export async function renderSettledApp(options: RenderOptions = {}) {
   if (!result.container.querySelector('#view-home')) {
     throw new Error('Sync UI fixture: lazy Home view did not finish rendering');
   }
+  // Home mounts two independently lazy charts after the view itself resolves.
+  // Wait for their real modules too, before advancing timers or changing sync state.
+  await act(async () => {
+    await Promise.all([
+      import('../../src/components/analytics/WeeklyVolumeChart'),
+      import('../../src/components/analytics/VolumeCaloriesCorrelationChart'),
+    ]);
+  });
   return result;
 }
 
