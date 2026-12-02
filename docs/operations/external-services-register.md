@@ -1,5 +1,8 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+> **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
+
+
 ## HOST-1 — DNSSEC Cloudflare pending, attivazione Production (02/12/2026)
 
 **Readback provider dopo GO mirato del proprietario:** un solo PATCH sulla zona Cloudflare `thelogbook.me` del 02/12/2026 alle **11:02:50 UTC** per abilitare la firma DNSSEC. La risposta Cloudflare e GET successivi confermano **`status=pending`**, `Key Tag=2371`, `Algorithm=13`, `Digest Type=2` e DS SHA-256 corrispondente; Key Tag/digest ricalcolati indipendentemente dalla DNSKEY pubblica. Zona `active`, piano **Free**, NS `melany.ns.cloudflare.com` / `santino.ns.cloudflare.com`, 11 record DNS incluso routing IONOS, HTTPS/HSTS invariati. [Checkpoint dettagliato](cloudflare-current-state.md#host-1--dnssec-firma-cloudflare-abilitata-ds-al-parent-ancora-da-pubblicare-02122026).

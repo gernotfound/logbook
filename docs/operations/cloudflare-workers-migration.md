@@ -1,5 +1,8 @@
 # TheLogBook — migrazione Cloudflare: runbook e checkpoint storici
 
+> **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
+
+
 ## HOST-1 — DNSSEC Cloudflare firmato, in attesa del DS IONOS (02/12/2026)
 
 **Azione eseguita con GO specifico, non una simulazione:** Cloudflare Production `thelogbook.me` — `PATCH /zones/{zone_id}/dnssec` soltanto con `status=active` alle **11:02:50 UTC** del 02/12/2026. Risposta e GET ripetuti: **`pending`**. Nessun DS aggiunto al registro `.me` in questa fase. La zona resta `active` sul piano Free, nameserver e 11 record DNS (inclusa posta) invariati. Il checkpoint «riscontro IONOS» qui sotto è precedente alla firma, non lo stato corrente.

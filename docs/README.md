@@ -38,12 +38,13 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 
 | Documento | Stato | Per quale attività |
 |---|---|---|
-| [Registro servizi esterni](operations/external-services-register.md) | Inventario corrente, rischi provider e gate target | Cloudflare, Kinde, codice legacy ancora usato e GitHub |
-| [Setup Kinde](operations/kinde-auth-setup.md) | Onboarding provider, application type, autenticazione email/Google e gate ancora aperti | CF-03, solo configurazione Kinde |
-| [Quadro operativo Cloudflare](operations/cloudflare-current-state.md) | Mappa compatta di runtime attivo, candidati e prove mancanti | Tutti i task CF-00…09 |
-| [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | CF-06/CF-08: ownership, erasure, prove mantenute e restore |
-| [Decisione e prove di recupero D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove, nessun restore autorizzato | CF-08: Time Travel, rollback multi-owner, KEK, RPO/RTO e limiti Free |
-| [Runbook Cloudflare](operations/cloudflare-workers-migration.md) | Procedure e checkpoint datati, non prova dello stato corrente | Workers/D1, Auth, privacy e release |
+| [Registro servizi esterni](operations/external-services-register.md) | Registro cronologico con decisioni e prove datate; non inventario live | Consultazione mirata di prove storiche |
+| [Setup Kinde](operations/kinde-auth-setup.md) | Procedure di onboarding e checkpoint datati; non prova del tenant corrente | Configurazione provider, previa verifica live |
+| [Guida operativa breve](operations/current-guide.md) | Ingresso corrente, fonti di prova e controlli minimi prima di agire | Piano e accettazione unici #1063 |
+| [Checkpoint Cloudflare](operations/cloudflare-current-state.md) | Registro di checkpoint storici, non dashboard live | Solo quando serve ricostruire prove specifiche |
+| [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery (#1063) |
+| [Decisione e prove di recupero D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove, nessun restore autorizzato | Restore sicuro e chiavi (#1063) |
+| [Runbook Cloudflare](operations/cloudflare-workers-migration.md) | Procedure di sicurezza e note datate; controllare HEAD/contratti prima di eseguirle | Workers/D1, Auth, privacy e rollback |
 | [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida corrente sui limiti delle prove; collaudi live separati | CI sintetica, dispositivi reali e perimetro Production |
 
 ## Diagnostica

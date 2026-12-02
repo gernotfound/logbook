@@ -35,5 +35,5 @@ Non equiparare codice integrato, CI, deploy e funzionamento runtime. Segnalare i
 
 ## Riferimenti
 
-- [Regole del progetto](https://github.com/gernotfound/logbook/blob/main/AGENTS.md) · [Ownership e standard](https://github.com/gernotfound/logbook/issues/1053)
+- [Regole del progetto](https://github.com/gernotfound/logbook/blob/main/AGENTS.md) · [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063)
 - [Contratti, file e PR pertinenti; evitare di duplicarne il contenuto]

@@ -34,7 +34,7 @@ service binding `D1_API`, ma il bootstrap pubblico resta identity-only e il
 percorso fitness non ha GO. Le note datate qui sotto descrivono incrementi
 candidati: la precedente assenza del binding non è più una condizione live.
 Nessun ambiente D1 di prova remoto va ricreato; simulazioni locali/CI e
-collaudo finale integrato seguono [#1053](https://github.com/gernotfound/logbook/issues/1053).
+collaudo finale integrato seguono [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Stato dopo il ritiro del collaudo (candidato 29/11/2026):** il percorso
 pubblico rimane `identityOnly`: nessun parametro, compreso il precedente
@@ -50,7 +50,7 @@ l'erasure. La PR/CI non sono prova del runtime Cloudflare; vedere il
 
 ## CF-06 — Confine fra revoca salute e cancellazione account
 
-La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scrittura terminale (#1403), non un controllo antecedente; in caso di lease scaduto non distruggere ADK né produrre ricevute. La pipeline account candidata (#1404/#1405) aggiunge deny indipendente e prova Kinde-last; non confondere la ricevuta di revoca o la finalizzazione dei soli dati salute con cancellazione account completa. Il marker attività dell'account non è prova di consenso. Il percorso account, incluso enqueue inattività e cron, non è attivato: vedere [Ciclo account](account-lifecycle.md) e [CF-06](https://github.com/gernotfound/logbook/issues/1060).
+La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scrittura terminale (#1403), non un controllo antecedente; in caso di lease scaduto non distruggere ADK né produrre ricevute. La pipeline account candidata (#1404/#1405) aggiunge deny indipendente e prova Kinde-last; non confondere la ricevuta di revoca o la finalizzazione dei soli dati salute con cancellazione account completa. Il marker attività dell'account non è prova di consenso. Il percorso account, incluso enqueue inattività e cron, non è attivato: vedere [Ciclo account](account-lifecycle.md) e [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
 
 ## CF-05 — Ingresso React candidato: revoca e diritti senza GO fitness (19/11/2026)
 

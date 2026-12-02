@@ -4,7 +4,7 @@
 Perimetro: backend Workers/D1 candidato, registro di revoca indipendente e
 chiavi cloud. Fonte degli invarianti: `AGENTS.md`,
 `.agents/rules/backup-and-portability.md`,
-`.agents/rules/secure-storage.md` e [issue #1062](https://github.com/gernotfound/logbook/issues/1062).
+`.agents/rules/secure-storage.md` e [Recovery (#1063)](https://github.com/gernotfound/logbook/issues/1063).
 Un esito `consistent-for-diagnostics-only` **non** è un via libera.
 
 **Programma Production (30/11/2026):** la D1 applicativa e la D1 Recovery
@@ -13,7 +13,7 @@ di perdita, restore, crash e owner concorrenti avvengono in SQLite/Worker
 locali o CI con dati sintetici. Su Cloudflare sono consentiti soltanto
 inventari e verifiche non distruttive; nessuna nuova D1 test/staging.
 Un restore reale, anche per collaudo, richiede inventario, sicurezza
-dimostrata e **GO specifico**, non derivabile da questa guida o da #1053.
+dimostrata e **GO specifico**, non derivabile da questa guida o da #1063.
 
 ## Fase B — inventario Production sigillata, senza abilitazione (01/12/2026)
 
@@ -417,11 +417,11 @@ non sono consentiti ACK o esiti di recupero presunti.
   concordare come obiettivi di prodotto; non usare numeri inventati.
 - `MAX_OWNERS=512` in `restore-census.mjs` è un limite **diagnostico**.
   La suite verifica 512 ammessi e 513 bloccati; non è un limite di iscrizione.
-  Il benchmark di 1.000 utenti richiesto da [CF-00 #1054](https://github.com/gernotfound/logbook/issues/1054)
+  Il benchmark di 1.000 utenti richiesto da [fattibilità Free (#1063)](https://github.com/gernotfound/logbook/issues/1063)
   eccede la copertura attuale. La paginazione futura richiede una prova di
   completezza, snapshot/retry coerenti e budget righe; aumentare soltanto la
   costante sarebbe insicuro. Non anticipare il benchmark B4 completo prima
-  del percorso fitness integrato previsto nella #1054.
+  del percorso fitness integrato previsto nella #1063.
 - Nessun R2, Workers Paid, servizio di backup, retention extra o rotazione
   della KEK è approvato da questo documento. Se il requisito RPO/RTO non
   risultasse soddisfacibile senza nuove risorse, presentare opzioni al PO.
