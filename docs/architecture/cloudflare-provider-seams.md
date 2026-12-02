@@ -34,7 +34,7 @@ La CI sintetica a due contesti browser (inclusa la preservazione delle bozze
 quando si cambia sezione) controlla un candidato: **non** attesta il provider
 live, un secondo dispositivo fisico o l'intera matrice funzionale.
 
-**Stato:** decisione di struttura per la baseline candidata Workers/D1, non attivazione del fitness account. Audit del `main` `a9a734e4` (26/11/2026), da riverificare sullo SHA di ogni implementazione. Coordina [#1055](https://github.com/gernotfound/logbook/issues/1055), [#1309](https://github.com/gernotfound/logbook/issues/1309), [#1057](https://github.com/gernotfound/logbook/issues/1057), [#1058](https://github.com/gernotfound/logbook/issues/1058) e [ADR-3](cloudflare-contract-evolution.md). **Nessun** client, account, migration, binding, route o Worker è abilitato da questo documento.
+**Stato:** decisione di struttura per la baseline candidata Workers/D1, non attivazione del fitness account. Audit del `main` `a9a734e4` (26/11/2026), da riverificare sullo SHA di ogni implementazione. Coordina [#1055](https://github.com/gernotfound/logbook/issues/1055), [#1053](https://github.com/gernotfound/logbook/issues/1053), [#1057](https://github.com/gernotfound/logbook/issues/1057), [#1058](https://github.com/gernotfound/logbook/issues/1058) e [ADR-3](cloudflare-contract-evolution.md). **Nessun** client, account, migration, binding, route o Worker è abilitato da questo documento.
 
 ## Censimento: comportamento osservabile e sostituibilità
 

@@ -454,7 +454,7 @@ password ≥15 anche dopo reset, OTP, linking Google, logout SSO, multi-device,
 Safari/iOS o `auth_time` reale per la cancellazione. Le prove browser del
 27/11 precedono il fresh start del 29/11. Il frontend resta **identity-only**;
 consenso/ADK, journal, ACK, recupero e cancellazione effettiva dipendono dai
-gate CF-04/05/06/07 e dalla composizione #1309. **AUTH P0 PARZIALE,
+gate CF-04/05/06/07 e dalla composizione della PWA coordinata in #1053. **AUTH P0 PARZIALE,
 fitness NO-GO**. Nessun collaudo con account reali/sintetici, mutazione
 Kinde o attivazione fitness è stato eseguito in T2.
 
@@ -1082,7 +1082,7 @@ Ordine di lavoro per ridurre la distanza dal prodotto completo:
    lost ACK, crash, cambio owner e revoca (proprietà #1057/#1058/#1059;
    accettazione integrativa #1063). I test attuali con browser/SQL sintetici
    sono regressioni utili, ma non dimostrano il percorso sul provider live.
-2. **P1 — shell condivisa** a parità di funzioni (#1309): presentazione
+2. **P1 — shell condivisa** a parità di funzioni (coordinamento #1053, accettazione #1063): presentazione
    riusata, adapter guest e Kinde separati, un writer per owner. La
    navigazione del candidato può convergere senza concedere accesso account
    nel ramo pubblico. Nessun toggle `identityOnly` come scorciatoia.
