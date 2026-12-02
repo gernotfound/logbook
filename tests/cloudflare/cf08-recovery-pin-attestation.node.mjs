@@ -30,6 +30,9 @@ function signedEvidence(generation = '2') {
 }
 
 void test('signed external Recovery generation matches trusted key and independent floor', () => {
+  // A drift in production constants must fail independently of the synthetic signer.
+  assert.equal(RECOVERY_PIN_DATABASE_ID, expectedDatabaseId);
+  assert.equal(RECOVERY_PIN_FORMAT, expectedFormat);
   for (const generation of ['2', '3', '100']) {
     const evidence = signedEvidence(generation);
     const result = verifyRecoveryPinAttestation(evidence);
