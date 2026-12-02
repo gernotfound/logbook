@@ -22,7 +22,7 @@
       "credential-hash",
       "retain-active-account",
       "account-chunk",
-      "Session and CSRF token digests with expiry and revocation; bounded owner cleanup. Periodic expired-session retention still to validate.",
+      "Session and CSRF digests; server authorization expires after 7 days idle or 30 days absolute, and revoked sessions are denied. Physical removal is owner-scoped during account erasure; no periodic expired-session cleanup was found in the reviewed Kinde/CF-06 worker paths. Retention and separate pruning remain open.",
       "Revalidate principal, epoch, expiry and independent deny."
     ],
     "auth_oauth_attempts": [
@@ -30,7 +30,7 @@
       "transient-auth",
       "not-applicable",
       "expiry-prune",
-      "Unbound login state and server-only PKCE/nonce; consume once, expiry <=10 min, prune 16 at start; idle periodic prune unresolved.",
+      "Unbound login state and server-only PKCE/nonce; replay is denied on consumption or after the 10-minute expiry. Up to 16 expired rows are physically pruned only on another login/register start in the reviewed OAuth flow. Without further starts they may remain in D1; a separate bounded cleanup/retention policy is unresolved.",
       "Expired/replayed state must not be reusable; recovery treatment to validate."
     ],
     "sync_subjects": [
@@ -134,7 +134,7 @@
       "transient-auth",
       "retain-active-account",
       "account-chunk",
-      "Five-minute owner/session-bound reauthentication state, consume once, prune at start; account cleanup removes remaining attempts.",
+      "Owner/session-bound reauthentication state expires after 5 minutes; callback consumes it once. Up to 16 expired attempts are removed when another deletion reauthentication starts, and account erasure separately drains this owner's remaining attempts. No periodic removal during idle traffic is established.",
       "Never redeem expired state or a stale session."
     ],
     "kinde_account_erasure_intents": [
@@ -142,7 +142,7 @@
       "erasure-proof",
       "not-applicable",
       "retain-proof",
-      "Immutable manual or inactivity decision and receipt digest; inactivity stores marker, policy generation and calendar deadline without reauthentication; retention review open.",
+      "Immutable manual or inactivity decision and receipt digest; an inactivity decision stores marker, policy generation and calendar deadline without invented reauthentication. The browser receipt cookie lasts up to 45 days from deletion start, but the server intent/hash is immutable without a matching 45-day pruning rule; legal purpose and retention remain open.",
       "Exact durable proof, independent deny and no fabricated reauth."
     ],
     "kinde_account_erasure_requests": [
@@ -174,7 +174,7 @@
       "erasure-proof",
       "not-applicable",
       "retain-proof",
-      "Immutable account terminal proof; retention review open.",
+      "Immutable account terminal proof with no expiry or purge implemented in the reviewed schema; preserves post-deletion reconciliation and anti-resurrection accountability. The retention/minimization basis and any safe future retirement of this proof require separate review.",
       "Independent deny, current terminal principal and proof required."
     ],
     "kinde_account_activity": [
