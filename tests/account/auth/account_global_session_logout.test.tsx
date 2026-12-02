@@ -72,12 +72,13 @@ describe('all-device session revocation UX', () => {
     const { result } = renderHook(() => useSettings());
     let pending!: Promise<void>;
     act(() => { pending = result.current.handleLogoutEverywhere(); });
-    await vi.waitFor(() => expect(data.revoke).toHaveBeenCalledOnce());
+    await act(async () => { await vi.waitFor(() => expect(data.revoke).toHaveBeenCalledOnce()); });
 
-    invalidateSession();
-    (auth as any).currentUser = { ...data.account };
-    finishRevocation();
-    await act(async () => { await pending; });
+    act(() => {
+      invalidateSession();
+      (auth as any).currentUser = { ...data.account };
+    });
+    await act(async () => { finishRevocation(); await pending; });
 
     expect(data.logout).not.toHaveBeenCalled();
     expect(data.showAlert).not.toHaveBeenCalled();

@@ -54,6 +54,20 @@ const pureNodeSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
   'src/lib/calc/workout.volume.test.ts',
   'src/lib/calc/workoutReport.test.ts',
   'src/lib/utils/dateNavigator.test.ts',
+  'src/components/Training/planning/cycleMacroVolume.test.ts',
+  'src/lib/calc/progression-inputs.test.ts',
+  'src/lib/calc/progression-records.test.ts',
+  'src/lib/calc/progression-techniques.test.ts',
+  'src/lib/calc/progression-timed.test.ts',
+  'src/lib/calc/workout.search.test.ts',
+  'src/lib/calc/workoutDuration.test.ts',
+  'src/lib/logic.planning.test.ts',
+  'src/lib/logic.test.ts',
+  'src/lib/logic.workout.test.ts',
+  'src/lib/nutrition/calculateCustomFoodKcal.test.ts',
+  'src/lib/nutrition/calculateLoggedMealTotals.test.ts',
+  'src/lib/nutrition/createLoggedMealItem.test.ts',
+  'src/lib/nutrition/customFoodDraft.test.ts',
 ] : [];
 
 

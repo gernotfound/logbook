@@ -306,10 +306,9 @@ describe('account deletion recent authentication', () => {
       const { result } = renderHook(() => useSettings());
       let pending!: Promise<void>;
       act(() => { pending = result.current.handleDeleteAccount(); });
-      await vi.waitFor(() => expect(deletion).toHaveBeenCalledOnce());
+      await act(async () => { await vi.waitFor(() => expect(deletion).toHaveBeenCalledOnce()); });
 
-      invalidateSession();
-      invalidateSession();
+      act(() => { invalidateSession(); invalidateSession(); });
       await act(async () => { fail(new Error('Obsolete failure')); await pending; });
       expect(dialog.showAlert).not.toHaveBeenCalled();
       expect(result.current.deletionPhase).toBe('idle');

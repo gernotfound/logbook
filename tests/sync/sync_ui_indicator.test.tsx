@@ -112,6 +112,9 @@ describe('Sync UI — indicator', () => {
         });
         void finalPromise?.catch(() => {});
         expect(useAppStore.getState().syncPresentation).toBe('normal');
+        // Exercise the immediate sync presentation without resolving the queued
+        // fake-timer-driven persistence. Drain chart calculation microtasks only.
+        await act(async () => { await Promise.resolve(); });
       });
 
 
