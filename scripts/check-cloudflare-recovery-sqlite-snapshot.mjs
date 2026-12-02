@@ -10,11 +10,11 @@ const MIGRATION_NAME = /^[0-9]{4}_[a-z0-9_]+\.sql$/;
 const PROVIDER_TABLES = [
   {
     name: '_cf_KV',
-    sql: 'CREATE TABLE _cf_KV (\\n        key TEXT PRIMARY KEY,\\n        value BLOB\\n      ) WITHOUT ROWID',
+    sql: 'CREATE TABLE _cf_KV (\n        key TEXT PRIMARY KEY,\n        value BLOB\n      ) WITHOUT ROWID',
   },
   {
     name: 'd1_migrations',
-    sql: 'CREATE TABLE "d1_migrations"(\\n\\t\\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\\n\\t\\tname       TEXT UNIQUE,\\n\\t\\tapplied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\\n)',
+    sql: 'CREATE TABLE "d1_migrations"(\n\t\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tname       TEXT UNIQUE,\n\t\tapplied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\n)',
   },
 ];
 
