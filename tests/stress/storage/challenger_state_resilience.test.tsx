@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, act } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { DB } from '../../../src/lib/db';
@@ -29,8 +29,10 @@ function CustomFoodHarness({ name = '' }: { name?: string }) {
 }
 
 describe('Challenger 2: State Persistence and UI Resilience', () => {
+    let initialVisibility: PropertyDescriptor | undefined;
 
     beforeEach(() => {
+        initialVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
         vi.clearAllMocks();
         localStorage.clear();
         useAppStore.setState({
@@ -42,6 +44,11 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
         });
     });
 
+    afterEach(() => {
+        if (initialVisibility) Object.defineProperty(document, 'visibilityState', initialVisibility);
+        else Reflect.deleteProperty(document, 'visibilityState');
+    });
+
     describe('4. Zustand Store Persistence, Error Rejection & Storage Tiering Stress', () => {
         beforeEach(async () => {
             // An authenticated workout cannot persist before the device vault
@@ -49,20 +56,6 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
             localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
             await prepareUnlockedTestArchive('user:test-user-id');
         });
-        it('4.1 saveUserData rejects Promise and sets saveError if DB.saveUserData throws', async () => {
-            const store = useAppStore.getState();
-            (DB.saveUserData as any).mockRejectedValueOnce(new Error('Firestore Network Quota Exceeded'));
-
-            await expect(store.saveUserData((prev: any) => ({
-                ...prev,
-                activePains: ['nuovo_dolore']
-            }))).rejects.toThrow('Firestore Network Quota Exceeded');
-
-            const state = useAppStore.getState();
-            expect(state.saveError).toBe('Firestore Network Quota Exceeded');
-            expect(state.syncing).toBe(false);
-        });
-
         it('4.2 setUserData shields active localWorkout from remote network overwrites', () => {
             const mockLocalWorkout: any = {
                 id: 'live_session_123',

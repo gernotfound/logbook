@@ -14,14 +14,13 @@ import { prepareCompletedWorkout } from '../../../src/hooks/workout/workoutSessi
 import type { WorkoutSession } from '../../../src/types';
 
 describe('workout clock guard', () => {
+    const initialVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
         resetWorkoutClockGuard();
-        Object.defineProperty(document, 'visibilityState', {
-            value: 'visible',
-            configurable: true,
-        });
+        if (initialVisibility) Object.defineProperty(document, 'visibilityState', initialVisibility);
+        else Reflect.deleteProperty(document, 'visibilityState');
     });
 
     it('detects a large forward wall-clock jump while the document stays visible', () => {
