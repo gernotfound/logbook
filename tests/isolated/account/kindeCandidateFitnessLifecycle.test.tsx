@@ -255,7 +255,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         expect(fake.submit).toHaveBeenCalledOnce();
         expect(fake.snapshot).toHaveBeenCalledOnce();
-        rerender({ observed: confirmed(2) });
+        await act(async () => { rerender({ observed: confirmed(2) }); });
         expect(result.current.state.phase).toBe('closed');
         expect(fake.close).toHaveBeenCalledOnce();
     });
