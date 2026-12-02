@@ -308,10 +308,12 @@ it('does not execute deletion after the account changes while confirmation is op
     vi.spyOn(useDialogStore.getState(), 'showConfirm').mockReturnValue(new Promise(resolve => { answer = resolve; }));
     const dispatch = vi.spyOn(useAppStore.getState(), 'dispatchDomainOperation');
     const hook = renderHook(() => useNutritionMeasurements('2026-09-11'));
-    const task = hook.result.current.handleDeleteMeasurement('2026-09-11');
+    let task!: ReturnType<typeof hook.result.current.handleDeleteMeasurement>;
+    act(() => { task = hook.result.current.handleDeleteMeasurement('2026-09-11'); });
     act(() => { invalidateSession(); answer(true); });
     await act(async () => { await task; });
     expect(dispatch).not.toHaveBeenCalled();
+    hook.unmount();
 });
 it('retains a newer edit and rejects double submission while a save is pending', async () => {
     const owner = storageOwner();
@@ -322,14 +324,16 @@ it('retains a newer edit and rejects double submission while a save is pending',
     const dispatch = vi.spyOn(useAppStore.getState(), 'dispatchDomainOperation').mockReturnValue(pending);
     const hook = renderHook(() => useNutritionMeasurements('2026-09-11'));
     act(() => hook.result.current.setWeight('75'));
-    const first = hook.result.current.calculateAndSave();
-    await hook.result.current.calculateAndSave();
+    let first!: ReturnType<typeof hook.result.current.calculateAndSave>;
+    act(() => { first = hook.result.current.calculateAndSave(); });
+    await act(async () => { expect(await hook.result.current.calculateAndSave()).toBe(false); });
     act(() => hook.result.current.setWeight('76'));
     await act(async () => { finish(); await first; });
     expect(dispatch).toHaveBeenCalledTimes(1); expect(hook.result.current.weight).toBe('76');
     expect(readFencedDatedDraft(name, owner)?.weight).toBe('76');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
+    hook.unmount();
 });
 it('records optional US Navy provenance without manual BF entry', async () => {
     const owner = storageOwner();

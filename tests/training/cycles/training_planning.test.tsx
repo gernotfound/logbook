@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import TrainingPlanning from '../../../src/components/Training/planning/TrainingPlanning';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
 import TrainingView from '../../../src/components/Training/TrainingView';
@@ -189,7 +189,7 @@ describe('Training Planning & Volume Calculations', () => {
             });
         });
 
-        it('scrolls to top and opens editor when clicking Modifica on a cycle', () => {
+        it('scrolls to top and opens editor when clicking Modifica on a cycle', async () => {
             const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
             render(<TrainingPlanning />);
 
@@ -197,7 +197,7 @@ describe('Training Planning & Volume Calculations', () => {
             fireEvent.click(optionsBtn);
 
             const editBtn = screen.getByRole('menuitem', { name: /Modifica/i });
-            fireEvent.click(editBtn);
+            await act(async () => { fireEvent.click(editBtn); });
 
             expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
             expect(screen.getByText(/Modifica ciclo/)).toBeDefined();
