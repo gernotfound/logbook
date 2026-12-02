@@ -13,7 +13,7 @@ emesse dopo il bookmark non sono ricostruite dal solo censimento.
 
 **Non inferire:** un Worker privato o uno schema D1 presente non attestano un fitness account pubblico, né un ACK senza readback.
 
-**Autorità:** [Storage e sync](storage-and-sync.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md) e [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
+**Autorità:** [Storage e sync](storage-and-sync.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). I gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 Il Worker identifica il proprietario autenticato in ogni risposta di
 `/v1/sync/control`. Il client richiede questo campo e lo confronta con

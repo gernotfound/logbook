@@ -27,7 +27,7 @@ Production; il frontend pubblico rimane identity-only.
 
 **Non inferire:** consenso guest, snapshot locale o prova di job non autorizzano il cloud né provano cancellazione completa.
 
-**Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md) e [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
+**Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). Per le prove di revoca ed erasure seguire lo scenario GO-2 nel [registro della #1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7353479258).
 
 **Stato infrastrutturale 30/11/2026:** il frontend Production ha già il
 service binding `D1_API`, ma il bootstrap pubblico resta identity-only e il

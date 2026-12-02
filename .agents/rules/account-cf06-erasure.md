@@ -24,7 +24,7 @@ ricreato, e nessun job/account deletion è autorizzato da questo contratto.
 L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recovery
 `open`/2 è **solo cronologia**, non il programma operativo corrente.
 
-**Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); lo [stato Cloudflare](../../docs/operations/cloudflare-current-state.md) prevale sui checkpoint datati per l'ultimo readback documentato.
+**Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); per i gate di migrazione seguire la [#1063](https://github.com/gernotfound/logbook/issues/1063) e verificare sul provider le condizioni del passo CF-06.
 
 ## Contratto e checkpoint del candidato
 
@@ -61,10 +61,11 @@ completa dei dati o dell'identità Kinde. L'ingresso HTTP **solo privato**
 del Worker Kinde gestisce ora start/callback con CSRF trusted sullo start,
 target cifrato già registrato, Recovery aperta e pin esatto prima del redirect
 OAuth. `CF06_MANUAL_DELETION_ENABLED=enabled` è l'opt-in aggiuntivo: il
-manifesto Production non lo configura e non monta `RECOVERY_DB` sul Kinde
-Worker. Nel candidato successivo il gateway enumera start, callback e
-status della cancellazione, ma il Worker privato restituisce 404 senza
-il flag e il binding Recovery: **non sono avviabili in Production**.
+manifest Kinde dichiara `RECOVERY_DB`. Il gateway enumera start, callback
+e status della cancellazione. Il Worker privato restituisce 404 con il
+flag di cancellazione spento. Con il flag attivo, start e callback richiedono
+anche binding indipendente, pin esatto e registro aperto. Verificare la
+configurazione distribuita prima di un collaudo autorizzato.
 Il callback restituisce soltanto richiesta in elaborazione, revoca sessione,
 CSRF e cookie OAuth, conservando una ricevuta di recupero già emessa
 prima del redirect; non dichiara `complete`.
