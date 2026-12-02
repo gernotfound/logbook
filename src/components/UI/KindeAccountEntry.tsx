@@ -289,13 +289,16 @@ function StandaloneKindeAccountEntry({
     guestArchivePresent = false, identityOnly = false, candidateMode, candidateActivityEnabled,
     candidateLifecycleEnabled = false, onLocalGuest,
 }: EntryProps) {
+    // A fitness realm must retain the user's withdrawal and rights path;
+    // the separate lifecycle opt-in is for preparation-only candidate screens.
+    const lifecycleEnabled = !identityOnly && (candidateLifecycleEnabled || candidateMode === 'fitness');
     const session = useKindeAccountSession({
         guestArchivePresent, identityOnly, candidatePreparationEnabled: !identityOnly && candidateMode !== undefined,
-        candidateLifecycleEnabled, candidateActivityEnabled,
+        candidateLifecycleEnabled: lifecycleEnabled, candidateActivityEnabled,
     });
     return <KindeAccountEntryView session={session} identityOnly={identityOnly}
         candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
-        candidateLifecycleEnabled={candidateLifecycleEnabled} onLocalGuest={onLocalGuest} />;
+        candidateLifecycleEnabled={lifecycleEnabled} onLocalGuest={onLocalGuest} />;
 }
 
 /**
@@ -308,7 +311,8 @@ export function KindeAccountEntry(props: EntryProps) {
     if (shared && !props.guestArchivePresent) {
         return <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
             candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
-            candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />;
+            candidateLifecycleEnabled={props.candidateLifecycleEnabled || props.candidateMode === 'fitness'}
+            onLocalGuest={props.onLocalGuest} />;
     }
     return <StandaloneKindeAccountEntry {...props} />;
 }
