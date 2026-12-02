@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, renderHook, fireEvent, act, waitFor } from '@testing-library/react';
 import App from '../../../src/App';
 import HeaderDashboard from '../../../src/components/Home/widgets/HeaderDashboard';
-import { defaultMockUserData, renderWithProviders } from '../../setup';
+import { defaultMockUserData, renderWithAuthenticatedTestOwner, renderWithProviders } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { 
@@ -331,7 +331,7 @@ describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () =
 
         it('exposes the settings control in the Home header', () => {
             const onOpenSettings = vi.fn();
-            renderWithProviders(<HeaderDashboard streak={3} totalWorkouts={12} onOpenSettings={onOpenSettings} />);
+            renderWithAuthenticatedTestOwner(<HeaderDashboard streak={3} totalWorkouts={12} onOpenSettings={onOpenSettings} />);
 
             fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
             expect(onOpenSettings).toHaveBeenCalledTimes(1);

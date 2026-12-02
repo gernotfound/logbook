@@ -59,7 +59,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
             expect(await screen.findByText(/Attuale:/i)).toBeDefined();
         });
 
-        it('changes the selected period when a volume chart button is clicked', () => {
+        it('changes the selected period when a volume chart button is clicked', async () => {
             renderWithAuthenticatedTestOwner(
                 <WeeklyVolumeChart
                     history={mockHistory}
@@ -69,15 +69,18 @@ describe('Analytics UI Components & Dashboard Integration', () => {
                 />
             );
 
+            await screen.findByText(/Attuale:/i);
             const btn4 = screen.getByRole('button', { name: '4 sett' });
             const btn8 = screen.getByRole('button', { name: '8 sett' });
             const btn12 = screen.getByRole('button', { name: '12 sett' });
 
             expect(btn8.getAttribute('aria-pressed')).toBe('true');
             fireEvent.click(btn4);
+            await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'));
             expect(btn4.getAttribute('aria-pressed')).toBe('true');
             expect(btn8.getAttribute('aria-pressed')).toBe('false');
             fireEvent.click(btn12);
+            await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'));
             expect(btn12.getAttribute('aria-pressed')).toBe('true');
             expect(btn4.getAttribute('aria-pressed')).toBe('false');
         });

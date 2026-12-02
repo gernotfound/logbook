@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import HomeView from '../components/Home/HomeView';
 import { renderWithAuthenticatedTestOwner } from '../../tests/setup';
 import type { WorkoutSession, NutritionDay, Exercise } from '../types';
@@ -100,14 +100,17 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
         renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, { userData: mockUserData });
 
         await screen.findByText('Volume di allenamento settimanale', {}, { timeout: 10000 });
+        await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'), { timeout: 10000 });
         const controls = within(screen.getByRole('group', { name: 'Periodo del volume di allenamento' }));
         const btn4 = controls.getByRole('button', { name: '4 sett' });
         const btn12 = controls.getByRole('button', { name: '12 sett' });
 
         expect(btn4.getAttribute('aria-pressed')).toBe('false');
         fireEvent.click(btn4);
+        await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'), { timeout: 10000 });
         expect(btn4.getAttribute('aria-pressed')).toBe('true');
         fireEvent.click(btn12);
+        await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'), { timeout: 10000 });
         expect(btn12.getAttribute('aria-pressed')).toBe('true');
         expect(btn4.getAttribute('aria-pressed')).toBe('false');
     });
@@ -116,12 +119,15 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
         renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, { userData: mockUserData });
 
         await screen.findByText('Correlazione volume vs calorie', {}, { timeout: 10000 });
+        await waitFor(() => expect(document.getElementById('volume-calories-correlation-card')?.getAttribute('aria-busy')).toBe('false'), { timeout: 10000 });
         const controls = within(screen.getByRole('group', { name: 'Periodo della correlazione volume e calorie' }));
         const btn24 = controls.getByRole('button', { name: '24 sett' });
 
         expect(btn24.getAttribute('aria-pressed')).toBe('false');
         fireEvent.click(btn24);
+        await waitFor(() => expect(document.getElementById('volume-calories-correlation-card')?.getAttribute('aria-busy')).toBe('false'), { timeout: 10000 });
         expect(btn24.getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('img', { name: /Volume e calorie nelle ultime 24 settimane/ })).toBeDefined();
     });
 
     it('displays empty state fallback in Italian sentence case when history is empty', async () => {
