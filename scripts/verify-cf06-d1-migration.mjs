@@ -108,7 +108,7 @@ export function verifyCf06Snapshot({ phase, app, recovery }, { historicalNames =
 }
 
 const OBJECTS_SQL = `SELECT name, type, sql FROM sqlite_master
-  WHERE name NOT LIKE 'sqlite_%' ORDER BY name`;
+  WHERE name NOT GLOB 'sqlite_*' ORDER BY name`;
 const COUNTS_SQL = `SELECT
   (SELECT COUNT(*) FROM auth_principals) AS principals,
   (SELECT COUNT(*) FROM kinde_account_erasure_requests) AS requests,
