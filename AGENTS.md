@@ -49,7 +49,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | Firebase, CI, registro operativo |
 | UI, temi, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
 
-L'[indice `docs/`](docs/README.md) distingue contratti, decisioni, guide, template e storico. Per la migrazione usare [quadro Cloudflare](docs/operations/current-guide.md) e issue; verificare provider/ledger live e non ripetere candidati integrati né trattare snapshot come requisiti correnti. Leggere solo i documenti pertinenti.
+L'[indice `docs/`](docs/README.md) distingue contratti, decisioni, guide, template e storico. Per la migrazione iniziare dalla [guida operativa breve](docs/operations/current-guide.md) e dal [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063); verificare provider/ledger live e non ripetere candidati integrati né trattare snapshot come requisiti correnti. Leggere solo i documenti pertinenti.
 
 ## Perimetro supportato e fresh start
 
@@ -68,8 +68,8 @@ senza considerarle automaticamente risolte né autorizzare il GO salute.
 dopo aver dimostrato l'equivalenza del lifecycle account, l'isolamento
 guest, il consenso/ADK/realm cifrato, la sicurezza del reload PWA e la
 disponibilità autorizzata di D1/Recovery. Il solo wiring React non
-autorizza il merge né il GO Production; verificare il registro live e
-la checklist in [stato Cloudflare](docs/operations/current-guide.md).
+autorizza il merge né il GO Production; verificare lo stato live nei
+provider e i gate nella [issue unica #1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Destinazione e collaudo (decisione PO 29/11/2026):** unica PWA pubblica
 `thelogbook.me` e D1 **applicativa Production**; la D1 **Recovery Production**
@@ -128,7 +128,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 **Runtime e migrazione:** frontend React/Vite/TypeScript, Zustand, Zod e CSS nativo (niente Tailwind). Il bootstrap pubblico è guest + Kinde identity-only; il fitness account è candidato nei Worker privati, non disponibile nel runtime pubblico. Il frontend ha già un binding `D1_API` verso il servizio privato (readback 30/11): il binding non apre route `/v1/*` né autorizza fitness. Firebase/Firestore/App Check e Vercel restano transitori nei chiamanti; non rimuoverli senza sostituti verificati. Verificare sempre codice, [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [stato operativo](docs/operations/current-guide.md).
 
-**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e restore richiedono evidenze indipendenti. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Verificare provider; [quadro operativo](docs/operations/current-guide.md) e [runbook](docs/operations/cloudflare-workers-migration.md) sono checkpoint datati.
+**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e restore richiedono evidenze indipendenti. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti, verificare i provider e trattare i checkpoint datati del [runbook](docs/operations/cloudflare-workers-migration.md) come evidenze storiche, non come stato live.
 
 - **MUST:** nessun dato salute in chiaro lato server; nessun ACK inventato, bypass di consenso o downgrade di cifratura. La sessione Kinde e la prova legale non sono sostituite da un risultato SQL o da un token del browser.
 **Gateway di confine:** la risposta del Worker privato D1 non può impostare cookie o redirect; soltanto Kinde può controllare la sessione browser. Una risposta D1 anomala è errore fail-closed, mai ACK implicito. Il gateway non sostituisce Auth/consenso/ADK verificati nei Worker privati.
