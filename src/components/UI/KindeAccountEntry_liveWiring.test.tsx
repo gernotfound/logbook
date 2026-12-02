@@ -102,6 +102,16 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
     });
 
+    it('never collects new health consent for a fitness candidate without the withdrawal capability', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(required);
+        render(<KindeAccountEntry candidateMode="fitness" />);
+        await screen.findByRole('alert');
+        expect(screen.getByText(/revoca e diritti non abilitati/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Conferma consenso' })).toBeNull();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+    });
+
     it('fails closed without the second lifecycle opt-in on both fitness entry paths', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
