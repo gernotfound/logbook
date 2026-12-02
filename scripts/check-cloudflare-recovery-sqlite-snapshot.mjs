@@ -7,6 +7,17 @@ import { DatabaseSync } from 'node:sqlite';
 const BASE = new URL('../cloudflare/', import.meta.url);
 const MIGRATION_NAME = /^[0-9]{4}_[a-z0-9_]+\.sql$/;
 
+const PROVIDER_TABLES = [
+  {
+    name: '_cf_KV',
+    sql: 'CREATE TABLE _cf_KV (\\n        key TEXT PRIMARY KEY,\\n        value BLOB\\n      ) WITHOUT ROWID',
+  },
+  {
+    name: 'd1_migrations',
+    sql: 'CREATE TABLE "d1_migrations"(\\n\\t\\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\\n\\t\\tname       TEXT UNIQUE,\\n\\t\\tapplied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\\n)',
+  },
+];
+
 function requireGeneration(value) {
   assert.ok(typeof value === 'string' && /^[1-9][0-9]{0,14}$/.test(value)
     && String(Number(value)) === value && Number.isSafeInteger(Number(value)),
@@ -34,6 +45,7 @@ function schemaObjects(db) {
   // as 'sqliteXshadow'. Exclude only SQLite's literal sqlite_ internal prefix.
   return db.prepare(`SELECT type, name, tbl_name AS tableName, sql
     FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'
+      AND name NOT IN ('_cf_KV', 'd1_migrations')
     ORDER BY type, name`).all();
 }
 
@@ -48,8 +60,21 @@ function loadExpectedSchema(path) {
       Array.from({ length: files.length }, (_, i) => String(i + 1).padStart(4, '0')),
     'noncontiguous local migration sequence');
     for (const name of files) db.exec(readFileSync(new URL(name, directory), 'utf8'));
-    return schemaObjects(db);
+    return { schema: schemaObjects(db), migrations: files };
   } finally { db.close(); }
+}
+
+function verifyProviderTables(db, migrations) {
+  // D1 creates these two tables outside the application migration directory.
+  // Never ignore them indiscriminately: require their observed Production DDL
+  // and a one-to-one ordered migration ledger on the reconstructed snapshot.
+  const providerTables = db.prepare(`SELECT name, sql FROM sqlite_schema
+    WHERE type = 'table' AND name IN ('_cf_KV', 'd1_migrations')
+    ORDER BY name`).all();
+  assert.deepEqual(providerTables, PROVIDER_TABLES, 'D1 provider schema missing or unexpected');
+  const actual = db.prepare('SELECT id, name FROM d1_migrations ORDER BY id').all();
+  assert.deepEqual(actual, migrations.map((name, index) => ({ id: index + 1, name })),
+    'D1 applied migration ledger differs from local complete manifest');
 }
 
 function inspectSqlite(path, expectedSchema) {
@@ -61,7 +86,8 @@ function inspectSqlite(path, expectedSchema) {
     assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined,
       'SQLite foreign key integrity check failed');
     const schema = schemaObjects(db);
-    assert.deepEqual(schema, expectedSchema, 'SQLite schema differs from current migrations');
+    assert.deepEqual(schema, expectedSchema.schema, 'SQLite schema differs from current migrations');
+    verifyProviderTables(db, expectedSchema.migrations);
     return { db, schemaCount: schema.length };
   } catch (error) {
     db.close();
