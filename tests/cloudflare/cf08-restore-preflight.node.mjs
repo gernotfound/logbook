@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
+import { call, claim, D1SqliteAdapter, independentDatabases, owner, withFixture } from './cf02-documents-fixture.mjs';
 import { inspectRestoredOwnerCoverage, inspectRestoredOwnerFence } from '../../cloudflare/recovery/restore-preflight.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
@@ -224,3 +225,46 @@ void test('multi-owner diagnostic rejects absent, duplicate or untrusted coverag
     outcome: 'blocked', reason: 'withdrawn-owner-resurrected',
   });
 });
+
+void test('REST-2: a cancelled CAS becomes executable after physical app-D1 rollback without a renewed independent generation', () =>
+  withFixture(async (db, _other, recovery) => {
+    const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-cas-rollback-'));
+    const snapshot = join(dir, 'before-cancel.sqlite');
+    let restored;
+    try {
+      // Model D1 Time Travel with a byte-exact SQLite snapshot, not an UPDATE
+      // that the current monotonic SQL trigger would rightly reject.
+      db.sqlite.prepare('VACUUM INTO ?').run(snapshot);
+      const original = claim('cancel-rollback-original-0001', 0, 'late-restore-device');
+      assert.deepEqual(await call(db, 'replica/cancel', original), {
+        status: 200, body: { outcome: 'not-committed', currentRevision: 1 },
+      });
+      assert.equal((await call(db, 'replica/claim', original)).status, 409);
+      assert.equal(db.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(owner).revision, 1);
+      assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations WHERE uid=?')
+        .get(owner).n, 0);
+
+      restored = new D1SqliteAdapter(snapshot);
+      independentDatabases.set(restored, recovery);
+      assert.deepEqual(await call(restored, 'replica/status', original), {
+        status: 200, body: { outcome: 'inconclusive', currentRevision: 0 },
+      });
+      // With the external owner floor still active and the generation unchanged,
+      // the original CAS can commit again. Therefore these preflight checks
+      // are diagnostic only: a Production restore must remain NO-GO.
+      const late = await call(restored, 'replica/claim', original);
+      assert.equal(late.status, 200);
+      assert.equal(late.body.replayed, false);
+      assert.equal(late.body.revision, 1);
+      assert.equal(restored.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations WHERE mutation_id=?')
+        .get(original.mutationId).n, 1);
+      assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations WHERE mutation_id=?')
+        .get(original.mutationId).n, 0);
+    } finally {
+      if (restored) {
+        independentDatabases.delete(restored);
+        restored.close();
+      }
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }));

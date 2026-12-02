@@ -20,7 +20,7 @@ class Statement {
   all() { return { results: this.db.prepare(this.sql).all(...this.args) }; }
   run() { return this.db.prepare(this.sql).run(...this.args); }
 }
-class D1SqliteAdapter {
+export class D1SqliteAdapter {
   constructor(file) {
     this.sqlite = new DatabaseSync(file);
     this.sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');

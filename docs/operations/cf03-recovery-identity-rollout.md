@@ -43,18 +43,35 @@ Il comando read-only `node scripts/check-cloudflare-recovery-phase-d1.mjs
 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (sola lettura Worker),
 `CLOUDFLARE_D1_READ_TOKEN` (sola lettura D1) e, per ogni fase diversa
 da `inert`, `LOGBOOK_EXPECTED_RECOVERY_GENERATION` fornito da
-una **fonte esterna al database/Worker**, custodita e autenticata con procedura
-separata. Non ricavare il valore atteso leggendo prima la stessa D1.
+una **fonte esterna al database/Worker**. Prima di interrogare Cloudflare, il
+CLI richiede inoltre un'attestazione firmata offline
+(`LOGBOOK_RECOVERY_PIN_ATTESTATION_FILE`), la chiave pubblica Ed25519 SPKI
+precedentemente autenticata (`LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI`, DER base64)
+e il minimo monotono mantenuto fuori dalla D1
+(`LOGBOOK_RECOVERY_MINIMUM_GENERATION`). La firma deve essere quella
+dell'attestazione operativa approvata, non generata dal verificatore.
+La chiave privata di firma non va inserita in repository, CI, provider o chat.
+Non ricavare pin, chiave pubblica o minimo leggendo la stessa D1.
+La verifica della firma prova soltanto la corrispondenza a **quella**
+chiave pubblica: fonte, controllo degli accessi e persistenza anti-rollback
+della chiave pubblica e del minimo richiedono evidenze indipendenti.
+La fase `inert` non richiede né genera una firma.
 
 Per `inert` sono richiesti `sealed/generation=1` e l'assenza del valore
 di generazione atteso. Per le fasi successive sono richiesti `open`,
 generazione esatta e avanzata rispetto alla baseline `sealed/1`. Il programma
-effettua una `SELECT` prima delle prove Worker e un'altra `SELECT` dopo,
-rifiuta divergenze, errori provider o versioni Worker non attese, e mostra
-solo `consistent-identity-recovery-readback-only` con
-`operationalReadiness=not-attested`. D1 è interrogata via API con permesso
-di lettura distinto dal token per le verifiche di Worker; **nessun** update,
-INSERT, pin, unseal, restore o modifica a segreti.
+effettua una `SELECT` prima delle prove Worker e un'altra `SELECT` dopo.
+Ciascuna lettura include, nella stessa istruzione SQL, modalità/generazione,
+conteggio dei proprietari, somma delle revisioni monotone `change_seq`,
+conteggi dei cutoff e di quelli finalizzati e conteggio dei deny account.
+Una decisione che modifica questi aggregati tra le due letture causa **STOP**,
+anche se la generazione rimane identica. Divergenze, errori provider o versioni
+Worker non attese fermano il controllo. L'esito resta soltanto
+`consistent-identity-recovery-readback-only` con
+`operationalReadiness=not-attested`. Servono due credenziali **distinte**:
+Worker sola lettura e D1 sola lettura; la loro differenza non attesta da sola
+scopes/IAM, da verificare separatamente. Nessun update, INSERT, pin, unseal,
+restore o modifica a segreti.
 
 **Limiti:** due letture non formano una transazione atomica cross-D1,
 non impediscono un cambiamento ABA tra osservazioni, non autenticano
@@ -64,7 +81,10 @@ IAM, continuità del consenso o GO fitness. Il precedente comando
 **solo** i Worker ed è insufficiente come gate operativo completo.
 Il nuovo programma rimane diagnostico: i preflight di custodia, pin
 autenticato e restore, il censimento di revoche e il GO specifico
-precedono qualsiasi attivazione.
+precedono qualsiasi attivazione. Il [runbook di recupero](cloudflare-d1-recovery.md)
+documenta anche la coppia di archivi cifrati offsite e il verificatore
+offline dell'integrità dei byte firmati: non sostituisce la prova di restore,
+la custodia del minimo monotono né la storia di tutte le scritture.
 
 ## Gate indipendenti prima di qualsiasi modifica
 
