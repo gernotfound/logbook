@@ -462,7 +462,7 @@ verificare sessione, consenso, owner e recovery nel Worker.
 `KindeAccountEntry` mantiene un **secondo** opt-in esplicito
 `candidateLifecycleEnabled` per la revoca candidata e il diritto di
 lettura post-revoca. Se si seleziona `candidateMode="fitness"` senza
-questo opt-in, l'entry **non monta la shell fitness** e mostra un blocco
+questo opt-in, l'entry **non raccoglie un nuovo consenso sanitario**, **non monta la shell fitness** e mostra un blocco
 esplicito anche con consenso D1 verificato, sia con sessione condivisa
 sia con entry autonoma. Il `KindeAccountSessionProvider` pubblico
 rimane identity-only e non monta tali azioni. Il componente
