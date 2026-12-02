@@ -239,6 +239,8 @@ export async function openKindeCandidateFitnessRealm({
                     ? { kind: result.kind, vault: vaultBeforeSubmit } : null;
             } else {
                 try { await load(); } catch {
+                    visible = null;
+                    offlineJournal = null;
                     // The writer already verified the receipt and persisted its ACK.
                     // Failed rehydration blocks new writes without undoing that fact.
                     if (result.kind === 'cloud-acknowledged'
