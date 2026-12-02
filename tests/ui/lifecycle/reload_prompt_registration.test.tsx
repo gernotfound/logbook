@@ -403,13 +403,16 @@ describe('service worker registration and visibility checks', () => {
       value: { getRegistration: vi.fn() }, configurable: true,
     });
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    const beforeFakeClock = Date.now();
     vi.useFakeTimers();
+    vi.setSystemTime(new Date('2010-01-01T00:00:00.000Z'));
+    expect(Date.now()).toBe(Date.parse('2010-01-01T00:00:00.000Z'));
 
     teardownReloadPromptTest();
 
     expect(Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')).toEqual(originalWorker);
     expect(Object.getOwnPropertyDescriptor(document, 'visibilityState')).toEqual(originalVisibility);
-    expect(Date.now()).toBeGreaterThan(Date.parse('2020-01-01T00:00:00Z'));
+    expect(Date.now()).toBeGreaterThan(beforeFakeClock - 60_000);
   });
 
 });

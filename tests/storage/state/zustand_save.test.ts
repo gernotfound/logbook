@@ -87,6 +87,26 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             expect((await readLocal('user:test-user-id'))?.data.profile?.height).toBe('175');
         });
 
+        it('fails closed if the DB adapter unexpectedly rejects instead of returning SyncResult', async () => {
+            // Fault injection beyond the adapter contract: keep the store's
+            // last-resort rejection path covered without confusing it with an ordinary cloud failure.
+            const unexpectedError = new Error('Unexpected adapter rejection');
+            const saveSpy = vi.spyOn(DB, 'saveUserData').mockRejectedValueOnce(unexpectedError);
+
+            const savePromise = useAppStore.getState().saveUserData(mockUserData1);
+            const assertion = expect(savePromise).rejects.toThrow(unexpectedError.message);
+            expect(useAppStore.getState().syncing).toBe(true);
+
+            await vi.advanceTimersByTimeAsync(1100);
+            await assertion;
+
+            expect(saveSpy).toHaveBeenCalledTimes(1);
+            expect(useAppStore.getState().syncHealth).toBe('failed');
+            expect(useAppStore.getState().saveError).toBe(unexpectedError.message);
+            expect(useAppStore.getState().syncing).toBe(false);
+            expect((await readLocal('user:test-user-id'))?.data.profile?.height).toBe('175');
+        });
+
         it('supports updater function syntax and resolves with SyncResult on success', async () => {
             vi.spyOn(DB, 'saveUserData').mockResolvedValueOnce({ ok: true, status: 'synced' });
             useAppStore.setState({ userData: mockUserData1, dataOwner: 'user:test-user-id' });
