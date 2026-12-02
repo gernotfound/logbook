@@ -12,6 +12,13 @@ const appVersion = process.env.npm_package_version || '0.0.0-test';
 // No UI setup: this runner covers IndexedDB/domain transactions and explicitly
 // selected DOM-free calculation suites without the global jsdom/Firebase fixture.
 export default defineConfig({
+  // This CI-only diagnostic profiles repeated imports without weakening test-file isolation.
+  experimental: {
+    importDurations: {
+      print: Boolean(process.env.CI) && process.env.npm_lifecycle_event === 'test:isolated',
+      limit: 12,
+    },
+  },
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
   test: {
     env: { VITE_ACCOUNT_DELETION_API_ORIGIN: TEST_BACKEND_ORIGIN },
