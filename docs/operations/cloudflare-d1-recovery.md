@@ -181,6 +181,47 @@ Non inventare ACK, migrare UID o riabilitare fitness per superare il
 preflight. Serve un GO specifico sul piano concreto (target, finestra,
 impatto, protezioni, recupero e STOP), non questo documento.
 
+## REST-4 — verifica fisica e dello schema della coppia SQLite a freddo
+
+Il verificatore `scripts/check-cloudflare-recovery-sqlite-snapshot.mjs`
+opera **solo su due file SQLite locali gia' ricostruiti, in chiaro e
+sotto controllo del custode**, non sui dump SQL remoti, ne' sui pacchetti
+7z cifrati. Non esegue export, decrypt, import o upload e non accede
+ai segreti. Usarlo esclusivamente nell'ambiente locale isolato del
+custode, senza inviare i file a CI, chat, GitHub o provider esterni.
+
+Comando in quell'ambiente:
+
+```sh
+LOGBOOK_EXPECTED_RECOVERY_GENERATION=3 node scripts/check-cloudflare-recovery-sqlite-snapshot.mjs /percorso/app.sqlite /percorso/recovery.sqlite
+```
+
+La generazione **deve provenire dall'autorita' esterna**, non essere
+letta e accettata automaticamente dalla stessa copia sotto verifica.
+Lo script apre entrambe le immagini in modalita' read-only, esclude
+link simbolici e file identici, verifica `integrity_check` SQLite,
+vincoli FK e schema completo contro tutte le migrazioni locali
+applicativa/Recovery. Richiede `recovery_control.mode='sealed'`
+con generazione esatta; un registro aperto non prova quiescenza.
+Per evitare falsi 'verdi' rifiuta schema mancante, extra, alterato,
+D1 scambiate, copia danneggiata, generazione errata o file cambiato
+durante la lettura. Non stampa dati degli utenti, chiavi o percorsi.
+
+L'esito e' **sempre**
+`offline-sqlite-physical-and-schema-integrity-only` con
+`operationalReadiness=not-attested`; serve in aggiunta alla firma
+degli archivi cifrati, non la sostituisce. Il test CI
+`cf08-sqlite-cold-snapshot.node.mjs` dimostra sullo schema corrente
+che una coppia SQLite **integra** puo' comunque avere perso un nuovo
+principal identity-only creato dopo il bookmark, senza che
+`integrity_check` o schema lo rivelino. Restano necessari:
+provenienza e completezza SQL, finestra di quiescenza, prova delle
+scritture post-snapshot, custodia e recupero chiavi, consistenza
+cross-D1, revoche e sessioni, RPO/RTO e autorizzazione distinta.
+Il file SQLite ricostruito e' in chiaro: non conservarlo come backup
+definitivo; proteggere lo spazio di lavoro e la sua cancellazione
+secondo il piano del custode ancora da approvare.
+
 ## Decisione tecnica sul tipo di recupero
 
 | Caso | Capacità attuale | Condizione di sicurezza |
