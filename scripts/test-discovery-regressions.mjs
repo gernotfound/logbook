@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigFromFile } from 'vite';
-import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
+import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, normalizePlaywrightTestIdentity, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
@@ -154,7 +154,7 @@ await test('rejects Playwright sharding loss and duplicate test identities', () 
 });
 
 await test('rejects any moved or missing real PWA upgrade shard before skipping its alternate build', () => {
-  const upgrade = 'e2e/pwa/pwa-upgrade.spec.ts:24:1 › real two-build journey';
+  const upgrade = 'e2e/pwa/pwa-upgrade.spec.ts › real two-build journey';
   assert.deepEqual(validateUpgradeShardAssignment({
     'chromium-1': ['e2e/ui/example.spec.ts:4:1 › unrelated'],
     'chromium-2': [upgrade], 'chromium-3': [], 'chromium-4': [],
@@ -169,6 +169,21 @@ await test('normalizes Playwright CLI filenames on POSIX and Windows to the trac
   assert.equal(normalizePlaywrightLocation('e2e/accessibility.spec.ts:33:1'), 'e2e/accessibility.spec.ts:33:1');
   assert.equal(normalizePlaywrightLocation('account\\guest-revocation.spec.ts:18:4'), 'e2e/account/guest-revocation.spec.ts:18:4');
   assert.equal(normalizePlaywrightLocation('e2e\\account\\guest-revocation.spec.ts:18:4'), 'e2e/account/guest-revocation.spec.ts:18:4');
+});
+
+await test('Playwright discovery identity ignores unstable source locations without losing test titles', () => {
+  const file = 'ui/refactoring-surfaces.spec.ts';
+  const title = 'training setup and routines at 320px in light/dark';
+  const expected = 'e2e/' + file + ' › ' + title;
+  assert.equal(normalizePlaywrightTestIdentity(file + ':38:5', title), expected);
+  assert.equal(normalizePlaywrightTestIdentity(file + ':61:5', title), expected);
+  assert.notEqual(normalizePlaywrightTestIdentity(file + ':61:5', title + ' other'), expected);
+  assert.deepEqual(compareAssignments([expected], {
+    'chromium-1': [normalizePlaywrightTestIdentity(file + ':38:5', title)],
+  }, 'Playwright'), []);
+  assert.match(compareAssignments([expected], {
+    'chromium-1': [expected], 'chromium-2': [expected],
+  }, 'Playwright').join('\n'), /duplicate/);
 });
 
 await test('critical coverage selection is invariant under functional test folder moves', () => {

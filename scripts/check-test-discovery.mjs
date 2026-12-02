@@ -179,7 +179,7 @@ function commandFiles(script) {
 export function validateUpgradeShardAssignment(shards, expectedShard = 'chromium-2') {
   const assigned = Object.entries(shards)
     .flatMap(([shard, tests]) => tests
-      .filter(test => test.startsWith('e2e/pwa/pwa-upgrade.spec.ts:'))
+      .filter(test => test.startsWith('e2e/pwa/pwa-upgrade.spec.ts › '))
       .map(() => shard));
   if (assigned.length > 0 && assigned.every(shard => shard === expectedShard)) return [];
   return ['real PWA upgrade journey must be assigned only to ' + expectedShard
@@ -189,6 +189,13 @@ export function validateUpgradeShardAssignment(shards, expectedShard = 'chromium
 export function normalizePlaywrightLocation(location) {
   const normalized = location.replaceAll('\\', '/');
   return (normalized.startsWith('e2e/') ? '' : 'e2e/') + normalized;
+}
+
+// Transpiler source locations can differ between a full --list and a shard.
+// Identify the same test by its file and complete title, not a line number.
+export function normalizePlaywrightTestIdentity(location, title) {
+  const file = normalizePlaywrightLocation(location).replace(/:\d+:\d+$/, '');
+  return file + ' › ' + title.trim();
 }
 
 // CI normally enables Playwright's HTML reporter. Parallel --list processes
@@ -207,7 +214,7 @@ async function playwrightList(project, shard) {
     const match = line.match(/^\s*\[(chromium|mobile-safari)\]\s+›\s+((?:e2e\/)?[^\s:]+\.spec\.ts:\d+:\d+)\s+›\s+(.+)$/);
     if (match) {
       if (match[1] !== project) throw new Error('Unexpected Playwright project ' + match[1]);
-      tests.push(normalizePlaywrightLocation(match[2]) + ' › ' + match[3].trim());
+      tests.push(normalizePlaywrightTestIdentity(match[2], match[3]));
     }
   }
   if (!tests.length) throw new Error('No Playwright tests parsed for ' + project + ': ' + output.slice(0, 1500));
@@ -268,7 +275,7 @@ async function verify() {
     failures.push(...compareAssignments(full, shards, 'Playwright ' + project));
     if (project === 'chromium') failures.push(...validateUpgradeShardAssignment(shards));
   }
-  const browserSeen = [...new Set(Object.values(projectListings).flat().map(test => test.split(/:\d+:\d+/)[0]))];
+  const browserSeen = [...new Set(Object.values(projectListings).flat().map(test => test.split(' › ')[0]))];
   const browserMissing = browserFiles.filter(file => !browserSeen.includes(file));
   const browserUnexpected = browserSeen.filter(file => !browserFiles.includes(file));
   for (const file of browserMissing) failures.push('Playwright: spec without runnable tests ' + file);
