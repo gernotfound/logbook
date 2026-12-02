@@ -78,7 +78,7 @@ async function deletionAttemptFixture(t) {
   const issuedAt = Date.now() - 1000;
   const sessionHash = 'b'.repeat(64);
   const alternateSession = 'a'.repeat(64);
-  const createSession = sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
+  const createSession = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
   for (const hash of [sessionHash, alternateSession]) {
     createSession.run(hash, identity.uid, 'c'.repeat(64), issuedAt, issuedAt + 30_000, issuedAt + 60_000);
   }
@@ -198,7 +198,7 @@ void test('the candidate schema adds empty erasure tables to populated 0011 with
   const uid = await deriveKindeOwnerId(issuer, subject);
   const issued = Date.now() - 1000;
   sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)").run(uid, issued);
-  sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
     .run('a'.repeat(64), uid, 'b'.repeat(64), issued, issued + 30_000, issued + 60_000);
   const principals = sqlite.prepare('SELECT * FROM auth_principals');
   const sessions = sqlite.prepare('SELECT * FROM auth_sessions');
@@ -418,7 +418,7 @@ void test('application erasure drains only the requesting owner’s sessions and
   const foreignUid = await deriveKindeOwnerId(issuer, 'kp_independent-session');
   const issuedAt = Date.now() - 1000;
   sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)").run(foreignUid, issuedAt);
-  const addSession = sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
+  const addSession = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
   for (let i = 0; i < 18; i += 1) {
     addSession.run(i.toString(16).padStart(64, '0'), identity.uid, 'c'.repeat(64),
       issuedAt, issuedAt + 30_000, issuedAt + 60_000);
@@ -565,7 +565,7 @@ void test('a blocked intent does not starve the next owner and a new sweep retri
   const issued = Date.now() - 1000;
   sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)").run(secondUid, issued);
   const secondSession = '8'.repeat(64);
-  sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
     .run(secondSession, secondUid, '7'.repeat(64), issued, issued + 30_000, issued + 60_000);
   await write(db, { uid: secondUid, subject: secondSubject, authEpoch: 1 });
   assert.ok(await recordKindeAccountErasureIntent(db, {
@@ -1514,7 +1514,7 @@ void test('inactivity enqueue fences fresh activity and live sessions, survives 
   const { candidates: [second] } = await readKindeInactivityCandidates(db);
   assert.ok(second);
   const liveHash = 'f'.repeat(64);
-  sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
     .run(liveHash, identity.uid, 'c'.repeat(64), now, now + 60_000, now + 120_000);
   assert.equal(await recordKindeInactivityErasureIntent(db, recovery.db, second, 2), null);
   assert.deepEqual(await recordKindeForegroundActivity(db, { ...claims, sessionHash: liveHash }), { outcome: 'recorded' });
@@ -1659,7 +1659,7 @@ void test('the enqueue scanner processes one owner per step and keeps the unproc
   const secondUid = await deriveKindeOwnerId(issuer, secondSubject);
   const secondHash = 'f'.repeat(64);
   sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)").run(secondUid, now - 1000);
-  sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
     .run(secondHash, secondUid, 'c'.repeat(64), now - 1000, now + 30_000, now + 60_000);
   await write(db, identity);
   await write(db, { uid: secondUid, subject: secondSubject, authEpoch: 1 });
@@ -1701,7 +1701,7 @@ void test('durable inactivity enqueue crosses full pages of ineligible owners wi
     date === 'now' ? new Date(now).toISOString() : date).value);
 
   const insertPrincipal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
-  const insertSession = sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
+  const insertSession = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
   const owners = [];
   for (let index = 0; index < 35; index += 1) {
     const subject = `kp_synthetic-scanner-page-${index}`;
@@ -1774,7 +1774,7 @@ void test('enqueue scanning does not report progress on a policy change or an am
   const liveHash = 'f'.repeat(64);
   const concurrentVisit = d1For(sqlite, { beforeWrite(sql) {
     if (sql.includes('INSERT INTO kinde_account_erasure_intents')) {
-      sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+      sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
         .run(liveHash, identity.uid, 'c'.repeat(64), now, now + 60_000, now + 120_000);
     }
   } });
