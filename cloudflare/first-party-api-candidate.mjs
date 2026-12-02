@@ -9,6 +9,7 @@ const KINDE_ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
   ['/api/auth/kinde/register', 'POST'],
   ['/api/auth/kinde/callback', 'GET'],
+  ['/api/auth/kinde/transfer/status', 'POST'],
   ['/api/auth/kinde/deletion/start', 'POST'],
   ['/api/auth/kinde/deletion/callback', 'GET'],
   ['/api/auth/kinde/deletion/status', 'GET'],
