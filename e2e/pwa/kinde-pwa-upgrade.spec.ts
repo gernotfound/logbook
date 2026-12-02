@@ -30,7 +30,11 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
 
   await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
     const pageErrors: string[] = [];
+    const browserLog: string[] = [];
     first.on('pageerror', error => pageErrors.push(error.message));
+    first.on('console', message => {
+      if (message.type() === 'error' || message.text().includes('SW ')) browserLog.push(message.text());
+    });
     try {
       await expect.poll(async () => first.evaluate(async () => {
         const registrations = await navigator.serviceWorker.getRegistrations();
@@ -47,7 +51,24 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
           const response = await fetch('/sw.js', { cache: 'no-store' });
           swResponse = { status: response.status, type: response.headers.get('content-type'), bytes: (await response.text()).length };
         } catch (failure) { swResponse = String(failure); }
+        let manualRegistrationProbe: unknown;
+        try {
+          const registration = await navigator.serviceWorker.register('/sw.js');
+          manualRegistrationProbe = {
+            scope: registration.scope,
+            active: registration.active?.state,
+            waiting: registration.waiting?.state,
+            installing: registration.installing?.state,
+          };
+          // This is a failure-only diagnostic. It never advances the test.
+          await registration.unregister();
+        } catch (failure) {
+          manualRegistrationProbe = failure instanceof Error
+            ? { name: failure.name, message: failure.message }
+            : String(failure);
+        }
         return {
+          manualRegistrationProbe,
           secure: window.isSecureContext,
           registrations: registrations.map(registration => ({
             scope: registration.scope,
@@ -63,7 +84,7 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
         };
       });
       throw new Error('Kinde TLS SW registration failed: ' + JSON.stringify({
-        diagnostics, pageErrors, error: String(error),
+        diagnostics, pageErrors, browserLog, error: String(error),
       }));
     }
     await first.reload();
