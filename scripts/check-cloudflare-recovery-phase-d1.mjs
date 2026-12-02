@@ -70,7 +70,7 @@ export function verifyRecoveryPhaseControl({ before, after, phase, generation })
 }
 
 export async function inspectIdentityRecoveryPhase({
-  account, workerToken, d1ReadToken, phase, generation,
+  account, workerToken, d1ReadToken, phase, generation, allowPriorApiLegal = false,
   request = fetch, verifyApi = verifyPrivateWorkerBindings,
   verifyKinde = verifyPrivateKindeWorker,
 }) {
@@ -108,7 +108,8 @@ export async function inspectIdentityRecoveryPhase({
   // both existing verifiers attest active versions and private routes.
   const identityRecovery = { phase, generation };
   await Promise.all([
-    verifyApi({ account, bearer: workerToken, identityRecovery, request }),
+    verifyApi({ account, bearer: workerToken, identityRecovery, request,
+      allowPriorLegal: allowPriorApiLegal }),
     verifyKinde({ account, bearer: workerToken, identityRecovery,
       requireConfiguredOAuth: true, request }),
   ]);

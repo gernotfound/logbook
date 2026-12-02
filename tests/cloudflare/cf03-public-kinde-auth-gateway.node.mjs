@@ -250,10 +250,10 @@ void test('OAuth publication is gated by complete private Worker readback before
     'utf8',
   );
   const gate = workflow.indexOf(
-    'node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth',
+    'node scripts/check-cloudflare-release-recovery.mjs frontend',
   );
   const deploy = workflow.indexOf('command: deploy --config cloudflare/wrangler.jsonc');
-  assert.ok(gate > 0 && deploy > gate, 'OAuth provider gate must precede public deploy');
+  assert.ok(gate > 0 && deploy > gate, 'Recovery and OAuth provider gate must precede public deploy');
   assert.match(workflow, /for path in \/api\/auth\/kinde\/start \/api\/auth\/session \/api\/auth\/logout; do/);
   assert.match(workflow, /for path in \/api\/auth\/kinde\/unapproved \/v1\/cloud-key\/sync \/v1\/consent\/status; do/);
 });

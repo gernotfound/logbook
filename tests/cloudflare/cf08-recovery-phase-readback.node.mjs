@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
 import {
   CONTROL_SQL, inspectIdentityRecoveryPhase, verifyRecoveryPhaseControl,
 } from '../../scripts/check-cloudflare-recovery-phase-d1.mjs';
+
+import { verifyReleaseRecovery } from '../../scripts/check-cloudflare-release-recovery.mjs';
+import {
+  RECOVERY_PIN_DATABASE_ID, RECOVERY_PIN_FORMAT, recoveryPinMessage,
+} from '../../scripts/verify-cloudflare-recovery-pin-attestation.mjs';
 
 const emptyWitness = { owners: 0, ownerChangeSeq: 0, cutoffs: 0, finalizedCutoffs: 0, denials: 0 };
 const sealed = { singleton: 1, mode: 'sealed', generation: 1, ...emptyWitness };
@@ -195,4 +201,181 @@ void test('current Recovery SQL schema detects observable decisions without a ge
   } finally {
     sqlite.close();
   }
+});
+
+const releaseAccount = 'a'.repeat(32);
+const apiWorker = 'thelogbook-api-isolated';
+const gateWorker = 'thelogbook-cf03-auth-gate-isolated';
+const kindeWorker = 'thelogbook-cf03-kinde-http-isolated';
+const appDb = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+const activeVersionId = 'c0d0e0f0-1000-4000-8000-0123456789ab';
+const deploymentId = '01234567-1000-4000-8000-0123456789ab';
+const releaseKey = generateKeyPairSync('ed25519');
+const standardEnv = {
+  CLOUDFLARE_ACCOUNT_ID: releaseAccount,
+  CLOUDFLARE_API_TOKEN: 'synthetic-deploy',
+};
+const readOnlyEnv = {
+  ...standardEnv,
+  CLOUDFLARE_WORKERS_READ_TOKEN: 'synthetic-worker-read',
+  CLOUDFLARE_D1_READ_TOKEN: 'synthetic-d1-read',
+};
+
+function signedReleaseEnv(generation = '2') {
+  return {
+    ...readOnlyEnv,
+    LOGBOOK_RECOVERY_RELEASE_GENERATION: generation,
+    LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: releaseKey.publicKey.export({
+      type: 'spki', format: 'der',
+    }).toString('base64'),
+    LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: JSON.stringify({
+      format: RECOVERY_PIN_FORMAT, databaseId: RECOVERY_PIN_DATABASE_ID, generation,
+      signatureBase64: sign(null, recoveryPinMessage(generation), releaseKey.privateKey).toString('base64'),
+    }),
+  };
+}
+
+function releaseProvider({ control = opened, lastControl = control, gateFlag = true,
+  kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '1.2.6',
+  gateDb = appDb, omitKindeSecret = false, credential = 'synthetic-worker-read' } = {}) {
+  const calls = [];
+  let queryCount = 0;
+  const text = (name, value) => ({ name, type: 'plain_text', text: value });
+  const service = { name: 'AUTH_GATE', type: 'service', service: gateWorker };
+  const secret = name => ({ name, type: 'secret_text' });
+  const limiter = (name, namespace_id) => ({ name, type: 'ratelimit', namespace_id });
+  const db = id => ({ name: 'DB', type: 'd1', id });
+  const recoveryDb = { name: 'RECOVERY_DB', type: 'd1', id: RECOVERY_PIN_DATABASE_ID };
+  const recoveryBindings = (value, flag) => [
+    ...(value ? [text('CF06_RECOVERY_GENERATION', value)] : []),
+    ...(flag ? [text('CF08_IDENTITY_RECOVERY_FENCE', 'enabled')] : []),
+  ];
+  const legal = terms => [
+    text('API_ORIGIN', 'https://thelogbook.me'),
+    text('CONSENT_PRIVACY_VERSION', '1.3.10'),
+    text('CONSENT_TERMS_VERSION', terms),
+  ];
+  const bindings = {
+    [apiWorker]: [...legal(apiLegalVersion), db(appDb), recoveryDb,
+      service, secret('CLOUD_ACCOUNT_KEK_V1')],
+    [gateWorker]: [...legal(apiLegalVersion), db(gateDb), recoveryDb,
+      limiter('API_RATE_LIMITER', '31003'), ...recoveryBindings(pin, gateFlag)],
+    [kindeWorker]: [db(appDb), recoveryDb, service, text('APP_ORIGIN', 'https://thelogbook.me'),
+      limiter('AUTH_RATE_LIMITER', '31004'), ...recoveryBindings(kindePin, kindeFlag),
+      ...['KINDE_ISSUER', 'KINDE_CLIENT_ID', 'KINDE_CLIENT_SECRET',
+        'KINDE_API_AUDIENCE', ...(omitKindeSecret ? [] : ['KINDE_ID_TOKEN_AUDIENCE'])].map(secret)],
+  };
+  const request = async (target, options) => {
+    const url = new URL(target);
+    const path = url.pathname;
+    calls.push(path);
+    assert.equal(url.origin, 'https://api.cloudflare.com');
+    if (path.endsWith(expectedUrl)) {
+      assert.equal(options.method, 'POST');
+      assert.equal(options.headers.Authorization, 'Bearer synthetic-d1-read');
+      assert.deepEqual(JSON.parse(options.body), { sql: CONTROL_SQL });
+      const row = queryCount++ === 0 ? control : lastControl;
+      return Response.json({ success: true, result: [{ success: true, results: [row] }] });
+    }
+    assert.equal(options.method, 'GET');
+    assert.equal(options.headers.Authorization, 'Bearer ' + credential);
+    if (path.endsWith('/workers/domains')) return Response.json({ success: true, result: [
+      { service: 'thelogbook-frontend', hostname: 'thelogbook.me', zone_id: 'a'.repeat(32) },
+    ] });
+    if (path.endsWith('/workers/routes')) return Response.json({ success: true, result: [] });
+    const chunks = path.split('/');
+    const worker = chunks[7];
+    assert.ok(Object.hasOwn(bindings, worker), 'unexpected Worker readback');
+    const endpoint = chunks.slice(8).join('/');
+    const payload = {
+      settings: { bindings: bindings[worker] },
+      deployments: { deployments: [{ id: deploymentId,
+        versions: [{ version_id: activeVersionId, percentage: 100 }] }] },
+      ['versions/' + activeVersionId]: { id: activeVersionId, resources: { bindings: bindings[worker] } },
+      subdomain: { enabled: false, previews_enabled: false },
+      schedules: { schedules: [] },
+    };
+    assert.ok(Object.hasOwn(payload, endpoint), 'unexpected Worker endpoint');
+    return Response.json({ success: true, result: payload[endpoint] });
+  };
+  return { request, calls };
+}
+
+void test('release attests active pin and both guards around Recovery SQL on every workflow path', async () => {
+  const env = signedReleaseEnv();
+  for (const [target, beforeWorkerDeploy] of [
+    ['api', true], ['api', false], ['kinde', true], ['kinde', false], ['frontend', false],
+  ]) {
+    const { request, calls } = releaseProvider();
+    assert.deepEqual(await verifyReleaseRecovery({ target, beforeWorkerDeploy, env, request }),
+      { phase: 'armed', readback: 'recovery-d1-and-workers' });
+    assert.ok(calls[0].endsWith(expectedUrl) && calls.at(-1).endsWith(expectedUrl));
+    assert.equal(calls.filter(path => path.endsWith(expectedUrl)).length, 2);
+    for (const worker of [gateWorker, kindeWorker]) {
+      assert.equal(calls.filter(path => path.endsWith(worker + '/deployments')).length, 2);
+      assert.ok(calls.some(path => path.endsWith(worker + '/versions/' + activeVersionId)));
+    }
+  }
+});
+
+void test('release preserves existing inert path and enforces sealed D1 when read tokens are configured', async () => {
+  const inert = { control: sealed, pin: '', gateFlag: false, kindeFlag: false };
+  const { request, calls } = releaseProvider({ ...inert, credential: 'synthetic-deploy' });
+  assert.deepEqual(await verifyReleaseRecovery({ target: 'frontend', env: standardEnv, request }),
+    { phase: 'inert', readback: 'workers-only' });
+  assert.ok(calls.some(path => path.endsWith(kindeWorker + '/settings')));
+  assert.ok(calls.some(path => path.endsWith(gateWorker + '/settings')));
+  assert.ok(!calls.some(path => path.endsWith(expectedUrl)));
+
+  const sealedProvider = releaseProvider(inert);
+  assert.equal((await verifyReleaseRecovery({
+    target: 'frontend', env: readOnlyEnv, request: sealedProvider.request,
+  })).readback, 'recovery-d1-and-workers');
+  const openedProvider = releaseProvider({ ...inert, control: opened });
+  await assert.rejects(verifyReleaseRecovery({
+    target: 'frontend', env: readOnlyEnv, request: openedProvider.request,
+  }), /inert Recovery must remain sealed/);
+});
+
+void test('partial or unauthenticated release evidence stops before any provider I/O', async () => {
+  const env = signedReleaseEnv();
+  const olderPin = signedReleaseEnv('2').LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION;
+  const badSignature = JSON.parse(env.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION);
+  badSignature.signatureBase64 = Buffer.alloc(64).toString('base64');
+  for (const invalid of [
+    { ...standardEnv, CLOUDFLARE_WORKERS_READ_TOKEN: 'synthetic-worker-read' },
+    { ...standardEnv, LOGBOOK_RECOVERY_RELEASE_GENERATION: '2' },
+    { ...env, CLOUDFLARE_WORKERS_READ_TOKEN: env.CLOUDFLARE_API_TOKEN },
+    { ...env, CLOUDFLARE_D1_READ_TOKEN: env.CLOUDFLARE_WORKERS_READ_TOKEN },
+    { ...env, LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: '' },
+    { ...env, LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: '{' },
+    { ...env, LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: JSON.stringify(badSignature) },
+    { ...signedReleaseEnv('3'), LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: olderPin },
+  ]) {
+    const { request, calls } = releaseProvider();
+    await assert.rejects(verifyReleaseRecovery({ target: 'api', env: invalid, request }));
+    assert.deepEqual(calls, []);
+  }
+});
+
+void test('normal release rejects partial rollout, drift and OAuth loss even during private preflight', async () => {
+  for (const [change, expected] of [
+    [{ control: sealed }, /requires an open register/],
+    [{ gateFlag: false, kindeFlag: false }, /unapproved binding/],
+    [{ kindeFlag: false }, /unapproved binding/],
+    [{ kindePin: '3' }, /incorrect identity Recovery binding/],
+    [{ lastControl: { ...opened, denials: 1 } }, /changed during Worker readback/],
+    [{ gateDb: '9aa51833-8adc-495f-bdfc-93b5542e8023' }, /D1 UUID/],
+    [{ omitKindeSecret: true }, /incomplete OAuth secret/],
+  ]) {
+    const { request } = releaseProvider(change);
+    await assert.rejects(verifyReleaseRecovery({
+      target: 'api', beforeWorkerDeploy: true, env: signedReleaseEnv(), request,
+    }), expected);
+  }
+  const { request } = releaseProvider({ apiLegalVersion: '1.2.5' });
+  await verifyReleaseRecovery({ target: 'api', beforeWorkerDeploy: true,
+    env: signedReleaseEnv(), request });
+  await assert.rejects(verifyReleaseRecovery({ target: 'api',
+    env: signedReleaseEnv(), request }), /legal version mismatch/);
 });

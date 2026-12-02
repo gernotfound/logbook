@@ -168,16 +168,16 @@ jobs:
           UPSTREAM_RUN_ID: ${{ github.event.workflow_run.id }}
           UPSTREAM_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: node scripts/cloudflare-private-deploy-plan.mjs --verify-frontend-upstream
-      - name: Attest Kinde private Worker and complete server-side OAuth secrets
+      - name: Attest private Worker bindings and Recovery release state
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth
-      - name: Attest current private API and AuthGate bindings
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/verify-cloudflare-api-provider.mjs
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
+          LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
+          LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+        run: node scripts/check-cloudflare-release-recovery.mjs frontend
       - name: Confirm exact-main lease immediately before publishing
         shell: bash
         run: |
