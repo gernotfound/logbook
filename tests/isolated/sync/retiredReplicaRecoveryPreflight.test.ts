@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 25908)
-Total output lines: 1621
-
 import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -734,7 +731,184 @@ describe('retired replica handoff to a new causal actor', () => {
                     replayed: false, baseSeq: 0, replica: successor };
             }),
             claimMutationOutcome: vi.fn(),
-            co…2908 tokens truncated…...baseline, history: [{ ...workout, sessionNote: 'locale' }] }) as unknown as UserData;
+            control: vi.fn(async () => ({ ...control(), revision: 9, replicas: {
+                ...control().replicas,
+                s04: { ...successor, status: 'active' as const, lastSeq: 0, checkpointClock: {} },
+            } })),
+            scanAll: vi.fn(async () => ({ revision: 9, fenceEpoch: 5, consentRevision: 1,
+                documents: [...cloud.documents].map(([path, document]) => ({ path, revision: 9,
+                    document: sealCloudDocument(accountKey, uid, path, document.business, parseSyncMeta(document.sync)) })),
+            })),
+        };
+        expect(await resumeCloudflareReplicaClaim(owner, accountKey, transport, 'csrf-token', () => true))
+            .toBe('reconciliation-required');
+        expect(transport.scanAll).not.toHaveBeenCalled();
+        const after = (await readLocal(owner))!;
+        expect(after.replica).toEqual(source.replica);
+        expect(after.cloudflareReplicaClaim).toEqual(intent);
+        expect(after.data.profile?.height).toBe('172');
+    });
+
+    it('keeps the old encrypted actor, journal, and exact claim when D1 rejects the sixth active replica', async () => {
+        const { intent, source } = await staged();
+        const sealed = await get(storageKey);
+        const transport = {
+            replayStoredClaim: vi.fn(async () => { throw new CloudReplicaCapacityError(); }),
+            claimMutationOutcome: vi.fn(), control: vi.fn(), scanAll: vi.fn(),
+        };
+        await expect(resumeCloudflareReplicaClaim(owner, accountKey, transport, 'csrf-token', () => true))
+            .rejects.toBeInstanceOf(CloudReplicaCapacityError);
+        expect(transport.replayStoredClaim).toHaveBeenCalledWith(intent, 'csrf-token');
+        expect(transport.scanAll).not.toHaveBeenCalled();
+        expect(await get(storageKey)).toBe(sealed);
+        expect((await readLocal(owner))!).toEqual(source);
+    });
+
+    it('re-sequences the chosen same-day combination, keeping the three historic versions in encrypted escrow', async () => {
+        const date = '2026-11-13';
+        const baseline = UserDataSchema.parse({ ...data(170), nutrition: {
+            [date]: { date, weight: 70, sleepHours: '07:00' },
+        } }) as unknown as UserData;
+        const desired = UserDataSchema.parse({ ...baseline, nutrition: {
+            [date]: { ...baseline.nutrition![date], weight: 71 },
+        } }) as unknown as UserData;
+        const remote = UserDataSchema.parse({ ...baseline, nutrition: {
+            [date]: { ...baseline.nutrition![date], sleepHours: '08:00' },
+        } }) as unknown as UserData;
+        const sources = await competingEntitySources({ baseline, desired, remote,
+            changedPath: ['nutrition_months/2026-11', date, 'sleepHours'] });
+        await updateArchiveRecord(owner, () => sources.local);
+        const capsule = buildRetiredReplicaConflictCapsule(uid, sources.local, sources.cloud, control(), catalog);
+        await stageRetiredReplicaConflictCapsule(owner, sources.local, capsule, () => true);
+        const chosen = (await readLocal(owner))!;
+        const identity = { kind: 'nutrition' as const, entityId: date };
+        await recordRetiredReplicaConflictDecision(owner, chosen.revision,
+            { ...identity, choice: 'combined' }, identity, legal, expectedFrontier, () => true);
+        const withChoice = (await readLocal(owner))!;
+        const draft = buildRetiredReplicaTransferDraft(uid, withChoice, sources.cloud, control(), catalog);
+        await stageRetiredReplicaTransferDraft(owner, withChoice, draft, () => true);
+        const escrow = (await readLocal(owner))!;
+        const intent = await stageCloudflareReplicaClaim(owner, sources.cloud, control(), successor.replicaId,
+            () => true, escrow.revision);
+        const saved = await adoptRetiredReplicaHandoff(owner, { identity: successor, baseSeq: 0 },
+            sources.cloud, catalog, intent.mutationId, (await readLocal(owner))!, () => true);
+        expect(saved.data.nutrition?.[date]).toMatchObject({ weight: 71, sleepHours: '08:00' });
+        expect(saved.baseline.nutrition?.[date]).toMatchObject({ weight: 70, sleepHours: '08:00' });
+        expect(saved.pending.length).toBeGreaterThan(0);
+        expect(saved.pending.every(op => op.actorId === 's04')).toBe(true);
+        expect(saved.retiredReplicaConflictCapsule?.entries[0]).toMatchObject({
+            baseline: { value: { weight: 70 } }, device: { value: { weight: 71 } },
+            cloud: { value: { sleepHours: '08:00' } },
+        });
+        expect(saved.retiredReplicaTransferDraft).toEqual(draft);
+    });
+
+    it('creates a new month with its own causal pending operation when the recovered workout was not in the cloud', async () => {
+        const original = (await readLocal(owner))!;
+        const workout = { id: 'new-workout', date: '2026-12-01', sessionNote: 'offline', exercises: [] };
+        const desired = UserDataSchema.parse({ ...original.data, history: [workout] }) as unknown as UserData;
+        await commitLocal(owner, desired, original.data);
+        const before = (await readLocal(owner))!;
+        const cloud = await checkpoint();
+        expect(applySemanticOperations(projectDocuments(before.baseline, catalog), before.pending, before.syncMetaByDocument).documents)
+            .toEqual(projectDocuments(before.data, catalog));
+        expect(preflightRetiredReplicaRecovery(uid, before, cloud, control(), catalog)).toEqual({ kind: 'baseline-unchanged', pendingOperations: before.pending.length, cloudRevision: 8 });
+        const draft = buildRetiredReplicaTransferDraft(uid, before, cloud, control(), catalog);
+        expect(draft.proposedDocuments.some(doc => doc.path === 'history_months/2026-12')).toBe(true);
+        await stageRetiredReplicaTransferDraft(owner, before, draft, () => true);
+        const escrow = (await readLocal(owner))!;
+        const intent = await stageCloudflareReplicaClaim(owner, cloud, control(), successor.replicaId,
+            () => true, escrow.revision);
+        const adopted = await adoptRetiredReplicaHandoff(owner, { identity: successor, baseSeq: 0 },
+            cloud, catalog, intent.mutationId, (await readLocal(owner))!, () => true);
+        expect(adopted.data.history).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'new-workout' })]));
+        expect(adopted.pending.some(op => op.docPath === 'history_months/2026-12')).toBe(true);
+        expect(adopted.completeMonths).toContain('2026-12');
+    });
+});
+
+describe('retired replica recovery preflight, no mutation or new causal identity', () => {
+    it('distinguishes a matching authenticated cloud baseline from permission to replay', async () => {
+        const sealed = await get(storageKey);
+        const local = (await readLocal(owner))!;
+        expect(local.pending.length).toBeGreaterThan(0);
+        const result = preflightRetiredReplicaRecovery(uid, local, await checkpoint(), control(), catalog);
+        expect(result).toEqual({ kind: 'baseline-unchanged', cloudRevision: 8,
+            pendingOperations: local.pending.length });
+        expect(await get(storageKey)).toBe(sealed);
+        expect((await readLocal(owner))?.replica).toEqual(replica);
+    });
+
+    it('rejects an unchanged business value with a newer causal stamp (ABA)', async () => {
+        const meta: SyncMeta = { ...emptyMeta, clock: { s01: 4 }, fields: {} };
+        expect(preflightRetiredReplicaRecovery(uid, (await readLocal(owner))!,
+            await checkpoint(undefined, meta), control(), catalog)).toEqual({
+            kind: 'reconciliation-required', reason: 'cloud-diverged',
+            evidence: { changedCloudFieldStamps: 0,
+                pendingWithOverlappingCloudStamps: 0, unclassifiedDocuments: 1, entitiesWithCompetingVersions: 0 },
+        });
+    });
+
+    it('treats a writer-only metadata change as unclassified instead of evidence of independence', async () => {
+        const meta: SyncMeta = { ...emptyMeta, writer: { ...emptyMeta.writer!, seq: 1 } };
+        expect(preflightRetiredReplicaRecovery(uid, (await readLocal(owner))!,
+            await checkpoint(undefined, meta), control(), catalog)).toEqual({
+            kind: 'reconciliation-required', reason: 'cloud-diverged',
+            evidence: { changedCloudFieldStamps: 0,
+                pendingWithOverlappingCloudStamps: 0, unclassifiedDocuments: 1, entitiesWithCompetingVersions: 0 },
+        });
+    });
+
+    it('detects a remote business conflict without reducing it to local-last-write', async () => {
+        expect(preflightRetiredReplicaRecovery(uid, (await readLocal(owner))!,
+            await checkpoint(projectDocuments(data(173), catalog).get('')!), control(), catalog))
+            .toEqual({ kind: 'reconciliation-required', reason: 'cloud-diverged', evidence: {
+                changedCloudFieldStamps: 0, pendingWithOverlappingCloudStamps: 0,
+                unclassifiedDocuments: 1, entitiesWithCompetingVersions: 0,
+            } });
+    });
+
+    it('counts same-field and ancestor causal overlap without selecting a winner or revealing values', async () => {
+        const local = (await readLocal(owner))!;
+        expect(local.pending.some(op => op.path.join('/') === 'profile/height')).toBe(true);
+        for (const path of [['profile', 'height'], ['profile']]) {
+            const meta: SyncMeta = { ...emptyMeta, clock: { s01: 1 }, fields: {
+                [fieldKey(path)]: { actorId: 's01', seq: 1, clock: { s01: 1 } },
+            } };
+            const original = await get(storageKey);
+            const result = preflightRetiredReplicaRecovery(uid, local,
+                await checkpoint(projectDocuments(data(173), catalog).get('')!, meta), control(), catalog);
+            expect(result).toEqual({ kind: 'reconciliation-required', reason: 'cloud-diverged', evidence: {
+                changedCloudFieldStamps: 1, pendingWithOverlappingCloudStamps: 1,
+                unclassifiedDocuments: 0, entitiesWithCompetingVersions: 0,
+            } });
+            expect(await get(storageKey)).toBe(original);
+        }
+    });
+
+    it('detects competing versions of the same nutrition day despite disjoint field stamps', async () => {
+        const baseline = UserDataSchema.parse({ ...data(170), nutrition: {
+            '2026-11-13': { date: '2026-11-13', weight: 70, sleepHours: '07:00' },
+        } }) as unknown as UserData;
+        const desired = UserDataSchema.parse({ ...baseline, nutrition: {
+            '2026-11-13': { ...baseline.nutrition!['2026-11-13'], weight: 71 },
+        } }) as unknown as UserData;
+        const remote = UserDataSchema.parse({ ...baseline, nutrition: {
+            '2026-11-13': { ...baseline.nutrition!['2026-11-13'], sleepHours: '08:00' },
+        } }) as unknown as UserData;
+        const outcome = await competingEntityPreflight({ baseline, desired, remote,
+            changedPath: ['nutrition_months/2026-11', '2026-11-13', 'sleepHours'] });
+        expect(outcome).toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged', evidence: {
+            changedCloudFieldStamps: 1, pendingWithOverlappingCloudStamps: 0,
+            unclassifiedDocuments: 0, entitiesWithCompetingVersions: 1,
+        } });
+    });
+
+    it('detects a competing workout version despite independent edited fields', async () => {
+        const workout = { id: 'session-1', date: '2026-11-13', sessionNote: 'prima',
+            exercises: [{ id: 'row-1', exId: 'bench', sets: [{ id: 'set-1', kg: '40', reps: '8' }] }] };
+        const baseline = UserDataSchema.parse({ ...data(170), history: [workout] }) as unknown as UserData;
+        const desired = UserDataSchema.parse({ ...baseline, history: [{ ...workout, sessionNote: 'locale' }] }) as unknown as UserData;
         const remote = UserDataSchema.parse({ ...baseline, history: [{ ...workout, exercises: [
             { ...workout.exercises[0], sets: [{ id: 'set-1', kg: '45', reps: '8' }] },
         ] }] }) as unknown as UserData;
