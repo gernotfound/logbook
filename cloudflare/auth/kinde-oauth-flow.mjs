@@ -459,13 +459,19 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       if (!saved) return denied(403);
       const codeChallenge = await pkceChallenge(verifier);
       const headers = noStoreHeaders();
-      headers.set('Location', authorizeUrl(config, { state, nonce, codeChallenge }, 'login').href);
+      const authorizationUrl = authorizeUrl(config, { state, nonce, codeChallenge }, 'login').href;
       headers.append('Set-Cookie', DELETION_BROWSER_COOKIE + '=' + browser +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300');
       // Stored before the provider redirect: a lost callback response cannot
       // strand the owner after their login session has been disabled.
       headers.append('Set-Cookie', DELETION_RECEIPT_COOKIE + '=' + browser +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3888000');
+      // The PWA sends the CSRF proof in a header. A fetch cannot read a
+      // cross-origin redirect, so return only the trusted authorization URL.
+      if (request.headers.get('accept') === 'application/json') {
+        return Response.json({ authorizationUrl }, { headers });
+      }
+      headers.set('Location', authorizationUrl);
       return new Response(null, { status: 303, headers });
     } catch { return denied(503); }
   }

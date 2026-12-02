@@ -60,6 +60,7 @@ describe('shared Kinde session → candidate account entry', () => {
         await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1));
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        expect(screen.queryByText('Cancellazione account')).toBeNull();
         expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
     });
 
@@ -71,6 +72,26 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+    });
+
+    it('offers receipt recovery in the signed-out candidate without a session or automatic request', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+            state: 'processing', receipt: 'ab12ab12ab12ab12',
+        }, { headers: { 'cache-control': 'no-store' } }));
+        vi.stubGlobal('fetch', send);
+        try {
+            renderAccount();
+            fireEvent.click(await screen.findByText('Cancellazione account', { exact: true }));
+            expect(send).not.toHaveBeenCalled();
+            expect(screen.queryByRole('button', { name: /Continua su Kinde per cancellare/ })).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' }));
+            await screen.findByText(/La cancellazione dell’account è in corso/);
+            expect(send).toHaveBeenCalledOnce();
+            expect(send).toHaveBeenCalledWith('/api/auth/kinde/deletion/status', expect.objectContaining({ method: 'GET' }));
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it('reads identity and consent exactly once, then requires explicit legal choices', async () => {

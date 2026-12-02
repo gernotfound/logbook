@@ -135,6 +135,60 @@ void test('manual deletion HTTP accepts fresh signed owner and denies access ind
   } finally { f.close(); }
 });
 
+void test('candidate PWA starts dedicated deletion with CSRF and can read the receipt after OAuth signs it out', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF06_DELETION_ENROLLMENT_ENABLED = 'enabled';
+    f.env.KINDE_ERASURE_KEY_B64 = Buffer.alloc(32, 77).toString('base64');
+    f.env.KINDE_ERASURE_KEY_ID = 'synthetic-v1';
+    const login = await f.login();
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const gateway = { APP_ORIGIN: ORIGIN, KINDE_HTTP: { fetch: request => f.handler(request, f.env) } };
+    const start = csrf => {
+      const request = f.post(DELETION_START, login.cookie, csrf);
+      request.headers.set('accept', 'application/json');
+      return frontend.fetch(request, gateway);
+    };
+    assert.equal((await start(login.csrf)).status, 404);
+    f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
+    assert.equal((await start('missing-csrf')).status, 403);
+    const prepared = await start(login.csrf);
+    assert.equal(prepared.status, 200);
+    assert.equal(prepared.headers.get('cache-control'), 'no-store');
+    assert.equal(prepared.headers.has('location'), false);
+    const payload = await prepared.json();
+    assert.deepEqual(Object.keys(payload), ['authorizationUrl']);
+    const authorize = new URL(payload.authorizationUrl);
+    assert.equal(authorize.origin, ISSUER);
+    assert.equal(authorize.pathname, '/oauth2/auth');
+    assert.equal(authorize.searchParams.get('max_age'), '0');
+    assert.equal(authorize.searchParams.get('prompt'), 'login');
+    assert.equal(authorize.searchParams.get('redirect_uri'), ORIGIN + DELETION_CALLBACK);
+    const cookies = prepared.headers.getSetCookie();
+    assert.equal(cookies.length, 2);
+    for (const cookie of cookies) assert.match(cookie, /Secure; HttpOnly; SameSite=Lax/);
+    const [browserCookie, receiptCookie] = cookies.map(cookie => cookie.split(';')[0]);
+    assert.match(receiptCookie, /^__Host-logbook_delete_receipt=/);
+    assert.equal(JSON.stringify(payload).includes(receiptCookie.split('=')[1]), false);
+    assert.equal((await readDeletionStatus(f, receiptCookie)).status, 404);
+
+    const callback = manualDeletionCallback(f, login, { authorize, browserCookie });
+    callback.headers.set('accept', 'text/html,application/xhtml+xml');
+    const accepted = await frontend.fetch(callback, gateway);
+    assert.equal(accepted.status, 200);
+    assert.match(accepted.headers.get('content-type'), /^text\/html/);
+    assert.match(await accepted.text(), /href="\/"[^>]*>Torna a TheLogBook/);
+    assert.equal(accepted.headers.getSetCookie().length, 3);
+    assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
+    const received = await frontend.fetch(new Request(ORIGIN + DELETION_STATUS, {
+      headers: { cookie: receiptCookie, 'sec-fetch-site': 'same-origin' },
+    }), gateway);
+    assert.equal(received.status, 200);
+    assert.equal((await received.json()).state, 'processing');
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
+  } finally { f.close(); }
+});
+
 void test('post-session receipt is single-attempt, same-origin, read-only and fails closed on Recovery loss', async () => {
   const f = await fixture();
   try {

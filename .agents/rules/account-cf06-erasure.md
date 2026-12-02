@@ -28,6 +28,8 @@ L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recove
 
 ## Contratto e checkpoint del candidato
 
+La UI fitness candidata avvia la cancellazione account con conferma esplicita, CSRF e sessione fissata, poi verifica l’archivio prima di navigare alla riautenticazione Kinde. La ricevuta è leggibile anche dopo la fine della sessione su richiesta del browser. Un esito privo di prova non autorizza alcun purge locale. Il bootstrap pubblico resta identity-only e il flag Worker per la cancellazione manuale è separato.
+
 **Enrollment del riferimento Kinde (candidato 30/11/2026):** il callback
 OAuth verificato può ora chiamare `createKindeErasureTargetWriter` prima di
 emettere la sessione, recuperando UID/epoch dalla lettura primaria del
