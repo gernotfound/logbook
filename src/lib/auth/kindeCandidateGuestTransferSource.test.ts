@@ -11,6 +11,12 @@ import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../s
 import { lockAllVaults } from '../sync/secureArchiveSession';
 import { useAppStore } from '../../store/useAppStore';
 import { assertKindeGuestTransferSourceStillIntact, inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
+import {
+    cancelKindeGuestTransferIntent,
+    readKindeGuestTransferIntentForOwnTab,
+    reserveKindeGuestTransferIntent,
+    revalidateKindeGuestTransferIntent,
+} from './kindeCandidateGuestTransferIntent';
 
 const generation = 'c'.repeat(32);
 const guestKey = 'logbook:v2:guest';
@@ -23,6 +29,7 @@ const seed = (): UserData => UserDataSchema.parse({
 beforeEach(async () => {
     lockAllVaults();
     localStorage.clear();
+    sessionStorage.clear();
     await clear();
     vi.stubGlobal('navigator', {
         onLine: true,
@@ -107,4 +114,122 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         await expect(inspectKindeGuestTransferSource()).rejects.toThrow();
         expect(await get(guestKey)).toBe(before);
     });
+
+    it('persists only an owner-neutral reservation for its original tab across a redirect', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const before = await get(guestKey);
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        expect(intent).toMatchObject({
+            version: 1, mode: 'register', id: expect.stringMatching(/^[0-9a-f]{32}$/),
+            source: { guestGeneration: generation, sourceRevision: 0 },
+        });
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+        await expect(revalidateKindeGuestTransferIntent(intent, source)).resolves.toBeUndefined();
+        const persisted = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')!;
+        expect(JSON.parse(persisted)).toEqual(intent);
+        for (const forbidden of ['profile', 'history', 'legalConsent', 'boundUid', 'email', 'token']) {
+            expect(persisted).not.toContain('"' + forbidden + '"');
+        }
+        expect(await get(guestKey)).toBe(before);
+        expect(await get('logbook:v2:user:guest')).toBeUndefined();
+    });
+
+    it('blocks duplicate reservations and preserves the first choice until cancellation', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const first = await reserveKindeGuestTransferIntent(source, 'login');
+        await expect(reserveKindeGuestTransferIntent(source, 'register')).rejects.toThrow();
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(first);
+        await expect(cancelKindeGuestTransferIntent('f'.repeat(32))).rejects.toThrow();
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(first);
+        await cancelKindeGuestTransferIntent(first.id);
+        expect(readKindeGuestTransferIntentForOwnTab()).toBeNull();
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+    });
+
+    it('does not let another tab claim or cancel the shared record', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const record = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        expect(() => readKindeGuestTransferIntentForOwnTab()).toThrow();
+        await expect(revalidateKindeGuestTransferIntent(intent, source)).rejects.toThrow();
+        await expect(cancelKindeGuestTransferIntent(intent.id)).rejects.toThrow();
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(record);
+    });
+
+    it('rejects source edits between inspection and reservation without an intent write', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+            if (!current) throw new Error('Missing guest');
+            return { ...current, revision: current.revision + 1,
+                data: { ...current.data, profile: { ...current.data.profile, height: '188' } } };
+        });
+        const latest = await get(guestKey);
+        await expect(reserveKindeGuestTransferIntent(source, 'login')).rejects.toThrow();
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
+        expect(await get(guestKey)).toBe(latest);
+    });
+
+    it('rejects a changed guest generation before recording an OAuth intent', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const before = await get(guestKey);
+        localStorage.setItem(GUEST_SESSION_KEY, 'd'.repeat(32));
+        await expect(reserveKindeGuestTransferIntent(source, 'login')).rejects.toThrow();
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
+        expect(await get(guestKey)).toBe(before);
+    });
+
+    it('never overwrites a malformed or unknown-version reservation', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const key = 'logbook:v2:guest:kinde-transfer-intent';
+        const malformed = JSON.stringify({ version: 99, id: 'guest' });
+        localStorage.setItem(key, malformed);
+        await expect(reserveKindeGuestTransferIntent(source, 'register')).rejects.toThrow();
+        expect(localStorage.getItem(key)).toBe(malformed);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+    });
+
+    it('expires the authorization to resume, but permits explicit cancellation of the record', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const key = 'logbook:v2:guest:kinde-transfer-intent';
+        localStorage.setItem(key, JSON.stringify({
+            ...intent, startedAt: Date.now() - 25 * 60 * 60 * 1000,
+        }));
+        expect(() => readKindeGuestTransferIntentForOwnTab()).toThrow();
+        await expect(revalidateKindeGuestTransferIntent(intent, source)).rejects.toThrow();
+        await cancelKindeGuestTransferIntent(intent.id);
+        expect(localStorage.getItem(key)).toBeNull();
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+    });
+
+    it('preserves the guest ciphertext and restores the tab receipt if reserving fails', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const before = await get(guestKey);
+        const key = 'logbook:v2:guest:kinde-transfer-intent';
+        const original = Storage.prototype.setItem;
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, value) {
+            if (name === key) throw new DOMException('Quota exhausted', 'QuotaExceededError');
+            return original.call(this, name, value);
+        });
+        await expect(reserveKindeGuestTransferIntent(source, 'login')).rejects.toThrow();
+        expect(sessionStorage.getItem('logbook:kinde-guest-transfer-tab-intent')).toBeNull();
+        expect(localStorage.getItem(key)).toBeNull();
+        expect(await get(guestKey)).toBe(before);
+    });
+
+    it('rejects changes after reservation and keeps the original marker available', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+            if (!current) throw new Error('Missing guest');
+            return { ...current, revision: current.revision + 1,
+                data: { ...current.data, profile: { ...current.data.profile, height: '186' } } };
+        });
+        const newest = await get(guestKey);
+        await expect(revalidateKindeGuestTransferIntent(intent, source)).rejects.toThrow();
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+        expect(await get(guestKey)).toBe(newest);
+    });
+
 });
