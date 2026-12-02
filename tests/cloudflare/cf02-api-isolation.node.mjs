@@ -329,7 +329,7 @@ void test('a version-only private release still attests live Worker isolation an
 const sha = 'a'.repeat(40);
 const parentSha = 'b'.repeat(40);
 
-function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJobs, priorRunPatch = {}, priorJobs, noPrior = false, plan = () => false } = {}) {
+function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJobs, priorRunPatch = {}, priorJobs, verificationRuns, noPrior = false, plan = () => false } = {}) {
   const common = {
     head_branch: 'main', status: 'completed', conclusion: 'success', run_attempt: 1,
     repository: { full_name: repo }, head_repository: { full_name: repo },
@@ -345,7 +345,7 @@ function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJob
   const api = path => {
     calls.push(path);
     if (path.endsWith('/runs/42')) return workflowPath === kindeWorkflow ? upstream : run;
-    if (path.includes('/verification.yml/runs?')) return { workflow_runs: [mainRun] };
+    if (path.includes('/verification.yml/runs?')) return { workflow_runs: verificationRuns ?? [mainRun] };
     if (path.includes('/runs/42/attempts/1/jobs?')) return { jobs: workflowPath === kindeWorkflow
       ? [success('Deploy and verify private Auth Gate + D1 API')]
       : gateJobs ?? [success('Main Release Gate'), success('Security / CodeQL')] };
@@ -356,7 +356,7 @@ function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJob
     if (path.includes('/runs/43/attempts/1/jobs?')) return { jobs: priorJobs ?? [success(jobName)] };
     throw new Error('Unexpected GitHub API request: ' + path);
   };
-  return { calls, planCalls, options: { workflowPath, repository: repo, sha, baseSha: parentSha,
+  return { calls, planCalls, verificationRun: mainRun, options: { workflowPath, repository: repo, sha, baseSha: parentSha,
     runId: '42', runAttempt: '1', eventName: 'workflow_run', api, pause: async () => {},
     plan: (...args) => { planCalls.push(args); return plan(...args); } } };
 }
@@ -384,6 +384,39 @@ void test('private Worker release rejects failed, stale, forked and non-push gat
   }
   await assert.rejects(planVerifiedPrivateRelease({ ...releaseFixture().options, runId: '' }), /triggering verification run/);
   await assert.rejects(planVerifiedPrivateRelease({ ...releaseFixture().options, eventName: 'push' }), /Untrusted deployment trigger/);
+});
+
+void test('Kinde selects the newest exact-main verification from unfiltered trusted workflow history', async () => {
+  const valid = releaseFixture({ workflowPath: kindeWorkflow });
+  const unrelated = { ...valid.verificationRun, id: 45, head_sha: parentSha, conclusion: 'failure' };
+  const good = releaseFixture({ workflowPath: kindeWorkflow,
+    verificationRuns: [unrelated, valid.verificationRun] });
+  assert.equal(await planVerifiedPrivateRelease(good.options), false);
+  assert.ok(good.calls.some(path => path.includes('/verification.yml/runs?event=push&per_page=100')));
+  assert.ok(!good.calls.some(path => path.includes('/verification.yml/runs?') && path.includes('head_sha=')));
+  for (const patch of [
+    { head_sha: parentSha }, { head_branch: 'feature' },
+    { repository: { full_name: 'other/logbook' } },
+    { head_repository: { full_name: 'fork/logbook' } },
+    { path: '.github/workflows/other.yml' }, { event: 'pull_request' },
+    { run_attempt: 0 },
+  ]) {
+    const candidate = { ...valid.verificationRun, ...patch };
+    const f = releaseFixture({ workflowPath: kindeWorkflow,
+      verificationRuns: [candidate], plan: () => assert.fail('Untrusted run cannot authorize release') });
+    await assert.rejects(planVerifiedPrivateRelease(f.options), /Missing trusted completed/);
+    assert.equal(f.planCalls.length, 0);
+  }
+  for (const patch of [{ conclusion: 'failure' }, { status: 'in_progress', conclusion: null }]) {
+    const newer = { ...valid.verificationRun, id: 45, ...patch };
+    const f = releaseFixture({ workflowPath: kindeWorkflow,
+      verificationRuns: [newer, valid.verificationRun],
+      plan: () => assert.fail('An older success cannot mask the newest run') });
+    await assert.rejects(planVerifiedPrivateRelease(f.options), /Missing trusted completed/);
+    assert.equal(f.planCalls.length, 0);
+  }
+  const empty = releaseFixture({ workflowPath: kindeWorkflow, verificationRuns: [] });
+  await assert.rejects(planVerifiedPrivateRelease(empty.options), /Missing trusted completed/);
 });
 
 void test('only successful predecessor reconciliation permits a version-only skip', async () => {

@@ -226,9 +226,24 @@ export async function verifyCompletedMainRelease({ repository, sha, runId, runAt
     throw new Error('Unknown trusted main release upstream');
   }
   const root = 'repos/' + repository + '/actions/';
-  const run = eventName === 'workflow_run'
-    ? api(root + 'runs/' + runId)
-    : api(root + 'workflows/verification.yml/runs?event=push&head_sha=' + sha + '&per_page=100').workflow_runs?.[0];
+  let run;
+  if (eventName === 'workflow_run') {
+    run = api(root + 'runs/' + runId);
+  } else {
+    // SHA-filtered workflow history can omit an existing run readable by ID.
+    // Select the newest trusted exact-main push from a bounded inventory;
+    // a newer failed or unfinished run must never be hidden by an older PASS.
+    const listed = api(root + 'workflows/verification.yml/runs?event=push&per_page=100').workflow_runs;
+    if (!Array.isArray(listed)) throw new Error('Missing trusted completed exact-main verification run');
+    run = listed.filter(candidate => candidate?.head_sha === sha
+      && candidate.head_branch === 'main'
+      && candidate.path === verificationPath && candidate.event === 'push'
+      && candidate.repository?.full_name === repository
+      && candidate.head_repository?.full_name === repository
+      && Number.isSafeInteger(candidate.id) && candidate.id > 0
+      && Number.isSafeInteger(candidate.run_attempt) && candidate.run_attempt > 0)
+      .sort((a, b) => b.id - a.id)[0];
+  }
   if (!isSuccessfulRun(run, { repository, sha, path: verificationPath, event: 'push' })
     || (eventName === 'workflow_run' && (String(run.id) !== runId || String(run.run_attempt) !== runAttempt))) {
     throw new Error('Missing trusted completed exact-main verification run');
