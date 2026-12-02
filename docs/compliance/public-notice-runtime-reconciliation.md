@@ -1,6 +1,6 @@
-# Riconciliazione tra informative pubbliche e runtime — handoff LEGAL-4 / T1
+# Riconciliazione tra informative pubbliche e runtime — gate pre-GO
 
-> **Bozza tecnica e redazionale interna, 1 dicembre 2026; non approvata legalmente.** Il repository osservato è `main` `fdf8dcf833c4ffd4ed6e633240b483800c3aeab7`; la PR T3 documentale non è pubblicata. I testi di questa scheda sono **proposte da verificare**, non informative pubblicate, nuove condizioni di prodotto o prove di attivazione Production. Prima di ogni modifica T1 deve rileggere il nuovo HEAD e il runtime dei provider.
+> **Bozza tecnica non approvata legalmente.** Questa scheda non certifica che le informative pubblicate corrispondano al runtime. Prima di intervenire verificare il vero HEAD, i testi effettivamente serviti e la configurazione dei provider; i checkpoint riportati più sotto sono datati.
 
 ## Problema dimostrato e fonti
 
