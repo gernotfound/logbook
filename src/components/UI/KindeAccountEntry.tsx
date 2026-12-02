@@ -217,8 +217,11 @@ function KindeAccountEntryView({
                     </nav>
                 </>
             )}
-            {phase === 'consent-required' && (
+            {phase === 'consent-required' && !fitnessLifecycleMissing && (
                 <KindeInitialConsentForm key={view.generation} busy={busy} onAccept={acceptConsent} />
+            )}
+            {phase === 'consent-required' && fitnessLifecycleMissing && (
+                <p role="alert">Consenso fitness candidato bloccato: revoca e diritti non abilitati.</p>
             )}
             {phase !== 'checking' && phase !== 'signed-out' && phase !== 'consent-required'
                 && phase !== 'guest-blocked' && (
