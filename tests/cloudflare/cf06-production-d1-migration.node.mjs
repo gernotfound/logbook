@@ -10,6 +10,8 @@ import { verifyCf02ProductionSchema } from '../../scripts/verify-cf02-production
 
 const baseline = verifyPinnedMigrationSource(TARGETS.app);
 const recoveryBaseline = verifyPinnedMigrationSource(TARGETS.recovery);
+const historicalNames = [...baseline, MIGRATION];
+const historical = { historicalNames };
 
 function ledger(names) {
   return names.map((name, index) => ({ id: index + 1, name }));
@@ -54,19 +56,21 @@ function snapshot(phase) {
 }
 
 void test('0021 source is pinned, exclusively additive to the reviewed Production D1 pair', () => {
-  assert.equal(verifyCf06MigrationSource().length, 21);
+  assert.equal(verifyCf06MigrationSource({ names: historicalNames }).length, 21);
+  assert.throws(() => verifyCf06MigrationSource(), /only migration/,
+    'the retired 0021 Production workflow must refuse pending migration 0022');
   assert.throws(() => verifyCf06MigrationSource({ names: [...baseline, MIGRATION, '0022_surprise.sql'] }),
     /only migration/);
-  assert.throws(() => verifyCf06MigrationSource({ sql: 'DROP TABLE auth_principals;' }),
+  assert.throws(() => verifyCf06MigrationSource({ names: historicalNames, sql: 'DROP TABLE auth_principals;' }),
     /reviewed source/);
   const config = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
   config.d1_databases[0].database_id = config.d1_databases[1].database_id;
-  assert.throws(() => verifyCf06MigrationSource({ config }), /Production D1 pair/);
+  assert.throws(() => verifyCf06MigrationSource({ names: historicalNames, config }), /Production D1 pair/);
 });
 
 void test('readback accepts 20→21 only with the signed-event table and fences', () => {
-  assert.equal(verifyCf06Snapshot(snapshot('before')).appMigrations, 20);
-  assert.equal(verifyCf06Snapshot(snapshot('after')).appMigrations, 21);
+  assert.equal(verifyCf06Snapshot(snapshot('before'), historical).appMigrations, 20);
+  assert.equal(verifyCf06Snapshot(snapshot('after'), historical).appMigrations, 21);
   const invalid = [
     current => { current.app.metadata.uuid = 'wrong'; },
     current => { current.app.ledger.pop(); },
@@ -82,7 +86,7 @@ void test('readback accepts 20→21 only with the signed-event table and fences'
   for (const change of invalid) {
     const current = snapshot('after');
     change(current);
-    assert.throws(() => verifyCf06Snapshot(current));
+    assert.throws(() => verifyCf06Snapshot(current, historical));
   }
 });
 
@@ -107,8 +111,8 @@ void test('Cloudflare preflight uses only fixed metadata reads and SELECT querie
     return { ok: true, json: async () => ({ success: true, result: sql
       ? [{ success: true, results: result }] : result }) };
   };
-  const actual = await readCf06Snapshot({ phase: 'before', account: 'a'.repeat(32), token: 'synthetic', request });
-  assert.equal(verifyCf06Snapshot(actual).providerWrites, 0);
+  const actual = await readCf06Snapshot({ phase: 'before', account: 'a'.repeat(32), token: 'synthetic', request, historicalNames });
+  assert.equal(verifyCf06Snapshot(actual, historical).providerWrites, 0);
   assert.equal(calls.length, 11);
   assert.ok(calls.every(call => call.method === (call.sql ? 'POST' : 'GET')));
   assert.ok(calls.filter(call => call.sql).every(call => /^\s*SELECT\b/.test(call.sql)));
@@ -135,7 +139,7 @@ function productionSnapshot() {
 
 void test('CF-02 periodic audit checks exact DDL, not just migration names and trigger presence', () => {
   const valid = productionSnapshot();
-  assert.deepEqual(verifyCf02ProductionSchema(valid), {
+  assert.deepEqual(verifyCf02ProductionSchema(valid, historical), {
     application: { migrations: 21, schemaObjects: 124 },
     recovery: { migrations: 5, schemaObjects: 21 },
     recoveryControl: { mode: 'sealed', generation: 1 }, providerWrites: 0,
@@ -155,13 +159,13 @@ void test('CF-02 periodic audit checks exact DDL, not just migration names and t
   for (const change of mutations) {
     const candidate = productionSnapshot();
     change(candidate);
-    assert.throws(() => verifyCf02ProductionSchema(candidate), /schema|ledger|EU|sealed/);
+    assert.throws(() => verifyCf02ProductionSchema(candidate, historical), /schema|ledger|EU|sealed/);
   }
   const open = productionSnapshot();
   open.recovery.control[0] = { mode: 'open', generation: 2 };
-  assert.equal(verifyCf02ProductionSchema(open, { requireSealed: false }).recoveryControl.mode, 'open');
+  assert.equal(verifyCf02ProductionSchema(open, { requireSealed: false, historicalNames }).recoveryControl.mode, 'open');
   open.recovery.control[0] = { mode: 'open', generation: 0 };
-  assert.throws(() => verifyCf02ProductionSchema(open, { requireSealed: false }), /malformed/);
+  assert.throws(() => verifyCf02ProductionSchema(open, { requireSealed: false, historicalNames }), /malformed/);
 });
 
 void test('exact-main gate denies stale, unverified or non-manual migration', async () => {
