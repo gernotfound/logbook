@@ -114,6 +114,8 @@ export async function reserveKindeGuestTransferIntent(
         }
         const local = await readLocal('guest');
         if (!stillCurrent() || !isActiveGuestSession()
+            || readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal')
+                !== source.witness.guestConsentMarker
             || requireUnlockedLocalKey('guest') !== key
             || !local || local.revision !== source.witness.sourceRevision
             || local.pending.length > 0 || local.replica !== null || local.data.activeWorkout
@@ -160,8 +162,10 @@ export async function reserveKindeGuestTransferIntent(
             }
             throw error;
         }
-        if (!stillCurrent() || !isActiveGuestSession()) {
-            throw new Error('Generazione ospite cambiata: tentativo conservato per scelta esplicita.');
+        if (!stillCurrent() || !isActiveGuestSession()
+            || readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal')
+                !== source.witness.guestConsentMarker) {
+            throw new Error('Generazione o consenso ospite cambiati: tentativo conservato per scelta esplicita.');
         }
         return intent;
     });
