@@ -197,8 +197,11 @@ void test('one-off reviewed migration workflow cannot run on branch or without e
   assert.doesNotMatch(file, /CLOUDFLARE_D1_MIGRATION_TOKEN/);
   assert.doesNotMatch(file, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(file, /verify-cf06-d1-release-gate\.mjs/g);
-  assert.match(file, /verify-cf06-d1-migration\.mjs before/);
-  assert.match(file, /verify-cf06-d1-migration\.mjs after/);
+  assert.match(file, /verify-cf03-0022-d1-migration\.mjs before/);
+  assert.match(file, /verify-cf03-0022-d1-migration\.mjs after/);
+  assert.match(file, /migrate-cf03-0022/);
+  assert.doesNotMatch(file, /migrate-cf06-0021/);
+  assert.match(file, /verify-cf03-0022-d1-migration\.mjs source/);
   assert.match(file, /thelogbook-prod-app-eu-fresh-20261129 --remote/);
   assert.doesNotMatch(file, /thelogbook-prod-recovery-eu-fresh-20261129 --remote/);
 });

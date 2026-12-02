@@ -38,20 +38,25 @@
 > per migrazioni o attivazioni usare soltanto preflight/manifesti approvati
 > contro l'inventario live e richiedere il GO pertinente. [#1053](https://github.com/gernotfound/logbook/issues/1053) · [quadro operativo](cloudflare-current-state.md).
 
-> **Workflow ritirati:** `cloudflare-d1-isolated-migrations.yml` e
-> `cloudflare-recovery-d1-migrations.yml` non esistono più nel tree corrente.
-> Il primo conteneva anche il bootstrap una tantum delle nuove D1, già
-> completato (20 migrazioni applicative, 5 Recovery). La successiva `0021`
-> è stata applicata il 30/11 con il [workflow stabile di manutenzione Production](../../.github/workflows/cloudflare-d1-production-migrations.yml),
-> manuale main-only e bloccato da preflight/schema/SQL pinnati:
-> [run #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339).
-> Il readback Cloudflare conferma ora ledger 21/5; questa esecuzione non
-> prova una validità futura del token o permessi IAM minimi.
-> Per ogni ulteriore modifica di schema
-> occorrono nuovi gate e autorizzazione specifica. Non usare gli script
-> storici di prova sul live. Il percorso di manutenzione rimane stabile;
-> ulteriori migrazioni richiedono un aggiornamento revisionato dei pin e
-> del preflight, non un workflow temporaneo concorrente.
+> **Storia e percorso attuale distinti:** i workflow di bootstrap
+> `cloudflare-d1-isolated-migrations.yml` e
+> `cloudflare-recovery-d1-migrations.yml` sono ritirati. La `0021`
+> fu applicata il 30/11 al database applicativo Production tramite
+> [workflow main-only](../../.github/workflows/cloudflare-d1-production-migrations.yml)
+> ([run storica #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339)).
+> La PR [#1656](https://github.com/gernotfound/logbook/pull/1656)
+> ha **integrato soltanto** la migration additiva `0022`, il
+> verificatore `scripts/verify-cf03-0022-d1-migration.mjs` e il nuovo
+> pin del workflow **manuale**. Nessun merge esegue il workflow D1:
+> al readback Cloudflare del 02/12/2026, prima di un GO per la `0022`,
+> il ledger applicativo era **21**, Recovery **5/sealed**.
+> La sorgente SQL `0022` su `main` non equivale al suo rilascio
+> remoto; l'esecuzione richiede approvazione specifica per la D1 applicativa
+> Production, preflight 21/5, controllo exact-SHA/CodeQL, postflight 22/5.
+> Il vecchio **verificatore** della `0021` resta immutabile e rifiuta
+> manifesti successivi. Non utilizzare script storici per scrivere sul live,
+> non applicare la `0022` a Recovery e non distribuire OAuth #1655 prima
+> della prova di compatibilità dello schema remoto.
 
 ## HOST-1 — HSTS attivato: checklist di verifica e recupero (01/12/2026)
 

@@ -142,9 +142,14 @@ di unicità. I nuovi Worker usano le colonne anche nel normale login:
 **non integrare o distribuire quel codice sulla D1 ancora a 0021**.
 Il verificatore read-only `scripts/verify-cf03-0022-d1-migration.mjs`
 attesta la sequenza 21→22 e Recovery invariata ma non applica SQL.
-Il vecchio workflow Production vincolato a 0021 deve continuare a
-rifiutare la 0022: servono integrazione schema separata, verifiche e
-autorizzazione specifica prima del rilascio dei Worker.
+Il **verificatore storico della 0021** deve continuare a rifiutare
+manifesti successivi, mentre il workflow di manutenzione Production
+`.github/workflows/cloudflare-d1-production-migrations.yml`, integrato
+nella PR #1656, è ora pin-nato alla sola 0022: manuale su `main`,
+con verifica exact-SHA, preflight e postflight 21→22. Il merge dello
+schema nel repository **non** lo applica sul provider: l'esecuzione
+di Wrangler sulla D1 applicativa Production richiede un GO separato,
+readback e conferma della compatibilità prima del deploy OAuth #1655.
 
 **Non ancora implementati:** avvio UI del tentativo guest associato a
 OAuth, scelta e risoluzione dei conflitti, merge causale, commit IndexedDB

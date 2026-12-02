@@ -8,6 +8,21 @@
 2. Seguire i chiamanti e i test della funzione interessata. Per l'ingresso pubblico partire da `src/main.tsx`, `src/contexts/auth/KindeAccountSessionProvider.tsx`, `src/App.tsx` e `cloudflare/auth-proxy.mjs`. Registrare quale proprietà copre una prova, su quale SHA e in quale ambiente. Un nuovo candidato richiede la CI prescritta sul suo SHA.
 3. Per un fatto live consultare il provider competente e le sole risorse interessate. Il preflight completo prima del collaudo comprende i quattro Worker, D1 applicativa e Recovery, versioni, ledger/schema, binding, segreti per nome e tipo, route, cron, IAM, quote e configurazione Kinde/email/Google. Completare i controlli non interattivi disponibili prima di chiedere un intervento al proprietario.
 
+## Ordine vincolante per schema D1 e Worker Auth
+
+Le migrazioni incluse in `main` non attestano lo schema remoto. Prima di
+distribuire un Worker che dipende da nuove colonne D1, verificare tramite
+provider il ledger **effettivo**, le colonne e la compatibilità con i
+Worker già attivi; non inferirli da CI, merge o file SQL presenti.
+Per l'incremento OAuth guest `0022`, lo schema additivo è in repository
+dopo #1656 ma il suo workflow manuale main-only resta una **scrittura
+Production distinta**: richiede GO mirato, preflight, lease exact-SHA,
+applicazione solo alla D1 applicativa e postflight 22/5. Recovery resta
+separata e sigillata. La PR OAuth #1655 non si integra finché il
+readback provider non dimostra l'applicazione sicura della 0022.
+La [#1063](https://github.com/gernotfound/logbook/issues/1063)
+conserva l'esito corrente e i permessi, senza duplicare qui un tracker.
+
 ## Entrare nel collaudo
 
 Preparare e testare in A/B il candidato con il percorso sanitario pubblico chiuso, compresa l'ammissione trusted, revocabile e limitata all'owner autorizzato. Il trasferimento dei dati guest richiede scelta esplicita, consenso dell'account e conferma durevole. Guest locale, isolamento fra owner e journal restano protetti durante retry e arresto.
