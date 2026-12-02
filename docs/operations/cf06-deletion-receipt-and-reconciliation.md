@@ -65,7 +65,7 @@ autorizza per deduzione il successivo step di scrittura.
    autorizzate; disabilitare eventuali trigger/permessi temporanei, sigillare
    Recovery solo secondo il protocollo monotono, verificare le due D1 e
    i Worker e aggiornare [quadro operativo](cloudflare-current-state.md)
-   e [#1060](https://github.com/gernotfound/logbook/issues/1060).
+   e [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
 
 **Stato verificato il 30/11/2026, dopo il
 [workflow #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339):**

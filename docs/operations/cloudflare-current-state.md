@@ -1,5 +1,8 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+> **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
+
+
 ## HOST-1 — DNSSEC: firma Cloudflare abilitata, DS al parent ancora da pubblicare (02/12/2026)
 
 **Stato corrente verificato, distinto dai checkpoint storici sottostanti.** Dopo GO esplicito del product owner limitato alla firma DNSSEC Cloudflare, il **02/12/2026 alle 11:02:50 UTC** è stato effettuato un unico `PATCH /zones/{zone_id}/dnssec` con `{"status":"active"}` sulla zona Production `thelogbook.me`. La risposta e successivi GET Cloudflare concordano su **`DNSSEC.status=pending`**: Cloudflare ha abilitato la firma ma manca ancora la pubblicazione/validazione del DS presso il registro `.me`. Non interpretare `pending` come catena DNSSEC completa o errore di deploy.
