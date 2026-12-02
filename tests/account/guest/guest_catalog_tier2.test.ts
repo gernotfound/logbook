@@ -50,30 +50,31 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             expect(catalog.foods.length).toBe(0);
         });
 
-        it('T2.2: Missing or undefined catalogOverrides object handled safely with full catalog fallback', () => {
-            const seed = getSeedCatalog();
-
-            // Undefined overrides
-            const exUndef = resolveEffectiveExercises(seed.exercises, [], undefined);
-            const foodUndef = resolveEffectiveFoods(seed.foods, [], undefined);
-            expect(exUndef).toHaveLength(seed.exercises.length);
-            expect(foodUndef).toHaveLength(seed.foods.length);
-
-            // Empty object overrides
-            const exEmpty = resolveEffectiveExercises(seed.exercises, [], {});
-            const foodEmpty = resolveEffectiveFoods(seed.foods, [], {});
-            expect(exEmpty).toHaveLength(seed.exercises.length);
-            expect(foodEmpty).toHaveLength(seed.foods.length);
-
-            // Partial empty sub-structures
-            const partialOverrides: CatalogOverrides = {
-                exercises: {},
-                foods: {},
-                hiddenExerciseIds: [],
-                hiddenFoodIds: []
+        it('T2.2: Missing and partial overrides preserve real catalog identities and macro values', () => {
+            const globalExercises: CatalogExercise[] = [
+                { id: 'squat', name: 'Squat', muscles: ['quads'], trackingType: 'weight_reps' },
+                { id: 'row', name: 'Rematore', muscles: ['back'], trackingType: 'weight_reps' },
+            ];
+            const globalFoods: CatalogFood[] = [
+                { id: 'rice', name: 'Riso', kcal: 120, pro: 3, carbs: 25, fat: 1 },
+                { id: 'eggs', name: 'Uova', kcal: 150, pro: 12, carbs: 1, fat: 10 },
+            ];
+            const partial: CatalogOverrides = {
+                exercises: {}, foods: {}, hiddenExerciseIds: [], hiddenFoodIds: [],
             };
-            const exPartial = resolveEffectiveExercises(seed.exercises, [], partialOverrides);
-            expect(exPartial).toHaveLength(seed.exercises.length);
+            for (const overrides of [undefined, {}, partial] as (CatalogOverrides | undefined)[]) {
+                const exercises = resolveEffectiveExercises(globalExercises, [], overrides);
+                const foods = resolveEffectiveFoods(globalFoods, [], overrides);
+                expect(exercises.map(item => [item.id, item.name, item.isDefault])).toEqual([
+                    ['squat', 'Squat', true], ['row', 'Rematore', true],
+                ]);
+                expect(foods.map(item => [item.id, item.kcal, item.pro, item.carbs, item.fat])).toEqual([
+                    ['rice', 120, 3, 25, 1], ['eggs', 150, 12, 1, 10],
+                ]);
+                expect(foods.every(item => item.isCustom === false)).toBe(true);
+            }
+            expect(globalExercises.map(item => item.name)).toEqual(['Squat', 'Rematore']);
+            expect(globalFoods.map(item => item.kcal)).toEqual([120, 150]);
         });
 
         it('T2.3: Zero custom items returns 100% standard items with deterministic default flags', () => {

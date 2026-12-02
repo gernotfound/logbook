@@ -3,7 +3,7 @@ import { doc } from 'firebase/firestore';
 
 vi.unmock('../../../src/lib/db');
 import { TestDB as DB } from '../../testUtils';
-import { getSeedCatalog, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
+import { clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import {
     resolveEffectiveExercises,
     resolveEffectiveFoods,
@@ -12,6 +12,7 @@ import {
     extractCustomFoodsAndOverrides
 } from '../../../src/lib/catalog/deltaResolver';
 import { mergeUserData } from '../../../src/lib/merge';
+import { CatalogOverridesSchema } from '../../../src/lib/schema';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import { idbStore } from '../../setup';
@@ -65,7 +66,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
     // =========================================================================
     describe('5.4: Extreme Override Structures & Corrupted User Payloads (Fuzzing & Defensive Boundaries)', () => {
 
-        it('T5.4.1: Adversarial override map injection (__proto__, constructor, NaN, Infinity, negative values) is sanitized defensively', () => {
+        it('T5.4.1: invalid numbers are sanitized at the schema boundary, not by the in-memory resolver', () => {
             // Local fixture (seed is empty — commit e61a133)
             const globalExFixture: import('../../../src/types').CatalogExercise[] = [
                 { id: 'panca-piana-bilanciere', name: 'Panca Piana Bilanciere', muscles: ['chest'], trackingType: 'weight_reps', isDefault: true, setsCount: 4 },
@@ -119,6 +120,21 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
             const resolvedFoods = resolveEffectiveFoods(globalFoodFixture, [], hostileOverrides);
             expect(resolvedFoods.find(f => f.id === 'petto-di-tacchino-crudo')).toBeUndefined();
 
+            // The resolver takes already validated overrides. Parsing the
+            // persisted shape must remove non-finite numeric values first.
+            const parsed = CatalogOverridesSchema.parse(hostileOverrides);
+            expect(parsed.foods?.['petto-di-pollo-crudo']?.pro).toBeUndefined();
+            expect(parsed.foods?.['petto-di-pollo-crudo']?.carbs).toBeUndefined();
+            expect(parsed.exercises?.['panca-piana-bilanciere']?.equipmentWeight).toBeUndefined();
+            const validated = resolveEffectiveFoods(globalFoodFixture, [], parsed);
+            const chicken = validated.find(item => item.id === 'petto-di-pollo-crudo');
+            expect(chicken?.pro).toBe(22.5);
+            expect(chicken?.carbs).toBe(0);
+            expect(chicken?.fat).toBe(1.9);
+            // Negative finite overrides are currently accepted by safeOptionalNumber.
+            // That distinct business-validation gap must not be reported as sanitization.
+            expect(chicken?.kcal).toBe(-50);
+
             // Symmetrical merge of hostile overrides
             expect(() => mergeCatalogOverrides(hostileOverrides, {})).not.toThrow();
             const merged = mergeCatalogOverrides(hostileOverrides, {});
@@ -158,8 +174,15 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
             expect(merged.customFoods?.find(f => f.id === 'valid_guest_food')).toBeDefined();
         });
 
-        it('T5.4.3: Legacy migration fuzzing handles null items, missing IDs, duplicate IDs and invalid flags', () => {
-            const seed = getSeedCatalog();
+        it('T5.4.3: current delta extraction classifies malformed, duplicated and hidden catalog items', () => {
+            const globalExercises = [
+                { id: 'panca-piana-bilanciere', name: 'Panca Piana', trackingType: 'weight_reps' },
+                { id: 'squat-bilanciere', name: 'Squat', trackingType: 'weight_reps' },
+            ];
+            const globalFoods = [
+                { id: 'petto-di-pollo-crudo', name: 'Pollo', kcal: 106, pro: 22.5, carbs: 0, fat: 1.9 },
+                { id: 'petto-di-tacchino-crudo', name: 'Tacchino', kcal: 104, pro: 22, carbs: 0, fat: 1.5 },
+            ];
 
             const hostileLegacyEx: any[] = [
                 null,
@@ -172,12 +195,13 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 { id: 'panca-piana-bilanciere', name: 'Duplicate Bench Override' }
             ];
 
-            expect(() => extractCustomExercisesAndOverrides(hostileLegacyEx, seed.exercises)).not.toThrow();
-            const { customExercises, overrides } = extractCustomExercisesAndOverrides(hostileLegacyEx, seed.exercises);
+            expect(() => extractCustomExercisesAndOverrides(hostileLegacyEx, globalExercises)).not.toThrow();
+            const { customExercises, overrides } = extractCustomExercisesAndOverrides(hostileLegacyEx, globalExercises);
 
-            expect(Array.isArray(customExercises)).toBe(true);
-            expect(overrides.exercises).toBeDefined();
-            expect(Array.isArray(overrides.hiddenExerciseIds)).toBe(true);
+            expect(customExercises.map(item => item.id)).toEqual(['custom_1', 'custom_2']);
+            expect(customExercises.every(item => item.isDefault === false)).toBe(true);
+            expect(overrides.exercises?.['panca-piana-bilanciere']?.name).toBe('Duplicate Bench Override');
+            expect(overrides.hiddenExerciseIds).toEqual(['squat-bilanciere']);
 
             const hostileLegacyFoods: any[] = [
                 null,
@@ -188,10 +212,12 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 { id: 99999, name: 'Numeric Custom Food' }
             ];
 
-            expect(() => extractCustomFoodsAndOverrides(hostileLegacyFoods, seed.foods)).not.toThrow();
-            const foodResult = extractCustomFoodsAndOverrides(hostileLegacyFoods, seed.foods);
-            expect(Array.isArray(foodResult.customFoods)).toBe(true);
-            expect(foodResult.overrides.foods).toBeDefined();
+            expect(() => extractCustomFoodsAndOverrides(hostileLegacyFoods, globalFoods)).not.toThrow();
+            const foodResult = extractCustomFoodsAndOverrides(hostileLegacyFoods, globalFoods);
+            expect(foodResult.customFoods.map(item => item.id)).toEqual(['custom_food_1', 99999]);
+            expect(foodResult.customFoods.every(item => item.isCustom === true)).toBe(true);
+            expect(foodResult.overrides.foods?.['petto-di-pollo-crudo']?.pro).toBe(26);
+            expect(foodResult.overrides.hiddenFoodIds).toEqual(['petto-di-tacchino-crudo']);
         });
     });
 });
