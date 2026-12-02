@@ -15,6 +15,8 @@ import type { WorkoutSession } from '../../types';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { markTabSnapshotClean, readTabSnapshotState } from './tabSnapshotCausality';
+import { assertNoOpenKindeCandidateRealmForSynchronousReload, isKindeCandidateReloadCurrent,
+    verifyKindeCandidateReload } from './kindeCandidateReloadFence';
 
 function isUnauthenticatedReloadSession(session: ReturnType<typeof captureSession>): boolean {
     try {
@@ -30,11 +32,13 @@ function isUnauthenticatedReloadSession(session: ReturnType<typeof captureSessio
     }
 }
 
-export function isReloadSessionCurrent(session: ReturnType<typeof captureSession>): boolean {
-    return isUnauthenticatedReloadSession(session) || isCurrentSession(session);
+export function isReloadSessionCurrent(session: ReturnType<typeof captureSession> & { kindeReloadEpoch?: number }): boolean {
+    return isKindeCandidateReloadCurrent(session.kindeReloadEpoch)
+        && (isUnauthenticatedReloadSession(session) || isCurrentSession(session));
 }
 
 export function prepareForRequiredUpdateReload() {
+    assertNoOpenKindeCandidateRealmForSynchronousReload();
     const session = captureSession();
     const state = useAppStore.getState();
     if (state.localPersistenceBlocked) {
@@ -68,10 +72,17 @@ function isConsentSuspended(owner: string): boolean {
 export async function prepareForReload(options: ReloadOptions = {}) {
     const session = captureSession();
     flushSync(() => draftRegistry.flushAll({ strict: true }));
+    // Kinde fitness owns a separate encrypted journal and does not install a
+    // legacy identity reader. Prove its vault before the unauthenticated fast path.
+    const kindeReloadEpoch = await verifyKindeCandidateReload();
+    const reloadSession = { ...session, kindeReloadEpoch };
     if (useAppStore.getState().localPersistenceBlocked) {
         throw new Error('Persistenza locale bloccata: le ultime bozze non sono state salvate. Riapri TheLogBook senza eliminare i dati.');
     }
-    if (isUnauthenticatedReloadSession(session)) return session;
+    if (isUnauthenticatedReloadSession(session)) {
+        if (!isReloadSessionCurrent(reloadSession)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
+        return reloadSession;
+    }
     try { await useAppStore.getState().flushPendingSyncs(); }
     catch { /* Remote rejection is compatible with reload only if the local copy is verified below. */ }
     if (!isCurrentSession(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
@@ -132,5 +143,6 @@ export async function prepareForReload(options: ReloadOptions = {}) {
         persistOwnerBoundWorkoutSnapshot(session, state.dataOwner, state.localWorkout);
     }
     if (!isCurrentSession(session)) throw new Error('Sessione cambiata. Ripeti l’operazione.');
-    return session;
+    if (!isReloadSessionCurrent(reloadSession)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
+    return reloadSession;
 }
