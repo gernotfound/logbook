@@ -70,6 +70,7 @@ export async function fixture() {
   let subject = 'kp_synthetic_user_20261114';
   let recentReauthentication = false;
   let loginCount = 0;
+  const hostedAttempts = new Map();
   const fetchImpl = async (url, options) => {
     if (url === ISSUER + '/.well-known/openid-configuration') {
       return Response.json({ issuer: ISSUER, acr_values_supported: ['mfa'], claims_supported: ['auth_time'] });
@@ -79,6 +80,16 @@ export async function fixture() {
     assert.equal(options.method, 'POST');
     assert.equal(options.redirect, 'manual');
     assert.equal(options.body.get('client_secret'), 'synthetic-private-secret');
+    const code = options.body.get('code');
+    let tokenNonce = nonce;
+    if (typeof code === 'string' && code.startsWith('e2e-hosted-')) {
+      const attempt = hostedAttempts.get(code);
+      assert.ok(attempt, 'The browser must receive a one-use code from the synthetic issuer');
+      hostedAttempts.delete(code);
+      const verifier = options.body.get('code_verifier');
+      assert.equal(createHash('sha256').update(verifier).digest('base64url'), attempt.challenge);
+      tokenNonce = attempt.nonce;
+    }
     const now = Math.floor(Date.now() / 1000);
     const sub = subject;
     const accessToken = await new SignJWT({ azp: CLIENT, sub })
@@ -87,7 +98,7 @@ export async function fixture() {
       .setIssuedAt(now - 2).setExpirationTime(now + 300).sign(privateKey);
     const at_hash = createHash('sha256').update(accessToken).digest().subarray(0, 16).toString('base64url');
     const idToken = await new SignJWT({
-      azp: CLIENT, sub, nonce,
+      azp: CLIENT, sub, nonce: tokenNonce,
       email: sub === 'kp_synthetic_user_20261114' ? 'verified@example.invalid' : 'other@example.invalid',
       email_verified: true, auth_time: now - (recentReauthentication ? 1 : 60), at_hash,
     }).setProtectedHeader({ alg: 'RS256', kid: 'synthetic' })
@@ -156,6 +167,21 @@ export async function fixture() {
     sqlite, db, env, handler, post, login,
     calls: () => callCount,
     setNonce: value => { nonce = value; },
+    authorizeBrowser: (url, callbackOrigin) => {
+      assert.equal(url.origin, ISSUER);
+      assert.equal(url.pathname, '/oauth2/auth');
+      assert.equal(url.searchParams.get('redirect_uri'), ORIGIN + CALLBACK);
+      assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+      const challenge = url.searchParams.get('code_challenge');
+      const attemptNonce = url.searchParams.get('nonce');
+      const state = url.searchParams.get('state');
+      for (const value of [challenge, attemptNonce, state]) assert.match(value ?? '', /^[A-Za-z0-9_-]{43}$/);
+      const code = 'e2e-hosted-' + (++loginCount);
+      hostedAttempts.set(code, { nonce: attemptNonce, challenge });
+      const callback = new URL(CALLBACK, callbackOrigin);
+      callback.search = new URLSearchParams({ code, scope: 'openid email profile', state }).toString();
+      return callback.href;
+    },
     setRate: value => { allowLogin = value; },
     setSubject: value => { subject = value; },
     setRecentReauthentication: value => { recentReauthentication = value; },

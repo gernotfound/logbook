@@ -75,19 +75,20 @@ restore/seal e sessioni post-bookmark restano controlli obbligatori.
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); verificare [stato Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
-**Integrazione React candidata post-v2.812.0 (29–30/11):** i test isolati
-montano `KindeAccountEntry candidateMode="fitness"` con l'unico observer
-`KindeAccountSessionProvider mode="fitness"`. Il codice destinato a `main`
-mantiene invece `KindeAccountEntry identityOnly` e il provider predefinito
-`identity`: la composizione candidata rimane non attivata nel pubblico.
+**Composizione React candidata:** `App` monta l’ingresso Kinde e il suo
+lifecycle fitness in base alla modalità dell’unico osservatore condiviso
+`KindeAccountSessionProvider`. Il bootstrap pubblico in `src/main.tsx` usa il
+provider predefinito `identity` e monta `KindeAccountEntry identityOnly`.
+Né URL, storage browser o impostazioni Cloudflare selezionano la modalità
+React. I test sintetici montano lo stesso `App` con il provider esplicito
+`mode="fitness"` e servono localmente OAuth firmato, Worker e D1.
 Il mount candidato non è autorizzazione: il realm si apre soltanto dopo consenso
 trusted, sessione/epoch e readiness cifrata; Kinde non diventa un finto
 `currentUser` Firebase e nessun writer guest può essere riusato.
 L'attivazione del candidato non deve essere rilasciata prima di
-chiudere i gate in [stato Cloudflare](../../docs/operations/cloudflare-current-state.md):
-recovery D1 `sealed`/gen1 verificata, API `/v1/*` pubbliche 404, lifecycle
-account e prove update PWA non ancora completi. Preservare i test del
-percorso identity-only e del candidato isolato fino al cutover provato.
+chiudere i gate in [stato Cloudflare](../../docs/operations/cloudflare-current-state.md),
+compresi Recovery, lifecycle account e prove PWA sui dispositivi reali.
+Preservare i test del percorso identity-only e del candidato isolato fino al cutover provato.
 
 **Contratto Production dopo il ritiro del collaudo (candidato 29/11/2026):**
 `/` monta un solo ingresso Kinde `identityOnly`. L'utente sceglie
