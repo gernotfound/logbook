@@ -2,10 +2,10 @@ import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog } from '../../types';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import type { CloudReplicaControlSnapshot } from './cloudReplicaTransport';
-import { applyRemoteDocuments, projectDocuments, type DocumentData } from './documentProjection';
+import { applyRemoteDocuments, type DocumentData } from './documentProjection';
 import type { LocalEnvelope } from './localEnvelopeValidation';
 import { materializeRetiredReplicaConflictChoices, type RetiredReplicaResolvedEntity } from './retiredReplicaConflictMaterialization';
-import { preflightRetiredReplicaRecovery } from './retiredReplicaRecoveryPreflight';
+import { preflightRetiredReplicaRecovery, projectRetiredReplicaDocuments } from './retiredReplicaRecoveryPreflight';
 import type { ReplicaIdentity } from './replicaProtocol';
 import type { SemanticOperation, VectorClock } from './semanticProjection';
 
@@ -96,8 +96,9 @@ export function previewRetiredReplicaTransferCoverage(
     if (!local.replica || local.replica.slot !== local.actorId || !local.pending.length) {
         throw new Error('Replica originale o journal assenti.');
     }
-    const base = projectDocuments(local.baseline, catalog);
-    const device = projectDocuments(local.data, catalog);
+    const cloudRoot = cloud.documents.get('')?.business;
+    const base = projectRetiredReplicaDocuments(local.baseline, catalog, cloudRoot);
+    const device = projectRetiredReplicaDocuments(local.data, catalog, cloudRoot);
     const remote = new Map([...cloud.documents].map(([path, item]) => [path, structuredClone(item.business)]));
     const proposal = new Map([...remote].map(([path, business]) => [path, structuredClone(business)]));
     const conflicts = proof.kind === 'reconciliation-required'

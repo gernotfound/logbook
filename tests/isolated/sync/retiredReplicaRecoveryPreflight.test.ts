@@ -621,6 +621,68 @@ describe('retired replica handoff to a new causal actor', () => {
             .business.profile).toMatchObject({ height: '171' });
     });
 
+    it('matches a null cloud consent field while preserving separately trusted local consent', async () => {
+        const original = (await readLocal(owner))!;
+        const cloud = await checkpoint();
+        const root = cloud.documents.get('')!;
+        const withCloudConsent = (consent: unknown) => ({ ...cloud, documents: new Map(cloud.documents)
+            .set('', { ...root, business: { ...root.business, legalConsent: consent } }) });
+        expect(preflightRetiredReplicaRecovery(uid, original, withCloudConsent(null), control(), catalog))
+            .toMatchObject({ kind: 'baseline-unchanged' });
+        expect(preflightRetiredReplicaRecovery(uid, original,
+            withCloudConsent({ ...legal, acceptedAt: '2026-11-17T00:00:00.000Z' }), control(), catalog))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+        expect(preflightRetiredReplicaRecovery(uid, {
+            ...original, data: { ...original.data, legalConsent: { ...legal, acceptedAt: '2026-11-17T00:00:00.000Z' } },
+        }, withCloudConsent(null), control(), catalog))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'local-replay-diverged' });
+    });
+
+    it('matches only an absent plan without losing any saved planning field or origin', async () => {
+        const original = (await readLocal(owner))!;
+        const snapshot = await checkpoint();
+        const root = snapshot.documents.get('')!;
+        // The helper projects a local default. The real D1 writer seals null.
+        const cloud = { ...snapshot, documents: new Map(snapshot.documents).set('', {
+            ...root, business: { ...root.business, nutritionPlanning: null, nutritionPlanningOrigin: null },
+        }) };
+        const preview = (planning: Pick<UserData, 'nutritionPlanning' | 'nutritionPlanningOrigin'>) =>
+            preflightRetiredReplicaRecovery(uid, {
+                ...original, baseline: { ...original.baseline, ...planning }, data: { ...original.data, ...planning },
+            }, cloud, control(), catalog);
+
+        expect(preview({ nutritionPlanning: {} as UserData['nutritionPlanning'] }))
+            .toMatchObject({ kind: 'baseline-unchanged' });
+        expect(preview({ nutritionPlanning: { notes: 'Piano già salvato' } as UserData['nutritionPlanning'] }))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+        expect(preview({ nutritionPlanning: {} as UserData['nutritionPlanning'], nutritionPlanningOrigin: 'user-edited' }))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+    });
+
+    it.each(['rollback', 'document', 'metadata', 'active-lineage', 'possible-lost-ack'] as const)(
+        'preserves the unclaimed transfer and ciphertext if first staging sees %s', async reason => {
+            const original = (await readLocal(owner))!;
+            const cloud = await checkpoint();
+            const draft = buildRetiredReplicaTransferDraft(uid, original, cloud, control(), catalog);
+            await stageRetiredReplicaTransferDraft(owner, original, draft, () => true);
+            const before = (await readLocal(owner))!;
+            const ciphertext = await get(storageKey);
+            const revision = reason === 'rollback' ? 7 : 9;
+            const candidate = { ...cloud, revision, documents: new Map(cloud.documents) };
+            const root = cloud.documents.get('')!;
+            if (reason === 'document') candidate.documents.set('', { ...root, business: { ...root.business,
+                profile: { height: '178' } } });
+            if (reason === 'metadata') candidate.documents.set('', { ...root, sync: { ...parseSyncMeta(root.sync),
+                clock: { s05: 1 } } });
+            const nextControl = { ...control(reason === 'active-lineage' ? { status: 'active' }
+                : reason === 'possible-lost-ack' ? { lastSeq: before.pending[0].seq } : {}), revision };
+            await expect(stageCloudflareReplicaClaim(owner, candidate, nextControl,
+                successor.replicaId, () => true, before.revision)).rejects.toThrow(/rientro D1 sospeso/);
+            expect(await get(storageKey)).toBe(ciphertext);
+            expect(await readLocal(owner)).toEqual(before);
+        },
+    );
+
     it('re-stages an uncommitted retired transfer after a membership-only revision change', async () => {
         const { cloud, draft, intent, source } = await staged();
         const newer = { ...control(), revision: 9 };

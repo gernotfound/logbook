@@ -309,8 +309,12 @@ trasferimento reale né ACK è stato implementato, SYNC-7D/7E restano aperti.
 
 **Handoff causale candidato v2.789.0:** dopo una proposta
 `retiredReplicaTransferDraft` sigillata e intatta, una nuova richiesta di
-membership D1 può essere preparata solo sulla stessa revisione primaria e
-sugli stessi documenti AEAD autenticati. Il limite di cinque repliche è
+membership D1 può essere preparata con due letture stabili di una revisione
+primaria uguale o successiva alla proposta. Nel CAS cifrato la scansione
+AEAD completa deve corrispondere in business e metadati alla proposta, e
+la lineage deve escludere una replica originale ancora attiva o un possibile
+ACK perso. Una revisione di registro più recente non riscrive la proposta
+storica. Il limite di cinque repliche è
 enforced dal server; il client non riusa l'ID ritirato. Un vecchio claim
 privo di escrow continua a rifiutare pending della replica precedente.
 La mutationId resta sigillata prima della rete; un 409 ambiguo non autorizza
@@ -321,6 +325,15 @@ viene sequenziato sul checkpoint remoto; il replay di **tutti** i documenti
 proposti deve essere identico nella proiezione business prima del CAS cifrato.
 Il CAS ricontrolla epoch/owner tramite guard, replica/journal di origine,
 intent e revisione osservata; rigetta edit concorrenti senza purge.
+Il consenso trusted nel vault proviene dal controllo Kinde/D1. Nella
+proiezione usata dal preflight un campo `legalConsent: null` nel documento
+fitness cifrato è compatibile soltanto con la stessa prova locale in baseline
+e dati. La proiezione rappresenta anche un piano alimentare locale
+vuoto e senza origine con il `null` dell'assenza cloud. Un piano con
+contenuto o con origine resta un dato da confrontare. Il confronto dei
+metadati causali resta esatto. L'adozione conserva
+il consenso locale nell'archivio e compila il journal sui documenti cloud,
+senza introdurre il consenso come operazione fitness.
 L'escrow, con tutte le versioni originali, resta cifrato nell'archivio anche
 dopo un futuro ACK; l'ACK ordinario richiede una distinta receipt D1
 content-bound. L'accesso candidato non installa un owner fitness pubblico.
