@@ -35,7 +35,7 @@ function fixture(t, rejectAfterWrite = false, hooks = {}, { emailVerified = true
   const addPrincipal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
   addPrincipal.run(UID, emailVerified ? VISIT - 1000 : null);
   addPrincipal.run(OTHER_UID, VISIT - 1000);
-  sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
     .run(HASH, UID, 'd'.repeat(64), VISIT - 1000, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
   const db = { withSession(mode) {
     assert.equal(mode, 'first-primary');
@@ -146,7 +146,7 @@ void test('a fresh online observation or a pause invalidates an already selected
   assert.equal(await isKindeInactivityCandidateCurrent(db, first), false);
   const { candidates: [second] } = await readKindeInactivityCandidates(db);
   const newHash = 'f'.repeat(64);
-  sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
     .run(newHash, UID, 'd'.repeat(64), dueAt, dueAt + IDLE_TTL, dueAt + IDLE_TTL);
   assert.deepEqual(await recordKindeForegroundActivity(db, { ...claims, sessionHash: newHash }), { outcome: 'recorded' });
   assert.equal(await isKindeInactivityCandidateCurrent(db, second), false);
@@ -157,7 +157,7 @@ void test('a fresh online observation or a pause invalidates an already selected
 void test('a due page reads at most sixteen recorded owners without changing their activity state', async (t) => {
   const { db, sqlite, advance } = fixture(t);
   const principal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
-  const session = sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
+  const session = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
   const uids = [];
   for (let i = 0; i < 20; i += 1) {
     const suffix = i.toString(16);
@@ -187,7 +187,7 @@ void test('an empty eligible page still advances past a leap-day anniversary inv
   const now = Date.parse('2029-02-28T12:00:00.000Z');
   advance(older - VISIT);
   const principal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
-  const session = sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
+  const session = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
   const uids = [];
   for (let i = 0; i < 16; i += 1) {
     const uid = 'k_' + i.toString(16).padStart(43, '0');
@@ -222,7 +222,7 @@ void test('an empty eligible page still advances past a leap-day anniversary inv
 void test('raw activity pages stay bounded when disabled principals precede an active candidate', async (t) => {
   const { db, sqlite, advance } = fixture(t);
   const principal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
-  const session = sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
+  const session = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
   const disable = sqlite.prepare("UPDATE auth_principals SET status='disabled' WHERE uid=?");
   const disabled = [];
   for (let i = 0; i < 20; i += 1) {
@@ -262,7 +262,7 @@ void test('persistent dry run checkpoints empty pages, retries ambiguous writes 
   const tick = (pin = 2) => runKindeInactivityDryRunTick(db, recovery, pin);
   const checkpoint = () => ({ ...sqlite.prepare('SELECT * FROM kinde_inactivity_scan_checkpoint').get() });
   const principal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
-  const session = sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
+  const session = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
   const disabled = [];
   for (let i = 0; i < 16; i += 1) {
     const uid = 'k_' + i.toString(16).padStart(43, '0');
@@ -379,7 +379,7 @@ void test('candidate activity HTTP boundary uses real AuthGate, identity-only se
   const cookie = Buffer.alloc(32, 43).toString('base64url');
   const csrf = Buffer.alloc(32, 44).toString('base64url');
   const sessionHash = await hashSessionSecret(cookie);
-  sqlite.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
     .run(sessionHash, UID, await hashSessionSecret(csrf), VISIT - 1000, VISIT + 4 * IDLE_TTL, VISIT + 4 * IDLE_TTL);
   let rateAllowed = true;
   let gateCalls = 0;
