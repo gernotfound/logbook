@@ -49,9 +49,11 @@ function verifyDatabase(metadata, bookmark, target) {
   assert.ok(typeof bookmark === 'string' && bookmark.length > 0, 'PITR bookmark unavailable');
 }
 
-export function verifyCf06Snapshot({ phase, app, recovery }) {
+export function verifyCf06Snapshot({ phase, app, recovery }, { historicalNames = null } = {}) {
   assert.ok(phase === 'before' || phase === 'after', 'Unknown migration phase');
-  const names = verifyCf06MigrationSource();
+  // Historical 0021 regression fixtures may supply only its exact pinned
+  // prefix. The Production CLI never supplies this override.
+  const names = verifyCf06MigrationSource(historicalNames === null ? {} : { names: historicalNames });
   verifyDatabase(app.metadata, app.bookmark, TARGETS.app);
   verifyDatabase(recovery.metadata, recovery.bookmark, TARGETS.recovery);
 
@@ -115,11 +117,13 @@ const COUNTS_SQL = `SELECT
   (SELECT COUNT(*) FROM kinde_account_erasure_completions) AS completions,
   (SELECT COUNT(*) FROM kinde_erasure_targets) AS targets`;
 
-export async function readCf06Snapshot({ phase, account, token, request = fetch }) {
+export async function readCf06Snapshot({ phase, account, token, request = fetch, historicalNames = null }) {
   assert.ok(phase === 'before' || phase === 'after');
   assert.match(account ?? '', /^[0-9a-f]{32}$/, 'Invalid Cloudflare account');
   assert.ok(typeof token === 'string' && token.length > 0, 'Missing separate D1 migration token');
-  verifyCf06MigrationSource();
+  // The actual production workflow passes no override: any pending migration
+  // after 0021 aborts before contacting D1 or running Wrangler migrations.
+  verifyCf06MigrationSource(historicalNames === null ? {} : { names: historicalNames });
 
   async function read(target, endpoint, sql) {
     const response = await request(`${API}/accounts/${account}/d1/database/${target.id}${endpoint}`, {
