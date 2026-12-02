@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthContext, defaultAuthContext } from '../../contexts/AuthContextDef';
 import { KindeAccountSessionProvider } from '../../contexts/auth/KindeAccountSessionProvider';
+import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
@@ -18,6 +19,15 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
 }));
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
     acceptKindeCandidateInitialConsent: vi.fn(),
+}));
+const deletionNavigation = vi.hoisted(() => ({ prepare: vi.fn(), isCurrent: vi.fn(), request: vi.fn() }));
+vi.mock('../../lib/sync/reloadBarrier', () => ({
+    prepareForReload: deletionNavigation.prepare,
+    isReloadSessionCurrent: deletionNavigation.isCurrent,
+}));
+vi.mock(import('../../lib/auth/kindeCandidateAccountDeletion'), async importOriginal => ({
+    ...await importOriginal(),
+    requestKindeCandidateAccountDeletion: deletionNavigation.request,
 }));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
@@ -175,6 +185,29 @@ describe('shared Kinde session → candidate account entry', () => {
         } finally {
             managementFixture.visible = false;
         }
+    });
+
+    it('checks archive durability before sending a deletion request and again before OAuth navigation', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: false,
+            candidatePreparationEnabled: true, candidateLifecycleEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+
+        deletionNavigation.prepare.mockRejectedValueOnce(new Error('archive unreadable'));
+        await expect(result.current.startCandidateAccountDeletion(true)).rejects.toThrow('archive unreadable');
+        expect(deletionNavigation.request).not.toHaveBeenCalled();
+
+        deletionNavigation.prepare.mockClear().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('write in progress'));
+        deletionNavigation.isCurrent.mockReturnValue(true);
+        deletionNavigation.request.mockResolvedValue('https://thelogbook.kinde.com/oauth2/auth');
+        await expect(result.current.startCandidateAccountDeletion(true)).rejects.toThrow('write in progress');
+        expect(deletionNavigation.prepare).toHaveBeenCalledTimes(2);
+        expect(deletionNavigation.request).toHaveBeenCalledOnce();
     });
 
     it('never requests account identity, consent or fitness while a local guest owns the device', async () => {

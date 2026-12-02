@@ -38,7 +38,7 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart }: {
 
     return (
         <details>
-            <summary>Cancellazione account</summary>
+            <summary className="disclosure-summary">Cancellazione account</summary>
             {onStart && <>
                 <p>La cancellazione riguarda i dati dell’account e l’identità Kinde. Per inviare la richiesta dovrai autenticarti di nuovo su Kinde.</p>
                 <label>
