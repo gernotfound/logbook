@@ -8,9 +8,13 @@ import {
 } from '../../scripts/check-cloudflare-recovery-phase-d1.mjs';
 
 import { verifyReleaseRecovery } from '../../scripts/check-cloudflare-release-recovery.mjs';
-import {
-  RECOVERY_PIN_DATABASE_ID, RECOVERY_PIN_FORMAT, recoveryPinMessage,
-} from '../../scripts/verify-cloudflare-recovery-pin-attestation.mjs';
+
+const expectedRecoveryDatabaseId = 'b06447f8-47f2-476e-9772-332af43f1c29';
+const expectedRecoveryFormat = 'thelogbook-cf08-recovery-pin-v1';
+function independentPinMessage(generation) {
+  return Buffer.from('TheLogBook:CF08:recovery-pin:v1\n'
+    + expectedRecoveryDatabaseId + '\n' + generation + '\n');
+}
 
 const emptyWitness = { owners: 0, ownerChangeSeq: 0, cutoffs: 0, finalizedCutoffs: 0, denials: 0 };
 const sealed = { singleton: 1, mode: 'sealed', generation: 1, ...emptyWitness };
@@ -229,8 +233,8 @@ function signedReleaseEnv(generation = '2') {
       type: 'spki', format: 'der',
     }).toString('base64'),
     LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: JSON.stringify({
-      format: RECOVERY_PIN_FORMAT, databaseId: RECOVERY_PIN_DATABASE_ID, generation,
-      signatureBase64: sign(null, recoveryPinMessage(generation), releaseKey.privateKey).toString('base64'),
+      format: expectedRecoveryFormat, databaseId: expectedRecoveryDatabaseId, generation,
+      signatureBase64: sign(null, independentPinMessage(generation), releaseKey.privateKey).toString('base64'),
     }),
   };
 }

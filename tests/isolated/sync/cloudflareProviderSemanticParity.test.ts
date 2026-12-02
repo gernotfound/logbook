@@ -42,6 +42,11 @@ describe('CF-01 ADR-4: provider adapters preserve one semantic and AEAD boundary
             { ...replica, seq: 2, consentRevision: 1 }, key,
         );
 
+        // Parity alone is not an oracle: both paths share the same merge engine.
+        expect(candidate.outcome.documents.get('')?.profile).toEqual({ height: '171' });
+        expect(candidate.outcome.syncMeta[''].fields['profile/height']).toMatchObject({
+            actorId: 's00', seq: 1, clock: { s00: 1 },
+        });
         expect(candidate.outcome.documents).toEqual(baseline.documents);
         expect(candidate.outcome.syncMeta).toEqual(baseline.syncMeta);
         expect(candidate.batch.documents.map(entry => entry.path)).toEqual(['', 'nutrition_months/2026-11']);
