@@ -53,7 +53,7 @@ L'[indice `docs/`](docs/README.md) distingue contratti, decisioni, guide, templa
 
 ## Perimetro supportato e fresh start
 
-**Identità scelta: Kinde (CRITICAL)** per email/password (minimo 15 caratteri), Google e verifica/reset. Il frontend pubblico monta solo l'ingresso account identity-only, non il fitness Workers/D1. Login datati non provano reset, linking, consenso, sync o Safari/iOS. Consultare [stato operativo](docs/operations/cloudflare-current-state.md) e [CF-03 #1057](https://github.com/gernotfound/logbook/issues/1057); release funzionale completa **NO-GO**.
+**Identità scelta: Kinde (CRITICAL)** per email/password (minimo 15 caratteri), Google e verifica/reset. Il frontend pubblico monta solo l'ingresso account identity-only, non il fitness Workers/D1. Login datati non provano reset, linking, consenso, sync o Safari/iOS. Consultare [stato operativo](docs/operations/cloudflare-current-state.md) e [autenticazione Kinde (#1063)](https://github.com/gernotfound/logbook/issues/1063); release funzionale completa **NO-GO**.
 
 **Percorso di prova Production autorizzato:** si prova gradualmente la normale
 registrazione e autenticazione Kinde nell'app pubblica, non un sito di collaudo

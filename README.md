@@ -8,4 +8,4 @@
 
 **Tecnologie:** React, TypeScript, Vite; Cloudflare Workers/D1 e Kinde per il nuovo backend.
 
-[Avanzamento migrazione](https://github.com/gernotfound/logbook/issues/1053) · [Documentazione](docs/README.md) · [Regole di sviluppo](AGENTS.md).
+[piano unico #1063](https://github.com/gernotfound/logbook/issues/1063) · [Documentazione](docs/README.md) · [Regole di sviluppo](AGENTS.md).
