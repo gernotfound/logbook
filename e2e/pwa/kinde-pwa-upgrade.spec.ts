@@ -13,9 +13,18 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
   }
 
   await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
-    await first.evaluate(async () => { await navigator.serviceWorker.ready; });
+    const pageErrors: string[] = [];
+    first.on('pageerror', error => pageErrors.push(error.message));
+    await expect.poll(async () => first.evaluate(async () => {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      return registrations.some(registration => registration.active?.state === 'activated');
+    }), {
+      timeout: 15_000,
+      message: 'A real service worker must activate on the Kinde synthetic TLS origin',
+    }).toBe(true);
     await first.reload();
-    await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+    await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', null, { timeout: 15_000 });
+    expect(pageErrors, 'PWA bootstrap errors before Kinde realm open').toEqual([]);
     const originalController = await first.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
     expect(originalController).toContain('/sw.js');
     const originalAppEntry = await first.evaluate(() => document.querySelector<HTMLScriptElement>(
@@ -24,8 +33,8 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     expect(originalAppEntry).toMatch(/^\/assets\/.+\.js$/);
 
     await first.addScriptTag({ type: 'module', url: new URL(oldBridge, first.url()).href });
-    await first.waitForFunction(() => Boolean(window.kindePwaBridge));
-    await first.evaluate(async () => { await window.kindePwaBridge!.open(); });
+    await first.waitForFunction(() => Boolean(window.kindePwaBridge), null, { timeout: 15_000 });
+    await first.evaluate(async () => window.kindePwaBridge!.open(), null, { timeout: 20_000 });
     const previousVersion = await first.evaluate(() => window.kindePwaBridge!.version);
     expect(previousVersion).not.toContain('-e2e-next');
     expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.owner))
@@ -103,7 +112,7 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     await first.addScriptTag({ type: 'module', url: new URL(newBridge, first.url()).href });
     await first.waitForFunction(() => Boolean(window.kindePwaBridge));
     expect(await first.evaluate(() => window.kindePwaBridge!.version)).toBe(process.env.LOGBOOK_E2E_NEXT_VERSION);
-    await first.evaluate(async () => { await window.kindePwaBridge!.open(); });
+    await first.evaluate(async () => window.kindePwaBridge!.open(), null, { timeout: 20_000 });
     expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.data.profile?.height)).toBe('183');
     expect(await readKindeSealedArchive(first)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
     expect(firstCommitStatuses).toEqual([200]);
