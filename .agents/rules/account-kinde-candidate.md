@@ -123,6 +123,18 @@ vault, mai i business data. `revalidateKindeGuestTransferIntent()` richiede
 anche che l'archivio sorgente cifrato coincida ancora con quanto osservato.
 Una copia autentica non autorizza comunque l'importazione in Kinde.
 
+**Preflight post-accesso solo candidato (02/12/2026):** `inspectKindeGuestTransferAccountPreflight()`
+controlla una prenotazione esplicita ancora valida nella scheda originaria,
+verifica il vault guest originale prima e dopo tre letture HTTP trusted
+(sessione Kinde → consenso D1 → sessione Kinde), esige un consenso Kinde
+autonomo `active` e un cookie CSRF di sessione immutato. Ritorna soltanto
+identità/epoch/revisione osservati, senza business data, grant, commit,
+ACK, import, purge o scritture Production. Un cambio guest, scheda,
+consenso o incarnazione Kinde fallisce chiuso. **Non** prova che quel
+principal corrisponda al redirect OAuth che aveva originato la
+prenotazione: il binding state/callback firmato resta un prerequisito
+del futuro writer, così come recheck owner/guest nella transazione.
+
 **Non ancora implementati:** correlazione con l'esito OAuth firmato della
 stessa navigazione, scelta UX, consenso sanitario Kinde trusted, merge
 causale, commit IndexedDB per owner, receipt D1 e cleanup guest solo

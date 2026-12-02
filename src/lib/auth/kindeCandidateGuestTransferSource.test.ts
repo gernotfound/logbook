@@ -10,6 +10,9 @@ import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { lockAllVaults } from '../sync/secureArchiveSession';
 import { useAppStore } from '../../store/useAppStore';
+import { LEGAL_VERSIONS } from '../legalVersions';
+import { KindeCandidateBoundaryError } from './kindeCandidateClient';
+import { inspectKindeGuestTransferAccountPreflight } from './kindeCandidateGuestTransferPreflight';
 import { assertKindeGuestTransferSourceStillIntact, inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
 import {
     abandonKindeGuestTransferIntentExplicitly,
@@ -290,4 +293,145 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         expect(localStorage.getItem(key)).toBe(raw);
     });
 
+});
+
+describe('Kinde account preflight for an explicit guest transfer (read-only)', () => {
+    const UID = 'k_' + 'A'.repeat(43);
+    const CSRF = 'A'.repeat(43);
+    const SECOND_CSRF = 'B'.repeat(43);
+    const cookie = () => '__Host-logbook_csrf=' + CSRF;
+    const session = (uid = UID, revision = 1) => ({
+        authenticated: true, uid, emailVerified: true, fenceEpoch: 1,
+        healthConsentRevision: revision,
+    });
+    const consent = (uid = UID) => ({
+        uid, status: 'active', revision: 1, fenceEpoch: 1,
+        privacyVersion: LEGAL_VERSIONS.privacy,
+        termsVersion: LEGAL_VERSIONS.terms,
+        acceptedAt: '2026-11-15T10:00:00.000Z',
+        observedAtMs: Date.parse('2026-11-15T10:00:00.000Z'),
+    });
+    const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
+        status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+    const mockedAccess = (...items: Response[]) => vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+        if (route !== '/api/auth/session' && route !== '/v1/consent/status') {
+            throw new Error('Unexpected non-read-only route');
+        }
+        if (init?.method !== 'POST' || init.credentials !== 'same-origin'
+            || init.cache !== 'no-store' || init.redirect !== 'error'
+            || init.body !== undefined) throw new Error('Unexpected read contract');
+        const result = items.shift();
+        if (!result) throw new Error('Unexpected additional read');
+        return result;
+    });
+
+    it('observes only a distinct trusted account and preserves guest ciphertext', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const before = await get(guestKey);
+        const send = mockedAccess(reply(session()), reply(consent()), reply(session()));
+        await expect(inspectKindeGuestTransferAccountPreflight({
+            source, intent, send, stillCurrent: () => true, browserCookies: cookie,
+        })).resolves.toEqual({
+            kind: 'destination-observed', reservationId: intent.id,
+            principal: { uid: UID, fenceEpoch: 1, healthConsentRevision: 1 },
+        });
+        expect(send.mock.calls.map(([url]) => url)).toEqual([
+            '/api/auth/session', '/v1/consent/status', '/api/auth/session',
+        ]);
+        expect(await get(guestKey)).toBe(before);
+        expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+    });
+
+    it('refuses signed-out, consent-required and unverified account states', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const before = await get(guestKey);
+        const samples = [
+            mockedAccess(reply({ error: 'unauthorized' }, 401)),
+            mockedAccess(reply(session(UID, 0)),
+                reply({ uid: UID, status: 'unregistered', revision: 0, fenceEpoch: 1 }),
+                reply(session(UID, 0))),
+            mockedAccess(reply({ ...session(), emailVerified: false }),
+                reply(consent()), reply({ ...session(), emailVerified: false })),
+        ];
+        for (const send of samples) {
+            await expect(inspectKindeGuestTransferAccountPreflight({
+                intent, source, stillCurrent: () => true, send, browserCookies: cookie,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        }
+        expect(await get(guestKey)).toBe(before);
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+    });
+
+    it('refuses an account session replacement even with identical UID and epoch', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const before = await get(guestKey);
+        let cookies = cookie();
+        const responses = [reply(session()), reply(consent()), reply(session())];
+        const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+            cookies = '__Host-logbook_csrf=' + SECOND_CSRF;
+            return responses.shift()!;
+        });
+        await expect(inspectKindeGuestTransferAccountPreflight({
+            intent, source, send, browserCookies: () => cookies,
+            stillCurrent: () => true,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(await get(guestKey)).toBe(before);
+    });
+
+    it('refuses guest mutation or lost reservation during the trusted account reads', async () => {
+        for (const mutation of ['edit', 'cancel'] as const) {
+            const source = await inspectKindeGuestTransferSource();
+            const intent = await reserveKindeGuestTransferIntent(source, 'register');
+            const responses = [reply(session()), reply(consent()), reply(session())];
+            let attempts = 0;
+            const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+                if (++attempts === 1) {
+                    if (mutation === 'edit') {
+                        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+                            if (!current) throw new Error('Missing guest');
+                            return { ...current, revision: current.revision + 1,
+                                data: { ...current.data, profile: { ...current.data.profile, height: '188' } } };
+                        });
+                    } else {
+                        await cancelKindeGuestTransferIntent(intent.id);
+                    }
+                }
+                return responses.shift()!;
+            });
+            const retained = await get(guestKey);
+            await expect(inspectKindeGuestTransferAccountPreflight({
+                intent, source, send, browserCookies: cookie, stillCurrent: () => true,
+            })).rejects.toThrow();
+            if (mutation === 'edit') {
+                expect(await get(guestKey)).not.toBe(retained);
+                expect((await readLocal('guest'))?.data.profile?.height).toBe('188');
+                await cancelKindeGuestTransferIntent(intent.id);
+            } else {
+                expect(await get(guestKey)).toBe(retained);
+            }
+        }
+    });
+
+    it('does not request account data for expired, forged or different-tab reservations', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const before = await get(guestKey);
+        const send = mockedAccess(reply(session()), reply(consent()), reply(session()));
+        const params = { source, intent, send, browserCookies: cookie, stillCurrent: () => true };
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        await expect(inspectKindeGuestTransferAccountPreflight(params)).rejects.toThrow();
+        expect(send).not.toHaveBeenCalled();
+        sessionStorage.setItem('logbook:kinde-guest-transfer-tab-intent', intent.id);
+        localStorage.setItem('logbook:v2:guest:kinde-transfer-intent',
+            JSON.stringify({ ...intent, startedAt: Date.now() - 25 * 60 * 60 * 1000 }));
+        await expect(inspectKindeGuestTransferAccountPreflight(params)).rejects.toThrow();
+        expect(send).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(before);
+    });
 });
