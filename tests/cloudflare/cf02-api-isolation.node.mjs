@@ -202,7 +202,10 @@ void test('private Worker deployments also observe package metadata and their pr
   const kindePaths = privateDeploymentPaths('.github/workflows/cloudflare-kinde-private.yml');
   for (const paths of [apiPaths, kindePaths]) {
     for (const file of ['package.json', 'package-lock.json', 'scripts/cloudflare-private-deploy-plan.mjs',
-      'scripts/check-cloudflare-api-isolation.mjs', 'scripts/check-install-scripts.mjs']) {
+      'scripts/check-cloudflare-api-isolation.mjs', 'scripts/check-install-scripts.mjs',
+      'scripts/check-cloudflare-release-recovery.mjs', 'scripts/check-cloudflare-recovery-phase-d1.mjs',
+      'scripts/verify-cloudflare-recovery-pin-attestation.mjs', 'scripts/verify-cloudflare-api-provider.mjs',
+      'scripts/verify-cloudflare-kinde-private-provider.mjs']) {
       assert.ok(paths.includes(file), file);
     }
   }
@@ -313,8 +316,8 @@ function skippedReleaseReadback(workflow, command) {
 
 void test('a version-only private release still attests live Worker isolation and secrets before succeeding', () => {
   for (const [path, command] of [
-    [privateWorkflow, 'node scripts/verify-cloudflare-api-provider.mjs'],
-    [kindeWorkflow, 'node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth'],
+    [privateWorkflow, 'node scripts/check-cloudflare-release-recovery.mjs api'],
+    [kindeWorkflow, 'node scripts/check-cloudflare-release-recovery.mjs kinde'],
   ]) {
     const source = readFileSync(path, 'utf8');
     assert.ok(skippedReleaseReadback(source, command), path);
@@ -516,10 +519,9 @@ void test('private release chain follows main gate then API, Kinde and frontend 
   assert.doesNotMatch(frontend, /workflows:\n      - Milestone Verification/);
   assert.equal(frontend.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-frontend-upstream/g)?.length, 2);
   assert.match(frontend, /github\.event\.workflow_run\.event == 'workflow_run'/);
-  const kindeProof = frontend.indexOf('      - name: Attest Kinde private Worker and complete server-side OAuth secrets');
-  const apiProof = frontend.indexOf('      - name: Attest current private API and AuthGate bindings');
+  const providerProof = frontend.indexOf('      - name: Attest private Worker bindings and Recovery release state');
   const lease = frontend.indexOf('      - name: Confirm exact-main lease immediately before publishing');
   const publish = frontend.indexOf('      - name: Deploy Workers Static Assets on thelogbook.me');
-  assert.ok(kindeProof >= 0 && apiProof > kindeProof && lease > apiProof && publish > lease,
+  assert.ok(providerProof >= 0 && lease > providerProof && publish > lease,
     'provider readbacks and exact-main lease must precede frontend publishing');
 });
