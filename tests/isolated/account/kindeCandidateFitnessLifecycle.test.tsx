@@ -523,7 +523,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(screen.queryByRole('status')).toBeNull();
         expect(fake.refresh).toHaveBeenCalledTimes(1);
         expect(fake.submit).toHaveBeenCalledTimes(1);
-        rerender(<Candidate session={confirmed(2)} />);
+        await act(async () => { rerender(<Candidate session={confirmed(2)} />); });
         expect(screen.queryByRole('status')).toBeNull();
         expect(screen.queryByRole('textbox', { name: /Note/ })).toBeNull();
         expect(authenticatedIdentitySource.hasReader()).toBe(false);

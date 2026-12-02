@@ -313,6 +313,7 @@ it('does not execute deletion after the account changes while confirmation is op
     act(() => { invalidateSession(); answer(true); });
     await act(async () => { await task; });
     expect(dispatch).not.toHaveBeenCalled();
+    hook.unmount();
 });
 it('retains a newer edit and rejects double submission while a save is pending', async () => {
     const owner = storageOwner();
@@ -332,6 +333,7 @@ it('retains a newer edit and rejects double submission while a save is pending',
     expect(readFencedDatedDraft(name, owner)?.weight).toBe('76');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
+    hook.unmount();
 });
 it('records optional US Navy provenance without manual BF entry', async () => {
     const owner = storageOwner();

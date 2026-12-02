@@ -378,6 +378,7 @@ it('advances the observed image after consecutive edits and clears only its own 
     expect(localStorage.getItem(sealedKey)).not.toBe(secondCiphertext);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
+    hook.unmount();
 });
 
 it('allows the same mounted form to edit again after a confirmed save and retained tombstone', async () => {

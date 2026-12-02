@@ -260,7 +260,7 @@ describe('pre-session readiness contract', () => {
                 'draft:post-session:post-session-draft', captureSession().owner,
             )).toBeNull());
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }
     });
 

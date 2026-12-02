@@ -295,7 +295,7 @@ describe('Measurement date navigation', () => {
                     expect((await readLocal(owner))?.data.nutrition?.[date]?.weight).toBe(75);
                     expect(idbStore['logbook:v2:' + owner]).toBe(sealedBefore);
                 } finally {
-                    useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+                    act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
                 }
             });
 

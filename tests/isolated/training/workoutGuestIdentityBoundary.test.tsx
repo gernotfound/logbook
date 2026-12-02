@@ -51,7 +51,7 @@ describe('Allenamento guest indipendente da Firebase', () => {
             expect(dispatch).not.toHaveBeenCalled();
             expect(useAppStore.getState().localWorkout?.id).toBe('guest-workout-obsoleto');
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }
     });
 });
