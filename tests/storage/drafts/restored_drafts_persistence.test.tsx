@@ -262,7 +262,7 @@ describe('restored owner-scoped drafts', () => {
                         act(() => hook.result.current.setRoutineName('Scheda confermata'));
                         let saving!: Promise<boolean>;
                         act(() => { saving = hook.result.current.handleSave(); });
-                        await committed;
+                        await act(async () => { await committed; });
                         act(() => hook.result.current.setRoutineName('Modifica ancora aperta'));
                         const latest = readDeviceValueStrict(name, owner);
                         await act(async () => { releaseCommit(); expect(await saving).toBe(false); });
@@ -276,7 +276,7 @@ describe('restored owner-scoped drafts', () => {
                         act(() => hook.result.current.setExName('Esercizio confermato'));
                         let saving!: Promise<boolean>;
                         act(() => { saving = hook.result.current.handleSaveExercise(); });
-                        await committed;
+                        await act(async () => { await committed; });
                         act(() => hook.result.current.setExNotes('Nuova nota da conservare'));
                         const latest = readDeviceValueStrict(name, owner);
                         await act(async () => { releaseCommit(); expect(await saving).toBe(false); });

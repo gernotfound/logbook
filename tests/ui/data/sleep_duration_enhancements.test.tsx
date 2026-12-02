@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { screen, act, fireEvent, renderHook } from '@testing-library/react';
+import { screen, act, fireEvent, renderHook, cleanup } from '@testing-library/react';
 import { renderWithProviders, emptyUserData, idbStore } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
@@ -24,6 +24,7 @@ describe('Sleep duration and phases', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
@@ -178,6 +179,7 @@ describe('Sleep duration and phases', () => {
     });
 
     afterEach(() => {
+        cleanup();
         window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();

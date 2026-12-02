@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, cleanup } from '@testing-library/react';
 import { useAuth } from '../../../src/hooks/useAuth';
 import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
 import { useHomeView } from '../../../src/hooks/useHomeView';
@@ -16,6 +16,7 @@ describe('Audit regression: React time boundaries', () => {
     });
 
     afterEach(() => {
+        cleanup();
         vi.useRealTimers();
     });
 

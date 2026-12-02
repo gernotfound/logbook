@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within, cleanup } from '@testing-library/react';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { UserDataSchema } from '../../src/lib/schema';
 import { describe, expect, it, vi } from 'vitest';
@@ -88,6 +88,7 @@ describe('supplement intake catalogue lookups', () => {
             expect(dispatch).not.toHaveBeenCalled();
             screen.getByText('Creatina B');
         } finally {
+            cleanup();
             useAppStore.setState({
                 userData: previous.userData, dataOwner: previous.dataOwner,
                 dispatchDomainOperation: previous.dispatchDomainOperation,
@@ -207,6 +208,7 @@ describe('supplement intake catalogue lookups', () => {
             expect((screen.getByLabelText('Nome integratore') as HTMLInputElement).value).toBe('Creatina');
             expect(dispatch).toHaveBeenCalledTimes(1);
         } finally {
+            cleanup();
             useAppStore.setState({ userData: previous.userData, dataOwner: previous.dataOwner, dispatchDomainOperation: previous.dispatchDomainOperation });
         }
     });
@@ -228,6 +230,7 @@ describe('supplement intake catalogue lookups', () => {
             expect(input.value).toBe('3');
             expect(dispatch).toHaveBeenCalledTimes(1);
         } finally {
+            cleanup();
             useAppStore.setState({ userData: previous.userData, dataOwner: previous.dataOwner, dispatchDomainOperation: previous.dispatchDomainOperation });
         }
     });
