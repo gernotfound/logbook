@@ -30,8 +30,10 @@ function requireStableFile(before) {
 }
 
 function schemaObjects(db) {
+  // LIKE treats '_' as a wildcard and would hide valid unexpected names such
+  // as 'sqliteXshadow'. Exclude only SQLite's literal sqlite_ internal prefix.
   return db.prepare(`SELECT type, name, tbl_name AS tableName, sql
-    FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'
+    FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'
     ORDER BY type, name`).all();
 }
 
