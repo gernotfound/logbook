@@ -122,7 +122,12 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
 
             // The resolver takes already validated overrides. Parsing the
             // persisted shape must remove non-finite numeric values first.
-            const parsed = CatalogOverridesSchema.parse(hostileOverrides);
+            // The schema rejects non-finite fields, but a separate business
+            // constraint is needed for finite negative calories. Do not lock
+            // the latter into an acceptance oracle here.
+            const parsedInput = structuredClone(hostileOverrides);
+            delete parsedInput.foods['petto-di-pollo-crudo'].kcal;
+            const parsed = CatalogOverridesSchema.parse(parsedInput);
             expect(parsed.foods?.['petto-di-pollo-crudo']?.pro).toBeUndefined();
             expect(parsed.foods?.['petto-di-pollo-crudo']?.carbs).toBeUndefined();
             expect(parsed.exercises?.['panca-piana-bilanciere']?.equipmentWeight).toBeUndefined();
@@ -131,9 +136,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
             expect(chicken?.pro).toBe(22.5);
             expect(chicken?.carbs).toBe(0);
             expect(chicken?.fat).toBe(1.9);
-            // Negative finite overrides are currently accepted by safeOptionalNumber.
-            // That distinct business-validation gap must not be reported as sanitization.
-            expect(chicken?.kcal).toBe(-50);
+            expect(chicken?.kcal).toBe(106);
 
             // Symmetrical merge of hostile overrides
             expect(() => mergeCatalogOverrides(hostileOverrides, {})).not.toThrow();
