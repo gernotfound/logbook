@@ -249,7 +249,7 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
   const secret = name => ({ name, type: 'secret_text' });
   const limiter = (name, namespace_id) => ({ name, type: 'ratelimit', namespace_id });
   const db = id => ({ name: 'DB', type: 'd1', id });
-  const recoveryDb = { name: 'RECOVERY_DB', type: 'd1', id: RECOVERY_PIN_DATABASE_ID };
+  const recoveryDb = { name: 'RECOVERY_DB', type: 'd1', id: expectedRecoveryDatabaseId };
   const recoveryBindings = (value, flag) => [
     ...(value ? [text('CF06_RECOVERY_GENERATION', value)] : []),
     ...(flag ? [text('CF08_IDENTITY_RECOVERY_FENCE', 'enabled')] : []),
