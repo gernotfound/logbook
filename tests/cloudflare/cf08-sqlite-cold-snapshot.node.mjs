@@ -70,6 +70,17 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
         ...opts, applicationPath: modifiedApp, expectedGeneration: '5',
       }), /schema differs/);
 
+      const brokenFk = join(dir, 'dangling-foreign-key.sqlite');
+      copyFileSync(applicationPath, brokenFk);
+      const dangling = new DatabaseSync(brokenFk);
+      try {
+        dangling.exec('PRAGMA foreign_keys=OFF');
+        dangling.prepare("INSERT INTO sync_state(uid,revision) VALUES ('orphan-after-rollback',0)").run();
+      } finally { dangling.close(); }
+      assert.throws(() => inspectOfflineRecoverySqlitePair({
+        ...opts, applicationPath: brokenFk, expectedGeneration: '5',
+      }), /foreign key integrity/);
+
       const damaged = join(dir, 'damaged.sqlite');
       const original = readFileSync(applicationPath);
       const corrupted = Buffer.from(original);
