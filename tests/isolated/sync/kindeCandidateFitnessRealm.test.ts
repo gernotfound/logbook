@@ -756,6 +756,7 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
             await realm.refresh();
             expect(fixture.count('sync_receipts', uid)).toBe(receipts);
             expect(isVaultUnlocked(owner)).toBe(false);
+            realm.close();
         } finally { fixture.close(); }
     });
 
@@ -1005,6 +1006,7 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
             expect(await get('logbook:v2:' + owner)).toBe(before);
             expect(client.paths).toHaveLength(requests);
             expect(isVaultUnlocked(owner)).toBe(false);
+            realm.close();
         } finally { fixture.close(); }
     });
 
@@ -1146,6 +1148,7 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
             expect(client.paths).not.toContain('/v1/sync/commit');
             expect(fixture.count('sync_receipts', uid)).toBe(0);
             expect(isVaultUnlocked(owner)).toBe(false);
+            realm.close();
         } finally { fixture.close(); }
     });
 
