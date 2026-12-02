@@ -178,7 +178,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
         });
 
         it('T5.4.3: current delta extraction classifies malformed, duplicated and hidden catalog items', () => {
-            const globalExercises = [
+            const globalExercises: import('../../../src/types').CatalogExercise[] = [
                 { id: 'panca-piana-bilanciere', name: 'Panca Piana', trackingType: 'weight_reps' },
                 { id: 'squat-bilanciere', name: 'Squat', trackingType: 'weight_reps' },
             ];
