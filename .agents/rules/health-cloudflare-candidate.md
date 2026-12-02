@@ -54,12 +54,15 @@ La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scri
 
 ## CF-05 — Ingresso React candidato: revoca e diritti senza GO fitness (19/11/2026)
 
-Il solo ingresso Kinde **candidato** può esporre revoca e diritti quando
-una modalità esplicita `candidateMode` è selezionata,
-`candidateLifecycleEnabled:true` è attivo e `identityOnly:false`.
-Il pubblico continua `identityOnly:true`,
-`candidatePreparationEnabled:false`; la nuova impostazione non è un
-permesso per pubblicare la D1 API o attivare account fitness.
+Il solo ingresso Kinde **candidato** può esporre revoca e diritti con
+`identityOnly:false`: `candidateMode="fitness"` include obbligatoriamente
+il lifecycle sanitario (anche senza flag ripetuto), mentre
+`candidateMode="preparation"` lo consente soltanto con
+`candidateLifecycleEnabled:true`. Il provider Kinde condiviso in
+`mode="fitness"` abilita gli stessi permessi; il provider pubblico resta
+`identityOnly:true` e `candidatePreparationEnabled:false`.
+Questa composizione candidata non concede di pubblicare le API D1 o attivare
+account fitness senza i gate di #1063 e il GO specifico.
 
 La UI deve proporre il backup JSON **facoltativo e pre-revoca** prima
 della decisione distruttiva, senza richiederne il salvataggio. Una
