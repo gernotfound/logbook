@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthContext, defaultAuthContext } from '../../contexts/AuthContextDef';
 import { KindeAccountSessionProvider } from '../../contexts/auth/KindeAccountSessionProvider';
+import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
@@ -18,6 +19,15 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
 }));
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
     acceptKindeCandidateInitialConsent: vi.fn(),
+}));
+const deletionNavigation = vi.hoisted(() => ({ prepare: vi.fn(), isCurrent: vi.fn(), request: vi.fn() }));
+vi.mock('../../lib/sync/reloadBarrier', () => ({
+    prepareForReload: deletionNavigation.prepare,
+    isReloadSessionCurrent: deletionNavigation.isCurrent,
+}));
+vi.mock(import('../../lib/auth/kindeCandidateAccountDeletion'), async importOriginal => ({
+    ...await importOriginal(),
+    requestKindeCandidateAccountDeletion: deletionNavigation.request,
 }));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
@@ -60,6 +70,7 @@ describe('shared Kinde session → candidate account entry', () => {
         await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1));
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        expect(screen.queryByText('Cancellazione account')).toBeNull();
         expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
     });
 
@@ -71,6 +82,26 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+    });
+
+    it('offers receipt recovery in the signed-out candidate without a session or automatic request', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+            state: 'processing', receipt: 'ab12ab12ab12ab12',
+        }, { headers: { 'cache-control': 'no-store' } }));
+        vi.stubGlobal('fetch', send);
+        try {
+            renderAccount();
+            fireEvent.click(await screen.findByText('Cancellazione account', { exact: true }));
+            expect(send).not.toHaveBeenCalled();
+            expect(screen.queryByRole('button', { name: /Continua su Kinde per cancellare/ })).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' }));
+            await screen.findByText(/La cancellazione dell’account è in corso/);
+            expect(send).toHaveBeenCalledOnce();
+            expect(send).toHaveBeenCalledWith('/api/auth/kinde/deletion/status', expect.objectContaining({ method: 'GET' }));
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it('reads identity and consent exactly once, then requires explicit legal choices', async () => {
@@ -154,6 +185,29 @@ describe('shared Kinde session → candidate account entry', () => {
         } finally {
             managementFixture.visible = false;
         }
+    });
+
+    it('checks archive durability before sending a deletion request and again before OAuth navigation', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: false,
+            candidatePreparationEnabled: true, candidateLifecycleEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+
+        deletionNavigation.prepare.mockRejectedValueOnce(new Error('archive unreadable'));
+        await expect(result.current.startCandidateAccountDeletion(true)).rejects.toThrow('archive unreadable');
+        expect(deletionNavigation.request).not.toHaveBeenCalled();
+
+        deletionNavigation.prepare.mockClear().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('write in progress'));
+        deletionNavigation.isCurrent.mockReturnValue(true);
+        deletionNavigation.request.mockResolvedValue('https://thelogbook.kinde.com/oauth2/auth');
+        await expect(result.current.startCandidateAccountDeletion(true)).rejects.toThrow('write in progress');
+        expect(deletionNavigation.prepare).toHaveBeenCalledTimes(2);
+        expect(deletionNavigation.request).toHaveBeenCalledOnce();
     });
 
     it('never requests account identity, consent or fitness while a local guest owns the device', async () => {

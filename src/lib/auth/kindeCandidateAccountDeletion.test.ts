@@ -1,0 +1,74 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readKindeCandidateDeletionReceipt, requestKindeCandidateAccountDeletion } from './kindeCandidateAccountDeletion';
+
+const csrf = 'A'.repeat(43);
+const receipt = 'ab12ab12ab12ab12';
+const json = (body: Record<string, unknown>, status = 200) =>
+    Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+
+function authorization() {
+    const url = new URL('https://thelogbook.kinde.com/oauth2/auth');
+    url.search = new URLSearchParams({
+        response_type: 'code', prompt: 'login', max_age: '0',
+        code_challenge_method: 'S256', redirect_uri: 'https://thelogbook.me/api/auth/kinde/deletion/callback',
+    }).toString();
+    return url;
+}
+
+function request(send: typeof fetch, cookie = () => '__Host-logbook_csrf=' + csrf) {
+    return requestKindeCandidateAccountDeletion({
+        expectedCsrfToken: csrf, stillCurrent: () => true, browserCookies: cookie, send,
+    });
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Kinde account deletion browser boundary', () => {
+    it('sends an empty CSRF-bound request and accepts only the dedicated Kinde navigation', async () => {
+        vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
+        const url = authorization();
+        const send = vi.fn<typeof fetch>().mockResolvedValue(json({ authorizationUrl: url.href }));
+        await expect(request(send)).resolves.toBe(url.href);
+        expect(send).toHaveBeenCalledWith('/api/auth/kinde/deletion/start', expect.objectContaining({
+            method: 'POST', credentials: 'same-origin', redirect: 'error',
+            headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+        }));
+        expect(send.mock.calls[0]?.[1]?.body).toBeUndefined();
+    });
+
+    it('rejects a foreign issuer, an altered callback and duplicate navigation parameters', async () => {
+        vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
+        const own = authorization();
+        const foreign = new URL(own.href);
+        foreign.hostname = 'other.example';
+        const altered = new URL(own.href);
+        altered.searchParams.set('redirect_uri', 'https://thelogbook.me/api/auth/kinde/callback');
+        const duplicate = new URL(own.href);
+        duplicate.searchParams.append('prompt', 'none');
+        for (const url of [foreign, altered, duplicate]) {
+            await expect(request(async () => json({ authorizationUrl: url.href }))).rejects.toThrow();
+        }
+    });
+
+    it('discards an authorization response if the browser leaves the observed session', async () => {
+        let cookie = '__Host-logbook_csrf=' + csrf;
+        const result = request(async () => {
+            cookie = '';
+            return json({ authorizationUrl: authorization().href });
+        }, () => cookie);
+        await expect(result).rejects.toThrow();
+    });
+
+    it('reads each server state without deriving completion from missing or malformed proof', async () => {
+        for (const state of ['recorded', 'processing', 'complete']) {
+            const body = state === 'complete' ? { state, receipt, completedAtMs: 42 } : { state, receipt };
+            await expect(readKindeCandidateDeletionReceipt(async () => json(body))).resolves.toEqual(body);
+        }
+        await expect(readKindeCandidateDeletionReceipt(async () => json({ error: 'deletion-receipt-not-found' }, 404)))
+            .resolves.toEqual({ state: 'not-found' });
+        await expect(readKindeCandidateDeletionReceipt(async () => json({ state: 'complete', receipt }))).rejects.toThrow();
+        await expect(readKindeCandidateDeletionReceipt(async () => json({ state: 'complete', receipt, completedAtMs: 42 }, 503)))
+            .rejects.toThrow();
+        await expect(readKindeCandidateDeletionReceipt(async () => json({ error: 'not-found' }, 404))).rejects.toThrow();
+    });
+});

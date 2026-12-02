@@ -40,10 +40,9 @@ async function verifiedDeletionClaims(request, env) {
 }
 
 /**
- * Private, opt-in candidate for a confirmed UI action. The public gateway and
- * Kinde Worker manifest do not expose these paths or bind Recovery today.
- * Never send an OAuth redirect if the owner's encrypted provider target or
- * independently authorized recovery generation is not already readable.
+ * Private, opt-in candidate for a confirmed UI action. Keep the Recovery
+ * gate on both sides of OAuth start before releasing the redirect or its
+ * JSON equivalent to the browser.
  * @param {Request} request
  * @param {any} env
  * @param {ReturnType<typeof import('./kinde-oauth-flow.mjs').createKindeDeletionOAuthFlow>} flow
@@ -66,7 +65,7 @@ export async function handleKindeManualDeletion(request, env, flow) {
       `).bind(claims.uid, claims.fenceEpoch).first();
       if (target?.uid !== claims.uid) return unavailable();
       const started = await flow.start(env.DB, request, claims);
-      if (started.status !== 303) return started;
+      if (started.status !== 303 && started.status !== 200) return started;
       await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid, generation);
       return started;
     }
@@ -79,7 +78,13 @@ export async function handleKindeManualDeletion(request, env, flow) {
     headers.append('Set-Cookie', '__Host-logbook_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
     headers.append('Set-Cookie', '__Host-logbook_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0');
     headers.append('Set-Cookie', '__Host-logbook_delete_oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
-    return new Response('Richiesta di cancellazione account acquisita. La cancellazione dei dati e dell’identità Kinde è ancora in elaborazione.',
-      { status: 200, headers });
+    const message = 'Richiesta di cancellazione account acquisita. La cancellazione dei dati e dell’identità Kinde è ancora in elaborazione.';
+    if (request.headers.get('accept')?.split(',').some(value => value.split(';', 1)[0].trim() === 'text/html')) {
+      headers.set('Content-Type', 'text/html; charset=utf-8');
+      headers.set('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+      return new Response(`<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cancellazione account TheLogBook</title><main><h1>Cancellazione account</h1><p>${message}</p><a href="/">Torna a TheLogBook per verificare la ricevuta</a></main></html>`,
+        { status: 200, headers });
+    }
+    return new Response(message, { status: 200, headers });
   } catch { return unavailable(); }
 }

@@ -805,6 +805,33 @@ export function useKindeAccountSession({
         }
     };
 
+    const startCandidateAccountDeletion = async (confirmsDeletion: boolean): Promise<void> => {
+        if (!confirmsDeletion || identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
+            || !canAct() || !('principal' in view)) throw new KindeCandidateBoundaryError();
+        const session = observed.current;
+        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
+        const current = () => viewIsCurrent() && session.stillCurrent();
+        // Keep the open realm alive until its durability is checked for the
+        // navigation. Publishing session.busy would suspend that realm first.
+        busyRef.current = true;
+        try {
+            const { prepareForReload, isReloadSessionCurrent } = await import('../../lib/sync/reloadBarrier');
+            if (!current()) throw new KindeCandidateBoundaryError();
+            const prepared = await prepareForReload();
+            if (!current() || !isReloadSessionCurrent(prepared)) throw new KindeCandidateBoundaryError();
+            const { requestKindeCandidateAccountDeletion } = await import('../../lib/auth/kindeCandidateAccountDeletion');
+            const authorization = await requestKindeCandidateAccountDeletion({
+                expectedCsrfToken: session.csrfToken, stillCurrent: current,
+            });
+            // A write may have begun while the gateway prepared OAuth.
+            const navigationSession = await prepareForReload();
+            if (!current() || !isReloadSessionCurrent(navigationSession)) throw new KindeCandidateBoundaryError();
+            window.location.assign(authorization);
+        } finally {
+            busyRef.current = false;
+        }
+    };
+
     const logout = async () => {
         if (!('principal' in view)) return;
         const completed = await runAction(async () => {
@@ -826,7 +853,7 @@ export function useKindeAccountSession({
         manageCandidateReplicaRetirement, manageCandidateReplicaCancellation,
         prepareCandidateBackup, prepareCandidateRetiredReplicaEvidence,
         restoreCandidateBackup,
-        withdrawCandidateConsent, reconcileCandidateWithdrawal, prepareCandidateRightsJson,
+        withdrawCandidateConsent, reconcileCandidateWithdrawal, prepareCandidateRightsJson, startCandidateAccountDeletion,
         retry: async () => { if (canAct()) await refresh(); },
     };
 }

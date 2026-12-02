@@ -7,6 +7,8 @@ import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
+const KindeCandidateAccountDeletionPanel = lazy(async () =>
+    ({ default: (await import('./KindeCandidateAccountDeletionPanel')).KindeCandidateAccountDeletionPanel }));
 const KindeCandidateRestorePanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateRestorePanel')).KindeCandidateRestorePanel }));
 const KindeCandidateRightsPanel = lazy(async () =>
@@ -158,6 +160,12 @@ function KindeAccountEntryView({
     const showFitnessEntry = candidateEnabled && !fitnessLifecycleMissing
         && candidateMode === 'fitness' && phase === 'consent-confirmed';
     const titleId = useId();
+    const accountDeletion = candidateEnabled && candidateMode === 'fitness' && candidateLifecycleEnabled && (
+        <Suspense fallback={null}>
+            <KindeCandidateAccountDeletionPanel key={view.generation} sessionBusy={busy}
+                onStart={'principal' in view ? session.startCandidateAccountDeletion : undefined} />
+        </Suspense>
+    );
     const management = (
         <>
             <Suspense fallback={<p role="status">Caricamento gestione repliche…</p>}>
@@ -171,6 +179,7 @@ function KindeAccountEntryView({
             <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
                 <KindeCandidateRestorePanel session={session} />
             </Suspense>
+            {accountDeletion}
         </>
     );
 
@@ -285,6 +294,7 @@ function KindeAccountEntryView({
                     )}
                 </>
             )}
+            {phase !== 'consent-confirmed' && phase !== 'checking' && phase !== 'guest-blocked' && accountDeletion}
             {'principal' in view && (
                 <button type="button" className="btn auth-logout-action" disabled={busy}
                     onClick={() => { void logout(); }}>Termina sessione TheLogBook</button>
