@@ -201,7 +201,16 @@ letta e accettata automaticamente dalla stessa copia sotto verifica.
 Lo script apre entrambe le immagini in modalita' read-only, esclude
 link simbolici e file identici, verifica `integrity_check` SQLite,
 vincoli FK e schema completo contro tutte le migrazioni locali
-applicativa/Recovery. Richiede `recovery_control.mode='sealed'`
+applicativa/Recovery. Il readback Production mostra inoltre due tabelle
+create dal provider, `_cf_KV` e `d1_migrations`: non si ignorano
+indiscriminatamente. Il loro SQL deve corrispondere al DDL del provider
+attualmente verificato, e tutte le righe ordinate di `d1_migrations`
+(id e nome) devono corrispondere senza lacune ai 21/5 file di migrazione
+correnti. Un dump che omette i metadati D1 fallisce chiuso: non
+ricostruire artificialmente un registro di migrazioni per farlo passare.
+Il formato interno del provider potrebbe cambiare e richiedere una
+nuova verifica esplicita, senza allentare automaticamente il gate.
+Richiede `recovery_control.mode='sealed'`
 con generazione esatta; un registro aperto non prova quiescenza.
 Per evitare falsi 'verdi' rifiuta schema mancante, extra, alterato,
 D1 scambiate, copia danneggiata, generazione errata o file cambiato
