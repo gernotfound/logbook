@@ -20,7 +20,7 @@ import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { assertNoLocalPurge } from '../sync/localPurgeFence';
-import { readVaultControl, type PersistedVaultControl } from '../sync/secureArchiveSession';
+import { readVaultControl, unlockVaultForOwner, type PersistedVaultControl } from '../sync/secureArchiveSession';
 import { registerKindeCandidateReloadGuard } from '../sync/kindeCandidateReloadFence';
 import { userOwner } from '../sync/owner';
 import type { DomainOperationBatch } from '../sync/domainOperations';
@@ -211,11 +211,17 @@ export async function openKindeCandidateFitnessRealm({
         verifyDurable: async () => {
             const vault = readVaultControl(owner);
             if (!vault || vault.phase !== 'active') throw new KindeCandidateBoundaryError();
-            const saved = await readLocal(owner);
-            if (!saved || saved.owner !== owner
-                || saved.consentRevision !== principal.healthConsentRevision
-                || !equal(vault, readVaultControl(owner)) || closed || busy
-                || !permitted()) throw new KindeCandidateBoundaryError();
+            // The realm intentionally does not retain the device DEK after an
+            // operation. Reopen it locally for this read-only check, including
+            // offline, and release exactly this temporary capability.
+            const grant = await unlockVaultForOwner(owner, () => !busy && !closed && permitted());
+            try {
+                const saved = await readLocal(owner);
+                if (!saved || saved.owner !== owner
+                    || saved.consentRevision !== principal.healthConsentRevision
+                    || !equal(vault, readVaultControl(owner)) || closed || busy
+                    || !permitted() || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
+            } finally { grant.release(); }
         },
     });
 
