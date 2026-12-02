@@ -389,11 +389,13 @@ void test('private Worker release rejects failed, stale, forked and non-push gat
 void test('Kinde selects the newest exact-main verification from unfiltered trusted workflow history', async () => {
   const valid = releaseFixture({ workflowPath: kindeWorkflow });
   const unrelated = { ...valid.verificationRun, id: 45, head_sha: parentSha, conclusion: 'failure' };
+  const wrongEvent = { ...valid.verificationRun, id: 46, event: 'pull_request' };
   const good = releaseFixture({ workflowPath: kindeWorkflow,
-    verificationRuns: [unrelated, valid.verificationRun] });
+    verificationRuns: [wrongEvent, unrelated, valid.verificationRun] });
   assert.equal(await planVerifiedPrivateRelease(good.options), false);
-  assert.ok(good.calls.some(path => path.includes('/verification.yml/runs?event=push&per_page=100')));
-  assert.ok(!good.calls.some(path => path.includes('/verification.yml/runs?') && path.includes('head_sha=')));
+  assert.ok(good.calls.some(path => path.includes('/verification.yml/runs?per_page=100')));
+  assert.ok(!good.calls.some(path => path.includes('/verification.yml/runs?')
+    && (path.includes('head_sha=') || path.includes('event='))));
   for (const patch of [
     { head_sha: parentSha }, { head_branch: 'feature' },
     { repository: { full_name: 'other/logbook' } },
