@@ -136,6 +136,10 @@ Le barriere runtime di login e i protocolli di ripristino restano aperti
 in #1062.
 
 
+## CF-00 · Metriche Workers e D1 Production (02/12/2026)
+
+[Readback aggregato GraphQL della settimana 25/11–01/12 UTC](cf00-free-capacity.md#metriche-aggregate-production-rilevate-il-2-dicembre-2026). CPU p99 API privata **9,338 ms** (34 richieste) e Kinde **9,170 ms** (662 richieste). Picchi delle due D1 TheLogBook **5.984 righe lette/giorno** e **315 scritte/giorno** nella finestra. La misura riguarda il perimetro identity-only e i Worker privati già distribuiti. B3/B4 restano parziali. Piano Workers e profilo fitness del collaudo ancora da attestare nella [#1054](https://github.com/gernotfound/logbook/issues/1054).
+
 ## CF-00 · Quota Free e modello sintetico (01/12/2026; T2)
 
 [Capacità e limiti Free — fonte operativa](cf00-free-capacity.md): quote ufficiali, inventario provider read-only del 01/12, piano di scansioni SQL e modello riproducibile per 100/500/1.000 DAU. Zona Free Website verificata ma account Workers/billing non leggibile (403), Analytics SQL aggregato non leggibile (403), nuova quota Observability Free 0,5 GB/giorno dal 01/12; condizioni prima del GO. **Nessun benchmark fitness Production**; il piano Kinde Free è attestato solo da un readback storico del 30/11, non da nuova verifica in tenant; il listino include **1 webhook**, con route candidata firmata `user.deleted` CF-06 tuttora non attivata e slot live non censiti. Il GET aggregato Analytics SQL 01/12 è stato rifiutato con **HTTP 403**. Resta **NO-GO fitness**; la checklist B1–B5 è solo nella [#1054](https://github.com/gernotfound/logbook/issues/1054).
