@@ -15,6 +15,7 @@ import { mergeVectors, parseSyncMeta } from './semanticProjection';
 import { validateLocalEnvelope } from './localEnvelopeValidation';
 import { adoptRetiredReplicaHandoff, hasIntactRetiredReplicaHandoff, matchRetiredReplicaDraftCloud } from './retiredReplicaHandoff';
 import { getCachedCatalog } from '../catalog/catalogService';
+import { retiredReplicaLineageBlocker } from './retiredReplicaRecoveryPreflight';
 
 type Guard = () => boolean;
 type Transport = Pick<ReturnType<typeof createCloudflareReplicaTransport>, 'replayStoredClaim' | 'claimMutationOutcome' | 'control' | 'scanAll'>;
@@ -104,12 +105,13 @@ async function replaceClaimIntent(
     control: CloudReplicaControlSnapshot,
     checkpointClock: Record<string, number>,
     guard: Guard,
+    verifiedTransfer?: AuthenticatedCloudflareCheckpoint,
 ): Promise<'retry-staged' | 'reconciliation-required'> {
     const next = parseCloudflareReplicaClaimIntent({
         ...intent, mutationId: crypto.randomUUID(),
         expectedRevision: control.revision, checkpointClock,
     }, intent.consentRevision);
-    let lateOldPending = false;
+    let blockedByPending = false;
     await updateArchiveRecord<unknown>(owner, raw => {
         current(guard);
         const saved = validateLocalEnvelope(raw, owner);
@@ -120,17 +122,22 @@ async function replaceClaimIntent(
             || !equal(tuple(saved.replica), intent.currentReplica)) {
             throw new Error('Rebase claim D1 concorrente o non autorizzato: intent e journal preservati.');
         }
-        // A second tab can append to the old replica while the primary proof
-        // and AEAD scan run. Do not seal a NEW, not-yet-committed claim over
-        // that journal; the first claim (no previous replica) is unaffected.
-        if (saved.replica && saved.pending.length > 0) {
-            lateOldPending = true;
-            return raw;
+        // Only a previously sealed retired transfer can carry old pending
+        // across a new claim. Recheck the originals inside the archive CAS.
+        if (verifiedTransfer || (saved.replica && saved.pending.length > 0)) {
+            const draft = saved.retiredReplicaTransferDraft;
+            if (!verifiedTransfer || !draft || draft.cloudRevision > intent.expectedRevision
+                || !hasIntactRetiredReplicaHandoff(saved)
+                || !matchRetiredReplicaDraftCloud(draft, verifiedTransfer)
+                || retiredReplicaLineageBlocker(saved, control)) {
+                blockedByPending = true;
+                return raw;
+            }
         }
         return { ...saved, cloudflareReplicaClaim: next, revision: saved.revision + 1 };
     });
     current(guard);
-    return lateOldPending ? 'reconciliation-required' : 'retry-staged';
+    return blockedByPending ? 'reconciliation-required' : 'retry-staged';
 }
 
 /**
@@ -147,6 +154,7 @@ async function rebaseUncommittedClaim(
     transport: Transport,
     csrfToken: string,
     guard: Guard,
+    transfer: boolean,
 ): Promise<'retry-staged' | 'reconciliation-required'> {
     const outcome = await transport.claimMutationOutcome(intent, csrfToken);
     current(guard);
@@ -172,7 +180,8 @@ async function rebaseUncommittedClaim(
     current(guard);
     if (!equal(control, again)) return 'reconciliation-required';
 
-    return replaceClaimIntent(owner, intent, control, snapshotClock(verified), guard);
+    return replaceClaimIntent(owner, intent, control, snapshotClock(verified), guard,
+        transfer ? verified : undefined);
 }
 
 /**
@@ -202,8 +211,9 @@ export async function resumeCloudflareReplicaClaim(
     if (!before) throw new Error('Archivio locale assente: claim sospeso.');
     const intent = before.cloudflareReplicaClaim;
     if (!intent) return 'idle';
-    const transfer = before.pending.length > 0 && hasIntactRetiredReplicaHandoff(before)
-        && before.retiredReplicaTransferDraft?.cloudRevision === intent.expectedRevision;
+    const draft = before.retiredReplicaTransferDraft;
+    const transfer = Boolean(before.pending.length && draft && hasIntactRetiredReplicaHandoff(before)
+        && draft.cloudRevision <= intent.expectedRevision && draft.fenceEpoch === intent.expectedFenceEpoch);
     if (before.cloudflareReplicaCancellation) return 'reconciliation-required';
     if (before.cloudIntegrityFence || before.cloudflareDelivery || before.cloudflareReplicaRetirement
         || before.consentRevision !== intent.consentRevision) {
@@ -245,8 +255,7 @@ export async function resumeCloudflareReplicaClaim(
         if (error instanceof CloudReplicaCapacityError) throw error;
         if (!(error instanceof CloudReplicaMutationReconciliationRequiredError)) {
             if (error instanceof CloudReplicaTransportError && error.status === 409) {
-                if (transfer) return 'reconciliation-required';
-                return rebaseUncommittedClaim(owner, uid, intent, accountKey, transport, csrfToken, guard);
+                return rebaseUncommittedClaim(owner, uid, intent, accountKey, transport, csrfToken, guard, transfer);
             }
             throw error;
         }
