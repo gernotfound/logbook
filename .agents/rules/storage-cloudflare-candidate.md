@@ -383,6 +383,16 @@ Il rientro della bozza sigillata è una transizione separata e richiede
 Nessuna delle due operazioni autorizza da sola un ACK o il GO fitness:
 SYNC-7D resta aperto fino alle prove end-to-end.
 
+Dopo un `409` del claim di trasferimento, si può sigillare un nuovo
+intento soltanto se la primaria attesta `not-committed` per l'intento
+originale, due controlli coincidono e una scansione AEAD completa
+conferma gli stessi documenti, valori e metadati causali della bozza.
+Dentro il CAS IndexedDB si ricontrollano journal, replica originale e
+lineage D1 senza sovrapposizione di sequenze. La bozza storica conserva
+revisione, scelte e contenuto originali. Se cambia qualsiasi documento
+o prova, si conserva il claim originale per la riconciliazione.
+Un nuovo intento resta locale fino alla successiva ripresa esplicita.
+
 ### CF-04 — Annullamento esplicito di claim/retirement sigillati (candidato 25/11/2026)
 
 La schermata candidata legge una richiesta già sigillata nell'archivio owner-scoped soltanto con sessione Kinde, consenso, cookie CSRF, epoch e vault device correnti. La conferma utente conserva la `mutationId` osservata; il bridge rilegge l'intento prima di chiamare il boundary `cancelCloudflareReplicaMutation()`. Non si crea un nuovo vault/claim e non si annulla un'altra operazione se una scheda concorrente ha sostituito l'intento.
