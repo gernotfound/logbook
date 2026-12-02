@@ -249,7 +249,7 @@ describe('UI Alignments - R3 & R4', () => {
                     patch: expect.objectContaining({ bf: undefined, bfProvenance: undefined }),
                 }));
             } finally {
-                useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+                act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
             }
         });
 
@@ -296,7 +296,7 @@ describe('UI Alignments - R3 & R4', () => {
                     patch: expect.objectContaining({ bf: undefined, bfProvenance: undefined }),
                 }));
             } finally {
-                useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+                act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
             }
         });
 
@@ -327,7 +327,7 @@ describe('UI Alignments - R3 & R4', () => {
                 expect(result.current.weight).toBe('81');
                 expect(showAlertSpy).toHaveBeenCalledWith('Errore durante il salvataggio della misurazione.');
             } finally {
-                useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+                act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
             }
         });
     });

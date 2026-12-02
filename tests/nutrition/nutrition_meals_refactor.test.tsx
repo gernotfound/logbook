@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import NutritionMeals from '../../src/components/Nutrition/NutritionMeals';
 import NutritionView from '../../src/components/Nutrition/NutritionView';
@@ -8,7 +8,7 @@ import { useDialogStore } from '../../src/store/useDialogStore';
 import type { NutritionSubTab } from '../../src/types';
 import { Logic } from '../../src/lib/logic';
 import { invalidateSession } from '../../src/lib/sync/session';
-import { emptyUserData, renderWithProviders } from '../setup';
+import { emptyUserData, renderWithAuthenticatedTestOwner } from '../setup';
 
 describe('NutritionMeals navigation, day type and archive editing', () => {
     it('does not apply a confirmed day-type change after its Auth session was replaced', async () => {
@@ -40,6 +40,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
             expect(setDayType).not.toHaveBeenCalled();
         } finally {
             showConfirm.mockReset().mockResolvedValue(true);
+            cleanup();
             useAppStore.setState({ dispatchDomainOperation: originalDispatch });
         }
     });
@@ -95,7 +96,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
         };
 
         const weightLookup = vi.spyOn(Logic, 'getLatestUserWeight');
-        renderWithProviders(
+        renderWithAuthenticatedTestOwner(
             <NutritionMeals mealsHook={mockHook} selectedDate="2026-08-16" setSelectedDate={setSelectedDate} />
         );
         // The supplied parent hook owns nutrition data: do not mount an unused second hook.
@@ -139,7 +140,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
                     <NutritionMeals mealsHook={hook} selectedDate={date} setSelectedDate={setDate} />
                 </>;
             }
-            renderWithProviders(<Harness />);
+            renderWithAuthenticatedTestOwner(<Harness />);
             fireEvent.click(screen.getByTitle('Torna a oggi'));
             expect(screen.getByTestId('chosen-day').textContent).toBe('2026-10-20');
             fireEvent.click(screen.getByRole('button', { name: 'Prec. Giorno precedente' }));
@@ -147,6 +148,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
             fireEvent.click(screen.getByTitle('Torna a oggi'));
             expect(screen.getByTestId('chosen-day').textContent).toBe('2026-10-20');
         } finally {
+            cleanup();
             vi.useRealTimers();
             vi.unstubAllEnvs();
         }
@@ -166,7 +168,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
             </>;
         }
         try {
-            renderWithProviders(<Harness />, {
+            renderWithAuthenticatedTestOwner(<Harness />, {
                 userData: { ...emptyUserData, nutrition: {}, customFoods: [{
                     id: 'meal-edit-food', name: 'Pollo test', brand: 'Produttore',
                     unit: 'g', baseQty: 100, kcal: 200, carbs: 10, pro: 40, fat: 1,
@@ -189,6 +191,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
             await waitFor(() => expect(screen.getByTestId('nutrition-tab').textContent).toBe('archive'));
             expect(dispatch).toHaveBeenCalledTimes(2);
         } finally {
+            cleanup();
             useAppStore.setState({ dispatchDomainOperation: originalDispatch });
         }
     });

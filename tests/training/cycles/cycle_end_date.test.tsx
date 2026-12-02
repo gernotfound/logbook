@@ -193,7 +193,7 @@ describe('Training Cycle End Date & Two-Way Binding (Milestone 2 - Requirement R
             expect(durationInput.value).toBe('12');
         });
 
-        it('keeps a partial final week consistent between editor, timeline and schedule', () => {
+        it('keeps a partial final week consistent between editor, timeline and schedule', async () => {
             const onSave = vi.fn();
             render(
                 <CycleEditor
@@ -216,7 +216,7 @@ describe('Training Cycle End Date & Two-Way Binding (Milestone 2 - Requirement R
             fireEvent.blur(endDateInput);
 
             expect((screen.getByLabelText('Durata (settimane)') as HTMLInputElement).value).toBe('2');
-            fireEvent.submit(document.querySelector('#cycle-editor-form') as HTMLFormElement);
+            await act(async () => { fireEvent.submit(document.querySelector('#cycle-editor-form') as HTMLFormElement); });
 
             expect(onSave).toHaveBeenCalledTimes(1);
             const saved = onSave.mock.calls[0][0] as TrainingCycle;
@@ -297,7 +297,7 @@ describe('Training Cycle End Date & Two-Way Binding (Milestone 2 - Requirement R
             ['0', 1, '2026-09-07'],
             ['-2', 1, '2026-09-07'],
             ['', 4, '2026-09-28'],
-        ])('keeps duration and end date consistent when saving a %s week input', (entered, expectedWeeks, expectedEndDate) => {
+        ])('keeps duration and end date consistent when saving a %s week input', async (entered, expectedWeeks, expectedEndDate) => {
             const onSave = vi.fn();
             render(
                 <CycleEditor
@@ -319,7 +319,7 @@ describe('Training Cycle End Date & Two-Way Binding (Milestone 2 - Requirement R
             });
             // Exercise the form's submit handler even for input values that the
             // native number-input min/required attributes prevent users from submitting.
-            fireEvent.submit(document.querySelector('#cycle-editor-form') as HTMLFormElement);
+            await act(async () => { fireEvent.submit(document.querySelector('#cycle-editor-form') as HTMLFormElement); });
 
             expect(onSave).toHaveBeenCalledTimes(1);
             const saved: TrainingCycle = onSave.mock.calls[0][0];
@@ -353,11 +353,11 @@ describe('Training Cycle End Date & Two-Way Binding (Milestone 2 - Requirement R
             fireEvent.submit(form);
             expect(onSave).toHaveBeenCalledTimes(1);
             await act(async () => { settleFirst(); await firstSave; });
-            fireEvent.submit(form);
+            await act(async () => { fireEvent.submit(form); });
             expect(onSave).toHaveBeenCalledTimes(2);
         });
 
-        it('submits cycle with both startDate and endDate on save', () => {
+        it('submits cycle with both startDate and endDate on save', async () => {
             const onSave = vi.fn();
             const onCancel = vi.fn();
 
@@ -377,7 +377,7 @@ describe('Training Cycle End Date & Two-Way Binding (Milestone 2 - Requirement R
             );
 
             const saveBtn = screen.getByRole('button', { name: /Salva modifiche/i });
-            fireEvent.click(saveBtn);
+            await act(async () => { fireEvent.click(saveBtn); });
 
             expect(onSave).toHaveBeenCalledTimes(1);
             const savedData: TrainingCycle = onSave.mock.calls[0][0];
