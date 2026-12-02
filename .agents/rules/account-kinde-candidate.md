@@ -459,10 +459,12 @@ verificare sessione, consenso, owner e recovery nel Worker.
 
 ## CF-05 — Revoca Kinde candidata e stato UI (19/11/2026)
 
-`KindeAccountEntry` richiede un **secondo** opt-in
-`candidateLifecycleEnabled` per presentare la revoca candidata
-ed il diritto di lettura post-revoca. Non è montato nel
-`KindeAccountSessionProvider` pubblico. Il componente
+`KindeAccountEntry` abilita sempre i percorsi candidati di revoca sanitaria e diritti quando
+`candidateMode="fitness"` è selezionato con `identityOnly:false`,
+anche se il chiamante non specifica `candidateLifecycleEnabled`.
+La sola modalità `candidateMode="preparation"` richiede ancora
+il secondo opt-in esplicito `candidateLifecycleEnabled` per quei percorsi.
+Il `KindeAccountSessionProvider` pubblico resta identity-only e non monta tali azioni. Il componente
 `KindeCandidateWithdrawalPanel` nella vista `consent-suspended` è solo
 riconciliazione read-only quando esiste un marker pendente, anche dopo
 reload: non mostra una seconda azione distruttiva. Nel consenso attivo
