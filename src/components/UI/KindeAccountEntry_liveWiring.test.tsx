@@ -102,7 +102,32 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps withdrawal available in both fitness entries without a redundant lifecycle prop', async () => {
+    it('fails closed without the second lifecycle opt-in on both fitness entry paths', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const shared = render(
+            <AuthContext.Provider value={defaultAuthContext}>
+                <KindeAccountSessionProvider mode="fitness">
+                    <KindeAccountEntry candidateMode="fitness" />
+                </KindeAccountSessionProvider>
+            </AuthContext.Provider>,
+        );
+        await screen.findByRole('alert');
+        expect(screen.getByText(/gestione della revoca e dei diritti non abilitata/)).toBeDefined();
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        expect(screen.queryByTestId('candidate-withdrawal')).toBeNull();
+        shared.unmount();
+
+        render(<KindeAccountEntry candidateMode="fitness" />);
+        await screen.findByRole('alert');
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        expect(screen.queryByTestId('candidate-withdrawal')).toBeNull();
+        expect(screen.getByRole('main').getAttribute('data-fitness-ready')).toBeNull();
+    });
+
+    it('keeps withdrawal available with explicit lifecycle opt-in in shared and standalone fitness', async () => {
         managementFixture.visible = true;
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
@@ -112,7 +137,7 @@ describe('shared Kinde session → candidate account entry', () => {
             const shared = render(
                 <AuthContext.Provider value={defaultAuthContext}>
                     <KindeAccountSessionProvider mode="fitness">
-                        <KindeAccountEntry candidateMode="fitness" />
+                        <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />
                     </KindeAccountSessionProvider>
                 </AuthContext.Provider>,
             );
@@ -120,7 +145,7 @@ describe('shared Kinde session → candidate account entry', () => {
             await screen.findByTestId('candidate-withdrawal');
             shared.unmount();
 
-            render(<KindeAccountEntry candidateMode="fitness" />);
+            render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
             await screen.findByTestId('verified-fitness-realm-entry');
             await screen.findByTestId('candidate-withdrawal');
             fireEvent.click(screen.getByRole('button', { name: 'Verifica revoca nel lifecycle candidato' }));
