@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "columns": [
     "ownerColumn",
     "dataClass",
@@ -267,5 +267,272 @@
       "Independent owner and decision digest; permanent technical denial currently enforced, legal retention review open.",
       "No restored application principal can bypass this denial."
     ]
+  },
+  "reviewedSchemaColumns": {
+    "application": {
+      "auth_principals": [
+        "auth_epoch",
+        "status",
+        "uid",
+        "verified_at_ms"
+      ],
+      "auth_sessions": [
+        "absolute_expires_at_ms",
+        "auth_epoch",
+        "csrf_hash",
+        "idle_expires_at_ms",
+        "issued_at_ms",
+        "revoked_at_ms",
+        "token_hash",
+        "uid"
+      ],
+      "auth_oauth_attempts": [
+        "browser_hash",
+        "code_verifier",
+        "expires_at_ms",
+        "issued_at_ms",
+        "nonce",
+        "state_hash"
+      ],
+      "sync_subjects": [
+        "consent_revision",
+        "erased_before_revision",
+        "fence_epoch",
+        "status",
+        "uid"
+      ],
+      "sync_state": [
+        "revision",
+        "uid"
+      ],
+      "sync_documents": [
+        "envelope_json",
+        "path",
+        "revision",
+        "uid"
+      ],
+      "sync_replicas": [
+        "checkpoint_at_ms",
+        "checkpoint_clock_json",
+        "generation",
+        "last_seq",
+        "lease_until_ms",
+        "replica_id",
+        "slot",
+        "status",
+        "uid"
+      ],
+      "sync_receipts": [
+        "batch_id",
+        "committed_revision",
+        "consent_revision",
+        "document_count",
+        "expected_revision",
+        "fence_epoch",
+        "generation",
+        "last_seq",
+        "replica_id",
+        "request_hash",
+        "slot",
+        "uid"
+      ],
+      "sync_replica_mutations": [
+        "action",
+        "checkpoint_at_ms",
+        "checkpoint_clock_json",
+        "committed_revision",
+        "consent_revision",
+        "expected_revision",
+        "fence_epoch",
+        "generation",
+        "last_seq",
+        "lease_until_ms",
+        "mutation_id",
+        "replica_id",
+        "request_hash",
+        "retirement_mode",
+        "slot",
+        "uid"
+      ],
+      "health_consent_acceptances": [
+        "accepted_at_ms",
+        "consent_revision",
+        "over_18_confirmed",
+        "privacy_version",
+        "terms_version",
+        "uid"
+      ],
+      "health_erasure_jobs": [
+        "completed_at_ms",
+        "consent_revision",
+        "erased_before_revision",
+        "fence_epoch",
+        "key_disposition",
+        "lease_epoch",
+        "lease_token",
+        "lease_until_ms",
+        "phase",
+        "requested_at_ms",
+        "status",
+        "uid"
+      ],
+      "health_erasure_finalizations": [
+        "completed_at_ms",
+        "consent_revision",
+        "erased_before_revision",
+        "fence_epoch",
+        "key_disposition",
+        "key_issued_at_ms",
+        "lease_epoch",
+        "lease_token",
+        "sync_revision_at_erasure",
+        "uid"
+      ],
+      "cloud_key_issuance": [
+        "consent_revision",
+        "issued_at_ms",
+        "uid"
+      ],
+      "cloud_account_keys": [
+        "ciphertext",
+        "consent_revision",
+        "format",
+        "issued_at_ms",
+        "iv",
+        "key_version",
+        "tag",
+        "uid",
+        "version"
+      ],
+      "kinde_erasure_targets": [
+        "ciphertext",
+        "format_version",
+        "iv",
+        "key_id",
+        "uid"
+      ],
+      "kinde_deletion_oauth_attempts": [
+        "auth_epoch",
+        "browser_hash",
+        "code_verifier",
+        "expires_at_ms",
+        "issued_at_ms",
+        "nonce",
+        "session_hash",
+        "state_hash",
+        "uid"
+      ],
+      "kinde_account_erasure_intents": [
+        "auth_epoch",
+        "confirmed_at_ms",
+        "inactivity_eligible_at_ms",
+        "inactivity_generation",
+        "inactivity_recorded_at_ms",
+        "reauthenticated_at_ms",
+        "receipt_hash",
+        "uid"
+      ],
+      "kinde_account_erasure_requests": [
+        "prior_auth_epoch",
+        "reauthenticated_at_ms",
+        "receipt_hash",
+        "requested_at_ms",
+        "uid"
+      ],
+      "kinde_account_erasure_provider_progress": [
+        "delete_acknowledged_at_ms",
+        "delete_started_at_ms",
+        "lease_epoch",
+        "lease_token",
+        "lease_until_ms",
+        "present_at_ms",
+        "uid"
+      ],
+      "kinde_account_erasure_provider_events": [
+        "event_at_ms",
+        "event_id",
+        "jwt_sha256",
+        "recorded_at_ms",
+        "uid"
+      ],
+      "kinde_account_erasure_completions": [
+        "completed_at_ms",
+        "lease_epoch",
+        "lease_token",
+        "uid"
+      ],
+      "kinde_account_activity": [
+        "first_observed_at_ms",
+        "last_recorded_at_ms",
+        "uid"
+      ],
+      "kinde_inactivity_control": [
+        "generation",
+        "mode",
+        "singleton"
+      ],
+      "erasure_dispatch_control": [
+        "singleton",
+        "turn"
+      ],
+      "kinde_inactivity_scan_checkpoint": [
+        "cursor_last_recorded_at_ms",
+        "cursor_uid",
+        "lease_epoch",
+        "lease_token",
+        "lease_until_ms",
+        "policy_generation",
+        "recovery_generation",
+        "singleton"
+      ],
+      "kinde_inactivity_enqueue_checkpoint": [
+        "cursor_last_recorded_at_ms",
+        "cursor_uid",
+        "lease_epoch",
+        "lease_token",
+        "lease_until_ms",
+        "policy_generation",
+        "recovery_generation",
+        "singleton"
+      ],
+      "kinde_account_erasure_scheduler": [
+        "cursor_uid",
+        "lease_epoch",
+        "lease_token",
+        "lease_until_ms",
+        "singleton"
+      ],
+      "kinde_account_erasure_retries": [
+        "failure_count",
+        "retry_after_ms",
+        "uid"
+      ]
+    },
+    "recovery": {
+      "recovery_control": [
+        "generation",
+        "mode",
+        "singleton"
+      ],
+      "recovery_owner_fences": [
+        "change_seq",
+        "consent_revision",
+        "erased_before_revision",
+        "fence_epoch",
+        "status",
+        "uid"
+      ],
+      "recovery_erasure_cutoffs": [
+        "consent_revision",
+        "fence_epoch",
+        "finalized",
+        "next_check_ms",
+        "uid"
+      ],
+      "recovery_account_erasure_denials": [
+        "intent_digest",
+        "uid"
+      ]
+    }
   }
 }

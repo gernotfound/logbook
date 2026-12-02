@@ -12,11 +12,17 @@ function tableNames(db) {
     .all().map(row => row.name);
 }
 
-function verifyClassification(db, entries) {
+function verifyClassification(db, entries, reviewedColumns) {
   assert.deepEqual(tableNames(db), Object.keys(entries).sort(), 'every D1 table needs an explicit classification');
+  assert.deepEqual(Object.keys(reviewedColumns).sort(), Object.keys(entries).sort(),
+    'every classified D1 table needs a reviewed column inventory');
   for (const [name, [owner, dataClass, health, account, purpose, restore]] of Object.entries(entries)) {
     assert.ok([dataClass, health, account, purpose, restore].every(field => typeof field === 'string' && field.length > 0), name);
     const columns = db.prepare('SELECT name FROM pragma_table_info(?)').all(name).map(row => row.name);
+    const expectedColumns = reviewedColumns[name];
+    assert.ok(Array.isArray(expectedColumns) && expectedColumns.length > 0, name + ' missing reviewed columns');
+    assert.equal(new Set(expectedColumns).size, expectedColumns.length, name + ' duplicated reviewed column');
+    assert.deepEqual(columns.sort(), [...expectedColumns].sort(), name + ' columns require inventory review');
     if (owner === 'none') assert.ok(!columns.includes('uid') && !columns.includes('cursor_uid'), name);
     else assert.ok(columns.includes(owner), name + ' owner column missing');
     if (owner === 'uid') assert.ok(columns.includes('uid'), name);
@@ -32,12 +38,16 @@ void test('the full actual application and recovery schemas have classified tabl
   recovery.exec('PRAGMA foreign_keys = ON');
   applyCurrentD1Schema(app);
   applyCurrentD1RecoverySchema(recovery);
-  assert.equal(inventory.schemaVersion, 1);
-  verifyClassification(app, inventory.application);
-  verifyClassification(recovery, inventory.recovery);
+  assert.equal(inventory.schemaVersion, 2);
+  verifyClassification(app, inventory.application, inventory.reviewedSchemaColumns.application);
+  verifyClassification(recovery, inventory.recovery, inventory.reviewedSchemaColumns.recovery);
   // A new table cannot silently inherit a policy or authorize a deletion.
   app.exec('CREATE TABLE unclassified_example (uid TEXT)');
-  assert.throws(() => verifyClassification(app, inventory.application), /explicit classification/);
+  assert.throws(() => verifyClassification(app, inventory.application, inventory.reviewedSchemaColumns.application), /explicit classification/);
+  app.exec('DROP TABLE unclassified_example');
+  app.exec('ALTER TABLE auth_principals ADD COLUMN future_personal_field TEXT');
+  assert.throws(() => verifyClassification(app, inventory.application, inventory.reviewedSchemaColumns.application),
+    /auth_principals columns require inventory review/);
 });
 
 void test('explicit runtime cleanup allowlists and orphan-health proof agree with the inventory', (t) => {
