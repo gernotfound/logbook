@@ -70,7 +70,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
+          LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
+          LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+        run: node scripts/check-cloudflare-release-recovery.mjs kinde
       - name: Test private configuration and provider verifier
         if: steps.relevance.outputs.required == 'true'
         shell: bash
@@ -91,7 +96,12 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth --allow-prior-db
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
+          LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
+          LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+        run: node scripts/check-cloudflare-release-recovery.mjs kinde --before-worker-deploy
       - name: Confirm exact-main lease immediately before provider write
         if: steps.relevance.outputs.required == 'true'
         shell: bash
@@ -112,4 +122,9 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node scripts/verify-cloudflare-kinde-private-provider.mjs --require-configured-oauth
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
+          LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
+          LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+        run: node scripts/check-cloudflare-release-recovery.mjs kinde

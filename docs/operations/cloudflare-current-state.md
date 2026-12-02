@@ -1,5 +1,16 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+## HOST-1 — riscontro IONOS DNSSEC con nameserver esterni (02/12/2026)
+
+**Fonte e perimetro:** risposta dell'assistenza IONOS inoltrata dal product owner il 02/12, successiva alla richiesta informativa per `thelogbook.me`. La risposta conferma **la procedura documentata**, non l'effettiva creazione di un DS, un impegno su tempi di intervento o un permesso a modifiche Production. Non conservare identificativi cliente o contenuto integrale della corrispondenza nel repository.
+
+**Procedura confermata da IONOS:** il dominio `.me` supporta DNSSEC con nameserver Cloudflare esterni senza tornare ai nameserver IONOS. Dopo l'attivazione DNSSEC sulla zona Cloudflare e previa autorizzazione distinta, l'assistenza IONOS può ricevere la richiesta di inserimento manuale del record DS al registro. Richiede dominio, `Key Tag`, `Algorithm`, `Digest Type`, `Digest`, oltre ai campi `DNSKEY` `Flags`, `Protocol`, algoritmo della chiave pubblica e `Public Key`. I valori reali vanno ottenuti/controllati sul provider al momento del GO, senza esempi, tentativi manuali improvvisati o riuso di dati storici.
+
+**Limiti esplicitati dall'assistenza:** IONOS non ha verificato la presenza di DS presso il registro `.me`; non indica tempi garantiti di creazione, correzione o rimozione manuale, e riferisce propagazione di diverse ore. Se Domain Guard fosse attivo, la procedura IONOS richiederebbe una sua disattivazione temporanea, **non autorizzata** da questo checkpoint. DNS Pro/Domain Guard sono requisiti citati da IONOS per la procedura automatica con nameserver standard, **non per la procedura esterna manuale**; eventuali costi/contratto effettivi non sono stati attestati. In caso di difficoltà con un DS errato occorre prima coordinarne correzione/rimozione presso IONOS e verificare le cache, non spegnere unilateralmente la firma Cloudflare.
+
+**Readback Cloudflare 02/12, sola lettura:** zona `active`, `DNSSEC=disabled`, `Always Use HTTPS=on`, HSTS attivo `max_age=2592000`, senza subdomains/preload, e certificate pack universal/advanced `active`. Lo stato del **DS al parent `.me` resta non verificato** e non è inferibile dal GET Cloudflare. Nessuna modifica DNSSEC, DS, DNS, NS, Domain Guard, HSTS, certificati o billing. Prossimo gate: verifica parent/delega e baseline accesso sito/posta da reti/resolver validanti, recupero concordato, poi **GO specifico** per Cloudflare e separatamente per il registrar. [Runbook](cloudflare-workers-migration.md#host-1--riscontro-ionos-dnssec-con-nameserver-esterni-02122026) · [guida IONOS](https://www.ionos.it/aiuto/domini/utilizzare-un-proprio-name-server/dnssec-con-name-server-esterni/).
+
+---
 ## HOST-1 — HSTS Production attivato il 01/12/2026
 
 **GO mirato del proprietario:** richiesta «facciamolo» riferita esplicitamente a «Verificare HTTPS da rete esterna e attivare gradualmente HSTS». Ambito **solo HSTS** per `thelogbook.me`: nessun permesso implicito per DNSSEC, registrar/DS, DNS, certificati o servizi a pagamento.

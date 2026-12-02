@@ -148,6 +148,21 @@ describe('Kinde account navigation', () => {
         expect(screen.queryByRole('button', { name: 'Verifica salvataggio' })).toBeNull();
     });
 
+    it('shows the confirmed cloud save and removes editors when the archive needs to be reopened', () => {
+        const view = render(<KindeCandidateFitnessPanel session={session} management={null} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
+        expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBeDefined();
+        setRealmState({ phase: 'refresh-required', view: trustedView } as typeof ready);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        expect(screen.getByRole('status').textContent).toBe('Salvataggio confermato dal cloud. Riapri l’archivio per continuare.');
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Verifica salvataggio' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
+        expect(suspend).toHaveBeenCalledOnce();
+    });
+
     it('requires explicit archive opening before exposing the account shell', () => {
         setRealmState({ phase: 'closed' });
         render(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);

@@ -56,10 +56,35 @@ richiede credenziali di sola lettura **separate** per Worker
 (`CLOUDFLARE_API_TOKEN`) e D1 (`CLOUDFLARE_D1_READ_TOKEN`).
 Per le fasi `pinned`, `auth-gate-only`, `armed`, impostare anche
 `LOGBOOK_EXPECTED_RECOVERY_GENERATION` tratto da una fonte
-autenticata indipendente; il codice **non può** accertare la provenienza
-di una variabile d'ambiente. Usa esclusivamente `SELECT` sulla D1
+autenticata indipendente. Il CLI **non** accetta più il solo valore
+d'ambiente per le fasi aperte: prima di ogni richiesta provider verifica
+un documento Ed25519 firmato dal custode esterno con
+`LOGBOOK_RECOVERY_PIN_ATTESTATION_FILE`, usando la chiave pubblica
+DER/SPKI base64 custodita indipendentemente
+(`LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI`) e un minimo monotono esterno
+(`LOGBOOK_RECOVERY_MINIMUM_GENERATION`). Il file JSON contiene solo
+`format`, `databaseId`, `generation` e `signatureBase64`, con
+`format=thelogbook-cf08-recovery-pin-v1` e il database Recovery Production
+canonico. Il messaggio firmato, UTF-8 byte per byte, è costituito da
+`TheLogBook:CF08:recovery-pin:v1`, newline LF, UUID Recovery, LF,
+generazione decimale canonica (almeno 2), LF finale. Il verificatore non
+produce firme e non legge chiavi private.
+Una firma valida **non dimostra** che la chiave pubblica sia quella del
+custode, che il minimo sia stato conservato contro i rollback, che la
+custodia/backup siano recuperabili o che un successivo restore sia sicuro.
+Il custode deve attestare questi vincoli separatamente; non archiviare
+materiale privato nel repository, nei runner o in Cloudflare.
+La fase `inert` non richiede questa attestazione.
+Il controllo usa esclusivamente `SELECT` sulla D1
 Recovery Production canonica, con due letture che racchiudono la verifica
 delle versioni attive di AuthGate e Kinde (inclusi pin e flag).
+Il testimone aggregato include owner, somma `change_seq`, cutoff, cutoff
+finalizzati e deny account, così un cambiamento osservabile delle decisioni
+tra le letture blocca il readback anche con `mode/generation` invariati.
+Le due credenziali devono essere distinte, con scope effettivi controllati
+dall'operatore; questo non prova autenticità del pin o della storia esterna.
+L'aggregazione richiede la lettura delle revisioni owner e può consumare
+budget D1 proporzionale alla numerosità; errore/quota comporta STOP.
 Non modifica la D1, i binding, i secret o il percorso fitness.
 
 Il risultato di coerenza è marcato `operationalReadiness=not-attested`.
@@ -72,6 +97,139 @@ restore senza perdita di dati per altri owner. La baseline sigillata
 continua a richiedere
 `scripts/verify-cloudflare-production-recovery-preflight.mjs`,
 che effettua inventario esteso di metadati, schema e migrazioni.
+
+## REST-1/4 — custodia esterna di due archivi e testimone firmato (preparazione)
+
+**Non è stato esportato alcun archivio Production.** Cloudflare espone
+`POST /accounts/{account_id}/d1/database/{database_id}/export` per l'export
+SQL: il provider avverte che durante l'operazione la D1 può non servire query
+e che l'export richiede polling fino a completamento, pena cancellazione.
+È un'operazione su Production da autorizzare separatamente dopo finestra,
+piano di quiescenza e valutazione dei writer. Non usare il connettore
+interattivo per caricare backup o valori sensibili in chat.
+
+**Custodia, fuori da Cloudflare e GitHub:**
+- Custode distinto dal servizio applicativo, con credenziali minime e
+  controllo degli accessi; niente chiave privata Ed25519, KEK, dump SQL,
+  ciphertext o dati degli account nei repository, nelle issue, nei runner CI
+  o nei log dell'assistente.
+- Esportare D1 applicativa e Recovery **nella stessa finestra di scritture
+  verificate ferme** su tutti gli ingressi (AuthGate, Kinde, API, job, cron,
+  login/sessioni/consenso/erasure). La D1 non fornisce transazione atomica
+  fra database: senza barriera completa, documentabile e mantenuta sino
+  al termine dei due export, la coppia non è uno snapshot coerente.
+- Custodire almeno due copie cifrate in domini di guasto separati e
+  autenticati, con procedura di decrittazione accessibile anche senza
+  Cloudflare. Definire retention, revoca accessi, audit e prova periodica di
+  recupero, senza duplicare la KEK nel pacchetto di backup.
+- Il custode registra **fuori dalla timeline D1** una sequenza strettamente
+  crescente di checkpoint (`checkpointSequence`, non la sola generazione),
+  e un minimo monotono non retrocedibile. Ogni nuova coppia firmata deve
+  avanzare tale minimo solo dopo persistenza, verifica e prova indipendente.
+  Non estrarre il minimo dall'archivio sottoposto a controllo.
+- Preservare separatamente bookmark, versione schema, SHA della release,
+  stato di quiescenza, esito di recupero di chiavi e ADK, e prova della
+  provenienza **completa** di entrambe le immagini. Il formato firmato
+  sottostante NON attesta questi fatti.
+
+`node scripts/verify-cloudflare-recovery-archive-integrity.mjs
+<attestazione.json> <app-archivio-cifrato> <recovery-archivio-cifrato>`
+usa solo file **già forniti dall'operatore**, localmente e senza rete, e
+richiede:
+- `LOGBOOK_RECOVERY_ARCHIVE_TRUSTED_SPKI`: chiave pubblica Ed25519 SPKI
+  DER/base64 autenticata fuori da GitHub/Cloudflare;
+- `LOGBOOK_RECOVERY_ARCHIVE_MINIMUM_SEQUENCE`: checkpoint minimo
+  anti-rollback custodito indipendentemente;
+- `LOGBOOK_EXPECTED_RECOVERY_GENERATION`: generazione esterna
+  attesa del registro (la baseline sigillata è `1`).
+
+L'attestazione JSON firmata contiene **esattamente**: `format`
+(`thelogbook-cf08-archive-integrity-v1`), `appDatabaseId`,
+`recoveryDatabaseId`, `recoveryGeneration` (decimale canonico),
+`checkpointSequence` (decimale canonico), `app` e `recovery`
+(ciascuno con `sha256` esadecimale lowercase e `bytes` intero positivo),
+e `signatureBase64`. Il messaggio firmato, UTF-8 con LF, è la sequenza:
+`TheLogBook:CF08:archive-integrity:v1`, UUID app, UUID Recovery,
+generazione, checkpoint, SHA app, byte app, SHA Recovery, byte Recovery,
+ognuno seguito da LF. La firma è Ed25519 sul messaggio, non su JSON
+serializzato. I digest sono quelli dei **file cifrati** (non della D1
+originale in chiaro). Questo schema evita di impegnare path locali,
+ma non prova il metodo di cifratura o la disponibilità delle chiavi.
+Un checkpoint firmato non è un pin di accesso per i Worker: il verificatore
+di pin `verify-cloudflare-recovery-pin-attestation.mjs` ha scopo e dominio
+di firma differenti.
+
+L'esito positivo è soltanto `signed-archive-bytes-match-only` con
+`operationalReadiness=not-attested`: firma e hash non provano che un
+archivio sia completo, decrittabile o semanticamente restaurabile, che
+i due snapshot siano atomici, che esistano copie offsite, o che
+sessioni/identità/revisioni post-bookmark siano state registrate.
+La prova con copie **sintetiche** in
+`cf08-recovery-archive-integrity.node.mjs` attraversa schema SQLite
+corrente, apertura a freddo, checksum e replay, senza toccare Production.
+
+**Gate per riaprire accesso dopo un guasto:** snapshot completo e
+decrittabile; storia indipendente di ogni decisione post-bookmark
+(identity-only, sessioni, sync, ACK/CAS, erasure, wrapped ADK) o prova
+autenticata che nessuna scrittura esista dopo lo snapshot; quiescenza
+e rotazione/invalida-zione delle sessioni storiche con contratto
+dimostrato; confronto owner A/B anche senza consenso; nessuna revoca
+resuscitata; chiavi originali recuperabili; quota e RPO/RTO misurati.
+Ad oggi una tale storia totale non esiste nel registro Recovery:
+**un restore Time Travel di una D1 app già modificata rimane NO-GO**.
+Non inventare ACK, migrare UID o riabilitare fitness per superare il
+preflight. Serve un GO specifico sul piano concreto (target, finestra,
+impatto, protezioni, recupero e STOP), non questo documento.
+
+## REST-4 — verifica fisica e dello schema della coppia SQLite a freddo
+
+Il verificatore `scripts/check-cloudflare-recovery-sqlite-snapshot.mjs`
+opera **solo su due file SQLite locali gia' ricostruiti, in chiaro e
+sotto controllo del custode**, non sui dump SQL remoti, ne' sui pacchetti
+7z cifrati. Non esegue export, decrypt, import o upload e non accede
+ai segreti. Usarlo esclusivamente nell'ambiente locale isolato del
+custode, senza inviare i file a CI, chat, GitHub o provider esterni.
+
+Comando in quell'ambiente:
+
+```sh
+LOGBOOK_EXPECTED_RECOVERY_GENERATION=3 node scripts/check-cloudflare-recovery-sqlite-snapshot.mjs /percorso/app.sqlite /percorso/recovery.sqlite
+```
+
+La generazione **deve provenire dall'autorita' esterna**, non essere
+letta e accettata automaticamente dalla stessa copia sotto verifica.
+Lo script apre entrambe le immagini in modalita' read-only, esclude
+link simbolici e file identici, verifica `integrity_check` SQLite,
+vincoli FK e schema completo contro tutte le migrazioni locali
+applicativa/Recovery. Il readback Production mostra inoltre due tabelle
+create dal provider, `_cf_KV` e `d1_migrations`: non si ignorano
+indiscriminatamente. Il loro SQL deve corrispondere al DDL del provider
+attualmente verificato, e tutte le righe ordinate di `d1_migrations`
+(id e nome) devono corrispondere senza lacune ai 21/5 file di migrazione
+correnti. Un dump che omette i metadati D1 fallisce chiuso: non
+ricostruire artificialmente un registro di migrazioni per farlo passare.
+Il formato interno del provider potrebbe cambiare e richiedere una
+nuova verifica esplicita, senza allentare automaticamente il gate.
+Richiede `recovery_control.mode='sealed'`
+con generazione esatta; un registro aperto non prova quiescenza.
+Per evitare falsi 'verdi' rifiuta schema mancante, extra, alterato,
+D1 scambiate, copia danneggiata, generazione errata o file cambiato
+durante la lettura. Non stampa dati degli utenti, chiavi o percorsi.
+
+L'esito e' **sempre**
+`offline-sqlite-physical-and-schema-integrity-only` con
+`operationalReadiness=not-attested`; serve in aggiunta alla firma
+degli archivi cifrati, non la sostituisce. Il test CI
+`cf08-sqlite-cold-snapshot.node.mjs` dimostra sullo schema corrente
+che una coppia SQLite **integra** puo' comunque avere perso un nuovo
+principal identity-only creato dopo il bookmark, senza che
+`integrity_check` o schema lo rivelino. Restano necessari:
+provenienza e completezza SQL, finestra di quiescenza, prova delle
+scritture post-snapshot, custodia e recupero chiavi, consistenza
+cross-D1, revoche e sessioni, RPO/RTO e autorizzazione distinta.
+Il file SQLite ricostruito e' in chiaro: non conservarlo come backup
+definitivo; proteggere lo spazio di lavoro e la sua cancellazione
+secondo il piano del custode ancora da approvare.
 
 ## Decisione tecnica sul tipo di recupero
 
@@ -159,6 +317,35 @@ snapshot precedente. Entrambi gli stati possono superare il censimento dei
 *floor* di consenso: quel censimento non confronta sessioni, revisioni sync,
 documenti cifrati o ogni altra mutazione di business. Il test è **solo SQLite
 locale**, non prova un restore Cloudflare né la conservazione degli ACK.
+
+## REST-2 — limite dimostrabile del restore post-bookmark (fixture, non collaudo live)
+
+La regressione `cf08-independent-owner-fence.node.mjs` conserva la D1
+applicativa prima della creazione di un secondo principal **identity-only**,
+senza consenso salute. La registrazione successiva e una sessione trusted sono
+presenti nella D1 corrente, ma assenti nella copia fisica precedente.
+Il censimento della D1 corrente rifiuta il principal privo di copertura
+indipendente, mentre quello della D1 precedente può ancora restituire
+`consistent-for-diagnostics-only`: la D1 Recovery non contiene una prova
+dell'esistenza del principal creato dopo il bookmark.
+
+La regressione `cf08-restore-preflight.node.mjs` simula anche una
+`replica/cancel` che ha prodotto `not-committed` avanzando la revisione
+primaria. Dopo un rollback **fisico** della sola D1 applicativa, con
+`RECOVERY_DB` e generazione invariati nella fixture, la richiesta originale
+può nuovamente superare il confronto-and-swap e registrare la replica. Ciò
+**non prova** che una route fitness sia pubblica o che un rollback sia
+avvenuto su Cloudflare: riproduce il failure path sotto credenziali/consenso
+sintetici e senza un nuovo pin anti-rollback.
+
+**STOP operativo:** non attribuire a un censimento dei soli owner/floor o a
+un precedente `not-committed` valore di prova dopo Time Travel. Prima di
+qualsiasi riapertura servono una fonte autenticata indipendente delle identità,
+sessioni e mutazioni post-bookmark, quiescenza del traffico, invalidazione
+documentata di prove CAS/sessioni precedenti, una generazione Recovery
+autenticamente avanzata, salvaguardia degli altri owner e recovery dei
+journal senza ACK inventati. La disponibilità di bookmark o le regressioni
+verdi non rendono supportato un restore completo o selettivo.
 
 ## Regole di blocco prima di qualsiasi prova provider
 

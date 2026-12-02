@@ -27,12 +27,36 @@ né generazione né flag. La verifica locale rifiuta configurazioni senza
 rifiuta flag o pin inattesi: in assenza di una fase di rollout esplicita,
 un deploy **deve fermarsi**, non disarmare il Worker per far passare il
 test. Prima di introdurre flag/pin reali servono un pin esterno autenticato,
-la custodia/restore verificati, gli adattamenti del workflow per verificare
-la fase attesa e GO specifico. Dopo l'attivazione, verificare la versione
+la custodia/restore verificati, la configurazione indipendente del gate di
+rilascio e il GO specifico. Dopo l'attivazione, verificare la versione
 100% attiva e il pin effettivo su **entrambi** i Worker; `keep_vars` da
 solo non prova l'assenza di rollback, né la coerenza di due deployment
 interrotti a metà. Un flag rimosso o una generazione divergente richiede
 **STOP**, non fallback all'ingresso identity-only.
+
+La catena di rilascio dopo il gate exact-SHA invoca
+`scripts/check-cloudflare-release-recovery.mjs` per API/AuthGate, Kinde e
+frontend. Con le credenziali indipendenti `CLOUDFLARE_WORKERS_READ_TOKEN` e
+`CLOUDFLARE_D1_READ_TOKEN` verifica il registro sigillato e le versioni attive
+in modalità inerte. Le due credenziali sono di sola lettura, separate tra loro
+e dal token Wrangler. Finché nessun input Recovery è configurato, conserva
+il percorso inerte con verifica dei binding privati e dell'isolamento.
+
+Per i rilasci ordinari dopo il rollout configurare, da prove esterne approvate,
+`LOGBOOK_RECOVERY_RELEASE_GENERATION` con la generazione esatta e monotona,
+`LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION` con il JSON firmato offline e
+`LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI` con la chiave pubblica autenticata.
+Custodire fuori da GitHub la chiave privata, il registro monotono originale
+e le evidenze di recupero. Verificare gli accessi a queste variabili e non
+ricavarle da Cloudflare. Da quel momento il gate richiede `armed`, firma
+valida, entrambe le versioni al 100% con pin e flag attesi e D1 Recovery
+`open` alla generazione approvata. Il preflight API può vedere la versione
+legale precedente prevista mantenendo pin, flag e UUID D1 rigorosi.
+
+Input parziali, una fase intermedia o uno stato incoerente fermano il rilascio.
+Durante B/C usare i readback dell'operatore con i permessi specifici della
+fase. Un normale rilascio conserva pin e flag esterni. L'unseal e il
+passaggio da una fase all'altra restano passaggi operativi distinti. Il controllo non sostituisce le prove di custodia, ripristino o GO.
 
 ## Controllo combinato della fase attiva, senza operazioni live
 
@@ -43,18 +67,35 @@ Il comando read-only `node scripts/check-cloudflare-recovery-phase-d1.mjs
 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (sola lettura Worker),
 `CLOUDFLARE_D1_READ_TOKEN` (sola lettura D1) e, per ogni fase diversa
 da `inert`, `LOGBOOK_EXPECTED_RECOVERY_GENERATION` fornito da
-una **fonte esterna al database/Worker**, custodita e autenticata con procedura
-separata. Non ricavare il valore atteso leggendo prima la stessa D1.
+una **fonte esterna al database/Worker**. Prima di interrogare Cloudflare, il
+CLI richiede inoltre un'attestazione firmata offline
+(`LOGBOOK_RECOVERY_PIN_ATTESTATION_FILE`), la chiave pubblica Ed25519 SPKI
+precedentemente autenticata (`LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI`, DER base64)
+e il minimo monotono mantenuto fuori dalla D1
+(`LOGBOOK_RECOVERY_MINIMUM_GENERATION`). La firma deve essere quella
+dell'attestazione operativa approvata, non generata dal verificatore.
+La chiave privata di firma non va inserita in repository, CI, provider o chat.
+Non ricavare pin, chiave pubblica o minimo leggendo la stessa D1.
+La verifica della firma prova soltanto la corrispondenza a **quella**
+chiave pubblica: fonte, controllo degli accessi e persistenza anti-rollback
+della chiave pubblica e del minimo richiedono evidenze indipendenti.
+La fase `inert` non richiede né genera una firma.
 
 Per `inert` sono richiesti `sealed/generation=1` e l'assenza del valore
 di generazione atteso. Per le fasi successive sono richiesti `open`,
 generazione esatta e avanzata rispetto alla baseline `sealed/1`. Il programma
-effettua una `SELECT` prima delle prove Worker e un'altra `SELECT` dopo,
-rifiuta divergenze, errori provider o versioni Worker non attese, e mostra
-solo `consistent-identity-recovery-readback-only` con
-`operationalReadiness=not-attested`. D1 è interrogata via API con permesso
-di lettura distinto dal token per le verifiche di Worker; **nessun** update,
-INSERT, pin, unseal, restore o modifica a segreti.
+effettua una `SELECT` prima delle prove Worker e un'altra `SELECT` dopo.
+Ciascuna lettura include, nella stessa istruzione SQL, modalità/generazione,
+conteggio dei proprietari, somma delle revisioni monotone `change_seq`,
+conteggi dei cutoff e di quelli finalizzati e conteggio dei deny account.
+Una decisione che modifica questi aggregati tra le due letture causa **STOP**,
+anche se la generazione rimane identica. Divergenze, errori provider o versioni
+Worker non attese fermano il controllo. L'esito resta soltanto
+`consistent-identity-recovery-readback-only` con
+`operationalReadiness=not-attested`. Servono due credenziali **distinte**:
+Worker sola lettura e D1 sola lettura; la loro differenza non attesta da sola
+scopes/IAM, da verificare separatamente. Nessun update, INSERT, pin, unseal,
+restore o modifica a segreti.
 
 **Limiti:** due letture non formano una transazione atomica cross-D1,
 non impediscono un cambiamento ABA tra osservazioni, non autenticano
@@ -64,7 +105,10 @@ IAM, continuità del consenso o GO fitness. Il precedente comando
 **solo** i Worker ed è insufficiente come gate operativo completo.
 Il nuovo programma rimane diagnostico: i preflight di custodia, pin
 autenticato e restore, il censimento di revoche e il GO specifico
-precedono qualsiasi attivazione.
+precedono qualsiasi attivazione. Il [runbook di recupero](cloudflare-d1-recovery.md)
+documenta anche la coppia di archivi cifrati offsite e il verificatore
+offline dell'integrità dei byte firmati: non sostituisce la prova di restore,
+la custodia del minimo monotono né la storia di tutte le scritture.
 
 ## Gate indipendenti prima di qualsiasi modifica
 
@@ -87,7 +131,7 @@ precedono qualsiasi attivazione.
 | `auth-gate-only` | Binding Recovery + pin + flag | Binding Recovery + pin |
 | `armed` | Binding Recovery + pin + flag | Binding Recovery + pin + flag |
 
-Eseguire il readback dopo ogni passaggio. Uno stato parziale differente da quello atteso ferma la sequenza. Questa prova attesta binding e versioni attive per ciascun Worker durante la lettura. Schema, modalità e generazione della D1, custodia, recuperabilità e IAM richiedono le prove indipendenti del preflight. Prima di armare il pin e l'opt-in serve il rilascio revisionato che passa le attese corrette ai workflow di deploy e mantiene pin, flag e segreti nei successivi deploy Wrangler.
+Eseguire il readback dopo ogni passaggio. Uno stato parziale differente da quello atteso ferma la sequenza. Questa prova attesta binding e versioni attive per ciascun Worker durante la lettura. Schema, modalità e generazione della D1, custodia, recuperabilità e IAM richiedono le prove indipendenti del preflight. Prima di armare il pin e l'opt-in verificare il gate e gli input indipendenti previsti per i successivi deploy Wrangler.
 
 **Fase B — readiness monotona.** Solo dopo GO Recovery separato e prove di restore, portare il registro in `open` mediante procedura monotona approvata; ricontrollare schema, generazione, deny e floor. Predisporre nei due Worker il medesimo `CF06_RECOVERY_GENERATION` canonico in configurazione esterna verificata. Non derivare un nuovo pin dalla D1 dopo un rollback; una generazione differente sospende il rollout.
 

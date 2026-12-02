@@ -23,7 +23,7 @@ import { adoptRetiredReplicaHandoff, matchRetiredReplicaDraftCloud } from '../..
 import { stageCloudflareReplicaClaim, resumeCloudflareReplicaClaim } from '../../../src/lib/sync/cloudReplicaClaimRecovery';
 import { prepareCloudflareCommit } from '../../../src/lib/sync/cloudReplicaCommit';
 import { readAccountCloudDocument } from '../../../src/lib/sync/cloudDocumentRead';
-import { CloudReplicaCapacityError } from '../../../src/lib/sync/cloudReplicaTransport';
+import { CloudReplicaCapacityError, CloudReplicaTransportError } from '../../../src/lib/sync/cloudReplicaTransport';
 import { parseRetiredReplicaConflictDecisions } from '../../../src/lib/sync/retiredReplicaConflictDecisionRecord';
 import { inspectRetiredReplicaConflictDecisions, recordRetiredReplicaConflictDecision } from '../../../src/lib/sync/retiredReplicaConflictDecisions';
 import { REPLICA_CLOCK_SKEW_MARGIN_MS } from '../../../src/lib/sync/replicaProtocol';
@@ -620,6 +620,144 @@ describe('retired replica handoff to a new causal actor', () => {
         expect(readAccountCloudDocument(batch.documents[0].document, 'retired handoff test', uid, '', accountKey)
             .business.profile).toMatchObject({ height: '171' });
     });
+
+    it('matches a null cloud consent field while preserving separately trusted local consent', async () => {
+        const original = (await readLocal(owner))!;
+        const cloud = await checkpoint();
+        const root = cloud.documents.get('')!;
+        const withCloudConsent = (consent: unknown) => ({ ...cloud, documents: new Map(cloud.documents)
+            .set('', { ...root, business: { ...root.business, legalConsent: consent } }) });
+        expect(preflightRetiredReplicaRecovery(uid, original, withCloudConsent(null), control(), catalog))
+            .toMatchObject({ kind: 'baseline-unchanged' });
+        expect(preflightRetiredReplicaRecovery(uid, original,
+            withCloudConsent({ ...legal, acceptedAt: '2026-11-17T00:00:00.000Z' }), control(), catalog))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+        expect(preflightRetiredReplicaRecovery(uid, {
+            ...original, data: { ...original.data, legalConsent: { ...legal, acceptedAt: '2026-11-17T00:00:00.000Z' } },
+        }, withCloudConsent(null), control(), catalog))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'local-replay-diverged' });
+    });
+
+    it('matches only an absent plan without losing any saved planning field or origin', async () => {
+        const original = (await readLocal(owner))!;
+        const snapshot = await checkpoint();
+        const root = snapshot.documents.get('')!;
+        // The helper projects a local default. The real D1 writer seals null.
+        const cloud = { ...snapshot, documents: new Map(snapshot.documents).set('', {
+            ...root, business: { ...root.business, nutritionPlanning: null, nutritionPlanningOrigin: null },
+        }) };
+        const preview = (planning: Pick<UserData, 'nutritionPlanning' | 'nutritionPlanningOrigin'>) =>
+            preflightRetiredReplicaRecovery(uid, {
+                ...original, baseline: { ...original.baseline, ...planning }, data: { ...original.data, ...planning },
+            }, cloud, control(), catalog);
+
+        expect(preview({ nutritionPlanning: {} as UserData['nutritionPlanning'] }))
+            .toMatchObject({ kind: 'baseline-unchanged' });
+        expect(preview({ nutritionPlanning: { notes: 'Piano già salvato' } as UserData['nutritionPlanning'] }))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+        expect(preview({ nutritionPlanning: {} as UserData['nutritionPlanning'], nutritionPlanningOrigin: 'user-edited' }))
+            .toMatchObject({ kind: 'reconciliation-required', reason: 'cloud-diverged' });
+    });
+
+    it.each(['rollback', 'document', 'metadata', 'active-lineage', 'possible-lost-ack'] as const)(
+        'preserves the unclaimed transfer and ciphertext if first staging sees %s', async reason => {
+            const original = (await readLocal(owner))!;
+            const cloud = await checkpoint();
+            const draft = buildRetiredReplicaTransferDraft(uid, original, cloud, control(), catalog);
+            await stageRetiredReplicaTransferDraft(owner, original, draft, () => true);
+            const before = (await readLocal(owner))!;
+            const ciphertext = await get(storageKey);
+            const revision = reason === 'rollback' ? 7 : 9;
+            const candidate = { ...cloud, revision, documents: new Map(cloud.documents) };
+            const root = cloud.documents.get('')!;
+            if (reason === 'document') candidate.documents.set('', { ...root, business: { ...root.business,
+                profile: { height: '178' } } });
+            if (reason === 'metadata') candidate.documents.set('', { ...root, sync: { ...parseSyncMeta(root.sync),
+                clock: { s05: 1 } } });
+            const nextControl = { ...control(reason === 'active-lineage' ? { status: 'active' }
+                : reason === 'possible-lost-ack' ? { lastSeq: before.pending[0].seq } : {}), revision };
+            await expect(stageCloudflareReplicaClaim(owner, candidate, nextControl,
+                successor.replicaId, () => true, before.revision)).rejects.toThrow(/rientro D1 sospeso/);
+            expect(await get(storageKey)).toBe(ciphertext);
+            expect(await readLocal(owner)).toEqual(before);
+        },
+    );
+
+    it('re-stages an uncommitted retired transfer after a membership-only revision change', async () => {
+        const { cloud, draft, intent, source } = await staged();
+        const newer = { ...control(), revision: 9 };
+        const claimed = { ...newer, revision: 10, replicas: {
+            ...newer.replicas,
+            s04: { ...successor, status: 'active' as const, lastSeq: 0, checkpointClock: {} },
+        } };
+        let latestControl: CloudReplicaControlSnapshot = newer;
+        const transport = {
+            replayStoredClaim: vi.fn(async (request: typeof intent) => {
+                if (request.mutationId === intent.mutationId) throw new CloudReplicaTransportError(409);
+                latestControl = claimed;
+                return { mutationId: request.mutationId, action: 'register' as const,
+                    revision: 10, currentRevision: 10, reconciliationRequired: false,
+                    replayed: false, baseSeq: 0, replica: successor };
+            }),
+            claimMutationOutcome: vi.fn(async () => ({
+                outcome: 'not-committed' as const, currentRevision: 9,
+            })),
+            control: vi.fn(async () => latestControl),
+            scanAll: vi.fn(async () => ({ revision: latestControl.revision, fenceEpoch: 5, consentRevision: 1,
+                documents: [...cloud.documents].map(([path, document]) => ({ path, revision: 8,
+                    document: sealCloudDocument(accountKey, uid, path, document.business, parseSyncMeta(document.sync)) })),
+            })),
+        };
+
+        expect(await resumeCloudflareReplicaClaim(owner, accountKey, transport, 'csrf-token', () => true))
+            .toBe('retry-staged');
+        expect(transport.claimMutationOutcome).toHaveBeenCalledWith(intent, 'csrf-token');
+        expect(transport.control).toHaveBeenCalledTimes(2);
+        expect(transport.replayStoredClaim).toHaveBeenCalledOnce();
+        const stored = (await readLocal(owner))!;
+        expect(stored.cloudflareReplicaClaim).toMatchObject({ expectedRevision: 9, currentReplica: intent.currentReplica });
+        expect(stored.cloudflareReplicaClaim?.mutationId).not.toBe(intent.mutationId);
+        expect(stored.retiredReplicaTransferDraft).toEqual(draft);
+        expect(stored.pending).toEqual(source.pending);
+        expect(stored.replica).toEqual(source.replica);
+
+        expect(await resumeCloudflareReplicaClaim(owner, accountKey, transport, 'csrf-token', () => true)).toBe('adopted');
+        expect(transport.replayStoredClaim).toHaveBeenNthCalledWith(2, stored.cloudflareReplicaClaim, 'csrf-token');
+        const adopted = (await readLocal(owner))!;
+        expect(adopted.replica).toEqual(successor);
+        expect(adopted.data.profile?.height).toBe('171');
+        expect(adopted.pending.every(op => op.actorId === 's04')).toBe(true);
+        expect(adopted.retiredReplicaTransferDraft).toEqual(draft);
+        expect(adopted.cloudflareReplicaClaim).toBeUndefined();
+    });
+
+    it.each(['changed-document', 'possible-lost-ack'] as const)(
+        'keeps the original ciphertext and claim when a retired rebase sees %s', async reason => {
+            const { cloud, intent, source } = await staged();
+            const oldCiphertext = await get(storageKey);
+            const transport = {
+                replayStoredClaim: vi.fn(async () => { throw new CloudReplicaTransportError(409); }),
+                claimMutationOutcome: vi.fn(async () => ({ outcome: 'not-committed' as const, currentRevision: 9 })),
+                control: vi.fn(async () => ({
+                    ...control(reason === 'possible-lost-ack' ? { lastSeq: source.pending[0].seq } : {}), revision: 9,
+                })),
+                scanAll: vi.fn(async () => ({ revision: 9, fenceEpoch: 5, consentRevision: 1,
+                    documents: [...cloud.documents].map(([path, item]) => ({ path, revision: 9,
+                        document: sealCloudDocument(accountKey, uid, path,
+                            reason === 'changed-document' ? { ...item.business, profile: { height: '176' } } : item.business,
+                            parseSyncMeta(item.sync)) })),
+                })),
+            };
+
+            expect(await resumeCloudflareReplicaClaim(owner, accountKey, transport, 'csrf-token', () => true))
+                .toBe('reconciliation-required');
+            expect(transport.replayStoredClaim).toHaveBeenCalledOnce();
+            expect(transport.claimMutationOutcome).toHaveBeenCalledWith(intent, 'csrf-token');
+            expect(transport.scanAll).toHaveBeenCalledOnce();
+            expect(await get(storageKey)).toBe(oldCiphertext);
+            expect(await readLocal(owner)).toEqual(source);
+        },
+    );
 
     it('stops after an unexpected concurrent old-actor edit even if the claim response was successful', async () => {
         const { cloud, intent, source } = await staged();

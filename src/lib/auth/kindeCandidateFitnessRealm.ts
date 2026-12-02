@@ -42,6 +42,7 @@ export type KindeCandidateFitnessSnapshot = Readonly<{
 }>;
 
 type MutationOutcome = Awaited<ReturnType<typeof submitKindeCandidateDomainIntent>>;
+type SaveStatus = { kind: 'local-pending' | 'cloud-acknowledged'; vault: PersistedVaultControl };
 type DraftHandle = KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
     | KindeSleepDraft | KindeStepsDraft | KindeCardioDraft | KindeCycleDraft | KindeWorkoutDraft | KindeHistoryWorkoutDraft;
 type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
@@ -49,6 +50,7 @@ type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
 export type KindeCandidateFitnessRealm = {
     isCurrent: () => boolean;
     isOfflinePendingCurrent: () => boolean;
+    isConfirmedRefreshCurrent: () => boolean;
     snapshot: () => KindeCandidateFitnessSnapshot | null;
     refresh: () => Promise<KindeCandidateFitnessSnapshot>;
     submit: (operation: DomainOperationBatch) => Promise<MutationOutcome>;
@@ -103,7 +105,7 @@ export async function openKindeCandidateFitnessRealm({
     let workoutDraft: Awaited<ReturnType<typeof openKindeCandidateWorkoutDraft>> | null = null;
     let historyWorkoutDraft: KindeCatalogDraftController<KindeHistoryWorkoutDraft> | null = null;
     let needsReconciliation = false;
-    let pendingVault: PersistedVaultControl | null = null;
+    let saveStatus: SaveStatus | null = null;
     let sessionPermit: KindeSessionDeadline | null = null;
     const offline = () => navigator.onLine === false;
     const current = () => {
@@ -124,17 +126,23 @@ export async function openKindeCandidateFitnessRealm({
     // Retained views and edit witnesses also need its offline replica/vault
     // fence; using the view check inside the journal would make it recursive.
     const viewPermitted = () => permitted() && (!offline() || offlineJournal?.isCurrent() === true);
-    // Evidence about an already saved operation can outlive the offline view.
-    // It does not carry an unlocked key or entitle the caller to read the archive.
-    const isOfflinePendingCurrent = () => {
-        if (!offline() || !pendingVault) return false;
+    // A verified save can outlive the view. Its status holds no plaintext
+    // and is valid only for the session and vault that performed the save.
+    const sameSaveScope = (vault: PersistedVaultControl) => {
         try {
             assertNoLocalPurge(owner);
-            if (permitted() && equal(readVaultControl(owner), pendingVault)) return true;
-        } catch { /* An unreadable fence cannot preserve the status. */ }
-        pendingVault = null;
+            return permitted() && equal(readVaultControl(owner), vault);
+        } catch { return false; }
+    };
+    const isSaveStatusCurrent = (kind: SaveStatus['kind']) => {
+        if (saveStatus?.kind !== kind) return false;
+        if (sameSaveScope(saveStatus.vault)) return true;
+        saveStatus = null;
+        if (kind === 'cloud-acknowledged') sessionPermit = null;
         return false;
     };
+    const isOfflinePendingCurrent = () => offline() && isSaveStatusCurrent('local-pending');
+    const isConfirmedRefreshCurrent = () => isSaveStatusCurrent('cloud-acknowledged');
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
     const closeDrafts = () => {
         routineDraft?.handle.close();
@@ -179,7 +187,7 @@ export async function openKindeCandidateFitnessRealm({
         sessionPermit = permit;
         offlineJournal = journal;
         needsReconciliation = false;
-        pendingVault = null;
+        saveStatus = null;
         visible = snapshot;
         return structuredClone(snapshot);
     };
@@ -225,14 +233,22 @@ export async function openKindeCandidateFitnessRealm({
             });
             requirePermit();
             saved?.();
-            // A pending journal must be reconciled before another online intent.
-            // Preserve only the evidence needed to report the durable local save.
             if (result.kind === 'local-pending') {
                 needsReconciliation = true;
-                pendingVault = vaultBeforeSubmit?.phase === 'active' ? vaultBeforeSubmit : null;
+                saveStatus = vaultBeforeSubmit?.phase === 'active'
+                    ? { kind: result.kind, vault: vaultBeforeSubmit } : null;
             } else {
                 try { await load(); } catch {
                     visible = null;
+                    offlineJournal = null;
+                    // The writer already verified the receipt and persisted its ACK.
+                    // Failed rehydration blocks new writes without undoing that fact.
+                    if (result.kind === 'cloud-acknowledged'
+                        && vaultBeforeSubmit?.phase === 'active' && sameSaveScope(vaultBeforeSubmit)) {
+                        needsReconciliation = true;
+                        saveStatus = { kind: result.kind, vault: vaultBeforeSubmit };
+                        return result;
+                    }
                     sessionPermit = null;
                 }
             }
@@ -282,8 +298,9 @@ export async function openKindeCandidateFitnessRealm({
     };
 
     return {
-        isCurrent: viewPermitted,
+        isCurrent: () => saveStatus?.kind !== 'cloud-acknowledged' && viewPermitted(),
         isOfflinePendingCurrent,
+        isConfirmedRefreshCurrent,
         snapshot: () => viewPermitted() && visible && (offline() || !needsReconciliation)
             ? structuredClone(visible) : null,
         close: () => {
@@ -291,7 +308,7 @@ export async function openKindeCandidateFitnessRealm({
             closeDrafts();
             visible = null;
             offlineJournal = null;
-            pendingVault = null;
+            saveStatus = null;
             sessionPermit = null;
         },
         refresh: async () => {
@@ -301,7 +318,7 @@ export async function openKindeCandidateFitnessRealm({
             busy = true;
             visible = null;
             offlineJournal = null;
-            pendingVault = null;
+            saveStatus = null;
             sessionPermit = null;
             try { return await load(); }
             finally { busy = false; }

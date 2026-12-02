@@ -1,5 +1,16 @@
 # TheLogBook — migrazione Cloudflare: runbook e checkpoint storici
 
+## HOST-1 — riscontro IONOS DNSSEC con nameserver esterni (02/12/2026)
+
+**Risposta IONOS ricevuta il 02/12/2026:** IONOS conferma la possibilità di richiedere al supporto il DS manuale per `thelogbook.me` con nameserver Cloudflare esterni. Sono richiesti `Key Tag`, `Algorithm`, `Digest Type`, `Digest` e anche i dati `DNSKEY` (`Flags`, `Protocol`, algoritmo e `Public Key`). Non confondere i campi DS con quelli DNSKEY; il provider dovrà fornire dati coerenti, senza inserirne di inventati. Non esiste ancora un DS Cloudflare da trasmettere, perché DNSSEC sul provider è disabilitato.
+
+**Preflight prima delle scritture:** (1) confermare delega NS e presenza/assenza DS direttamente presso il parent `.me` con DNS/resolver validanti; (2) leggere Cloudflare e verificare HTTPS, login, MX/DKIM e disponibilità del sito; (3) chiedere tempi e canale di correzione/rimozione urgente DS perché l'assistenza **non garantisce una finestra di recupero**; (4) chiarire eventuali costi e se Domain Guard sia davvero attivo, senza disattivarlo né attivare pacchetti aggiuntivi automaticamente; (5) verificare se CDS/CDNSKEY Cloudflare possano essere recepiti dal registrar, senza assumere né pubblicazione automatica né assenza di DS.
+
+**Esecuzione futura subordinata ai GO:** attivare la firma solo in Cloudflare dopo consenso mirato, verificare i parametri reali generati, inoltrarli a IONOS **solo dopo consenso separato per la pubblicazione DS** e coordinare la conferma di inserimento. Eseguire postflight indipendente DS/DNSKEY/RRSIG e catena validata su più resolver, con fail-closed in caso di `SERVFAIL`; controllare sito, autenticazione, HTTPS e posta. Il possibile recupero prevede prima correzione/rimozione del DS presso IONOS e scadenza cache, non disattivazione anticipata della firma con DS al parent ancora pubblicato.
+
+**Nessuna modifica Production effettuata per questo riscontro**; resta valida la sequenza dettagliata della sezione DNSSEC sottostante. [Fonte IONOS](https://www.ionos.it/aiuto/domini/utilizzare-un-proprio-name-server/dnssec-con-name-server-esterni/) · [Cloudflare DNSSEC](https://developers.cloudflare.com/dns/dnssec/).
+
+---
 > **Percorso corrente (30/11/2026):** TheLogBook usa la D1 applicativa
 > **Production** e la D1 **Recovery Production** indipendente; non predisporre
 > D1 remote di test/staging né conservare dati di collaudo. Il readback

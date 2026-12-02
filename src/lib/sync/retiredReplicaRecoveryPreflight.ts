@@ -1,5 +1,5 @@
 import equal from 'fast-deep-equal';
-import type { CachedGlobalCatalog } from '../../types';
+import type { CachedGlobalCatalog, UserData } from '../../types';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import type { CloudReplicaControlSnapshot } from './cloudReplicaTransport';
 import { projectDocuments, type DocumentData } from './documentProjection';
@@ -217,6 +217,64 @@ function describeCloudDivergence(
             new Map([...cloud.documents].map(([path, document]) => [path, document.business]))).length };
 }
 
+/** Confirm the old incarnation is retired without inferring an ACK from its inherited counter. */
+export function retiredReplicaLineageBlocker(
+    local: LocalEnvelope, control: CloudReplicaControlSnapshot, nowMs = Date.now(),
+): 'no-old-replica' | 'unverifiable-lineage' | 'replica-active' | 'possible-lost-ack' | null {
+    const previous = local.replica;
+    if (!previous || previous.slot !== local.actorId) {
+        return 'no-old-replica';
+    }
+    const parsed = parseReplicaControl({
+        protocolVersion: 3, consentRevision: control.consentRevision, replicas: control.replicas,
+        mutation: { slot: previous.slot, action: 'checkpoint' },
+    });
+    const entry = parsed.replicas[previous.slot];
+    const baselineSlotSeq = Object.values(local.syncMetaByDocument).reduce((maximum, meta) => Math.max(
+        maximum, meta.clock[previous.slot] ?? 0,
+        meta.writer?.slot === previous.slot ? meta.writer.seq : 0,
+    ), 0);
+    // A recorded incarnation must have a monotone successor in the same
+    // slot. D1 forbids reusing a replica ID, and atomically advances lastSeq
+    // with each committed writer; that counter also survives slot reuse.
+    // Contradictory lineage cannot rule out an old commit, even if the remote
+    // business baseline is still identical.
+    if (!entry || entry.generation < previous.generation
+        || (entry.generation === previous.generation && entry.replicaId !== previous.replicaId)
+        || (entry.generation > previous.generation && entry.replicaId === previous.replicaId)
+        || entry.lastSeq < baselineSlotSeq) {
+        return 'unverifiable-lineage';
+    }
+    const sameIncarnation = entry.replicaId === previous.replicaId
+        && entry.generation === previous.generation;
+    if (sameIncarnation && isReplicaMembershipEligible(entry, nowMs)) {
+        return 'replica-active';
+    }
+    // D1 inherits lastSeq when a slot is reused. Even a NEW generation with
+    // an overlapping sequence cannot disprove a lost ACK from its predecessor:
+    // the counter alone identifies neither the committed incarnation nor its
+    // immutable body. Only a content-bound receipt can close that journal.
+    if (local.pending.some(op => op.seq <= entry.lastSeq)) {
+        return 'possible-lost-ack';
+    }
+    return null;
+}
+
+/** Project an absent plan in the representation the authenticated writer uses. */
+export function projectRetiredReplicaDocuments(
+    data: UserData, catalog: CachedGlobalCatalog, referenceRoot: DocumentData | undefined,
+): Map<string, DocumentData> {
+    const documents = projectDocuments(data, catalog);
+    const root = documents.get('');
+    // Hydration can parse a null plan as {}. Treat only that exact empty
+    // value without a known origin as absent, and only against a null plan.
+    if (root && referenceRoot?.nutritionPlanning === null && referenceRoot.nutritionPlanningOrigin === null
+        && equal(root.nutritionPlanning, {}) && root.nutritionPlanningOrigin === null) {
+        root.nutritionPlanning = null;
+    }
+    return documents;
+}
+
 /**
  * Read-only precondition for a future explicit recovery. Even an unchanged
  * baseline is not permission to claim, rewrite or acknowledge: the remote
@@ -243,45 +301,22 @@ export function preflightRetiredReplicaRecovery(
         || local.cloudflareReplicaRetirement || local.cloudflareReplicaCancellation) {
         return { kind: 'reconciliation-required', reason: 'transition' };
     }
-    const previous = local.replica;
-    if (!previous || previous.slot !== local.actorId) {
-        return { kind: 'reconciliation-required', reason: 'no-old-replica' };
-    }
-    const parsed = parseReplicaControl({
-        protocolVersion: 3, consentRevision: control.consentRevision, replicas: control.replicas,
-        mutation: { slot: previous.slot, action: 'checkpoint' },
-    });
-    const entry = parsed.replicas[previous.slot];
-    const baselineSlotSeq = Object.values(local.syncMetaByDocument).reduce((maximum, meta) => Math.max(
-        maximum, meta.clock[previous.slot] ?? 0,
-        meta.writer?.slot === previous.slot ? meta.writer.seq : 0,
-    ), 0);
-    // A recorded incarnation must have a monotone successor in the same
-    // slot. D1 forbids reusing a replica ID, and atomically advances lastSeq
-    // with each committed writer; that counter also survives slot reuse.
-    // Contradictory lineage cannot rule out an old commit, even if the remote
-    // business baseline is still identical.
-    if (!entry || entry.generation < previous.generation
-        || (entry.generation === previous.generation && entry.replicaId !== previous.replicaId)
-        || (entry.generation > previous.generation && entry.replicaId === previous.replicaId)
-        || entry.lastSeq < baselineSlotSeq) {
-        return { kind: 'reconciliation-required', reason: 'unverifiable-lineage' };
-    }
-    const sameIncarnation = entry.replicaId === previous.replicaId
-        && entry.generation === previous.generation;
-    if (sameIncarnation && isReplicaMembershipEligible(entry, nowMs)) {
-        return { kind: 'reconciliation-required', reason: 'replica-active' };
-    }
-    // D1 inherits lastSeq when a slot is reused. Even a NEW generation with
-    // an overlapping sequence cannot disprove a lost ACK from its predecessor:
-    // the counter alone identifies neither the committed incarnation nor its
-    // immutable body. Only a content-bound receipt can close that journal.
-    if (local.pending.some(op => op.seq <= entry.lastSeq)) {
-        return { kind: 'reconciliation-required', reason: 'possible-lost-ack' };
-    }
+    const lineageBlocker = retiredReplicaLineageBlocker(local, control, nowMs);
+    if (lineageBlocker) return { kind: 'reconciliation-required', reason: lineageBlocker };
 
-    const base = projectDocuments(local.baseline, catalog);
-    const current = projectDocuments(local.data, catalog);
+    const cloudRoot = cloud.documents.get('')?.business;
+    const base = projectRetiredReplicaDocuments(local.baseline, catalog, cloudRoot);
+    const current = projectRetiredReplicaDocuments(local.data, catalog, cloudRoot);
+    const baseRoot = base.get('');
+    const currentRoot = current.get('');
+    // Hydration obtains consent from the trusted Kinde/D1 status, while a
+    // normal fitness write leaves the corresponding encrypted field null.
+    // Compare that exact cloud representation only when local consent agrees.
+    if (baseRoot && currentRoot && cloudRoot?.legalConsent === null
+        && equal(local.baseline.legalConsent, local.data.legalConsent)) {
+        baseRoot.legalConsent = null;
+        currentRoot.legalConsent = null;
+    }
     // A divergent cloud is not evidence of a remote conflict until the
     // original journal itself accounts for the local business version.
     // Keep this proof ahead of diagnostics that compare local and remote.

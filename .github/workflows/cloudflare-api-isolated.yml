@@ -68,7 +68,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/verify-cloudflare-api-provider.mjs
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
+          LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
+          LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+        run: node scripts/check-cloudflare-release-recovery.mjs api
       - name: Audit dependency install and verify private config
         if: steps.relevance.outputs.required == 'true'
         run: |
@@ -90,7 +95,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/verify-cloudflare-api-provider.mjs --allow-prior-pair
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
+          LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
+          LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+        run: node scripts/check-cloudflare-release-recovery.mjs api --before-worker-deploy
       - name: Verify main lease again immediately before provider writes
         if: steps.relevance.outputs.required == 'true'
         shell: bash
@@ -124,4 +134,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/verify-cloudflare-api-provider.mjs
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+          LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
+          LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
+          LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+        run: node scripts/check-cloudflare-release-recovery.mjs api

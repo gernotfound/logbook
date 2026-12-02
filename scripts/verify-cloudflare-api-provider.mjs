@@ -33,7 +33,7 @@ const PRIOR_LEGAL_BINDINGS = [
 // require an independently authorized provider readback, not a broader
 // deployment credential with permission to execute remote SQL.
 export async function verifyPrivateWorkerBindings({ account, bearer, request = fetch,
-  allowPriorPair = false, identityRecovery = undefined }) {
+  allowPriorPair = false, allowPriorLegal = allowPriorPair, identityRecovery = undefined }) {
   assert.ok(identityRecovery === undefined || !allowPriorPair,
     'identity Recovery phase requires strict current bindings');
   const recoveryExpectation = expectedIdentityRecoveryBindings(identityRecovery, 'auth-gate');
@@ -80,7 +80,7 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
     ].sort();
     assert.deepEqual(bindings.map(binding => binding.name).sort(), expectedNames,
       name + ': missing, duplicated or unapproved binding');
-    const legalSets = allowPriorPair ? [LEGAL_BINDINGS, PRIOR_LEGAL_BINDINGS] : [LEGAL_BINDINGS];
+    const legalSets = allowPriorLegal ? [LEGAL_BINDINGS, PRIOR_LEGAL_BINDINGS] : [LEGAL_BINDINGS];
     assert.ok(legalSets.some(legal => legal.every(([key, value]) => {
       const binding = bindings.find(item => item.name === key);
       return binding?.type === 'plain_text' && binding.text === value;
