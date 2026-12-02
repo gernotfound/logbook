@@ -107,7 +107,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(readWorkoutTimerSnapshot(owner)).toEqual(snapshot);
             expect((await readLocal(owner))?.data.activeWorkout?.globalStartTime).toBeUndefined();
         } finally {
-            useAppStore.setState({ setSyncedLocalWorkout: originalSetter });
+            act(() => { useAppStore.setState({ setSyncedLocalWorkout: originalSetter }); });
         }
     });
 
@@ -285,7 +285,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             await act(async () => { expect(await result.current.confirmWorkoutStart()).toBe(true); });
             expect((await readLocal(owner))?.data.activeWorkout?.globalStartTime).toBeGreaterThan(0);
             expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
-        } finally { useAppStore.setState({ setSyncedLocalWorkout: originalSetter }); }
+        } finally { act(() => { useAppStore.setState({ setSyncedLocalWorkout: originalSetter }); }); }
     });
 
     it('rejects a cloud-pending start if the matching IndexedDB write never happened', async () => {
@@ -301,7 +301,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             const { result } = renderHook(() => useWorkoutSession());
             await act(async () => { expect(await result.current.confirmWorkoutStart()).toBe(false); });
             expect((await readLocal(owner))?.data.activeWorkout?.globalStartTime).toBeUndefined();
-        } finally { useAppStore.setState({ setSyncedLocalWorkout: originalSetter }); }
+        } finally { act(() => { useAppStore.setState({ setSyncedLocalWorkout: originalSetter }); }); }
     });
 
     it('never starts or resets the timer when the prepared IndexedDB workout has a different identity', async () => {
@@ -324,7 +324,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect((await readLocal(owner))?.data.activeWorkout?.id).toBe(durable.id);
             expect(useAppStore.getState().localWorkout?.globalStartTime).toBeUndefined();
         } finally {
-            useAppStore.setState({ setSyncedLocalWorkout: originalSetter });
+            act(() => { useAppStore.setState({ setSyncedLocalWorkout: originalSetter }); });
         }
     });
 
@@ -369,7 +369,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             expect(readDeviceValueStrict(name, owner)).toBe(competingRaw);
             expect(useAppStore.getState().saveError).toMatch(/copia locale/i);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }
     });
 

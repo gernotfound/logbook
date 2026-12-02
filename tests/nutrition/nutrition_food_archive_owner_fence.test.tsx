@@ -34,7 +34,7 @@ describe('nutrition food archive owner isolation', () => {
             expect(dispatch).not.toHaveBeenCalled();
             expect(useAppStore.getState().userData?.customFoods?.some(item => item.id === food.id)).toBe(true);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
     it('refuses deletion of an unidentified food without opening confirmation or dispatching', async () => {
@@ -59,7 +59,7 @@ describe('nutrition food archive owner isolation', () => {
             expect(dispatch).not.toHaveBeenCalled();
             expect(showAlert).toHaveBeenCalledWith('Impossibile eliminare un alimento senza identificativo valido.');
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
 
@@ -87,7 +87,7 @@ describe('nutrition food archive owner isolation', () => {
             expect(showConfirm).toHaveBeenCalledOnce();
             expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'food.delete', id: 0 });
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
 
@@ -119,7 +119,7 @@ describe('nutrition food archive owner isolation', () => {
             expect(screen.getByRole('heading', { name: 'Modifica alimento' })).toBeDefined();
             expect(showAlert).not.toHaveBeenCalled();
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previousDispatch });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }
     });
 

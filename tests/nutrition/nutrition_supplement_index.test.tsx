@@ -121,7 +121,7 @@ describe('supplement intake catalogue lookups', () => {
                 await act(async () => { reject(new Error('failed old write')); await removing; });
                 expect(dialogAlert).not.toHaveBeenCalled();
             } finally {
-                useAppStore.setState({ dispatchDomainOperation: previous.dispatchDomainOperation });
+                act(() => { useAppStore.setState({ dispatchDomainOperation: previous.dispatchDomainOperation }); });
             }
         },
     );
@@ -140,7 +140,7 @@ describe('supplement intake catalogue lookups', () => {
             });
             expect(dispatch).toHaveBeenCalledTimes(2);
         } finally {
-            useAppStore.setState({ dispatchDomainOperation: previous });
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previous }); });
         }
     });
 
