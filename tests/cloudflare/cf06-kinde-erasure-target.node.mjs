@@ -971,6 +971,78 @@ void test('a sweep whose lease expires after an owner write cannot advance the c
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
 });
 
+
+void test('terminal SQL rejects one remaining owner residue at a time before committing the final receipt', async (t) => {
+  const { db, sqlite, attempt, identity, write } = await deletionAttemptFixture(t);
+  const recovery = openRecoveryFixture(t);
+  const { uid } = identity;
+  await write(db, identity);
+  sqlite.prepare(`INSERT INTO kinde_account_activity
+    (uid, first_observed_at_ms, last_recorded_at_ms) VALUES (?, ${D1_NOW_MS}, ${D1_NOW_MS})`).run(uid);
+  const intent = await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt));
+  assert.equal(await acceptKindeAccountErasure(db, recovery.db, intent), true);
+
+  const leaseToken = '4'.repeat(64);
+  const nowMs = sqlite.prepare(`SELECT ${D1_NOW_MS} AS now_ms`).get().now_ms;
+  const acknowledgedAtMs = nowMs - 1000;
+  sqlite.prepare('INSERT INTO kinde_account_erasure_provider_progress (uid) VALUES (?)').run(uid);
+  sqlite.prepare(`UPDATE kinde_account_erasure_provider_progress
+    SET lease_epoch = 1, lease_token = ?, lease_until_ms = ?,
+      present_at_ms = ?, delete_started_at_ms = ?, delete_acknowledged_at_ms = ?
+    WHERE uid = ?`).run(leaseToken, nowMs + 60_000,
+    acknowledgedAtMs, acknowledgedAtMs, acknowledgedAtMs, uid);
+  // This is a deliberately synthetic SQL ACK: the test verifies the database
+  // terminal transaction independently, not evidence from the Kinde provider.
+  const complete = sqlite.prepare(`INSERT INTO kinde_account_erasure_completions
+    (uid, completed_at_ms, lease_epoch, lease_token)
+    VALUES (?, ${D1_NOW_MS}, 1, ?)`);
+  const count = table => sqlite.prepare('SELECT COUNT(*) AS n FROM ' + table + ' WHERE uid = ?').get(uid).n;
+  const assertBlocked = label => {
+    assert.throws(() => complete.run(uid, leaseToken),
+      /kinde-account-erasure-completion-fenced/, label);
+    assert.equal(count('kinde_account_erasure_completions'), 0, label + ': no terminal proof');
+    assert.equal(sqlite.prepare('SELECT status FROM auth_principals WHERE uid = ?').get(uid).status,
+      'disabled', label + ': principal stays disabled');
+    assert.equal(count('kinde_erasure_targets'), 1, label + ': encrypted target remains recoverable');
+  };
+
+  sqlite.prepare('DELETE FROM auth_sessions WHERE uid = ?').run(uid);
+  assert.equal(count('kinde_account_activity'), 1);
+  assertBlocked('foreground activity remains');
+  sqlite.prepare('DELETE FROM kinde_account_activity WHERE uid = ?').run(uid);
+
+  sqlite.prepare(`INSERT INTO kinde_deletion_oauth_attempts
+    (state_hash, browser_hash, session_hash, uid, auth_epoch, code_verifier, nonce,
+      issued_at_ms, expires_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run('5'.repeat(64), attempt.browserHash, attempt.sessionHash,
+      uid, attempt.authEpoch, attempt.verifier, attempt.nonce, nowMs, nowMs + 300_000);
+  assert.equal(count('kinde_deletion_oauth_attempts'), 1);
+  assertBlocked('deletion reauthentication state remains');
+  sqlite.prepare('DELETE FROM kinde_deletion_oauth_attempts WHERE uid = ?').run(uid);
+
+  sqlite.prepare(`INSERT INTO auth_sessions
+    (token_hash, uid, auth_epoch, csrf_hash, issued_at_ms,
+      idle_expires_at_ms, absolute_expires_at_ms)
+    VALUES (?, ?, 2, ?, ?, ?, ?)`)
+    .run('6'.repeat(64), uid, '7'.repeat(64), nowMs,
+      nowMs + 60_000, nowMs + 120_000);
+  assert.equal(count('auth_sessions'), 1);
+  assertBlocked('session row remains after owner epoch revocation');
+  sqlite.prepare('DELETE FROM auth_sessions WHERE uid = ?').run(uid);
+
+  sqlite.prepare("INSERT INTO sync_subjects (uid, status, consent_revision, fence_epoch) VALUES (?, 'active', 1, 1)")
+    .run(uid);
+  assertBlocked('health owner remains without a terminal erasure proof');
+  sqlite.prepare('DELETE FROM sync_subjects WHERE uid = ?').run(uid);
+
+  assert.equal(count('kinde_account_erasure_completions'), 0);
+  assert.equal(complete.run(uid, leaseToken).changes, 1);
+  assert.equal(count('kinde_account_erasure_completions'), 1);
+  assert.equal(sqlite.prepare('SELECT status FROM auth_principals WHERE uid = ?').get(uid).status, 'deleted');
+  assert.equal(count('kinde_erasure_targets'), 0);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
 void test('the provider runs last and the final receipt survives a lost D1 reply after commit', async (t) => {
   const { db, sqlite, attempt, identity, write, codec } = await deletionAttemptFixture(t);
   const recovery = openRecoveryFixture(t);
