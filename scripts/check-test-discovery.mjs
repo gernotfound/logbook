@@ -191,9 +191,16 @@ export function normalizePlaywrightLocation(location) {
   return (normalized.startsWith('e2e/') ? '' : 'e2e/') + normalized;
 }
 
-async function playwrightList(project, shard) {
-  const args = [require.resolve('@playwright/test/cli'), 'test', '--list', '--project=' + project];
+// CI normally enables Playwright's HTML reporter. Parallel --list processes
+// must use a stdout-only reporter or they race on playwright-report/index.html.
+export function playwrightDiscoveryArgs(project, shard) {
+  const args = ['test', '--list', '--reporter=list', '--project=' + project];
   if (shard) args.push('--shard=' + shard + '/4');
+  return args;
+}
+
+async function playwrightList(project, shard) {
+  const args = [require.resolve('@playwright/test/cli'), ...playwrightDiscoveryArgs(project, shard)];
   const output = await execute('Playwright ' + project + (shard || 'all'), process.execPath, args, 'test:e2e');
   const tests = [];
   for (const line of output.split(/\r?\n/)) {

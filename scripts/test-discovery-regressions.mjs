@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigFromFile } from 'vite';
-import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
+import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
@@ -137,6 +137,15 @@ await test('Safari CI worker allocation preserves browser and shard selection', 
     ['--project', 'mobile-safari', '--shard=1/4', '--workers=3']);
   assert.deepEqual(withSafariCIWorkers([...safari, '--workers=2'], true),
     [...safari, '--workers=2']);
+});
+
+await test('parallel Playwright discovery overrides the shared HTML reporter', () => {
+  assert.deepEqual(playwrightDiscoveryArgs('chromium'), [
+    'test', '--list', '--reporter=list', '--project=chromium',
+  ]);
+  assert.deepEqual(playwrightDiscoveryArgs('mobile-safari', 1), [
+    'test', '--list', '--reporter=list', '--project=mobile-safari', '--shard=1/4',
+  ]);
 });
 
 await test('rejects Playwright sharding loss and duplicate test identities', () => {
