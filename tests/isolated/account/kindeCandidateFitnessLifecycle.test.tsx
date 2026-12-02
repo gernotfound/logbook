@@ -36,6 +36,7 @@ function mockRealm() {
     const mock = {
         isCurrent: vi.fn(() => true),
         isOfflinePendingCurrent: vi.fn(() => false),
+        isConfirmedRefreshCurrent: vi.fn(() => false),
         snapshot: vi.fn(() => snapshot),
         refresh: vi.fn(async () => snapshot),
         submit: vi.fn(async () => ({ kind: 'cloud-acknowledged' as const, operations: 1 })),
@@ -222,6 +223,39 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
         fake.isOfflinePendingCurrent.mockReturnValue(false);
         act(() => { window.dispatchEvent(new Event('offline')); });
+        expect(result.current.state.phase).toBe('closed');
+        expect(fake.close).toHaveBeenCalledOnce();
+    });
+
+    it('keeps only the verified cloud status when the post-save view is unavailable', async () => {
+        const fake = mockRealm();
+        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result, rerender } = renderHook(({ observed }) => useKindeCandidateFitnessLifecycle({
+            session: observed, enabled: true,
+        }), { initialProps: { observed: session } });
+        await act(async () => { await result.current.open(); });
+        const witness = result.current.captureEditWitness();
+        fake.submit.mockImplementationOnce(async () => {
+            fake.isCurrent.mockReturnValue(false);
+            fake.isConfirmedRefreshCurrent.mockReturnValue(true);
+            return { kind: 'cloud-acknowledged', operations: 1 };
+        });
+
+        await act(async () => {
+            await expect(result.current.submit({ type: 'profile.patch', patch: { height: '181' } }))
+                .resolves.toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+        });
+        expect(result.current.state).toEqual({ phase: 'refresh-required', view: session.view });
+        expect(result.current.captureEditWitness()).toBeNull();
+        expect(witness?.isCurrent()).toBe(false);
+        act(() => { window.dispatchEvent(new Event('offline')); });
+        expect(result.current.state.phase).toBe('refresh-required');
+        await expect(result.current.submit({ type: 'profile.patch', patch: { height: '192' } }))
+            .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(fake.submit).toHaveBeenCalledOnce();
+        expect(fake.snapshot).toHaveBeenCalledOnce();
+        rerender({ observed: confirmed(2) });
         expect(result.current.state.phase).toBe('closed');
         expect(fake.close).toHaveBeenCalledOnce();
     });

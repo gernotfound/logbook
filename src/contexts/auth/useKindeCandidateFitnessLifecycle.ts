@@ -22,7 +22,7 @@ type Session = ReturnType<typeof useKindeAccountSession>;
 type ObserverView = Session['view'];
 type State =
     | { phase: 'closed' }
-    | { phase: 'opening' | 'unavailable' | 'recheck-required' | 'offline-pending'; view: ObserverView }
+    | { phase: 'opening' | 'unavailable' | 'recheck-required' | 'offline-pending' | 'refresh-required'; view: ObserverView }
     | { phase: 'ready'; view: ObserverView; snapshot: KindeCandidateFitnessSnapshot; hasPendingJournal: boolean };
 
 const CLOSED: State = { phase: 'closed' };
@@ -94,7 +94,8 @@ export function useKindeCandidateFitnessLifecycle({
         };
         const checkRetainedView = () => {
             const active = realm.current;
-            if (!busy.current && active && !active.isCurrent() && !active.isOfflinePendingCurrent()) suspend();
+            if (!busy.current && active && !active.isCurrent()
+                && !active.isOfflinePendingCurrent() && !active.isConfirmedRefreshCurrent()) suspend();
         };
         window.addEventListener('focus', onSuspend);
         window.addEventListener('storage', onSuspend);
@@ -198,6 +199,10 @@ export function useKindeCandidateFitnessLifecycle({
         try {
             const result = await run(active);
             if (realm.current !== active || latestView.current !== view) throw new KindeCandidateBoundaryError();
+            if (result.outcome.kind === 'cloud-acknowledged' && active.isConfirmedRefreshCurrent()) {
+                setState({ phase: 'refresh-required', view });
+                return result;
+            }
             if (!active.isCurrent()) {
                 if (result.outcome.kind !== 'local-pending' || !active.isOfflinePendingCurrent()) {
                     throw new KindeCandidateBoundaryError();
