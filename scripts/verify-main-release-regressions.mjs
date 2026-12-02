@@ -61,10 +61,33 @@ await test('attests a completed GitHub PR check and byte-identical squash tree',
   assert.deepEqual(result.verificationRuns, [77]);
 });
 
+await test('attests a verified squash even before GitHub indexes its commit-to-PR association', async () => {
+  const f = fixture();
+  f.responses.set(root + '/commits/' + sha + '/pulls', []);
+  f.responses.get(root + '/commits/' + sha).commit.message = 'feat: safe squash (#8)\n\nsquashed changes';
+  const result = await f.run();
+  assert.equal(result.pr, 8);
+  assert.deepEqual(result.verificationRuns, [77]);
+});
+
 const rejects = [
   ['unassociated direct push', f => f.responses.set(root + '/commits/' + sha + '/pulls', [])],
   ['multiple associated merges', f => f.responses.set(root + '/commits/' + sha + '/pulls',
     [f.responses.get(root + '/commits/' + sha + '/pulls')[0], { number: 9, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: sha }])],
+  ['unassociated commit with forged PR reference', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.get(root + '/commits/' + sha).commit.message = 'feat: unverified direct push (#8)';
+    f.responses.get(root + '/pulls/8').merge_commit_sha = 'e'.repeat(40);
+  }],
+  ['unassociated commit with invalid PR suffix', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls', []);
+    f.responses.get(root + '/commits/' + sha).commit.message = 'feat: malformed (#0)';
+  }],
+  ['contradictory PR association is not bypassed by the commit subject', f => {
+    f.responses.set(root + '/commits/' + sha + '/pulls',
+      [{ number: 9, merged_at: '2026-11-04T11:00:00Z', merge_commit_sha: 'e'.repeat(40) }]);
+    f.responses.get(root + '/commits/' + sha).commit.message = 'feat: valid-looking (#8)';
+  }],
   ['non-squash merge', f => f.responses.get(root + '/commits/' + sha).parents.push({ sha: 'e'.repeat(40) })],
   ['different base', f => { f.responses.get(root + '/pulls/8').base.sha = 'e'.repeat(40); }],
   ['wrong target', f => { f.responses.get(root + '/pulls/8').base.ref = 'develop'; }],

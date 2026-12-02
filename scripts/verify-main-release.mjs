@@ -24,8 +24,18 @@ export async function verifyMainRelease({ repository, sha, api }) {
   const parent = commit.parents[0].sha;
   const associated = await api(root + '/commits/' + sha + '/pulls');
   const merged = associated.filter(pr => pr.merged_at && pr.merge_commit_sha === sha);
-  requireValid(merged.length === 1, 'commit must identify exactly one merged PR');
-  const pr = await api(root + '/pulls/' + merged[0].number);
+  requireValid(merged.length <= 1, 'commit must identify exactly one merged PR');
+  let number = merged[0]?.number;
+  if (number === undefined) {
+    // GitHub may publish a squash commit before its commit-to-PR index.
+    // The title only locates a PR; trusted merge metadata and tree remain authoritative.
+    requireValid(associated.length === 0, 'commit association disagrees with merge provenance');
+    const subject = commit.commit?.message?.split('\n', 1)[0] ?? '';
+    const marker = / \(#([1-9]\d*)\)$/.exec(subject);
+    number = marker ? Number(marker[1]) : NaN;
+    requireValid(Number.isSafeInteger(number), 'commit must identify exactly one merged PR');
+  }
+  const pr = await api(root + '/pulls/' + number);
   requireValid(pr.merged === true && pr.merge_commit_sha === sha && pr.base?.ref === 'main'
     && pr.base?.repo?.full_name === repository && pr.head?.repo?.full_name === repository
     && pr.base?.sha === parent && SHA.test(pr.head?.sha) && pr.merged_at,
