@@ -31,13 +31,41 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
   await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
     const pageErrors: string[] = [];
     first.on('pageerror', error => pageErrors.push(error.message));
-    await expect.poll(async () => first.evaluate(async () => {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      return registrations.some(registration => registration.active?.state === 'activated');
-    }), {
-      timeout: 15_000,
-      message: 'A real service worker must activate on the Kinde synthetic TLS origin',
-    }).toBe(true);
+    try {
+      await expect.poll(async () => first.evaluate(async () => {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        return registrations.some(registration => registration.active?.state === 'activated');
+      }), {
+        timeout: 12_000,
+        message: 'A real service worker must activate on the Kinde synthetic TLS origin',
+      }).toBe(true);
+    } catch (error) {
+      const diagnostics = await first.evaluate(async () => {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        let swResponse: unknown;
+        try {
+          const response = await fetch('/sw.js', { cache: 'no-store' });
+          swResponse = { status: response.status, type: response.headers.get('content-type'), bytes: (await response.text()).length };
+        } catch (failure) { swResponse = String(failure); }
+        return {
+          secure: window.isSecureContext,
+          registrations: registrations.map(registration => ({
+            scope: registration.scope,
+            active: registration.active?.state,
+            waiting: registration.waiting?.state,
+            installing: registration.installing?.state,
+          })),
+          swResponse,
+          documentTitle: document.title,
+          rootText: document.querySelector('#root')?.textContent?.slice(0, 250),
+          hasUpdateButton: Boolean(document.querySelector('[aria-label="Aggiorna applicazione"]')),
+          scripts: Array.from(document.querySelectorAll('script[src]'), script => script.getAttribute('src')).slice(-5),
+        };
+      });
+      throw new Error('Kinde TLS SW registration failed: ' + JSON.stringify({
+        diagnostics, pageErrors, error: String(error),
+      }));
+    }
     await first.reload();
     await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', null, { timeout: 15_000 });
     expect(pageErrors, 'PWA bootstrap errors before Kinde realm open').toEqual([]);
