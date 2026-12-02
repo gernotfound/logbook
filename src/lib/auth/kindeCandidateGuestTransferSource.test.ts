@@ -342,7 +342,7 @@ describe('Kinde account preflight for an explicit guest transfer (read-only)', (
         expect(send.mock.calls.map(([url]) => url)).toEqual([
             '/api/auth/session', '/v1/consent/status', '/api/auth/session',
             '/api/auth/kinde/transfer/status',
-        ];
+        ]);
         expect(await get(guestKey)).toBe(before);
         expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
         expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
