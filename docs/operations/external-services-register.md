@@ -1,5 +1,15 @@
 # Registro dei servizi esterni — inventario e readback storici TheLogBook
 
+## HOST-1 — DNSSEC Cloudflare pending, attivazione Production (02/12/2026)
+
+**Readback provider dopo GO mirato del proprietario:** un solo PATCH sulla zona Cloudflare `thelogbook.me` del 02/12/2026 alle **11:02:50 UTC** per abilitare la firma DNSSEC. La risposta Cloudflare e GET successivi confermano **`status=pending`**, `Key Tag=2371`, `Algorithm=13`, `Digest Type=2` e DS SHA-256 corrispondente; Key Tag/digest ricalcolati indipendentemente dalla DNSKEY pubblica. Zona `active`, piano **Free**, NS `melany.ns.cloudflare.com` / `santino.ns.cloudflare.com`, 11 record DNS incluso routing IONOS, HTTPS/HSTS invariati. [Checkpoint dettagliato](cloudflare-current-state.md#host-1--dnssec-firma-cloudflare-abilitata-ds-al-parent-ancora-da-pubblicare-02122026).
+
+**Parent/registrar distinto:** [DNS.Tools](https://dns.tools/dnssec/thelogbook.me) ha osservato **nessun DS** presso il parent `.me` alle 09:38 UTC (NSEC3 opt-out); manca readback autorevole successivo alla firma e verifica pubblica RRSIG/DNSKEY. IONOS non ha ricevuto da questo intervento alcuna richiesta di creazione DS. La sua risposta successiva conferma presa in carico richieste tramite assistenza telefonica/email 24/7 e escalation al reparto competente, **entro 48 ore in condizioni ordinarie**, senza garanzia di ripristino o canale DNSSEC speciale. **Domain Guard attivo e costi non verificati**. Nessuna disattivazione Domain Guard, cambio NS/DNS, acquisto, modifica dati app o merge derivante da questo GO.
+
+**Prossimi gate:** leggere di nuovo parent/child e DS generato (possibile CDS/CDNSKEY), chiarire contratto/costi e recovery; richiedere **autorizzazione separata** per l'invio a IONOS del DS/DNSKEY e sua pubblicazione; controllare validazione DNSSEC, sito/HTTPS/login/posta dopo l'intervento. Non disabilitare Cloudflare DNSSEC mentre un DS parent eventualmente pubblicato è ancora in cache. Il precedente checkpoint qui sotto è storico e descrive la configurazione prima del PATCH. [Procedura](cloudflare-workers-migration.md#host-1--dnssec-cloudflare-firmato-in-attesa-del-ds-ionos-02122026).
+
+---
+
 ## HOST-1 — riscontro IONOS DNSSEC con nameserver esterni (02/12/2026)
 
 **Supporto IONOS, comunicazione riferita dal product owner il 02/12/2026:** compatibilità `.me` e procedura manuale di record DS con nameserver esterni confermate come percorso disponibile. La richiesta richiederà `Key Tag`, algoritmo DS, digest type e digest, oltre a `Flags`, `Protocol`, algoritmo e chiave pubblica DNSKEY generati da Cloudflare. IONOS non certifica DS già presenti al registro e non garantisce tempi per inserimento/rimozione; indica possibili ore di propagazione. Domain Guard, solo se attivo, va valutato con permesso specifico prima di un'eventuale disattivazione; non è autorizzato alcun upgrade DNS Pro, acquisto o cambio NS. La risposta non prova che l'inserimento DS sia stato richiesto o eseguito.
