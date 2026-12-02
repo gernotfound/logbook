@@ -431,7 +431,7 @@ cookie casuali differenti: soglie pre-Worker su `/api/auth/session`
 richiedono prima una baseline per evitare falsi positivi su NAT/IPv6.
 Analytics SQL ha restituito soltanto stime aggregate campionate per parte
 del 30/11, non un benchmark Free da estrapolare a 100/500/1.000 utenti.
-Turnstile e Web Analytics #1202 non sono stati attivati; nessuna regola
+Turnstile e Web Analytics non sono stati attivati; nessuna regola
 Cloudflare è stata modificata. **CF-07 ancora PARZIALE / fitness NO-GO**.
 
 ## CF-03 · Regressioni OAuth/sessioni integrate, runtime ancora parziale (30/11/2026)

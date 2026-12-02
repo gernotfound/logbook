@@ -79,7 +79,7 @@ e righe D1 delle due Production: non sono dati di fatturazione, non
 provano assenza di abusi né certificano capacità per nuovi utenti. La
 [PR CF-07 #1593](https://github.com/gernotfound/logbook/pull/1593)
 rafforza budget e timeout HTTP nel codice, senza attivare Turnstile,
-Web Analytics #1202, WAF o il fitness. Soglie antiabuso pre-Worker,
+Web Analytics, WAF o il fitness. Soglie antiabuso pre-Worker,
 eventuali cambi provider e relativi rollback richiedono autorizzazione
 separata e baseline dei falsi positivi NAT/IPv6. Stato: **VERIFY-LIVE**
 per WAF/quote/enforcement e **NO-GO fitness**.
