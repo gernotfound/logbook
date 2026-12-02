@@ -55,8 +55,8 @@ legale precedente prevista mantenendo pin, flag e UUID D1 rigorosi.
 
 Input parziali, una fase intermedia o uno stato incoerente fermano il rilascio.
 Durante B/C usare i readback dell'operatore con i permessi specifici della
-fase. Un normale rilascio non esegue unseal, modifica dei binding o transizione
-tra fasi. Il controllo non sostituisce le prove di custodia, ripristino o GO.
+fase. Un normale rilascio conserva pin e flag esterni. L'unseal e il
+passaggio da una fase all'altra restano passaggi operativi distinti. Il controllo non sostituisce le prove di custodia, ripristino o GO.
 
 ## Controllo combinato della fase attiva, senza operazioni live
 
