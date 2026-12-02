@@ -23,7 +23,18 @@ export async function verifyMainRelease({ repository, sha, api }) {
   requireValid(commit.sha === sha && commit.parents?.length === 1 && SHA.test(commit.parents[0]?.sha), 'not a single-parent merge commit');
   const parent = commit.parents[0].sha;
   const associated = await api(root + '/commits/' + sha + '/pulls');
-  const merged = associated.filter(pr => pr.merged_at && pr.merge_commit_sha === sha);
+  requireValid(Array.isArray(associated), 'commit association response is not a PR list');
+  // GitHub may publish the squash commit before indexing its reverse PR
+  // association. Use the independent, recent merged-PR metadata only when
+  // that index is empty, then apply every original identity/tree/CI fence.
+  // An inconsistent non-empty association must still fail closed.
+  let candidates = associated;
+  if (associated.length === 0) {
+    const recent = await api(root + '/pulls?state=closed&sort=updated&direction=desc&per_page=100');
+    requireValid(Array.isArray(recent) && recent.length <= 100, 'recent merged-PR lookup unavailable');
+    candidates = recent;
+  }
+  const merged = candidates.filter(pr => pr?.merged_at && pr.merge_commit_sha === sha);
   requireValid(merged.length === 1, 'commit must identify exactly one merged PR');
   const pr = await api(root + '/pulls/' + merged[0].number);
   requireValid(pr.merged === true && pr.merge_commit_sha === sha && pr.base?.ref === 'main'
