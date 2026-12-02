@@ -110,6 +110,11 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
     const value = request.headers.get(key);
     if (value !== null) headers.set(key, value);
   }
+  if (['/api/auth/kinde/start', '/api/auth/kinde/register',
+    '/api/auth/kinde/transfer/status'].includes(url.pathname)) {
+    const transfer = request.headers.get('x-logbook-guest-transfer-intent');
+    if (transfer !== null) headers.set('x-logbook-guest-transfer-intent', transfer);
+  }
   let response;
   try {
     if (callback || url.pathname === '/api/auth/kinde/start'
