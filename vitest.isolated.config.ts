@@ -54,6 +54,7 @@ export default defineConfig({
       'src/lib/nutrition/customFoodDraft.test.ts',
     ],
     exclude: process.env.npm_lifecycle_event === 'test:isolated' ? ['tests/isolated/domain/m8_domain_commit.test.ts'] : [],
-    maxWorkers: 2,
+    // Keep local resource usage unchanged; CI compares three workers for import-heavy Node suites.
+    maxWorkers: process.env.CI ? 3 : 2,
   },
 });
