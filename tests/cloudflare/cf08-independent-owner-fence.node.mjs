@@ -384,7 +384,7 @@ void test('operator census blocks an unconsented Kinde identity and its live ses
     assert.deepEqual(await inspectRestoredD1Census(db, registry),
       { outcome: 'blocked', reason: 'identity-only-principal-uncovered' });
 
-    app.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+    app.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
       .run('a'.repeat(64), uid, 'b'.repeat(64), now, now + 60_000, now + 120_000);
     assert.deepEqual(await inspectRestoredD1Census(db, registry),
       { outcome: 'blocked', reason: 'identity-only-principal-uncovered' });
@@ -518,7 +518,7 @@ void test('operator census detects rollback of an identity-only account decision
   const codec = createKindeErasureTargetCodec({ issuer, keyId: 'synthetic', key });
   await createKindeErasureTargetWriter(codec)(db, { uid, subject, authEpoch: 1 });
   const sessionHash = 'b'.repeat(64);
-  app.prepare('INSERT INTO auth_sessions VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+  app.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
     .run(sessionHash, uid, 'c'.repeat(64), now, now + 60_000, now + 120_000);
   const snapshot = join(dir, 'before-decision.sqlite');
   app.prepare('VACUUM INTO ?').run(snapshot);

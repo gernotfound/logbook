@@ -22,7 +22,7 @@
       "credential-hash",
       "retain-active-account",
       "account-chunk",
-      "Session and CSRF digests; the currently implemented idle expiry is fixed at issuance plus 7 days (not renewed by foreground activity), with a 30-day absolute expiry. Revoked or expired sessions are denied. Physical removal is owner-scoped during account erasure; no periodic expired-session cleanup was found in the reviewed Kinde/CF-06 worker paths. Retention and separate pruning remain open.",
+      "Session and CSRF digests; the currently implemented idle expiry is fixed at issuance plus 7 days (not renewed by foreground activity), with a 30-day absolute expiry. Revoked or expired sessions are denied. Physical removal is owner-scoped during account erasure; no periodic expired-session cleanup was found in the reviewed Kinde/CF-06 worker paths. Retention and separate pruning remain open. Optional hashed guest transfer ID binds the original OAuth callback to its newly issued session; it grants no transfer or health access.",
       "Revalidate principal, epoch, expiry and independent deny."
     ],
     "auth_oauth_attempts": [
@@ -30,7 +30,7 @@
       "transient-auth",
       "not-applicable",
       "expiry-prune",
-      "Unbound login state and server-only PKCE/nonce; replay is denied on consumption or after the 10-minute expiry. Up to 16 expired rows are physically pruned only on another login/register start in the reviewed OAuth flow. Without further starts they may remain in D1; a separate bounded cleanup/retention policy is unresolved.",
+      "Unbound login state and server-only PKCE/nonce; replay is denied on consumption or after the 10-minute expiry. Up to 16 expired rows are physically pruned only on another login/register start in the reviewed OAuth flow. Without further starts they may remain in D1; a separate bounded cleanup/retention policy is unresolved. Optional hashed guest transfer ID binds the original OAuth callback to its newly issued session; it grants no transfer or health access.",
       "Expired/replayed state must not be reusable; recovery treatment to validate."
     ],
     "sync_subjects": [
@@ -280,6 +280,7 @@
         "absolute_expires_at_ms",
         "auth_epoch",
         "csrf_hash",
+        "guest_transfer_hash",
         "idle_expires_at_ms",
         "issued_at_ms",
         "revoked_at_ms",
@@ -290,6 +291,7 @@
         "browser_hash",
         "code_verifier",
         "expires_at_ms",
+        "guest_transfer_hash",
         "issued_at_ms",
         "nonce",
         "state_hash"
