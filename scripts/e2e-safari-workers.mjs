@@ -10,10 +10,14 @@ export function withSafariCIWorkers(args, isCI) {
 }
 
 /**
- * The real PWA upgrade journey is pinned to Chromium 2/4 by test:discovery.
- * Unknown project/shard selections build both bundles rather than omit coverage.
+ * Playwright fullyParallel can move a PWA journey between shards as tests are
+ * added. The runner passes the actual --list selection and only builds the
+ * second bundle for a shard containing one of the two real-SW journeys.
  */
-export function needsAlternatePwaBuild(args) {
+export function needsAlternatePwaBuild(args, listing) {
+  if (typeof listing === 'string') {
+    return /e2e\/pwa\/(?:kinde-)?pwa-upgrade\.spec\.ts:\d+:\d+/.test(listing);
+  }
   const projects = [];
   const shards = [];
   let filteredOrUnknown = false;
