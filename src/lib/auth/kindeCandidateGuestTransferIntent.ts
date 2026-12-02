@@ -3,7 +3,7 @@ import { readBrowserValueStrict, removeBrowserValue, writeBrowserJson } from '..
 import { readDeviceValueStrict } from '../sync/deviceStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
-import { GUEST_SESSION_KEY, isActiveGuestSession } from '../sync/session';
+import { captureSession, GUEST_SESSION_KEY, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import {
     assertKindeGuestTransferSourceStillIntact,
@@ -188,10 +188,50 @@ export async function cancelKindeGuestTransferIntent(expectedId: string): Promis
         const raw = readBrowserValueStrict(KEY);
         if (raw === null) return;
         const current = parseIntent(raw); // expired attempts remain explicitly cancellable
-        if (current.id !== expectedId || readTabReceipt() !== expectedId) {
-            throw new Error('Un’altra scheda o un nuovo tentativo è proprietario della prenotazione.');
+        if (current.id !== expectedId || readTabReceipt() !== expectedId
+            || !isActiveGuestSession()
+            || readBrowserValueStrict(GUEST_SESSION_KEY) !== current.source.guestGeneration) {
+            throw new Error('Un’altra scheda o un’altra generazione è proprietaria della prenotazione.');
         }
         removeBrowserValue(KEY);
         sessionStorage.removeItem(TAB_RECEIPT_KEY);
+    });
+}
+
+/**
+ * Explicit recovery for a browser restart that lost its tab-scoped receipt.
+ * Another tab's shared reservation is never silently adopted as OAuth proof:
+ * this operation only retires the non-secret reservation after proving the
+ * same live guest generation and readable vault. It does NOT transfer data.
+ */
+export async function abandonKindeGuestTransferIntentExplicitly(
+    expectedId: string,
+    stillCurrent: () => boolean = () => true,
+): Promise<void> {
+    const session = captureSession();
+    const scoped = () => stillCurrent() && session.owner === 'guest'
+        && isCurrentSession(session) && isActiveGuestSession();
+    if (!scoped()) throw new Error('Solo la generazione ospite corrente può annullare il tentativo.');
+    await withGuestLifecycleLock(async () => {
+        if (!scoped()) throw new Error('Generazione ospite cambiata.');
+        const raw = readBrowserValueStrict(KEY);
+        if (raw === null) return;
+        const intent = parseIntent(raw);
+        if (intent.id !== expectedId || intent.source.guestGeneration !== session.guestSessionId) {
+            throw new Error('Prenotazione appartenente a un altro tentativo o proprietario.');
+        }
+        const key = requireUnlockedLocalKey('guest');
+        const vault = readVaultControl('guest');
+        if (!vault || vault.phase !== 'active' || vault.epoch !== intent.source.vaultEpoch) {
+            throw new Error('Archivio ospite cambiato: nessuna prenotazione eliminata.');
+        }
+        const saved = await readLocal('guest');
+        if (!saved || !scoped() || requireUnlockedLocalKey('guest') !== key
+            || !equal(vault, readVaultControl('guest')) || readBrowserValueStrict(KEY) !== raw) {
+            throw new Error('Impossibile verificare l’archivio e l’intento originali.');
+        }
+        // No business bytes, IndexedDB envelope, session or OAuth state changes.
+        removeBrowserValue(KEY);
+        if (readTabReceipt() === expectedId) sessionStorage.removeItem(TAB_RECEIPT_KEY);
     });
 }
