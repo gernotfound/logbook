@@ -1,5 +1,5 @@
 import { vi, type Mock } from 'vitest';
-import { act } from '@testing-library/react';
+import { act, cleanup } from '@testing-library/react';
 import { renderWithProviders, defaultMockUserData, type RenderOptions } from '../setup';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { useAppStore } from '../../src/store/useAppStore';
@@ -32,6 +32,7 @@ export async function setupSyncUiTest(reloadMocks: ReloadBoundaryMocks) {
 }
 
 export function teardownSyncUiTest() {
+  cleanup();
   act(() => {
     clearSyncTimers();
     useAppStore.getState().resetStore();

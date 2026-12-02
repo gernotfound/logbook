@@ -21,7 +21,7 @@ Gerarchia corrente:
 - **check aggregato stabile della PR:** `Canonical Verification`; dopo lo squash merge il check di rilascio è `Main Release Gate` sul nuovo SHA di `main`;
 - **analisi SAST richiesta:** job `Security / CodeQL` su JavaScript/TypeScript con query `security-extended`, aggregato dentro `Canonical Verification`;
 - **comando repository umbrella:** `npm run verify:m8`;
-- **orchestrazione CI:** tre shard Vitest generalisti, shard per coverage diagnostica e altri leaf exact-SHA + matrice E2E di otto shard exact-SHA, quattro per progetto browser su container Playwright ufficiali, verificati da `scripts/check-ci-contract.mjs`.
+- **orchestrazione CI:** tre shard Vitest generalisti, uno shard Node isolato indipendente dal job statico, shard per coverage diagnostica e altri leaf exact-SHA + matrice E2E di otto shard exact-SHA, quattro per progetto browser su container Playwright ufficiali, verificati da `scripts/check-ci-contract.mjs`.
 
 La parallelizzazione riguarda l'orchestrazione, non la semantica del gate **sulle PR**. Unit, integration, isolated, fuzz, recovery, GC, hardening, stress, Firestore Rules emulator, Playwright, build e controlli M7/M8 restano obbligatori sullo SHA candidato prima del merge. Il push di `main` riutilizza tali verifiche solo quando `scripts/verify-main-release.mjs` dimostra l'identità esatta del tree PR → squash commit, della base e della CI trusted già completata prima del merge; una prova incompleta fallisce chiusa. CodeQL viene eseguito anche sul branch predefinito.
 
