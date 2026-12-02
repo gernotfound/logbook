@@ -55,12 +55,9 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
     !productionWorkflow.includes('CLOUDFLARE_APP_ORIGIN: https://thelogbook.me') ||
     !productionWorkflow.includes('workflows:\n      - Cloudflare Kinde HTTP Worker (private, main-only)') ||
     !productionWorkflow.includes("github.event.workflow_run.event == 'workflow_run'") ||
-    !productionWorkflow.includes('verification.yml/runs?event=push&head_sha=') ||
-    !productionWorkflow.includes('Main Release Gate') ||
-    !productionWorkflow.includes('Security / CodeQL') ||
-    !productionWorkflow.includes('for attempt in $(seq 1 15); do') ||
-    !productionWorkflow.includes('if [ "${proof}" = true ]; then verified=true; break; fi') ||
-    !productionWorkflow.includes('test "${verified}" = true') ||
+    !productionWorkflow.includes('node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release') ||
+    productionWorkflow.includes('verification.yml/runs?event=push&head_sha=') ||
+    productionWorkflow.includes('actions/runs/${gate_run_id}/jobs') ||
     productionWorkflow.includes('firebase-firestore-production.yml/runs?') ||
     !productionWorkflow.includes("github.event.workflow_run.conclusion == 'success'") ||
     !productionWorkflow.includes("github.event.workflow_run.head_repository.full_name == github.repository") ||

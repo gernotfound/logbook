@@ -329,7 +329,7 @@ void test('a version-only private release still attests live Worker isolation an
 const sha = 'a'.repeat(40);
 const parentSha = 'b'.repeat(40);
 
-function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJobs, priorRunPatch = {}, priorJobs, noPrior = false, plan = () => false } = {}) {
+function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJobs, priorRunPatch = {}, priorJobs, verificationRuns, noPrior = false, plan = () => false } = {}) {
   const common = {
     head_branch: 'main', status: 'completed', conclusion: 'success', run_attempt: 1,
     repository: { full_name: repo }, head_repository: { full_name: repo },
@@ -345,7 +345,7 @@ function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJob
   const api = path => {
     calls.push(path);
     if (path.endsWith('/runs/42')) return workflowPath === kindeWorkflow ? upstream : run;
-    if (path.includes('/verification.yml/runs?')) return { workflow_runs: [mainRun] };
+    if (path.includes('/verification.yml/runs?')) return { workflow_runs: verificationRuns ?? [mainRun] };
     if (path.includes('/runs/42/attempts/1/jobs?')) return { jobs: workflowPath === kindeWorkflow
       ? [success('Deploy and verify private Auth Gate + D1 API')]
       : gateJobs ?? [success('Main Release Gate'), success('Security / CodeQL')] };
@@ -356,7 +356,7 @@ function releaseFixture({ workflowPath = privateWorkflow, runPatch = {}, gateJob
     if (path.includes('/runs/43/attempts/1/jobs?')) return { jobs: priorJobs ?? [success(jobName)] };
     throw new Error('Unexpected GitHub API request: ' + path);
   };
-  return { calls, planCalls, options: { workflowPath, repository: repo, sha, baseSha: parentSha,
+  return { calls, planCalls, verificationRun: mainRun, options: { workflowPath, repository: repo, sha, baseSha: parentSha,
     runId: '42', runAttempt: '1', eventName: 'workflow_run', api, pause: async () => {},
     plan: (...args) => { planCalls.push(args); return plan(...args); } } };
 }
@@ -386,10 +386,52 @@ void test('private Worker release rejects failed, stale, forked and non-push gat
   await assert.rejects(planVerifiedPrivateRelease({ ...releaseFixture().options, eventName: 'push' }), /Untrusted deployment trigger/);
 });
 
+void test('Kinde selects the newest exact-main verification from unfiltered trusted workflow history', async () => {
+  const valid = releaseFixture({ workflowPath: kindeWorkflow });
+  const unrelated = { ...valid.verificationRun, id: 45, head_sha: parentSha, conclusion: 'failure' };
+  const wrongEvent = { ...valid.verificationRun, id: 46, event: 'pull_request' };
+  const good = releaseFixture({ workflowPath: kindeWorkflow,
+    verificationRuns: [wrongEvent, unrelated, valid.verificationRun] });
+  assert.equal(await planVerifiedPrivateRelease(good.options), false);
+  assert.ok(good.calls.some(path => path.includes('/verification.yml/runs?per_page=100')));
+  assert.ok(!good.calls.some(path => path.includes('/verification.yml/runs?')
+    && (path.includes('head_sha=') || path.includes('event='))));
+  for (const patch of [
+    { head_sha: parentSha }, { head_branch: 'feature' },
+    { repository: { full_name: 'other/logbook' } },
+    { head_repository: { full_name: 'fork/logbook' } },
+    { path: '.github/workflows/other.yml' }, { event: 'pull_request' },
+    { run_attempt: 0 },
+  ]) {
+    const candidate = { ...valid.verificationRun, ...patch };
+    const f = releaseFixture({ workflowPath: kindeWorkflow,
+      verificationRuns: [candidate], plan: () => assert.fail('Untrusted run cannot authorize release') });
+    await assert.rejects(planVerifiedPrivateRelease(f.options), /Missing trusted completed/);
+    assert.equal(f.planCalls.length, 0);
+  }
+  for (const patch of [
+    { conclusion: 'failure' }, { status: 'in_progress', conclusion: null },
+    { run_attempt: 0 }, { path: '.github/workflows/other.yml' },
+    { repository: { full_name: 'other/logbook' } },
+    { head_repository: { full_name: 'fork/logbook' } }, { id: 0 },
+  ]) {
+    const newer = { ...valid.verificationRun, id: 45, ...patch };
+    const f = releaseFixture({ workflowPath: kindeWorkflow,
+      verificationRuns: [newer, valid.verificationRun],
+      plan: () => assert.fail('An older success cannot mask the newest run') });
+    await assert.rejects(planVerifiedPrivateRelease(f.options), /Missing trusted completed/);
+    assert.equal(f.planCalls.length, 0);
+  }
+  const empty = releaseFixture({ workflowPath: kindeWorkflow, verificationRuns: [] });
+  await assert.rejects(planVerifiedPrivateRelease(empty.options), /Missing trusted completed/);
+});
+
 void test('only successful predecessor reconciliation permits a version-only skip', async () => {
   const good = releaseFixture();
   assert.equal(await planVerifiedPrivateRelease(good.options), false);
-  assert.ok(good.calls.some(path => path.includes('head_sha=' + parentSha)));
+  assert.ok(good.calls.some(path => path.includes('/cloudflare-api-isolated.yml/runs?per_page=100')));
+  assert.ok(!good.calls.some(path => path.includes('/cloudflare-api-isolated.yml/runs?')
+    && (path.includes('head_sha=') || path.includes('event='))));
   assert.deepEqual(good.planCalls, [[privateWorkflow, parentSha]]);
   const kinde = releaseFixture({ workflowPath: kindeWorkflow });
   assert.equal(await planVerifiedPrivateRelease(kinde.options), false);
@@ -403,6 +445,21 @@ void test('only successful predecessor reconciliation permits a version-only ski
   ]) {
     const f = releaseFixture({ ...config, plan: () => assert.fail('Unproven predecessor cannot justify skip') });
     assert.equal(await planVerifiedPrivateRelease(f.options), true);
+    assert.equal(f.planCalls.length, 0);
+  }
+  const predecessor = releaseFixture();
+  const older = predecessor.options.api('repos/' + repo
+    + '/actions/workflows/cloudflare-api-isolated.yml/runs?per_page=100').workflow_runs[0];
+  for (const patch of [
+    { conclusion: 'failure' }, { status: 'in_progress', conclusion: null },
+    { run_attempt: 0 }, { path: kindeWorkflow },
+    { repository: { full_name: 'other/logbook' } }, { id: 0 },
+  ]) {
+    const newer = { ...older, id: 55, ...patch };
+    const f = releaseFixture({ plan: () => assert.fail('Newest invalid release cannot justify skip') });
+    const guardedApi = path => path.includes('/cloudflare-api-isolated.yml/runs?')
+      ? { workflow_runs: [newer, older] } : f.options.api(path);
+    assert.equal(await planVerifiedPrivateRelease({ ...f.options, api: guardedApi }), true);
     assert.equal(f.planCalls.length, 0);
   }
   const unavailable = releaseFixture();
@@ -455,6 +512,12 @@ void test('frontend requires a successful exact-SHA completed Kinde release, inc
     runAttempt: '1', api };
   assert.equal(verifyFrontendPrivateReady(args), true);
   assert.equal(verifyFrontendPrivateReady({ ...args, eventName: 'workflow_dispatch' }), true);
+  const manualPaths = [];
+  assert.equal(verifyFrontendPrivateReady({ ...args, eventName: 'workflow_dispatch',
+    api: path => { manualPaths.push(path); return api(path); } }), true);
+  assert.ok(manualPaths.some(path => path.includes('/cloudflare-kinde-private.yml/runs?per_page=100')));
+  assert.ok(!manualPaths.some(path => path.includes('/cloudflare-kinde-private.yml/runs?')
+    && (path.includes('head_sha=') || path.includes('event='))));
   for (const patch of [
     { conclusion: 'failure' }, { status: 'in_progress' }, { head_sha: parentSha },
     { event: 'workflow_dispatch' }, { path: privateWorkflow },
@@ -473,6 +536,10 @@ void test('frontend requires a successful exact-SHA completed Kinde release, inc
   for (const recent of [
     { ...base, id: 53, conclusion: 'failure' },
     { ...base, id: 53, status: 'in_progress', conclusion: null },
+    { ...base, id: 53, run_attempt: 0 },
+    { ...base, id: 53, repository: { full_name: 'other/logbook' } },
+    { ...base, id: 53, path: privateWorkflow },
+    { ...base, id: 0 },
   ]) {
     const newest = path => path.includes('/cloudflare-kinde-private.yml/runs?')
       ? { workflow_runs: [recent, base] } : api(path);
@@ -518,6 +585,11 @@ void test('private release chain follows main gate then API, Kinde and frontend 
   assert.match(frontend, /workflows:\n      - Cloudflare Kinde HTTP Worker \(private, main-only\)/);
   assert.doesNotMatch(frontend, /workflows:\n      - Milestone Verification/);
   assert.equal(frontend.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-frontend-upstream/g)?.length, 2);
+  assert.equal(frontend.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-main-release/g)?.length, 1);
+  assert.ok(frontend.indexOf('      - name: Setup Node.js')
+    < frontend.indexOf('      - name: Validate main identity and successful main release gate'));
+  assert.doesNotMatch(frontend, /verification\.yml\/runs\?event=push&head_sha=/);
+  assert.doesNotMatch(frontend, /actions\/runs\/\$\{gate_run_id\}\/jobs/);
   assert.match(frontend, /github\.event\.workflow_run\.event == 'workflow_run'/);
   const providerProof = frontend.indexOf('      - name: Attest private Worker bindings and Recovery release state');
   const lease = frontend.indexOf('      - name: Confirm exact-main lease immediately before publishing');

@@ -279,28 +279,30 @@ void test('Static Assets deploy follows exact-SHA completed private Kinde releas
     "github.event.workflow_run.event == 'workflow_run'",
     "github.event.workflow_run.head_branch == 'main'",
     'github.event.workflow_run.head_repository.full_name == github.repository',
-    'verification.yml/runs?event=push&head_sha=',
-    '(.name == "Main Release Gate" or .name == "Security / CodeQL")',
-    'length == 2 and all(.conclusion == "success")',
+    'node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release',
     'git ls-remote --exit-code origin refs/heads/main',
   ]) assert.ok(workflow.includes(proof), proof);
-  const gate = workflow.indexOf('Exact-main Main Release Gate or CodeQL missing');
+  const gate = workflow.indexOf('node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release');
   assert.equal((workflow.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-frontend-upstream/g) ?? []).length, 2);
   const deploy = workflow.indexOf('command: deploy --config cloudflare/wrangler.jsonc');
   assert.ok(gate >= 0 && deploy > gate);
   assert.match(workflow, /workflow_dispatch:\n    inputs:\n      expected_sha:/);
 });
 
-void test('Cloudflare main release waits for eventual GitHub job visibility without bypassing exact-SHA safety', () => {
+void test('Cloudflare main release reuses bounded exact-SHA Main Gate and CodeQL attestation', () => {
   const workflow = readFileSync(
     new URL('../../.github/workflows/cloudflare-candidate.yml', import.meta.url), 'utf8',
   );
-  assert.match(workflow, /for attempt in \$\(seq 1 15\); do/);
-  assert.match(workflow, /--jq '\[\.jobs\[\] \| select\(\.name == "Main Release Gate" or \.name == "Security \/ CodeQL"\)\] \| \(length == 2 and all\(\.conclusion == "success"\)\)'/);
-  assert.match(workflow, /if \[ "\$\{proof\}" = true \]; then verified=true; break; fi/);
-  assert.match(workflow, /test "\$\{verified\}" = true \|\| \{ echo 'Exact-main Main Release Gate or CodeQL missing'; exit 1; \}/);
+  const planner = readFileSync(
+    new URL('../../scripts/cloudflare-private-deploy-plan.mjs', import.meta.url), 'utf8',
+  );
+  assert.doesNotMatch(workflow, /verification\.yml\/runs\?event=push&head_sha=/);
+  assert.equal((workflow.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-main-release/g) ?? []).length, 1);
+  assert.ok(planner.includes("const verificationJobs = ['Main Release Gate', 'Security / CodeQL'];"));
+  assert.ok(planner.includes('for (let attempt = 0; attempt < 15; attempt += 1)'));
+  assert.ok(planner.includes('if (successfulJobs(jobs, verificationJobs)) return;'));
   const lease = workflow.indexOf('git ls-remote --exit-code origin refs/heads/main');
-  const verification = workflow.indexOf('test "${verified}" = true');
+  const verification = workflow.indexOf('node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release');
   const build = workflow.indexOf('node scripts/build-cloudflare-assets.mjs');
   assert.ok(lease >= 0 && verification > lease && build > verification);
 });

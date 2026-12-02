@@ -49,7 +49,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | Firebase, CI, registro operativo |
 | UI, temi, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
 
-L'[indice `docs/`](docs/README.md) distingue contratti, decisioni, guide, template e storico. Per la migrazione iniziare dalla [guida operativa breve](docs/operations/current-guide.md) e dal [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063); verificare provider/ledger live e non ripetere candidati integrati né trattare snapshot come requisiti correnti. Leggere solo i documenti pertinenti.
+L'[indice `docs/`](docs/README.md) distingue contratti, decisioni, guide, template e storico. Per la migrazione iniziare dalla [guida operativa breve](docs/operations/current-guide.md) e dal [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063); verificare sul provider le condizioni live da cui dipende il task. Il piano registra risultato, prova e blocco di ogni lavoro attivo. Leggere solo i documenti pertinenti.
 
 ## Perimetro supportato e fresh start
 
