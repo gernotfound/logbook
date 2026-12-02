@@ -1030,6 +1030,11 @@ void test('terminal SQL rejects one remaining owner residue at a time before com
   assertBlocked('session row remains after owner epoch revocation');
   sqlite.prepare('DELETE FROM auth_sessions WHERE uid = ?').run(uid);
 
+  sqlite.prepare("INSERT INTO sync_subjects (uid, status, consent_revision, fence_epoch) VALUES (?, 'active', 1, 1)")
+    .run(uid);
+  assertBlocked('health owner remains without a terminal erasure proof');
+  sqlite.prepare('DELETE FROM sync_subjects WHERE uid = ?').run(uid);
+
   assert.equal(count('kinde_account_erasure_completions'), 0);
   assert.equal(complete.run(uid, leaseToken).changes, 1);
   assert.equal(count('kinde_account_erasure_completions'), 1);
