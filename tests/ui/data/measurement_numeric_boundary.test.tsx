@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyUserData } from '../../setup';
 import { UserDataSchema } from '../../../src/lib/schema';
@@ -68,6 +68,7 @@ describe('measurement inputs and Navy provenance', () => {
             useAppStore.setState({ userData: initial, dataOwner: owner, localPersistenceBlocked: false });
         });
         afterEach(() => {
+            cleanup();
             localStorage.clear();
             useAppStore.getState().resetStore();
             vi.restoreAllMocks();
