@@ -44,12 +44,8 @@ export function teardownSyncUiTest() {
 }
 
 export async function renderSettledApp(options: RenderOptions = {}) {
-  let result!: ReturnType<typeof renderWithProviders>;
-  // The initial lazy route must resolve inside the async React act boundary.
-  await act(async () => {
-    result = renderWithProviders(<><ReloadPrompt /><App /></>, options);
-    await Promise.resolve();
-  });
+  const result = renderWithProviders(<><ReloadPrompt /><App /></>, options);
+  await act(async () => { await Promise.resolve(); });
   return result;
 }
 

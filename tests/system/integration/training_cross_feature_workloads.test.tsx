@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, act, fireEvent, renderHook, cleanup } from '@testing-library/react';
-import { renderWithProviders, emptyUserData } from '../../setup';
+import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
@@ -184,7 +184,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
 
             const onSaveCycle = vi.fn();
 
-            const { container } = renderWithProviders(
+            const { container } = renderWithAuthenticatedTestOwner(
                 <CycleEditor
                     routines={routines}
                     onSave={onSaveCycle}

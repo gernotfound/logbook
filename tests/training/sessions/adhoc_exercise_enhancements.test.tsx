@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, fireEvent, renderHook, cleanup } from '@testing-library/react';
-import { renderWithProviders, emptyUserData, idbStore } from '../../setup';
+import { renderWithAuthenticatedTestOwner, emptyUserData, idbStore } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
@@ -327,7 +327,7 @@ describe('Ad-hoc workout exercises', () => {
 
                 const onUpdateSet = vi.fn();
 
-                const { container } = renderWithProviders(
+                const { container } = renderWithAuthenticatedTestOwner(
                     <SessionExerciseCard
                         exItem={exItem}
                         exIndex={0}

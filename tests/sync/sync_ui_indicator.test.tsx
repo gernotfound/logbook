@@ -128,7 +128,7 @@ describe('Sync UI — indicator', () => {
         await initializeLocal(owner, baseData);
         await commitDomainOperations(owner, { type: 'active-workout.set', workout }, baseData);
 
-        act(() => {
+        await act(async () => {
           useAppStore.setState({
             userData: { ...defaultMockUserData, activeWorkout: workout },
             localWorkout: workout,

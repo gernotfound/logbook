@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 import { renderWithAuthenticatedTestOwner } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
@@ -14,7 +14,7 @@ import { mockLibrary } from './exerciseSearchTestFixture';
             await prepareUnlockedTestArchive('user:test-user-id');
         });
 
-        it('4.1: TrainingSession renders ExerciseSearchDropdown for extra exercises', () => {
+        it('4.1: TrainingSession renders ExerciseSearchDropdown for extra exercises', async () => {
             const activeWorkout: WorkoutSession = {
                 id: 'w_test_1',
                 routineId: 'rot_push',
@@ -68,7 +68,7 @@ import { mockLibrary } from './exerciseSearchTestFixture';
             expect(item.textContent).toContain('Plank');
 
             // Click to add extra exercise
-            fireEvent.click(item);
+            await act(async () => { fireEvent.click(item); });
 
             // localWorkout should have 2 exercises
             const state = useAppStore.getState();
