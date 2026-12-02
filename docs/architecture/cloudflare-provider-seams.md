@@ -25,16 +25,15 @@ l'intero pannello viene smontato. Il pubblico resta
    guest/account, con adapter owner-scoped separati per **lettura e scrittura**.
    Misurare una funzione per volta la parità e l'assenza di dipendenze Firebase
    nel percorso Kinde; nessun mount guest dei writer account o viceversa.
-3. Solo dopo il percorso integrato, misurare #1063 con le operazioni reali,
-   collaudare Safari/PWA fisici, backup/restore, diritti/erasure e gate legali
-   #1063. Il risultato determina l'eventuale proposta di attivazione pubblica,
+3. Solo dopo il percorso integrato, misurare costi e margini Free con le operazioni reali,
+   collaudare Safari/PWA fisici, backup/restore, diritti/erasure e gate legali previsti nella #1063. Il risultato determina l'eventuale proposta di attivazione pubblica,
    che richiede GO distinto del product owner.
 
 La CI sintetica a due contesti browser (inclusa la preservazione delle bozze
 quando si cambia sezione) controlla un candidato: **non** attesta il provider
 live, un secondo dispositivo fisico o l'intera matrice funzionale.
 
-**Stato:** decisione di struttura per la baseline candidata Workers/D1, non attivazione del fitness account. Audit del `main` `a9a734e4` (26/11/2026), da riverificare sullo SHA di ogni implementazione. Coordina [#1055](https://github.com/gernotfound/logbook/issues/1055), [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063), [autenticazione Kinde (#1063)](https://github.com/gernotfound/logbook/issues/1063), [sincronizzazione (#1063)](https://github.com/gernotfound/logbook/issues/1063) e [ADR-3](cloudflare-contract-evolution.md). **Nessun** client, account, migration, binding, route o Worker è abilitato da questo documento.
+**Stato:** decisione di struttura per la baseline candidata Workers/D1, non attivazione del fitness account. Verificare il codice e lo SHA di ogni implementazione. Fonti: [ADR originaria #1055](https://github.com/gernotfound/logbook/issues/1055), [piano operativo #1063](https://github.com/gernotfound/logbook/issues/1063) e [ADR-3](cloudflare-contract-evolution.md). **Nessun** client, account, migration, binding, route o Worker è abilitato da questo documento.
 
 ## Censimento: comportamento osservabile e sostituibilità
 

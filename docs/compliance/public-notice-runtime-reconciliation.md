@@ -50,6 +50,6 @@ Le formule potrebbero non essere idonee per la versione pubblica; il professioni
 4. Se la modifica è materiale, **coordinare versione Privacy e/o Termini** da [`src/lib/legalVersions.ts`](../../src/lib/legalVersions.ts) ai boundary Worker `CONSENT_PRIVACY_VERSION`, fixture e test; verificare i casi di riaccettazione ed enforcement. Un bump della sola PWA non sostituisce la versione legale.
 5. Ottenere **exact-SHA CI/CodeQL, revisione competente, GO del proprietario, deployment e smoke** come evidenze distinte. La PR documentale T3 non autorizza nessuna di queste azioni.
 
-**Ownership:** la riconciliazione dei contenuti resta documentata nel [dossier compliance](README.md); modifiche tecniche e coordinamento [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063); collaudo integrato [#1063](https://github.com/gernotfound/logbook/issues/1063). Non aprire un secondo programma di test o una PR concorrente sul codice di T1.
+**Ownership:** la riconciliazione dei contenuti resta documentata nel [dossier compliance](README.md); coordinamento tecnico e collaudo integrato nel [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063). Non duplicare la campagna E2E né creare altre checklist concorrenti.
 
 **Fonte normativa di trasparenza:** [GDPR, artt. 5(1)(a), 12–14](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679). Questa scheda non equivale a verifica giuridica, firma del titolare né osservazione diretta del sito.

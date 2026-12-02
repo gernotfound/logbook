@@ -1,6 +1,6 @@
 # CF-01 / ADR-3 — contratti e compatibilità della baseline Workers/D1
 
-**Stato:** decisione architetturale per la baseline *candidata* Kinde/Workers/D1. Definisce le prove necessarie per evolvere i formati senza perdere journal, dati cifrati o autorizzazioni. **Non** abilita fitness pubblico, non approva un rollback di dati reali e non dimostra compatibilità sul provider. Coordina [#1055](https://github.com/gernotfound/logbook/issues/1055), [infrastruttura (#1063)](https://github.com/gernotfound/logbook/issues/1063), [sincronizzazione (#1063)](https://github.com/gernotfound/logbook/issues/1063) e [Recovery (#1063)](https://github.com/gernotfound/logbook/issues/1063); i confini di fiducia sono in [ADR-2](cloudflare-trust-boundaries.md).
+**Stato:** decisione architetturale per la baseline *candidata* Kinde/Workers/D1. Definisce le prove necessarie per evolvere i formati senza perdere journal, dati cifrati o autorizzazioni. **Non** abilita fitness pubblico, non approva un rollback di dati reali e non dimostra compatibilità sul provider. Fa riferimento all'[ADR architetturale #1055](https://github.com/gernotfound/logbook/issues/1055) e al [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063); i confini di fiducia sono in [ADR-2](cloudflare-trust-boundaries.md).
 
 ## Autorità e oggetti del contratto
 
