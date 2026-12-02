@@ -585,6 +585,11 @@ void test('private release chain follows main gate then API, Kinde and frontend 
   assert.match(frontend, /workflows:\n      - Cloudflare Kinde HTTP Worker \(private, main-only\)/);
   assert.doesNotMatch(frontend, /workflows:\n      - Milestone Verification/);
   assert.equal(frontend.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-frontend-upstream/g)?.length, 2);
+  assert.equal(frontend.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-main-release/g)?.length, 1);
+  assert.ok(frontend.indexOf('      - name: Setup Node.js')
+    < frontend.indexOf('      - name: Validate main identity and successful main release gate'));
+  assert.doesNotMatch(frontend, /verification\.yml\/runs\?event=push&head_sha=/);
+  assert.doesNotMatch(frontend, /actions\/runs\/\$\{gate_run_id\}\/jobs/);
   assert.match(frontend, /github\.event\.workflow_run\.event == 'workflow_run'/);
   const providerProof = frontend.indexOf('      - name: Attest private Worker bindings and Recovery release state');
   const lease = frontend.indexOf('      - name: Confirm exact-main lease immediately before publishing');

@@ -311,6 +311,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } catch {
     console.error('Cannot read release predecessor; deployment required.');
   }
+  if (process.argv[2] === '--verify-main-release') {
+    // Reuse the same trusted run/job attestation as the private deployment
+    // planner; the caller checks the exact main lease before this invocation.
+    await verifyCompletedMainRelease({
+      repository: process.env.GITHUB_REPOSITORY, sha, eventName: 'workflow_dispatch',
+    });
+    console.log('Verified exact-main Main Release Gate and CodeQL');
+    process.exit(0);
+  }
   if (process.argv[2] === '--verify-frontend-upstream') {
     verifyFrontendPrivateReady({
       repository: process.env.GITHUB_REPOSITORY, sha,
