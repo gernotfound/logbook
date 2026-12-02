@@ -1376,11 +1376,28 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
                 const ciphertext = await get<string>('logbook:v2:' + owner);
                 expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
 
+                // A later offline edit must already exist in the encrypted
+                // journal before the PWA is allowed to switch builds.
+                online = false;
+                const offline = await realm.submit({ type: 'profile.patch', patch: { height: '183' } });
+                expect(offline).toMatchObject({ kind: 'local-pending', pendingCount: 1 });
+                expect(fixture.count('sync_receipts', uid)).toBe(1);
+                const pendingCiphertext = await get<string>('logbook:v2:' + owner);
+                expect(pendingCiphertext).toMatch(/^tlb-sealed:v1:/);
+                expect(pendingCiphertext).not.toBe(ciphertext);
+                await expect(verifyKindeCandidateReload()).resolves.toEqual(expect.any(Number));
+                expect(isVaultUnlocked(owner)).toBe(false);
+
+                online = true;
+                expect(realm.snapshot()).toBeNull();
+                expect((await realm.refresh()).data.profile?.height).toBe('183');
+                expect(fixture.count('sync_receipts', uid)).toBe(2);
+
                 client.rotate();
                 expect(isKindeCandidateReloadCurrent(after)).toBe(false);
                 await expect(verifyKindeCandidateReload()).rejects.toThrow();
-                expect(await get<string>('logbook:v2:' + owner)).toBe(ciphertext);
-                expect(fixture.count('sync_receipts', uid)).toBe(1);
+                expect(await get<string>('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
+                expect(fixture.count('sync_receipts', uid)).toBe(2);
             } finally { realm.close(); }
             expect(isKindeCandidateReloadCurrent(await verifyKindeCandidateReload())).toBe(true);
         } finally { fixture.close(); }
