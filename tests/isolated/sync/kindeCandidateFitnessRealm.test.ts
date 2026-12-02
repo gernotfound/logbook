@@ -19,6 +19,11 @@ import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidat
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner, vaultControlKey } from '../../../src/lib/sync/secureArchiveSession';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import { acquireCloudflareAccountKeyCandidate } from '../../../src/lib/sync/cloudflareAccountKeyCandidate';
+import { readAuthenticatedCloudflareCheckpoint } from '../../../src/lib/sync/cloudReplicaCheckpoint';
+import { createCloudflareReplicaTransport } from '../../../src/lib/sync/cloudReplicaTransport';
+import { preserveKindeCandidateRetiredReplicaTransferDraft } from '../../../src/lib/sync/kindeCandidateRetiredReplicaTransferDraft';
+import type { RetiredReplicaTransferDraft } from '../../../src/lib/sync/retiredReplicaTransferDraftRecord';
 import { beginLocalPurge } from '../../../src/lib/sync/localPurgeFence';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
@@ -746,6 +751,86 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
             expect(receipts).toBe(1);
             await realm.refresh();
             expect(fixture.count('sync_receipts', uid)).toBe(receipts);
+            expect(isVaultUnlocked(owner)).toBe(false);
+        } finally { fixture.close(); }
+    });
+
+    it('completes retired handoff after another enrollment advances the registry before the first claim', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const request = { ...client, expected };
+            const realm = await openKindeCandidateFitnessRealm(request);
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '180' } }))
+                .resolves.toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+            online = false;
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '183' } }))
+                .resolves.toEqual({ kind: 'local-pending', pendingCount: 1 });
+            realm.close();
+            online = true;
+
+            const transport = createCloudflareReplicaTransport(client.send);
+            const csrf = fixture.sessions.get(uid)!.csrf;
+            const initialControl = await transport.control();
+            const original = Object.values(initialControl.replicas).find(entry => entry.status === 'active')!;
+            const { slot, replicaId, generation, lastSeq, checkpointAtMs, leaseUntilMs } = original;
+            await expect(transport.replayStoredRetirement({
+                mutationId: crypto.randomUUID(), expectedRevision: initialControl.revision,
+                expectedFenceEpoch: initialControl.fenceEpoch, consentRevision: initialControl.consentRevision,
+                replica: { slot, replicaId, generation },
+                confirmation: { lastSeq, checkpointAtMs, leaseUntilMs },
+            }, csrf)).resolves.toMatchObject({ action: 'retire' });
+
+            const saved = await preserveKindeCandidateRetiredReplicaTransferDraft(request);
+            const grant = await unlockVaultForOwner(owner);
+            let draft: RetiredReplicaTransferDraft | undefined;
+            try {
+                draft = (await readLocal(owner))!.retiredReplicaTransferDraft;
+                expect(draft?.sourcePending).toHaveLength(1);
+                expect((await readLocal(owner))!.cloudflareReplicaClaim).toBeUndefined();
+            } finally { grant.release(); }
+
+            const beforePeer = await transport.control();
+            expect(beforePeer.revision).toBe(saved.cloudRevision);
+            const accountKey = await acquireCloudflareAccountKeyCandidate({
+                expected: { uid, fenceEpoch: 1, consentRevision: 1 },
+                purpose: 'recovery-inspect', stillCurrent: client.stillCurrent,
+                csrfToken: () => csrf, send: client.send,
+            });
+            try {
+                const before = await transport.scanAll();
+                const verified = await readAuthenticatedCloudflareCheckpoint(
+                    async () => before, uid, accountKey, 1, client.stillCurrent,
+                );
+                const competing = await transport.claimCheckpoint(
+                    verified, beforePeer, crypto.randomUUID(), null, crypto.randomUUID(), csrf,
+                );
+                expect(competing.revision).toBeGreaterThan(saved.cloudRevision);
+                expect((await transport.scanAll()).documents).toEqual(before.documents);
+                expect(fixture.count('sync_receipts', uid)).toBe(1);
+
+                const reopened = await openKindeCandidateFitnessRealm(request);
+                expect(reopened.snapshot()?.data.profile?.height).toBe('183');
+                expect(fixture.count('sync_receipts', uid)).toBe(2);
+
+                const after = await readAuthenticatedCloudflareCheckpoint(
+                    () => transport.scanAll(), uid, accountKey, 1, client.stillCurrent,
+                );
+                expect(after.documents.get('')?.business.profile).toMatchObject({ height: '183' });
+                const persisted = await unlockVaultForOwner(owner);
+                try {
+                    const local = (await readLocal(owner))!;
+                    expect(local.replica?.replicaId).not.toBe(replicaId);
+                    expect(local.replica?.replicaId).not.toBe(competing.replica.replicaId);
+                    expect(local.pending).toEqual([]);
+                    expect(local.cloudflareReplicaClaim).toBeUndefined();
+                    expect(local.cloudflareDelivery).toBeUndefined();
+                    expect(local.retiredReplicaTransferDraft).toEqual(draft);
+                } finally { persisted.release(); }
+                reopened.close();
+            } finally { accountKey.fill(0); }
+            expect(client.paths.filter(path => path === '/v1/sync/commit')).toHaveLength(2);
             expect(isVaultUnlocked(owner)).toBe(false);
         } finally { fixture.close(); }
     });

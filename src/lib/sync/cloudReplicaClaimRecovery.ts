@@ -12,7 +12,7 @@ import { normalizeStorageOwner } from './owner';
 import { checkpointFromCloudDocuments, type ReplicaIdentity } from './replicaProtocol';
 import { updateArchiveRecord } from './secureArchiveRepository';
 import { mergeVectors, parseSyncMeta } from './semanticProjection';
-import { validateLocalEnvelope } from './localEnvelopeValidation';
+import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValidation';
 import { adoptRetiredReplicaHandoff, hasIntactRetiredReplicaHandoff, matchRetiredReplicaDraftCloud } from './retiredReplicaHandoff';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { retiredReplicaLineageBlocker } from './retiredReplicaRecoveryPreflight';
@@ -39,6 +39,20 @@ function snapshotClock(snapshot: AuthenticatedCloudflareCheckpoint) {
         clock = mergeVectors(clock, parseSyncMeta(verified.sync).clock);
     }
     return clock;
+}
+
+function canStageRetiredHandoff(
+    local: LocalEnvelope, verified: AuthenticatedCloudflareCheckpoint,
+    control: CloudReplicaControlSnapshot, latestDraftRevision: number,
+): boolean {
+    const draft = local.retiredReplicaTransferDraft;
+    // The historical revision identifies the immutable proposal. A newer
+    // registry can authorize staging only while all documents and the old
+    // actor's non-overlapping lineage are still proved.
+    return Boolean(draft && draft.cloudRevision <= latestDraftRevision
+        && hasIntactRetiredReplicaHandoff(local)
+        && matchRetiredReplicaDraftCloud(draft, verified)
+        && retiredReplicaLineageBlocker(local, control) === null);
 }
 
 /**
@@ -75,9 +89,7 @@ export async function stageCloudflareReplicaClaim(
         // causal identity until their original frontier has been reconciled.
         // The first claim (replica === null) must still carry new local edits.
         if (local.replica && local.pending.length > 0
-            && (!hasIntactRetiredReplicaHandoff(local)
-                || local.retiredReplicaTransferDraft?.cloudRevision !== control.revision
-                || !matchRetiredReplicaDraftCloud(local.retiredReplicaTransferDraft, verified))) {
+            && !canStageRetiredHandoff(local, verified, control, control.revision)) {
             throw new Error('Replica precedente con journal offline: rientro D1 sospeso per riconciliazione esplicita.');
         }
         const input = parseCloudflareReplicaClaimIntent({
@@ -125,11 +137,7 @@ async function replaceClaimIntent(
         // Only a previously sealed retired transfer can carry old pending
         // across a new claim. Recheck the originals inside the archive CAS.
         if (verifiedTransfer || (saved.replica && saved.pending.length > 0)) {
-            const draft = saved.retiredReplicaTransferDraft;
-            if (!verifiedTransfer || !draft || draft.cloudRevision > intent.expectedRevision
-                || !hasIntactRetiredReplicaHandoff(saved)
-                || !matchRetiredReplicaDraftCloud(draft, verifiedTransfer)
-                || retiredReplicaLineageBlocker(saved, control)) {
+            if (!verifiedTransfer || !canStageRetiredHandoff(saved, verifiedTransfer, control, intent.expectedRevision)) {
                 blockedByPending = true;
                 return raw;
             }

@@ -309,8 +309,12 @@ trasferimento reale né ACK è stato implementato, SYNC-7D/7E restano aperti.
 
 **Handoff causale candidato v2.789.0:** dopo una proposta
 `retiredReplicaTransferDraft` sigillata e intatta, una nuova richiesta di
-membership D1 può essere preparata solo sulla stessa revisione primaria e
-sugli stessi documenti AEAD autenticati. Il limite di cinque repliche è
+membership D1 può essere preparata con due letture stabili di una revisione
+primaria uguale o successiva alla proposta. Nel CAS cifrato la scansione
+AEAD completa deve corrispondere in business e metadati alla proposta, e
+la lineage deve escludere una replica originale ancora attiva o un possibile
+ACK perso. Una revisione di registro più recente non riscrive la proposta
+storica. Il limite di cinque repliche è
 enforced dal server; il client non riusa l'ID ritirato. Un vecchio claim
 privo di escrow continua a rifiutare pending della replica precedente.
 La mutationId resta sigillata prima della rete; un 409 ambiguo non autorizza
