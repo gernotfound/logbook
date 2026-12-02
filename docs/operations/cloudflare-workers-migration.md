@@ -3,6 +3,27 @@
 > **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
 
 
+## CF-03 — Migration `0022` applicata alla sola D1 Production (02/12/2026)
+
+**GO separato del proprietario, eseguito sul percorso protetto:**
+[workflow manuale D1 #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
+`success` sullo SHA esatto `main 6ea022c4936883dca7d5f30238ea633980783bc5`.
+Preflight `21/5`, verifica source SQL hash e lease main/CodeQL PASS;
+Wrangler `4.159.0` ha applicato **solo**
+`0022_guest_oauth_session_witness.sql` alla D1 applicativa.
+Postflight `22/5` PASS. Readback indipendente Cloudflare:
+`auth_sessions.guest_transfer_hash`, `auth_oauth_attempts.guest_transfer_hash`
+e indice `auth_sessions_unique_guest_transfer` presenti; Recovery
+inalterata (`5/sealed/generation=1`, zero denials). Census applicativo:
+1 principal, 1 sessione, zero tentativi OAuth e zero richieste erasure,
+con invarianti pre/post osservati. Nessun reset/restore/trasferimento
+guest né cambio Recovery eseguito. **Il callback OAuth guest #1655 non è
+integrato**: CI della PR e schema D1 non attestano un login reale,
+il trasferimento dati né GO fitness. Il blocco schema è rimosso; prima
+del merge OAuth restano gli altri gate e il mandato di rilascio.
+
+---
+
 ## HOST-1 — DNSSEC Cloudflare firmato, in attesa del DS IONOS (02/12/2026)
 
 **Azione eseguita con GO specifico, non una simulazione:** Cloudflare Production `thelogbook.me` — `PATCH /zones/{zone_id}/dnssec` soltanto con `status=active` alle **11:02:50 UTC** del 02/12/2026. Risposta e GET ripetuti: **`pending`**. Nessun DS aggiunto al registro `.me` in questa fase. La zona resta `active` sul piano Free, nameserver e 11 record DNS (inclusa posta) invariati. Il checkpoint «riscontro IONOS» qui sotto è precedente alla firma, non lo stato corrente.

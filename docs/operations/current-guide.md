@@ -23,6 +23,13 @@ readback provider non dimostra l'applicazione sicura della 0022.
 La [#1063](https://github.com/gernotfound/logbook/issues/1063)
 conserva l'esito corrente e i permessi, senza duplicare qui un tracker.
 
+**Checkpoint datato 02/12/2026:** [run #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
+`success` e readback Cloudflare D1 app `22` con colonne/indice `0022`,
+Recovery `5/sealed`; nessuna scrittura Recovery. Questo non prova un
+login reale né autorizza il rilascio del callback della PR #1655.
+Per nuove modifiche riconfermare schema e provider invece di riutilizzare
+questo snapshot.
+
 ## Entrare nel collaudo
 
 Preparare e testare in A/B il candidato con il percorso sanitario pubblico chiuso, compresa l'ammissione trusted, revocabile e limitata all'owner autorizzato. Il trasferimento dei dati guest richiede scelta esplicita, consenso dell'account e conferma durevole. Guest locale, isolamento fra owner e journal restano protetti durante retry e arresto.

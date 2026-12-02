@@ -151,6 +151,15 @@ schema nel repository **non** lo applica sul provider: l'esecuzione
 di Wrangler sulla D1 applicativa Production richiede un GO separato,
 readback e conferma della compatibilità prima del deploy OAuth #1655.
 
+**Checkpoint Production (02/12/2026):** [workflow main-only #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
+`completed/success` su `main 6ea022c4` dopo GO separato: SQL `0022`
+applicato soltanto alla D1 applicativa. Readback Cloudflare indipendente:
+ledger **22**, entrambe le colonne `guest_transfer_hash` e indice parziale
+unico presenti; **Recovery 5/sealed/generation 1**. La sessione già
+presente è rimasta nel database, ma il login reale post-migrazione
+non è ancora attestato. La #1655 resta un candidato non distribuito,
+non autorizzato al merge dalla sola esecuzione dello schema.
+
 **Non ancora implementati:** avvio UI del tentativo guest associato a
 OAuth, scelta e risoluzione dei conflitti, merge causale, commit IndexedDB
 per owner, ACK autentico D1 e cleanup guest solo dopo conferma server.
