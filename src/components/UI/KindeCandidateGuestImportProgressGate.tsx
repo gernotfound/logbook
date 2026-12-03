@@ -5,12 +5,13 @@ import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } fro
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
+import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { userOwner } from '../../lib/sync/owner';
 import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
-type Presence = 'checking' | 'absent' | 'escrow-present' | 'unreadable';
+type Presence = 'checking' | 'absent' | 'escrow-present' | 'guest-handoff-unresolved' | 'unreadable';
 
 /**
  * Candidate account-side recovery screen. A raw IndexedDB presence read is
@@ -50,9 +51,17 @@ export function KindeCandidateGuestImportProgressGate({
             try {
                 const value = await get<unknown>(guestKindeAccountEscrowStorageKey(owner));
                 if (!alive || ticket !== probe) return;
-                setPresence(value === undefined ? 'absent'
-                    : typeof value === 'string' && value.startsWith('tlb-sealed:v1:')
+                if (value === undefined) {
+                    // A guest reservation surviving owner navigation without
+                    // its destination escrow is NOT an empty account handoff.
+                    // Block fitness rather than presenting a fresh editor over
+                    // an incompletely transferred guest archive.
+                    setPresence(readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null
+                        ? 'guest-handoff-unresolved' : 'absent');
+                } else {
+                    setPresence(typeof value === 'string' && value.startsWith('tlb-sealed:v1:')
                         ? 'escrow-present' : 'unreadable');
+                }
             } catch {
                 if (alive && ticket === probe) setPresence('unreadable');
             }
@@ -174,6 +183,11 @@ export function KindeCandidateGuestImportProgressGate({
         {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
         {presence === 'unreadable' && <p role="alert">Non posso verificare lo stato
             del trasferimento: l’archivio account resta bloccato.</p>}
+        {presence === 'guest-handoff-unresolved' && <p role="alert">
+            La preparazione ospite è ancora in sospeso, ma la copia cifrata account
+            non è presente. Nessun dato viene considerato trasferito: recupera
+            o annulla il tentativo originale dalla modalità ospite prima di procedere.
+        </p>}
         {presence === 'escrow-present' && <>
             <p role="status">Trasferimento preparato o interrotto. La ripresa
                 utilizza il journal cifrato originale e controlla i dati sul server.</p>
