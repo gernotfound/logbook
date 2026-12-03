@@ -157,6 +157,69 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
     });
 
+    it('refuses guest logout while a transfer reservation is pending, without revoking or purging the guest', async () => {
+        restoreGuest('guest-pending-transfer-logout');
+        const intentKey = 'logbook:v2:guest:kinde-transfer-intent';
+        localStorage.setItem(intentKey, 'incomplete-or-unreadable-reservation');
+        const purge = vi.mocked(purgeGuestLocalData);
+        const confirm = vi.mocked(useDialogStore.getState().showConfirm);
+        const alert = vi.mocked(useDialogStore.getState().showAlert);
+        const { result } = renderHook(() => useAuth(), { wrapper });
+
+        await act(async () => { await result.current.logout({ mode: 'normal', skipConfirm: true }); });
+
+        expect(result.current.isGuest).toBe(true);
+        expect(isActiveGuestSession()).toBe(true);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+        expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
+        expect(localStorage.getItem(intentKey)).not.toBeNull();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(purge).not.toHaveBeenCalled();
+        expect(alert).toHaveBeenCalledWith(expect.stringContaining('Trasferimento ospite in corso'));
+    });
+
+    it('rechecks the guest transfer reservation under the Web Lock after an old logout confirmation', async () => {
+        restoreGuest('guest-transfer-arrives-during-confirmation');
+        const intentKey = 'logbook:v2:guest:kinde-transfer-intent';
+        let release!: (confirmed: boolean) => void;
+        vi.mocked(useDialogStore.getState().showConfirm)
+            .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        const purge = vi.mocked(purgeGuestLocalData);
+        const { result } = renderHook(() => useAuth(), { wrapper });
+
+        let logout!: Promise<void>;
+        await act(async () => {
+            logout = result.current.logout({ mode: 'normal' });
+            await Promise.resolve();
+        });
+        localStorage.setItem(intentKey, 'persisted-in-another-tab');
+        await act(async () => { release(true); await logout; });
+
+        expect(result.current.isGuest).toBe(true);
+        expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
+        expect(isActiveGuestSession()).toBe(true);
+        expect(purge).not.toHaveBeenCalled();
+        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
+            expect.stringContaining('trasferimenti ospite in sospeso'),
+        );
+    });
+
+    it('does not mint a different guest generation over a pending handoff', async () => {
+        restoreGuest('guest-generation-with-pending-transfer');
+        const intentKey = 'logbook:v2:guest:kinde-transfer-intent';
+        localStorage.setItem(intentKey, 'persisted-original-intent');
+        const previous = localStorage.getItem(GUEST_SESSION_KEY);
+        const { result } = renderHook(() => useAuth(), { wrapper });
+
+        await act(async () => { await result.current.loginAsGuest(); });
+
+        expect(result.current.isGuest).toBe(true);
+        expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe(previous);
+        expect(localStorage.getItem(intentKey)).toBe('persisted-original-intent');
+        expect(isActiveGuestSession()).toBe(true);
+        expect(purgeGuestLocalData).not.toHaveBeenCalled();
+    });
+
     it('does not activate a canceled Kinde-scoped guest action', async () => {
         const { result } = renderHook(() => useAuth(), { wrapper });
         await act(async () => { await result.current.loginAsGuest(() => false); });
