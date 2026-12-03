@@ -2058,11 +2058,16 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
 
     it('orchestrates all guest D1 prefixes with real local journal ACK and complete AEAD readback', async () => {
         const fixture = await preparedGuestD1Orchestration();
+        const progressKinds: string[] = [];
         const response = await runKindeGuestImportD1Candidate({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 60),
-            maxBatches: 3,
+            maxBatches: 3, onProgress: progress => progressKinds.push(progress.kind),
         });
+        expect(progressKinds).toContain('batch-prepared');
+        expect(progressKinds).toContain('batch-acknowledged');
+        expect(progressKinds).toContain('prefix-confirmed');
+        expect(progressKinds.at(-1)).toBe('readback-confirmed');
         expect(response).toMatchObject({
             kind: 'account-readback-confirmed-guest-intact',
             documentCount: fixture.documents.size,
