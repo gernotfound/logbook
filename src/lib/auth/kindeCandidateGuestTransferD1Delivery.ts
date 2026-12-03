@@ -50,12 +50,12 @@ export async function deliverKindeGuestImportD1Batch({
         if (!current()) throw new KindeCandidateBoundaryError();
     };
     const request = { stillCurrent: current, send, browserCookies };
-    const verify = (access: KindeCandidateAccess, first?: Confirmed): asserts access is Confirmed => {
+    function verify(access: KindeCandidateAccess, first?: Confirmed): asserts access is Confirmed {
         if (access.kind !== 'consent-confirmed' || !equal(access.principal, expected)
             || (first && !equal(access.legalConsent, first.legalConsent))) {
             throw new KindeCandidateBoundaryError();
         }
-    };
+    }
     requireCurrent();
     const first = await readKindeCandidateAccess(request);
     verify(first);
