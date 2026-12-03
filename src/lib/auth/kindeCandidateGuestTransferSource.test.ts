@@ -12,7 +12,7 @@ import { lockAllVaults } from '../sync/secureArchiveSession';
 import { useAppStore } from '../../store/useAppStore';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
-import { inspectKindeGuestTransferAccountPreflight } from './kindeCandidateGuestTransferPreflight';
+import { inspectKindeGuestTransferAccountPreflight, inspectKindeGuestTransferOAuthReturn } from './kindeCandidateGuestTransferPreflight';
 import { beginKindeGuestTransferOAuth } from './kindeCandidateGuestTransferStart';
 import { assertKindeGuestTransferSourceStillIntact, inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
 import {
@@ -457,6 +457,174 @@ describe('Kinde account preflight for an explicit guest transfer (read-only)', (
         expect(send).not.toHaveBeenCalled();
         expect(await get(guestKey)).toBe(before);
     });
+
+    it('recovers the original OAuth callback witness before the account has accepted health consent', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const ciphertext = await get(guestKey);
+        const account = session(UID, 0);
+        const send = mockedAccess(
+            reply(account), reply(account),
+            reply({ status: 'matched', uid: UID, fenceEpoch: 1 }),
+            reply(account), reply(account),
+        );
+        await expect(inspectKindeGuestTransferOAuthReturn({
+            send, stillCurrent: () => true, browserCookies: cookie,
+        })).resolves.toEqual({
+            kind: 'oauth-return-observed', reservationId: intent.id,
+            principal: { uid: UID, fenceEpoch: 1, healthConsentRevision: 0 },
+        });
+        expect(send.mock.calls.map(([url]) => url)).toEqual([
+            '/api/auth/session', '/api/auth/session',
+            '/api/auth/kinde/transfer/status',
+            '/api/auth/session', '/api/auth/session',
+        ]);
+        const witness = send.mock.calls[2][1];
+        expect(new Headers(witness?.headers).get('x-csrf-token')).toBe(CSRF);
+        expect(new Headers(witness?.headers).get('x-logbook-guest-transfer-intent')).toBe(intent.id);
+        expect(await get(guestKey)).toBe(ciphertext);
+        expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
+        expect(useAppStore.getState().dataOwner).toBe('guest');
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+        // Identity-only attestation does not upgrade the independently required account consent.
+        await expect(inspectKindeGuestTransferAccountPreflight({
+            intent, source, send: mockedAccess(
+                reply(account), reply({ uid: UID, status: 'unregistered', revision: 0, fenceEpoch: 1 }),
+                reply(account)),
+            browserCookies: cookie, stillCurrent: () => true,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(await get(guestKey)).toBe(ciphertext);
+    });
+
+    it('refuses missing, foreign-tab, expired and altered reservations without touching the account', async () => {
+        const send = vi.fn<typeof fetch>();
+        const params = { send, stillCurrent: () => true, browserCookies: cookie };
+        const before = await get(guestKey);
+        await expect(inspectKindeGuestTransferOAuthReturn(params))
+            .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        await expect(inspectKindeGuestTransferOAuthReturn(params)).rejects.toThrow();
+        sessionStorage.setItem('logbook:kinde-guest-transfer-tab-intent', intent.id);
+        const reservationKey = 'logbook:v2:guest:kinde-transfer-intent';
+        const raw = localStorage.getItem(reservationKey)!;
+        localStorage.setItem(reservationKey, JSON.stringify({
+            ...intent, startedAt: Date.now() - 25 * 60 * 60 * 1000,
+        }));
+        await expect(inspectKindeGuestTransferOAuthReturn(params)).rejects.toThrow();
+        localStorage.setItem(reservationKey, JSON.stringify({ ...intent, unknown: 'forged' }));
+        await expect(inspectKindeGuestTransferOAuthReturn(params)).rejects.toThrow();
+        localStorage.setItem(reservationKey, raw);
+        localStorage.setItem(GUEST_SESSION_KEY, 'd'.repeat(32));
+        await expect(inspectKindeGuestTransferOAuthReturn(params)).rejects.toThrow();
+        expect(send).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(before);
+        expect(localStorage.getItem(reservationKey)).toBe(raw);
+    });
+
+    it('rejects a replaced identity or an unverified email before the transfer-status request', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'login');
+        const original = await get(guestKey);
+        for (const responses of [
+            [reply(session(UID, 0)), reply(session('k_' + 'B'.repeat(43), 0))],
+            [reply({ ...session(UID, 0), emailVerified: false }),
+                reply({ ...session(UID, 0), emailVerified: false })],
+            [reply({ error: 'unauthorized' }, 401)],
+        ]) {
+            const send = mockedAccess(...responses);
+            await expect(inspectKindeGuestTransferOAuthReturn({
+                send, stillCurrent: () => true, browserCookies: cookie,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(send.mock.calls.every(([url]) => url === '/api/auth/session')).toBe(true);
+        }
+        expect(await get(guestKey)).toBe(original);
+    });
+
+    it('rejects mismatched, missing or forged server witness without account writes', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'login');
+        const original = await get(guestKey);
+        const initial = session(UID, 0);
+        const results = [
+            reply({ error: 'transfer-attempt-not-matched' }, 409),
+            reply({ status: 'matched', uid: 'k_' + 'B'.repeat(43), fenceEpoch: 1 }),
+            reply({ status: 'matched', uid: UID, fenceEpoch: 2 }),
+            reply({ status: 'matched', uid: UID, fenceEpoch: 1, transferable: true }),
+        ];
+        for (const result of results) {
+            const send = mockedAccess(reply(initial), reply(initial), result);
+            await expect(inspectKindeGuestTransferOAuthReturn({
+                send, stillCurrent: () => true, browserCookies: cookie,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(send).toHaveBeenCalledTimes(3);
+        }
+        expect(await get(guestKey)).toBe(original);
+        expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
+    });
+
+    it('blocks a different session, revised consent or changed CSRF after the witness', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        const original = await get(guestKey);
+        const current = session(UID, 0);
+        const witness = () => reply({ status: 'matched', uid: UID, fenceEpoch: 1 });
+        for (const last of [session('k_' + 'B'.repeat(43), 0), session(UID, 1)]) {
+            const send = mockedAccess(
+                reply(current), reply(current), witness(), reply(last), reply(last),
+            );
+            await expect(inspectKindeGuestTransferOAuthReturn({
+                send, stillCurrent: () => true, browserCookies: cookie,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        }
+        let cookies = cookie();
+        const responses = [reply(current), reply(current), witness()];
+        const send = vi.fn<typeof fetch>().mockImplementation(async route => {
+            const result = responses.shift();
+            if (route === '/api/auth/kinde/transfer/status') {
+                cookies = '__Host-logbook_csrf=' + SECOND_CSRF;
+            }
+            if (!result) throw new Error('Unexpected request');
+            return result;
+        });
+        await expect(inspectKindeGuestTransferOAuthReturn({
+            send, stillCurrent: () => true, browserCookies: () => cookies,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(send).toHaveBeenCalledTimes(3);
+        expect(await get(guestKey)).toBe(original);
+    });
+
+    it('does not adopt a guest source edited while the witness is being read', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const principal = session(UID, 0);
+        const responses = [
+            reply(principal), reply(principal),
+            reply({ status: 'matched', uid: UID, fenceEpoch: 1 }),
+        ];
+        const send = vi.fn<typeof fetch>().mockImplementation(async route => {
+            const response = responses.shift();
+            if (route === '/api/auth/kinde/transfer/status') {
+                await updateArchiveRecord<LocalEnvelope>('guest', current => {
+                    if (!current) throw new Error('Missing guest');
+                    return {
+                        ...current, revision: current.revision + 1,
+                        data: { ...current.data, profile: { ...current.data.profile, height: '188' } },
+                    };
+                });
+            }
+            if (!response) throw new Error('Unexpected additional read');
+            return response;
+        });
+        await expect(inspectKindeGuestTransferOAuthReturn({
+            send, stillCurrent: () => true, browserCookies: cookie,
+        })).rejects.toThrow();
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('188');
+        expect(readKindeGuestTransferIntentForOwnTab()?.id).toBe(intent.id);
+        expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
+    });
+
 });
 
 
