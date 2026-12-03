@@ -8,7 +8,7 @@ import type { CloudReplicaControlSnapshot } from './cloudReplicaTransport';
 import { projectDocuments, applyRemoteDocuments, type DocumentData } from './documentProjection';
 import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
 import type { LocalEnvelope } from './localEnvelopeValidation';
-import { applySemanticOperations, diffDocuments, parseSyncMeta } from './semanticProjection';
+import { diffDocuments, parseSyncMeta } from './semanticProjection';
 import { boundedPendingTransactionBatch, sequenceOperationsForBoundedTransactions } from './syncBatching';
 
 export type GuestKindeImportPrefixEvidence = {
