@@ -135,14 +135,12 @@ export async function acknowledgeThrough(
         const reconciled = applyRemoteDocuments(current.data, mergedDocs, catalog);
         reconciled.pendingConflicts = current.data.pendingConflicts;
         const replayedData = parse(reconciled);
-        // A partial guest import is an ACK of some monthly documents, NOT an
-        // edit to the source business snapshot. applyRemoteDocuments() groups
-        // acknowledged months after untouched months and can reorder history
-        // even though every workout is identical. Retain the exact pre-ACK
-        // presentation order, but only if every projected business document
-        // is independently equivalent to the acknowledged+replayed result.
+        // A guest import ACK is not a business edit, including on the LAST
+        // batch. Reprojection may reorder monthly workouts; preserve the
+        // original presentation order only after every business document
+        // matches the authenticated ACK + replay projection.
         let data = replayedData;
-        if (guestD1Ack && pending.length > 0) {
+        if (guestD1Ack) {
             const previousDocs = projectDocuments(current.data, catalog);
             const replayedDocs = projectDocuments(replayedData, catalog);
             if (previousDocs.size !== replayedDocs.size

@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
+import { removeUndefinedValuesForFirestore } from '../utils/object';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { createDefaultNutritionPlanning } from '../nutritionDefaults';
 import { NutritionPlanningSchema } from '../schemas/schema_nutrition';
@@ -62,7 +63,10 @@ function matchesOriginalImport(
         || local.pending.length !== 0 || local.cloudflareDelivery
         || local.cloudIntegrityFence || local.cloudflareReplicaClaim
         || local.cloudflareReplicaRetirement || local.cloudflareReplicaCancellation
-        || !equal(local.data, local.baseline)
+        || !equal(
+            removeUndefinedValuesForFirestore(local.data),
+            removeUndefinedValuesForFirestore(source),
+        )
         || control.uid !== ack.uid || control.revision !== ack.revision
         || control.fenceEpoch !== ack.fenceEpoch
         || control.consentRevision !== ack.consentRevision
@@ -81,6 +85,7 @@ function matchesOriginalImport(
     }
 
     const localDocuments = projectDocuments(local.baseline, catalog);
+    const accountDocuments = projectDocuments(local.data, catalog);
     const originalDocuments = projectDocuments(source, catalog);
     const empty = UserDataSchema.parse({ legalConsent: source.legalConsent }) as UserData;
     const from = projectDocuments(empty, catalog);
@@ -94,6 +99,7 @@ function matchesOriginalImport(
     const compiled = sequenceOperationsForBoundedTransactions(changes, actor, 0, {});
     const expectedSeqByPath = new Map(compiled.operations.map(op => [op.docPath, op.seq]));
     if (!localDocuments.size || checkpoint.documents.size !== localDocuments.size
+        || accountDocuments.size !== localDocuments.size
         || originalDocuments.size !== localDocuments.size
         || Object.keys(local.syncMetaByDocument).length !== localDocuments.size
         || expectedSeqByPath.size !== localDocuments.size
@@ -106,7 +112,8 @@ function matchesOriginalImport(
         const observed = checkpoint.documents.get(path);
         const localBusiness = localDocuments.get(path);
         const localMeta = local.syncMetaByDocument[path];
-        if (!observed || !localBusiness || !localMeta) return false;
+        if (!observed || !localBusiness || !localMeta
+            || !equal(accountDocuments.get(path), business)) return false;
         // The schema-evolution gateway exposes metadata as unknown until
         // the causal protocol validator has admitted its full shape.
         let remoteMeta;
