@@ -23,7 +23,15 @@ function trainingSources(directory: string): string[] {
     });
 }
 
+const facadeImport = /\b(?:from\s*|import\s*\(\s*)['"][^'"]*\/lib\/logic(?:\.[jt]s)?['"]/;
+
 describe('training action boundaries retain owner-module functions', () => {
+    it('recognizes actual facade import syntax and does not reject owner imports', () => {
+        expect("import { Logic } from '../../../lib/logic';").toMatch(facadeImport);
+        expect('const old = await import("../../lib/logic.ts")').toMatch(facadeImport);
+        expect("import { getMuscleName } from '../../../lib/calc/muscleNames';").not.toMatch(facadeImport);
+    });
+
     it('does not import the cross-domain facade from training production modules', () => {
         const roots = [
             fileURLToPath(new URL('../../../src/components/Training/', import.meta.url)),
@@ -33,7 +41,7 @@ describe('training action boundaries retain owner-module functions', () => {
         expect(paths.length).toBeGreaterThan(0);
         for (const path of paths) {
             const source = readFileSync(path, 'utf8');
-            expect(source, path).not.toMatch(/\b(?:from\s*|import\s*\(\s*)['"][^'"]*\/lib\/logic(?:\.[jt]s)?['"]/);
+            expect(source, path).not.toMatch(facadeImport);
         }
     });
 
