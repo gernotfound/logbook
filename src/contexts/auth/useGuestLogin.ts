@@ -12,6 +12,7 @@ import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from '.
 import { clearAuthenticatedOwnerHint } from '../../lib/sync/authOwnerHint';
 import { ensureLocalVaultReady } from '../../lib/sync/secureArchiveUnlockFlow';
 import { isVaultUnlocked } from '../../lib/sync/secureArchiveSession';
+import { assertNoPendingKindeGuestTransferForLifecycle } from '../../lib/sync/guestKindeTransferMutationFence';
 import { GUEST_KEY } from '../../lib/sync/sessionKeys';
 
 export { GUEST_KEY } from '../../lib/sync/sessionKeys';
