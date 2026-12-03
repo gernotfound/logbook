@@ -125,6 +125,10 @@ export function KindeCandidateGuestTransitionGate({
             if (!current()) return;
             if (staged.kind === 'staged') {
                 if (staged.source !== 'intact' || staged.record.intentId !== state.intent.id
+                    || staged.record.guestGeneration !== state.intent.source.guestGeneration
+                    || staged.record.sourceRevision !== state.intent.source.sourceRevision
+                    || staged.record.vaultEpoch !== state.intent.source.vaultEpoch
+                    || staged.record.guestConsentMarker !== state.intent.source.guestConsentMarker
                     || state.intent.mode !== 'register') throw new KindeCandidateBoundaryError();
                 // The durable marker is not a new OAuth or consent proof.
                 // Escrow staging will independently recheck the Worker witness.
