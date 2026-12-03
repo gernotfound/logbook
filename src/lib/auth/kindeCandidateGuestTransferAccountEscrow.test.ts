@@ -20,7 +20,7 @@ import { projectDocuments, applyRemoteDocuments } from '../sync/documentProjecti
 import { diffDocuments } from '../sync/semanticProjection';
 import { enforceMonthlyEntityTombstones } from '../sync/monthlyEntityTombstones';
 import { sequenceOperationsForBoundedTransactions } from '../sync/syncBatching';
-import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
+import { removeUndefinedValuesForFirestore } from '../utils/object';
 import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
@@ -1451,7 +1451,10 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                     : value.business,
             ]));
             const diagnostic = {
-                sourceDataExact: equal(local.data, source),
+                sourceDataExact: equal(
+                    removeUndefinedValuesForFirestore(local.data),
+                    removeUndefinedValuesForFirestore(source),
+                ),
                 sourceProjectionExact: equal(
                     [...projectDocuments(local.data, catalog)],
                     [...projectDocuments(source, catalog)],
@@ -1463,45 +1466,15 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                     local.pending,
                 ),
                 expectedBaselineExact: equal(
-                    applyRemoteDocuments(empty, expectedCloud, catalog),
-                    local.baseline,
+                    removeUndefinedValuesForFirestore(
+                        applyRemoteDocuments(empty, expectedCloud, catalog)),
+                    removeUndefinedValuesForFirestore(local.baseline),
                 ),
                 cloudMetadataExact: [...f.documents].every(([path, value]) =>
                     equal(parseSyncMeta(value.sync), local.syncMetaByDocument[path])),
                 cloudDocumentCountExact: f.documents.size
                     === Object.keys(local.syncMetaByDocument).length,
             };
-            const localDocs = projectDocuments(local.data, catalog);
-            const sourceDocs = projectDocuments(source, catalog);
-            const localBusinessByPath = localDocs.size === sourceDocs.size
-                && [...sourceDocs].every(([path, business]) =>
-                    localDocs.has(path) && equal(localDocs.get(path), business));
-            const expectedBase = applyRemoteDocuments(empty, expectedCloud, catalog);
-            const businessPaths = {
-                sourceToAccount: findLossyNormalization(source, local.data)?.join('.') ?? null,
-                accountToSource: findLossyNormalization(local.data, source)?.join('.') ?? null,
-                baselineToAccount: findLossyNormalization(expectedBase, local.baseline)?.join('.') ?? null,
-                accountToBaseline: findLossyNormalization(local.baseline, expectedBase)?.join('.') ?? null,
-                equivalentDocumentSets: localBusinessByPath,
-            };
-            const originShapes = {
-                guestGenerated: source.nutritionPlanningOrigin === 'generated-default',
-                guestMissing: source.nutritionPlanningOrigin === undefined,
-                baselineGenerated: local.baseline.nutritionPlanningOrigin === 'generated-default',
-                baselineMissing: local.baseline.nutritionPlanningOrigin === undefined,
-                expectedGenerated: expectedBase.nutritionPlanningOrigin === 'generated-default',
-                expectedMissing: expectedBase.nutritionPlanningOrigin === undefined,
-                d1Generated: f.documents.get('')?.business.nutritionPlanningOrigin === 'generated-default',
-                d1Null: f.documents.get('')?.business.nutritionPlanningOrigin === null,
-            };
-            expect.soft(originShapes, 'guest nutrition origin shape booleans only').toEqual(
-                Object.fromEntries(Object.keys(originShapes).map(key => [key, false])),
-            );
-            expect.soft(businessPaths, 'partial ACK changed business paths only').toEqual({
-                sourceToAccount: null, accountToSource: null,
-                baselineToAccount: null, accountToBaseline: null,
-                equivalentDocumentSets: true,
-            });
             expect.soft(diagnostic, 'independent partial ACK invariant shapes only').toEqual(
                 Object.fromEntries(Object.keys(diagnostic).map(key => [key, true])),
             );

@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
+import { removeUndefinedValuesForFirestore } from '../utils/object';
 import { createDefaultNutritionPlanning } from '../nutritionDefaults';
 import { NutritionPlanningSchema } from '../schemas/schema_nutrition';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
@@ -39,7 +40,10 @@ export function proveGuestKindeImportPrefix(
         || local.guestKindeImport.intentId !== ack.intentId
         || local.guestKindeImport.sourceDigest !== ack.sourceDigest
         || local.consentRevision !== ack.consentRevision
-        || !equal(local.data, source)
+        || !equal(
+            removeUndefinedValuesForFirestore(local.data),
+            removeUndefinedValuesForFirestore(source),
+        )
         || ack.replica.slot !== replica.slot
         || ack.replica.replicaId !== replica.replicaId
         || ack.replica.generation !== replica.generation
@@ -152,7 +156,12 @@ export function proveGuestKindeImportPrefix(
             .some(path => !confirmedPaths.has(path))) return null;
 
     const expectedBaseline = applyRemoteDocuments(empty, cloudBusiness, catalog);
-    if (!equal(expectedBaseline, local.baseline)) return null;
+    // The local archive intentionally does not store optional undefined keys
+    // which JSON would omit; no defined field or user-edited plan is ignored.
+    if (!equal(
+        removeUndefinedValuesForFirestore(expectedBaseline),
+        removeUndefinedValuesForFirestore(local.baseline),
+    )) return null;
     return {
         confirmedDocumentCount: confirmedPaths.size,
         remainingDocumentCount: target.size - confirmedPaths.size,
