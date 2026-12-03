@@ -170,7 +170,7 @@ sono riusciti; il provider ha confermato i quattro Worker attivi. Rimane
 assente una prova reale end-to-end del witness guest. Questi esiti non
 conferiscono consenso, proprietà dell'archivio, ACK né GO fitness.
 
-**Candidato v2.898.0, PR #1660 (non montato):**
+**Candidato v2.899.0, PR #1660 (non montato):**
 `beginKindeGuestTransferOAuth()` ottiene il redirect HTTPS da un avvio
 same-origin con header di prenotazione, senza navigazione automatica su
 risposta non attendibile. `inspectKindeGuestTransferOAuthReturn()`
