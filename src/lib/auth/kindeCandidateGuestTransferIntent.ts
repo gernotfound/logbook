@@ -104,6 +104,14 @@ export function inspectKindeGuestTransferReservation(): KindeGuestTransferReserv
     };
 }
 
+/** Read a strict, owner-neutral recovery witness AFTER guest mode was left.
+ * This is not a tab/OAuth proof and cannot authorize account access or import.
+ * Expired reservations remain recoverable for inspection, not for new writes. */
+export function readKindeGuestTransferIntentForModeRecovery(): KindeGuestTransferIntent | null {
+    const raw = readBrowserValueStrict(KEY);
+    return raw === null ? null : parseIntent(raw);
+}
+
 /** Require the unexpired local tab receipt; it is not a unique-tab or owner proof. */
 export function readKindeGuestTransferIntentForOwnTab(): KindeGuestTransferIntent | null {
     const reservation = inspectKindeGuestTransferReservation();

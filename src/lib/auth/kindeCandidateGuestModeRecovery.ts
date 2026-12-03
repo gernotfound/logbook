@@ -14,8 +14,8 @@ import {
     GUEST_SESSION_KEY, invalidateSession, isActiveGuestSession, isCurrentSession,
 } from '../sync/session';
 import { computeKindeGuestHandoffSourceDigest } from './kindeCandidateGuestTransferHandoff';
+import { readKindeGuestTransferIntentForModeRecovery } from './kindeCandidateGuestTransferIntent';
 
-const INTENT = 'logbook:v2:guest:kinde-transfer-intent';
 const GUEST = 'logbook:v2:guest';
 const MAX_GUEST_CIPHERTEXT_LENGTH = 64 * 1024 * 1024;
 
@@ -41,11 +41,18 @@ export async function reopenOriginalKindeGuestViewCandidate({
         if (!stillCurrent() || readBrowserValueStrict('logbook_is_guest') !== 'false'
             || readBrowserValueStrict(GUEST_REVOCATION_KEY) !== null
             || !isGuestKindeTransferHealthConsentClear()
-            || readBrowserValueStrict(INTENT) === null
             || findPendingAccountDeletion() !== null) {
             throw new Error('Ripresa ospite non verificabile: archivi preservati.');
         }
         const generation = readBrowserValueStrict(GUEST_SESSION_KEY);
+        const intent = readKindeGuestTransferIntentForModeRecovery();
+        if (!intent || intent.mode !== 'register'
+            || intent.source.guestGeneration !== generation
+            || intent.source.guestConsentMarker !== readBrowserValueStrict(
+                'logbook:v2:guest:health-consent-withdrawal',
+            )) {
+            throw new Error('Prenotazione originale non verificabile: archivi preservati.');
+        }
         const raw = await get<unknown>(GUEST);
         const state = useAppStore.getState();
         if (!stillCurrent() || !generation || !/^[0-9a-f]{32}$/.test(generation)
@@ -83,7 +90,11 @@ export async function reopenOriginalKindeGuestViewCandidate({
                 || marker.guestGeneration !== generation
                 || marker.vaultEpoch !== control.epoch
                 || marker.guestConsentMarker !== (session.consentMarker ?? null)
-                || marker.stagedRevision !== local.revision) {
+                || marker.stagedRevision !== local.revision
+                || marker.intentId !== intent.id
+                || marker.sourceRevision !== intent.source.sourceRevision
+                || marker.vaultEpoch !== intent.source.vaultEpoch
+                || marker.guestConsentMarker !== intent.source.guestConsentMarker) {
                 throw new Error('Trasferimento ospite non autenticabile.');
             }
             const digest = await computeKindeGuestHandoffSourceDigest(
@@ -93,7 +104,8 @@ export async function reopenOriginalKindeGuestViewCandidate({
             const finalRaw = await get<unknown>(GUEST);
             if (!current() || !grant.isCurrent() || digest !== marker.sourceDigest
                 || !equal(last, local) || finalRaw !== raw
-                || !equal(control, readVaultControl('guest'))) {
+                || !equal(control, readVaultControl('guest'))
+                || !equal(readKindeGuestTransferIntentForModeRecovery(), intent)) {
                 throw new Error('Dati ospite cambiati durante il recupero.');
             }
             useAppStore.getState().resetStore({ force: true });
