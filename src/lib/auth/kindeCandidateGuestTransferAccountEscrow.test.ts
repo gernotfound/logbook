@@ -2062,7 +2062,10 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const response = await runKindeGuestImportD1Candidate({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 60),
-            maxBatches: 3, onProgress: progress => progressKinds.push(progress.kind),
+            maxBatches: 3, onProgress: progress => {
+                progressKinds.push(progress.kind);
+                if (progress.kind === 'batch-prepared') throw new Error('Synthetic detached progress UI');
+            },
         });
         expect(progressKinds).toContain('batch-prepared');
         expect(progressKinds).toContain('batch-acknowledged');
