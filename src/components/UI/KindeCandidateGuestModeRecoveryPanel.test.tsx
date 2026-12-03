@@ -96,32 +96,32 @@ describe('candidate account-side recovery without an available Kinde session', (
 
     it.each(['storage', 'pageshow', 'focus', 'pagehide', 'visibilitychange'] as const)(
         'invalidates an in-flight recovery after %s, never confirming reload', async eventName => {
-        let capturedCurrent: (() => boolean) | undefined;
-        let release!: () => void;
-        vi.mocked(reopenOriginalKindeGuestViewCandidate).mockImplementationOnce(async options => {
-            const stillCurrent = options?.stillCurrent;
-            capturedCurrent = stillCurrent;
-            await new Promise<void>(resolve => { release = resolve; });
-            if (!stillCurrent?.()) throw new Error('Guest changed during verification');
-            return { kind: 'original-guest-mode-restored-reload-required',
-                generation: intent.source.guestGeneration, intentId: intent.id };
-        });
-        const reload = mount();
-        fireEvent.click(screen.getByRole('button', {
-            name: 'Torna alla copia locale conservata (sola lettura)',
-        }));
-        await waitFor(() => expect(capturedCurrent).toBeDefined());
-        expect(capturedCurrent?.()).toBe(true);
-        await act(async () => {
-            (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
-        });
-        expect(capturedCurrent?.()).toBe(false);
-        // An invalidated in-flight recovery cannot re-expose account actions
-        // until its original key/intent promise has settled safely.
-        expect(screen.queryByRole('button', { name: 'Accesso account candidato' })).toBeNull();
-        expect(screen.getByText(/Verifica della prenotazione e della copia ospite cifrata/)).toBeTruthy();
-        await act(async () => { release(); });
-        expect(await screen.findByText(/Non è stato possibile verificare la copia originale/)).toBeTruthy();
-        expect(reload).not.toHaveBeenCalled();
+            let capturedCurrent: (() => boolean) | undefined;
+            let release!: () => void;
+            vi.mocked(reopenOriginalKindeGuestViewCandidate).mockImplementationOnce(async options => {
+                const stillCurrent = options?.stillCurrent;
+                capturedCurrent = stillCurrent;
+                await new Promise<void>(resolve => { release = resolve; });
+                if (!stillCurrent?.()) throw new Error('Guest changed during verification');
+                return { kind: 'original-guest-mode-restored-reload-required',
+                    generation: intent.source.guestGeneration, intentId: intent.id };
+            });
+            const reload = mount();
+            fireEvent.click(screen.getByRole('button', {
+                name: 'Torna alla copia locale conservata (sola lettura)',
+            }));
+            await waitFor(() => expect(capturedCurrent).toBeDefined());
+            expect(capturedCurrent?.()).toBe(true);
+            await act(async () => {
+                (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
+            });
+            expect(capturedCurrent?.()).toBe(false);
+            // An invalidated in-flight recovery cannot re-expose account actions
+            // until its original key/intent promise has settled safely.
+            expect(screen.queryByRole('button', { name: 'Accesso account candidato' })).toBeNull();
+            expect(screen.getByText(/Verifica della prenotazione e della copia ospite cifrata/)).toBeTruthy();
+            await act(async () => { release(); });
+            expect(await screen.findByText(/Non è stato possibile verificare la copia originale/)).toBeTruthy();
+            expect(reload).not.toHaveBeenCalled();
     });
 });

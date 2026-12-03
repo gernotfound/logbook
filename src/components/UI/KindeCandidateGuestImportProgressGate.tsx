@@ -81,8 +81,8 @@ export function KindeCandidateGuestImportProgressGate({
         const onPageHide = () => { lifetime.current += 1; };
         void inspect();
         // IndexedDB does not broadcast mutations to this view. A tab restore,
-        // new focus or same-origin storage change invalidates any displayed
-        // readback; only an explicit fresh D1 run can confirm it again.
+        // new focus, visibility return or same-origin storage change invalidates
+        // any displayed readback; only an explicit fresh D1 run can confirm it again.
         window.addEventListener('focus', recheck);
         window.addEventListener('pageshow', recheck);
         window.addEventListener('storage', recheck);

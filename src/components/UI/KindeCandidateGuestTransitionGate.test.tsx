@@ -481,37 +481,37 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
 
     it.each(['focus', 'visibilitychange'] as const)(
         'a %s return hides a stale copy verification before any account-mode pivot', async eventName => {
-        reservation = { kind: 'own-tab', intent, expired: false };
-        const uid = 'k_' + 'A'.repeat(43);
-        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
-            kind: 'oauth-return-observed', reservationId: intent.id,
-            principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
-        });
-        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
-            kind: 'consent-confirmed',
-            principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
-            legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
-                privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
-                acceptedAt: new Date().toISOString() },
-        });
-        mount();
-        await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
-        fireEvent.click(await screen.findByRole('button', {
-            name: 'Prepara copia cifrata per il nuovo account',
-        }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
-        expect(await screen.findByRole('button', {
-            name: 'Passa all’account conservando i dati ospite',
-        })).toBeTruthy();
-        await act(async () => {
-            (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
-        });
-        expect(screen.queryByRole('button', {
-            name: 'Passa all’account conservando i dati ospite',
-        })).toBeNull();
-        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
-        expect(inspectKindeGuestOwnerSwitchPreflight).toHaveBeenCalledTimes(1);
+            reservation = { kind: 'own-tab', intent, expired: false };
+            const uid = 'k_' + 'A'.repeat(43);
+            vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
+                kind: 'oauth-return-observed', reservationId: intent.id,
+                principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
+            });
+            vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+                kind: 'consent-confirmed',
+                principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
+                legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                    privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
+                    acceptedAt: new Date().toISOString() },
+            });
+            mount();
+            await candidateDialog();
+            fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+            fireEvent.click(await screen.findByRole('button', {
+                name: 'Prepara copia cifrata per il nuovo account',
+            }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
+            expect(await screen.findByRole('button', {
+                name: 'Passa all’account conservando i dati ospite',
+            })).toBeTruthy();
+            await act(async () => {
+                (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
+            });
+            expect(screen.queryByRole('button', {
+                name: 'Passa all’account conservando i dati ospite',
+            })).toBeNull();
+            expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+            expect(inspectKindeGuestOwnerSwitchPreflight).toHaveBeenCalledTimes(1);
     });
 
     it.each(['pageshow', 'pagehide', 'focus', 'visibilitychange'] as const)(

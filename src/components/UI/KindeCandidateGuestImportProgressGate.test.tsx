@@ -162,15 +162,15 @@ describe('Kinde candidate guest D1 progress gate', () => {
 
     it.each(['focus', 'visibilitychange'] as const)(
         'invalidates an earlier D1 completion on %s without automatic delivery', async eventName => {
-        await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
-        mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
-        expect(await screen.findByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeTruthy();
-        (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
-        expect(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
-        expect(screen.queryByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeNull();
-        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
-        expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:retained');
+            await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
+            mount();
+            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+            expect(await screen.findByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeTruthy();
+            (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
+            expect(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
+            expect(screen.queryByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeNull();
+            expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+            expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:retained');
     });
 
     it('fails closed on an invalid account escrow rather than exposing the fitness editor', async () => {
