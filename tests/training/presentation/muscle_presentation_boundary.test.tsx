@@ -11,6 +11,9 @@ import { getMuscleName as getPureMuscleName } from '../../../src/lib/calc/muscle
 import { getMuscleName as getSearchMuscleName } from '../../../src/lib/calc/workoutMuscleSearch';
 import { getMuscleName as getCycleMuscleName } from '../../../src/lib/trainingCycleStrategy';
 import { Logic } from '../../../src/lib/logic';
+import { searchMuscles } from '../../../src/lib/calc/workoutMuscleSearch';
+import { formatItalianDate, getLocalDateString } from '../../../src/lib/utils/date';
+import { formatDuration } from '../../../src/lib/utils/duration';
 
 const presentationModules = [
     'src/components/Training/routines/RoutineCard.tsx',
@@ -18,12 +21,15 @@ const presentationModules = [
     'src/components/Training/MuscleModel.tsx',
     'src/components/Training/report/WorkoutReportContent.tsx',
     'src/components/Training/exercises/exerciseArchivePresentation.ts',
+    'src/components/Training/session/SessionPainPicker.tsx',
+    'src/components/Training/session/SessionExerciseAccordion.tsx',
+    'src/components/Training/report/WorkoutReportView.tsx',
 ];
 
 afterEach(cleanup);
 
 describe('training muscle presentation boundary', () => {
-    it('does not import the cross-domain Logic facade into the five presentation modules', () => {
+    it('does not import the cross-domain Logic facade into the read-only presentation modules', () => {
         for (const path of presentationModules) {
             const source = readFileSync(fileURLToPath(new URL('../../../' + path, import.meta.url)), 'utf8');
             expect(source, path).not.toMatch(/from\s*['"][^'"]*\/lib\/logic(?:\.[jt]s)?['"]/);
@@ -79,6 +85,10 @@ describe('training muscle presentation boundary', () => {
         expect(getSearchMuscleName).toBe(getPureMuscleName);
         expect(getCycleMuscleName).toBe(getPureMuscleName);
         expect(Logic.getMuscleName).toBe(getPureMuscleName);
+        expect(Logic.searchMuscles).toBe(searchMuscles);
+        expect(Logic.formatItalianDate).toBe(formatItalianDate);
+        expect(Logic.getLocalDateString).toBe(getLocalDateString);
+        expect(Logic.formatDuration).toBe(formatDuration);
         expect(getPureMuscleName('chest')).toBe('Petto');
         expect(getPureMuscleName('quads_right')).toBe('Quadricipite destro');
         expect(getPureMuscleName('unknown_muscle')).toBe('unknown_muscle');
