@@ -1,4 +1,5 @@
 import React from 'react';
+import { get, set, del } from 'idb-keyval';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuestOnlyAuthProvider } from '../../../src/contexts/GuestOnlyAuthProvider';
@@ -219,6 +220,23 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(isActiveGuestSession()).toBe(true);
         expect(purgeGuestLocalData).not.toHaveBeenCalled();
         expect(useAppStore.getState().saveError).toContain('Trasferimento ospite in sospeso');
+    });
+
+    it('preserves unrevoked orphan guest ciphertext instead of minting an unrelated generation', async () => {
+        const archiveKey = 'logbook:v2:guest';
+        await set(archiveKey, 'tlb-sealed:v1:original-orphaned-guest');
+        const { result } = renderHook(() => useAuth(), { wrapper });
+        try {
+            await act(async () => { await result.current.loginAsGuest(); });
+            expect(result.current.isGuest).toBe(false);
+            expect(localStorage.getItem('logbook_is_guest')).toBeNull();
+            expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
+            expect(await get(archiveKey)).toBe('tlb-sealed:v1:original-orphaned-guest');
+            expect(useAppStore.getState().saveError).toContain('Trasferimento ospite in sospeso');
+            expect(purgeGuestLocalData).not.toHaveBeenCalled();
+        } finally {
+            await del(archiveKey);
+        }
     });
 
     it('does not activate a canceled Kinde-scoped guest action', async () => {
