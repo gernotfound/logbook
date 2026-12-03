@@ -45,7 +45,9 @@ export function parseGuestKindeHandoffRecord(
             && (typeof value.guestConsentMarker !== 'string'
                 || value.guestConsentMarker.length > 1024))
         || !Number.isSafeInteger(value.sourceRevision) || Number(value.sourceRevision) < 0
+        || Number(value.sourceRevision) >= Number.MAX_SAFE_INTEGER
         || !Number.isSafeInteger(value.stagedRevision)
+        || Number(value.stagedRevision) <= Number(value.sourceRevision)
         || Number(value.stagedRevision) !== Number(value.sourceRevision) + 1
         || Number(value.stagedRevision) > envelopeRevision
         || typeof value.sourceDigest !== 'string' || !HEX_256.test(value.sourceDigest)
