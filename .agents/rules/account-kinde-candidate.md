@@ -226,9 +226,11 @@ IndexedDB, il server o i dati.
 `stageKindeGuestTransferHandoff()` ripete il preflight HTTP completo
 (prenotazione OAuth verificata dal Worker, sessione UID/epoch/CSRF e
 consenso salute **account** autonomo). Prima del commit raccoglie
-un digest SHA-256 dell'intero envelope guest osservato (non solo UserData); nel Web Lock guest
+un digest SHA-256 dell'intero envelope guest osservato, inclusi
+metadati di recupero e consenso (non solo UserData); nel Web Lock guest
 e nella callback **sincrona** di `updateArchiveRecord('guest')`
 ricontrolla generazione, vault, intento locale, cookie, revisione e dati.
+La revoca del consenso sanitario guest blocca sempre questo percorso, preservando il ciphertext.
 Scrive un solo marker `guestKindeHandoff` nel medesimo envelope AEAD
 IndexedDB, avanzando la revisione di una unità, senza copiare i dati,
 cambiare owner, inviare dati salute o simulare un ACK D1.
