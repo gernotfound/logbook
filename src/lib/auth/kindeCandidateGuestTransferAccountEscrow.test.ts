@@ -12,7 +12,7 @@ import * as cloudKeyModule from '../sync/cloudflareAccountKeyCandidate';
 import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { lockAllVaults } from '../sync/secureArchiveSession';
+import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { userOwner } from '../sync/owner';
 import {
@@ -319,6 +319,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             expect(checkpoint).toHaveBeenCalledWith(expect.objectContaining({
                 keyPurpose: 'recovery-inspect', expected: principal,
             }));
+            // The import owns and releases its vault capability. A later
+            // observer must explicitly unlock; a stale grant is not reusable.
+            await unlockVaultForOwner(OWNER);
             const local = await readLocal(OWNER);
             expect(local?.data.profile?.height).toBe('183');
             expect(local?.data.history?.[0]?.id).toBe('guest-workout');
@@ -600,6 +603,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                 browserCookies: cookie, send: mockedAccess(false, 2),
             });
             expect(imported).toBe('staged-locally');
+            await unlockVaultForOwner(OWNER);
             const local = await readLocal(OWNER);
             expect(local?.pending.length).toBeGreaterThan(0);
             const send = mockedAccess(false, 5);
@@ -609,6 +613,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             });
             expect(first).toMatchObject({ kind: 'staged',
                 pendingCount: local!.pending.length, batchId: expect.any(String) });
+            await unlockVaultForOwner(OWNER);
             const saved = await readLocal(OWNER);
             expect(saved?.cloudflareDelivery?.batch.batchId).toBe(
                 first.kind === 'staged' ? first.batchId : '',
