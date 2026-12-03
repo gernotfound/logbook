@@ -140,6 +140,43 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         expect((await readLocal('guest'))?.archivedConsentJournals).toHaveLength(1);
     });
 
+    it.each(['pending-nutrition-choice', 'closed-workout', 'device-workout-intent'] as const)(
+        'refuses a data-only guest import with %s recovery evidence even at the same revision',
+        async kind => {
+            const source = await inspectKindeGuestTransferSource();
+            const previousCiphertext = await get(guestKey);
+            await updateArchiveRecord<LocalEnvelope>('guest', record => {
+                if (!record) throw new Error('Missing guest');
+                if (kind === 'pending-nutrition-choice') {
+                    if (!record.data.nutritionPlanning) throw new Error('Missing fixture plan');
+                    return { ...record, data: {
+                        ...record.data, pendingConflicts: {
+                            nutritionPlanning: structuredClone(record.data.nutritionPlanning),
+                        },
+                    } };
+                }
+                if (kind === 'closed-workout') {
+                    return { ...record, closedWorkoutIds: ['completed-workout-42'] };
+                }
+                return { ...record, lastWorkoutDeviceIntent: {
+                    generation: 'c'.repeat(32), sequence: 1, intentId: 'd'.repeat(32),
+                } };
+            });
+            const retained = await get(guestKey);
+            expect(retained).not.toBe(previousCiphertext);
+            expect((await readLocal('guest'))?.revision).toBe(source.witness.sourceRevision);
+            await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/recuperi ancora da gestire/);
+            await expect(assertKindeGuestTransferSourceStillIntact(source)).rejects.toThrow(
+                /recuperi ancora da gestire/,
+            );
+            await expect(reserveKindeGuestTransferIntent(source, 'login')).rejects.toThrow(
+                /recuperi ancora da gestire/,
+            );
+            expect(await get(guestKey)).toBe(retained);
+            expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
+        },
+    );
+
     it('never treats corrupted ciphertext as an empty guest source', async () => {
         await set(guestKey, 'invalid-sealed-envelope');
         await expect(inspectKindeGuestTransferSource()).rejects.toThrow();
