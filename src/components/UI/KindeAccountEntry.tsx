@@ -4,6 +4,7 @@ import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSessi
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
+import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
@@ -16,6 +17,8 @@ const KindeCandidateFitnessPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateFitnessPanel')).KindeCandidateFitnessPanel }));
 const KindeCandidateGuestImportProgressGate = lazy(async () =>
     ({ default: (await import('./KindeCandidateGuestImportProgressGate')).KindeCandidateGuestImportProgressGate }));
+const KindeCandidateGuestModeRecoveryPanel = lazy(async () =>
+    ({ default: (await import('./KindeCandidateGuestModeRecoveryPanel')).KindeCandidateGuestModeRecoveryPanel }));
 const KindeCandidateReplicaRegistryPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateReplicaRegistryPanel')).KindeCandidateReplicaRegistryPanel }));
 
@@ -280,6 +283,34 @@ function KindeAccountEntryView({
     );
 }
 
+/** This guest recovery route is only useful while Kinde is unavailable or
+ * its account fitness consent is not active. The consent-confirmed candidate
+ * uses the D1 import gate instead; never allow a parallel guest recovery
+ * request to race an in-flight batch sender. */
+function CandidateGuestModeRecoveryBoundary({
+    session, candidateMode, children,
+}: {
+    session: Session;
+    candidateMode?: EntryProps['candidateMode'];
+    children: React.ReactNode;
+}) {
+    const phase = session.view.phase;
+    if (candidateMode !== 'fitness'
+        || phase === 'consent-confirmed' || phase === 'consent-suspended'
+        || phase === 'legal-update-required' || phase === 'guest-blocked') {
+        return <>{children}</>;
+    }
+    let pending = false;
+    try {
+        pending = readBrowserValueStrict('logbook_is_guest') === 'false'
+            && readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null;
+    } catch { pending = true; }
+    if (!pending) return <>{children}</>;
+    return <Suspense fallback={<p role="status">Controllo recupero copia ospite…</p>}>
+        <KindeCandidateGuestModeRecoveryPanel>{children}</KindeCandidateGuestModeRecoveryPanel>
+    </Suspense>;
+}
+
 function StandaloneKindeAccountEntry({
     guestArchivePresent = false, identityOnly = false, candidateMode, candidateActivityEnabled,
     candidateLifecycleEnabled = false, onLocalGuest,
@@ -288,9 +319,11 @@ function StandaloneKindeAccountEntry({
         guestArchivePresent, identityOnly, candidatePreparationEnabled: !identityOnly && candidateMode !== undefined,
         candidateLifecycleEnabled, candidateActivityEnabled,
     });
-    return <KindeAccountEntryView session={session} identityOnly={identityOnly}
-        candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
-        candidateLifecycleEnabled={candidateLifecycleEnabled} onLocalGuest={onLocalGuest} />;
+    return <CandidateGuestModeRecoveryBoundary session={session} candidateMode={candidateMode}>
+        <KindeAccountEntryView session={session} identityOnly={identityOnly}
+            candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
+            candidateLifecycleEnabled={candidateLifecycleEnabled} onLocalGuest={onLocalGuest} />
+    </CandidateGuestModeRecoveryBoundary>;
 }
 
 /**
@@ -301,9 +334,11 @@ function StandaloneKindeAccountEntry({
 export function KindeAccountEntry(props: EntryProps) {
     const shared = useSharedKindeAccountSession();
     if (shared && !props.guestArchivePresent) {
-        return <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
-            candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
-            candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />;
+        return <CandidateGuestModeRecoveryBoundary session={shared} candidateMode={props.candidateMode}>
+            <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
+                candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
+                candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />
+        </CandidateGuestModeRecoveryBoundary>;
     }
     return <StandaloneKindeAccountEntry {...props} />;
 }
