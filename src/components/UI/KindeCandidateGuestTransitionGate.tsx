@@ -99,7 +99,7 @@ export function KindeCandidateGuestTransitionGate({
     };
 
     const begin = () => {
-        run(async current => {
+        void run(async current => {
             if (inspectKindeGuestTransferReservation().kind !== 'absent') {
                 throw new Error('Un tentativo è già presente.');
             }
@@ -114,7 +114,7 @@ export function KindeCandidateGuestTransitionGate({
     };
 
     const verify = () => {
-        run(async current => {
+        void run(async current => {
             const state = inspectKindeGuestTransferReservation();
             if (state.kind !== 'own-tab' || state.expired) {
                 throw new Error('Tentativo non verificabile in questa scheda.');
@@ -175,7 +175,7 @@ export function KindeCandidateGuestTransitionGate({
     };
 
     const prepare = () => {
-        run(async current => {
+        void run(async current => {
             if (transferStep?.kind !== 'ready-to-prepare') throw new KindeCandidateBoundaryError();
             const result = await prepareKindeGuestAccountEscrowCandidate({ stillCurrent: current });
             if (current() && result === 'account-escrow-preserved') {
@@ -185,7 +185,7 @@ export function KindeCandidateGuestTransitionGate({
     };
 
     const cancel = () => {
-        run(async current => {
+        void run(async current => {
             const state = inspectKindeGuestTransferReservation();
             if (state.kind === 'absent') return;
             await cancelKindeGuestTransferSafely({
