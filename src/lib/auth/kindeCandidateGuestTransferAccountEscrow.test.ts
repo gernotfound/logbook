@@ -5,6 +5,7 @@ import { LEGAL_VERSIONS } from '../legalVersions';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
+import * as checkpointBridge from '../sync/kindeCandidateCheckpointBridge';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults } from '../sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
@@ -269,6 +270,64 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         })).rejects.toThrow(/già importati localmente/);
         expect(await get(ESCROW_KEY)).toBe(original);
         expect((await readLocal('guest'))?.guestKindeHandoff?.intentId).toBe(intent.id);
+    });
+
+    it('saves guest business+journal on the signed account after mode switch and retries without duplicate dots', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        const legalConsent = {
+            hasAcceptedTerms: true, hasAcceptedHealthData: true,
+            acceptedAt: signedConsent.acceptedAt,
+            privacyVersion: LEGAL_VERSIONS.privacy,
+            termsVersion: LEGAL_VERSIONS.terms,
+        };
+        const empty = UserDataSchema.parse({ legalConsent }) as UserData;
+        const grant = await createAndMigrateVault(OWNER);
+        try {
+            await initializeLocal(OWNER, empty);
+            await updateArchiveRecord<LocalEnvelope>(OWNER, record => {
+                if (!record) throw new Error('Account vault missing');
+                return { ...record, actorId: 's00', actorSeq: 0, clock: {},
+                    consentRevision: 1,
+                    replica: { slot: 's00', replicaId: 'account-replica-test',
+                        generation: 1, leaseUntilMs: Date.now() + 60_000,
+                        checkpointAtMs: Date.now() },
+                };
+            });
+            const checkpoint = vi.spyOn(checkpointBridge, 'inspectKindeCandidateCloudCheckpoint')
+                .mockResolvedValue({
+                    kind: 'checkpoint-observed', principal, legalConsent,
+                    checkpoint: {
+                        revision: 0, fenceEpoch: 1, consentRevision: 1,
+                        documents: new Map(),
+                    },
+                });
+            const first = await stageKindeGuestAccountBusinessImport({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            });
+            expect(first).toBe('staged-locally');
+            expect(checkpoint).toHaveBeenCalledWith(expect.objectContaining({
+                keyPurpose: 'recovery-inspect', expected: principal,
+            }));
+            const local = await readLocal(OWNER);
+            expect(local?.data.profile?.height).toBe('183');
+            expect(local?.data.history?.[0]?.id).toBe('guest-workout');
+            expect(local?.data.legalConsent).toEqual(legalConsent);
+            expect(local?.guestKindeImport?.sourceDigest).toBe(escrow.handoff.sourceDigest);
+            expect(local?.pending.length).toBeGreaterThan(0);
+            const ciphertext = await get('logbook:v2:' + OWNER);
+            const retry = await stageKindeGuestAccountBusinessImport({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            });
+            expect(retry).toBe('already-staged');
+            expect(await get('logbook:v2:' + OWNER)).toBe(ciphertext);
+            expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+        } finally { grant.release(); }
     });
 
     it('does not import escrow while the browser is still in guest mode', async () => {
