@@ -17,6 +17,7 @@ import {
 } from '../sync/guestKindeAccountEscrowRepository';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
