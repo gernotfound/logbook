@@ -12,8 +12,7 @@ import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from '.
 import { clearAuthenticatedOwnerHint } from '../../lib/sync/authOwnerHint';
 import { ensureLocalVaultReady } from '../../lib/sync/secureArchiveUnlockFlow';
 import { isVaultUnlocked } from '../../lib/sync/secureArchiveSession';
-import { GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
-import { assertNoOrphanedGuestKindeHandoff } from '../../lib/auth/guestKindeLifecycleSafety';
+import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
 import { GUEST_KEY } from '../../lib/sync/sessionKeys';
 
 export { GUEST_KEY } from '../../lib/sync/sessionKeys';
@@ -32,6 +31,10 @@ type GuestLoginDependencies = {
     // Equality after async locks rejects an account swap, including A→B→A.
     readAuthIdentity: () => unknown;
     purgeGuest: () => Promise<unknown>;
+    // Kinde-first enforces encrypted orphan inspection before a new guest
+    // generation. Legacy Auth must not require an unlocked vault before its
+    // first activation; both modes still reject a pending reservation.
+    guardGuestActivation?: () => Promise<void>;
     authRunRef: RefObject<number>;
     isGuestRef: RefObject<boolean>;
     setIsGuest: Dispatch<SetStateAction<boolean>>;
@@ -44,7 +47,7 @@ type GuestLoginDependencies = {
 // archive cleanup and vault readiness before publishing guest data.
 export function useGuestLogin({
     authRunRef, isGuestRef, setIsGuest, setGuestMigrationStatus, setUserData, setSaveError,
-    readAuthIdentity, purgeGuest,
+    readAuthIdentity, purgeGuest, guardGuestActivation,
 }: GuestLoginDependencies) {
     const loginAsGuest = useCallback(async (stillCurrent: () => boolean = () => true) => {
         const originalUser = readAuthIdentity();
@@ -62,7 +65,8 @@ export function useGuestLogin({
                 if (!isOriginalAttemptCurrent()) return;
                 // An unfinished guest→account transfer owns this exact
                 // generation. Never mint a fresh guest ID over its escrow.
-                await assertNoOrphanedGuestKindeHandoff();
+                assertNoPendingKindeGuestTransferForLifecycle();
+                if (guardGuestActivation) await guardGuestActivation();
                 clearAuthenticatedOwnerHint();
                 if (readBrowserValueStrict(GUEST_REVOCATION_KEY) !== null) {
                     await purgeGuest();
@@ -136,7 +140,7 @@ export function useGuestLogin({
         setIsGuest(true);
         setGuestMigrationStatus('idle');
         if (nextData) setUserData(nextData);
-    }, [authRunRef, isGuestRef, setIsGuest, setGuestMigrationStatus, setSaveError, setUserData, readAuthIdentity, purgeGuest]);
+    }, [authRunRef, isGuestRef, setIsGuest, setGuestMigrationStatus, setSaveError, setUserData, readAuthIdentity, purgeGuest, guardGuestActivation]);
 
     return loginAsGuest;
 }
