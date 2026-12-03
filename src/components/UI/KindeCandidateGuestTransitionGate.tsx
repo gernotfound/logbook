@@ -7,6 +7,7 @@ import { readKindeCandidateAccess, KindeCandidateBoundaryError } from '../../lib
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGuestTransferHandoff';
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
+import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
 import { KindeInitialConsentForm, type KindeInitialConsentDecision } from './KindeInitialConsentForm';
 import { inspectKindeGuestTransferSource } from '../../lib/auth/kindeCandidateGuestTransferSource';
 import {
@@ -20,6 +21,7 @@ type TransferStep =
     | { kind: 'needs-account-consent'; uid: string; fenceEpoch: number }
     | { kind: 'ready-to-prepare' }
     | { kind: 'account-escrow-preserved' }
+    | { kind: 'copies-verified' }
     | null;
 
 function readReservation(): Reservation {
@@ -188,6 +190,20 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
+    const verifyCopies = () => {
+        void run(async current => {
+            if (transferStep?.kind !== 'account-escrow-preserved') {
+                throw new KindeCandidateBoundaryError();
+            }
+            const result = await inspectKindeGuestOwnerSwitchPreflight({
+                stillCurrent: current,
+            });
+            if (current && current() && result.kind === 'guest-and-account-copies-intact') {
+                setTransferStep({ kind: 'copies-verified' });
+            }
+        });
+    };
+
     const cancel = () => {
         void run(async current => {
             const state = inspectKindeGuestTransferReservation();
@@ -230,7 +246,9 @@ export function KindeCandidateGuestTransitionGate({
                         onClick={begin}>Crea un account</button>
                 </div>
             )}
-            {own && !expired && transferStep?.kind !== 'account-escrow-preserved' && (
+            {own && !expired
+                && transferStep?.kind !== 'account-escrow-preserved'
+                && transferStep?.kind !== 'copies-verified' && (
                 <button className="btn btn-primary" type="button" disabled={busy}
                     onClick={verify}>Verifica il ritorno da Kinde</button>
             )}
@@ -242,9 +260,19 @@ export function KindeCandidateGuestTransitionGate({
                     onClick={prepare}>Prepara copia cifrata per il nuovo account</button>
             )}
             {transferStep?.kind === 'account-escrow-preserved' && (
-                <p role="status">Copia cifrata dell’account conservata sul dispositivo.
-                    I progressi ospite rimangono intatti. La sincronizzazione Cloudflare
-                    e il cambio definitivo di modalità non sono ancora attivi.</p>
+                <>
+                    <p role="status">Copia cifrata dell’account conservata sul dispositivo.
+                        I progressi ospite rimangono intatti. La sincronizzazione Cloudflare
+                        e il cambio definitivo di modalità non sono ancora attivi.</p>
+                    <button className="btn btn-primary" type="button" disabled={busy}
+                        onClick={verifyCopies}>Verifica le due copie cifrate</button>
+                </>
+            )}
+            {transferStep?.kind === 'copies-verified' && (
+                <p role="status">Copie ospite e account verificate in questo momento.
+                    La verifica non autorizza il cambio modalità: le altre schede
+                    e il recupero dopo interruzioni devono ancora essere coordinati.
+                    I dati ospite restano intatti.</p>
             )}
             {foreign && (
                 <p role="status">Esiste già un tentativo associato a un’altra scheda.
@@ -271,7 +299,8 @@ export function KindeCandidateGuestTransitionGate({
                 <p role="alert">Non è possibile leggere in sicurezza la prenotazione.
                     I progressi locali rimangono conservati: nessun accesso o annullamento è stato avviato.</p>
             )}
-            {observed && transferStep?.kind !== 'account-escrow-preserved' && (
+            {observed && transferStep?.kind !== 'account-escrow-preserved'
+                && transferStep?.kind !== 'copies-verified' && (
                 <p role="status">Sessione Kinde e ritorno OAuth verificati in questa scheda.
                     Il trasferimento dei progressi non è ancora abilitato.</p>
             )}
