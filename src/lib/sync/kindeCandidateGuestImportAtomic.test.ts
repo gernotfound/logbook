@@ -8,6 +8,7 @@ import { initializeLocal, readLocal } from './localArchiveBootstrap';
 import { createAndMigrateVault } from './secureArchiveMigration';
 import { lockAllVaults } from './secureArchiveSession';
 import { commitLocal } from './localSnapshotCommit';
+import { deliverCloudflareJournalCandidate } from './cloudflareJournalCandidate';
 import { importRecordForEscrow, parseGuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import type { GuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
 
@@ -78,6 +79,22 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         expect(saved?.pending).toEqual(operations);
         expect(await get('logbook:v2:' + OWNER)).toMatch(/^tlb-sealed:v1:/);
     });
+    it('does not deliver an import using the ordinary D1 journal without a transfer checkpoint', async () => {
+        await commitLocal(OWNER, imported(), base(), () => true, 0,
+            undefined, scope());
+        const raw = await get('logbook:v2:' + OWNER);
+        const remote = {
+            control: vi.fn(), read: vi.fn(), commit: vi.fn(),
+            receipt: vi.fn(), commitOutcome: vi.fn(), scanAll: vi.fn(),
+        } as unknown as Parameters<typeof deliverCloudflareJournalCandidate>[2];
+        await expect(deliverCloudflareJournalCandidate(
+            OWNER, new Uint8Array(32), remote, 'session-csrf', () => true,
+            { consentRevision: 1, fenceEpoch: 1 },
+        )).rejects.toThrow(/in attesa di riconciliazione D1/);
+        expect(remote.control).not.toHaveBeenCalled();
+        expect(await get('logbook:v2:' + OWNER)).toBe(raw);
+    });
+
     it('replays a lost return without resealing or duplicating causal operations', async () => {
         const gate = scope();
         await commitLocal(OWNER, imported(), base(), () => true, 0, undefined, gate);

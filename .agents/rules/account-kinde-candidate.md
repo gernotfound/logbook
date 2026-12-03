@@ -907,3 +907,10 @@ una ricevuta D1 né una prova che la sorgente guest sia ancora invariata.
 Nessun invio, ACK, cleanup, ritiro guest o montaggio UI è attivato. Per
 il trasferimento completo occorrono prova/freeze cross-owner, gestione
 dei conflitti, consegna journal con ACK D1 autentico e recupero dei crash.
+
+Il percorso ordinario `deliverCloudflareJournalCandidate` rifiuta
+esplicitamente un envelope contenente `guestKindeImport`: non può
+emettere quel journal senza prima ottenere il checkpoint e la decisione
+di riconciliazione specifici del trasferimento. Il divieto rimane anche
+dopo reload e impedisce che una chiamata normale di bootstrap invii
+implicitamente i dati guest a D1.

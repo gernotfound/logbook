@@ -64,6 +64,12 @@ export async function deliverCloudflareJournalCandidate(
     const local = await readLocal(owner);
     requireCurrent(guard);
     if (!local) throw new Error('Archivio locale assente: nessuna consegna D1 autorizzata.');
+    // Ordinary sync cannot transmit a guest-import journal before proving
+    // the transfer-specific D1 checkpoint, source fence and conflict decision.
+    // The local import witness is explicitly NOT a cloud receipt.
+    if (local.guestKindeImport) {
+        throw new Error('Import guest locale in attesa di riconciliazione D1: journal preservato.');
+    }
     if (expected && local.consentRevision !== expected.consentRevision) {
         throw new Error('Consenso locale D1 differente: journal preservato.');
     }
