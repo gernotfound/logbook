@@ -38,10 +38,10 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 
 | Documento | Stato | Per quale attività |
 |---|---|---|
-| [Registro servizi esterni](operations/external-services-register.md) | Registro cronologico con decisioni e prove datate; non inventario live | Consultazione mirata di prove storiche |
+| [Registro servizi esterni](operations/external-services-register.md) | Registro cronologico con checkpoint D1 aggiornato al 03/12; non inventario live permanente | Prove provider datate e dismissioni, da rileggere prima di operare |
 | [Setup Kinde](operations/kinde-auth-setup.md) | Procedure di onboarding e checkpoint datati; non prova del tenant corrente | Configurazione provider, previa verifica live |
 | [Guida operativa breve](operations/current-guide.md) | Ingresso corrente, fonti di prova e controlli minimi prima di agire | Piano e accettazione unici #1063 |
-| [Checkpoint Cloudflare](operations/cloudflare-current-state.md) | Registro di checkpoint storici, non dashboard live | Solo quando serve ricostruire prove specifiche |
+| [Checkpoint Cloudflare](operations/cloudflare-current-state.md) | Ultimo checkpoint D1 0022 e archivio storico; non dashboard live | Ricostruzione delle prove senza confondere le date con lo stato presente |
 | [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery (#1063) |
 | [Decisione e prove di recupero D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove, nessun restore autorizzato | Restore sicuro e chiavi (#1063) |
 | [Runbook Cloudflare](operations/cloudflare-workers-migration.md) | Procedure di sicurezza e note datate; controllare HEAD/contratti prima di eseguirle | Workers/D1, Auth, privacy e rollback |

@@ -150,9 +150,12 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** UI leggibile in system/light/dark, mobile e safe area; dialoghi tramite `GlobalDialog`/`useDialogStore`. Selettori Zustand stabili e nessuna mutazione dello store globale durante render/recovery React; `useRef(initialValue)` non è lazy initialization.
 - **MUST:** catalogo pubblico in sola lettura client; pubblicazioni reali richiedono input validi e conferma esplicita, senza automatismi legati alla release PWA. Fallback e rollback sono nel [Catalogo](.agents/rules/catalog-operations.md).
 
-## App Check precedente — vincolo transitorio
+## Firebase/App Check legacy — verifica prima di intervenire
 
-Non disattivare l'App Check/enforcement Firebase ancora necessario al codice legacy e non attivare billing. Sostituire solo dopo equivalenza Workers verificata; storico nel [registro servizi](docs/operations/external-services-register.md) e [#1036](https://github.com/gernotfound/logbook/issues/1036).
+`src/lib/firebase.ts` e i workflow Firestore/Hosting sono ancora presenti nel repository; **la loro presenza non prova** che Firebase Hosting sia attivo né quale enforcement App Check sia applicato dal provider. Il proprietario ha dichiarato disabilitati il sito Hosting `thelogbook` e il relativo workflow; non riattivarli implicitamente.
+
+- **MUST:** non disattivare o indebolire App Check, Rules e altri controlli di un percorso legacy ancora effettivamente in uso senza prima censire codice, chiamanti, dati, enforcement live ed equivalenza Workers verificata. Non attivare billing.
+- **MUST:** eventuali dismissioni Firebase/Google Cloud richiedono inventario live, prova di sostituzione e GO specifico, distinti dal fitness Cloudflare. Storico nel [registro servizi](docs/operations/external-services-register.md) e in [#1036](https://github.com/gernotfound/logbook/issues/1036).
 
 ## Branch, versione e PR
 
@@ -166,12 +169,12 @@ Il bump applicativo non modifica schema/protocollo, catalogo o `LEGAL_VERSIONS`.
 
 ## Validazione, rilascio e conclusione
 
-Il gate canonico locale è `npm run verify:m8`. **Sulle PR** l'equivalente GitHub è `Milestone Verification` sullo SHA esatto con shard, E2E, CodeQL e `Canonical Verification` verdi. **Sui push a `main`**, il workflow non riesegue la suite PR: richiede `Main Release Gate`, che attesta PR integrata, base, identità del tree e CI sul candidato, ed esegue CodeQL sullo SHA di `main`. Il gate riuscito è prerequisito dei workflow Firebase. I dettagli normativi ed eseguibili sono in [Verifica CI](.agents/rules/ci-verification.md).
+Il gate canonico locale è `npm run verify:m8`. **Sulle PR** l'equivalente GitHub è `Milestone Verification` sullo SHA esatto con shard, E2E, CodeQL e `Canonical Verification` verdi. **Sui push a `main`**, il workflow non riesegue la suite PR: richiede `Main Release Gate`, che attesta PR integrata, base, identità del tree e CI sul candidato, ed esegue CodeQL sullo SHA di `main`. Il gate riuscito è prerequisito della catena di rilascio Cloudflare (API/AuthGate, Kinde privato e Static Assets) e della riconciliazione Firestore ancora prevista; **non** riattiva Firebase Hosting disabilitato. I dettagli normativi ed eseguibili sono in [Verifica CI](.agents/rules/ci-verification.md).
 
 - **MUST:** registrare l'HEAD candidato prima delle verifiche. Ogni nuovo commit invalida test ed eventuali review del vecchio SHA; subset diagnostici non sostituiscono il gate.
 - **MUST:** non indebolire suite/no-skips, oracle, Emulator, lint/warning baseline, security check, workflow o protezioni GitHub.
 - **MUST:** i test normativi attraversano boundary reali e oracle indipendenti. Il consenso fra agenti non sostituisce evidenze eseguibili.
-- **MUST:** dopo un merge autorizzato verificare SHA remoto di `main` e CI post-merge sullo stesso SHA. Poi verificare separatamente Firestore Rules/indici, Cloudflare Workers e Vercel Production secondo il diff, con smoke pertinenti; Firebase Hosting si verifica soltanto se è ancora il provider pertinente e il relativo deploy è autorizzato. **Non riattivare Firebase Hosting come effetto collaterale della CI**: dal 12/11/2026 il proprietario ne ha dichiarato disabilitati sia il sito `thelogbook` sia il workflow GitHub di distribuzione. Per Vercel controllare deploy backend richiesto oppure skip giustificato.
+- **MUST:** dopo un merge autorizzato verificare SHA remoto di `main` e CI post-merge sullo stesso SHA. Poi verificare separatamente i Worker Cloudflare interessati (API/AuthGate, Kinde, frontend), D1 e smoke pertinenti; controllare Firestore Rules/indici e Vercel soltanto quando il diff o il boundary legacy lo richiedono. Firebase Hosting si verifica soltanto se il suo eventuale rilascio è stato autorizzato esplicitamente. **Non riattivare Firebase Hosting come effetto collaterale della CI**: dal 12/11/2026 il proprietario ne ha dichiarato disabilitati sia il sito `thelogbook` sia il workflow GitHub di distribuzione. Per Vercel controllare deploy backend richiesto oppure skip giustificato.
 - **MUST:** non usare Production come sandbox distruttiva. L'ambiente Firebase/Vercel Test separato è dismesso; restano fixture locali, emulatori e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
 - **MUST:** distinguere risultato osservato, ipotesi, test locali, CI PR, merge, CI main, deploy, runtime, configurazioni esterne e rischi residui. Non dichiarare letto, testato o verificato ciò che non è stato osservato.
 - **MUST:** dichiarare COMPLETATO rispetto al perimetro autorizzato solo con analisi, soluzione, regressioni appropriate, gate obbligatori ed eventuali approvazioni effettivamente richieste, senza blocker noti. Se è richiesto il rilascio, servono anche merge, CI main e verifiche Production/runtime applicabili. Se il mandato termina al branch, dichiarare esplicitamente che non è integrato né rilasciato.

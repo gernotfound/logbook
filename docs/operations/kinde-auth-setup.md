@@ -5,7 +5,9 @@
 
 **Quando leggere:** configurazione Kinde, email/password, Google, OAuth/sessioni, callback e collaudi del provider. **Non inferire:** prove datate di login non attestano fitness account, consenso, recupero, email reset o Safari; lo stato live richiede readback competente.
 
-**Checkpoint CF-03 T2, 30/11/2026:** la [PR #1591](https://github.com/gernotfound/logbook/pull/1591)
+**Schema OAuth guest (checkpoint 03/12/2026):** `main 6ea022c4` (v2.894.0) include soltanto la migrazione D1 `0022` della [PR #1656](https://github.com/gernotfound/logbook/pull/1656), eseguita una sola volta sul database applicativo Production; ledger app/Recovery `22/5` confermati in readback solo SQL. Il callback/session witness è ancora **candidato non distribuito** nella [PR draft #1655](https://github.com/gernotfound/logbook/pull/1655), HEAD `dfe2dadf` con CI exact-SHA riuscita. Il login reale post-schema non è ancora attestato; il prossimo intervento OAuth richiede preflight e GO specifico, senza estendere il GO della migrazione SQL. Il fitness pubblico rimane identity-only/NO-GO. Stato operativo e criteri nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
+
+**Checkpoint storico CF-03 T2, 30/11/2026:** la [PR #1591](https://github.com/gernotfound/logbook/pull/1591)
 è integrata in `main 9e4c9eec221b199461522e5765da1991f1d84c19`
 (v2.837.0): replay OAuth concorrente e cambio owner A→B→A sono regressioni
 superate su SQLite/Worker reali in fixture sintetiche, con [CI exact-SHA](https://github.com/gernotfound/logbook/actions/runs/46472949732)

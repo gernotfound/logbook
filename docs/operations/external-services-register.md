@@ -3,6 +3,14 @@
 > **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
 
 
+## CF-03 — schema D1 applicativa Production dopo la 0022 (readback 03/12/2026)
+
+**Fatto provider, non nuovo GO:** a seguito della [PR #1656](https://github.com/gernotfound/logbook/pull/1656) e del workflow manuale [#46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724) già eseguito con autorizzazione circoscritta, una nuova interrogazione Cloudflare **solo `SELECT`** ha letto `d1_migrations`: **22 righe, ID massimo 22** nella D1 app Production e **5 righe, ID massimo 5** nella D1 Recovery separata. Questo checkpoint aggiorna i successivi inventari storici `21/5`; non prova né modifica chiavi, backup, consenso o dati utente. **Non rieseguire la migrazione 0022.**
+
+Il callback OAuth witness resta solo nella [PR draft #1655](https://github.com/gernotfound/logbook/pull/1655), non integrata al checkpoint; login Kinde reale post-schema e GO fitness non sono attestati da una lettura SQL. Avanzamento e autorizzazioni esclusivamente nella [#1063](https://github.com/gernotfound/logbook/issues/1063); i capitoli seguenti restano inventari **alla data indicata**, anche se contengono le parole «attuale» o «corrente».
+
+---
+
 ## HOST-1 — DNSSEC Cloudflare pending, attivazione Production (02/12/2026)
 
 **Readback provider dopo GO mirato del proprietario:** un solo PATCH sulla zona Cloudflare `thelogbook.me` del 02/12/2026 alle **11:02:50 UTC** per abilitare la firma DNSSEC. La risposta Cloudflare e GET successivi confermano **`status=pending`**, `Key Tag=2371`, `Algorithm=13`, `Digest Type=2` e DS SHA-256 corrispondente; Key Tag/digest ricalcolati indipendentemente dalla DNSKEY pubblica. Zona `active`, piano **Free**, NS `melany.ns.cloudflare.com` / `santino.ns.cloudflare.com`, 11 record DNS incluso routing IONOS, HTTPS/HSTS invariati. [Checkpoint dettagliato](cloudflare-current-state.md#host-1--dnssec-firma-cloudflare-abilitata-ds-al-parent-ancora-da-pubblicare-02122026).
