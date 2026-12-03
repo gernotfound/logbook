@@ -1,0 +1,209 @@
+import equal from 'fast-deep-equal';
+import type { UserData } from '../../types';
+import { readBrowserValueStrict } from '../sync/browserStorage';
+import { isAccountDeletionPending } from '../sync/accountGate';
+import { guestKindeAccountEscrowStorageKey, type GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
+import {
+    readGuestKindeAccountEscrow, stageGuestKindeAccountEscrow,
+} from '../sync/guestKindeAccountEscrowRepository';
+import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
+import { readLocal } from '../sync/localArchiveBootstrap';
+import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
+import { userOwner } from '../sync/owner';
+import { createAndMigrateVault } from '../sync/secureArchiveMigration';
+import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
+import {
+    captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    readKindeCandidateAccess, type KindeCandidateAccess,
+} from './kindeCandidateClient';
+import { readKindeGuestTransferIntentForOwnTab } from './kindeCandidateGuestTransferIntent';
+import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
+import { inspectStagedKindeGuestHandoff } from './kindeCandidateGuestTransferHandoff';
+
+type Confirmed = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
+type Principal = Confirmed['principal'];
+
+function verifyAccess(
+    access: KindeCandidateAccess, expected: Principal, legal?: Confirmed['legalConsent'],
+): asserts access is Confirmed {
+    if (access.kind !== 'consent-confirmed'
+        || !equal(access.principal, expected)
+        || (legal !== undefined && !equal(access.legalConsent, legal))) {
+        throw new KindeCandidateBoundaryError();
+    }
+}
+
+function accountLocallySafe(owner: string, revision: number): boolean {
+    try {
+        if (isAccountDeletionPending(owner)
+            || readBrowserValueStrict(`logbook:v2:${owner}:health-consent-withdrawal`) !== null) return false;
+        const generation = readBrowserValueStrict(`logbook:v2:${owner}:health-consent-generation`);
+        return generation === null || generation === String(revision);
+    } catch { return false; }
+}
+
+/**
+ * Prepare the ACCOUNT-owned escrow while the guest still exists and is active.
+ * This is the only pre-cutover exception to ordinary account fitness fencing:
+ * it writes no account business envelope or journal and cannot claim a replica
+ * or send health data to D1. The owner DEK is independent of the guest DEK.
+ *
+ * The escrow is an immutable encrypted witness, not a transfer grant. A future
+ * owner switch MUST independently ensure the guest snapshot was frozen and a
+ * verified account checkpoint/consent is still current. No owner switch is
+ * implemented here.
+ */
+export async function stageKindeGuestAccountEscrow({
+    stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<Readonly<GuestKindeAccountEscrowRecord>> {
+    const guest = captureSession();
+    const guestCurrent = () => {
+        try {
+            return stillCurrent() && guest.owner === 'guest'
+                && isCurrentSession(guest) && isActiveGuestSession()
+                && readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal') === null;
+        } catch { return false; }
+    };
+    const fence = captureKindeCandidateSessionFence({ stillCurrent: guestCurrent, browserCookies });
+    if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
+
+    const pre = await inspectStagedKindeGuestHandoff(fence.stillCurrent);
+    if (pre.kind !== 'staged' || pre.source !== 'intact') throw new KindeCandidateBoundaryError();
+    const marker = pre.record;
+    const intent = readKindeGuestTransferIntentForOwnTab();
+    if (!intent || intent.id !== marker.intentId
+        || !equal(intent.source, {
+            guestGeneration: marker.guestGeneration,
+            sourceRevision: marker.sourceRevision,
+            vaultEpoch: marker.vaultEpoch,
+            guestConsentMarker: marker.guestConsentMarker,
+        })) throw new KindeCandidateBoundaryError();
+
+    const request = { stillCurrent: fence.stillCurrent, send, browserCookies };
+    const first = await readKindeCandidateAccess(request);
+    if (first.kind !== 'consent-confirmed'
+        || first.principal.uid !== marker.targetUid
+        || first.principal.fenceEpoch !== marker.fenceEpoch
+        || first.principal.healthConsentRevision !== marker.consentRevision) {
+        throw new KindeCandidateBoundaryError();
+    }
+    await assertGuestTransferSessionWitness(intent, first.principal, fence, send);
+    const owner = userOwner(first.principal.uid);
+    const safe = () => fence.stillCurrent()
+        && accountLocallySafe(owner, first.principal.healthConsentRevision);
+    if (!safe()) throw new KindeCandidateBoundaryError();
+
+    // Provision only the destination DEVICE vault; this does not initialize
+    // account fitness data, a causal actor, a consent grant or replica state.
+    const grant = await createAndMigrateVault(owner, safe);
+    const scoped = () => safe() && grant.isCurrent();
+    try {
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+        const second = await readKindeCandidateAccess({
+            stillCurrent: scoped, send, browserCookies,
+        });
+        verifyAccess(second, first.principal, first.legalConsent);
+
+        const saved = await withGuestLifecycleLock(async () => {
+            if (!scoped()) throw new KindeCandidateBoundaryError();
+            const check = await inspectStagedGuestWhileLocked();
+            if (!check || !equal(check.guestKindeHandoff, marker)
+                || check.revision !== marker.stagedRevision) {
+                throw new KindeCandidateBoundaryError();
+            }
+            const data = structuredClone(check.data);
+            delete data.legalConsent;
+            const candidate: GuestKindeAccountEscrowRecord = {
+                format: 1, owner, uid: first.principal.uid,
+                handoff: { ...marker },
+                // The authenticated source is JSON data; do not carry
+                // undefined or guest legal-consent fields into the destination.
+                data: JSON.parse(JSON.stringify(data)) as UserData,
+                writtenAt: new Date().toISOString(),
+            };
+            await stageGuestKindeAccountEscrow(owner, candidate, scoped);
+            if (!scoped()) throw new KindeCandidateBoundaryError();
+            return candidate;
+        });
+        const after = await inspectStagedKindeGuestHandoff(scoped);
+        if (after.kind !== 'staged' || after.source !== 'intact'
+            || !equal(after.record, marker)) {
+            // Escrow may be durable but stale; preserve it for explicit
+            // recovery, never claim a successful transfer.
+            throw new KindeCandidateBoundaryError();
+        }
+        const checked = await readGuestKindeAccountEscrow(owner);
+        if (!scoped() || !checked || !equal(checked, saved)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        return checked;
+    } finally {
+        grant.release();
+    }
+}
+
+/** Internal checked guest read; call only under the guest lifecycle Web Lock.
+ * Its source must still be revalidated after the owner escrow write. */
+async function inspectStagedGuestWhileLocked() {
+    return readLocal('guest');
+}
+
+export type KindeAccountGuestEscrowObservation =
+    | { kind: 'absent' }
+    | { kind: 'sealed-account-escrow'; owner: string; uid: string;
+        intentId: string; sourceDigest: string; business: UserData };
+
+/**
+ * Read the escrow AFTER an authenticated owner switch / reload. A new
+ * Kinde session and independently trusted account consent are required,
+ * as well as an unlocked owner device vault. This read is not authorization
+ * to import, replay, acknowledge or purge any guest records.
+ */
+export async function inspectKindeGuestAccountEscrow({
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    expected: Readonly<Principal>;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<KindeAccountGuestEscrowObservation> {
+    const owner = userOwner(expected.uid);
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const current = () => fence.stillCurrent()
+        && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision);
+    if (!current()) throw new KindeCandidateBoundaryError();
+    const first = await readKindeCandidateAccess({
+        stillCurrent: current, send, browserCookies,
+    });
+    verifyAccess(first, expected);
+    if (!current()) throw new KindeCandidateBoundaryError();
+    const grant = await createAndMigrateVault(owner, current);
+    const scoped = () => current() && grant.isCurrent();
+    try {
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+        const stored = await readGuestKindeAccountEscrow(owner);
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+        const second = await readKindeCandidateAccess({
+            stillCurrent: scoped, send, browserCookies,
+        });
+        verifyAccess(second, expected, first.legalConsent);
+        if (!stored) return { kind: 'absent' };
+        if (stored.uid !== expected.uid
+            || stored.handoff.fenceEpoch !== expected.fenceEpoch
+            || stored.handoff.consentRevision !== expected.healthConsentRevision) {
+            throw new KindeCandidateBoundaryError();
+        }
+        return {
+            kind: 'sealed-account-escrow',
+            owner, uid: stored.uid, intentId: stored.handoff.intentId,
+            sourceDigest: stored.handoff.sourceDigest,
+            business: structuredClone(stored.data),
+        };
+    } finally {
+        grant.release();
+    }
+}
