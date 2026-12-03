@@ -171,8 +171,8 @@ trasferire business o passare automaticamente il guest a
 cambio di modalità. Il candidato dispone già di escrow account, commit atomico
 business+journal+testimone e orchestratore D1 con ACK e readback
 integrale, e dispone anche del flusso candidato di consenso Kinde indipendente
-seguito dalla preparazione esplicita guest→escrow. Il **candidato non
-montato** ora include `selectKindeGuestAccountModeCandidate`: attesta
+seguito dalla preparazione esplicita guest→escrow. Il **candidato non montato nel runtime pubblico** include
+`selectKindeGuestAccountModeCandidate`: attesta
 di nuovo sessione, consenso, intent, envelope guest, escrow owner e RAM
 sotto Web Lock, blocca account locali già presenti, preserva ciphertext
 e generazione originali e scrive unicamente `logbook_is_guest=false`.
@@ -181,9 +181,15 @@ Il risultato esige reload; non monta UI account e non compie invio D1.
 guest dopo verifica AEAD, anche offline, senza inventare una nuova
 generazione e senza eliminare la barriera di scrittura. Al fallimento
 ripristina il flag mode; al successo serve reload prima di mostrare
-business da IndexedDB. Nessuno dei due boundary è collegato alla UI
-pubblica o candidata. Restano continuità UX, recupero accessibile,
-schede con vecchio codice e collaudo D1 reale.
+business da IndexedDB. I due boundary sono collegati **solo alla UI candidata isolata**:
+il dialogo guest richiede un'ulteriore scelta esplicita e ricarica
+dopo il pivot; il recupero account propone il ritorno offline alla
+copia originale soltanto fuori dal flusso D1 attivo e impone reload.
+Il gate di import account ora tratta anche ciphertext guest orfani
+senza prenotazione come recupero irrisolto: nessun editor account
+può interpretarli come assenza di dati. Non è stato collaudato
+il flusso integrato fra UI/Worker reali, né sono protette
+atomicamente le vecchie schede PWA.
 `inspectKindeGuestOwnerSwitchPreflight`
 confronta in sola lettura il business guest AEAD **esatto** con
 escrow account AEAD, snapshot RAM e relativa base pulita, oltre a

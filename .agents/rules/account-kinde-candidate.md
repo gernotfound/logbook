@@ -1220,16 +1220,22 @@ Kinde e l'intento `register`, con blocco se c'è già un envelope
 business account locale; cambia soltanto il flag guest a `false`,
 preservando archivio originale, DEK e prenotazione. Il risultato
 `reloadRequired:true` obbliga il successivo bootstrap a ristabilire
-identity/owner e account escrow, non rappresenta D1 ACK. Nessuna UI
-attiva lo invoca. `reopenOriginalKindeGuestViewCandidate` consente di
+identity/owner e account escrow, non rappresenta D1 ACK.
+Solo la UI candidata isolata `KindeCandidateGuestTransitionGate`
+può invocarlo dopo la verifica delle copie, tramite un pulsante
+esplicito. La UI pubblica continua a rifiutare il trasferimento. `reopenOriginalKindeGuestViewCandidate` consente di
 preparare in sola lettura un ritorno **offline** all'originaria
 generazione guest se marker AEAD, intento e chiave originali sono
 autentici e non revocati; mai nuova generazione, mai annullamento
 implicito della prenotazione, recovery di Stato UI solo dopo reload.
 Su fallimento prima della verifica torna a `guest=false`, conservando
-i ciphertext. Le schede vecchie restano una fonte di scritture tardive
-che sospende l'import; la vera transizione UI e il readback D1 sono
-ancora da esercitare. La nuova osservazione `inspectKindeGuestOwnerSwitchPreflight`
+i ciphertext. Il pannello account candidato mostra questa sola
+ripresa quando non è attivo il flusso D1 account e impone un reload
+al termine; non riapre editor guest. Il gate D1 account blocca anche
+ciphertext guest orfano quando mancano sia prenotazione sia escrow.
+Le schede vecchie restano una fonte di scritture tardive che sospende
+l'import; il flusso integrato tra le due UI e il readback D1
+Production non sono ancora stati esercitati. La nuova osservazione `inspectKindeGuestOwnerSwitchPreflight`
 pretende in aggiunta equivalenza business AEAD **esatta** e che
 base/stato RAM siano uguali prima e dopo le attese server.
 
