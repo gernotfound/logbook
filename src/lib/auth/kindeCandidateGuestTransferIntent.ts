@@ -72,19 +72,42 @@ function assertUnexpired(intent: KindeGuestTransferIntent): void {
  * A redirect return needs its own proven OAuth callback and trusted consent.
  * An absent tab receipt after a browser restart must not auto-adopt this record.
  */
-export function readKindeGuestTransferIntentForOwnTab(): KindeGuestTransferIntent | null {
+export type KindeGuestTransferReservationState =
+    | { kind: 'absent' }
+    | { kind: 'own-tab' | 'other-tab'; intent: KindeGuestTransferIntent; expired: boolean };
+
+/**
+ * Read-only UI inventory. An expired or foreign-tab reservation is not free
+ * space: only an explicit, fenced cancel/abandon may retire the marker.
+ * A corrupt record is an error, never an absent reservation.
+ */
+export function inspectKindeGuestTransferReservation(): KindeGuestTransferReservationState {
     const raw = readBrowserValueStrict(KEY);
-    if (raw === null) return null;
+    if (raw === null) return { kind: 'absent' };
     const intent = parseIntent(raw);
-    if (readTabReceipt() !== intent.id
-        || !isActiveGuestSession()
+    if (!isActiveGuestSession()
         || readBrowserValueStrict(GUEST_SESSION_KEY) !== intent.source.guestGeneration
         || readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal')
             !== intent.source.guestConsentMarker) {
-        throw new Error('Prenotazione Kinde di un’altra scheda o generazione ospite.');
+        throw new Error('Prenotazione Kinde di un’altra generazione ospite.');
     }
-    assertUnexpired(intent);
-    return intent;
+    const elapsed = Date.now() - intent.startedAt;
+    return {
+        kind: readTabReceipt() === intent.id ? 'own-tab' : 'other-tab',
+        intent,
+        expired: elapsed < 0 || elapsed > MAX_AGE_MS,
+    };
+}
+
+/** A server witness can be checked only by the original unexpired tab. */
+export function readKindeGuestTransferIntentForOwnTab(): KindeGuestTransferIntent | null {
+    const reservation = inspectKindeGuestTransferReservation();
+    if (reservation.kind === 'absent') return null;
+    if (reservation.kind !== 'own-tab') {
+        throw new Error('Prenotazione Kinde di un’altra scheda.');
+    }
+    assertUnexpired(reservation.intent);
+    return reservation.intent;
 }
 
 /**
