@@ -215,5 +215,8 @@ export async function retireStagedKindeGuestHandoffExplicitly(
                 || !Number.isSafeInteger(local.revision + 1)) throw new KindeCandidateBoundaryError();
             return { ...local, revision: local.revision + 1, guestKindeHandoff: undefined };
         });
+        // A stale caller cannot report a successful retirement after a
+        // competing tab has replaced the guest realm during IDB completion.
+        requireGuestSession(current);
     });
 }
