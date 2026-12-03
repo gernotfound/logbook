@@ -64,8 +64,7 @@ export function parseGuestKindeAccountEscrowRecord(
     try { parsed = UserDataSchema.parse(r.data) as UserData; }
     catch { invalid(); }
     if (findLossyNormalization(r.data, parsed)
-        || !equal(r.data, parsed)
         || parsed.legalConsent !== undefined
         || parsed.pendingConflicts?.nutritionPlanning) invalid();
-    return { format: 1, owner, uid: r.uid, handoff, data: parsed, writtenAt: r.writtenAt };
+    return { format: 1, owner, uid: r.uid, handoff, data: r.data as UserData, writtenAt: r.writtenAt };
 }
