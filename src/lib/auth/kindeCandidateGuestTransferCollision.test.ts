@@ -71,11 +71,11 @@ describe('candidate guest→Kinde read-only conflict admission', () => {
 
     it('never applies guest-first overwrite to an existing account record', () => {
         const destination = account();
-        destination.data.profile.height = '177';
+        destination.data.profile = { ...(destination.data.profile ?? {}), height: '177' };
         expect(inspectKindeGuestTransferCollision({
             source: guest(), account: destination, access: access(),
         })).toEqual({ kind: 'account-data-requires-choice' });
-        expect(destination.data.profile.height).toBe('177');
+        expect(destination.data.profile?.height).toBe('177');
     });
 
     it('rejects concurrent account recovery evidence even when its visible data is empty', () => {
