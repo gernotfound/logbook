@@ -429,18 +429,28 @@ export async function stageKindeGuestAccountBusinessImport({
         // Perform the same lossless rehearsal used for account backup restore.
         await assertDurableProjection(initial.data, data, initial.actorId,
             initial.actorSeq, initial.clock, false);
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-        await commitLocal(owner, data, initial.data, scoped, initial.revision,
-            undefined, { record, assertReady: assertDestination });
-        const saved = await readLocal(owner);
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-        if (!scoped() || !saved?.guestKindeImport
-            || !sameGuestKindeImport(saved.guestKindeImport, record)
-            || !equal(removeUndefinedValuesForFirestore(saved.data),
-                removeUndefinedValuesForFirestore(data))) {
-            throw new KindeCandidateBoundaryError();
-        }
-        return 'staged-locally';
+        // Escrow retirement uses the same cross-tab Web Lock. Its earlier
+        // read can become stale during D1 inspection: check the immutable copy
+        // again under the lock and hold it through the account IDB commit.
+        return withGuestLifecycleLock(async () => {
+            if (!scoped()) throw new KindeCandidateBoundaryError();
+            const currentEscrow = await readGuestKindeAccountEscrow(owner);
+            if (!scoped() || !currentEscrow || !equal(currentEscrow, escrow)) {
+                throw new Error('Escrow Kinde ritirato o sostituito: importazione non salvata.');
+            }
+            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+            await commitLocal(owner, data, initial.data, scoped, initial.revision,
+                undefined, { record, assertReady: assertDestination });
+            const saved = await readLocal(owner);
+            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+            if (!scoped() || !saved?.guestKindeImport
+                || !sameGuestKindeImport(saved.guestKindeImport, record)
+                || !equal(removeUndefinedValuesForFirestore(saved.data),
+                    removeUndefinedValuesForFirestore(data))) {
+                throw new KindeCandidateBoundaryError();
+            }
+            return 'staged-locally';
+        });
     } finally {
         grant.release();
     }

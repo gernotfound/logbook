@@ -688,6 +688,52 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         } finally { grant.release(); }
     });
 
+    it('rejects escrow removed while reading D1, without importing a stale copy', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const guestBytes = await get(guestKey);
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        const legalConsent = {
+            hasAcceptedTerms: true, hasAcceptedHealthData: true,
+            acceptedAt: signedConsent.acceptedAt,
+            privacyVersion: LEGAL_VERSIONS.privacy,
+            termsVersion: LEGAL_VERSIONS.terms,
+        };
+        const grant = await createAndMigrateVault(OWNER);
+        try {
+            await initializeLocal(OWNER, UserDataSchema.parse({ legalConsent }) as UserData);
+            const leaseUntilMs = Date.now() + 60_000;
+            const checkpointAtMs = Date.now();
+            await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+                if (!current) throw new Error('Missing account');
+                return { ...current, actorId: 's00', actorSeq: 0, clock: {},
+                    consentRevision: 1,
+                    replica: { slot: 's00', replicaId: 'account-replica-test',
+                        generation: 1, leaseUntilMs, checkpointAtMs } };
+            });
+            vi.spyOn(checkpointBridge, 'inspectKindeCandidateCloudCheckpoint')
+                .mockImplementation(async () => {
+                    // Simulate escrow retirement during the awaited D1 read.
+                    await del(ESCROW_KEY);
+                    return {
+                        kind: 'checkpoint-observed', principal, legalConsent,
+                        checkpoint: { revision: 3, fenceEpoch: 1,
+                            consentRevision: 1, documents: new Map() },
+                    };
+                });
+            const original = await get('logbook:v2:' + OWNER);
+            await expect(stageKindeGuestAccountBusinessImport({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            })).rejects.toThrow(/Escrow Kinde ritirato/);
+            expect(await get('logbook:v2:' + OWNER)).toBe(original);
+            expect(await get(guestKey)).toBe(guestBytes);
+            expect(await get(ESCROW_KEY)).toBeUndefined();
+        } finally { grant.release(); }
+    });
+
     it('detects an authenticated guest edit after escrow when the account reopens', async () => {
         await stageGuestMarker();
         const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
