@@ -1624,7 +1624,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         })).toMatchObject({ kind: 'staged' });
         expect(await deliverKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
-            browserCookies: cookie, send: mockedAccess(false, 3),
+            browserCookies: cookie, send: mockedAccess(false, 4),
         })).toBe('account-prefix-acknowledged-guest-intact');
         const grant = await unlockVaultForOwner(OWNER);
         try {
@@ -1721,7 +1721,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const firstAck = f.committed;
         const outcome = await deliverKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
-            browserCookies: cookie, send: mockedAccess(false, 3),
+            browserCookies: cookie, send: mockedAccess(false, 4),
         });
         expect(outcome).toBe('account-acknowledged-guest-intact');
         const second = f.server.committed!;
