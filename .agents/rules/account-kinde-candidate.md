@@ -1028,3 +1028,16 @@ ancora gli import multi-batch o account preesistenti. Il frontend resta
 `identityOnly`, fitness NO-GO.
 
 **Normalizzazione business della root:** la scansione ADK preserva i valori originali; il confronto verso il guest accetta soltanto due eccezioni verificate dal contratto: `legalConsent: null` nel documento root mentre la prova autorevole Kinde/D1 resta positiva e costante, e il piano nutrizionale vuoto `NutritionPlanningSchema.parse({})` oppure identico alla factory `NutritionPlanningSchema.parse(createDefaultNutritionPlanning())` al posto del sentinel `null` (o viceversa) quando nessuno dei due record ha `nutritionPlanningOrigin: user-edited`. Altri campi, piani personalizzati e metadati causali diversi falliscono chiusi. Non usare quest'equivalenza per tagliare dati senza un cutover transazionale.
+
+
+## CF-03 — Segnalazione sicura per import guest con oltre otto documenti (candidato)
+
+`planGuestKindeImportBatches()` partiziona **soltanto in memoria** il journal
+semantico originale per sequenze causali contigue, senza riordinare i commit.
+Dopo l'intero preflight su Auth, consenso, escrow e D1 pristine, il risultato
+`multi-batch-required` indica numero di batch e documenti e non confonde un
+guest legittimo con conflitti: né il preflight né lo staging inviano o sigillano
+il primo prefisso in questa condizione. Un journal disordinato/alterato resta
+un errore fail-closed. La diagnosi NON costituisce un piano eseguibile o un
+token di ACK: manca ancora la catena di receipt, il recupero dei parziali e
+la verifica D1 post-ultimo-batch. I dati guest e l'escrow restano conservati.

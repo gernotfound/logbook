@@ -21,6 +21,7 @@ type Principal = Confirmed['principal'];
 
 export type KindeGuestImportD1Staging =
     | { kind: 'staged'; batchId: string; pendingCount: number }
+    | { kind: 'multi-batch-required'; batchesRequired: number; documentCount: number; pendingCount: number }
     | { kind: 'receipt-recovery-required' }
     | { kind: 'journal-absent-unconfirmed' }
     | { kind: 'reconciliation-required' };

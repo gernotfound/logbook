@@ -23,6 +23,7 @@ import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
+import { planGuestKindeImportBatches } from '../sync/guestKindeImportBatchSchedule';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
@@ -144,7 +145,28 @@ const escrowRequest = () => ({
     send: mockedAccess(true, 2),
 });
 
-async function preparedGuestD1Batch() {
+async function preparedGuestD1Batch({
+    extraGuestMonths = 0, skipBatchStage = false,
+}: { extraGuestMonths?: number; skipBatchStage?: boolean } = {}) {
+    if (extraGuestMonths) {
+        const current = (await readLocal('guest'))!;
+        const additional = Array.from({ length: extraGuestMonths }, (_, index) => ({
+            id: 'guest-workout-month-' + String(index + 1).padStart(2, '0'),
+            date: '2025-' + String(index + 1).padStart(2, '0') + '-01',
+            routineName: 'Sintetico', exercises: [],
+        }));
+        const updated = UserDataSchema.parse({
+            ...current.data, history: [...current.data.history, ...additional],
+        }) as UserData;
+        await updateArchiveRecord<LocalEnvelope>('guest', original => {
+            if (!original || original.revision !== current.revision) {
+                throw new Error('Guest fixture changed concurrently');
+            }
+            return { ...original, data: updated, baseline: updated,
+                revision: original.revision + 1 };
+        });
+        useAppStore.setState({ userData: updated, dataOwner: 'guest' });
+    }
     await stageGuestMarker();
     const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
     const guestCopy = await get(guestKey);
@@ -210,10 +232,12 @@ async function preparedGuestD1Batch() {
         expected: principal, stillCurrent: () => true,
         browserCookies: cookie, send: mockedAccess(false, 2),
     })).toBe('staged-locally');
-    expect(await stageKindeGuestImportD1Batch({
-        expected: principal, stillCurrent: () => true,
-        browserCookies: cookie, send: mockedAccess(false, 5),
-    })).toMatchObject({ kind: 'staged' });
+    if (!skipBatchStage) {
+        expect(await stageKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 5),
+        })).toMatchObject({ kind: 'staged' });
+    }
     return { escrow, guestCopy, control, controlRead, remoteRead,
         server, commit, receipt, ciphertext: await get('logbook:v2:' + OWNER) };
 }
@@ -1258,6 +1282,57 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
         })).toEqual({ kind: 'reconciliation-required' });
+    });
+
+    it('classifies a valid guest import above eight documents without staging partial D1 ciphertext', async () => {
+        const fixture = await preparedGuestD1Batch({
+            extraGuestMonths: 10, skipBatchStage: true,
+        });
+        const grant = await unlockVaultForOwner(OWNER);
+        let schedule;
+        try {
+            const local = (await readLocal(OWNER))!;
+            schedule = planGuestKindeImportBatches(local.pending);
+            expect(schedule.documentCount).toBeGreaterThan(8);
+            expect(schedule.batchesRequired).toBeGreaterThan(1);
+            expect(schedule.pendingCount).toBe(local.pending.length);
+            expect(local.cloudflareDelivery).toBeUndefined();
+        } finally { grant.release(); }
+        const originalAccount = await get('logbook:v2:' + OWNER);
+        const originalEscrow = await get(ESCROW_KEY);
+        const preflight = await inspectKindeGuestImportD1Preflight({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect(preflight).toEqual({ kind: 'multi-batch-required', ...schedule });
+        expect(await stageKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual(preflight);
+        expect(fixture.commit).not.toHaveBeenCalled();
+        expect(fixture.server.committed).toBeNull();
+        expect(await get('logbook:v2:' + OWNER)).toBe(originalAccount);
+        expect(await get(guestKey)).toBe(fixture.guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+    });
+
+    it('detects an out-of-order guest journal before claiming a safe multi-batch plan', async () => {
+        const fixture = await preparedGuestD1Batch({
+            extraGuestMonths: 10, skipBatchStage: true,
+        });
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            const pending = structuredClone(local.pending);
+            expect(planGuestKindeImportBatches(pending).batchesRequired).toBeGreaterThan(1);
+            expect(pending.length).toBeGreaterThan(2);
+            const first = pending[0];
+            pending[0] = pending[pending.length - 1];
+            pending[pending.length - 1] = first;
+            expect(() => planGuestKindeImportBatches(pending)).toThrow(/non ordinato/);
+        } finally { grant.release(); }
+        expect(fixture.commit).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(fixture.guestCopy);
     });
 
 });
