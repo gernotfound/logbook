@@ -8,10 +8,9 @@ import { muscleList, muscleName } from '../../../src/components/Training/exercis
 import type { ExerciseLibraryItem } from '../../../src/types';
 import { MUSCLES } from '../../../src/lib/constants/muscles';
 import { getMuscleName as getPureMuscleName } from '../../../src/lib/calc/muscleNames';
-import { getMuscleName as getSearchMuscleName } from '../../../src/lib/calc/workoutMuscleSearch';
+import { getMuscleName as getSearchMuscleName, searchMuscles } from '../../../src/lib/calc/workoutMuscleSearch';
 import { getMuscleName as getCycleMuscleName } from '../../../src/lib/trainingCycleStrategy';
 import { Logic } from '../../../src/lib/logic';
-import { searchMuscles } from '../../../src/lib/calc/workoutMuscleSearch';
 import { formatItalianDate, getLocalDateString } from '../../../src/lib/utils/date';
 import { formatDuration } from '../../../src/lib/utils/duration';
 

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Dumbbell } from 'lucide-react';
 import { useLocalToday } from '../../../hooks/useLocalToday';
-import { calculateCycleTimeline, calculateCycleSchedule, calculateCycleVolume, getNextScheduledRoutine } from '../../../lib/calc/planning';
+import {
+    calculateCycleSchedule, calculateCycleTimeline, calculateCycleVolume, getNextScheduledRoutine,
+} from '../../../lib/calc/planning';
 import { isBoundedCycleCount, MAX_CALCULATED_CYCLE_WEEKS } from '../../../lib/calc/cycleLimits';
 import { getCycleRotationItems } from '../../../lib/calc/cycleRotationLabels';
 import { ContextMenu, type ContextMenuItem } from '../../UI/ContextMenu';
