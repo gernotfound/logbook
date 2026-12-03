@@ -1173,3 +1173,9 @@ cross-owner, gestione conflitti o cutover. Il preflight standard continua a rest
 l'opt-in o la UI account fitness. Prima dell'uso reale verificare
 collisioni, crash, risposta persa, lease scaduti, revoca, secondo device
 e Safari; nessun ACK o readback è un permesso di purge del guest.
+
+## CF-03 — Decisioni di prodotto: registrazione guest-only e schermata di attesa (03/12/2026)
+
+La UI candidata di guest→Kinde offre solo `register`, senza pulsante `login`. Il primo handoff cifrato nell'archivio guest e il successivo escrow account rifiutano gli intenti `mode: login` prima di inviare dati salute o modificare l'archivio. Le prenotazioni preesistenti rimangono recuperabili/annullabili esplicitamente; i normali login account al di fuori della migrazione restano invariati. **Vincolo non ancora soddisfatto:** la pagina hosted `prompt=create` non garantisce identità Kinde effettivamente nuova e il Worker al callback non distingue un nuovo provider-user da una login. Non interpretare `register` o un account D1 senza business come prova sufficiente di nuova identità: il nuovo consenso/autorizzazione e una prova server vinculata a UID/sessione/restano da costruire; la destinazione D1/local-vault con documenti o storia causale non pristine resta bloccata.
+
+La schermata di attesa di import dev'essere montata soltanto quando il processo guest→Kinde sarà realmente eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.
