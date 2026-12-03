@@ -1,4 +1,7 @@
 import equal from 'fast-deep-equal';
+import { get } from 'idb-keyval';
+import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
+import { userOwner } from '../sync/owner';
 import type { UserData } from '../../types';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { validateLocalEnvelope, type LocalEnvelope } from '../sync/localEnvelopeValidation';
@@ -202,6 +205,18 @@ export async function retireStagedKindeGuestHandoffExplicitly(
         const key = requireUnlockedLocalKey('guest');
         const vault = readVaultControl('guest');
         if (!vault || vault.phase !== 'active') throw new KindeCandidateBoundaryError();
+        const original = await readLocal('guest');
+        const prior = original?.guestKindeHandoff;
+        if (!prior || prior.intentId !== expectedIntentId) throw new KindeCandidateBoundaryError();
+        // Both account escrow creation and guest marker retirement hold the
+        // guest lifecycle Web Lock. Never make an owner-encrypted health copy
+        // unreachable by retiring its only guest-side provenance first.
+        const otherCopy = await get<unknown>(guestKindeAccountEscrowStorageKey(
+            userOwner(prior.targetUid),
+        ));
+        if (otherCopy !== undefined) {
+            throw new Error('Escrow cifrato Kinde ancora presente: annullarlo prima del marker guest.');
+        }
         await updateArchiveRecord<LocalEnvelope>('guest', raw => {
             requireGuestSession(current);
             if (requireUnlockedLocalKey('guest') !== key
@@ -212,6 +227,7 @@ export async function retireStagedKindeGuestHandoffExplicitly(
                 || witness.guestGeneration !== session.guestSessionId
                 || witness.guestConsentMarker !== (session.consentMarker ?? null)
                 || witness.vaultEpoch !== vault.epoch
+                || witness.targetUid !== prior.targetUid
                 || !Number.isSafeInteger(local.revision + 1)) throw new KindeCandidateBoundaryError();
             return { ...local, revision: local.revision + 1, guestKindeHandoff: undefined };
         });
