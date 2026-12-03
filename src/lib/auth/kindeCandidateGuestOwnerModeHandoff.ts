@@ -85,8 +85,8 @@ export async function selectKindeGuestAccountModeCandidate({
                 || reservation.intent.id !== pre.intentId) {
                 throw new KindeCandidateBoundaryError();
             }
-            const marker = (await readLocal('guest'))?.guestKindeHandoff;
             const source = await readLocal('guest');
+            const marker = source?.guestKindeHandoff;
             if (!scoped() || !source || !marker
                 || !equal(source.guestKindeHandoff, marker)
                 || marker.stagedRevision !== source.revision
