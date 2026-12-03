@@ -17,7 +17,9 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { parseSyncMeta } from '../sync/semanticProjection';
 import equal from 'fast-deep-equal';
 import { projectDocuments, applyRemoteDocuments } from '../sync/documentProjection';
-import { diffDocuments, sequenceOperationsForBoundedTransactions, enforceMonthlyEntityTombstones } from '../sync/semanticProjection';
+import { diffDocuments } from '../sync/semanticProjection';
+import { enforceMonthlyEntityTombstones } from '../sync/monthlyEntityTombstones';
+import { sequenceOperationsForBoundedTransactions } from '../sync/syncBatching';
 import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
 import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
