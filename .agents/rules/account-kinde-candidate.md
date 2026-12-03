@@ -276,7 +276,7 @@ il gate sanitario per riaprire un escrow.
 rifiuta un record orfano quando manca il controllo vault e valida
 l'AEAD durante la ripresa della migrazione.
 
-**Blocco strutturale da non aggirare:** `requireUnlockedLocalKey('guest')`
+**Vincolo storico al checkpoint v2.902.0, superato in parte dalla #1665:** `requireUnlockedLocalKey('guest')`
 non permette di aprire il vault dopo `logbook_is_guest=false`.
 Il marker preparatorio nel vault guest **non costituisce quindi
 ancora un handoff recuperabile dal lato account**: prima del cutover
@@ -286,7 +286,7 @@ reali e conservazione dell'archivio guest fino alla conferma.
 Non cambiare il flag guest, non montare il percorso fitness,
 non usare un UID o il tab receipt come chiave/permesso.
 
-**Non ancora implementati:** attivazione autorizzata del pannello
+**Limiti del checkpoint v2.902.0 (non rappresentano lo stato dopo #1665/#1666):** attivazione autorizzata del pannello
 sul percorso guest reale, gestione dello sblocco vault nel ritorno
 OAuth, consenso autonomo, scelta e risoluzione dei conflitti, merge
 causale, commit IndexedDB per owner, ACK autentico D1 e cleanup guest
@@ -1007,3 +1007,169 @@ Il testimone ACK conserva anche la tupla storica originale della replica
 (`slot`, `replicaId`, `generation`) ricevuta dal batch SHA-bound;
 la sua validazione non assume che una futura replica locale abbia ancora
 lo stesso slot. La verifica della tupla avviene nel commit ACK IndexedDB.
+
+
+## CF-03 — Readback indipendente dell'import guest dopo ACK (candidato 03/12/2026)
+
+`inspectKindeGuestImportD1Readback` richiede sessione/consenso Kinde correnti,
+owner-vault ed escrow AEAD autentici, marker locale D1 già ACKed e guest
+ciphertext leggibile. Esegue un controllo D1 primario prima e dopo una nuova
+scansione completa aperta con ADK `recovery-inspect` già emessa. Confronta
+l'esatto insieme dei path, business normalizzato dall'escrow guest, baseline
+account e metadati causali AEAD (incluso writer/seq/revisione), con la revisione
+della ricevuta. La copia guest e l'archivio account sono riletti dopo le
+attese; un cambiamento rende il risultato `reconciliation-required`.
+Il fingerprint guest divergente è distinto dal readback account riuscito;
+nessun archivio o chiave viene modificato/eliminato. Offline, scansioni
+incomplete, UID/epoch diversi o errori AEAD non equivalgono a prova.
+Questa osservazione può scadere immediatamente: **non** è un token di cutover
+o permesso di purge e non congela gli editor guest concorrenti.
+Il readback dei prefissi multi-batch richiede inoltre
+`proveGuestKindeImportPrefix`, l'ACK locale autentico e controlli D1
+nuovi ad ogni invocazione. Gli account preesistenti restano esclusi dal
+percorso automatico. Il frontend resta `identityOnly`, fitness NO-GO.
+
+**Normalizzazione business della root:** la scansione ADK preserva i valori originali; il confronto verso il guest accetta soltanto due eccezioni verificate dal contratto: `legalConsent: null` nel documento root mentre la prova autorevole Kinde/D1 resta positiva e costante, e il piano nutrizionale vuoto `NutritionPlanningSchema.parse({})` oppure identico alla factory `NutritionPlanningSchema.parse(createDefaultNutritionPlanning())` al posto del sentinel `null` (o viceversa) quando nessuno dei due record ha `nutritionPlanningOrigin: user-edited`. Altri campi, piani personalizzati e metadati causali diversi falliscono chiusi. Non usare quest'equivalenza per tagliare dati senza un cutover transazionale.
+
+
+## CF-03 — Segnalazione sicura per import guest con oltre otto documenti (candidato)
+
+`planGuestKindeImportBatches()` partiziona **soltanto in memoria** il journal
+semantico originale per sequenze causali contigue, senza riordinare i commit.
+Dopo l'intero preflight su Auth, consenso, escrow e D1 pristine, il risultato
+`multi-batch-required` indica numero di batch e documenti e non confonde un
+guest legittimo con conflitti: preflight e staging **standard** restano
+fail-closed. Solo il chiamante candidato esplicito può attivare
+`allowPartialImport` e sigillare il primo prefisso, senza inviarlo durante
+lo staging; il sender richiede ricevuta reale e il successivo prefisso
+richiede la scansione ADK completa. Un journal disordinato/alterato resta
+un errore fail-closed. La diagnosi da sola NON costituisce un token di ACK,
+un permesso di cutover o una prova Production. Guest ed escrow sono conservati.
+
+
+## CF-03 — Prova del prefisso D1 dopo un ACK parziale (candidato, non montato)
+
+L'import guest multi-batch non è ancora montato nel frontend pubblico.
+La catena candidata di staging durevole, receipt D1 e ACK del primo
+prefisso usa gli stessi boundary del motore di replica e può essere
+esercitata nei test sintetici senza attivare un writer pubblico.
+Un ACK parziale aggiorna solo il journal owner-scoped e la baseline
+autenticata: in presenza di pending residui, il percorso guest preserva
+**l'ordine originario degli allenamenti** solo dopo aver dimostrato che
+ogni documento business prima/dopo il replay è equivalente per path;
+una differenza blocca l'ACK e conserva i dati.
+
+`proveGuestKindeImportPrefix()` e
+`inspectKindeGuestImportD1Readback()` **leggono soltanto**:
+ricompilano tutte le operazioni dell'escrow AEAD indipendente dal journal
+residuo; richiedono un ACK su confine di batch, lo stesso UID/replica/
+consenso/epoch e clock, il suffisso persistito identico, la baseline
+corrispondente ai soli documenti confermati, due controlli D1 uguali e
+una scansione completa AEAD. Il confronto include path, business,
+metadati causali e writer per **ciascun batch**; `null` legale nel root
+non sostituisce il consenso Kinde/D1. Proprietà opzionali
+`undefined` e assenti sono equivalenti solo perché il formato JSON
+serializzato le omette; valori definiti e piani modificati dall'utente
+non sono normalizzati via. La variazione del ciphertext guest resta
+segnalata separatamente dalla prova della copia account.
+
+`account-prefix-confirmed-guest-intact` e
+`account-prefix-confirmed-guest-diverged` sono **osservazioni transitorie**,
+non grant autonomi per spedire altri batch, mutare la replica o cancellare il
+guest. Staging del prefisso successivo, collegamento monotono delle ricevute,
+recupero dopo crash/lost ACK e nuove prove D1/consenso per ogni iterazione
+sono stati aggiunti come **candidato non montato** nella PR #1666.
+Restano il fence durevole cross-owner, gestione dei conflitti, cutover e
+prove su dispositivi/provider reali. Nessuna UI pubblica, nessuna
+scrittura D1 Production e nessun GO fitness.
+
+## CF-03 — Audit del boundary multi-batch e recovery (03/12/2026)
+
+**Checkpoint e prove, non attestazione del rilascio:** la PR #1665
+ha introdotto escrow guest sotto owner Kinde, journal + marker atomici,
+staging di un batch cifrato e percorso receipt-first con ACK locale.
+La [PR #1666](https://github.com/gernotfound/logbook/pull/1666)
+aggiunge readback ADK, prova dei prefissi parziali e orchestrazione
+riavviabile candidata, validata da [CI #47149409836](https://github.com/gernotfound/logbook/actions/runs/47149409836)
+sullo SHA `aef57351` (Canonical e CodeQL PASS, 68 test guest→Kinde).
+La presenza del codice nel repository non prova la sua distribuzione
+o l'esecuzione di una scrittura D1 Production/Safari reale.
+
+**Limite storico individuato nell'audit iniziale, poi corretto nella #1666:**
+il vecchio sender terminava su `guestKindeD1Acknowledgement` e il vecchio
+`acknowledgeThrough` non ammetteva ricevute concatenate.
+Ora il testimone avanza solo con ricevute successive e la verifica ADK
+dell'intero prefisso è obbligatoria prima di sigillare/inviare il
+prossimo batch. Il preflight standard resta `multi-batch-required`
+oltre otto documenti: soltanto la composizione candidata usa l'opt-in
+esplicito. Nessuna prova read-only autorizza da sola un invio.
+
+**Contratto del sender candidato, da preservare:** avanzamento
+monotono del testimone `lastSeq`/`revision`, con prima ricevuta e
+prefissi precedenti verificati; ogni batch deve essere una sequenza
+contigua del journal originale e avere ID, ciphertext, D1 CAS, receipt
+hash-bound e ACK locale durevoli. Dopo crash/timeout o risposta ambigua
+cercare prima l'identica ricevuta, non risigillare né reinviare su
+una nuova epoca; in assenza di prova restare bloccati con tutti i byte
+conservati. Ripetere sessione, CSRF, UID, epoch, consenso, replica,
+fingerprint guest, baseline e frontier D1 prima/dopo le attese e nella
+transazione IndexedDB. Un'osservazione di readback non è un lease, un
+consenso o un permesso di purge.
+
+**Protezione del cutover:** senza un fence durevole valido tra editor guest
+e account, il cambio di modalità può perdere scritture concorrenti. Prima
+di qualsiasi disattivazione guest servono barriera di mutazione/recupero
+cross-owner, gestione dei conflitti con account già popolato, prova
+server della copia completa e verifica dell'assenza di aggiornamenti
+guest successivi; le copie restano leggibili sino alla conclusione
+dimostrata. Per la UX di conflitti richiedere al proprietario una
+scelta di prodotto soltanto quando il confine tecnico fail-closed è pronto.
+I test successivi devono coprire >8 documenti, crash in ogni confine,
+lost response e ACK, rinnovo sessione, A→B→A, seconda scheda, revoca,
+offline e readback con documenti mancanti/extra/metadati alterati.
+Nessun automatismo di purge o GO sanitario consegue da queste prove.
+
+
+### Incremento candidato — invii successivi con receipt monotone (03/12/2026)
+
+La PR #1666 introduce il protocollo **candidato, non montato**
+di primo prefisso opt-in, `stageNextKindeGuestImportD1Batch`, sender aggiornato
+e ACK guest successivi. La forma persistita del testimone rimane `format: 1`:
+`revision` e `lastSeq` identificano l'ultimo prefisso confermato, e
+vengono sostituiti **nella stessa transazione IndexedDB** che ritira il
+journal, solo se la ricevuta successiva prosegue lo stesso
+`uid/intentId/sourceDigest/replica/fenceEpoch/consentRevision`. Un nuovo
+intento D1 può coesistere con il testimone precedente soltanto se lo
+segue per CAS revision e sequenza e il suo ciphertext originale è già
+durevole. La nuova verifica D1 ADK pretende che anche tutti i vecchi
+documenti e metadati corrispondano al prefisso originale: non basta il
+solo contatore di revisione. Lost response non autorizza nuova
+sigillatura e l'ultimo batch conserva l'ordine della storia guest quando
+la proiezione business per-documento è equivalente. Il marker di revoca
+salute del **guest** deve restare assente anche dopo l'escrow: è una
+barriera di invio autonoma dal consenso account Kinde e viene riletta
+prima/dopo il digest ciphertext. Il readback distingue questa divergenza
+sul guest da un'eventuale copia account D1 già confermata.
+
+**Orchestrazione candidata (PR #1666):**
+`runKindeGuestImportD1Candidate` non è invocato dalla UI. Richiede
+`readKindeCandidateAccess` con consenso trusted prima di sbloccare il
+vault account; fissa lo stesso CSRF/session fence per l'intera esecuzione.
+Rilegge l'owner vault fra ogni passo e decide solo da journal, intento
+immutabile e ultimo testimone ACK: nessun ACK → staging primo prefisso;
+intento salvato → sender receipt-first; ACK parziale → readback AEAD
+completo e staging del successivo; ACK finale → ulteriore readback.
+Ogni esecuzione termina dopo al massimo 1–16 batch, oppure subito su
+divergenza, errore ambiguo, consenso ritirato o sessione cambiata.
+Una ripresa deve cercare la ricevuta dell'intento originale; non può
+ruotare batchId, nonce, writer o sessione per ottenere un ACK apparente.
+Restituire un prefisso confermato **non** significa import completo.
+
+**Stato del codice:** il gate exact-SHA [#47149409836](https://github.com/gernotfound/logbook/actions/runs/47149409836)
+della nuova orchestrazione è **PASS** sul commit `aef57351`.
+Non prova l'integrazione/deploy/runtime, né sostituisce freeze
+cross-owner, gestione conflitti o cutover. Il preflight standard continua a restituire
+`multi-batch-required`; un client pubblico non può attivare
+l'opt-in o la UI account fitness. Prima dell'uso reale verificare
+collisioni, crash, risposta persa, lease scaduti, revoca, secondo device
+e Safari; nessun ACK o readback è un permesso di purge del guest.

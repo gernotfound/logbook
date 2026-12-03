@@ -52,28 +52,17 @@ senza applicare la precedenza guest del merge legacy. Il caso account
 apparentemente vuoto è soltanto una constatazione in memoria, non
 un consenso, un commit o una ricevuta D1. La scelta e la conservazione
 di ogni eventuale conflitto richiedono ancora la transazione futura.
-**Candidato v2.902.0 non montato:** una preparazione
-atomica `guestKindeHandoff` è memorizzata nel vault guest
-AEAD solo dopo doppia verifica HTTP account+consenso Kinde e
-witness OAuth. Il record è rileggibile dopo reload se resta
-attiva la medesima generazione guest; digest dell'intero envelope e revisione rilevano
-modifiche, e un annullamento esplicito ritira solo il marker.
-La revoca locale del consenso salute guest sospende il passaggio e preserva le copie cifrate.
-**Nuovo step v2.902.0 ancora candidato:** dopo il marker guest,
-uno snapshot senza consenso guest viene sigillato sotto la chiave
-del vault Kinde, separata da quella guest. L'account può
-**osservare** la copia cifrata dopo un cambio di modalità e
-riapertura del proprio vault con consenso autonomo verificato.
-Sono coperti dalla stessa politica di recupero e cancellazione
-anche i ciphertext escrow, senza dati salute in chiaro sul server.
-Il ritiro della preparazione segue l'ordine: copia cifrata account
-con sessione Kinde valida → verifica dell'eliminazione IDB →
-marker guest; nessuna delle due azioni elimina i dati business guest.
-**Non è stato attivato il cutover automatico:** manca il commit
-business+journal account con checkpoint/ACK autentico D1, scelta
-dei conflitti e cleanup guest dopo prova server. Nessun path Production viene aperto.
-Il flusso completo richiede ancora consenso account autonomo, merge
-causale, journal owner-scoped e ACK reale; fitness pubblico NO-GO.
+**Codice integrato con [PR #1665](https://github.com/gernotfound/logbook/pull/1665) (v2.903.0, main `882c948a`):** il trasferimento guest→account dispone di escrow cifrato indipendente dal guest, commit account+journal+marker atomico, preflight D1 pristine, staging durevole AEAD, sender receipt-first e ACK D1 scritto nella stessa transazione che ritira il prefisso locale. La sorgente guest e l'escrow sono conservati anche dopo la ricevuta. Questa è una capacità **candidata non montata nella UI**, non un'importazione Production osservata, né autorizza il cutover o il purge.
+
+**Incremento CF-03 in [PR #1666](https://github.com/gernotfound/logbook/pull/1666) (v2.904.0):** aggiunge il readback D1 ADK completo dopo ACK e la prova indipendente del prefisso parziale, ricostruita dall'escrow AEAD e dal journal originale. La verifica confronta documenti business, metadati causali per writer, revisione, inventario D1, baseline e continuità del suffisso; distingue una sorgente guest modificata da una copia account già autenticata.
+
+**Trasferimento multi-batch, solo candidato non montato nella UI:** il preflight e lo staging standard restano fail-closed con `multi-batch-required` oltre otto documenti; solo un chiamante candidato esplicito può richiedere lo staging del primo prefisso dopo il controllo completo D1 pristine. Dopo ciascun ACK hash-bound, `stageNextKindeGuestImportD1Batch` ricontrolla l'intero prefisso ADK, revisione/consenso/replica D1, escrow e journal; il sender riusa il ciphertext originario ed esegue receipt-first prima di un nuovo commit. `acknowledgeThrough` aggiorna il testimone `revision/lastSeq` monotono nella stessa transazione IndexedDB che ritira il journal, senza riorganizzare gli allenamenti quando il business è equivalente. La revoca salute guest è una barriera indipendente dal consenso account anche a ciphertext invariato.
+
+**Orchestrazione riavviabile candidata:** `runKindeGuestImportD1Candidate` autentica Kinde e consenso *prima* dell'apertura del vault, poi riprende lo stato persistito senza duplicare journal, nonce o batchId. Le invocazioni sono limitate a 1–16 batch, possono fermarsi a un prefisso autenticato e riprendere esplicitamente dall'intento originale. Errori ambigui e ricevute perse terminano l'invocazione conservando byte e journal; solo un nuovo readback dell'intero inventario D1 può attestare il completamento account. La [Milestone Verification #47149409836](https://github.com/gernotfound/logbook/actions/runs/47149409836) è **PASS sul candidato `aef57351`**, inclusi Canonical, CodeQL e 68 test guest→Kinde. L'esito riguarda il codice su quel commit: il merge, la CI di main, il deploy e il runtime richiedono prove separate.
+
+**Limiti:** l'orchestratore non è montato nell'interfaccia pubblica identity-only; non congela ancora gli editor guest concorrenti con un fence durevole cross-owner, non risolve account preesistenti/conflitti e non autorizza cutover o cancellazione guest. Non esiste prova del trasferimento su D1 Production né del recupero reale multi-device/Safari/iOS. Stato integrato e distribuito: consultare la [#1063](https://github.com/gernotfound/logbook/issues/1063) e verificare main, CI e provider, senza dedurli dalla sola PR.
+
+**Gate successivo:** preservare gli editor guest concorrenti con fence cross-owner e una scelta esplicita per conflitti/account già popolati, seguita da readback completo e verifica reale solo dopo C0–C5 e GO C6 per il collaudo sanitario. Nessun cleanup guest, attivazione fitness o scrittura sanitaria Production è implicito nel completamento del codice. Lo stato e la priorità operativa sono nella #1063.
 
 ## Entrare nel collaudo
 

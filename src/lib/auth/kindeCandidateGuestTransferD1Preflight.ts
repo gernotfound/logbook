@@ -9,6 +9,7 @@ import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateChec
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { assertKindeGuestImportJournalExact } from '../sync/kindeGuestImportJournalIntegrity';
+import { planGuestKindeImportBatches } from '../sync/guestKindeImportBatchSchedule';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
@@ -28,6 +29,7 @@ export function isKindeGuestImportD1ControlPristine(control: CloudReplicaControl
 
 export type KindeGuestImportD1Preflight =
     | { kind: 'ready-to-prepare'; checkpointRevision: number; pendingCount: number }
+    | { kind: 'multi-batch-required'; batchesRequired: number; documentCount: number; pendingCount: number }
     | { kind: 'receipt-recovery-required' }
     | { kind: 'journal-absent-unconfirmed' }
     | { kind: 'reconciliation-required' };
@@ -140,6 +142,13 @@ export async function inspectKindeGuestImportD1Preflight({
             || !equal(after.legalConsent, first.legalConsent)
             || !equal(control, again) || !equal(initial, latest)) {
             return { kind: 'reconciliation-required' };
+        }
+        const schedule = planGuestKindeImportBatches(initial.pending);
+        if (schedule.batchesRequired > 1) {
+            // A valid guest with many months is not an account conflict.
+            // No single batch may be staged until a receipt-chained,
+            // crash-resumable multi-batch importer is implemented.
+            return { kind: 'multi-batch-required', ...schedule };
         }
         return {
             kind: 'ready-to-prepare', checkpointRevision: control.revision,
