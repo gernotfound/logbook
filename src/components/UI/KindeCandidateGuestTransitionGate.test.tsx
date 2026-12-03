@@ -202,7 +202,17 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         reservation = { kind: 'own-tab', intent, expired: false };
         vi.mocked(inspectStagedKindeGuestHandoff).mockResolvedValue({
             kind: 'staged', source: 'intact',
-            record: { intentId: intent.id } as never,
+            record: {
+                format: 1, intentId: intent.id,
+                guestGeneration: intent.source.guestGeneration,
+                sourceRevision: intent.source.sourceRevision,
+                vaultEpoch: intent.source.vaultEpoch,
+                guestConsentMarker: intent.source.guestConsentMarker,
+                stagedRevision: intent.source.sourceRevision + 1,
+                sourceDigest: 'f'.repeat(64), targetUid: 'k_' + 'A'.repeat(43),
+                fenceEpoch: 1, consentRevision: 1,
+                capturedAt: new Date().toISOString(),
+            },
         });
         mount();
         await candidateDialog();
