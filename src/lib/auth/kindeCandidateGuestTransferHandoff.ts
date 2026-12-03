@@ -24,8 +24,13 @@ function withoutGuestConsent(data: UserData): UserData {
     return copy;
 }
 
-async function sourceDigest(data: UserData): Promise<string> {
-    const bytes = new TextEncoder().encode(JSON.stringify(data));
+async function sourceDigest(envelope: LocalEnvelope, sourceRevision = envelope.revision): Promise<string> {
+    // The marker itself and its metadata-only revision did not exist in the
+    // observed source. Hash every OTHER persisted field, not just UserData:
+    // an unrevisioned change to baseline, recovery journal or causal state
+    // must also make a prepared handoff stale.
+    const { guestKindeHandoff: _handoff, ...original } = envelope;
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...original, revision: sourceRevision }));
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -68,7 +73,7 @@ export async function inspectStagedKindeGuestHandoff(
             || record.guestConsentMarker !== (session.consentMarker ?? null)) {
             throw new KindeCandidateBoundaryError();
         }
-        const digest = await sourceDigest(withoutGuestConsent(original.data));
+        const digest = await sourceDigest(original, record.sourceRevision);
         const latest = await readLocal('guest');
         if (!current() || requireUnlockedLocalKey('guest') !== key
             || !equal(original, latest) || !equal(vault, readVaultControl('guest'))) {
@@ -120,7 +125,14 @@ export async function stageKindeGuestTransferHandoff({
     if (!Number.isSafeInteger(source.witness.sourceRevision + 1)) {
         throw new KindeCandidateBoundaryError();
     }
-    const digest = await sourceDigest(source.data);
+    const captured = await readLocal('guest');
+    requireGuestSession(fence.stillCurrent);
+    if (!captured || captured.revision !== source.witness.sourceRevision
+        || !equal(withoutGuestConsent(captured.data), source.data)) {
+        throw new KindeCandidateBoundaryError();
+    }
+    assertKindeGuestTransferEnvelopeReady(captured);
+    const digest = await sourceDigest(captured);
     requireGuestSession(fence.stillCurrent);
     const marker: GuestKindeHandoffRecord = {
         format: 1,
@@ -151,7 +163,8 @@ export async function stageKindeGuestTransferHandoff({
             const reservation = readKindeGuestTransferIntentForOwnTab();
             if (!reservation || !equal(reservation, intent)) throw new KindeCandidateBoundaryError();
             const local = validateLocalEnvelope(raw, 'guest');
-            if (!local || local.revision !== source.witness.sourceRevision
+            if (!local || !equal(local, captured)
+                || local.revision !== source.witness.sourceRevision
                 || !equal(withoutGuestConsent(local.data), source.data)) {
                 throw new Error('Dati guest modificati: preparazione sospesa senza perdita.');
             }
