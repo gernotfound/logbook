@@ -127,6 +127,15 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         expect(await get('logbook:v2:' + OWNER)).toMatch(/^tlb-sealed:v1:/);
     });
     it('reconstructs the exact original import operations and refuses an added causal replay', async () => {
+        // A first D1 writer has already claimed its real replica slot.
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current) throw new Error('Missing account');
+            return { ...current, actorId: 's00', actorSeq: 0, clock: {},
+                consentRevision: 1,
+                replica: { slot: 's00', replicaId: 'first-import-fixture',
+                    generation: 1, leaseUntilMs: Date.now() + 60_000,
+                    checkpointAtMs: Date.now() } };
+        });
         await commitLocal(OWNER, imported(), base(), () => true, 0,
             undefined, scope());
         const valid = await readLocal(OWNER);
