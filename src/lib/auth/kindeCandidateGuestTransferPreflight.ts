@@ -39,7 +39,7 @@ export type KindeGuestOAuthReturnObservation = {
  * state and the *current* D1 session. This read is not an account consent,
  * vault ownership, D1 business receipt, or permission to delete the guest.
  */
-async function assertGuestTransferSessionWitness(
+export async function assertGuestTransferSessionWitness(
     intent: KindeGuestTransferIntent,
     principal: TransferPrincipal,
     fence: ReturnType<typeof captureKindeCandidateSessionFence>,
