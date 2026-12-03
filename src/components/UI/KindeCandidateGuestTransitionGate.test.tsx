@@ -183,6 +183,26 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalledTimes(1);
     });
 
+    it('a pageshow restore invalidates an in-flight redirect without dropping the guest', async () => {
+        let capturedCurrent: (() => boolean) | null = null;
+        let release!: () => void;
+        vi.mocked(beginKindeGuestTransferOAuth).mockImplementationOnce(async args => {
+            capturedCurrent = args.stillCurrent;
+            await new Promise<void>(resolve => { release = resolve; });
+            if (!args.stillCurrent()) throw new Error('restore superseded action');
+        });
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Accedi con Kinde' }));
+        await waitFor(() => expect(capturedCurrent).not.toBeNull());
+        expect(capturedCurrent!()).toBe(true);
+        await act(async () => { window.dispatchEvent(new Event('pageshow')); });
+        expect(capturedCurrent!()).toBe(false);
+        await act(async () => { release(); });
+        expect(await screen.findByRole('button', { name: 'Accedi con Kinde' })).toBeTruthy();
+        expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
+    });
+
     it('closing the modal invalidates an in-flight action before navigation', async () => {
         let capturedCurrent: (() => boolean) | null = null;
         let release!: () => void;
