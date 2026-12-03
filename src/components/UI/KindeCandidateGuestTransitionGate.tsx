@@ -5,11 +5,10 @@ import { beginKindeGuestTransferOAuth } from '../../lib/auth/kindeCandidateGuest
 import { inspectKindeGuestTransferOAuthReturn } from '../../lib/auth/kindeCandidateGuestTransferPreflight';
 import { inspectKindeGuestTransferSource } from '../../lib/auth/kindeCandidateGuestTransferSource';
 import {
-    abandonKindeGuestTransferIntentExplicitly,
-    cancelKindeGuestTransferIntent,
     inspectKindeGuestTransferReservation,
     type KindeGuestTransferReservationState,
 } from '../../lib/auth/kindeCandidateGuestTransferIntent';
+import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
 
 type Reservation = KindeGuestTransferReservationState | { kind: 'unreadable' };
 
@@ -39,6 +38,7 @@ export function KindeCandidateGuestTransitionGate({
     useModalFocusTrap({
         containerRef: dialogRef, initialFocusRef: closeRef,
         active: !globalDialogOpen, onEscape: () => {
+            if (running.current) return;
             mounted.current = false;
             lifetime.current += 1;
             onClose();
@@ -116,19 +116,15 @@ export function KindeCandidateGuestTransitionGate({
         run(async current => {
             const state = inspectKindeGuestTransferReservation();
             if (state.kind === 'absent') return;
-            if (state.kind === 'own-tab') {
-                await cancelKindeGuestTransferIntent(state.intent.id);
-            } else {
-                // In another tab or after a browser restart the original
-                // receipt is unavailable. This is an explicit abandonment,
-                // never adoption of another tab's OAuth proof.
-                await abandonKindeGuestTransferIntentExplicitly(state.intent.id, current);
-            }
+            await cancelKindeGuestTransferSafely({
+                intentId: state.intent.id, stillCurrent: current,
+            });
             if (current()) setObserved(false);
         });
     };
 
     const close = () => {
+        if (running.current) return;
         mounted.current = false;
         lifetime.current += 1;
         onClose();
@@ -140,7 +136,7 @@ export function KindeCandidateGuestTransitionGate({
     const expired = (own || foreign) && reservation.expired;
 
     return (
-        <section ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1}
+        <section ref={dialogRef} role="dialog" aria-modal="true" aria-busy={busy} tabIndex={-1}
             aria-labelledby="guest-kinde-candidate-title" className="auth-panel">
             <h2 id="guest-kinde-candidate-title">Accesso Kinde per archivio locale</h2>
             <p>Questa fase prepara e verifica l’accesso. I dati della modalità locale
@@ -168,9 +164,16 @@ export function KindeCandidateGuestTransitionGate({
                     Annullala esplicitamente prima di un nuovo tentativo.</p>
             )}
             {(own || foreign) && (
-                <button className="btn" type="button" disabled={busy}
-                    onClick={cancel}>{foreign ? 'Abbandona il tentativo di un’altra scheda'
-                        : 'Annulla il tentativo corrente'}</button>
+                <>
+                    <p role="status">Passaggio in sospeso. I salvataggi di questa versione
+                        dell’app sono bloccati per proteggere il guest, ma una vecchia
+                        scheda può ancora generare copie da riconciliare. L’annullamento
+                        ritira le copie temporanee senza cancellare i progressi ospite.</p>
+                    <button className="btn" type="button" disabled={busy}
+                        onClick={cancel}>{foreign
+                            ? 'Annulla in sicurezza il tentativo di un’altra scheda'
+                            : 'Annulla in sicurezza il tentativo corrente'}</button>
+                </>
             )}
             {reservation.kind === 'unreadable' && (
                 <p role="alert">Non è possibile leggere in sicurezza la prenotazione.
@@ -184,8 +187,8 @@ export function KindeCandidateGuestTransitionGate({
                 <p role="alert">Operazione non confermata. I dati locali restano intatti:
                     verifica la connessione o lo stato della prenotazione prima di riprovare.</p>
             )}
-            {busy && <p role="status" aria-live="polite">Operazione Kinde in corso…</p>}
-            <button ref={closeRef} type="button" className="btn" onClick={close}>
+            {busy && <p role="status" aria-live="polite">Verifica e conservazione dei dati in corso…</p>}
+            <button ref={closeRef} type="button" className="btn" onClick={close} disabled={busy}>
                 Torna alla modalità locale
             </button>
         </section>
