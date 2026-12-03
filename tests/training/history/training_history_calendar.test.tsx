@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import TrainingHistory from '../../../src/components/Training/TrainingHistory';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { createMockUserData, renderWithProviders } from '../../setup';
-import { Logic } from '../../../src/lib/logic';
+import * as dateUtils from '../../../src/lib/utils/date';
 import type { WorkoutSession } from '../../../src/types';
 
 const septemberEvening = new Date(2026, 8, 28, 18, 0, 0, 0).getTime();
@@ -61,7 +61,7 @@ describe('TrainingHistory calendar', () => {
       routineName: index === 119 ? 'Sessione più recente' : `Sessione ${index}`,
       exercises: [],
     }));
-    const dateParser = vi.spyOn(Logic, 'parseDateInput');
+    const dateParser = vi.spyOn(dateUtils, 'parseDateInput');
     renderWithProviders(<TrainingHistory />, {
       userData: createMockUserData({ history: workouts }),
     });
