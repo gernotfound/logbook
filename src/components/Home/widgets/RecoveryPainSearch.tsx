@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Logic } from '../../../lib/logic';
+import { searchMuscles } from '../../../lib/calc/workoutMuscleSearch';
 
 interface RecoveryPainSearchProps {
     activePains: string[];
@@ -10,7 +10,7 @@ export function RecoveryPainSearch({ activePains, onTogglePain }: RecoveryPainSe
     const [searchQuery, setSearchQuery] = useState('');
     const searchResults = useMemo(() => {
         if (!searchQuery.trim()) return [];
-        return Logic.searchMuscles(searchQuery, 8);
+        return searchMuscles(searchQuery, 8);
     }, [searchQuery]);
     const activePainsSet = useMemo(() => new Set(activePains), [activePains]);
 

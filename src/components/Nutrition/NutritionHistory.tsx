@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Utensils } from 'lucide-react';
-import { Logic } from '../../lib/logic';
+import { formatItalianDate } from '../../lib/utils/date';
 import type { NutritionDay } from '../../types';
 
 type NutritionHistoryEntry = Pick<NutritionDay, 'date' | 'kcal' | 'carbs' | 'pro' | 'fat' | 'isDayOn'> & {
@@ -44,7 +44,7 @@ const NutritionHistory: React.FC<NutritionHistoryProps> = ({ nutritionHistory, o
                             className="card clickable-card"
                             role={onDayClick ? 'button' : undefined}
                             tabIndex={onDayClick ? 0 : undefined}
-                            aria-label={onDayClick ? `Apri il diario del ${Logic.formatItalianDate(day.date)}` : undefined}
+                            aria-label={onDayClick ? `Apri il diario del ${formatItalianDate(day.date)}` : undefined}
                             onClick={onDayClick ? () => onDayClick(day.date) : undefined}
                             onKeyDown={onDayClick ? (event) => {
                                 if (event.key === 'Enter' || event.key === ' ') {
@@ -64,7 +64,7 @@ const NutritionHistory: React.FC<NutritionHistoryProps> = ({ nutritionHistory, o
                         >
                             <div style={{ width: '100%' }}>
                                 <div style={{ fontWeight: 'bold', fontSize: 'var(--font-size-control)', color: 'var(--text-main)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    📅 {Logic.formatItalianDate(day.date)}
+                                    📅 {formatItalianDate(day.date)}
                                     <span style={{ fontSize: 'var(--font-size-meta)', opacity: 0.8 }}>
                                         {day.isDayOn === true ? '🔥 ON' : day.isDayOn === false ? '🛋️ OFF' : '— Non specificato'}
                                     </span>

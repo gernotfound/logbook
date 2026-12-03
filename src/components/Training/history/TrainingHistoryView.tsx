@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocalToday } from '../../../hooks/useLocalToday';
-import { Logic } from '../../../lib/logic';
+import { getLocalDateString } from '../../../lib/utils/date';
 import { getWorkoutDurationSeconds } from '../../../lib/calc/workoutDuration';
 import type { WorkoutSession } from '../../../types';
 import { dayLabel } from '../../../lib/utils/historyCalendar';
@@ -92,11 +92,11 @@ export function TrainingHistoryView({
     const changeMonth = (delta: number) => {
         const [year, month] = viewMonth.split('-').map(Number);
         const next = new Date(year, month - 1 + delta, 1, 12, 0, 0);
-        selectMonth(Logic.getLocalDateString(next).slice(0, 7));
+        selectMonth(getLocalDateString(next).slice(0, 7));
     };
 
     const selectToday = () => {
-        const currentToday = Logic.getLocalDateString();
+        const currentToday = getLocalDateString();
         setViewMonth(currentToday.slice(0, 7));
         setSelectedDate(currentToday);
         setPickerYear(Number(currentToday.slice(0, 4)));

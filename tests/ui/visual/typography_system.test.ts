@@ -111,7 +111,7 @@ describe('scala tipografica canonica', () => {
     expect(planningCss).toMatch(/\.planning-sequence-name strong\s*\{[^}]*font-size:\s*var\(--font-size-control\)/);
     expect(supplements).toMatch(/fontSize:\s*'var\(--font-size-control\)'[^\n]*\{supplement\.name\}/);
     expect(dataCss).toMatch(/\.history-record-name\s*\{[^}]*font-size:\s*var\(--font-size-control\)/s);
-    expect(nutritionHistory).toMatch(/fontSize:\s*'var\(--font-size-control\)'[\s\S]{0,180}Logic\.formatItalianDate/);
+    expect(nutritionHistory).toMatch(/fontSize:\s*'var\(--font-size-control\)'[\s\S]{0,180}\{formatItalianDate\(day\.date\)\}/);
   });
 
   it('mantiene a 16px i controlli di input per Safari iOS', () => {

@@ -1,4 +1,4 @@
-import { Logic } from '../../../lib/logic';
+import { formatItalianDate, getLocalDateString } from '../../../lib/utils/date';
 import { Flame, Dumbbell, Settings } from 'lucide-react';
 
 interface HeaderDashboardProps {
@@ -8,8 +8,8 @@ interface HeaderDashboardProps {
 }
 
 const HeaderDashboard = ({ streak, totalWorkouts, onOpenSettings }: HeaderDashboardProps) => {
-    const today = Logic.getLocalDateString();
-    const formattedDate = Logic.formatItalianDate ? Logic.formatItalianDate(today) : today;
+    const today = getLocalDateString();
+    const formattedDate = formatItalianDate(today);
 
     return (
         <header className="home-header">

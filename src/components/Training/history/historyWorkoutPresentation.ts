@@ -1,12 +1,12 @@
 import type { WorkoutSession } from '../../../types';
-import { Logic } from '../../../lib/logic';
+import { getLocalDateString, parseDateInput } from '../../../lib/utils/date';
 
 export function workoutDateKey(workout: WorkoutSession): string | null {
-    const explicitDate = workout.date ? Logic.parseDateInput(workout.date) : null;
+    const explicitDate = workout.date ? parseDateInput(workout.date) : null;
     if (explicitDate && explicitDate === workout.date) return explicitDate;
     if (typeof workout.globalStartTime === 'number' && Number.isFinite(workout.globalStartTime)) {
         const startedAt = new Date(workout.globalStartTime);
-        if (Number.isFinite(startedAt.getTime())) return Logic.getLocalDateString(startedAt);
+        if (Number.isFinite(startedAt.getTime())) return getLocalDateString(startedAt);
     }
     return null;
 }

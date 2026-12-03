@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronRight, Pencil, Ruler, Trash2 } from 'lucide-react';
-import { Logic } from '../../lib/logic';
+import { formatItalianDate } from '../../lib/utils/date';
 import type { MeasurementHistoryDay } from '../../types';
 import { ContextMenu } from '../UI/ContextMenu';
 import DataHistoryDetail from './DataHistoryDetail';
@@ -31,7 +31,7 @@ export default function DataHistoryRecordCard({
                 <button
                     className="history-record-open"
                     type="button"
-                    aria-label={`Apri dettaglio del ${Logic.formatItalianDate(day.date)}`}
+                    aria-label={`Apri dettaglio del ${formatItalianDate(day.date)}`}
                     disabled={!canOpenDetail}
                     onClick={() => setDetailOpen(true)}
                 >
