@@ -14,7 +14,7 @@ import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readKindeCandidateAccess, type KindeCandidateAccess,
 } from './kindeCandidateClient';
-import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
+import { inspectKindeGuestImportD1Preflight, isKindeGuestImportD1ControlPristine } from './kindeCandidateGuestTransferD1Preflight';
 
 type Confirmed = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
 type Principal = Confirmed['principal'];
@@ -102,7 +102,8 @@ export async function stageKindeGuestImportD1Batch({
             || member.generation !== replica.generation
             || member.leaseUntilMs !== replica.leaseUntilMs
             || member.checkpointAtMs !== replica.checkpointAtMs
-            || member.leaseUntilMs <= Date.now()) {
+            || member.leaseUntilMs <= Date.now()
+            || !isKindeGuestImportD1ControlPristine(control)) {
             return { kind: 'reconciliation-required' };
         }
         const paths = [...new Set(operations.map(op => op.docPath))];

@@ -8,6 +8,7 @@ import { initializeLocal, readLocal } from './localArchiveBootstrap';
 import { createAndMigrateVault } from './secureArchiveMigration';
 import { lockAllVaults } from './secureArchiveSession';
 import { commitLocal } from './localSnapshotCommit';
+import { isKindeGuestImportD1ControlPristine } from '../auth/kindeCandidateGuestTransferD1Preflight';
 import { assertDurableProjection } from './localJournalProjectionIntegrity';
 import { deliverCloudflareJournalCandidate } from './cloudflareJournalCandidate';
 import { importRecordForEscrow, parseGuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
@@ -67,6 +68,26 @@ function scope(record = importRecordForEscrow(escrow())) {
     } };
 }
 describe('guest→Kinde atomic account business + journal candidate', () => {
+    it('refuses empty D1 business if any retired or active replica has a historical causal dot', () => {
+        const pristine = {
+            uid: UID, revision: 3, consentRevision: 1, fenceEpoch: 1,
+            replicas: { s00: { status: 'active' as const, replicaId: 'replica',
+                generation: 1, leaseUntilMs: Date.now() + 10_000,
+                checkpointAtMs: Date.now(), lastSeq: 0, checkpointClock: {} } },
+        };
+        expect(isKindeGuestImportD1ControlPristine(pristine)).toBe(true);
+        expect(isKindeGuestImportD1ControlPristine({
+            ...pristine, replicas: { ...pristine.replicas,
+                s01: { ...pristine.replicas.s00, status: 'retired' as const,
+                    replicaId: 'old-replica', lastSeq: 1,
+                    checkpointClock: { s01: 1 } } },
+        })).toBe(false);
+        expect(isKindeGuestImportD1ControlPristine({
+            ...pristine, replicas: { s00: { ...pristine.replicas.s00,
+                checkpointClock: { s00: 1 } } },
+        })).toBe(false);
+    });
+
     it('rehearses representable business before creating an import witness', async () => {
         const original = await readLocal(OWNER);
         expect(original).toBeDefined();

@@ -962,3 +962,7 @@ HTTP `commit`, ACK, cancellazione guest o apertura fitness. Dopo una
 risposta locale incerta, un `cloudflareDelivery` esistente richiede
 recupero della **ricevuta originale**, non la creazione di un nuovo batch.
 Il codice è candidato non montato nel frontend pubblico.
+
+Il primo import richiede inoltre assenza di dot storici in **tutti** gli
+slot del ledger replica D1, inclusi quelli ritirati: `lastSeq=0` e
+`checkpointClock` vuoto, oltre a scan AEAD senza documenti.

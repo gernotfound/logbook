@@ -6,7 +6,7 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
 import { sameGuestKindeImport, importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
-import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
+import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
@@ -18,6 +18,12 @@ import {
 
 type Confirmed = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
 type Principal = Confirmed['principal'];
+
+/** Pristine means no historical D1 writer or checkpoint clock, even retired. */
+export function isKindeGuestImportD1ControlPristine(control: CloudReplicaControlSnapshot): boolean {
+    return Object.values(control.replicas).every(entry =>
+        entry.lastSeq === 0 && Object.keys(entry.checkpointClock).length === 0);
+}
 
 export type KindeGuestImportD1Preflight =
     | { kind: 'ready-to-prepare'; checkpointRevision: number; pendingCount: number }
@@ -104,7 +110,8 @@ export async function inspectKindeGuestImportD1Preflight({
             || member.generation !== initial.replica.generation
             || member.leaseUntilMs !== initial.replica.leaseUntilMs
             || member.checkpointAtMs !== initial.replica.checkpointAtMs
-            || member.leaseUntilMs <= Date.now()) {
+            || member.leaseUntilMs <= Date.now()
+            || !isKindeGuestImportD1ControlPristine(control)) {
             return { kind: 'reconciliation-required' };
         }
         const observation = await inspectKindeCandidateCloudCheckpoint({
