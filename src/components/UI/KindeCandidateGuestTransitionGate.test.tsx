@@ -297,11 +297,13 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const verify = await screen.findByRole('button', { name: 'Verifica le due copie cifrate' });
         expect(inspectKindeGuestOwnerSwitchPreflight).not.toHaveBeenCalled();
         fireEvent.click(verify);
-        expect(await screen.findByText(/Copie ospite e account verificate in questo momento/)).toBeTruthy();
+        expect(await screen.findByText(/Le due copie sono integre in questo momento/)).toBeTruthy();
         expect(inspectKindeGuestOwnerSwitchPreflight).toHaveBeenCalledWith({
             stillCurrent: expect.any(Function),
         });
-        expect(screen.getByText(/La verifica non autorizza il cambio modalità/)).toBeTruthy();
+        expect(screen.getByText(/Per passare alla schermata account occorre una nuova verifica/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Passa all’account conservando i dati ospite' })).toBeTruthy();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
     });
 
