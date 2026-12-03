@@ -4,11 +4,17 @@ import {
     readKindeCandidateAccess,
     readKindeCandidateJson,
 } from './kindeCandidateClient';
+import equal from 'fast-deep-equal';
 import {
+    readKindeGuestTransferIntentForOwnTab,
     revalidateKindeGuestTransferIntent,
     type KindeGuestTransferIntent,
 } from './kindeCandidateGuestTransferIntent';
-import type { KindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
+import {
+    inspectKindeGuestTransferSource,
+    type KindeGuestTransferSource,
+} from './kindeCandidateGuestTransferSource';
+import { readKindeCandidateIdentity } from './kindeCandidateIdentity';
 
 type TransferObservation = {
     kind: 'destination-observed';
@@ -19,6 +25,105 @@ type TransferObservation = {
         healthConsentRevision: number;
     };
 };
+
+type TransferPrincipal = TransferObservation['principal'];
+
+export type KindeGuestOAuthReturnObservation = {
+    kind: 'oauth-return-observed';
+    reservationId: string;
+    principal: TransferPrincipal;
+};
+
+/**
+ * The status Worker binds the opaque reservation hash to the consumed OAuth
+ * state and the *current* D1 session. This read is not an account consent,
+ * vault ownership, D1 business receipt, or permission to delete the guest.
+ */
+async function assertGuestTransferSessionWitness(
+    intent: KindeGuestTransferIntent,
+    principal: TransferPrincipal,
+    fence: ReturnType<typeof captureKindeCandidateSessionFence>,
+    send: typeof fetch,
+): Promise<void> {
+    let response: Response;
+    const signal = AbortSignal.timeout(5000);
+    try {
+        response = await send('/api/auth/kinde/transfer/status', {
+            method: 'POST', credentials: 'same-origin', mode: 'same-origin',
+            cache: 'no-store', redirect: 'error',
+            headers: { Accept: 'application/json',
+                'X-CSRF-Token': fence.csrfToken,
+                'X-Logbook-Guest-Transfer-Intent': intent.id },
+            signal,
+        });
+    } catch { throw new KindeCandidateBoundaryError(); }
+    if (!fence.stillCurrent() || response.status !== 200 || response.redirected
+        || ['opaque', 'opaqueredirect', 'error'].includes(response.type)) {
+        throw new KindeCandidateBoundaryError(response.status);
+    }
+    const proof = await readKindeCandidateJson(response, signal);
+    if (!proof || typeof proof !== 'object' || Array.isArray(proof)
+        || Object.keys(proof).sort().join(',') !== 'fenceEpoch,status,uid'
+        || (proof as Record<string, unknown>).status !== 'matched'
+        || (proof as Record<string, unknown>).uid !== principal.uid
+        || (proof as Record<string, unknown>).fenceEpoch !== principal.fenceEpoch) {
+        throw new KindeCandidateBoundaryError();
+    }
+}
+
+/**
+ * Recover an explicit guest OAuth return with the matching tab receipt after
+ * the device vault has been unlocked. sessionStorage may be cloned by the
+ * browser, so the receipt cannot prove a unique tab or authorize any write.
+ * This intentionally supports an unconsented
+ * Kinde account: legal/health consent must be obtained independently *after*
+ * this observation and separately proved before any account write.
+ *
+ * The guest is not promoted into the Kinde owner. Never resume from a missing
+ * tab receipt, infer OAuth success from an Auth cookie alone, or treat a
+ * successful return as an ACK. A future writer must repeat all source and
+ * owner fences in its own durable transaction.
+ */
+export async function inspectKindeGuestTransferOAuthReturn({
+    stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<KindeGuestOAuthReturnObservation> {
+    const intent = readKindeGuestTransferIntentForOwnTab();
+    if (!intent) throw new KindeCandidateBoundaryError();
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const source = await inspectKindeGuestTransferSource(fence.stillCurrent);
+    await revalidateKindeGuestTransferIntent(intent, source, fence.stillCurrent);
+
+    const before = await readKindeCandidateIdentity({
+        send, browserCookies, stillCurrent: fence.stillCurrent,
+    });
+    if (before.kind !== 'email-verified' || !fence.stillCurrent()) {
+        throw new KindeCandidateBoundaryError();
+    }
+
+    await assertGuestTransferSessionWitness(intent, before.principal, fence, send);
+    const after = await readKindeCandidateIdentity({
+        send, browserCookies, stillCurrent: fence.stillCurrent,
+    });
+    if (after.kind !== 'email-verified' || !equal(after.principal, before.principal)) {
+        throw new KindeCandidateBoundaryError();
+    }
+    await revalidateKindeGuestTransferIntent(intent, source, fence.stillCurrent);
+    if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
+
+    return {
+        kind: 'oauth-return-observed',
+        reservationId: intent.id,
+        principal: {
+            uid: before.principal.uid,
+            fenceEpoch: before.principal.fenceEpoch,
+            healthConsentRevision: before.principal.healthConsentRevision,
+        },
+    };
+}
 
 /**
  * Read-only prerequisite for an explicit guest→Kinde import. The Kinde Worker
@@ -48,30 +153,7 @@ export async function inspectKindeGuestTransferAccountPreflight({
         || access.principal.healthConsentRevision !== 1) {
         throw new KindeCandidateBoundaryError();
     }
-    let response: Response;
-    const signal = AbortSignal.timeout(5000);
-    try {
-        response = await send('/api/auth/kinde/transfer/status', {
-            method: 'POST', credentials: 'same-origin', mode: 'same-origin',
-            cache: 'no-store', redirect: 'error',
-            headers: { Accept: 'application/json',
-                'X-CSRF-Token': fence.csrfToken,
-                'X-Logbook-Guest-Transfer-Intent': intent.id },
-            signal,
-        });
-    } catch { throw new KindeCandidateBoundaryError(); }
-    if (!fence.stillCurrent() || response.status !== 200 || response.redirected
-        || ['opaque', 'opaqueredirect', 'error'].includes(response.type)) {
-        throw new KindeCandidateBoundaryError(response.status);
-    }
-    const proof = await readKindeCandidateJson(response, signal);
-    if (!proof || typeof proof !== 'object' || Array.isArray(proof)
-        || Object.keys(proof).sort().join(',') !== 'fenceEpoch,status,uid'
-        || (proof as Record<string, unknown>).status !== 'matched'
-        || (proof as Record<string, unknown>).uid !== access.principal.uid
-        || (proof as Record<string, unknown>).fenceEpoch !== access.principal.fenceEpoch) {
-        throw new KindeCandidateBoundaryError();
-    }
+    await assertGuestTransferSessionWitness(intent, access.principal, fence, send);
     await revalidateKindeGuestTransferIntent(intent, source, fence.stillCurrent);
     if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
 

@@ -107,13 +107,28 @@ la riapertura dell'ambiente di prova.
 
 Il controllo `inspectKindeGuestTransferSource()` verifica con la barriera PWA
 le bozze e il journal locale prima di osservare un archivio guest AEAD.
+`assertKindeGuestTransferEnvelopeReady()` impedisce anche l'adozione
+silenziosa di journal storici di consenso, capsule e bozze di conflitto,
+intent di replica e altri materiali di recupero esterni a `UserData`.
+Rifiuta inoltre `pendingConflicts.nutritionPlanning`, ledger di
+allenamenti chiusi, intento workout device e metadati causali già
+registrati, perché il solo snapshot business non ne conserverebbe
+la semantica. Il blocco è conservativo, non equivale a perdita dati.
+Questa verifica è ripetuta nel Web Lock della prenotazione e nel
+preflight post-OAuth: una revisione invariata da sola non può rendere
+trasferibile un archivio con stato di recupero ancora presente.
 `reserveKindeGuestTransferIntent()` registra, solo dopo una **scelta esplicita**
 del chiamante, un intento owner-scoped in `localStorage` e una ricevuta
 della scheda in `sessionStorage`, sotto Web Lock guest. Il record non contiene
 dati fitness, UID Kinde, token, consenso account o ciphertext. Comprende
 generazione guest, revisione, epoca del vault, marker di consenso e modalità
-login/registrazione. Una scheda diversa non può adottarlo come proprio;
-un record malformato, sconosciuto o scaduto non è un slot libero.
+login/registrazione. Una scheda **priva** della ricevuta non può
+riprendere il tentativo; tuttavia `sessionStorage` può essere **copiato**
+da un'altra finestra con `opener` o in alcune duplicazioni scheda.
+Questa ricevuta è un vincolo locale di continuità, **non** una prova
+crittografica di scheda unica: OAuth e sessione devono essere attestati
+dal Worker, e nemmeno tale attestazione autorizza trasferimento, consenso
+o purge. Un record malformato, sconosciuto o scaduto non è uno slot libero.
 
 Un reload ordinario che preserva `sessionStorage` consente la lettura
 dell'intento; la perdita della ricevuta impone una **nuova scelta esplicita**:
@@ -123,7 +138,7 @@ vault, mai i business data. `revalidateKindeGuestTransferIntent()` richiede
 anche che l'archivio sorgente cifrato coincida ancora con quanto osservato.
 Una copia autentica non autorizza comunque l'importazione in Kinde.
 
-**Preflight post-accesso solo candidato:** `inspectKindeGuestTransferAccountPreflight()`
+**Preflight post-accesso dopo consenso account solo candidato:** `inspectKindeGuestTransferAccountPreflight()`
 controlla la prenotazione esplicita della scheda originaria e il vault
 guest prima e dopo le letture trusted di sessione e consenso Kinde.
 Richiede anche `POST /api/auth/kinde/transfer/status` con CSRF di
@@ -136,7 +151,7 @@ commit, ricevuta D1, purge o scrittura sanitaria. Cambio guest, scheda,
 consenso, UID, epoch o sessione fallisce chiuso. Anche il futuro writer
 dovrà ripetere i controlli owner/guest dentro la transazione durevole.
 
-**Prerequisito di rilascio del candidato:** la migration applicativa
+**Prerequisito storico del rollout #1655 (già soddisfatto):** la migration applicativa
 `0022_guest_oauth_session_witness.sql` aggiunge due colonne e un indice
 di unicità. I nuovi Worker usano le colonne anche nel normale login:
 **non integrare o distribuire quel codice sulla D1 ancora a 0021**.
@@ -160,13 +175,45 @@ presente è rimasta nel database. **Verifica successiva (03/12/2026):**
 il product owner ha mostrato una finestra privata con sessione Kinde
 riconosciuta e nessun errore console riferito; readback D1 in sola lettura
 conferma una nuova sessione non revocata/non scaduta, emessa dopo `0022`.
-Ciò prova solo l'accesso Kinde ordinario, non il callback witness della
-#1655 ancora non distribuita, né consenso, dati fitness o guest transfer. La #1655 resta un candidato non distribuito,
-non autorizzato al merge dalla sola esecuzione dello schema.
+Quella prova riguarda l'accesso Kinde ordinario, non il callback witness.
+**Rollout successivo (03/12/2026):** #1655 è stata integrata in
+`main 1e59bbfb` (v2.897.0); CI [#47072131341](https://github.com/gernotfound/logbook/actions/runs/47072131341),
+API/AuthGate [#47072600979](https://github.com/gernotfound/logbook/actions/runs/47072600979),
+Kinde [#47072795577](https://github.com/gernotfound/logbook/actions/runs/47072795577)
+e Static Assets/smoke [#47072960003](https://github.com/gernotfound/logbook/actions/runs/47072960003)
+sono riusciti; il provider ha confermato i quattro Worker attivi. Rimane
+assente una prova reale end-to-end del witness guest. Questi esiti non
+conferiscono consenso, proprietà dell'archivio, ACK né GO fitness.
 
-**Non ancora implementati:** avvio UI del tentativo guest associato a
-OAuth, scelta e risoluzione dei conflitti, merge causale, commit IndexedDB
-per owner, ACK autentico D1 e cleanup guest solo dopo conferma server.
+**Candidato v2.899.0, PR #1660 (non montato):**
+`beginKindeGuestTransferOAuth()` ottiene il redirect HTTPS da un avvio
+same-origin con header di prenotazione, senza navigazione automatica su
+risposta non attendibile. `inspectKindeGuestTransferOAuthReturn()`
+ricostruisce l'archivio guest cifrato dopo sblocco del vault sulla stessa
+scheda, controlla il suo witness e legge l'identità Kinde due volte
+attorno a `/api/auth/kinde/transfer/status`. Funziona anche se il primo
+consenso account **non è ancora stato espresso**, ma non lo concede:
+la preflight di trasferimento mantiene il consenso trusted obbligatorio.
+Sessioni cambiate, cookie CSRF, sorgente obsoleta, prenotazioni scadute e
+risposte anomale falliscono senza adottare né eliminare il guest.
+
+**Nuovo pannello candidato, non attivo nel runtime pubblico:**
+`GuestKindeTransitionGate` conserva la schermata di blocco se non
+riceve una configurazione esplicita `candidateIssuerOrigin` fidata.
+Solo un chiamante candidato può montare via import lazy
+`KindeCandidateGuestTransitionGate`: i pulsanti avviano login o
+registrazione Kinde con controllo vault e prenotazione; una seconda
+azione verifica il callback nella scheda originaria senza adottare
+dati. La UI distingue tentativo scaduto, altra scheda e record
+illeggibile; annulla soltanto il marker con le API guest protette e
+su richiesta dell'utente. Chiudere il dialogo invalida l'azione
+asincrona in corso. Nessun parametro URL abilita il pannello.
+
+**Non ancora implementati:** attivazione autorizzata del pannello
+sul percorso guest reale, gestione dello sblocco vault nel ritorno
+OAuth, consenso autonomo, scelta e risoluzione dei conflitti, merge
+causale, commit IndexedDB per owner, ACK autentico D1 e cleanup guest
+solo dopo conferma server.
 Il consenso guest non è mai ereditato dall'account, che deve averlo
 accettato autonomamente. Il pubblico resta `identityOnly`, con blocco
 guest→Kinde; questi helper non sono montati nella PWA e non costituiscono

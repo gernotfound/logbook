@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal';
 import type { UserData } from '../../types';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 import { readDeviceValueStrict } from '../sync/deviceStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
@@ -26,6 +27,31 @@ export type KindeGuestTransferSource = {
     // trusted acceptance and never inherits permission from this snapshot.
     data: UserData;
 };
+
+/**
+ * A data-only guest snapshot cannot safely drop unresolved recovery
+ * material: it is separate from the visible UserData and may contain
+ * unacknowledged historical edits or privacy decisions. The future writer
+ * must add an explicit, lossless migration contract before admitting it.
+ */
+export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): void {
+    if (readDeviceValueStrict('workout', 'guest') !== null || local.data.activeWorkout
+        || local.pending.length > 0 || local.replica !== null
+        || local.cloudflareDelivery || local.cloudflareReplicaClaim
+        || local.cloudflareReplicaRetirement || local.cloudflareReplicaCancellation
+        || local.cloudIntegrityFence
+        || (local.archivedConsentJournals?.length ?? 0) > 0
+        || local.retiredReplicaConflictCapsule
+        || (local.retiredReplicaConflictDecisions?.length ?? 0) > 0
+        || local.retiredReplicaTransferDraft
+        || local.lastClosedWorkoutId
+        || (local.closedWorkoutIds?.length ?? 0) > 0
+        || local.lastWorkoutDeviceIntent
+        || local.data.pendingConflicts?.nutritionPlanning
+        || Object.keys(local.syncMetaByDocument).length > 0) {
+        throw new Error('Archivio ospite con dati o recuperi ancora da gestire: nessun trasferimento.');
+    }
+}
 
 export async function inspectKindeGuestTransferSource(
     stillCurrent: () => boolean = () => true,
@@ -59,12 +85,7 @@ export async function inspectKindeGuestTransferSource(
         }
         // The account writer cannot silently reinterpret an unfinished device
         // workout or an unacknowledged causal intent as an ordinary business row.
-        if (readDeviceValueStrict('workout', 'guest') !== null || first.data.activeWorkout
-            || first.pending.length > 0 || first.replica !== null
-            || first.cloudflareDelivery || first.cloudflareReplicaClaim
-            || first.cloudflareReplicaRetirement || first.cloudIntegrityFence) {
-            throw new Error('Archivio con allenamento o operazioni da recuperare: trasferimento sospeso.');
-        }
+        assertKindeGuestTransferEnvelopeReady(first);
         const data = structuredClone(first.data);
         delete data.legalConsent;
         const second = await readLocal('guest');
@@ -113,13 +134,10 @@ export async function assertKindeGuestTransferSourceStillIntact(
         }
         const original = await readLocal('guest');
         if (!current() || requireUnlockedLocalKey('guest') !== key
-            || !original || original.revision !== source.witness.sourceRevision
-            || original.pending.length > 0 || original.replica !== null
-            || original.data.activeWorkout || readDeviceValueStrict('workout', 'guest') !== null
-            || original.cloudflareDelivery || original.cloudflareReplicaClaim
-            || original.cloudflareReplicaRetirement || original.cloudIntegrityFence) {
+            || !original || original.revision !== source.witness.sourceRevision) {
             throw new Error('Archivio sorgente modificato o non trasferibile.');
         }
+        assertKindeGuestTransferEnvelopeReady(original);
         const business = structuredClone(original.data);
         delete business.legalConsent;
         if (!equal(business, source.data) || !current()

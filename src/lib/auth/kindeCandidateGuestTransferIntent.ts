@@ -1,11 +1,11 @@
 import equal from 'fast-deep-equal';
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserJson } from '../sync/browserStorage';
-import { readDeviceValueStrict } from '../sync/deviceStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { captureSession, GUEST_SESSION_KEY, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import {
+    assertKindeGuestTransferEnvelopeReady,
     assertKindeGuestTransferSourceStillIntact,
     type KindeGuestTransferSource,
 } from './kindeCandidateGuestTransferSource';
@@ -54,6 +54,9 @@ function parseIntent(raw: string): KindeGuestTransferIntent {
     return value as KindeGuestTransferIntent;
 }
 
+// Browser opener/duplicate-tab flows can clone sessionStorage. This receipt
+// only fences ordinary tab transitions; never use it as an authentication
+// factor, unique browsing-context identity, or permission to import/purge.
 function readTabReceipt(): string | null {
     if (typeof sessionStorage === 'undefined') throw new Error('Identità della scheda non verificabile.');
     return sessionStorage.getItem(TAB_RECEIPT_KEY);
@@ -71,20 +74,45 @@ function assertUnexpired(intent: KindeGuestTransferIntent): void {
  * replica membership, account write, or D1 acknowledgement is recorded here.
  * A redirect return needs its own proven OAuth callback and trusted consent.
  * An absent tab receipt after a browser restart must not auto-adopt this record.
+ * A copied sessionStorage receipt is not a unique tab proof either: the
+ * OAuth Worker must independently bind the attempt to the current session.
  */
-export function readKindeGuestTransferIntentForOwnTab(): KindeGuestTransferIntent | null {
+export type KindeGuestTransferReservationState =
+    | { kind: 'absent' }
+    | { kind: 'own-tab' | 'other-tab'; intent: KindeGuestTransferIntent; expired: boolean };
+
+/**
+ * Read-only UI inventory. An expired or foreign-tab reservation is not free
+ * space: only an explicit, fenced cancel/abandon may retire the marker.
+ * A corrupt record is an error, never an absent reservation.
+ */
+export function inspectKindeGuestTransferReservation(): KindeGuestTransferReservationState {
     const raw = readBrowserValueStrict(KEY);
-    if (raw === null) return null;
+    if (raw === null) return { kind: 'absent' };
     const intent = parseIntent(raw);
-    if (readTabReceipt() !== intent.id
-        || !isActiveGuestSession()
+    if (!isActiveGuestSession()
         || readBrowserValueStrict(GUEST_SESSION_KEY) !== intent.source.guestGeneration
         || readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal')
             !== intent.source.guestConsentMarker) {
-        throw new Error('Prenotazione Kinde di un’altra scheda o generazione ospite.');
+        throw new Error('Prenotazione Kinde di un’altra generazione ospite.');
     }
-    assertUnexpired(intent);
-    return intent;
+    const elapsed = Date.now() - intent.startedAt;
+    return {
+        kind: readTabReceipt() === intent.id ? 'own-tab' : 'other-tab',
+        intent,
+        expired: elapsed < 0 || elapsed > MAX_AGE_MS,
+    };
+}
+
+/** Require the unexpired local tab receipt; it is not a unique-tab or owner proof. */
+export function readKindeGuestTransferIntentForOwnTab(): KindeGuestTransferIntent | null {
+    const reservation = inspectKindeGuestTransferReservation();
+    if (reservation.kind === 'absent') return null;
+    if (reservation.kind !== 'own-tab') {
+        throw new Error('Prenotazione Kinde di un’altra scheda.');
+    }
+    assertUnexpired(reservation.intent);
+    return reservation.intent;
 }
 
 /**
@@ -117,13 +145,10 @@ export async function reserveKindeGuestTransferIntent(
             || readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal')
                 !== source.witness.guestConsentMarker
             || requireUnlockedLocalKey('guest') !== key
-            || !local || local.revision !== source.witness.sourceRevision
-            || local.pending.length > 0 || local.replica !== null || local.data.activeWorkout
-            || local.cloudflareDelivery || local.cloudflareReplicaClaim
-            || local.cloudflareReplicaRetirement || local.cloudIntegrityFence
-            || readDeviceValueStrict('workout', 'guest') !== null) {
+            || !local || local.revision !== source.witness.sourceRevision) {
             throw new Error('Sorgente ospite modificata o ancora occupata.');
         }
+        assertKindeGuestTransferEnvelopeReady(local);
         const data = structuredClone(local.data);
         delete data.legalConsent;
         if (!equal(data, source.data) || !equal(vault, readVaultControl('guest'))) {
