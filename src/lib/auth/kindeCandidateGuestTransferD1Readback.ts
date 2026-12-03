@@ -11,6 +11,7 @@ import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateChec
 import type { AuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import { projectDocuments } from '../sync/documentProjection';
+import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { parseSyncMeta } from '../sync/semanticProjection';
@@ -27,6 +28,7 @@ type Principal = Confirmed['principal'];
 
 export type KindeGuestImportD1Readback =
     | { kind: 'account-ack-required' }
+    | { kind: 'account-prefix-confirmed-guest-intact' | 'account-prefix-confirmed-guest-diverged'; revision: number; confirmedDocumentCount: number; remainingDocumentCount: number; remainingBatchCount: number }
     | { kind: 'reconciliation-required' }
     | { kind: 'account-readback-confirmed-guest-intact'; revision: number; documentCount: number }
     | { kind: 'account-readback-confirmed-guest-diverged'; revision: number; documentCount: number };
@@ -223,14 +225,28 @@ export async function inspectKindeGuestImportD1Readback({
             || !equal(last.legalConsent, first.legalConsent)) {
             throw new KindeCandidateBoundaryError();
         }
-        if (!equal(control, again) || !equal(local, afterLocal)
-            || !matchesOriginalImport(local, source, observation.checkpoint, control, catalog)) {
+        if (!equal(control, again) || !equal(local, afterLocal)) {
+            return { kind: 'reconciliation-required' };
+        }
+        const intact = guestDigestBefore === escrow.guestCiphertextDigest
+            && guestDigestAfter === escrow.guestCiphertextDigest;
+        if (local.pending.length) {
+            const prefix = proveGuestKindeImportPrefix(
+                local, source, observation.checkpoint, control, catalog,
+            );
+            if (!prefix) return { kind: 'reconciliation-required' };
+            return {
+                kind: intact
+                    ? 'account-prefix-confirmed-guest-intact'
+                    : 'account-prefix-confirmed-guest-diverged',
+                ...prefix,
+            };
+        }
+        if (!matchesOriginalImport(local, source, observation.checkpoint, control, catalog)) {
             return { kind: 'reconciliation-required' };
         }
         return {
-            kind: guestDigestBefore === escrow.guestCiphertextDigest
-                && guestDigestAfter === escrow.guestCiphertextDigest
-                ? 'account-readback-confirmed-guest-intact'
+            kind: intact ? 'account-readback-confirmed-guest-intact'
                 : 'account-readback-confirmed-guest-diverged',
             revision: ack.revision,
             documentCount: observation.checkpoint.documents.size,
