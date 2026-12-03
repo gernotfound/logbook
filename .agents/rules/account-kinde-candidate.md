@@ -1118,3 +1118,29 @@ I test successivi devono coprire >8 documenti, crash in ogni confine,
 lost response e ACK, rinnovo sessione, A→B→A, seconda scheda, revoca,
 offline e readback con documenti mancanti/extra/metadati alterati.
 Nessun automatismo di purge o GO sanitario consegue da queste prove.
+
+
+### Incremento candidato — invii successivi con receipt monotone (03/12/2026)
+
+L'implementazione su branch #1666 introduce il protocollo **manuale, non montato**
+di primo prefisso opt-in, `stageNextKindeGuestImportD1Batch`, sender aggiornato
+e ACK guest successivi. La forma persistita del testimone rimane `format: 1`:
+`revision` e `lastSeq` identificano l'ultimo prefisso confermato, e
+vengono sostituiti **nella stessa transazione IndexedDB** che ritira il
+journal, solo se la ricevuta successiva prosegue lo stesso
+`uid/intentId/sourceDigest/replica/fenceEpoch/consentRevision`. Un nuovo
+intento D1 può coesistere con il testimone precedente soltanto se lo
+segue per CAS revision e sequenza e il suo ciphertext originale è già
+durevole. La nuova verifica D1 ADK pretende che anche tutti i vecchi
+documenti e metadati corrispondano al prefisso originale: non basta il
+solo contatore di revisione. Lost response non autorizza nuova
+sigillatura e l'ultimo batch conserva l'ordine della storia guest quando
+la proiezione business per-documento è equivalente.
+
+**Stato:** codice candidato in attesa di gate exact-SHA; non è una prova
+Production, né completa il loop automatico, il freeze cross-owner, la
+gestione conflitti o il cutover. Il preflight standard continua a
+restituire `multi-batch-required`; un client pubblico non può attivare
+l'opt-in o la UI account fitness. Prima dell'uso reale verificare
+collisioni, crash, risposta persa, lease scaduti, revoca, secondo device
+e Safari; nessun ACK o readback è un permesso di purge del guest.
