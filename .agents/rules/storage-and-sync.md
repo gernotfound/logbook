@@ -109,6 +109,29 @@ Un documento Firestore presente senza marker data/sync correnti è incompatibile
 
 **MUST:** introdurre una migrazione soltanto quando esiste un formato già rilasciato e supportato da preservare. Gli eventuali step N→N+1 devono essere puri, deterministici e privi di side effect, eseguiti in sequenza senza salti, e devono coprire esplicitamente tutti gli scope persistiti pertinenti. Fino ad allora versioni diverse da quelle correnti sono rifiutate senza riscrittura.
 
+### Guest→Kinde: marker preparatorio cifrato, non ancora transazione cross-owner (CF-03)
+
+L'Envelope V5 ora ammette l'opzionale `guestKindeHandoff` **solo**
+nell'owner `guest`, con parser strict `guestKindeHandoffRecord.ts`.
+Questa è un'osservazione owner-neutral dell'account di destinazione
+registrata **nel solo vault guest AEAD**, non un trasferimento
+di dati, una prova di consenso cloud o un batch ACK.
+La revisione dell'envelope aumenta anche per la preparazione e
+la lettura verifica il digest dello snapshot guest senza
+interpretare revisioni uguali come prova di assenza di modifiche.
+Un tentativo già staged blocca nuovi snapshot OAuth impliciti,
+ma l'archivio guest resta modificabile e recuperabile; in tal
+caso il marker risulta stale e impone nuova scelta esplicita.
+La cancellazione esplicita rimuove soltanto il marker.
+
+Non assumere che la presenza del marker basti per passare il
+guest a `logbook_is_guest=false`: il vault guest non è
+apribile dopo il cambio di modalità. Un futuro boundary deve
+preparare l'escrow per l'owner Kinde, poi coordinare cambio
+proprietario, commit business+journal+marker nella stessa
+transazione IndexedDB e delivery D1/ACK verificati. Vietato
+cancellare il guest in base al solo marker o all'esito OAuth.
+
 ## Pipeline di salvataggio transazionale (Journaling e Semantic Merge)
 
 La pipeline V4 mantiene debounce e protocollo causale delle milestone precedenti, ma M8 rende esplicito l'intento business:
