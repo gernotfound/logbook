@@ -5,7 +5,7 @@ import {
     assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError,
 } from '../sync/guestKindeTransferMutationFence';
 import {
-    GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, captureSession,
+    GUEST_REVOCATION_KEY, captureSession,
     isActiveGuestSession, isCurrentSession,
 } from '../sync/session';
 
@@ -19,7 +19,6 @@ export async function assertNoOrphanedGuestKindeHandoff(): Promise<void> {
     assertNoPendingKindeGuestTransferForLifecycle();
     const active = isActiveGuestSession();
     const snapshot = active ? captureSession() : null;
-    const generation = readBrowserValueStrict(GUEST_SESSION_KEY);
     const revocation = readBrowserValueStrict(GUEST_REVOCATION_KEY);
     const raw = await get<unknown>('logbook:v2:guest');
 
@@ -36,9 +35,11 @@ export async function assertNoOrphanedGuestKindeHandoff(): Promise<void> {
             }
         }
         if (!isCurrentSession(snapshot)) throw new GuestKindeTransferFrozenError();
-    } else if (generation !== null && revocation === null && raw !== undefined) {
-        // After a mode switch, the original guest generation must remain
-        // recoverable. A new guest login cannot silently replace its ID.
+    } else if (revocation === null && raw !== undefined) {
+        // A guest archive without a current session and without a deliberate
+        // revocation is NOT empty, even if a non-secret generation key was
+        // lost during a crash or removed by another tab. Preserve it until
+        // its provenance can be reconciled before any fresh guest login.
         throw new GuestKindeTransferFrozenError();
     }
     assertNoPendingKindeGuestTransferForLifecycle();
