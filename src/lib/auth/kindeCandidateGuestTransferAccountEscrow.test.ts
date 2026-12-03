@@ -38,7 +38,8 @@ import { stageCloudflareDelivery, resumeCloudflareDelivery } from '../sync/cloud
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults, unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import { sealLocalJson } from '../sync/secureArchiveCipher';
-import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
+import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
+import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
 import { userOwner } from '../sync/owner';
 import {
     guestKindeAccountEscrowStorageKey, parseGuestKindeAccountEscrowRecord,
@@ -566,6 +567,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         await stageKindeGuestAccountEscrow(escrowRequest());
         const guestBytes = await get(guestKey);
         const accountBytes = await get(ESCROW_KEY);
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
         const result = await inspectKindeGuestOwnerSwitchPreflight({
             stillCurrent: () => true, browserCookies: cookie,
             send: mockedAccess(true, 4),
@@ -581,11 +583,25 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
     });
 
+    it('does not interpret an absent clean-tab witness as authorization to transfer', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const guestBytes = await get(guestKey);
+        const send = mockedAccess(true, 4);
+        await expect(inspectKindeGuestOwnerSwitchPreflight({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(send).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+    });
+
     it('rejects a guest owner switch preflight while a tab has unsaved sync state', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
         const guestBytes = await get(guestKey);
         const escrowBytes = await get(ESCROW_KEY);
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
         useAppStore.setState({ syncing: true });
         const send = mockedAccess(true, 4);
         await expect(inspectKindeGuestOwnerSwitchPreflight({
@@ -602,6 +618,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         await stageKindeGuestAccountEscrow(escrowRequest());
         const guestBytes = await get(guestKey);
         const escrowBytes = await get(ESCROW_KEY);
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
         const trusted = mockedAccess(true, 4);
         let requests = 0;
         const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
