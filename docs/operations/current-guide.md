@@ -31,9 +31,13 @@ collaudo reale del witness guest→Kinde.
 `kindeCandidateGuestTransferStart.ts` prepara la navigazione OAuth
 esplicita della scheda guest con `POST` same-origin e header di intento,
 verifica la risposta JSON, l'issuer HTTPS atteso e il callback dell'app,
-poi ricontrolla la sorgente guest prima della navigazione. Fallimenti,
-cambio scheda o sorgente non autorizzano trasferimento, purge o retry
-automatici. La prenotazione resta per recupero/annullamento esplicito.
+poi ricontrolla la sorgente guest prima della navigazione. Il
+recupero in `kindeCandidateGuestTransferPreflight.ts` ricostruisce
+l'archivio dopo sblocco del vault guest nella scheda originaria,
+verifica la sessione Kinde e il witness server anche prima del consenso
+account e ricontrolla identità e archivio prima di restituire la sola
+osservazione. Fallimenti, cambio scheda o sorgente non autorizzano
+trasferimento, purge o retry automatici. La prenotazione resta per recupero/annullamento esplicito.
 Il flusso completo richiede ancora consenso account autonomo, merge
 causale, journal owner-scoped e ACK reale; fitness pubblico NO-GO.
 
