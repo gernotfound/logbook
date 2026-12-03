@@ -9,6 +9,7 @@ import {
 import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
 import { removeBrowserValue } from '../../lib/sync/browserStorage';
 import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
+import { assertNoOrphanedGuestKindeHandoff } from '../../lib/auth/guestKindeLifecycleSafety';
 
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type GuestLogoutDependencies = {
@@ -53,7 +54,7 @@ export async function logoutActiveGuestSession({
         if (!isCurrentSession(requestedSession)) return { purgeError: undefined };
         // Recheck AFTER the confirmation and inside the same cross-tab lock
         // used by reservation and escrow staging. Never revoke first.
-        assertNoPendingKindeGuestTransferForLifecycle();
+        await assertNoOrphanedGuestKindeHandoff();
         revokeGuestSession();
         useDialogStore.getState().cancelAll();
         useAppStore.getState().cancelPendingSyncs();

@@ -12,7 +12,8 @@ import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from '.
 import { clearAuthenticatedOwnerHint } from '../../lib/sync/authOwnerHint';
 import { ensureLocalVaultReady } from '../../lib/sync/secureArchiveUnlockFlow';
 import { isVaultUnlocked } from '../../lib/sync/secureArchiveSession';
-import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
+import { GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
+import { assertNoOrphanedGuestKindeHandoff } from '../../lib/auth/guestKindeLifecycleSafety';
 import { GUEST_KEY } from '../../lib/sync/sessionKeys';
 
 export { GUEST_KEY } from '../../lib/sync/sessionKeys';
@@ -61,7 +62,7 @@ export function useGuestLogin({
                 if (!isOriginalAttemptCurrent()) return;
                 // An unfinished guest→account transfer owns this exact
                 // generation. Never mint a fresh guest ID over its escrow.
-                assertNoPendingKindeGuestTransferForLifecycle();
+                await assertNoOrphanedGuestKindeHandoff();
                 clearAuthenticatedOwnerHint();
                 if (readBrowserValueStrict(GUEST_REVOCATION_KEY) !== null) {
                     await purgeGuest();

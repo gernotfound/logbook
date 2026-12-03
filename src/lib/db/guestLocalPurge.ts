@@ -2,6 +2,7 @@ import { findPendingAccountDeletion } from '../sync/accountGate';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 import { isLocalPurgePending } from '../sync/localPurgeFence';
 import { assertNoPendingKindeGuestTransferForLifecycle } from '../sync/guestKindeTransferMutationFence';
+import { assertNoOrphanedGuestKindeHandoff } from '../auth/guestKindeLifecycleSafety';
 import { purgeOwnerLocalData } from './ownerLocalPurge';
 import { assertPurgeIdentitySafe } from './ownerPurgeIdentityFence';
 
@@ -15,7 +16,7 @@ const GUEST = 'guest';
 export function purgeGuestLocalData(): Promise<void> {
     if (isLocalPurgePending(GUEST)) {
         return purgeOwnerLocalData(GUEST, true, {
-            preflight: async () => { assertNoPendingKindeGuestTransferForLifecycle(); },
+            preflight: async () => { await assertNoOrphanedGuestKindeHandoff(); },
             afterFence: async () => {
                 assertNoPendingKindeGuestTransferForLifecycle();
                 assertPurgeIdentitySafe(GUEST, true);
@@ -28,7 +29,7 @@ export function purgeGuestLocalData(): Promise<void> {
     }
     return purgeOwnerLocalData(GUEST, false, {
         preflight: async () => {
-            assertNoPendingKindeGuestTransferForLifecycle();
+            await assertNoOrphanedGuestKindeHandoff();
             assertPurgeIdentitySafe(GUEST, false);
             // A pending withdrawal is the only durable evidence of a decision
             // that cannot be discarded with an ordinary guest logout.
@@ -43,7 +44,7 @@ export function purgeGuestLocalData(): Promise<void> {
             }
         },
         afterFence: async () => {
-            assertNoPendingKindeGuestTransferForLifecycle();
+            await assertNoOrphanedGuestKindeHandoff();
             assertPurgeIdentitySafe(GUEST, false);
         },
         assertStillSafe: () => {
