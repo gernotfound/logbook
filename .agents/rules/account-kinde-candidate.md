@@ -971,3 +971,16 @@ Il preflight ricompila **esattamente** il primo journal guest→account
 su base vuota con il compilatore e l'ordinamento causale della produzione.
 Un'operazione append, duplicata o sostituita dopo l'import, anche a business
 identico, impedisce lo staging D1 automatico; i ciphertext persistono.
+
+### CF-03 — prova durevole dell'ACK account (candidato, non autorizza purge)
+
+`guestKindeD1Acknowledgement` è un record owner-scoped opzionale nel vault
+account. Soltanto una ricevuta D1 hash-bound dell'intento immutabile, già
+convalidata dal trasporto, permette di registrarlo **nella stessa transazione
+IndexedDB** che riduce il prefisso journal confermato e ritira
+`cloudflareDelivery`. Il controllo locale richiede consenso trusted, epoch,
+UID/intento/sorgente originali, batch ID, revisione e sequenza esatti.
+Una conferma HTTP priva della ricevuta o un ACK locale diretto non scrive
+questo record. La sua assenza non è prova di cloud vuoto; la sua presenza
+non consente ancora di cancellare l'archivio guest, che richiede il gate
+cross-owner, conferma server aggiornata e decisione esplicita separata.

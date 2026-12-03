@@ -16,6 +16,7 @@ import { parseRetiredReplicaConflictDecisions, type RetiredReplicaConflictDecisi
 import { parseRetiredReplicaTransferDraft, type RetiredReplicaTransferDraft } from './retiredReplicaTransferDraftRecord';
 import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './guestKindeHandoffRecord';
 import { parseGuestKindeAccountImportRecord, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
+import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 import {
     coversVectorClock, parseSemanticOperation, parseSyncMeta, parseVectorClock,
     type SemanticOperation, type SyncMeta, type VectorClock,
@@ -53,6 +54,8 @@ interface LocalEnvelopeV5 {
     guestKindeHandoff?: GuestKindeHandoffRecord;
     // Account-only witness: business and journal committed locally, NOT acknowledged by D1.
     guestKindeImport?: GuestKindeAccountImportRecord;
+    // Durable D1 hash-bound receipt plus local ACK, never a guest purge grant.
+    guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement;
     revision: number;
     // Persistent owner-scoped barrier for unverified cloud snapshots.
     cloudIntegrityFence?: string;
@@ -224,6 +227,13 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         : parseGuestKindeHandoffRecord(record.guestKindeHandoff, canonicalOwner, record.revision as number);
     const guestKindeImport = record.guestKindeImport === undefined ? undefined
         : parseGuestKindeAccountImportRecord(record.guestKindeImport, canonicalOwner);
+    const guestKindeD1Acknowledgement = record.guestKindeD1Acknowledgement === undefined
+        ? undefined : parseGuestKindeD1Acknowledgement(
+            record.guestKindeD1Acknowledgement, canonicalOwner, guestKindeImport);
+    if (guestKindeD1Acknowledgement && (cloudflareDelivery
+        || pending.some(op => op.seq <= guestKindeD1Acknowledgement.lastSeq))) {
+        throw new Error('ACK D1 import incompatibile con un journal non concluso.');
+    }
 
     return {
         ...(record as unknown as LocalEnvelopeV5),
@@ -244,6 +254,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ...(retiredReplicaTransferDraft ? { retiredReplicaTransferDraft } : {}),
         ...(guestKindeHandoff ? { guestKindeHandoff } : {}),
         ...(guestKindeImport ? { guestKindeImport } : {}),
+        ...(guestKindeD1Acknowledgement ? { guestKindeD1Acknowledgement } : {}),
         revision: record.revision,
     };
 }

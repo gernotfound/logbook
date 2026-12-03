@@ -8,6 +8,7 @@ import { validateLocalEnvelope } from './localEnvelopeValidation';
 import { projectDocuments, applyRemoteDocuments, type DocumentData } from './documentProjection';
 import { type SemanticOperation, type SyncMeta, applySemanticOperations, coversVectorClock } from './semanticProjection';
 import type { ReplicaIdentity } from './replicaProtocol';
+import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 
@@ -23,7 +24,7 @@ export async function acknowledgeThrough(
     months: string[],
     syncMeta: Record<string, SyncMeta> | undefined,
     delivery: { operations: SemanticOperation[]; replica: ReplicaIdentity; cloudflareBatchId?: string;
-        trustedLegalConsent?: LegalConsent },
+        trustedLegalConsent?: LegalConsent; guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement },
     guard?: () => boolean,
 ): Promise<void> {
     owner = normalizeStorageOwner(owner);
@@ -64,6 +65,27 @@ export async function acknowledgeThrough(
             }
         } else if (delivery.cloudflareBatchId !== undefined) {
             throw new Error('Acknowledgement D1 senza intento durevole corrispondente; journal preservato.');
+        }
+        // Guest-import evidence must become durable ONLY at the same moment
+        // the receipt-confirmed causal prefix is retired. A bare batch ID,
+        // including a caller-forged generic ACK, cannot create this witness.
+        let guestD1Ack: GuestKindeD1Acknowledgement | undefined;
+        if (current.guestKindeImport) {
+            if (!delivery.guestKindeD1Acknowledgement || !delivery.trustedLegalConsent
+                || !current.cloudflareDelivery || current.guestKindeD1Acknowledgement) {
+                throw new Error('ACK guest senza ricevuta D1 verificata: journal preservato.');
+            }
+            guestD1Ack = parseGuestKindeD1Acknowledgement(
+                delivery.guestKindeD1Acknowledgement, owner, current.guestKindeImport);
+            if (guestD1Ack.batchId !== current.cloudflareDelivery.batch.batchId
+                || guestD1Ack.revision !== current.cloudflareDelivery.batch.expectedRevision + 1
+                || guestD1Ack.lastSeq !== current.cloudflareDelivery.batch.lastSeq
+                || guestD1Ack.fenceEpoch !== current.cloudflareDelivery.batch.expectedFenceEpoch
+                || guestD1Ack.consentRevision !== current.cloudflareDelivery.batch.consentRevision) {
+                throw new Error('ACK D1 non associato al batch guest originale.');
+            }
+        } else if (delivery.guestKindeD1Acknowledgement) {
+            throw new Error('ACK guest senza origine account: journal preservato.');
         }
         const deliveredPrefix = current.pending.filter(op => op.seq <= expectedSeq);
         if (!sameReplica
@@ -107,7 +129,7 @@ export async function acknowledgeThrough(
         }
         // Persist only server-confirmed metadata; replayed pending operations are
         // speculative and must never become evidence that a cloud document exists.
-        const next = { ...current, clock: newClock, baseline: acknowledgedBaseline, data, pending, completeMonths: [...new Set([...current.completeMonths, ...months])], syncMetaByDocument: newSyncMeta };
+        const next = { ...current, clock: newClock, baseline: acknowledgedBaseline, data, pending, completeMonths: [...new Set([...current.completeMonths, ...months])], syncMetaByDocument: newSyncMeta, ...(guestD1Ack ? { guestKindeD1Acknowledgement: guestD1Ack } : {}) };
         // A proven D1 receipt and the journal ACK retire the immutable ciphertext
         // together, in this ONE owner-encrypted IndexedDB transaction.
         if (delivery.cloudflareBatchId !== undefined) delete next.cloudflareDelivery;
