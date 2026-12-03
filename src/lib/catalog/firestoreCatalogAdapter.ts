@@ -56,16 +56,6 @@ async function fetchRemoteManifest(
     }
 }
 
-/**
- * Synchronizes the global catalog with Firestore.
- * 
- * Algorithm:
- * 1. Reads current local cache from IndexedDB.
- * 2. Fetches remote manifest (1 read).
- * 3. Compares remoteManifest.version vs cached.manifest.version.
- * 4. If identical, returns immediately with updated = false (0 extra reads).
- * 5. If different, fetches exercises doc & foods doc (2 reads), updates cache and returns updated = true.
- */
 export async function syncGlobalCatalog(
     dbInstance: Firestore,
     options?: { force?: boolean; timeoutMs?: number }
@@ -103,12 +93,9 @@ async function performCatalogSync(dbInstance: Firestore, options?: { force?: boo
             options?.force === true;
 
         if (!isOutdated) {
-            // Version matches: Zero extra reads!
             return { catalog: cached, updated: false };
         }
 
-
-        // Fetch updated exercises document
         const exercisesDocRef = doc(dbInstance, CATALOG_FIRESTORE_COLLECTION, remoteManifest.docRefs.exercises);
         const foodsDocRef = doc(dbInstance, CATALOG_FIRESTORE_COLLECTION, remoteManifest.docRefs.foods);
 
