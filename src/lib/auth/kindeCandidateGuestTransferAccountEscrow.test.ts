@@ -16,6 +16,7 @@ import { runKindeGuestImportD1Candidate } from './kindeCandidateGuestTransferD1O
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { cancelKindeGuestTransferSafely } from './kindeCandidateGuestTransferCancellation';
+import { prepareKindeGuestAccountEscrowCandidate } from './kindeCandidateGuestTransferEscrowPreparation';
 import { parseSyncMeta } from '../sync/semanticProjection';
 import equal from 'fast-deep-equal';
 import { projectDocuments, applyRemoteDocuments } from '../sync/documentProjection';
@@ -524,6 +525,38 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toBe(saved);
         expect(await get(guestKey)).toMatch(/^tlb-sealed:v1:/);
         expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+    });
+
+    it('prepares an escrow through the actual guest marker/owner vault boundaries without cloud writes', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const handoffSend = mockedAccess(true);
+        const accountSend = mockedAccess(true, 2);
+        let calls = 0;
+        const send = vi.fn<typeof fetch>().mockImplementation((url, init) => {
+            calls++;
+            return calls <= 4 ? handoffSend(url, init) : accountSend(url, init);
+        });
+        expect(await prepareKindeGuestAccountEscrowCandidate({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).toBe('account-escrow-preserved');
+        expect(calls).toBe(11);
+        const marker = (await readLocal('guest'))?.guestKindeHandoff;
+        expect(marker).toMatchObject({
+            intentId: intent.id, guestGeneration: source.witness.guestGeneration,
+            targetUid: UID, consentRevision: 1,
+        });
+        const firstEscrow = await get(ESCROW_KEY);
+        expect(firstEscrow).toMatch(/^tlb-sealed:v1:/);
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+        expect(await prepareKindeGuestAccountEscrowCandidate({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedAccess(true, 2),
+        })).toBe('account-escrow-preserved');
+        expect(await get(ESCROW_KEY)).toBe(firstEscrow);
+        expect((await readLocal('guest'))?.guestKindeHandoff).toEqual(marker);
     });
 
     it('keeps the first ciphertext and receipt during an identical retry after a lost response', async () => {
