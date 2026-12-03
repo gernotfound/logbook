@@ -176,7 +176,8 @@ collegare il cambio di owner riavviabile dopo crash e la continuità
 fra le due schermate. `inspectKindeGuestOwnerSwitchPreflight`
 confronta in sola lettura business guest/account e sessione Kinde,
 consenso indipendente, witness, escrow, digest, snapshot RAM e
-prenotazione, ma **non** è un token di commit, non prova l'assenza
+prenotazione; una scheda senza testimone RAM pulito fallisce chiusa,
+non può essere considerata verificata. Il risultato **non** è un token di commit, non prova l'assenza
 di writer obsoleti e non cambia `logbook_is_guest`.
 La schermata lato account candidato
 preserva l'escrow e blocca il fitness anche dopo il readback completo:

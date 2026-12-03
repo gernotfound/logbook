@@ -1200,7 +1200,12 @@ Sono preservati la semantica di errore quando Web Locks mancano
 e il relativo test.
 `inspectKindeGuestOwnerSwitchPreflight` confronta il marker guest,
 l'escrow AEAD, il digest della sorgente, sessione/consenso OAuth
-e snapshot RAM del tab corrente, con ri-letture a fine verifica.
+e snapshot RAM del tab corrente, con ri-letture a fine verifica. La prova
+di snapshot **pulito e presente** è obbligatoria; la sua assenza non
+significa che la scheda sia senza modifiche. Il controllo dei ciphertext
+orfani nella nuova attivazione guest è installato nel provider pubblico
+Kinde-first: il bootstrap storico Firebase usa il guard sincrono di
+prenotazione senza pretendere un vault già aperto prima dell'attivazione.
 Il nuovo comando di verifica nel dialogo candidato è **read-only
 rispetto ai dati business e D1**. La capacità di vault può richiedere
 la riconciliazione dei metadati device già persistiti. Un PASS
