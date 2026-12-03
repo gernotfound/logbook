@@ -1135,7 +1135,11 @@ durevole. La nuova verifica D1 ADK pretende che anche tutti i vecchi
 documenti e metadati corrispondano al prefisso originale: non basta il
 solo contatore di revisione. Lost response non autorizza nuova
 sigillatura e l'ultimo batch conserva l'ordine della storia guest quando
-la proiezione business per-documento è equivalente.
+la proiezione business per-documento è equivalente. Il marker di revoca
+salute del **guest** deve restare assente anche dopo l'escrow: è una
+barriera di invio autonoma dal consenso account Kinde e viene riletta
+prima/dopo il digest ciphertext. Il readback distingue questa divergenza
+sul guest da un'eventuale copia account D1 già confermata.
 
 **Stato:** codice candidato in attesa di gate exact-SHA; non è una prova
 Production, né completa il loop automatico, il freeze cross-owner, la
