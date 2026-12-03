@@ -11,6 +11,9 @@ import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateChec
 import type { AuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import { projectDocuments } from '../sync/documentProjection';
+import { enforceMonthlyEntityTombstones } from '../sync/monthlyEntityTombstones';
+import { diffDocuments } from '../sync/semanticProjection';
+import { sequenceOperationsForBoundedTransactions } from '../sync/syncBatching';
 import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
@@ -79,9 +82,24 @@ function matchesOriginalImport(
 
     const localDocuments = projectDocuments(local.baseline, catalog);
     const originalDocuments = projectDocuments(source, catalog);
+    const empty = UserDataSchema.parse({ legalConsent: source.legalConsent }) as UserData;
+    const from = projectDocuments(empty, catalog);
+    const actor = replica.slot;
+    const firstClock = { [actor]: 1 };
+    const changes = enforceMonthlyEntityTombstones(
+        from, originalDocuments,
+        diffDocuments(from, originalDocuments, actor, 1, firstClock),
+        actor, 1, firstClock,
+    );
+    const compiled = sequenceOperationsForBoundedTransactions(changes, actor, 0, {});
+    const expectedSeqByPath = new Map(compiled.operations.map(op => [op.docPath, op.seq]));
     if (!localDocuments.size || checkpoint.documents.size !== localDocuments.size
         || originalDocuments.size !== localDocuments.size
-        || Object.keys(local.syncMetaByDocument).length !== localDocuments.size) {
+        || Object.keys(local.syncMetaByDocument).length !== localDocuments.size
+        || expectedSeqByPath.size !== localDocuments.size
+        || compiled.actorSeq !== ack.lastSeq
+        || compiled.actorSeq !== local.actorSeq
+        || !equal(compiled.clock, local.clock)) {
         return false;
     }
     for (const [path, business] of originalDocuments) {
@@ -129,7 +147,7 @@ function matchesOriginalImport(
             || writer.slot !== ack.replica.slot
             || writer.replicaId !== ack.replica.replicaId
             || writer.generation !== ack.replica.generation
-            || writer.seq !== ack.lastSeq
+            || writer.seq !== expectedSeqByPath.get(path)
             || writer.consentRevision !== ack.consentRevision) {
             return false;
         }
