@@ -63,8 +63,12 @@ export function parseGuestKindeAccountEscrowRecord(
     let parsed: UserData;
     try { parsed = UserDataSchema.parse(r.data) as UserData; }
     catch { invalid(); }
-    if (findLossyNormalization(r.data, parsed)
-        || parsed.legalConsent !== undefined
+    // Even an invalid guest consent value must not be "repaired" into a
+    // missing field by Zod's .catch(undefined). Account legal consent comes
+    // exclusively from the trusted owner/session boundary.
+    if (Object.prototype.hasOwnProperty.call(r.data, 'legalConsent')
+        || findLossyNormalization(r.data, parsed)
+        || parsed.legalConsent !== undefined || parsed.activeWorkout
         || parsed.pendingConflicts?.nutritionPlanning) invalid();
     return { format: 1, owner, uid: r.uid, handoff, data: r.data as UserData, writtenAt: r.writtenAt };
 }
