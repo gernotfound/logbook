@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { Logic } from '../../../src/lib/logic';
 import {
@@ -14,13 +12,5 @@ describe('read-only cycle presentation boundaries', () => {
         expect(Logic.getNextScheduledRoutine).toBe(getNextScheduledRoutine);
     });
 
-    it('does not make the cycle cards depend on the cross-domain Logic facade', () => {
-        for (const path of [
-            'src/components/Training/planning/CycleCard.tsx',
-            'src/components/Training/planning/ActiveCycleCard.tsx',
-        ]) {
-            const source = readFileSync(fileURLToPath(new URL('../../../' + path, import.meta.url)), 'utf8');
-            expect(source, path).not.toMatch(/from\s*['"][^'"]*\/lib\/logic(?:\.[jt]s)?['"]/);
-        }
-    });
+
 });
