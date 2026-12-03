@@ -52,6 +52,25 @@ non può essere certificata leggendo il nome del binding e non deve
 comparire in CI, GitHub, chat o output diagnostici.
 
 
+### Escrow guest→Kinde cifrato nell'owner account — candidato CF-03
+
+Il solo marker guest non era recuperabile dopo il cambio flag. Ora un
+secondo record `guest-kinde-account-escrow` è creato solo dopo la
+sessione OAuth Kinde verificata e consenso account autonomo, sotto la
+**DEK device dell'account**. Il formato è owner-bound, lossless,
+strict e create-only; non eredita il consenso guest, non usa UID
+come materiale crittografico, non genera D1 ACK e non è una
+licenza per fare purge. Un replay identico non cambia il ciphertext.
+`ownerLocalPurge` cancella la nuova chiave IndexedDB, verificando
+l'assenza del record **prima** di eliminare key/mirror/control.
+La nuova creazione vault blocca la presenza di ciphertext escrow
+senza controllo recuperabile e la ripresa `migrating` ne convalida
+AEAD, owner e formato. Un guest ancora attivo non abilita
+`isKindeAccountLocalFitnessClear()`: la preparazione account
+scrive **solo** escrow senza account business o journal.
+L'importazione transazionale futura richiederà ancora un
+checkpoint D1 e tutte le prove di consenso/sessione/causalità.
+
 ## Vault locale e provisioning
 
 **MUST:** il vault `logbook:v2:${owner}:secure-vault-control` esiste in tre stati distinti: assente, `migrating`, `active`. Controlli corrotti/versioni future, una chiave IndexedDB persa o un record non autenticato **non sono** assenza dati. Nessun nuovo provisioning sopra ciphertext preesistente.
