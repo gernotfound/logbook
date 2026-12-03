@@ -17,6 +17,7 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { parseSyncMeta } from '../sync/semanticProjection';
 import equal from 'fast-deep-equal';
 import { projectDocuments } from '../sync/documentProjection';
+import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
@@ -986,7 +987,12 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             const remoteBusiness = path === '' && remote?.business.legalConsent === null
                 ? { ...remote.business, legalConsent: sourceBusiness.legalConsent }
                 : remote?.business;
-            expect.soft(equal(remoteBusiness, sourceBusiness), 'D1 projection of ' + path).toBe(true);
+            expect.soft({
+                absentOrChanged: findLossyNormalization(sourceBusiness, remoteBusiness)?.join('.'),
+                unexpectedOrChanged: findLossyNormalization(remoteBusiness, sourceBusiness)?.join('.'),
+            }, 'D1 root differences by property path only: ' + path).toEqual({
+                absentOrChanged: undefined, unexpectedOrChanged: undefined,
+            });
             expect.soft(equal(remote && parseSyncMeta(remote.sync), metadata),
                 'account causal metadata of ' + path).toBe(true);
             expect.soft(remote && parseSyncMeta(remote.sync).writer?.seq === committed.lastSeq,
