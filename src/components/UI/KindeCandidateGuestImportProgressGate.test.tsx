@@ -141,6 +141,18 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
     });
 
+    it('invalidates an earlier D1 completion on tab focus without automatic delivery', async () => {
+        await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeTruthy();
+        window.dispatchEvent(new Event('focus'));
+        expect(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
+        expect(screen.queryByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeNull();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:retained');
+    });
+
     it('fails closed on an invalid account escrow rather than exposing the fitness editor', async () => {
         await set(ESCROW_KEY, { invalid: true });
         mount();
