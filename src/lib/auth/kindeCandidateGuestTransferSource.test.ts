@@ -1024,6 +1024,21 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(await get(guestKey)).toBe(stored);
     });
 
+    it('detects recovery metadata changed without a revision or business-data change', async () => {
+        const { record } = await stage();
+        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+            if (!current) throw new Error('Missing guest');
+            return { ...current, closedWorkoutIds: ['closed-after-preparation'] };
+        });
+        expect((await readLocal('guest'))?.revision).toBe(record.stagedRevision);
+        expect((await readLocal('guest'))?.data).toEqual(seed());
+        const ciphertext = await get(guestKey);
+        await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
+            kind: 'staged', source: 'changed-requires-new-choice', record,
+        });
+        expect(await get(guestKey)).toBe(ciphertext);
+    });
+
     it('cancels the encrypted handoff explicitly without deleting guest data or journal', async () => {
         const { record } = await stage();
         const data = (await readLocal('guest'))?.data;
