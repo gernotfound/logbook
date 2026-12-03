@@ -18,6 +18,7 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { cancelKindeGuestTransferSafely } from './kindeCandidateGuestTransferCancellation';
 import { prepareKindeGuestAccountEscrowCandidate } from './kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from './kindeCandidateGuestOwnerSwitchPreflight';
+import { assertNoOrphanedGuestKindeHandoff } from './guestKindeLifecycleSafety';
 import { parseSyncMeta } from '../sync/semanticProjection';
 import equal from 'fast-deep-equal';
 import { projectDocuments, applyRemoteDocuments } from '../sync/documentProjection';
@@ -618,6 +619,28 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(guestKey)).toBe(guestBytes);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+    });
+
+    it('detects an orphaned encrypted guest marker even after its plain reservation is lost', async () => {
+        await stageGuestMarker();
+        const originalGuest = await get(guestKey);
+        localStorage.removeItem('logbook:v2:guest:kinde-transfer-intent');
+        await expect(assertNoOrphanedGuestKindeHandoff()).rejects.toThrow('Trasferimento ospite in corso');
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect((await readLocal('guest'))?.guestKindeHandoff?.sourceDigest).toMatch(/^[a-f0-9]{64}$/);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+    });
+
+    it('does not replace an orphaned guest generation after an interrupted mode switch', async () => {
+        await stageGuestMarker();
+        const originalGuest = await get(guestKey);
+        localStorage.removeItem('logbook:v2:guest:kinde-transfer-intent');
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        await expect(assertNoOrphanedGuestKindeHandoff()).rejects.toThrow('Trasferimento ospite in corso');
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe(generation);
     });
 
     it('keeps the first ciphertext and receipt during an identical retry after a lost response', async () => {
