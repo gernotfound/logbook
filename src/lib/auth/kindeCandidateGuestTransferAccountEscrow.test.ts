@@ -13,7 +13,12 @@ import type { CloudReplicaBatch } from '../sync/cloudReplicaTransport';
 import { deliverKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Delivery';
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
+import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { parseSyncMeta } from '../sync/semanticProjection';
+import equal from 'fast-deep-equal';
+import { projectDocuments } from '../sync/documentProjection';
+import { getCachedCatalog } from '../catalog/catalogService';
+import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
@@ -956,6 +961,33 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const { guestCopy, committed, documents, controlRead } = await preparedGuestD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
         const escrowBytes = await get(ESCROW_KEY);
+        const saved = (await readLocal(OWNER))!;
+        const catalogue = await getCachedCatalog();
+        const originalGuest = UserDataSchema.parse({
+            ...structuredClone((await readGuestKindeAccountEscrow(OWNER))!.data),
+            legalConsent: observation.legalConsent,
+        }) as UserData;
+        const originDocuments = projectDocuments(originalGuest, catalogue);
+        const baselineDocuments = projectDocuments(saved.baseline, catalogue);
+        expect.soft(equal(saved.data, saved.baseline), 'account data must equal ACKed baseline').toBe(true);
+        expect.soft(baselineDocuments.size === originDocuments.size, 'source and baseline document count').toBe(true);
+        expect.soft(baselineDocuments.size === documents.size, 'source and D1 document count').toBe(true);
+        expect.soft(Object.keys(saved.syncMetaByDocument).length === documents.size,
+            'account causal metadata document count').toBe(true);
+        expect.soft((await readGuestKindeSourceCiphertextDigest())
+            === (await readGuestKindeAccountEscrow(OWNER))!.guestCiphertextDigest,
+        'guest ciphertext digest after receipt').toBe(true);
+        for (const [path, sourceBusiness] of originDocuments) {
+            const remote = documents.get(path);
+            const accountBusiness = baselineDocuments.get(path);
+            const metadata = saved.syncMetaByDocument[path];
+            expect.soft(equal(accountBusiness, sourceBusiness), 'account projection of ' + path).toBe(true);
+            expect.soft(equal(remote?.business, sourceBusiness), 'D1 projection of ' + path).toBe(true);
+            expect.soft(equal(remote && parseSyncMeta(remote.sync), metadata),
+                'account causal metadata of ' + path).toBe(true);
+            expect.soft(remote && parseSyncMeta(remote.sync).writer?.seq === committed.lastSeq,
+                'D1 writer seq of ' + path).toBe(true);
+        }
         const readback = () => inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
