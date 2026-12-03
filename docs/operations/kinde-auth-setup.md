@@ -23,10 +23,12 @@ guest all'avvio OAuth via POST same-origin e risposta JSON (non al form
 del login ordinario), imponendo issuer Kinde HTTPS pin-nato, callback
 dell'app e ricontrollo della generazione guest prima della navigazione.
 Il successivo `inspectKindeGuestTransferOAuthReturn()` verifica in sola
-lettura la scheda originaria, il vault guest sbloccato e il witness
+lettura la ricevuta locale della scheda, il vault guest sbloccato e il witness
 trusted della sessione Kinde prima e dopo la risposta del Worker,
-anche se il consenso account non è stato ancora raccolto. Questa
-osservazione non sostituisce la preflight di trasferimento con consenso.
+anche se il consenso account non è stato ancora raccolto. La ricevuta
+in `sessionStorage` può essere copiata in finestre con `opener` e non
+prova l'unicità della scheda: nessun grant o import è implicito.
+Questa osservazione non sostituisce la preflight di trasferimento con consenso.
 Il pannello `KindeCandidateGuestTransitionGate`, caricato solo con
 configurazione candidata esplicita, propone avvio, verifica del ritorno e
 annullamento protetto della prenotazione guest, senza promesse di import
