@@ -72,11 +72,13 @@ export async function logoutActiveGuestSession({
         return { purgeError };
     })).then(
         result => ({ ok: true as const, result }),
-        () => ({ ok: false as const }),
+        error => ({ ok: false as const, error: error as unknown }),
     );
     if (!purgeOutcome.ok) {
         await useDialogStore.getState().showAlert(
-            'Impossibile uscire in sicurezza: verifica eventuali trasferimenti ospite in sospeso. I dati e la sessione locale non sono stati cancellati.'
+            purgeOutcome.error instanceof GuestKindeTransferFrozenError
+                ? 'Trasferimento ospite in corso. Riprendilo o annullalo in sicurezza prima di uscire; nessun dato è stato cancellato.'
+                : 'Impossibile coordinare la chiusura della modalità locale. Nessuna nuova cancellazione viene avviata senza la protezione tra schede.'
         );
         return;
     }
