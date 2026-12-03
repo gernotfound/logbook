@@ -9,7 +9,9 @@ import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults } from '../sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { userOwner } from '../sync/owner';
-import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
+import {
+    guestKindeAccountEscrowStorageKey, parseGuestKindeAccountEscrowRecord,
+} from '../sync/guestKindeAccountEscrowRecord';
 import { stageGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
@@ -246,6 +248,16 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(local?.pending).toEqual([]);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+    });
+
+    it('rejects a guest legal-consent field even when Zod would drop its invalid value', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        const ciphertext = await get(ESCROW_KEY);
+        expect(() => parseGuestKindeAccountEscrowRecord({
+            ...escrow, data: { ...escrow.data, legalConsent: 'invalid' },
+        }, OWNER)).toThrow(/Escrow Kinde locale non valido/);
+        expect(await get(ESCROW_KEY)).toBe(ciphertext);
     });
 
     it('does not retain an orphan escrow after an authorized local owner purge', async () => {
