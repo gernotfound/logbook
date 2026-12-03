@@ -8,7 +8,9 @@ import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
-import { lockAllVaults } from '../sync/secureArchiveSession';
+import { lockAllVaults, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
+import { sealLocalJson } from '../sync/secureArchiveCipher';
+import { GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
 import { useAppStore } from '../../store/useAppStore';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
@@ -1032,33 +1034,39 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(await get(guestKey)).toBe(stored);
     });
 
-    it('flags a guest edit as stale even when another writer fails to increment revision', async () => {
+    it('fences business edits across independent IndexedDB writers once the handoff is durable', async () => {
         const { record } = await stage();
-        await updateArchiveRecord<LocalEnvelope>('guest', current => {
-            if (!current) throw new Error('Missing guest');
-            return { ...current, data: { ...current.data,
-                profile: { ...current.data.profile, height: '188' } } };
-        });
-        const stored = await get(guestKey);
+        const ciphertext = await get(guestKey);
+        const attempted = await Promise.allSettled([
+            updateArchiveRecord<LocalEnvelope>('guest', current => {
+                if (!current) throw new Error('Missing guest');
+                return { ...current, revision: current.revision + 1,
+                    data: { ...current.data, profile: { ...current.data.profile, height: '188' } } };
+            }),
+            updateArchiveRecord<LocalEnvelope>('guest', current => {
+                if (!current) throw new Error('Missing guest');
+                return { ...current, data: { ...current.data, profile: { ...current.data.profile, height: '189' } } };
+            }),
+        ]);
+        for (const result of attempted) {
+            expect(result.status).toBe('rejected');
+            if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(GuestKindeTransferFrozenError);
+        }
+        expect(await get(guestKey)).toBe(ciphertext);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
         await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
-            kind: 'staged', source: 'changed-requires-new-choice', record,
+            kind: 'staged', source: 'intact', record,
         });
-        expect((await readLocal('guest'))?.data.profile?.height).toBe('188');
-        expect(await get(guestKey)).toBe(stored);
     });
 
-    it('detects recovery metadata changed without a revision or business-data change', async () => {
+    it('blocks metadata-only writes during a handoff without tampering with its ciphertext', async () => {
         const { record } = await stage();
-        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+        const ciphertext = await get(guestKey);
+        await expect(updateArchiveRecord<LocalEnvelope>('guest', current => {
             if (!current) throw new Error('Missing guest');
             return { ...current, closedWorkoutIds: ['closed-after-preparation'] };
-        });
+        })).rejects.toBeInstanceOf(GuestKindeTransferFrozenError);
         expect((await readLocal('guest'))?.revision).toBe(record.stagedRevision);
-        expect((await readLocal('guest'))?.data).toEqual(seed());
-        const ciphertext = await get(guestKey);
-        await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
-            kind: 'staged', source: 'changed-requires-new-choice', record,
-        });
         expect(await get(guestKey)).toBe(ciphertext);
     });
 
@@ -1076,16 +1084,23 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(local?.pending).toEqual([]);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
+        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+            if (!current) throw new Error('Missing record after cancel');
+            return { ...current, revision: current.revision + 1,
+                data: { ...current.data, profile: { ...current.data.profile, height: '190' } } };
+        });
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('190');
     });
 
     it('rejects malformed or forged persisted handoff metadata without rewriting ciphertext', async () => {
         await stage();
-        await updateArchiveRecord<LocalEnvelope>('guest', current => {
-            if (!current?.guestKindeHandoff) throw new Error('Missing record');
-            return { ...current, guestKindeHandoff: {
-                ...current.guestKindeHandoff, targetUid: 'guest', fenceEpoch: 0,
-            } };
-        });
+        // Inject authenticated but malformed ciphertext below the repository
+        // barrier: a production writer is forbidden to mutate a staged handoff.
+        const current = (await readLocal('guest'))!;
+        await set(guestKey, sealLocalJson(requireUnlockedLocalKey('guest'),
+            'guest', guestKey, { ...current, guestKindeHandoff: {
+                ...current.guestKindeHandoff!, targetUid: 'guest', fenceEpoch: 0,
+            } }));
         const stored = await get(guestKey);
         await expect(readLocal('guest')).rejects.toThrow(/guest non valida/);
         await expect(inspectStagedKindeGuestHandoff()).rejects.toThrow();
@@ -1095,15 +1110,14 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
 
     it('rejects a rounded MAX_SAFE_INTEGER staged revision without rewriting ciphertext', async () => {
         await stage();
-        await updateArchiveRecord<LocalEnvelope>('guest', current => {
-            if (!current?.guestKindeHandoff) throw new Error('Missing handoff');
-            return { ...current, revision: Number.MAX_SAFE_INTEGER,
+        const current = (await readLocal('guest'))!;
+        await set(guestKey, sealLocalJson(requireUnlockedLocalKey('guest'),
+            'guest', guestKey, { ...current, revision: Number.MAX_SAFE_INTEGER,
                 guestKindeHandoff: {
-                    ...current.guestKindeHandoff,
+                    ...current.guestKindeHandoff!,
                     sourceRevision: Number.MAX_SAFE_INTEGER,
                     stagedRevision: Number.MAX_SAFE_INTEGER,
-                } };
-        });
+                } }));
         const retained = await get(guestKey);
         await expect(readLocal('guest')).rejects.toThrow(/guest non valida/);
         expect(await get(guestKey)).toBe(retained);
