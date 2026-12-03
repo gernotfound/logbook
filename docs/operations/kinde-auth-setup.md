@@ -53,6 +53,18 @@ e non abilita nessuna chiamata fitness pubblica.
 Recupero del marker, digest stale e annullamento esplicito sono
 casi separati dalla futura riconciliazione D1.
 
+**Escrow cifrato nell'account (solo candidato v2.902.0):**
+`stageKindeGuestAccountEscrow()` ripete l'attestazione OAuth e
+consenso account e scrive un record AEAD create-only con la
+**DEK dell'account**, senza toccare i dati business account.
+Un tentativo identico conserva il ciphertext originario, mentre
+una scelta diversa o un record corrotto richiedono recupero
+esplicito. `inspectKindeGuestAccountEscrow()` richiede la
+sessione Kinde e il consenso ancora attivi dopo il cambio
+della modalità, ma offre solo un'osservazione dell'escrow.
+Il ledger e l'ACK D1 non sono prodotti da questa fase;
+il frontend pubblico resta identity-only.
+
 **Checkpoint storici, non condizioni ancora aperte:** [#1656](https://github.com/gernotfound/logbook/pull/1656) ha integrato lo schema `0022` su `main 6ea022c4` (v2.894.0), applicato separatamente alla D1 Production dopo GO; [#1657](https://github.com/gernotfound/logbook/pull/1657) ha successivamente portato il contesto su `main d2af862c` (v2.895.0). La precedente CI [#46988778795](https://github.com/gernotfound/logbook/actions/runs/46988778795) era `success` su `dfe2dadf`, non sul candidato corrente. Quando furono scritti quei checkpoint, il nuovo login post-schema non era ancora attestato: la verifica successiva è riportata sopra.
 
 **Checkpoint storico CF-03 T2, 30/11/2026:** la [PR #1591](https://github.com/gernotfound/logbook/pull/1591)
