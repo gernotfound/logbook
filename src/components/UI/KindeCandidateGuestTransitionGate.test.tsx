@@ -17,6 +17,7 @@ import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGuestTransferHandoff';
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
+import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferStart', () => ({
     beginKindeGuestTransferOAuth: vi.fn(),
@@ -47,6 +48,9 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferHandoff', () => ({
 }));
 vi.mock('../../lib/auth/kindeCandidateGuestTransferEscrowPreparation', () => ({
     prepareKindeGuestAccountEscrowCandidate: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight', () => ({
+    inspectKindeGuestOwnerSwitchPreflight: vi.fn(),
 }));
 
 const ISSUER = 'https://kinde.example';
@@ -100,6 +104,11 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
                 privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms, acceptedAt: new Date().toISOString() },
         });
         vi.mocked(prepareKindeGuestAccountEscrowCandidate).mockResolvedValue('account-escrow-preserved');
+        vi.mocked(inspectKindeGuestOwnerSwitchPreflight).mockResolvedValue({
+            kind: 'guest-and-account-copies-intact',
+            intentId: intent.id, targetUid: 'k_' + 'A'.repeat(43),
+            sourceDigest: 'a'.repeat(64),
+        });
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
             reservation = { kind: 'absent' };
         });
@@ -180,6 +189,66 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(await screen.findByText(/Copia cifrata dell’account conservata/)).toBeTruthy();
         expect(prepareKindeGuestAccountEscrowCandidate).toHaveBeenCalledTimes(1);
         expect(screen.getByText(/La sincronizzazione Cloudflare/)).toBeTruthy();
+    });
+
+    it('verifies guest and destination escrow only on explicit click, without mode change', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'consent-confirmed',
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1,
+                healthConsentRevision: 1 },
+            legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                privacyVersion: LEGAL_VERSIONS.privacy,
+                termsVersion: LEGAL_VERSIONS.terms, acceptedAt: new Date().toISOString() },
+        });
+        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
+            kind: 'oauth-return-observed', reservationId: intent.id,
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 },
+        });
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Prepara copia cifrata per il nuovo account',
+        }));
+        const verify = await screen.findByRole('button', { name: 'Verifica le due copie cifrate' });
+        expect(inspectKindeGuestOwnerSwitchPreflight).not.toHaveBeenCalled();
+        fireEvent.click(verify);
+        expect(await screen.findByText(/Copie ospite e account verificate in questo momento/)).toBeTruthy();
+        expect(inspectKindeGuestOwnerSwitchPreflight).toHaveBeenCalledWith({
+            stillCurrent: expect.any(Function),
+        });
+        expect(screen.getByText(/La verifica non autorizza il cambio modalità/)).toBeTruthy();
+        expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
+    });
+
+    it('preserves the waiting state when the new integrity check cannot finish', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(inspectStagedKindeGuestHandoff).mockResolvedValueOnce({
+            kind: 'staged', source: 'intact',
+            record: {
+                format: 1, intentId: intent.id,
+                guestGeneration: intent.source.guestGeneration,
+                sourceRevision: intent.source.sourceRevision,
+                vaultEpoch: intent.source.vaultEpoch,
+                guestConsentMarker: intent.source.guestConsentMarker,
+                stagedRevision: intent.source.sourceRevision + 1,
+                sourceDigest: 'f'.repeat(64), targetUid: 'k_' + 'A'.repeat(43),
+                fenceEpoch: 1, consentRevision: 1,
+                capturedAt: new Date().toISOString(),
+            },
+        });
+        vi.mocked(inspectKindeGuestOwnerSwitchPreflight).mockRejectedValueOnce(new Error('offline'));
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Prepara copia cifrata per il nuovo account',
+        }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
+        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(screen.queryByText(/Copie ospite e account verificate in questo momento/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Verifica le due copie cifrate' })).toBeTruthy();
     });
 
     it('does not trust an OAuth return for an unrelated account or a suspended consent', async () => {
