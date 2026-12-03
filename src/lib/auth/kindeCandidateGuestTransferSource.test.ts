@@ -315,7 +315,8 @@ describe('Kinde account preflight for an explicit guest transfer (read-only)', (
         status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
     });
     const mockedAccess = (...items: Response[]) => vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
-        if (route !== '/api/auth/session' && route !== '/v1/consent/status') {
+        if (route !== '/api/auth/session' && route !== '/v1/consent/status'
+            && route !== '/api/auth/kinde/transfer/status') {
             throw new Error('Unexpected non-read-only route');
         }
         if (init?.method !== 'POST' || init.credentials !== 'same-origin'
@@ -330,7 +331,8 @@ describe('Kinde account preflight for an explicit guest transfer (read-only)', (
         const source = await inspectKindeGuestTransferSource();
         const intent = await reserveKindeGuestTransferIntent(source, 'register');
         const before = await get(guestKey);
-        const send = mockedAccess(reply(session()), reply(consent()), reply(session()));
+        const send = mockedAccess(reply(session()), reply(consent()), reply(session()),
+            reply({ status: 'matched', uid: UID, fenceEpoch: 1 }));
         await expect(inspectKindeGuestTransferAccountPreflight({
             source, intent, send, stillCurrent: () => true, browserCookies: cookie,
         })).resolves.toEqual({
@@ -339,9 +341,29 @@ describe('Kinde account preflight for an explicit guest transfer (read-only)', (
         });
         expect(send.mock.calls.map(([url]) => url)).toEqual([
             '/api/auth/session', '/v1/consent/status', '/api/auth/session',
+            '/api/auth/kinde/transfer/status',
         ]);
         expect(await get(guestKey)).toBe(before);
         expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+    });
+
+    it('rejects a missing, mismatched or forged OAuth return without touching guest', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const original = await get(guestKey);
+        for (const final of [
+            reply({ error: 'transfer-attempt-not-matched' }, 409),
+            reply({ status: 'matched', uid: 'k_' + 'B'.repeat(43), fenceEpoch: 1 }),
+            reply({ status: 'matched', uid: UID, fenceEpoch: 2 }),
+            reply({ status: 'matched', uid: UID, fenceEpoch: 1, authorized: true }),
+        ]) {
+            const send = mockedAccess(reply(session()), reply(consent()), reply(session()), final);
+            await expect(inspectKindeGuestTransferAccountPreflight({
+                intent, source, send, browserCookies: cookie, stillCurrent: () => true,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        }
+        expect(await get(guestKey)).toBe(original);
         expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
     });
 

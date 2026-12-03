@@ -9,6 +9,7 @@ const KINDE_ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
   ['/api/auth/kinde/register', 'POST'],
   ['/api/auth/kinde/callback', 'GET'],
+  ['/api/auth/kinde/transfer/status', 'POST'],
   ['/api/auth/kinde/deletion/start', 'POST'],
   ['/api/auth/kinde/deletion/callback', 'GET'],
   ['/api/auth/kinde/deletion/status', 'GET'],
@@ -91,7 +92,8 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
 
   // The public ingress consumes its own network budget before calling
   // Kinde. AuthGate still checks the private session and its per-cookie limit.
-  if (enforcePublicSessionLimit && url.pathname === '/api/auth/session') {
+  if (enforcePublicSessionLimit && (url.pathname === '/api/auth/session'
+    || url.pathname === '/api/auth/kinde/transfer/status')) {
     const limiter = env.SESSION_RATE_LIMITER;
     if (typeof limiter?.limit !== 'function') return denied(503);
     try {
@@ -108,6 +110,11 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
   for (const key of url.pathname === KINDE_DELETION_WEBHOOK_PATH ? ['content-type'] : FORWARDED) {
     const value = request.headers.get(key);
     if (value !== null) headers.set(key, value);
+  }
+  if (['/api/auth/kinde/start', '/api/auth/kinde/register',
+    '/api/auth/kinde/transfer/status'].includes(url.pathname)) {
+    const transfer = request.headers.get('x-logbook-guest-transfer-intent');
+    if (transfer !== null) headers.set('x-logbook-guest-transfer-intent', transfer);
   }
   let response;
   try {

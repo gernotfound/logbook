@@ -26,17 +26,20 @@ function randomToken() {
  * as a public endpoint accepting an arbitrary uid. Sessions are valid only for
  * the current principal epoch; the separate sync gate also requires consent.
  */
-export async function issueVerifiedSession(db, authenticatedUid) {
+export async function issueVerifiedSession(db, authenticatedUid, guestTransferHash = null) {
   if (!db || typeof db.prepare !== 'function' ||
     typeof authenticatedUid !== 'string' || authenticatedUid.length < 1 ||
     authenticatedUid.length > 128 || authenticatedUid.includes('/') ||
-    authenticatedUid.trim() !== authenticatedUid) {
+    authenticatedUid.trim() !== authenticatedUid
+    || (guestTransferHash !== null && (typeof guestTransferHash !== 'string'
+      || !/^[a-f0-9]{64}$/.test(guestTransferHash)))) {
     throw new SessionIssuanceError();
   }
 
   const sessionToken = randomToken();
   const csrfToken = randomToken();
   try {
+    const sessionHash = await hashSessionSecret(sessionToken);
     // A single conditional INSERT is atomic with a concurrent principal
     // revocation: a stale epoch either cannot be inserted or is rejected by
     // the read-side session gate. No unverified or disabled principal can mint.
@@ -46,17 +49,18 @@ export async function issueVerifiedSession(db, authenticatedUid) {
       WITH clock(now_ms) AS (SELECT ${D1_NOW_MS})
       INSERT INTO auth_sessions (
         token_hash, uid, auth_epoch, csrf_hash,
-        issued_at_ms, idle_expires_at_ms, absolute_expires_at_ms
+        issued_at_ms, idle_expires_at_ms, absolute_expires_at_ms, guest_transfer_hash
       )
-      SELECT ?, p.uid, p.auth_epoch, ?, clock.now_ms, clock.now_ms + ?, clock.now_ms + ?
+      SELECT ?, p.uid, p.auth_epoch, ?, clock.now_ms, clock.now_ms + ?, clock.now_ms + ?, ?
       FROM auth_principals p CROSS JOIN clock
       WHERE p.uid = ? AND p.status = 'active'
         AND p.verified_at_ms > 0 AND p.verified_at_ms <= clock.now_ms
         AND clock.now_ms > 0 AND clock.now_ms <= ?
       RETURNING issued_at_ms, idle_expires_at_ms, absolute_expires_at_ms
     `).bind(
-      await hashSessionSecret(sessionToken), await hashSessionSecret(csrfToken),
-      IDLE_TTL_MS, ABSOLUTE_TTL_MS, authenticatedUid, Number.MAX_SAFE_INTEGER - ABSOLUTE_TTL_MS,
+      sessionHash, await hashSessionSecret(csrfToken),
+      IDLE_TTL_MS, ABSOLUTE_TTL_MS, guestTransferHash, authenticatedUid,
+      Number.MAX_SAFE_INTEGER - ABSOLUTE_TTL_MS,
     ).first();
     if (!result || !Number.isSafeInteger(result.issued_at_ms) || result.issued_at_ms <= 0
       || !Number.isSafeInteger(result.idle_expires_at_ms)

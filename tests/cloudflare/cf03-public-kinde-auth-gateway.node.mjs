@@ -7,6 +7,7 @@ import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 const ORIGIN = 'https://thelogbook.me';
 const paths = [
   '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
+    '/api/auth/kinde/transfer/status',
   '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback',
   '/api/auth/kinde/deletion/status',
   '/api/auth/kinde/deletion/event',
@@ -196,6 +197,44 @@ void test('public session rate denial and unavailable limiter stop before the pr
   assert.equal(requests.length, 0);
   assert.equal((await frontend.fetch(post(paths[0]), gated)).status, 303);
   assert.equal(calls.length, 1, 'OAuth start uses its own private limit');
+});
+
+void test('guest OAuth witness requires a public network budget before private AuthGate', async () => {
+  const { env, requests } = harness(async () => new Response(null, {
+    status: 401, headers: { 'Cache-Control': 'no-store' },
+  }));
+  const path = '/api/auth/kinde/transfer/status';
+  const id = 'a'.repeat(32);
+  const headers = { 'x-logbook-guest-transfer-intent': id,
+    Authorization: 'Bearer untrusted', 'x-original-route': '/v1/sync/commit' };
+  let limitCalls = 0;
+  env.SESSION_RATE_LIMITER.limit = async () => {
+    limitCalls += 1;
+    return { success: false };
+  };
+  assert.equal((await frontend.fetch(post(path, headers), env)).status, 429);
+  assert.equal(requests.length, 0);
+  assert.equal(limitCalls, 1);
+  assert.equal((await frontend.fetch(get(path), env)).status, 405);
+  assert.equal((await frontend.fetch(post(path, { ...headers, Origin: 'https://attacker.invalid' }), env)).status, 403);
+  assert.equal(limitCalls, 1, 'rejected outer requests never consume the budget');
+  assert.equal((await frontend.fetch(post(path, headers), {
+    ...env, SESSION_RATE_LIMITER: undefined,
+  })).status, 503);
+  assert.equal(requests.length, 0);
+
+  env.SESSION_RATE_LIMITER.limit = async () => {
+    limitCalls += 1;
+    return { success: true };
+  };
+  const authorized = await frontend.fetch(post(path, headers), env);
+  assert.equal(authorized.status, 401, 'unauthenticated request is never promoted to success');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].headers.get('x-logbook-guest-transfer-intent'), id);
+  for (const forbidden of ['authorization', 'x-original-route', 'cf-connecting-ip']) {
+    assert.equal(requests[0].headers.has(forbidden), false);
+  }
+  assert.equal(limitCalls, 2);
 });
 
 void test('missing service, wrong site, denied origins and unsupported methods never create OAuth state', async () => {

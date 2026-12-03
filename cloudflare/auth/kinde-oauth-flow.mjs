@@ -17,6 +17,8 @@ const STATE_LIFETIME_MS = 10 * 60 * 1000;
 const TOKEN_BODY_LIMIT = 16384;
 const MAX_PROVIDER_JSON_CHUNKS = 256;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const GUEST_TRANSFER_ID = /^[a-f0-9]{32}$/;
+const GUEST_TRANSFER_HASH = /^[a-f0-9]{64}$/;
 const CODE = /^[\x21-\x7E]{1,2048}$/;
 
 class KindeOAuthError extends Error {
@@ -301,6 +303,9 @@ export function createKindeOAuthFlow(configuration, {
       || (request.headers.has('sec-fetch-site')
         && request.headers.get('sec-fetch-site') !== 'same-origin')) return denied(403);
     if (!db || typeof db.withSession !== 'function') return denied(503);
+    const transferId = request.headers.get('x-logbook-guest-transfer-intent');
+    if (transferId !== null && (!GUEST_TRANSFER_ID.test(transferId)
+      || request.headers.get('accept') !== 'application/json')) return denied(400);
     try {
       if (await rateLimit(request) !== true) return denied(429);
       // The registry must be usable before sending someone to Kinde. The
@@ -318,6 +323,8 @@ export function createKindeOAuthFlow(configuration, {
       const browser = browserCookie(request.headers.get('cookie')) ?? randomSecret();
       const stateHash = await digestHex(state);
       const browserHash = await digestHex(browser);
+      const guestTransferHash = transferId === null ? null
+        : await digestHex('TheLogBook:CF03:guest-transfer:v1:' + transferId);
       const codeChallenge = await pkceChallenge(verifier);
       const primary = db.withSession('first-primary');
       // A bounded, indexed sweep stops abandoned PKCE verifiers accumulating
@@ -328,8 +335,8 @@ export function createKindeOAuthFlow(configuration, {
       if (pruned?.success !== true || !Number.isSafeInteger(pruned.meta?.changes)
         || pruned.meta.changes < 0 || pruned.meta.changes > 16) throw new KindeOAuthError();
       const inserted = await primary.prepare(
-        'INSERT INTO auth_oauth_attempts (state_hash, browser_hash, code_verifier, nonce, issued_at_ms, expires_at_ms) VALUES (?, ?, ?, ?, ?, ?)'
-      ).bind(stateHash, browserHash, verifier, nonce, now, now + STATE_LIFETIME_MS).run();
+        'INSERT INTO auth_oauth_attempts (state_hash, browser_hash, code_verifier, nonce, issued_at_ms, expires_at_ms, guest_transfer_hash) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).bind(stateHash, browserHash, verifier, nonce, now, now + STATE_LIFETIME_MS, guestTransferHash).run();
       if (inserted?.success !== true || inserted.meta?.changes !== 1) throw new KindeOAuthError();
       // A seal between the first proof and the persisted attempt must never
       // yield a redirect. The unreturned PKCE attempt expires normally.
@@ -341,6 +348,12 @@ export function createKindeOAuthFlow(configuration, {
       headers.set('Location', authorize.href);
       headers.append('Set-Cookie', OAUTH_COOKIE + '=' + browser +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600');
+      if (guestTransferHash !== null) {
+        // Explicit same-origin fetch obtains the hosted URL and sets the
+        // browser-only OAuth cookie before the top-level navigation.
+        headers.delete('Location');
+        return Response.json({ authorizationUrl: authorize.href }, { status: 200, headers });
+      }
       return new Response(null, { status: 303, headers });
     } catch {
       return denied(503);
@@ -364,9 +377,11 @@ export function createKindeOAuthFlow(configuration, {
       // concurrent callback can receive a verifier; ambiguous results never
       // trigger exchange or issuance. An OAuth error also consumes its state.
       const saved = await db.withSession('first-primary').prepare(
-        'DELETE FROM auth_oauth_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at_ms > ? RETURNING code_verifier, nonce'
+        'DELETE FROM auth_oauth_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at_ms > ? RETURNING code_verifier, nonce, guest_transfer_hash'
       ).bind(stateHash, browserHash, Date.now()).first();
-      if (!saved || !canonicalToken(saved.code_verifier) || !canonicalToken(saved.nonce)) {
+      if (!saved || !canonicalToken(saved.code_verifier) || !canonicalToken(saved.nonce)
+        || (saved.guest_transfer_hash !== null
+          && !GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash))) {
         return denied(400);
       }
       if (input.error !== null) return denied(401);
@@ -392,7 +407,7 @@ export function createKindeOAuthFlow(configuration, {
       // Denial may survive an application D1 rollback. No cookie may be
       // delivered without fresh Recovery proof on both sides of issuance.
       if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
-      const issued = await issueVerifiedSession(db, principal.uid);
+      const issued = await issueVerifiedSession(db, principal.uid, saved.guest_transfer_hash);
       if (!issued || !Array.isArray(issued.setCookies) || issued.setCookies.length !== 2) {
         throw new KindeOAuthError();
       }

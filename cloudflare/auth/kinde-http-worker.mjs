@@ -9,6 +9,7 @@ import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
 import { fetchPrivateAuthGate } from './private-auth-gate-response.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
+import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { createKindeErasureKeyring } from '../jobs/kinde-erasure-keyring.mjs';
 import { createKindeErasureTargetWriter } from '../jobs/kinde-erasure-target-store.mjs';
 import { requirePinnedIdentityRecoveryAccess, requirePinnedIdentityRecoveryReady } from '../recovery/account-erasure-denials.mjs';
@@ -17,6 +18,7 @@ const ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
   ['/api/auth/kinde/register', 'POST'],
   ['/api/auth/kinde/callback', 'GET'],
+  ['/api/auth/kinde/transfer/status', 'POST'],
   ['/api/auth/session', 'POST'],
   ['/api/auth/logout', 'POST'],
   [DELETION_START_PATH, 'POST'],
@@ -100,6 +102,48 @@ async function sessionStatus(request, env) {
   } catch { return json('unavailable', 503); }
 }
 
+async function guestTransferStatus(request, env) {
+  const id = request.headers.get('x-logbook-guest-transfer-intent');
+  if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) return json('invalid-transfer-intent', 400);
+  if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function'
+    || !env.DB || typeof env.DB.withSession !== 'function') return json('unavailable', 503);
+  try {
+    const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
+      method: 'POST', headers: {
+        origin: env.APP_ORIGIN, 'x-original-method': 'POST',
+        'x-original-route': '/v1/auth/guest-transfer/status',
+        cookie: request.headers.get('cookie') ?? '',
+        'x-csrf-token': request.headers.get('x-csrf-token') ?? '',
+      },
+    }));
+    if (status !== 200 || !validateClaims(claims) || claims.csrfVerified !== true) {
+      return json(status === 401 ? 'unauthorized' : status === 429 ? 'rate-limited' : 'unavailable',
+        status === 401 ? 401 : status === 429 ? 429 : status === 403 ? 403 : 503);
+    }
+    const digest = await crypto.subtle.digest('SHA-256',
+      new TextEncoder().encode('TheLogBook:CF03:guest-transfer:v1:' + id));
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    const row = await env.DB.withSession('first-primary').prepare(`
+      SELECT 1 AS matched FROM auth_sessions t
+      JOIN auth_principals p ON p.uid = t.uid
+      WHERE t.token_hash = ? AND t.uid = ? AND t.auth_epoch = ?
+        AND t.guest_transfer_hash = ?
+        AND t.revoked_at_ms IS NULL AND p.status = 'active'
+        AND p.auth_epoch = t.auth_epoch
+        AND t.issued_at_ms <= ${D1_NOW_MS}
+        AND t.idle_expires_at_ms > ${D1_NOW_MS}
+        AND t.absolute_expires_at_ms > ${D1_NOW_MS}
+    `).bind(claims.sessionHash, claims.uid, claims.fenceEpoch, hash).first();
+    // A restored primary must not override a terminal independent denial.
+    await requirePinnedIdentityRecoveryAccess(env, claims.uid);
+    if (row?.matched !== 1) return json('transfer-attempt-not-matched', 409);
+    return Response.json({ status: 'matched', uid: claims.uid, fenceEpoch: claims.fenceEpoch }, {
+      headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' },
+    });
+  } catch { return json('unavailable', 503); }
+}
+
 async function logout(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function'
     || !env.DB || typeof env.DB.prepare !== 'function'
@@ -174,6 +218,7 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
     }
 
     if (url.pathname === '/api/auth/session') return sessionStatus(request, env);
+    if (url.pathname === '/api/auth/kinde/transfer/status') return guestTransferStatus(request, env);
     if (url.pathname === '/api/auth/logout') return logout(request, env);
 
     if (url.pathname === DELETION_STATUS_PATH) {

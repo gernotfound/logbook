@@ -40,6 +40,7 @@ void test('public Worker code and routing configuration contain no retired Fireb
   assert.ok(config.assets.run_worker_first.every(route => !route.startsWith('/__/')));
   assert.deepEqual(config.assets.run_worker_first, [
     '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
+    '/api/auth/kinde/transfer/status',
     '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback',
     '/api/auth/kinde/deletion/status',
     '/api/auth/kinde/deletion/event',
