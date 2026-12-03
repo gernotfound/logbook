@@ -16,7 +16,8 @@ import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { parseSyncMeta } from '../sync/semanticProjection';
 import equal from 'fast-deep-equal';
-import { projectDocuments } from '../sync/documentProjection';
+import { projectDocuments, applyRemoteDocuments } from '../sync/documentProjection';
+import { diffDocuments, sequenceOperationsForBoundedTransactions, enforceMonthlyEntityTombstones } from '../sync/semanticProjection';
 import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
 import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
@@ -1421,6 +1422,57 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
         });
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            const escrow = (await readGuestKindeAccountEscrow(OWNER))!;
+            const source = UserDataSchema.parse({
+                ...escrow.data, legalConsent: f.observation.legalConsent,
+            }) as UserData;
+            const empty = UserDataSchema.parse({
+                legalConsent: f.observation.legalConsent,
+            }) as UserData;
+            const catalog = await getCachedCatalog();
+            const from = projectDocuments(empty, catalog);
+            const target = projectDocuments(source, catalog);
+            const actor = local.replica!.slot;
+            const clock = { [actor]: 1 };
+            const ops = enforceMonthlyEntityTombstones(
+                from, target, diffDocuments(from, target, actor, 1, clock),
+                actor, 1, clock,
+            );
+            const compiled = sequenceOperationsForBoundedTransactions(ops, actor, 0, {});
+            const acknowledgedSeq = local.guestKindeD1Acknowledgement!.lastSeq;
+            const expectedCloud = new Map([...f.documents].map(([path, value]) => [
+                path, path === ''
+                    ? { ...value.business, legalConsent: source.legalConsent }
+                    : value.business,
+            ]));
+            const diagnostic = {
+                sourceDataExact: equal(local.data, source),
+                sourceProjectionExact: equal(
+                    [...projectDocuments(local.data, catalog)],
+                    [...projectDocuments(source, catalog)],
+                ),
+                actorSeqExact: compiled.actorSeq === local.actorSeq,
+                actorClockExact: equal(compiled.clock, local.clock),
+                tailJournalExact: equal(
+                    compiled.operations.filter(op => op.seq > acknowledgedSeq),
+                    local.pending,
+                ),
+                expectedBaselineExact: equal(
+                    applyRemoteDocuments(empty, expectedCloud, catalog),
+                    local.baseline,
+                ),
+                cloudMetadataExact: [...f.documents].every(([path, value]) =>
+                    equal(parseSyncMeta(value.sync), local.syncMetaByDocument[path])),
+                cloudDocumentCountExact: f.documents.size
+                    === Object.keys(local.syncMetaByDocument).length,
+            };
+            expect.soft(diagnostic, 'independent partial ACK invariant shapes only').toEqual(
+                Object.fromEntries(Object.keys(diagnostic).map(key => [key, true])),
+            );
+        } finally { grant.release(); }
         const first = await readback();
         expect(first).toMatchObject({
             kind: 'account-prefix-confirmed-guest-intact',
