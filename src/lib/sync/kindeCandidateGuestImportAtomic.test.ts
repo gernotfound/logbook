@@ -8,6 +8,8 @@ import { initializeLocal, readLocal } from './localArchiveBootstrap';
 import { createAndMigrateVault } from './secureArchiveMigration';
 import { lockAllVaults } from './secureArchiveSession';
 import { commitLocal } from './localSnapshotCommit';
+import { acknowledgeThrough } from './localJournalAcknowledgement';
+import { parseGuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 import { isKindeGuestImportD1ControlPristine } from '../auth/kindeCandidateGuestTransferD1Preflight';
 import { assertDurableProjection } from './localJournalProjectionIntegrity';
 import { assertKindeGuestImportJournalExact } from './kindeGuestImportJournalIntegrity';
@@ -152,6 +154,56 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         await expect(assertKindeGuestImportJournalExact(changed!, () => true))
             .rejects.toThrow(/differente dal primo commit/);
         expect(await get('logbook:v2:' + OWNER)).toBe(before);
+    });
+
+    it('rejects a direct local ACK even with the correct import prefix but no D1 receipt', async () => {
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current) throw new Error('Missing account');
+            return { ...current, actorId: 's00', actorSeq: 0, clock: {},
+                consentRevision: 1,
+                replica: { slot: 's00', replicaId: 'ack-refusal-test',
+                    generation: 1, leaseUntilMs: Date.now() + 60_000,
+                    checkpointAtMs: Date.now() } };
+        });
+        await commitLocal(OWNER, imported(), base(), () => true, 0,
+            undefined, scope());
+        const initial = (await readLocal(OWNER))!;
+        const original = await get('logbook:v2:' + OWNER);
+        await expect(acknowledgeThrough(
+            OWNER, initial.pending.at(-1)!.seq, imported(), [], {},
+            { operations: initial.pending, replica: initial.replica!,
+                trustedLegalConsent: consent },
+        )).rejects.toThrow(/ACK guest senza ricevuta D1/);
+        expect(await get('logbook:v2:' + OWNER)).toBe(original);
+        expect((await readLocal(OWNER))?.guestKindeD1Acknowledgement).toBeUndefined();
+    });
+
+    it('rejects forged D1 guest ACK fields and an ACK while the original journal remains pending', async () => {
+        const importedWitness = importRecordForEscrow(escrow());
+        const ack = {
+            format: 1 as const, uid: UID, intentId: importedWitness.intentId,
+            sourceDigest: importedWitness.sourceDigest,
+            batchId: 'guest-receipt-original', fenceEpoch: 1,
+            consentRevision: 1, revision: 1, lastSeq: 1,
+            acknowledgedAt: '2026-12-03T11:00:00.000Z',
+        };
+        expect(() => parseGuestKindeD1Acknowledgement({
+            ...ack, sourceDigest: 'a'.repeat(64),
+        }, OWNER, importedWitness)).toThrow(/ACK D1 guest non valido/);
+        expect(() => parseGuestKindeD1Acknowledgement({
+            ...ack, fabricated: true,
+        }, OWNER, importedWitness)).toThrow(/ACK D1 guest non valido/);
+        await commitLocal(OWNER, imported(), base(), () => true, 0,
+            undefined, scope(importedWitness));
+        const initial = await get('logbook:v2:' + OWNER);
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current) throw new Error('Missing account');
+            return { ...current, guestKindeD1Acknowledgement: ack };
+        });
+        await expect(readLocal(OWNER)).rejects.toThrow(
+            /ACK D1 import incompatibile con un journal non concluso/,
+        );
+        expect(await get('logbook:v2:' + OWNER)).not.toBe(initial);
     });
 
     it('does not deliver an import using the ordinary D1 journal without a transfer checkpoint', async () => {
