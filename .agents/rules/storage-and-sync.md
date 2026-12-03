@@ -124,9 +124,19 @@ ma l'archivio guest resta modificabile e recuperabile; in tal
 caso il marker risulta stale e impone nuova scelta esplicita.
 La cancellazione esplicita rimuove soltanto il marker.
 
-Non assumere che la presenza del marker basti per passare il
-guest a `logbook_is_guest=false`: il vault guest non è
-apribile dopo il cambio di modalità. Un futuro boundary deve
+Il candidato prepara ora anche un secondo ciphertext separato,
+`guestKindeAccountEscrowStorageKey(owner)`, sigillato con la DEK
+dell'account dopo OAuth e consenso account trusted. Il record è
+create-only, con retry idempotente e parser strict; dopo il cambio
+di modalità l'account può leggerlo con verifica indipendente.
+La cancellazione owner-scoped deve eliminare **anche** l'escrow
+prima delle credenziali device; il provisioning non deve mintare una
+nuova DEK sopra un escrow orfano non riconciliato.
+
+Non assumere che la presenza del marker o dell'escrow basti per
+trasferire business o passare automaticamente il guest a
+`logbook_is_guest=false`: il vault guest non è apribile dopo il
+cambio di modalità. Un futuro boundary deve
 preparare l'escrow per l'owner Kinde, poi coordinare cambio
 proprietario, commit business+journal+marker nella stessa
 transazione IndexedDB e delivery D1/ACK verificati. Vietato
