@@ -18,6 +18,8 @@
 | Disponibilità e sicurezza | CI exact-SHA e CodeQL misurano il codice; ripristino delle chiavi, backup, accessi provider, incident response e cancellazione copie sono controlli separati. | Prove runtime e registro incidenti; non considerare test verdi come GO: [gate salute](health-consent-release-gate.md), [runbook](incident-breach-runbook.md). |
 | Diritti e organizzazione | Casella privacy Gmail consumer distinta dall'Auth; richieste entro termini, verifica identità proporzionata e conservazione minima dei fascicoli. | Presidio, retention email, contratti e valutazione professionale ancora assenti: [procedura diritti](data-subject-rights-procedure.md) e [playbook operativo](privacy-operations-playbook.md). |
 
+**Checkpoint Cloudflare separato (03/12/2026):** su `main d2af862c` (v2.895.0) il [workflow Static Assets](https://github.com/gernotfound/logbook/actions/runs/47004630717) ha completato build, deploy e smoke HTTP; i workflow API/AuthGate e Kinde hanno verificato senza ridistribuzione e Firestore ha riconciliato senza deploy. Ledger applicativo/Recovery letti su Cloudflare: **22/5**. Questo comprova soltanto il rilascio e lo schema osservati, non browser fisici, login reale, consenso, cifratura/restore o GO fitness. Rileggere provider e [#1063](https://github.com/gernotfound/logbook/issues/1063) prima di intervenire.
+
 ## Inventario tecnico storico Firebase/Vercel — non attestazione Cloudflare
 
 | Area | Misura | Evidenza/stato |
@@ -32,9 +34,9 @@
 | Analytics di utilizzo | GA4/Firebase Analytics, Vercel Analytics e Speed Insights dismessi; nessun monitoraggio esterno degli errori client | Codice aggiornato; configurazioni provider da verificare |
 | Account deletion | Workflow server-mediated, idempotente, Auth cancellata per ultima | Implementato/testato |
 | Segreti | Firebase Admin, cron e `CLOUD_ACCOUNT_KEK_V1` server-only, esclusi dal bundle; KEK preservata e ruotata solo con processo versionato di rewrap | Contratto repository |
-| HTTP | CSP, frame denial, referrer/permissions policies e cache policy app-shell/SW | `firebase.json` è solo Hosting storico disabilitato. Build, deploy Static Assets e smoke HTTP della [release `2.895.0`](https://github.com/gernotfound/logbook/actions/runs/47004630717) sono riusciti il 03/12; restano distinte le prove browser fisico, sessioni reali, header e comportamento fitness |
+| HTTP | CSP, frame denial, referrer/permissions policies e cache policy app-shell/SW | `firebase.json` descrive Hosting legacy ora dichiarato disabilitato; il checkpoint Workers aggiornato è nella sezione precedente, senza attestare browser e runtime autenticato. |
 | CI | Exact-SHA Canonical Verification + M8 | GitHub Actions |
-| Deploy | Riconciliazione Firestore presente (run successiva a `2.895.0` riuscita senza nuovo deploy); Firebase Hosting disabilitato; Vercel legacy sospeso, Git auto-deploy disabilitato per ogni branch in `vercel.json`. Workers Static Assets già in Production; i futuri cambi a Worker o D1 richiedono gate e autorizzazioni indipendenti | Workflow GitHub + `vercel.json` + [runbook](../operations/cloudflare-workers-migration.md) |
+| Deploy | Riconciliazione Firestore separata; Firebase Hosting dichiarato disabilitato; backend Vercel legacy sospeso e Git auto-deploy disabilitato su tutti i branch in `vercel.json` | Questo inventario legacy non documenta rilasci Workers: usare il checkpoint precedente e i gate Cloudflare del [runbook](../operations/cloudflare-workers-migration.md). |
 | PWA update | Reload barrier prima dell'update | Implementato/testato |
 
 ## Readback storici dei servizi legacy — non verifiche live di Kinde/D1
