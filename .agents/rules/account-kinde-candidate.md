@@ -947,3 +947,18 @@ Restituisce solo un'osservazione; non emette ADK, scrive SQL, prepara
 batch, fa ACK, cancella il guest né trasferisce una grant al caller.
 Un batch già staged richiede recupero della ricevuta originale, non un
 secondo writer. Il percorso non è montato nella UI pubblica.
+
+### CF-03 — preparazione batch D1 immutabile senza invio (candidato)
+
+`stageKindeGuestImportD1Batch()` usa il preflight read-only,
+poi ricontrolla owner, consenso, escrow e fingerprint guest, l'archivio
+cifrato locale, controllo D1 doppio e lo snapshot dei documenti toccati.
+Rifiuta documenti D1 preesistenti e un import che richieda più di un batch
+cifrato da 8 documenti, senza applicare merge impliciti. Usa esclusivamente
+ADK `recovery-inspect` già emessa e `stageCloudflareDelivery` per
+sigillare un unico `cloudflareDelivery` nel vault account, con ulteriore
+controllo CAS del marker guest dentro la transazione IndexedDB. Nessuna
+HTTP `commit`, ACK, cancellazione guest o apertura fitness. Dopo una
+risposta locale incerta, un `cloudflareDelivery` esistente richiede
+recupero della **ricevuta originale**, non la creazione di un nuovo batch.
+Il codice è candidato non montato nel frontend pubblico.

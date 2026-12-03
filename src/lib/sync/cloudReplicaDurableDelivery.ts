@@ -15,7 +15,7 @@ import type { ReplicaIdentity } from './replicaProtocol';
 import { updateArchiveRecord } from './secureArchiveRepository';
 import { parseSyncMeta, type SemanticOperation, type SyncMeta } from './semanticProjection';
 import { boundedPendingTransactionBatch } from './syncBatching';
-import { validateLocalEnvelope } from './localEnvelopeValidation';
+import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValidation';
 
 type DeliveryTransport = Pick<ReturnType<typeof createCloudflareReplicaTransport>, 'commit' | 'receipt'>;
 type ReceiptTransport = Pick<DeliveryTransport, 'receipt'>;
@@ -46,6 +46,7 @@ export async function stageCloudflareDelivery(
     batchId: string,
     accountKey: Uint8Array,
     guard: SessionGuard,
+    assertReady?: (current: LocalEnvelope) => void,
 ): Promise<CloudflareDeliveryIntent> {
     const { owner, uid } = checkedOwner(ownerInput);
     current(guard);
@@ -67,6 +68,10 @@ export async function stageCloudflareDelivery(
             || !equal(boundedPendingTransactionBatch(envelope.pending), operations)) {
             throw new Error('Intento D1 non installabile: journal o replica variati, ciphertext preservati.');
         }
+        // Guest-import staging must compare its exact authenticated owner
+        // witness INSIDE this transaction. An earlier async preflight is not
+        // sufficient if another tab changed the account before this write.
+        assertReady?.(envelope);
         parseCloudflareDeliveryIntent(intent, owner, envelope.pending, envelope.replica,
             envelope.consentRevision);
         return {
