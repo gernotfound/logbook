@@ -1,6 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { Logic, normalizeStem as facadeNormalizeStem } from '../../../src/lib/logic';
 import {
@@ -36,16 +35,16 @@ describe('training action boundaries retain owner-module functions', () => {
 
     it('does not import the cross-domain facade from training production modules', () => {
         const roots = [
-            fileURLToPath(new URL('../../../src/components/Training/', import.meta.url)),
-            fileURLToPath(new URL('../../../src/hooks/workout/', import.meta.url)),
-            fileURLToPath(new URL('../../../src/hooks/trainingExercises/', import.meta.url)),
+            join(process.cwd(), 'src/components/Training'),
+            join(process.cwd(), 'src/hooks/workout'),
+            join(process.cwd(), 'src/hooks/trainingExercises'),
         ];
         const paths = [
             ...roots.flatMap(trainingSources),
             ...[
                 'useLocalToday.ts', 'useTrainingRoutines.ts', 'useTrainingExercises.ts',
                 'useWorkoutSession.ts',
-            ].map(path => fileURLToPath(new URL('../../../src/hooks/' + path, import.meta.url))),
+            ].map(path => join(process.cwd(), 'src/hooks', path)),
         ];
         expect(paths.length).toBeGreaterThan(0);
         for (const path of paths) {
