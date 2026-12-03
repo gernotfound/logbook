@@ -160,12 +160,13 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
     });
 
-    it('invalidates an earlier D1 completion on tab focus without automatic delivery', async () => {
+    it.each(['focus', 'visibilitychange'] as const)(
+        'invalidates an earlier D1 completion on %s without automatic delivery', async eventName => {
         await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
         mount();
         fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
         expect(await screen.findByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeTruthy();
-        window.dispatchEvent(new Event('focus'));
+        (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
         expect(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
         expect(screen.queryByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeNull();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);

@@ -94,7 +94,8 @@ describe('candidate account-side recovery without an available Kinde session', (
         expect(reopenOriginalKindeGuestViewCandidate).not.toHaveBeenCalled();
     });
 
-    it('invalidates an in-flight recovery after a cross-tab mutation, never confirming reload', async () => {
+    it.each(['storage', 'pageshow', 'focus', 'pagehide', 'visibilitychange'] as const)(
+        'invalidates an in-flight recovery after %s, never confirming reload', async eventName => {
         let capturedCurrent: (() => boolean) | undefined;
         let release!: () => void;
         vi.mocked(reopenOriginalKindeGuestViewCandidate).mockImplementationOnce(async options => {
@@ -111,7 +112,9 @@ describe('candidate account-side recovery without an available Kinde session', (
         }));
         await waitFor(() => expect(capturedCurrent).toBeDefined());
         expect(capturedCurrent?.()).toBe(true);
-        await act(async () => { window.dispatchEvent(new Event('storage')); });
+        await act(async () => {
+            (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
+        });
         expect(capturedCurrent?.()).toBe(false);
         // An invalidated in-flight recovery cannot re-expose account actions
         // until its original key/intent promise has settled safely.

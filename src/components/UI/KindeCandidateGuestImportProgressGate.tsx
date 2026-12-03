@@ -86,6 +86,7 @@ export function KindeCandidateGuestImportProgressGate({
         window.addEventListener('focus', recheck);
         window.addEventListener('pageshow', recheck);
         window.addEventListener('storage', recheck);
+        document.addEventListener('visibilitychange', recheck);
         window.addEventListener('pagehide', onPageHide);
         return () => {
             alive = false;
@@ -94,6 +95,7 @@ export function KindeCandidateGuestImportProgressGate({
             window.removeEventListener('focus', recheck);
             window.removeEventListener('pageshow', recheck);
             window.removeEventListener('storage', recheck);
+            document.removeEventListener('visibilitychange', recheck);
             window.removeEventListener('pagehide', onPageHide);
         };
     }, [owner, view.generation]);

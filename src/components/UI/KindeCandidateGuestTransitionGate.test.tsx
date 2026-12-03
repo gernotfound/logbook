@@ -479,7 +479,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalledTimes(1);
     });
 
-    it('a focus return hides a stale copy verification before any account-mode pivot', async () => {
+    it.each(['focus', 'visibilitychange'] as const)(
+        'a %s return hides a stale copy verification before any account-mode pivot', async eventName => {
         reservation = { kind: 'own-tab', intent, expired: false };
         const uid = 'k_' + 'A'.repeat(43);
         vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
@@ -503,7 +504,9 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(await screen.findByRole('button', {
             name: 'Passa all’account conservando i dati ospite',
         })).toBeTruthy();
-        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await act(async () => {
+            (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
+        });
         expect(screen.queryByRole('button', {
             name: 'Passa all’account conservando i dati ospite',
         })).toBeNull();
@@ -511,7 +514,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(inspectKindeGuestOwnerSwitchPreflight).toHaveBeenCalledTimes(1);
     });
 
-    it.each(['pageshow', 'pagehide', 'focus'] as const)(
+    it.each(['pageshow', 'pagehide', 'focus', 'visibilitychange'] as const)(
         'a %s event invalidates an in-flight redirect without dropping the guest', async eventName => {
             let capturedCurrent: (() => boolean) | null = null;
             let release!: () => void;
@@ -525,7 +528,9 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
             await waitFor(() => expect(capturedCurrent).not.toBeNull());
             expect(capturedCurrent!()).toBe(true);
-            await act(async () => { window.dispatchEvent(new Event(eventName)); });
+            await act(async () => {
+                (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
+            });
             expect(capturedCurrent!()).toBe(false);
             await act(async () => { release(); });
             expect(await screen.findByRole('button', { name: 'Crea un account' })).toBeTruthy();

@@ -38,8 +38,9 @@ export function KindeCandidateGuestModeRecoveryPanel({
 
     useEffect(() => {
         mounted.current = true;
+        const invalidateLease = () => { lifetime.current += 1; };
         const invalidate = () => {
-            lifetime.current += 1;
+            invalidateLease();
             // Invalidate the current async key/intent observation, but keep
             // account controls hidden until its promise has actually settled.
             if (!running.current && !recovered.current) {
@@ -50,12 +51,16 @@ export function KindeCandidateGuestModeRecoveryPanel({
         window.addEventListener('storage', invalidate);
         window.addEventListener('pageshow', invalidate);
         window.addEventListener('focus', invalidate);
+        document.addEventListener('visibilitychange', invalidate);
+        window.addEventListener('pagehide', invalidateLease);
         return () => {
             mounted.current = false;
-            lifetime.current += 1;
+            invalidateLease();
             window.removeEventListener('storage', invalidate);
             window.removeEventListener('pageshow', invalidate);
             window.removeEventListener('focus', invalidate);
+            document.removeEventListener('visibilitychange', invalidate);
+            window.removeEventListener('pagehide', invalidateLease);
         };
     }, []);
 

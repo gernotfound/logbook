@@ -86,6 +86,7 @@ export function KindeCandidateGuestTransitionGate({
         window.addEventListener('storage', invalidate);
         window.addEventListener('pageshow', invalidate);
         window.addEventListener('focus', invalidate);
+        document.addEventListener('visibilitychange', invalidate);
         window.addEventListener('pagehide', invalidateLease);
         return () => {
             mounted.current = false;
@@ -93,6 +94,7 @@ export function KindeCandidateGuestTransitionGate({
             window.removeEventListener('storage', invalidate);
             window.removeEventListener('pageshow', invalidate);
             window.removeEventListener('focus', invalidate);
+            document.removeEventListener('visibilitychange', invalidate);
             window.removeEventListener('pagehide', invalidateLease);
         };
     }, []);
