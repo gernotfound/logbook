@@ -41,7 +41,7 @@ const seed = (): UserData => UserDataSchema.parse({
     profile: { height: '183' },
     history: [{ id: 'guest-workout', date: '2026-12-01',
         routineName: 'Ospite', exercises: [] }],
-    nutrition: { '2026-12-01': { meals: [] } },
+    nutrition: { '2026-12-01': { date: '2026-12-01', meals: [] } },
 }) as UserData;
 const principal = { uid: UID, fenceEpoch: 1, healthConsentRevision: 1 };
 const signedConsent = {
