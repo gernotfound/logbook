@@ -933,3 +933,17 @@ Lo scan D1 per ammettere il **primo import** deve essere privo di documenti,
 non soltanto privo di dati visibili: un root o mese svuotato può ancora
 conservare tombstone e metadati causali. Ogni documento esistente impone
 una riconciliazione separata e preserva l'account, senza priorità guest.
+
+### CF-03 — preflight primo batch D1 (sola lettura, candidato)
+
+`inspectKindeGuestImportD1Preflight()` apre esclusivamente la DEK
+account già creata, valida consenso e sessione Kinde e lega il marker
+locale all'escrow AEAD e al ciphertext guest immutato. Confronta la
+replica attiva con due letture D1 `control` stabili intorno a uno
+scan completo AEAD `recovery-inspect` privo di documenti: root o mesi
+già esistenti, anche svuotati, sono storia causale e richiedono scelta.
+Rilegge account, ciphertext guest e consenso dopo tutte le attese.
+Restituisce solo un'osservazione; non emette ADK, scrive SQL, prepara
+batch, fa ACK, cancella il guest né trasferisce una grant al caller.
+Un batch già staged richiede recupero della ricevuta originale, non un
+secondo writer. Il percorso non è montato nella UI pubblica.
