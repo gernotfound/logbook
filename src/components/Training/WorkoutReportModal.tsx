@@ -1,6 +1,6 @@
 import { dispatchDurableOperation } from '../../lib/sync/dispatchDurableOperation';
 import { routineFromWorkout } from '../../lib/calc/routineFromWorkout';
-import { Logic } from '../../lib/logic';
+import { generateId } from '../../lib/utils/date';
 import { useAppStore } from '../../store/useAppStore';
 import type { WorkoutSession, Exercise } from '../../types';
 import { WorkoutReportView } from './report/WorkoutReportView';
@@ -18,7 +18,7 @@ const WorkoutReportModal = (props: WorkoutReportModalProps) => {
     const nutrition = useAppStore(state => state.userData?.nutrition);
     const dispatchDomainOperation = useAppStore(state => state.dispatchDomainOperation);
     const saveAsRoutine = async (name: string) => {
-        const routine = routineFromWorkout(props.workout, Logic.generateId('r'), name);
+        const routine = routineFromWorkout(props.workout, generateId('r'), name);
         await dispatchDurableOperation(dispatchDomainOperation, { type: 'routine.upsert', routine });
     };
     return <WorkoutReportView {...props} nutrition={nutrition} onSaveAsRoutine={saveAsRoutine} />;
