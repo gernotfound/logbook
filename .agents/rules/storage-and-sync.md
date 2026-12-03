@@ -123,7 +123,8 @@ Dopo la persistenza di `guestKindeHandoff`, il gateway IndexedDB
 `updateArchiveRecord('guest')` rifiuta transazionalmente modifiche
 business e metadati da tutte le schede che usano il gateway corrente.
 Dalla prenotazione, `deviceStorage` blocca anche i nuovi salvataggi
-sincroni delle bozze; copie device preesistenti impediscono di considerare
+sincroni delle bozze e `dispatchDomainOperation`/`saveUserData`/`setUserData`
+rifiutano gli avanzamenti ottimistici guest prima di alterare Zustand; copie device preesistenti impediscono di considerare
 completa la sorgente. Questo blocco non copre le vecchie versioni della
 PWA né rende `localStorage` un confronto atomico tra schede:
 un'alterazione osservata invalida il digest e sospende l'import,
@@ -149,11 +150,12 @@ nuova DEK sopra un escrow orfano non riconciliato.
 Non assumere che la presenza del marker o dell'escrow basti per
 trasferire business o passare automaticamente il guest a
 `logbook_is_guest=false`: il vault guest non è apribile dopo il
-cambio di modalità. Un futuro boundary deve
-preparare l'escrow per l'owner Kinde, poi coordinare cambio
-proprietario, commit business+journal+marker nella stessa
-transazione IndexedDB e delivery D1/ACK verificati. Vietato
-cancellare il guest in base al solo marker o all'esito OAuth.
+cambio di modalità. Il candidato dispone già di escrow account, commit atomico
+business+journal+testimone e orchestratore D1 con ACK e readback
+integrale, ma resta da collegare il consenso guest→account e il cambio
+di owner riavviabile dopo crash. La schermata lato account candidato
+preserva l'escrow e blocca il fitness anche dopo il readback completo:
+non è un cutover né una licenza a cancellare il guest.
 
 ## Pipeline di salvataggio transazionale (Journaling e Semantic Merge)
 
