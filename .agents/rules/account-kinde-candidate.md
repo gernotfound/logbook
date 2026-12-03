@@ -110,6 +110,10 @@ le bozze e il journal locale prima di osservare un archivio guest AEAD.
 `assertKindeGuestTransferEnvelopeReady()` impedisce anche l'adozione
 silenziosa di journal storici di consenso, capsule e bozze di conflitto,
 intent di replica e altri materiali di recupero esterni a `UserData`.
+Rifiuta inoltre `pendingConflicts.nutritionPlanning`, ledger di
+allenamenti chiusi, intento workout device e metadati causali già
+registrati, perché il solo snapshot business non ne conserverebbe
+la semantica. Il blocco è conservativo, non equivale a perdita dati.
 Questa verifica è ripetuta nel Web Lock della prenotazione e nel
 preflight post-OAuth: una revisione invariata da sola non può rendere
 trasferibile un archivio con stato di recupero ancora presente.
