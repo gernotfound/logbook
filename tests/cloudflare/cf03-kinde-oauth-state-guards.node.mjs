@@ -205,9 +205,11 @@ void test('guest OAuth witness lives only on the verified callback session', asy
     assert.equal(started.headers.get('Cache-Control'), 'no-store');
     assert.equal(started.headers.has('Location'), false);
     const auth = new URL((await started.json()).authorizationUrl);
-    const expected = createHash('sha256').update('TheLogBook:CF03:guest-transfer:v1:' + id).digest('hex');
+    const expected = createHash('sha256').update('TheLogBook:CF03:new-principal-guest:v2:' + id).digest('hex');
     assert.equal(f.sqlite.prepare('SELECT guest_transfer_hash FROM auth_oauth_attempts').get().guest_transfer_hash,
       expected);
+    assert.notEqual(expected, createHash('sha256').update(
+      'TheLogBook:CF03:guest-transfer:v1:' + id).digest('hex'));
     const attempt = { state: auth.searchParams.get('state'), nonce: auth.searchParams.get('nonce'),
       cookie: started.headers.getSetCookie()[0].split(';')[0] };
     const accepted = await f.oauth.complete(f.db, f.callback(attempt, 'guest-confirmed'));

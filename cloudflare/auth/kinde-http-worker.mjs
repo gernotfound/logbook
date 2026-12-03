@@ -1,7 +1,7 @@
 // Private same-origin Kinde HTTP boundary reached only through the public
 // frontend's OAuth/session-only service binding. Health APIs are not exposed;
 // full application Auth/consent/sync still require a separate functional GO.
-import { createKindeDeletionOAuthFlow, createKindeOAuthFlow } from './kinde-oauth-flow.mjs';
+import { createKindeDeletionOAuthFlow, createKindeOAuthFlow, GUEST_REGISTRATION_HASH_CONTEXT } from './kinde-oauth-flow.mjs';
 import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion } from './kinde-manual-deletion-http.mjs';
 import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';
 import { acceptKindeDeletionWebhook, KINDE_DELETION_WEBHOOK_PATH } from './kinde-deletion-webhook.mjs';
@@ -121,7 +121,7 @@ async function guestTransferStatus(request, env) {
         status === 401 ? 401 : status === 429 ? 429 : status === 403 ? 403 : 503);
     }
     const digest = await crypto.subtle.digest('SHA-256',
-      new TextEncoder().encode('TheLogBook:CF03:guest-transfer:v1:' + id));
+      new TextEncoder().encode(GUEST_REGISTRATION_HASH_CONTEXT + id));
     const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
     const row = await env.DB.withSession('first-primary').prepare(`
       SELECT 1 AS matched FROM auth_sessions t

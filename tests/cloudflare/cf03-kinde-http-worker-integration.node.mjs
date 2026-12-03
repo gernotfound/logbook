@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import kindeHttpWorker from '../../cloudflare/auth/kinde-http-worker.mjs';
 import apiWorker from '../../cloudflare/api/worker.mjs';
@@ -518,7 +519,12 @@ void test('OAuth guest witness status verifies original intent, current session 
   const f = await fixture();
   try {
     const id = 'c'.repeat(32);
-    const req = f.post(START);
+    const oldLogin = f.post(START);
+    const oldHeaders = new Headers(oldLogin.headers);
+    oldHeaders.set('accept', 'application/json');
+    oldHeaders.set('x-logbook-guest-transfer-intent', id);
+    assert.equal((await f.handler(new Request(oldLogin, { headers: oldHeaders }), f.env)).status, 400);
+    const req = f.post('/api/auth/kinde/register');
     const headers = new Headers(req.headers);
     headers.set('accept', 'application/json');
     headers.set('x-logbook-guest-transfer-intent', id);
@@ -546,6 +552,13 @@ void test('OAuth guest witness status verifies original intent, current session 
     });
     assert.equal((await ask('d'.repeat(32))).status, 409);
     assert.equal((await ask(id, cookie, 'A'.repeat(43))).status, 403);
+    const newHash = f.sqlite.prepare('SELECT guest_transfer_hash FROM auth_sessions').get().guest_transfer_hash;
+    const oldHash = createHash('sha256').update('TheLogBook:CF03:guest-transfer:v1:' + id).digest('hex');
+    assert.notEqual(newHash, oldHash);
+    f.sqlite.prepare('UPDATE auth_sessions SET guest_transfer_hash=?').run(oldHash);
+    assert.equal((await ask(id)).status, 409, 'an earlier guest-login witness is not a new account admission');
+    f.sqlite.prepare('UPDATE auth_sessions SET guest_transfer_hash=?').run(newHash);
+    assert.equal((await ask(id)).status, 200);
     assert.equal((await ask(id, '')).status, 401);
     assert.equal((await ask('malformed')).status, 400);
     const next = await f.login();

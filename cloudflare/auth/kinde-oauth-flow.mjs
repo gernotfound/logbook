@@ -19,6 +19,9 @@ const MAX_PROVIDER_JSON_CHUNKS = 256;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const GUEST_TRANSFER_ID = /^[a-f0-9]{32}$/;
 const GUEST_TRANSFER_HASH = /^[a-f0-9]{64}$/;
+// Versioned domain separation rejects previously issued guest-bound sessions
+// which did not prove a new LogBook principal on registration.
+export const GUEST_REGISTRATION_HASH_CONTEXT = 'TheLogBook:CF03:new-principal-guest:v2:';
 const CODE = /^[\x21-\x7E]{1,2048}$/;
 
 class KindeOAuthError extends Error {
@@ -325,7 +328,7 @@ export function createKindeOAuthFlow(configuration, {
       const stateHash = await digestHex(state);
       const browserHash = await digestHex(browser);
       const guestTransferHash = transferId === null ? null
-        : await digestHex('TheLogBook:CF03:guest-transfer:v1:' + transferId);
+        : await digestHex(GUEST_REGISTRATION_HASH_CONTEXT + transferId);
       const codeChallenge = await pkceChallenge(verifier);
       const primary = db.withSession('first-primary');
       // A bounded, indexed sweep stops abandoned PKCE verifiers accumulating
