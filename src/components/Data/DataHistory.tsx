@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocalToday } from '../../hooks/useLocalToday';
-import { Logic } from '../../lib/logic';
+import { getLocalDateString, parseDateInput } from '../../lib/utils/date';
 import type { MeasurementHistoryDay } from '../../types';
 import DataHistoryRecordCard from './DataHistoryRecordCard';
 import { finiteAverage, formatDecimal } from './dataHistoryFormatting';
@@ -25,7 +25,7 @@ const DataHistory: React.FC<DataHistoryProps> = ({
     const selectedDateHeadingId = useId();
     const datedHistory = useMemo(
         () => measurementsHistory
-            .filter(day => typeof day?.date === 'string' && Logic.parseDateInput(day.date) === day.date)
+            .filter(day => typeof day?.date === 'string' && parseDateInput(day.date) === day.date)
             .sort((a, b) => b.date.localeCompare(a.date)),
         [measurementsHistory],
     );
@@ -82,11 +82,11 @@ const DataHistory: React.FC<DataHistoryProps> = ({
     const changeMonth = (delta: number) => {
         const [year, month] = viewMonth.split('-').map(Number);
         const next = new Date(year, month - 1 + delta, 1, 12, 0, 0);
-        selectMonth(Logic.getLocalDateString(next).slice(0, 7));
+        selectMonth(getLocalDateString(next).slice(0, 7));
     };
 
     const selectToday = () => {
-        const currentToday = Logic.getLocalDateString();
+        const currentToday = getLocalDateString();
         setViewMonth(currentToday.slice(0, 7));
         setSelectedDate(currentToday);
         setPickerYear(Number(currentToday.slice(0, 4)));

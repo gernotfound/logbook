@@ -1,5 +1,5 @@
 import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Logic } from '../../lib/logic';
+import { getCalendarMonthGrid } from '../../lib/utils/date';
 import { HISTORY_MONTH_NAMES, dayLabel, historyMonthKey, monthLabel } from '../../lib/utils/historyCalendar';
 
 interface HistoryPeriodButtonProps {
@@ -104,7 +104,7 @@ export function HistoryMonthCalendar({
     onChangeMonth, onSelectToday, onSelectDate,
 }: HistoryMonthCalendarProps) {
     const [year, monthNumber] = month.split('-').map(Number);
-    const calendarDays = Logic.getCalendarMonthGrid(year, monthNumber - 1);
+    const calendarDays = getCalendarMonthGrid(year, monthNumber - 1);
 
     return (
         <section className="history-calendar-panel" aria-label={`Calendario ${monthLabel(month)}`}>
