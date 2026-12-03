@@ -69,11 +69,14 @@ export function KindeCandidateGuestTransitionGate({
         mounted.current = true;
         // Page restore or a concurrent tab must never retain a visible
         // attestation as a usable owner grant. No remote probe runs here.
+        // pagehide can precede a BFCache restore; focus may be the only event
+        // when returning to an older tab. Both must revoke in-flight leases.
+        const invalidateLease = () => { lifetime.current += 1; };
         const invalidate = () => {
             if (!mounted.current) return;
             // A reactivated tab or a cross-tab change invalidates pending
             // navigation as well as an earlier non-authoritative display.
-            lifetime.current += 1;
+            invalidateLease();
             setObserved(false);
             if (modeSelected.current) {
                 setTransferStep({ kind: 'mode-selected-reload-required' });
@@ -84,11 +87,15 @@ export function KindeCandidateGuestTransitionGate({
         };
         window.addEventListener('storage', invalidate);
         window.addEventListener('pageshow', invalidate);
+        window.addEventListener('focus', invalidate);
+        window.addEventListener('pagehide', invalidateLease);
         return () => {
             mounted.current = false;
-            lifetime.current += 1;
+            invalidateLease();
             window.removeEventListener('storage', invalidate);
             window.removeEventListener('pageshow', invalidate);
+            window.removeEventListener('focus', invalidate);
+            window.removeEventListener('pagehide', invalidateLease);
         };
     }, []);
 
