@@ -222,6 +222,70 @@ dovrà ripetere tutte le verifiche di guest, sessione e consenso
 dentro il commit; questa funzione non cambia il flag guest, il vault,
 IndexedDB, il server o i dati.
 
+**Candidato v2.902.0 — prima fase di handoff durevole, guest ancora attivo:**
+`stageKindeGuestTransferHandoff()` ripete il preflight HTTP completo
+(prenotazione OAuth verificata dal Worker, sessione UID/epoch/CSRF e
+consenso salute **account** autonomo). Prima del commit raccoglie
+un digest SHA-256 dell'intero envelope guest osservato, inclusi
+metadati di recupero e consenso (non solo UserData); nel Web Lock guest
+e nella callback **sincrona** di `updateArchiveRecord('guest')`
+ricontrolla generazione, vault, intento locale, cookie, revisione e dati.
+La revoca del consenso sanitario guest blocca sempre questo percorso, preservando il ciphertext.
+Scrive un solo marker `guestKindeHandoff` nel medesimo envelope AEAD
+IndexedDB, avanzando la revisione di una unità, senza copiare i dati,
+cambiare owner, inviare dati salute o simulare un ACK D1.
+`validateLocalEnvelope()` rifiuta marker malformati/versioni estranee
+e impedisce il campo sull'archivio account. `inspectStagedKindeGuestHandoff()`
+recupera l'osservazione dopo crash/riapertura della **stessa generazione
+guest** e distingue il digest/revisione obsoleti da una sorgente intatta;
+non rilegge l'Auth remoto e **non concede alcun permesso**.
+`retireStagedKindeGuestHandoffExplicitly()` elimina solo il marker
+su scelta esplicita, in una transazione cifrata e con fence guest;
+non annulla OAuth, journal o dati.
+
+**Candidato v2.902.0 — escrow distinto sotto la DEK account:**
+`stageKindeGuestAccountEscrow()` richiede un testimone guest
+`intact`, la ricevuta OAuth Kinde del Worker, due letture di consenso
+trusted sullo stesso UID/epoch/CSRF e un owner account privo di revoca
+o cancellazione locale. Provvede al **solo vault del dispositivo
+dell'account**, senza creare dati fitness account o fare claim D1;
+con la sua DEK indipendente salva via IndexedDB un record
+`guest-kinde-account-escrow` AES/XChaCha20-Poly1305 autenticato
+dall'owner e dalla chiave di storage. La transazione è **create-only**:
+un retry identico rilegge l'originale, un altro tentativo o un byte
+corrotto bloccano senza sostituzione. Rilegge il testimone guest dopo
+l'operazione; in caso di modifica lascia la copia cifrata per
+recupero esplicito, non promuove i dati.
+`inspectKindeGuestAccountEscrow()` recupera tale copia **solo**
+dopo aver attestato sessione, consenso, owner e vault account con
+`isKindeAccountLocalFitnessClear`, anche dopo reload/cambio flag;
+non attribuisce alla copia consenso o grant di importazione.
+**Ritiro esplicito senza escrow orfano:** se la copia account
+esiste, `retireStagedKindeGuestHandoffExplicitly()` rifiuta di
+eliminare prima il marker guest. `retireKindeGuestAccountEscrowExplicitly()`
+può cancellare la copia account solo con lo stesso owner
+Kinde e consenso verificato, sotto lo stesso Web Lock guest
+usato dalla creazione; verifica l'assenza del record IndexedDB
+prima di dichiarare il ritiro. Il guest resta intatto e il
+marker guest può essere ritirato separatamente. L'account
+revocato o in erasure usa i percorsi diritti, non aggira
+il gate sanitario per riaprire un escrow.
+
+`ownerLocalPurge` elimina e verifica anche la chiave IDB aggiuntiva
+**prima** di cancellare la DEK, mentre `secureArchiveMigration`
+rifiuta un record orfano quando manca il controllo vault e valida
+l'AEAD durante la ripresa della migrazione.
+
+**Blocco strutturale da non aggirare:** `requireUnlockedLocalKey('guest')`
+non permette di aprire il vault dopo `logbook_is_guest=false`.
+Il marker preparatorio nel vault guest **non costituisce quindi
+ancora un handoff recuperabile dal lato account**: prima del cutover
+serve un escrow cifrato che sia leggibile solo dal nuovo owner Kinde
+verificato anche dopo un crash, con idempotenza, causal journal/ACK D1
+reali e conservazione dell'archivio guest fino alla conferma.
+Non cambiare il flag guest, non montare il percorso fitness,
+non usare un UID o il tab receipt come chiave/permesso.
+
 **Non ancora implementati:** attivazione autorizzata del pannello
 sul percorso guest reale, gestione dello sblocco vault nel ritorno
 OAuth, consenso autonomo, scelta e risoluzione dei conflitti, merge
@@ -824,3 +888,122 @@ effettivamente salvata. La revoca del consenso e il percorso rights-only
 post-revoca NON sono montati in questo incremento. L'eventuale
 attivazione runtime richiede verifica del lifecycle completo,
 consenso, rights/erasure, browser/provider e KEK indipendente.
+
+### CF-03 — import locale account+journal (candidato, non montato)
+
+Dopo l'escrow, `stageKindeGuestAccountBusinessImport()` ammette soltanto
+un owner Kinde già inizializzato con checkpoint D1 autenticato, consenso
+account indipendente e replica attiva. Una scansione AEAD D1 fresca deve
+risultare vuota nei dati business; il vault account locale deve avere
+baseline corrispondente e nessun dato, journal o conflitto da risolvere.
+`commitLocal` applica business e SemanticOperations e registra il
+testimone `guestKindeImport` **nella stessa transazione IndexedDB**:
+un retry della medesima sorgente non riemette operazioni causali.
+Sorgenti diverse, dati account preesistenti e risposte indeterminate
+falliscono chiusi conservando le copie.
+
+Questo è **solo un commit locale candidato**. Il marker account NON è
+una ricevuta D1 né una prova che la sorgente guest sia ancora invariata.
+Nessun invio, ACK, cleanup, ritiro guest o montaggio UI è attivato. Per
+il trasferimento completo occorrono prova/freeze cross-owner, gestione
+dei conflitti, consegna journal con ACK D1 autentico e recupero dei crash.
+
+Il percorso ordinario `deliverCloudflareJournalCandidate` rifiuta
+esplicitamente un envelope contenente `guestKindeImport`: non può
+emettere quel journal senza prima ottenere il checkpoint e la decisione
+di riconciliazione specifici del trasferimento. Il divieto rimane anche
+dopo reload e impedisce che una chiamata normale di bootstrap invii
+implicitamente i dati guest a D1.
+
+### CF-03 — verifica ciphertext sorgente senza riaprire il guest (candidato)
+
+L'escrow account formato **2** conserva anche lo SHA-256 del ciphertext
+dell'envelope guest dopo il marker. Il digest è letto prima e dopo l'apertura
+autenticata del guest durante lo staging, custodito sotto la DEK account e
+confrontato dopo l'import e nei retry. L'osservazione da account non apre
+la DEK guest: confronta soltanto i byte cifrati IndexedDB. Una sorgente
+mancante, corrotta, risigillata oppure modificata dopo lo staging produce
+`changed-requires-new-choice` e impedisce **un nuovo import locale**;
+nessuna copia viene cancellata. Il fingerprint non è una freeze
+transazionale cross-tab, non prova un ACK D1 e non autorizza il cleanup.
+Il formato 1 dell'escrow non è mai stato rilasciato sul frontend pubblico
+e il candidato non ne effettua un upgrade che perderebbe la provenienza.
+
+Lo scan D1 per ammettere il **primo import** deve essere privo di documenti,
+non soltanto privo di dati visibili: un root o mese svuotato può ancora
+conservare tombstone e metadati causali. Ogni documento esistente impone
+una riconciliazione separata e preserva l'account, senza priorità guest.
+
+### CF-03 — preflight primo batch D1 (sola lettura, candidato)
+
+`inspectKindeGuestImportD1Preflight()` apre esclusivamente la DEK
+account già creata, valida consenso e sessione Kinde e lega il marker
+locale all'escrow AEAD e al ciphertext guest immutato. Confronta la
+replica attiva con due letture D1 `control` stabili intorno a uno
+scan completo AEAD `recovery-inspect` privo di documenti: root o mesi
+già esistenti, anche svuotati, sono storia causale e richiedono scelta.
+Rilegge account, ciphertext guest e consenso dopo tutte le attese.
+Restituisce solo un'osservazione; non emette ADK, scrive SQL, prepara
+batch, fa ACK, cancella il guest né trasferisce una grant al caller.
+Un batch già staged richiede recupero della ricevuta originale, non un
+secondo writer. Il percorso non è montato nella UI pubblica.
+
+### CF-03 — preparazione batch D1 immutabile senza invio (candidato)
+
+`stageKindeGuestImportD1Batch()` usa il preflight read-only,
+poi ricontrolla owner, consenso, escrow e fingerprint guest, l'archivio
+cifrato locale, controllo D1 doppio e lo snapshot dei documenti toccati.
+Rifiuta documenti D1 preesistenti e un import che richieda più di un batch
+cifrato da 8 documenti, senza applicare merge impliciti. Usa esclusivamente
+ADK `recovery-inspect` già emessa e `stageCloudflareDelivery` per
+sigillare un unico `cloudflareDelivery` nel vault account, con ulteriore
+controllo CAS del marker guest dentro la transazione IndexedDB. Nessuna
+HTTP `commit`, ACK, cancellazione guest o apertura fitness. Dopo una
+risposta locale incerta, un `cloudflareDelivery` esistente richiede
+recupero della **ricevuta originale**, non la creazione di un nuovo batch.
+Il codice è candidato non montato nel frontend pubblico.
+
+Il primo import richiede inoltre assenza di dot storici in **tutti** gli
+slot del ledger replica D1, inclusi quelli ritirati: `lastSeq=0` e
+`checkpointClock` vuoto, oltre a scan AEAD senza documenti.
+
+Il preflight ricompila **esattamente** il primo journal guest→account
+su base vuota con il compilatore e l'ordinamento causale della produzione.
+Un'operazione append, duplicata o sostituita dopo l'import, anche a business
+identico, impedisce lo staging D1 automatico; i ciphertext persistono.
+
+### CF-03 — prova durevole dell'ACK account (candidato, non autorizza purge)
+
+`guestKindeD1Acknowledgement` è un record owner-scoped opzionale nel vault
+account. Soltanto una ricevuta D1 hash-bound dell'intento immutabile, già
+convalidata dal trasporto, permette di registrarlo **nella stessa transazione
+IndexedDB** che riduce il prefisso journal confermato e ritira
+`cloudflareDelivery`. Il controllo locale richiede consenso trusted, epoch,
+UID/intento/sorgente originali, batch ID, revisione e sequenza esatti.
+Una conferma HTTP priva della ricevuta o un ACK locale diretto non scrive
+questo record. La sua assenza non è prova di cloud vuoto; la sua presenza
+non consente ancora di cancellare l'archivio guest, che richiede il gate
+cross-owner, conferma server aggiornata e decisione esplicita separata.
+
+### CF-03 — mittente batch guest già sealed (candidato, non montato)
+
+`deliverKindeGuestImportD1Batch()` ammette **solo un batch guest già
+persistito** nel vault account, con identità/consenso trusted correnti,
+escrow originale e `guestKindeImport` corrispondenti. Chiede prima la
+ricevuta D1 hash-bound dell'intento immutabile. Se presente, esegue soltanto
+l'ACK locale con `guestKindeD1Acknowledgement` atomico; nessun nuovo
+writer, anche con replica storica ritirata. Soltanto se la receipt è assente
+può inviare gli **stessi** bytes AEAD, dopo fingerprint guest, ledger D1
+primario ancora pristine, lease replica, account journal invariato e secondo
+controllo trusted; un 409 o risposta incerta non generano un batch nuovo.
+
+Un edit guest che corre durante HTTP può lasciare D1 e guest divergenti:
+l'account può essere ACKed, ma il risultato distingue esplicitamente la
+sorgente divergente. Mai purge, owner cutover o dichiarazione di migrazione
+completa; si conserva il guest e l'escrow anche dopo l'ACK. Il percorso
+resta candidato **non accessibile** nel frontend pubblico identity-only.
+
+Il testimone ACK conserva anche la tupla storica originale della replica
+(`slot`, `replicaId`, `generation`) ricevuta dal batch SHA-bound;
+la sua validazione non assume che una futura replica locale abbia ancora
+lo stesso slot. La verifica della tupla avviene nel commit ACK IndexedDB.

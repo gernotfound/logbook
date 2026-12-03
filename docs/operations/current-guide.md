@@ -52,6 +52,26 @@ senza applicare la precedenza guest del merge legacy. Il caso account
 apparentemente vuoto è soltanto una constatazione in memoria, non
 un consenso, un commit o una ricevuta D1. La scelta e la conservazione
 di ogni eventuale conflitto richiedono ancora la transazione futura.
+**Candidato v2.902.0 non montato:** una preparazione
+atomica `guestKindeHandoff` è memorizzata nel vault guest
+AEAD solo dopo doppia verifica HTTP account+consenso Kinde e
+witness OAuth. Il record è rileggibile dopo reload se resta
+attiva la medesima generazione guest; digest dell'intero envelope e revisione rilevano
+modifiche, e un annullamento esplicito ritira solo il marker.
+La revoca locale del consenso salute guest sospende il passaggio e preserva le copie cifrate.
+**Nuovo step v2.902.0 ancora candidato:** dopo il marker guest,
+uno snapshot senza consenso guest viene sigillato sotto la chiave
+del vault Kinde, separata da quella guest. L'account può
+**osservare** la copia cifrata dopo un cambio di modalità e
+riapertura del proprio vault con consenso autonomo verificato.
+Sono coperti dalla stessa politica di recupero e cancellazione
+anche i ciphertext escrow, senza dati salute in chiaro sul server.
+Il ritiro della preparazione segue l'ordine: copia cifrata account
+con sessione Kinde valida → verifica dell'eliminazione IDB →
+marker guest; nessuna delle due azioni elimina i dati business guest.
+**Non è stato attivato il cutover automatico:** manca il commit
+business+journal account con checkpoint/ACK autentico D1, scelta
+dei conflitti e cleanup guest dopo prova server. Nessun path Production viene aperto.
 Il flusso completo richiede ancora consenso account autonomo, merge
 causale, journal owner-scoped e ACK reale; fitness pubblico NO-GO.
 

@@ -1,0 +1,181 @@
+import equal from 'fast-deep-equal';
+import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
+import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
+import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
+import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
+import { createCloudflareReplicaTransport, type CloudReplicaBatch } from '../sync/cloudReplicaTransport';
+import { readLocal } from '../sync/localArchiveBootstrap';
+import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
+import { userOwner } from '../sync/owner';
+import { unlockVaultForOwner } from '../sync/secureArchiveSession';
+import {
+    captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    readKindeCandidateAccess, type KindeCandidateAccess,
+} from './kindeCandidateClient';
+import { isKindeGuestImportD1ControlPristine } from './kindeCandidateGuestTransferD1Preflight';
+
+type Confirmed = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
+type Principal = Confirmed['principal'];
+
+export type KindeGuestImportDeliveryOutcome =
+    | 'no-staged-intent'
+    | 'previously-acknowledged-locally'
+    | 'account-acknowledged-guest-intact'
+    | 'account-acknowledged-guest-diverged';
+
+/**
+ * Candidate-only sender for a PREVIOUSLY STAGED, immutable D1 import batch.
+ * Receipt lookup is always first. Only if the hash-bound receipt is absent
+ * may the original ciphertext be submitted, after revalidating the guest
+ * fingerprint, the unchanged account journal and the primary replica ledger.
+ *
+ * The local guest remains untouched even when the account receipt is valid.
+ * A fingerprint may change during an in-flight HTTP write: therefore this
+ * method NEVER declares ownership cutover or authorizes guest cleanup.
+ */
+export async function deliverKindeGuestImportD1Batch({
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    expected: Readonly<Principal>;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<KindeGuestImportDeliveryOutcome> {
+    const owner = userOwner(expected.uid);
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const current = () => fence.stillCurrent()
+        && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision);
+    const requireCurrent = () => {
+        if (!current()) throw new KindeCandidateBoundaryError();
+    };
+    const request = { stillCurrent: current, send, browserCookies };
+    function verify(access: KindeCandidateAccess, first?: Confirmed): asserts access is Confirmed {
+        if (access.kind !== 'consent-confirmed' || !equal(access.principal, expected)
+            || (first && !equal(access.legalConsent, first.legalConsent))) {
+            throw new KindeCandidateBoundaryError();
+        }
+    }
+    requireCurrent();
+    const first = await readKindeCandidateAccess(request);
+    verify(first);
+    requireCurrent();
+    const grant = await unlockVaultForOwner(owner, current);
+    const scoped = () => current() && grant.isCurrent();
+    const requireScoped = () => {
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+    };
+    let accountKey: Uint8Array | undefined;
+    try {
+        requireScoped();
+        const escrow = await readGuestKindeAccountEscrow(owner);
+        const initial = await readLocal(owner);
+        requireScoped();
+        if (!escrow || !initial || !initial.guestKindeImport
+            || escrow.uid !== expected.uid
+            || escrow.handoff.fenceEpoch !== expected.fenceEpoch
+            || escrow.handoff.consentRevision !== expected.healthConsentRevision
+            || !sameGuestKindeImport(initial.guestKindeImport, importRecordForEscrow(escrow))
+            || initial.consentRevision !== expected.healthConsentRevision
+            || !equal(initial.data.legalConsent, first.legalConsent)
+            || initial.cloudIntegrityFence || initial.cloudflareReplicaClaim
+            || initial.cloudflareReplicaRetirement || initial.cloudflareReplicaCancellation) {
+            throw new KindeCandidateBoundaryError();
+        }
+        if (initial.guestKindeD1Acknowledgement) {
+            if (initial.cloudflareDelivery) throw new KindeCandidateBoundaryError();
+            const access = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+            requireScoped();
+            verify(access, first);
+            return 'previously-acknowledged-locally';
+        }
+        const original = initial.cloudflareDelivery;
+        if (!original) return 'no-staged-intent';
+        if (original.batch.expectedFenceEpoch !== expected.fenceEpoch
+            || original.batch.consentRevision !== expected.healthConsentRevision
+            || !initial.replica
+            || !equal(initial.replica, original.replica)
+            || !equal(initial.pending, original.operations)
+            || !initial.pending.length) throw new KindeCandidateBoundaryError();
+
+        // Already-issued cloud ADK: never provision a new key just to retry
+        // the original ciphertext after a process crash.
+        accountKey = await acquireCloudflareAccountKeyCandidate({
+            expected: { uid: expected.uid, fenceEpoch: expected.fenceEpoch,
+                consentRevision: expected.healthConsentRevision },
+            purpose: 'recovery-inspect', stillCurrent: scoped,
+            csrfToken: () => fence.csrfToken, send,
+        });
+        requireScoped();
+        const accessBefore = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        requireScoped();
+        verify(accessBefore, first);
+        const transport = createCloudflareReplicaTransport(send);
+        // This callback runs only after a real receipt lookup found NO commit.
+        // Never interpret a status 409 or a missing receipt as permission to
+        // rotate the batch, bypass a changed source, or claim a new replica.
+        const beforeCommit = async (batch: CloudReplicaBatch) => {
+            requireScoped();
+            if (!equal(batch, original.batch)) throw new KindeCandidateBoundaryError();
+            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+            const control = await transport.control();
+            requireScoped();
+            const replica = initial.replica!;
+            const membership = control.replicas[replica.slot];
+            if (control.uid !== expected.uid
+                || control.revision !== batch.expectedRevision
+                || control.fenceEpoch !== expected.fenceEpoch
+                || control.consentRevision !== expected.healthConsentRevision
+                || !isKindeGuestImportD1ControlPristine(control)
+                || !membership || membership.status !== 'active'
+                || membership.replicaId !== replica.replicaId
+                || membership.generation !== replica.generation
+                || membership.leaseUntilMs !== replica.leaseUntilMs
+                || membership.checkpointAtMs !== replica.checkpointAtMs
+                || membership.leaseUntilMs <= Date.now()) {
+                throw new Error('D1 cambiata rispetto al batch guest: journal e guest preservati.');
+            }
+            const latest = await readLocal(owner);
+            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+            const access = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+            requireScoped();
+            verify(access, first);
+            if (!equal(latest, initial)) {
+                throw new Error('Account cambiato prima del commit D1 guest: journal preservato.');
+            }
+        };
+        // The shared delivery engine authenticates the ciphertext, asks for
+        // the exact SHA-bound receipt FIRST, and admits the local ACK only
+        // after that receipt. Any ambiguous write leaves its ciphertext intact.
+        const result = await resumeCloudflareDelivery(
+            owner, accountKey, transport, fence.csrfToken, scoped,
+            first.legalConsent, { expectedFenceEpoch: expected.fenceEpoch, beforeCommit },
+        );
+        requireScoped();
+        if (result !== 'acknowledged') throw new KindeCandidateBoundaryError();
+        const saved = await readLocal(owner);
+        requireScoped();
+        if (!saved || saved.cloudflareDelivery || !saved.guestKindeD1Acknowledgement
+            || !saved.guestKindeImport
+            || !sameGuestKindeImport(saved.guestKindeImport, initial.guestKindeImport)
+            || saved.guestKindeD1Acknowledgement.batchId !== original.batch.batchId
+            || saved.pending.some(op => op.seq <= original.batch.lastSeq)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        requireScoped();
+        verify(last, first);
+        try {
+            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+        } catch {
+            // The account batch may already be committed and ACKed, but the
+            // original guest changed. Preserve it for explicit reconciliation.
+            requireScoped();
+            return 'account-acknowledged-guest-diverged';
+        }
+        return 'account-acknowledged-guest-intact';
+    } finally {
+        accountKey?.fill(0);
+        grant.release();
+    }
+}

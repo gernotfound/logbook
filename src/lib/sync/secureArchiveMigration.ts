@@ -15,6 +15,7 @@ import { isAccountDeletionPending } from './accountGate';
 import { OWNER_UI_PREFERENCES } from '../uiPreferenceKeys';
 import { assertNoLocalPurge, isLocalPurgeIncomplete, isLocalPurgePending, releaseLocalPurgeFence, LocalPurgePendingError } from './localPurgeFence';
 import { stableStorageKeyInventory } from './stableStorageKeyInventory';
+import { guestKindeAccountEscrowStorageKey, parseGuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
 
 const SAFE_PLAINTEXT_NAMES = new Set([
     'health-consent-withdrawal', 'health-consent-generation', 'health-consent-last-active',
@@ -65,6 +66,20 @@ async function migrateIndexedDb(owner: string, control: PersistedVaultControl, k
         if (typeof current !== 'string' || !current.startsWith(SEALED_LOCAL_PREFIX)) throw new LocalCiphertextError();
         validateLocalEnvelope(openLocalJson(key, owner, storageKey, current), owner);
     }
+    // A prior crash can leave this independent owner-DEK ciphertext even if
+    // the main envelope is absent. Treat malformed bytes as recovery evidence,
+    // never an empty owner. The active phase can then be completed safely.
+    if (/^user:k_[A-Za-z0-9_-]{43}$/.test(owner)) {
+        const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+        const escrow = await get<unknown>(escrowKey);
+        assertMigrationAvailable(owner, control, key);
+        if (escrow !== undefined) {
+            if (typeof escrow !== 'string' || !escrow.startsWith(SEALED_LOCAL_PREFIX)) {
+                throw new LocalCiphertextError();
+            }
+            parseGuestKindeAccountEscrowRecord(openLocalJson(key, owner, escrowKey, escrow), owner);
+        }
+    }
 }
 
 /** Validate existing current-format ciphertext during crash-resumable activation. */
@@ -95,6 +110,18 @@ async function migrateAndFinalize(owner: string, control: PersistedVaultControl,
     if (stored !== undefined) {
         if (typeof stored !== 'string') throw new LocalCiphertextError();
         validateLocalEnvelope(openLocalJson(dataKey, owner, 'logbook:v2:' + owner, stored), owner);
+    }
+    // The escrow may have appeared while device copies were being checked.
+    // Revalidate all ciphertext before activating the wrapped DEK.
+    if (/^user:k_[A-Za-z0-9_-]{43}$/.test(owner)) {
+        const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+        const escrow = await get<unknown>(escrowKey);
+        if (escrow !== undefined) {
+            if (typeof escrow !== 'string' || !escrow.startsWith(SEALED_LOCAL_PREFIX)) {
+                throw new LocalCiphertextError();
+            }
+            parseGuestKindeAccountEscrowRecord(openLocalJson(dataKey, owner, escrowKey, escrow), owner);
+        }
     }
     assertMigrationAvailable(owner, control, dataKey);
     await publishVaultControl(owner, { ...control, phase: 'active' });
@@ -128,8 +155,10 @@ export async function createAndMigrateVault(requestedOwner: string, isCurrent: (
             // The retained fence can be released ONLY with an empty archive.
             // A crash after persisting the new mirror but before localStorage
             // must reuse that same generation, rather than minting a new DEK.
+            const escrow = /^user:k_[A-Za-z0-9_-]{43}$/.test(owner)
+                ? await get<unknown>(guestKindeAccountEscrowStorageKey(owner)) : undefined;
             if (await get<unknown>('logbook:v2:' + owner) !== undefined
-                || assertKnownDeviceNames(owner).length > 0) {
+                || escrow !== undefined || assertKnownDeviceNames(owner).length > 0) {
                 throw new LocalPurgePendingError();
             }
         }
@@ -140,7 +169,10 @@ export async function createAndMigrateVault(requestedOwner: string, isCurrent: (
             // A lost localStorage control is not permission to install a new
             // DEK over an existing authenticated ciphertext. Preserve bytes.
             const raw = await get<unknown>('logbook:v2:' + owner);
-            if (raw !== undefined || ownerStorageNames(owner).some(name => name.startsWith('sealed:'))) {
+            const escrow = /^user:k_[A-Za-z0-9_-]{43}$/.test(owner)
+                ? await get<unknown>(guestKindeAccountEscrowStorageKey(owner)) : undefined;
+            if (raw !== undefined || escrow !== undefined
+                || ownerStorageNames(owner).some(name => name.startsWith('sealed:'))) {
                 throw new LocalVaultLockedError();
             }
             // Reject device plaintext BEFORE persisting a new device key/control.

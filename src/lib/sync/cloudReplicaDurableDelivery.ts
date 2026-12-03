@@ -15,7 +15,8 @@ import type { ReplicaIdentity } from './replicaProtocol';
 import { updateArchiveRecord } from './secureArchiveRepository';
 import { parseSyncMeta, type SemanticOperation, type SyncMeta } from './semanticProjection';
 import { boundedPendingTransactionBatch } from './syncBatching';
-import { validateLocalEnvelope } from './localEnvelopeValidation';
+import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValidation';
+import { guestKindeD1AcknowledgementFromReceipt } from './guestKindeD1Acknowledgement';
 
 type DeliveryTransport = Pick<ReturnType<typeof createCloudflareReplicaTransport>, 'commit' | 'receipt'>;
 type ReceiptTransport = Pick<DeliveryTransport, 'receipt'>;
@@ -46,6 +47,7 @@ export async function stageCloudflareDelivery(
     batchId: string,
     accountKey: Uint8Array,
     guard: SessionGuard,
+    assertReady?: (current: LocalEnvelope) => void,
 ): Promise<CloudflareDeliveryIntent> {
     const { owner, uid } = checkedOwner(ownerInput);
     current(guard);
@@ -67,6 +69,10 @@ export async function stageCloudflareDelivery(
             || !equal(boundedPendingTransactionBatch(envelope.pending), operations)) {
             throw new Error('Intento D1 non installabile: journal o replica variati, ciphertext preservati.');
         }
+        // Guest-import staging must compare its exact authenticated owner
+        // witness INSIDE this transaction. An earlier async preflight is not
+        // sufficient if another tab changed the account before this write.
+        assertReady?.(envelope);
         parseCloudflareDeliveryIntent(intent, owner, envelope.pending, envelope.replica,
             envelope.consentRevision);
         return {
@@ -93,6 +99,7 @@ async function reconcileStoredCloudflareDelivery(
     trustedLegalConsent: LegalConsent | undefined,
     retryCommit?: (batch: CloudReplicaBatch) => Promise<unknown>,
     expectedFenceEpoch?: number,
+    beforeCommit?: (batch: CloudReplicaBatch) => Promise<void>,
 ): Promise<'idle' | 'unconfirmed' | 'acknowledged'> {
     const { owner, uid } = checkedOwner(ownerInput);
     current(guard);
@@ -109,6 +116,9 @@ async function reconcileStoredCloudflareDelivery(
     if (!intent) return 'idle';
     // A historical receipt proves the old commit, but cannot carry its Auth
     // epoch across logout/revocation into a new session's local ACK.
+    if (local.guestKindeImport && (!trustedLegalConsent || expectedFenceEpoch === undefined)) {
+        throw new Error('ACK guest non autorizzato nel percorso ordinario: journal preservato.');
+    }
     if (expectedFenceEpoch !== undefined && intent.batch.expectedFenceEpoch !== expectedFenceEpoch) {
         throw new Error('Epoca Auth D1 del batch originale non corrente: journal e ciphertext preservati.');
     }
@@ -134,6 +144,8 @@ async function reconcileStoredCloudflareDelivery(
         // lookup can close a lost ACK without ever replaying its stale writer.
         if (!retryCommit) return 'unconfirmed';
         try {
+            await beforeCommit?.(intent.batch);
+            current(guard);
             await retryCommit(intent.batch);
         } catch (error) {
             // A failed HTTP response can follow a successful D1 transaction.
@@ -159,6 +171,7 @@ async function reconcileStoredCloudflareDelivery(
     current(guard);
     await acknowledgeThrough(owner, lastSeq, remote, months, syncMeta, {
         operations: delivered, replica: intent.replica,
+        ...(local.guestKindeImport ? { guestKindeD1Acknowledgement: guestKindeD1AcknowledgementFromReceipt(local.guestKindeImport, intent.batch, confirmed) } : {}),
         cloudflareBatchId: intent.batch.batchId,
         ...(trustedLegalConsent ? { trustedLegalConsent } : {}),
     }, guard);
@@ -192,10 +205,12 @@ export async function resumeCloudflareDelivery(
     csrfToken: string,
     guard: SessionGuard,
     trustedLegalConsent?: LegalConsent,
+    options?: Readonly<{ expectedFenceEpoch?: number; beforeCommit?: (batch: CloudReplicaBatch) => Promise<void> }>,
 ): Promise<'idle' | 'acknowledged'> {
     if (!csrfToken) throw new Error('Sessione D1 mancante: journal preservato.');
     const result = await reconcileStoredCloudflareDelivery(ownerInput, accountKey, transport, guard,
-        trustedLegalConsent, batch => transport.commit(batch, csrfToken));
+        trustedLegalConsent, batch => transport.commit(batch, csrfToken), options?.expectedFenceEpoch,
+        options?.beforeCommit);
     if (result === 'unconfirmed') throw new Error('Ricevuta D1 non confermata: journal preservato.');
     return result;
 }

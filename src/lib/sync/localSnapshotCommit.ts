@@ -13,6 +13,7 @@ import { normalizeStorageOwner } from './owner';
 import { CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE, CURRENT_SYNC_PROTOCOL } from '../schemaEvolution';
 import { sequenceOperationsForBoundedTransactions } from './syncBatching';
 import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValidation';
+import { parseGuestKindeAccountImportRecord, sameGuestKindeImport, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 
 const currentEnvelopeVersions = () => ({
     version: CURRENT_LOCAL_ENVELOPE,
@@ -28,8 +29,16 @@ export function assertWorkoutNotClosed(id: string, envelope: LocalEnvelope | und
     }
 }
 
-export async function commitLocal(owner: string, data: UserData, initialBase: UserData, guard?: () => boolean, expectedRevision?: number, localMetadata?: { pendingConflicts: UserData['pendingConflicts'] }): Promise<SemanticOperation[]> {
+export async function commitLocal(owner: string, data: UserData, initialBase: UserData, guard?: () => boolean, expectedRevision?: number, localMetadata?: { pendingConflicts: UserData['pendingConflicts'] }, importScope?: {
+    record: GuestKindeAccountImportRecord;
+    assertReady: (current: LocalEnvelope) => void;
+}): Promise<SemanticOperation[]> {
     owner = normalizeStorageOwner(owner);
+    if (importScope && (!owner.startsWith('user:') || expectedRevision === undefined
+        || !guard || localMetadata !== undefined)) {
+        throw new Error('Import Kinde senza owner, revisione e barriera locale verificati.');
+    }
+    const importRecord = importScope ? parseGuestKindeAccountImportRecord(importScope.record, owner) : undefined;
     // Only an explicit bulk merge may adopt local-only conflicts. The captured
     // revision fences concurrent edits or a conflict already resolved elsewhere.
     if (localMetadata !== undefined && expectedRevision === undefined) {
@@ -43,12 +52,25 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
     await updateArchiveRecord<any>(owner, raw => {
         if (guard && !guard()) throw new Error('Commit locale invalidato dal cambio sessione');
         const current = validateLocalEnvelope(raw, owner);
+        if (importRecord && current?.guestKindeImport) {
+            if (!sameGuestKindeImport(current.guestKindeImport, importRecord)) {
+                throw new Error('Import Kinde diverso già presente: dati originali preservati.');
+            }
+            // An ambiguous return after the atomic IDB commit must not replay
+            // the same business delta as a second causal journal.
+            operations = [];
+            return raw;
+        }
         if (expectedRevision !== undefined && (
             current?.revision !== expectedRevision
             || !current
             || !equal(parse(current.data), callerBase)
         )) {
             throw new StaleLocalRevisionError(expectedRevision, current?.revision ?? null);
+        }
+        if (importScope) {
+            if (!current) throw new Error('Archivio account da inizializzare prima dell’import.');
+            importScope.assertReady(current);
         }
         const currentData = structuredClone(parse(current?.data ?? callerBase));
         const pendingConflicts = localMetadata === undefined
@@ -64,6 +86,9 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
         operations = enforceMonthlyEntityTombstones(baseDocs, desiredDocs, operations, actorId, provisionalSeq, provisionalClock);
 
         if (operations.length === 0) {
+            if (importRecord) {
+                throw new Error('Import Kinde senza operazioni cloud: nessun testimone scritto.');
+            }
             // A no-op must not reseal or rewrite a validated durable journal.
             if (current) {
                 if (localMetadata === undefined || equal(removeUndefinedValuesForFirestore(currentData.pendingConflicts), pendingConflicts)) return raw;
@@ -93,7 +118,7 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
         const savedData = parse(reconciled);
         if (savedData.activeWorkout?.id) assertWorkoutNotClosed(String(savedData.activeWorkout.id), current);
 
-        return { ...(current ?? { completeMonths: [], replica: null }), ...currentEnvelopeVersions(), owner, actorId, actorSeq: nextSeq, clock: testClock, data: savedData, baseline: current?.baseline ?? callerBase, completeMonths: current?.completeMonths ?? [], pending: owner === 'guest' ? [] : [...(current?.pending ?? []), ...operations], syncMetaByDocument: current?.syncMetaByDocument ?? {}, replica: current?.replica ?? null, revision: (current?.revision ?? 0) + 1 };
+        return { ...(current ?? { completeMonths: [], replica: null }), ...currentEnvelopeVersions(), owner, actorId, actorSeq: nextSeq, clock: testClock, data: savedData, baseline: current?.baseline ?? callerBase, completeMonths: current?.completeMonths ?? [], pending: owner === 'guest' ? [] : [...(current?.pending ?? []), ...operations], syncMetaByDocument: current?.syncMetaByDocument ?? {}, replica: current?.replica ?? null, ...(importRecord ? { guestKindeImport: importRecord } : {}), revision: (current?.revision ?? 0) + 1 };
     });
     return operations;
 }
