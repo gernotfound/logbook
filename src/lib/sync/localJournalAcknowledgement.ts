@@ -123,7 +123,24 @@ export async function acknowledgeThrough(
         const { documents: mergedDocs } = applySemanticOperations(remoteDocs, pending, newSyncMeta);
         const reconciled = applyRemoteDocuments(current.data, mergedDocs, catalog);
         reconciled.pendingConflicts = current.data.pendingConflicts;
-        const data = parse(reconciled);
+        const replayedData = parse(reconciled);
+        // A partial guest import is an ACK of some monthly documents, NOT an
+        // edit to the source business snapshot. applyRemoteDocuments() groups
+        // acknowledged months after untouched months and can reorder history
+        // even though every workout is identical. Retain the exact pre-ACK
+        // presentation order, but only if every projected business document
+        // is independently equivalent to the acknowledged+replayed result.
+        let data = replayedData;
+        if (guestD1Ack && pending.length > 0) {
+            const previousDocs = projectDocuments(current.data, catalog);
+            const replayedDocs = projectDocuments(replayedData, catalog);
+            if (previousDocs.size !== replayedDocs.size
+                || [...previousDocs].some(([path, business]) =>
+                    !replayedDocs.has(path) || !equal(business, replayedDocs.get(path)))) {
+                throw new Error('ACK guest parziale altererebbe il business: journal e guest preservati.');
+            }
+            data = current.data;
+        }
         if (delivery.trustedLegalConsent && (!equal(acknowledgedBaseline.legalConsent, delivery.trustedLegalConsent)
             || !equal(data.legalConsent, delivery.trustedLegalConsent))) {
             throw new Error('Consenso D1 incompatibile con la riconciliazione: journal preservato.');
