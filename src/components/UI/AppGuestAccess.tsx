@@ -1,12 +1,12 @@
 import { lazy, Suspense, useRef } from 'react';
-
-const CandidateGuestTransitionGate = lazy(async () => ({
-  default: (await import('./KindeCandidateGuestTransitionGate')).KindeCandidateGuestTransitionGate,
-}));
 import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 import { useDialogStore } from '../../store/useDialogStore';
+
+const CandidateGuestTransitionGate = lazy(async () => ({
+  default: (await import('./KindeCandidateGuestTransitionGate')).KindeCandidateGuestTransitionGate,
+}));
 
 export function GuestBanner({ onLogin }: { onLogin: () => void }) {
   const { logout } = useAuth();
