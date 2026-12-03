@@ -1023,9 +1023,11 @@ Il fingerprint guest divergente è distinto dal readback account riuscito;
 nessun archivio o chiave viene modificato/eliminato. Offline, scansioni
 incomplete, UID/epoch diversi o errori AEAD non equivalgono a prova.
 Questa osservazione può scadere immediatamente: **non** è un token di cutover
-o permesso di purge, non congela gli editor guest concorrenti e non copre
-ancora gli import multi-batch o account preesistenti. Il frontend resta
-`identityOnly`, fitness NO-GO.
+o permesso di purge e non congela gli editor guest concorrenti.
+Il readback dei prefissi multi-batch richiede inoltre
+`proveGuestKindeImportPrefix`, l'ACK locale autentico e controlli D1
+nuovi ad ogni invocazione. Gli account preesistenti restano esclusi dal
+percorso automatico. Il frontend resta `identityOnly`, fitness NO-GO.
 
 **Normalizzazione business della root:** la scansione ADK preserva i valori originali; il confronto verso il guest accetta soltanto due eccezioni verificate dal contratto: `legalConsent: null` nel documento root mentre la prova autorevole Kinde/D1 resta positiva e costante, e il piano nutrizionale vuoto `NutritionPlanningSchema.parse({})` oppure identico alla factory `NutritionPlanningSchema.parse(createDefaultNutritionPlanning())` al posto del sentinel `null` (o viceversa) quando nessuno dei due record ha `nutritionPlanningOrigin: user-edited`. Altri campi, piani personalizzati e metadati causali diversi falliscono chiusi. Non usare quest'equivalenza per tagliare dati senza un cutover transazionale.
 
@@ -1036,18 +1038,21 @@ ancora gli import multi-batch o account preesistenti. Il frontend resta
 semantico originale per sequenze causali contigue, senza riordinare i commit.
 Dopo l'intero preflight su Auth, consenso, escrow e D1 pristine, il risultato
 `multi-batch-required` indica numero di batch e documenti e non confonde un
-guest legittimo con conflitti: né il preflight né lo staging inviano o sigillano
-il primo prefisso in questa condizione. Un journal disordinato/alterato resta
-un errore fail-closed. La diagnosi NON costituisce un piano eseguibile o un
-token di ACK: manca ancora la catena di receipt, il recupero dei parziali e
-la verifica D1 post-ultimo-batch. I dati guest e l'escrow restano conservati.
+guest legittimo con conflitti: preflight e staging **standard** restano
+fail-closed. Solo il chiamante candidato esplicito può attivare
+`allowPartialImport` e sigillare il primo prefisso, senza inviarlo durante
+lo staging; il sender richiede ricevuta reale e il successivo prefisso
+richiede la scansione ADK completa. Un journal disordinato/alterato resta
+un errore fail-closed. La diagnosi da sola NON costituisce un token di ACK,
+un permesso di cutover o una prova Production. Guest ed escrow sono conservati.
 
 
 ## CF-03 — Prova del prefisso D1 dopo un ACK parziale (candidato, non montato)
 
-L'import guest multi-batch non è ancora abilitato. In un test isolato,
-lo staging durevole e la ricevuta D1 reale del primo prefisso possono però
-essere esercitati sullo stesso boundary utilizzato dal motore di replica.
+L'import guest multi-batch non è ancora montato nel frontend pubblico.
+La catena candidata di staging durevole, receipt D1 e ACK del primo
+prefisso usa gli stessi boundary del motore di replica e può essere
+esercitata nei test sintetici senza attivare un writer pubblico.
 Un ACK parziale aggiorna solo il journal owner-scoped e la baseline
 autenticata: in presenza di pending residui, il percorso guest preserva
 **l'ordine originario degli allenamenti** solo dopo aver dimostrato che
@@ -1070,31 +1075,36 @@ segnalata separatamente dalla prova della copia account.
 
 `account-prefix-confirmed-guest-intact` e
 `account-prefix-confirmed-guest-diverged` sono **osservazioni transitorie**,
-non grant per spedire altri batch, mutare la replica o cancellare il
-guest. Restano da costruire lo staging del prefisso successivo,
-il collegamento monotono delle ricevute, recovery dopo crash e
-lost ACK, nuove prove D1/consenso in ogni iterazione e cutover
-cross-owner che non perda modifiche concorrenti. Nessuna UI pubblica,
-nessuna scrittura D1 Production e nessun GO fitness.
+non grant autonomi per spedire altri batch, mutare la replica o cancellare il
+guest. Staging del prefisso successivo, collegamento monotono delle ricevute,
+recupero dopo crash/lost ACK e nuove prove D1/consenso per ogni iterazione
+sono stati aggiunti come **candidato non montato** nella PR #1666.
+Restano il fence durevole cross-owner, gestione dei conflitti, cutover e
+prove su dispositivi/provider reali. Nessuna UI pubblica, nessuna
+scrittura D1 Production e nessun GO fitness.
 
 ## CF-03 — Audit del boundary multi-batch e recovery (03/12/2026)
 
-**Stato verificato del codice, distinto dal rilascio:** `main 882c948a` include
-la PR #1665 (escrow guest sotto owner Kinde, journal + marker atomici,
-staging di un batch cifrato e percorso receipt-first con ACK locale).
-La [PR draft #1666](https://github.com/gernotfound/logbook/pull/1666)
-aggiunge readback ADK dell'intero set D1 e prova del prefisso parziale.
-Il candidato è rimasto identity-only per il pubblico; i risultati sintetici
-non sono una prova di scrittura D1 Production o di sincronizzazione Safari reale.
+**Checkpoint e prove, non attestazione del rilascio:** la PR #1665
+ha introdotto escrow guest sotto owner Kinde, journal + marker atomici,
+staging di un batch cifrato e percorso receipt-first con ACK locale.
+La [PR #1666](https://github.com/gernotfound/logbook/pull/1666)
+aggiunge readback ADK, prova dei prefissi parziali e orchestrazione
+riavviabile candidata, validata da [CI #47149409836](https://github.com/gernotfound/logbook/actions/runs/47149409836)
+sullo SHA `aef57351` (Canonical e CodeQL PASS, 68 test guest→Kinde).
+La presenza del codice nel repository non prova la sua distribuzione
+o l'esecuzione di una scrittura D1 Production/Safari reale.
 
-**Limite dimostrato:** `deliverKindeGuestImportD1Batch` restituisce
-`previously-acknowledged-locally` se trova `guestKindeD1Acknowledgement`;
-`acknowledgeThrough` rifiuta una successiva ricevuta guest quando quel
-testimone è presente. Il preflight restituisce `multi-batch-required`
-e non sigilla il primo prefisso in import superiori a otto documenti.
-La prova di prefisso di #1666 è read-only e **non** autorizza il secondo invio.
+**Limite storico individuato nell'audit iniziale, poi corretto nella #1666:**
+il vecchio sender terminava su `guestKindeD1Acknowledgement` e il vecchio
+`acknowledgeThrough` non ammetteva ricevute concatenate.
+Ora il testimone avanza solo con ricevute successive e la verifica ADK
+dell'intero prefisso è obbligatoria prima di sigillare/inviare il
+prossimo batch. Il preflight standard resta `multi-batch-required`
+oltre otto documenti: soltanto la composizione candidata usa l'opt-in
+esplicito. Nessuna prova read-only autorizza da sola un invio.
 
-**Contratto obbligatorio per il futuro sender:** introdurre un avanzamento
+**Contratto del sender candidato, da preservare:** avanzamento
 monotono del testimone `lastSeq`/`revision`, con prima ricevuta e
 prefissi precedenti verificati; ogni batch deve essere una sequenza
 contigua del journal originale e avere ID, ciphertext, D1 CAS, receipt
@@ -1122,7 +1132,7 @@ Nessun automatismo di purge o GO sanitario consegue da queste prove.
 
 ### Incremento candidato — invii successivi con receipt monotone (03/12/2026)
 
-L'implementazione su branch #1666 introduce il protocollo **manuale, non montato**
+La PR #1666 introduce il protocollo **candidato, non montato**
 di primo prefisso opt-in, `stageNextKindeGuestImportD1Batch`, sender aggiornato
 e ACK guest successivi. La forma persistita del testimone rimane `format: 1`:
 `revision` e `lastSeq` identificano l'ultimo prefisso confermato, e
@@ -1155,9 +1165,10 @@ Una ripresa deve cercare la ricevuta dell'intento originale; non può
 ruotare batchId, nonce, writer o sessione per ottenere un ACK apparente.
 Restituire un prefisso confermato **non** significa import completo.
 
-**Stato:** codice candidato in attesa del gate exact-SHA della nuova
-orchestrazione. Non sostituisce il freeze cross-owner, gestione conflitti
-o cutover. Il preflight standard continua a restituire
+**Stato del codice:** il gate exact-SHA [#47149409836](https://github.com/gernotfound/logbook/actions/runs/47149409836)
+della nuova orchestrazione è **PASS** sul commit `aef57351`.
+Non prova l'integrazione/deploy/runtime, né sostituisce freeze
+cross-owner, gestione conflitti o cutover. Il preflight standard continua a restituire
 `multi-batch-required`; un client pubblico non può attivare
 l'opt-in o la UI account fitness. Prima dell'uso reale verificare
 collisioni, crash, risposta persa, lease scaduti, revoca, secondo device
