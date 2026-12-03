@@ -107,7 +107,6 @@ async function performCatalogSync(dbInstance: Firestore, options?: { force?: boo
             return { catalog: cached, updated: false };
         }
 
-        console.info(`[CatalogService] Aggiornamento catalogo da v${cached.manifest.version} a v${remoteManifest.version}...`);
 
         // Fetch updated exercises document
         const exercisesDocRef = doc(dbInstance, CATALOG_FIRESTORE_COLLECTION, remoteManifest.docRefs.exercises);
