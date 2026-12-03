@@ -9,7 +9,7 @@
 L'autorizzazione a creare e cancellare un account sintetico è distinta dalla
 prontezza tecnica. Prima di chiedere al proprietario login o interventi in Kinde,
 completare tutti i preflight automatici possibili: `main` e CI/CodeQL esatti,
-ledger D1 0021, Recovery separata, Worker/binding/flag privati, M2M con
+ledger D1 aggiornato al manifesto (readback 03/12: app 0022, Recovery 0005), Worker/binding/flag privati, M2M con
 soli scope richiesti, segreti in custodia, quota, eventi firmati e protezione
 dell'owner reale. Se un gate manca, **STOP**: niente account fittizio, cron,
 DELETE o apertura Recovery. Non riutilizzare account o UID già presenti.
