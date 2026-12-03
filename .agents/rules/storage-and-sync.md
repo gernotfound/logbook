@@ -145,9 +145,16 @@ una nuova attivazione guest sotto lo stesso lock. Il percorso
 `purgeGuestLocalData` ripete il controllo nelle fasi preflight,
 after-fence e assertStillSafe (incluso recupero di purge iniziato):
 nessun errore può essere trasformato in revoca prima della prova.
-Il controllo si basa sulla prenotazione locale condivisa: se questa
-è stata rimossa senza ritirare il marker cifrato, il percorso resta
-da proteggere con un inventario indipendente prima del cutover.
+Prima della revoca, nuova generazione o cancellazione,
+`assertNoOrphanedGuestKindeHandoff` cerca anche l'envelope guest
+cifrato: con sessione attiva lo apre tramite la DEK locale e
+rifiuta un `guestKindeHandoff` sopravvissuto alla prenotazione;
+senza guest attivo ma con ciphertext **non revocato** vieta di
+generare una nuova sessione a partire dal presunto vuoto. I dati
+corrotti/il vault non disponibile falliscono chiusi.
+Questa protezione vale per i chiamanti e la PWA aggiornati; non
+impedisce a una vecchia versione già aperta di scrivere fuori dai
+nuovi boundary e non concede un cutover.
 
 Il candidato prepara ora anche un secondo ciphertext separato,
 `guestKindeAccountEscrowStorageKey(owner)`, sigillato con la DEK

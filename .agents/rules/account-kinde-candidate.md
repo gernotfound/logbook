@@ -1189,8 +1189,15 @@ Il gateway IndexedDB `updateArchiveRecord('guest')` del candidato rifiuta ora mo
 della conferma e sotto Web Lock prima di revocare la generazione;
 `useGuestLogin` non la sostituisce con una nuova generazione;
 `purgeGuestLocalData` blocca la distruzione anche se avviata direttamente
-e nel recupero, verificando preflight/fence. Sono preservati la
-semantica di errore quando Web Locks mancano e il relativo test.
+e nel recupero, verificando preflight/fence.
+Il guard asincrono `assertNoOrphanedGuestKindeHandoff` si applica
+anche quando la prenotazione non segreta è scomparsa: rilegge
+l'envelope AEAD guest con la sessione attiva per individuare il
+marker ancora persistito e nega nuove generazioni su ciphertext
+non revocato dopo un passaggio interrotto. Nessun dato di un'altra
+identità viene adottato o eliminato per compensare l'errore.
+Sono preservati la semantica di errore quando Web Locks mancano
+e il relativo test.
 `inspectKindeGuestOwnerSwitchPreflight` confronta il marker guest,
 l'escrow AEAD, il digest della sorgente, sessione/consenso OAuth
 e snapshot RAM del tab corrente, con ri-letture a fine verifica.
