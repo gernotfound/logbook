@@ -1,4 +1,8 @@
-import { useRef } from 'react';
+import { lazy, Suspense, useRef } from 'react';
+
+const CandidateGuestTransitionGate = lazy(async () => ({
+  default: (await import('./KindeCandidateGuestTransitionGate')).KindeCandidateGuestTransitionGate,
+}));
 import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
@@ -30,7 +34,22 @@ export function GuestBanner({ onLogin }: { onLogin: () => void }) {
 
 // Until Kinde can transfer guest archives with verified ownership, never
 // invoke the old Firebase login from a guest-owned view.
-export function GuestKindeTransitionGate({ onClose }: { onClose: () => void }) {
+export function GuestKindeTransitionGate({
+  onClose, candidateIssuerOrigin,
+}: {
+  onClose: () => void;
+  // Only an explicitly configured isolated candidate caller may set this.
+  candidateIssuerOrigin?: string;
+}) {
+  if (candidateIssuerOrigin !== undefined) {
+    return <Suspense fallback={<p role="status">Caricamento verifica Kinde…</p>}>
+      <CandidateGuestTransitionGate onClose={onClose} issuerOrigin={candidateIssuerOrigin} />
+    </Suspense>;
+  }
+  return <BlockedGuestKindeTransitionGate onClose={onClose} />;
+}
+
+function BlockedGuestKindeTransitionGate({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const globalDialogOpen = useDialogStore(state => state.isOpen);
