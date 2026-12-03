@@ -40,11 +40,9 @@ export function KindeCandidateGuestModeRecoveryPanel({
         mounted.current = true;
         const invalidate = () => {
             lifetime.current += 1;
-            if (running.current) {
-                // In-flight key unwrap is invalidated on tab restoration or
-                // another tab's storage change. Keep a recoverable error UI.
-                setPhase('error');
-            } else if (!recovered.current) {
+            // Invalidate the current async key/intent observation, but keep
+            // account controls hidden until its promise has actually settled.
+            if (!running.current && !recovered.current) {
                 setPresence(readPresence());
                 setPhase('idle');
             }
@@ -80,8 +78,14 @@ export function KindeCandidateGuestModeRecoveryPanel({
                 if (mounted.current) setPhase('reload-required');
                 try { reloadDocument(); }
                 catch { if (mounted.current) setReloadError(true); }
-            }).catch(() => {
-                if (current()) setPhase('error');
+            }).catch(error => {
+                if (!mounted.current) return;
+                // A failed rollback is not evidence that account mode is still
+                // active. Do not mount login/fitness controls on uncertain mode.
+                if (error instanceof AggregateError || readPresence() !== 'pending') {
+                    setPresence('unreadable');
+                }
+                setPhase('error');
             }).finally(() => {
                 running.current = false;
             });
