@@ -1013,6 +1013,33 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(readDeviceValueStrict(name, 'guest')).toBe('editable-after-cancel');
     });
 
+    it('blocks optimistic domain edits from another current-version tab after reservation', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        const sealed = await get(guestKey);
+        const snapshot = useAppStore.getState().userData;
+        await expect(useAppStore.getState().dispatchDomainOperation({
+            type: 'profile.patch', patch: { height: '194' },
+        })).rejects.toBeInstanceOf(GuestKindeTransferFrozenError);
+        expect(useAppStore.getState().userData).toEqual(snapshot);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+        expect(await get(guestKey)).toBe(sealed);
+    });
+
+    it('does not optimistically replace a guest snapshot while a transfer reservation exists', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        const sealed = await get(guestKey);
+        const snapshot = useAppStore.getState().userData;
+        useAppStore.getState().setUserData({
+            ...snapshot!, profile: { ...snapshot!.profile, height: '199' },
+        });
+        expect(useAppStore.getState().userData).toEqual(snapshot);
+        expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
+        expect(useAppStore.getState().saveError).toMatch(/Trasferimento ospite in corso/);
+        expect(await get(guestKey)).toBe(sealed);
+    });
+
     it('never unfreezes device drafts by cancelling a reservation with an existing encrypted handoff', async () => {
         const { intent, record } = await stage();
         const name = 'draft:measurement:2026-12-03';
