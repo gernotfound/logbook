@@ -466,6 +466,21 @@ async function preparedGuestD1Orchestration(extraGuestMonths = 10) {
 }
 
 describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
+    it('rejects a login reservation before staging an owner escrow', async () => {
+        await stageGuestMarker();
+        const guestBefore = await get(guestKey);
+        const key = 'logbook:v2:guest:kinde-transfer-intent';
+        const raw = JSON.parse(localStorage.getItem(key)!);
+        localStorage.setItem(key, JSON.stringify({ ...raw, mode: 'login' }));
+        const send = mockedAccess(true, 2);
+        await expect(stageKindeGuestAccountEscrow({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(send).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBefore);
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+    });
+
     it('saves guest business under the independent Kinde DEK without owner cutover', async () => {
         const intent = await stageGuestMarker();
         const guestCipher = await get(guestKey);

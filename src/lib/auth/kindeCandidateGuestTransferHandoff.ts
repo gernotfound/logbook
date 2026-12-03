@@ -111,6 +111,9 @@ export async function stageKindeGuestTransferHandoff({
     send?: typeof fetch;
     browserCookies?: () => string;
 }): Promise<Readonly<GuestKindeHandoffRecord>> {
+    // Registration intent alone cannot prove that Kinde created a new identity.
+    // The destination still requires independent pristine D1 causal-history checks.
+    if (intent.mode !== 'register') throw new KindeCandidateBoundaryError();
     const session = captureSession();
     const localCurrent = () => stillCurrent() && session.owner === 'guest'
         && session.guestSessionId === source?.witness.guestGeneration

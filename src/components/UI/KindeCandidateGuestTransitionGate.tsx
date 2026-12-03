@@ -86,7 +86,7 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
-    const begin = (mode: 'login' | 'register') => {
+    const begin = () => {
         run(async current => {
             if (inspectKindeGuestTransferReservation().kind !== 'absent') {
                 throw new Error('Un tentativo è già presente.');
@@ -94,7 +94,7 @@ export function KindeCandidateGuestTransitionGate({
             const source = await inspectKindeGuestTransferSource(current);
             if (!current()) return;
             await beginKindeGuestTransferOAuth({
-                source, mode, issuerOrigin, stillCurrent: current,
+                source, mode: 'register', issuerOrigin, stillCurrent: current,
             });
             // Navigating away invalidates this view; the persisted marker
             // remains and must be explicitly checked on a later return.
@@ -147,10 +147,11 @@ export function KindeCandidateGuestTransitionGate({
                 non vengono trasferiti, sovrascritti né cancellati.</p>
             {ready && (
                 <div>
+                    <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
+                        Se Kinde riconosce un account già usato, i progressi ospite
+                        non devono essere importati automaticamente.</p>
                     <button className="btn btn-primary" type="button" disabled={busy}
-                        onClick={() => begin('login')}>Accedi con Kinde</button>
-                    <button className="btn" type="button" disabled={busy}
-                        onClick={() => begin('register')}>Registrati con Kinde</button>
+                        onClick={begin}>Crea un account</button>
                 </div>
             )}
             {own && !expired && (
@@ -183,7 +184,7 @@ export function KindeCandidateGuestTransitionGate({
                 <p role="alert">Operazione non confermata. I dati locali restano intatti:
                     verifica la connessione o lo stato della prenotazione prima di riprovare.</p>
             )}
-            {busy && <p role="status">Verifica in corso…</p>}
+            {busy && <p role="status" aria-live="polite">Operazione Kinde in corso…</p>}
             <button ref={closeRef} type="button" className="btn" onClick={close}>
                 Torna alla modalità locale
             </button>

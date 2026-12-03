@@ -31,7 +31,7 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferIntent', () => ({
 
 const ISSUER = 'https://kinde.example';
 const intent: KindeGuestTransferIntent = {
-    version: 1, id: 'a'.repeat(32), mode: 'login', startedAt: Date.now(),
+    version: 1, id: 'a'.repeat(32), mode: 'register', startedAt: Date.now(),
     source: {
         guestGeneration: 'c'.repeat(32), sourceRevision: 7,
         vaultEpoch: 'd'.repeat(32), guestConsentMarker: null,
@@ -77,24 +77,25 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
     it('never mounts the candidate without an explicitly configured trusted issuer', () => {
         mount(null);
         expect(screen.getByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Accedi con Kinde' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Crea un account' })).toBeNull();
         expect(inspectKindeGuestTransferReservation).not.toHaveBeenCalled();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
     });
 
-    it.each(['login', 'register'] as const)('starts %s only on explicit click, preserving guest scope', async mode => {
+    it('offers guest registration only, not a login that imports into an existing account', async () => {
         mount();
         await candidateDialog();
+        expect(screen.queryByRole('button', { name: /Accedi con Kinde/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Registrati con Kinde/ })).toBeNull();
+        expect(screen.getByText(/Se Kinde riconosce un account già usato/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', {
-            name: mode === 'login' ? 'Accedi con Kinde' : 'Registrati con Kinde',
-        }));
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         await waitFor(() => {
             expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
             expect(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeTruthy();
         });
         const [args] = vi.mocked(beginKindeGuestTransferOAuth).mock.calls[0];
-        expect(args).toMatchObject({ source, mode, issuerOrigin: ISSUER });
+        expect(args).toMatchObject({ source, mode: 'register', issuerOrigin: ISSUER });
         expect(args.stillCurrent()).toBe(true);
         expect(inspectKindeGuestTransferOAuthReturn).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferIntent).not.toHaveBeenCalled();
@@ -121,7 +122,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Accedi con Kinde' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Annulla il tentativo corrente' })).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
@@ -141,7 +142,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         );
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferIntent).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Accedi con Kinde' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Crea un account' })).toBeTruthy();
     });
 
     it('does not verify an expired intent, but permits explicit safe cancellation', async () => {
@@ -163,7 +164,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const { onClose } = mount();
         await candidateDialog();
         expect(screen.getByRole('alert').textContent).toContain('I progressi locali rimangono conservati');
-        expect(screen.queryByRole('button', { name: 'Accedi con Kinde' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Crea un account' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Annulla il tentativo corrente' })).toBeNull();
         expect(inspectKindeGuestTransferSource).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla modalità locale' }));
@@ -193,13 +194,13 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Accedi con Kinde' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         await waitFor(() => expect(capturedCurrent).not.toBeNull());
         expect(capturedCurrent!()).toBe(true);
         await act(async () => { window.dispatchEvent(new Event('pageshow')); });
         expect(capturedCurrent!()).toBe(false);
         await act(async () => { release(); });
-        expect(await screen.findByRole('button', { name: 'Accedi con Kinde' })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: 'Crea un account' })).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
     });
 
@@ -213,7 +214,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         const { onClose } = mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Accedi con Kinde' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         await waitFor(() => expect(capturedCurrent).not.toBeNull());
         expect(capturedCurrent!()).toBe(true);
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla modalità locale' }));

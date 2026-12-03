@@ -974,6 +974,20 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         return { source, intent, record };
     };
 
+    it('rejects login-mode guest handoff before Auth I/O or encrypted writes', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const original = await get(guestKey);
+        const send = trustedReads();
+        await expect(stageKindeGuestTransferHandoff({
+            source, intent, send, browserCookies: cookie, stillCurrent: () => true,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(send).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(original);
+        expect((await readLocal('guest'))?.guestKindeHandoff).toBeUndefined();
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+    });
+
     it('persists a consent-fenced marker in authenticated guest ciphertext, never in the account', async () => {
         const initial = await get(guestKey);
         const { source, intent, record } = await stage();

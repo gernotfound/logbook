@@ -88,7 +88,7 @@ export async function stageKindeGuestAccountEscrow({
     if (pre.kind !== 'staged' || pre.source !== 'intact') throw new KindeCandidateBoundaryError();
     const marker = pre.record;
     const intent = readKindeGuestTransferIntentForOwnTab();
-    if (!intent || intent.id !== marker.intentId
+    if (!intent || intent.mode !== 'register' || intent.id !== marker.intentId
         || !equal(intent.source, {
             guestGeneration: marker.guestGeneration,
             sourceRevision: marker.sourceRevision,
