@@ -222,6 +222,35 @@ dovrà ripetere tutte le verifiche di guest, sessione e consenso
 dentro il commit; questa funzione non cambia il flag guest, il vault,
 IndexedDB, il server o i dati.
 
+**Candidato v2.902.0 — prima fase di handoff durevole, guest ancora attivo:**
+`stageKindeGuestTransferHandoff()` ripete il preflight HTTP completo
+(prenotazione OAuth verificata dal Worker, sessione UID/epoch/CSRF e
+consenso salute **account** autonomo). Prima del commit raccoglie
+un digest SHA-256 dello snapshot guest osservato; nel Web Lock guest
+e nella callback **sincrona** di `updateArchiveRecord('guest')`
+ricontrolla generazione, vault, intento locale, cookie, revisione e dati.
+Scrive un solo marker `guestKindeHandoff` nel medesimo envelope AEAD
+IndexedDB, avanzando la revisione di una unità, senza copiare i dati,
+cambiare owner, inviare dati salute o simulare un ACK D1.
+`validateLocalEnvelope()` rifiuta marker malformati/versioni estranee
+e impedisce il campo sull'archivio account. `inspectStagedKindeGuestHandoff()`
+recupera l'osservazione dopo crash/riapertura della **stessa generazione
+guest** e distingue il digest/revisione obsoleti da una sorgente intatta;
+non rilegge l'Auth remoto e **non concede alcun permesso**.
+`retireStagedKindeGuestHandoffExplicitly()` elimina solo il marker
+su scelta esplicita, in una transazione cifrata e con fence guest;
+non annulla OAuth, journal o dati.
+
+**Blocco strutturale da non aggirare:** `requireUnlockedLocalKey('guest')`
+non permette di aprire il vault dopo `logbook_is_guest=false`.
+Il marker preparatorio nel vault guest **non costituisce quindi
+ancora un handoff recuperabile dal lato account**: prima del cutover
+serve un escrow cifrato che sia leggibile solo dal nuovo owner Kinde
+verificato anche dopo un crash, con idempotenza, causal journal/ACK D1
+reali e conservazione dell'archivio guest fino alla conferma.
+Non cambiare il flag guest, non montare il percorso fitness,
+non usare un UID o il tab receipt come chiave/permesso.
+
 **Non ancora implementati:** attivazione autorizzata del pannello
 sul percorso guest reale, gestione dello sblocco vault nel ritorno
 OAuth, consenso autonomo, scelta e risoluzione dei conflitti, merge
