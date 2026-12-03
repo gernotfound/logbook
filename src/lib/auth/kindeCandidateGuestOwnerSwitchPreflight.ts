@@ -2,7 +2,10 @@ import equal from 'fast-deep-equal';
 import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readTabSnapshotState } from '../sync/tabSnapshotCausality';
 import { useAppStore } from '../../store/useAppStore';
-import { readGuestKindeSourceCiphertextDigest, isGuestKindeTransferHealthConsentClear } from '../sync/guestKindeSourceCiphertext';
+import { readGuestKindeSourceCiphertextDigest, assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear } from '../sync/guestKindeSourceCiphertext';
+import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { createAndMigrateVault } from '../sync/secureArchiveMigration';
+import { userOwner } from '../sync/owner';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readKindeCandidateAccess,
@@ -13,7 +16,7 @@ import {
 } from './kindeCandidateGuestTransferIntent';
 import { inspectStagedKindeGuestHandoff } from './kindeCandidateGuestTransferHandoff';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
-import { inspectKindeGuestAccountEscrow } from './kindeCandidateGuestTransferAccountEscrow';
+import { accountLocallySafe } from './kindeCandidateGuestTransferAccountEscrow';
 
 type Observation = Readonly<{
     kind: 'guest-and-account-copies-intact';
@@ -82,15 +85,29 @@ export async function inspectKindeGuestOwnerSwitchPreflight({
         throw new KindeCandidateBoundaryError();
     }
     await assertGuestTransferSessionWitness(intent, first.principal, fence, send);
-    const escrow = await inspectKindeGuestAccountEscrow({
-        expected: first.principal, stillCurrent: fence.stillCurrent,
-        send, browserCookies,
-    });
-    if (!fence.stillCurrent() || escrow.kind !== 'sealed-account-escrow'
-        || escrow.source !== 'intact' || escrow.uid !== first.principal.uid
-        || escrow.intentId !== intent.id
-        || escrow.sourceDigest !== before.record.sourceDigest) {
-        throw new KindeCandidateBoundaryError();
+    // inspectKindeGuestAccountEscrow is an AFTER-owner-switch observer and
+    // correctly rejects guest mode. Here, use the narrow pre-switch exception
+    // already used by escrow staging: account device vault + trusted Kinde
+    // consent, but NEVER account fitness access or business initialization.
+    const owner = userOwner(first.principal.uid);
+    const safe = () => fence.stillCurrent()
+        && accountLocallySafe(owner, first.principal.healthConsentRevision);
+    if (!safe()) throw new KindeCandidateBoundaryError();
+    const grant = await createAndMigrateVault(owner, safe);
+    const scoped = () => safe() && grant.isCurrent();
+    try {
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+        const escrow = await readGuestKindeAccountEscrow(owner);
+        if (!scoped() || !escrow || escrow.uid !== first.principal.uid
+            || !equal(escrow.handoff, before.record)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        await assertGuestKindeSourceCiphertextUnchanged(
+            escrow.guestCiphertextDigest, scoped,
+        );
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+    } finally {
+        grant.release();
     }
     const ciphertextBefore = await readGuestKindeSourceCiphertextDigest();
     const after = await inspectStagedKindeGuestHandoff(fence.stillCurrent);

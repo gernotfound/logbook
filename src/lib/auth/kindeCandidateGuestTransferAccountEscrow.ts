@@ -46,7 +46,8 @@ function verifyAccess(
     }
 }
 
-function accountLocallySafe(owner: string, revision: number): boolean {
+/** Pre-cutover account escrow safety: does not treat guest mode as account fitness permission. */
+export function accountLocallySafe(owner: string, revision: number): boolean {
     try {
         if (isAccountDeletionPending(owner)
             || readBrowserValueStrict(`logbook:v2:${owner}:health-consent-withdrawal`) !== null) return false;

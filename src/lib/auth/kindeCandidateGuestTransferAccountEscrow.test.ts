@@ -40,6 +40,7 @@ import { lockAllVaults, unlockVaultForOwner, requireUnlockedLocalKey } from '../
 import { sealLocalJson } from '../sync/secureArchiveCipher';
 import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
+import * as tabSnapshot from '../sync/tabSnapshotCausality';
 import { userOwner } from '../sync/owner';
 import {
     guestKindeAccountEscrowStorageKey, parseGuestKindeAccountEscrowRecord,
@@ -587,6 +588,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
         const guestBytes = await get(guestKey);
+        vi.spyOn(tabSnapshot, 'readTabSnapshotState').mockReturnValue(undefined);
         const send = mockedAccess(true, 4);
         await expect(inspectKindeGuestOwnerSwitchPreflight({
             stillCurrent: () => true, browserCookies: cookie, send,
@@ -624,7 +626,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
             requests++;
             const response = await trusted(route, init);
-            if (requests === 11) {
+            if (requests === 5) {
                 localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'tampered-reservation');
             }
             return response;

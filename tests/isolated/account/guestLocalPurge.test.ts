@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { purgeGuestLocalData } from '../../../src/lib/db/guestLocalPurge';
 import { purgeOwnerLocalData } from '../../../src/lib/db/ownerLocalPurge';
