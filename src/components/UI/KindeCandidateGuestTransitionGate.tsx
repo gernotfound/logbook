@@ -81,13 +81,13 @@ export function KindeCandidateGuestTransitionGate({
     }, []);
 
     const run = (action: (stillCurrent: () => boolean) => Promise<void>) => {
-        if (running.current || !mounted.current) return;
+        if (running.current || !mounted.current) return Promise.resolve();
         running.current = true;
         setBusy(true);
         setError(false);
         const lease = lifetime.current;
         const stillCurrent = () => mounted.current && lifetime.current === lease;
-        void action(stillCurrent).catch(() => {
+        return action(stillCurrent).catch(() => {
             if (stillCurrent()) setError(true);
         }).finally(() => {
             running.current = false;
@@ -126,8 +126,10 @@ export function KindeCandidateGuestTransitionGate({
             if (staged.kind === 'staged') {
                 if (staged.source !== 'intact' || staged.record.intentId !== state.intent.id
                     || state.intent.mode !== 'register') throw new KindeCandidateBoundaryError();
+                // The durable marker is not a new OAuth or consent proof.
+                // Escrow staging will independently recheck the Worker witness.
                 setTransferStep({ kind: 'ready-to-prepare' });
-                setObserved(true);
+                setObserved(false);
                 return;
             }
             const observation = await inspectKindeGuestTransferOAuthReturn({ stillCurrent: current });
@@ -154,8 +156,7 @@ export function KindeCandidateGuestTransitionGate({
     const accept = (decision: KindeInitialConsentDecision): Promise<void> => {
         if (transferStep?.kind !== 'needs-account-consent') return Promise.resolve();
         const expectedOwner = { uid: transferStep.uid, fenceEpoch: transferStep.fenceEpoch };
-        return new Promise<void>(resolve => {
-            run(async current => {
+        return run(async current => {
                 const state = inspectKindeGuestTransferReservation();
                 if (state.kind !== 'own-tab' || state.expired || state.intent.mode !== 'register') {
                     throw new KindeCandidateBoundaryError();
@@ -170,10 +171,6 @@ export function KindeCandidateGuestTransitionGate({
                     throw new KindeCandidateBoundaryError();
                 }
                 setTransferStep({ kind: 'ready-to-prepare' });
-            });
-            // The form's asynchronous contract is observed by the parent run;
-            // it never treats a callback resolution as a trusted consent ACK.
-            resolve();
         });
     };
 
