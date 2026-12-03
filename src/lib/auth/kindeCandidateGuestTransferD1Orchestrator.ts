@@ -1,10 +1,11 @@
+import equal from 'fast-deep-equal';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
-    type KindeCandidateAccess,
+    readKindeCandidateAccess, type KindeCandidateAccess,
 } from './kindeCandidateClient';
 import { deliverKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Delivery';
 import {
@@ -53,6 +54,14 @@ export async function runKindeGuestImportD1Candidate({
         if (!current()) throw new KindeCandidateBoundaryError();
     };
     const request = { expected, stillCurrent: current, send, browserCookies };
+    // A readable CSRF cookie is not Kinde authorization. Authenticate the
+    // account and its independent health consent BEFORE opening its vault.
+    const first = await readKindeCandidateAccess({
+        stillCurrent: current, send, browserCookies,
+    });
+    requireCurrent();
+    if (first.kind !== 'consent-confirmed'
+        || !equal(first.principal, expected)) throw new KindeCandidateBoundaryError();
     const inspectOwner = async () => {
         requireCurrent();
         const grant = await unlockVaultForOwner(owner, current);

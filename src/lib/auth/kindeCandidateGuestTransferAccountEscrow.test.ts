@@ -2047,6 +2047,55 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
     });
 
+
+    it('refuses a different Kinde principal before opening the guest-import owner vault', async () => {
+        const fixture = await preparedGuestD1Orchestration();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        await expect(runKindeGuestImportD1Candidate({
+            expected: { ...principal, uid: 'k_' + 'B'.repeat(43) },
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(fixture.commit).not.toHaveBeenCalled();
+        expect(fixture.controlRead).not.toHaveBeenCalled();
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(fixture.guestCopy);
+    });
+
+    it('restarts from the same D1 receipt after a commit succeeds but receipt read fails', async () => {
+        const fixture = await preparedGuestD1Orchestration();
+        const originalReceipt = fixture.receipt.getMockImplementation()!;
+        let failReceiptAfterCommit = true;
+        fixture.receipt.mockImplementation(async (batch: CloudReplicaBatch) => {
+            if (fixture.receipts.size > 0 && failReceiptAfterCommit) {
+                failReceiptAfterCommit = false;
+                throw new Error('Synthetic D1 receipt lookup offline');
+            }
+            return originalReceipt(batch);
+        });
+        await expect(runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 50),
+        })).rejects.toThrow(/receipt lookup offline/);
+        expect(fixture.receipts.size).toBe(1);
+        const firstReceipt = [...fixture.receipts.values()][0];
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.cloudflareDelivery?.batch).toEqual(firstReceipt);
+            expect(local.guestKindeD1Acknowledgement).toBeUndefined();
+            expect(local.pending.length).toBeGreaterThan(0);
+        } finally { grant.release(); }
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
+        expect(fixture.receipts.size).toBe(2);
+        expect(fixture.commit).toHaveBeenCalledTimes(2);
+        expect(fixture.commit.mock.calls[0][0]).toEqual(firstReceipt);
+        expect(await get(guestKey)).toBe(fixture.guestCopy);
+    });
+
     it('rejects invalid batch budgets before opening the owner vault or touching D1', async () => {
         const fixture = await preparedGuestD1Orchestration();
         const original = await get('logbook:v2:' + OWNER);

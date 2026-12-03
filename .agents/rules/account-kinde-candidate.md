@@ -1141,10 +1141,24 @@ barriera di invio autonoma dal consenso account Kinde e viene riletta
 prima/dopo il digest ciphertext. Il readback distingue questa divergenza
 sul guest da un'eventuale copia account D1 già confermata.
 
-**Stato:** codice candidato in attesa di gate exact-SHA; non è una prova
-Production, né completa il loop automatico, il freeze cross-owner, la
-gestione conflitti o il cutover. Il preflight standard continua a
-restituire `multi-batch-required`; un client pubblico non può attivare
+**Orchestrazione candidata (PR #1666):**
+`runKindeGuestImportD1Candidate` non è invocato dalla UI. Richiede
+`readKindeCandidateAccess` con consenso trusted prima di sbloccare il
+vault account; fissa lo stesso CSRF/session fence per l'intera esecuzione.
+Rilegge l'owner vault fra ogni passo e decide solo da journal, intento
+immutabile e ultimo testimone ACK: nessun ACK → staging primo prefisso;
+intento salvato → sender receipt-first; ACK parziale → readback AEAD
+completo e staging del successivo; ACK finale → ulteriore readback.
+Ogni esecuzione termina dopo al massimo 1–16 batch, oppure subito su
+divergenza, errore ambiguo, consenso ritirato o sessione cambiata.
+Una ripresa deve cercare la ricevuta dell'intento originale; non può
+ruotare batchId, nonce, writer o sessione per ottenere un ACK apparente.
+Restituire un prefisso confermato **non** significa import completo.
+
+**Stato:** codice candidato in attesa del gate exact-SHA della nuova
+orchestrazione. Non sostituisce il freeze cross-owner, gestione conflitti
+o cutover. Il preflight standard continua a restituire
+`multi-batch-required`; un client pubblico non può attivare
 l'opt-in o la UI account fitness. Prima dell'uso reale verificare
 collisioni, crash, risposta persa, lease scaduti, revoca, secondo device
 e Safari; nessun ACK o readback è un permesso di purge del guest.
