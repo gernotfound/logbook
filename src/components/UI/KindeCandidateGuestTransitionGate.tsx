@@ -67,10 +67,8 @@ export function KindeCandidateGuestTransitionGate({
     useEffect(() => {
         lifetime.current += 1;
         mounted.current = true;
-        // Page restore or a concurrent tab must never retain a visible
-        // attestation as a usable owner grant. No remote probe runs here.
-        // pagehide can precede a BFCache restore; focus may be the only event
-        // when returning to an older tab. Both must revoke in-flight leases.
+        // Focus may restore a stale tab without pageshow. pagehide also
+        // revokes pending async attestations before a BFCache restoration.
         const invalidateLease = () => { lifetime.current += 1; };
         const invalidate = () => {
             if (!mounted.current) return;

@@ -479,7 +479,6 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalledTimes(1);
     });
 
-
     it('a focus return hides a stale copy verification before any account-mode pivot', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
         const uid = 'k_' + 'A'.repeat(43);
@@ -514,23 +513,23 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
 
     it.each(['pageshow', 'pagehide', 'focus'] as const)(
         'a %s event invalidates an in-flight redirect without dropping the guest', async eventName => {
-        let capturedCurrent: (() => boolean) | null = null;
-        let release!: () => void;
-        vi.mocked(beginKindeGuestTransferOAuth).mockImplementationOnce(async args => {
-            capturedCurrent = args.stillCurrent;
-            await new Promise<void>(resolve => { release = resolve; });
-            if (!args.stillCurrent()) throw new Error('restore superseded action');
-        });
-        mount();
-        await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
-        await waitFor(() => expect(capturedCurrent).not.toBeNull());
-        expect(capturedCurrent!()).toBe(true);
-        await act(async () => { window.dispatchEvent(new Event(eventName)); });
-        expect(capturedCurrent!()).toBe(false);
-        await act(async () => { release(); });
-        expect(await screen.findByRole('button', { name: 'Crea un account' })).toBeTruthy();
-        expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
+            let capturedCurrent: (() => boolean) | null = null;
+            let release!: () => void;
+            vi.mocked(beginKindeGuestTransferOAuth).mockImplementationOnce(async args => {
+                capturedCurrent = args.stillCurrent;
+                await new Promise<void>(resolve => { release = resolve; });
+                if (!args.stillCurrent()) throw new Error('restore superseded action');
+            });
+            mount();
+            await candidateDialog();
+            fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
+            await waitFor(() => expect(capturedCurrent).not.toBeNull());
+            expect(capturedCurrent!()).toBe(true);
+            await act(async () => { window.dispatchEvent(new Event(eventName)); });
+            expect(capturedCurrent!()).toBe(false);
+            await act(async () => { release(); });
+            expect(await screen.findByRole('button', { name: 'Crea un account' })).toBeTruthy();
+            expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the wait dialog open while a transfer-critical action is running', async () => {
