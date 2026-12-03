@@ -29,6 +29,17 @@ export async function logoutActiveGuestSession({
     skipConfirm, isGuestRef, setIsGuest, setGuestMigrationStatus, purgeGuest,
 }: GuestLogoutDependencies): Promise<void> {
     if (!isActiveGuestSession()) return;
+    try {
+        assertNoPendingKindeGuestTransferForLifecycle();
+    } catch (error) {
+        if (error instanceof GuestKindeTransferFrozenError) {
+            await useDialogStore.getState().showAlert(
+                'Trasferimento ospite in corso. Per preservare i dati, riprendi o annulla in sicurezza il trasferimento prima di uscire.',
+            );
+            return;
+        }
+        throw error;
+    }
     const requestedSession = captureSession();
     if (!skipConfirm) {
         const confirmed = await useDialogStore.getState().showConfirm(
