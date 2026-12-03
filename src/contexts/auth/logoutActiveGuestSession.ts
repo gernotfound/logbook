@@ -51,6 +51,9 @@ export async function logoutActiveGuestSession({
     const purgeOutcome = await Promise.resolve().then(() => withGuestLifecycleLock(async () => {
         // A new guest generation may have replaced the one that confirmed.
         if (!isCurrentSession(requestedSession)) return { purgeError: undefined };
+        // Recheck AFTER the confirmation and inside the same cross-tab lock
+        // used by reservation and escrow staging. Never revoke first.
+        assertNoPendingKindeGuestTransferForLifecycle();
         revokeGuestSession();
         useDialogStore.getState().cancelAll();
         useAppStore.getState().cancelPendingSyncs();
