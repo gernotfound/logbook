@@ -4,7 +4,6 @@ import { MUSCLES } from '../../lib/constants/muscles';
 import { getMuscleName } from '../../lib/calc/muscleNames';
 import { expandMusclePaths, getMuscleForPath, getMusclePathStyle } from '../../lib/calc/muscleMapPresentation';
 
-const MUSCLE_NAMES_MAP = new Map<string, string>(MUSCLES.map(m => [m.id, m.name]));
 const EMPTY_MUSCLES: string[] = [];
 
 interface MuscleModelProps {
@@ -46,7 +45,7 @@ export default function MuscleModel({
             const pathId = target.dataset.musclePath;
             const logicId = pathId ? getMuscleForPath(pathId) : undefined;
             if (logicId) {
-                const name = MUSCLE_NAMES_MAP.get(logicId) || logicId;
+                const name = getMuscleName(logicId);
                 const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
                 if (!isTouch) {
                     setTooltip({

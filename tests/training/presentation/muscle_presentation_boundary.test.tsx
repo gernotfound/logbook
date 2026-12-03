@@ -6,6 +6,7 @@ import MuscleModel from '../../../src/components/Training/MuscleModel';
 import { ExerciseSearchOption } from '../../../src/components/Training/ExerciseSearchOption';
 import { muscleList, muscleName } from '../../../src/components/Training/exercises/exerciseArchivePresentation';
 import type { ExerciseLibraryItem } from '../../../src/types';
+import { MUSCLES } from '../../../src/lib/constants/muscles';
 import { getMuscleName as getPureMuscleName } from '../../../src/lib/calc/muscleNames';
 import { getMuscleName as getSearchMuscleName } from '../../../src/lib/calc/workoutMuscleSearch';
 import { getMuscleName as getCycleMuscleName } from '../../../src/lib/trainingCycleStrategy';
@@ -67,6 +68,11 @@ describe('training muscle presentation boundary', () => {
         fireEvent.click(option);
         expect(onHover).toHaveBeenCalledTimes(1);
         expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('requires unique muscle IDs for the canonical lookup map', () => {
+        expect(MUSCLES.length).toBeGreaterThan(0);
+        expect(new Set(MUSCLES.map(muscle => muscle.id)).size).toBe(MUSCLES.length);
     });
 
     it('uses one canonical lookup across existing exports without loading a search index for labels', () => {
