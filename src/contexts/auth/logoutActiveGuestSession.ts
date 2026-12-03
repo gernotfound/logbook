@@ -8,6 +8,7 @@ import {
 } from '../../lib/sync/session';
 import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
 import { removeBrowserValue } from '../../lib/sync/browserStorage';
+import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
 
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type GuestLogoutDependencies = {
