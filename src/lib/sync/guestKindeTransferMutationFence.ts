@@ -6,6 +6,15 @@ import { stableStorageKeyInventory } from './stableStorageKeyInventory';
 const GUEST_TRANSFER_INTENT = 'logbook:v2:guest:kinde-transfer-intent';
 const GUEST_DEVICE_PREFIX = 'logbook:v2:guest:';
 
+/** A new guest generation or destructive logout cannot retire the only
+ * provenance of an in-progress account escrow. A malformed reservation is
+ * pending, not empty. Call while holding the guest lifecycle Web Lock. */
+export function assertNoPendingKindeGuestTransferForLifecycle(): void {
+    if (readBrowserValueStrict(GUEST_TRANSFER_INTENT) !== null) {
+        throw new GuestKindeTransferFrozenError();
+    }
+}
+
 export class GuestKindeTransferFrozenError extends Error {
     constructor() {
         super('Trasferimento ospite in corso: modifica non salvata. Annulla il passaggio prima di modificare i dati.');
