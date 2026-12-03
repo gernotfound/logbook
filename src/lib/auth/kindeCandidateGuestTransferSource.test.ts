@@ -602,6 +602,7 @@ describe('Kinde account preflight for an explicit guest transfer (read-only)', (
         const responses = [
             reply(principal), reply(principal),
             reply({ status: 'matched', uid: UID, fenceEpoch: 1 }),
+            reply(principal), reply(principal),
         ];
         const send = vi.fn<typeof fetch>().mockImplementation(async route => {
             const response = responses.shift();
@@ -620,6 +621,7 @@ describe('Kinde account preflight for an explicit guest transfer (read-only)', (
         await expect(inspectKindeGuestTransferOAuthReturn({
             send, stillCurrent: () => true, browserCookies: cookie,
         })).rejects.toThrow();
+        expect(send).toHaveBeenCalledTimes(5);
         expect((await readLocal('guest'))?.data.profile?.height).toBe('188');
         expect(readKindeGuestTransferIntentForOwnTab()?.id).toBe(intent.id);
         expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
