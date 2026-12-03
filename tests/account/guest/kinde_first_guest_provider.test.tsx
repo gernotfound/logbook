@@ -200,7 +200,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(isActiveGuestSession()).toBe(true);
         expect(purge).not.toHaveBeenCalled();
         expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            expect.stringContaining('trasferimenti ospite in sospeso'),
+            expect.stringContaining('Trasferimento ospite in corso'),
         );
     });
 
