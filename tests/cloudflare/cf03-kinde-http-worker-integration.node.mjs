@@ -501,7 +501,7 @@ void test('private Kinde Worker stays unrouted with OAuth paths and a disabled D
   assert.equal(candidate.services[0].service, gate.name);
   assert.equal(candidate.ratelimits[0].name, 'AUTH_RATE_LIMITER');
   assert.deepEqual(publicFrontend.assets.run_worker_first, ['/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
-    '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback', '/api/auth/kinde/deletion/status',
+    '/api/auth/kinde/transfer/status', '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback', '/api/auth/kinde/deletion/status',
     '/api/auth/kinde/deletion/event',
     '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES]);
   assert.equal(publicFrontend.main, './auth-proxy.mjs');
@@ -512,4 +512,45 @@ void test('module entrypoint is a safe candidate Worker with strict 404 on unsup
   const response = await kindeHttpWorker.fetch(new Request(ORIGIN + '/api/auth/unknown'), {});
   assert.equal(response.status, 404);
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
+});
+
+void test('OAuth guest witness status verifies original intent, current session and CSRF', async () => {
+  const f = await fixture();
+  try {
+    const id = 'c'.repeat(32);
+    const req = f.post(START);
+    const headers = new Headers(req.headers);
+    headers.set('accept', 'application/json');
+    headers.set('x-logbook-guest-transfer-intent', id);
+    const started = await f.handler(new Request(req, { headers }), f.env);
+    assert.equal(started.status, 200);
+    const auth = new URL((await started.json()).authorizationUrl);
+    const callback = f.authorizeBrowser(auth, ORIGIN);
+    const oauthCookie = started.headers.getSetCookie()[0].split(';')[0];
+    const complete = await f.handler(new Request(callback, { headers: { cookie: oauthCookie } }), f.env);
+    assert.equal(complete.status, 303);
+    const cookies = complete.headers.getSetCookie();
+    const cookie = cookies.map(item => item.split(';')[0]).join('; ');
+    const csrf = cookies[1].split(';')[0].split('=')[1];
+    const ask = (identifier, currentCookie = cookie, currentCsrf = csrf) => {
+      const request = f.post('/api/auth/kinde/transfer/status', currentCookie, currentCsrf);
+      const h = new Headers(request.headers);
+      h.set('x-logbook-guest-transfer-intent', identifier);
+      return f.handler(new Request(request, { headers: h }), f.env);
+    };
+    const matched = await ask(id);
+    assert.equal(matched.status, 200);
+    const principal = await (await f.handler(f.post(SESSION, cookie), f.env)).json();
+    assert.deepEqual(await matched.json(), {
+      status: 'matched', uid: principal.uid, fenceEpoch: principal.fenceEpoch,
+    });
+    assert.equal((await ask('d'.repeat(32))).status, 409);
+    assert.equal((await ask(id, cookie, 'A'.repeat(43))).status, 403);
+    assert.equal((await ask(id, '')).status, 401);
+    assert.equal((await ask('malformed')).status, 400);
+    const next = await f.login();
+    assert.equal((await ask(id, next.cookie, next.csrf)).status, 409);
+    assert.equal((await ask(id)).status, 200);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_documents').get().n, 0);
+  } finally { f.close(); }
 });

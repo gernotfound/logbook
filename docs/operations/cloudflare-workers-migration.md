@@ -3,6 +3,37 @@
 > **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
 
 
+## CF-03 — Login Kinde post-`0022` verificato (03/12/2026)
+
+Il proprietario ha completato un accesso in finestra privata su
+`thelogbook.me`, con schermata `identity-verified` e nessun errore console
+riferito. Readback D1 Production senza dati personali: **una sessione
+nuova rispetto all'applicazione della `0022`**, non revocata e non scaduta;
+Recovery confermata `5/sealed/generation=1`. La funzionalità guest OAuth
+session witness di #1655 resta *draft* e non distribuita; non sono
+attestati trasferimento guest, consenso sanitario o funzionalità fitness.
+
+## CF-03 — Migration `0022` applicata alla sola D1 Production (02/12/2026)
+
+**GO separato del proprietario, eseguito sul percorso protetto:**
+[workflow manuale D1 #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
+`success` sullo SHA esatto `main 6ea022c4936883dca7d5f30238ea633980783bc5`.
+Preflight `21/5`, verifica source SQL hash e lease main/CodeQL PASS;
+Wrangler `4.159.0` ha applicato **solo**
+`0022_guest_oauth_session_witness.sql` alla D1 applicativa.
+Postflight `22/5` PASS. Readback indipendente Cloudflare:
+`auth_sessions.guest_transfer_hash`, `auth_oauth_attempts.guest_transfer_hash`
+e indice `auth_sessions_unique_guest_transfer` presenti; Recovery
+inalterata (`5/sealed/generation=1`, zero denials). Census applicativo:
+1 principal, 1 sessione, zero tentativi OAuth e zero richieste erasure,
+con invarianti pre/post osservati. Nessun reset/restore/trasferimento
+guest né cambio Recovery eseguito. **Il callback OAuth guest #1655 non è
+integrato**: CI della PR e schema D1 non attestano un login reale,
+il trasferimento dati né GO fitness. Il blocco schema è rimosso; prima
+del merge OAuth restano gli altri gate e il mandato di rilascio.
+
+---
+
 ## HOST-1 — DNSSEC Cloudflare firmato, in attesa del DS IONOS (02/12/2026)
 
 **Azione eseguita con GO specifico, non una simulazione:** Cloudflare Production `thelogbook.me` — `PATCH /zones/{zone_id}/dnssec` soltanto con `status=active` alle **11:02:50 UTC** del 02/12/2026. Risposta e GET ripetuti: **`pending`**. Nessun DS aggiunto al registro `.me` in questa fase. La zona resta `active` sul piano Free, nameserver e 11 record DNS (inclusa posta) invariati. Il checkpoint «riscontro IONOS» qui sotto è precedente alla firma, non lo stato corrente.
@@ -38,20 +69,25 @@
 > per migrazioni o attivazioni usare soltanto preflight/manifesti approvati
 > contro l'inventario live e richiedere il GO pertinente. [#1053](https://github.com/gernotfound/logbook/issues/1053) · [quadro operativo](cloudflare-current-state.md).
 
-> **Workflow ritirati:** `cloudflare-d1-isolated-migrations.yml` e
-> `cloudflare-recovery-d1-migrations.yml` non esistono più nel tree corrente.
-> Il primo conteneva anche il bootstrap una tantum delle nuove D1, già
-> completato (20 migrazioni applicative, 5 Recovery). La successiva `0021`
-> è stata applicata il 30/11 con il [workflow stabile di manutenzione Production](../../.github/workflows/cloudflare-d1-production-migrations.yml),
-> manuale main-only e bloccato da preflight/schema/SQL pinnati:
-> [run #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339).
-> Il readback Cloudflare conferma ora ledger 21/5; questa esecuzione non
-> prova una validità futura del token o permessi IAM minimi.
-> Per ogni ulteriore modifica di schema
-> occorrono nuovi gate e autorizzazione specifica. Non usare gli script
-> storici di prova sul live. Il percorso di manutenzione rimane stabile;
-> ulteriori migrazioni richiedono un aggiornamento revisionato dei pin e
-> del preflight, non un workflow temporaneo concorrente.
+> **Storia e percorso attuale distinti:** i workflow di bootstrap
+> `cloudflare-d1-isolated-migrations.yml` e
+> `cloudflare-recovery-d1-migrations.yml` sono ritirati. La `0021`
+> fu applicata il 30/11 al database applicativo Production tramite
+> [workflow main-only](../../.github/workflows/cloudflare-d1-production-migrations.yml)
+> ([run storica #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339)).
+> La PR [#1656](https://github.com/gernotfound/logbook/pull/1656)
+> ha **integrato soltanto** la migration additiva `0022`, il
+> verificatore `scripts/verify-cf03-0022-d1-migration.mjs` e il nuovo
+> pin del workflow **manuale**. Nessun merge esegue il workflow D1:
+> al readback Cloudflare del 02/12/2026, prima di un GO per la `0022`,
+> il ledger applicativo era **21**, Recovery **5/sealed**.
+> La sorgente SQL `0022` su `main` non equivale al suo rilascio
+> remoto; l'esecuzione richiede approvazione specifica per la D1 applicativa
+> Production, preflight 21/5, controllo exact-SHA/CodeQL, postflight 22/5.
+> Il vecchio **verificatore** della `0021` resta immutabile e rifiuta
+> manifesti successivi. Non utilizzare script storici per scrivere sul live,
+> non applicare la `0022` a Recovery e non distribuire OAuth #1655 prima
+> della prova di compatibilità dello schema remoto.
 
 ## HOST-1 — HSTS attivato: checklist di verifica e recupero (01/12/2026)
 

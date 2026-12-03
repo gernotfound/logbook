@@ -25,7 +25,7 @@ function sequence(target, names) {
   return historical;
 }
 
-/** The 0021 Production workflow stays pinned and must reject this new file. */
+/** The historical 0021 verifier must still reject any subsequent migration. */
 export function verifyGuestMigrationSource({
   appNames = readdirSync(TARGETS.app.dir).filter(name => name.endsWith('.sql')).sort(),
   recoveryNames = readdirSync(TARGETS.recovery.dir).filter(name => name.endsWith('.sql')).sort(),

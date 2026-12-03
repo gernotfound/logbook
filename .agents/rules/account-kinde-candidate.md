@@ -123,25 +123,54 @@ vault, mai i business data. `revalidateKindeGuestTransferIntent()` richiede
 anche che l'archivio sorgente cifrato coincida ancora con quanto osservato.
 Una copia autentica non autorizza comunque l'importazione in Kinde.
 
-**Preflight post-accesso solo candidato (02/12/2026):** `inspectKindeGuestTransferAccountPreflight()`
-controlla una prenotazione esplicita ancora valida nella scheda originaria,
-verifica il vault guest originale prima e dopo tre letture HTTP trusted
-(sessione Kinde → consenso D1 → sessione Kinde), esige un consenso Kinde
-autonomo `active` e un cookie CSRF di sessione immutato. Ritorna soltanto
-identità/epoch/revisione osservati, senza business data, grant, commit,
-ACK, import, purge o scritture Production. Un cambio guest, scheda,
-consenso o incarnazione Kinde fallisce chiuso. **Non** prova che quel
-principal corrisponda al redirect OAuth che aveva originato la
-prenotazione: il binding state/callback firmato resta un prerequisito
-del futuro writer, così come recheck owner/guest nella transazione.
+**Preflight post-accesso solo candidato:** `inspectKindeGuestTransferAccountPreflight()`
+controlla la prenotazione esplicita della scheda originaria e il vault
+guest prima e dopo le letture trusted di sessione e consenso Kinde.
+Richiede anche `POST /api/auth/kinde/transfer/status` con CSRF di
+sessione immutato e lo stesso ID casuale: il Worker privato prova che
+l'hash della prenotazione era stato salvato nel tentativo OAuth consumato
+una sola volta e poi nella **sessione attuale**, con UID/epoch verificati.
+Un OAuth ordinario o una nuova sessione dello stesso UID non bastano.
+Il risultato attesta solo il callback osservato: nessun grant, import,
+commit, ricevuta D1, purge o scrittura sanitaria. Cambio guest, scheda,
+consenso, UID, epoch o sessione fallisce chiuso. Anche il futuro writer
+dovrà ripetere i controlli owner/guest dentro la transazione durevole.
 
-**Non ancora implementati:** correlazione con l'esito OAuth firmato della
-stessa navigazione, scelta UX, consenso sanitario Kinde trusted, merge
-causale, commit IndexedDB per owner, receipt D1 e cleanup guest solo
-dopo conferma autorevole. Il pubblico resta `identityOnly`, con blocco
+**Prerequisito di rilascio del candidato:** la migration applicativa
+`0022_guest_oauth_session_witness.sql` aggiunge due colonne e un indice
+di unicità. I nuovi Worker usano le colonne anche nel normale login:
+**non integrare o distribuire quel codice sulla D1 ancora a 0021**.
+Il verificatore read-only `scripts/verify-cf03-0022-d1-migration.mjs`
+attesta la sequenza 21→22 e Recovery invariata ma non applica SQL.
+Il **verificatore storico della 0021** deve continuare a rifiutare
+manifesti successivi, mentre il workflow di manutenzione Production
+`.github/workflows/cloudflare-d1-production-migrations.yml`, integrato
+nella PR #1656, è ora pin-nato alla sola 0022: manuale su `main`,
+con verifica exact-SHA, preflight e postflight 21→22. Il merge dello
+schema nel repository **non** lo applica sul provider: l'esecuzione
+di Wrangler sulla D1 applicativa Production richiede un GO separato,
+readback e conferma della compatibilità prima del deploy OAuth #1655.
+
+**Checkpoint Production (02/12/2026):** [workflow main-only #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
+`completed/success` su `main 6ea022c4` dopo GO separato: SQL `0022`
+applicato soltanto alla D1 applicativa. Readback Cloudflare indipendente:
+ledger **22**, entrambe le colonne `guest_transfer_hash` e indice parziale
+unico presenti; **Recovery 5/sealed/generation 1**. La sessione già
+presente è rimasta nel database. **Verifica successiva (03/12/2026):**
+il product owner ha mostrato una finestra privata con sessione Kinde
+riconosciuta e nessun errore console riferito; readback D1 in sola lettura
+conferma una nuova sessione non revocata/non scaduta, emessa dopo `0022`.
+Ciò prova solo l'accesso Kinde ordinario, non il callback witness della
+#1655 ancora non distribuita, né consenso, dati fitness o guest transfer. La #1655 resta un candidato non distribuito,
+non autorizzato al merge dalla sola esecuzione dello schema.
+
+**Non ancora implementati:** avvio UI del tentativo guest associato a
+OAuth, scelta e risoluzione dei conflitti, merge causale, commit IndexedDB
+per owner, ACK autentico D1 e cleanup guest solo dopo conferma server.
+Il consenso guest non è mai ereditato dall'account, che deve averlo
+accettato autonomamente. Il pubblico resta `identityOnly`, con blocco
 guest→Kinde; questi helper non sono montati nella PWA e non costituiscono
-GO fitness né prova Safari/Production. La sola prenotazione non assegna
-dati o autorizzazioni al futuro UID.
+GO fitness né prova Safari/Production.
 
 ## Integrazioni candidate e checkpoint datati
 

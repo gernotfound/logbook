@@ -123,3 +123,68 @@ void test('OAuth state expiry pruning removes at most 16 per start and preserves
     assert.equal(f.calls(), 1);
   } finally { f.close(); }
 });
+
+void test('guest OAuth witness lives only on the verified callback session', async () => {
+  const f = await fixture();
+  try {
+    const id = 'a'.repeat(32);
+    const req = f.startRequest();
+    const headers = new Headers(req.headers);
+    headers.set('accept', 'application/json');
+    headers.set('x-logbook-guest-transfer-intent', id);
+    const started = await f.oauth.start(f.db, new Request(req, { headers }));
+    assert.equal(started.status, 200);
+    assert.equal(started.headers.get('Cache-Control'), 'no-store');
+    assert.equal(started.headers.has('Location'), false);
+    const auth = new URL((await started.json()).authorizationUrl);
+    const expected = createHash('sha256').update('TheLogBook:CF03:guest-transfer:v1:' + id).digest('hex');
+    assert.equal(f.sqlite.prepare('SELECT guest_transfer_hash FROM auth_oauth_attempts').get().guest_transfer_hash,
+      expected);
+    const attempt = { state: auth.searchParams.get('state'), nonce: auth.searchParams.get('nonce'),
+      cookie: started.headers.getSetCookie()[0].split(';')[0] };
+    const accepted = await f.oauth.complete(f.db, f.callback(attempt, 'guest-confirmed'));
+    assert.equal(accepted.status, 303);
+    assert.equal(accepted.headers.getSetCookie().length, 2);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
+    assert.equal(f.sqlite.prepare('SELECT guest_transfer_hash FROM auth_sessions').get().guest_transfer_hash,
+      expected);
+    assert.equal((await f.oauth.complete(f.db, f.callback(attempt, 'guest-confirmed'))).status, 400);
+    const regular = await f.start();
+    assert.equal((await f.oauth.complete(f.db, f.callback(regular, 'regular-confirmed'))).status, 303);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE guest_transfer_hash IS NULL').get().n, 1);
+  } finally { f.close(); }
+});
+
+void test('guest OAuth malformed ID and double-binding fail closed with no new session cookie', async () => {
+  const f = await fixture();
+  try {
+    for (const id of ['bad', 'A'.repeat(32), 'a'.repeat(33)]) {
+      const req = f.startRequest();
+      const headers = new Headers(req.headers);
+      headers.set('accept', 'application/json');
+      headers.set('x-logbook-guest-transfer-intent', id);
+      assert.equal((await f.oauth.start(f.db, new Request(req, { headers }))).status, 400);
+    }
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
+    async function begin() {
+      const req = f.startRequest();
+      const headers = new Headers(req.headers);
+      headers.set('accept', 'application/json');
+      headers.set('x-logbook-guest-transfer-intent', 'b'.repeat(32));
+      const response = await f.oauth.start(f.db, new Request(req, { headers }));
+      assert.equal(response.status, 200);
+      const url = new URL((await response.json()).authorizationUrl);
+      return { cookie: response.headers.getSetCookie()[0].split(';')[0],
+        state: url.searchParams.get('state'), nonce: url.searchParams.get('nonce') };
+    }
+    const first = await begin();
+    assert.equal((await f.oauth.complete(f.db, f.callback(first, 'first-bind'))).status, 303);
+    const initialHash = f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash;
+    const second = await begin();
+    const denied = await f.oauth.complete(f.db, f.callback(second, 'second-bind'));
+    assert.equal(denied.status, 503);
+    assert.equal(denied.headers.has('set-cookie'), false);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash, initialHash);
+  } finally { f.close(); }
+});
