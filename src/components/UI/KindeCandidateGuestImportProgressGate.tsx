@@ -31,38 +31,68 @@ export function KindeCandidateGuestImportProgressGate({
     const [outcome, setOutcome] = useState<KindeGuestImportD1RunOutcome | null>(null);
     const active = useRef(false);
     const running = useRef(false);
+    const lifetime = useRef(0);
     const latestSession = useRef(session);
     latestSession.current = session;
 
     useEffect(() => {
         active.current = true;
         let alive = true;
+        let probe = 0;
         const inspect = async () => {
+            const ticket = ++probe;
             if (!owner || !principal) {
                 if (alive) setPresence('unreadable');
                 return;
             }
             try {
                 const value = await get<unknown>(guestKindeAccountEscrowStorageKey(owner));
-                if (!alive) return;
+                if (!alive || ticket !== probe) return;
                 setPresence(value === undefined ? 'absent'
                     : typeof value === 'string' && value.startsWith('tlb-sealed:v1:')
                         ? 'escrow-present' : 'unreadable');
             } catch {
-                if (alive) setPresence('unreadable');
+                if (alive && ticket === probe) setPresence('unreadable');
             }
         };
+        const recheck = () => {
+            lifetime.current += 1;
+            if (!alive) return;
+            setOutcome(null);
+            setFailed(running.current);
+            if (running.current) return;
+            setPresence('checking');
+            void inspect();
+        };
+        const onPageHide = () => { lifetime.current += 1; };
         void inspect();
-        return () => { alive = false; active.current = false; };
+        // IndexedDB does not broadcast mutations to this view. A tab restore,
+        // new focus or same-origin storage change invalidates any displayed
+        // readback; only an explicit fresh D1 run can confirm it again.
+        window.addEventListener('focus', recheck);
+        window.addEventListener('pageshow', recheck);
+        window.addEventListener('storage', recheck);
+        window.addEventListener('pagehide', onPageHide);
+        return () => {
+            alive = false;
+            active.current = false;
+            lifetime.current += 1;
+            window.removeEventListener('focus', recheck);
+            window.removeEventListener('pageshow', recheck);
+            window.removeEventListener('storage', recheck);
+            window.removeEventListener('pagehide', onPageHide);
+        };
     }, [owner, view.generation, principal?.uid]);
 
     const resume = () => {
         if (running.current || !principal || !owner || presence !== 'escrow-present') return;
         const pinned = { ...principal };
         const generation = view.generation;
+        const lease = lifetime.current;
         const current = () => {
             const observed = latestSession.current.view;
-            return active.current && observed.phase === 'consent-confirmed'
+            return active.current && lifetime.current === lease
+                && observed.phase === 'consent-confirmed'
                 && observed.generation === generation
                 && observed.principal.uid === pinned.uid
                 && observed.principal.fenceEpoch === pinned.fenceEpoch
