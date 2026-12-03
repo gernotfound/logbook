@@ -88,7 +88,11 @@ export function KindeCandidateGuestImportProgressGate({
 
     const resume = () => {
         if (running.current || !principal || !owner || presence !== 'escrow-present') return;
-        const pinned = { ...principal };
+        const pinned = {
+            uid: principal.uid,
+            fenceEpoch: principal.fenceEpoch,
+            healthConsentRevision: principal.healthConsentRevision,
+        };
         const generation = view.generation;
         const lease = lifetime.current;
         const current = () => {
