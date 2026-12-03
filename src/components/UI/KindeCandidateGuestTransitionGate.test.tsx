@@ -12,6 +12,10 @@ import {
     inspectKindeGuestTransferReservation,
 } from '../../lib/auth/kindeCandidateGuestTransferIntent';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
+import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
+import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
+import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGuestTransferHandoff';
+import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferStart', () => ({
     beginKindeGuestTransferOAuth: vi.fn(),
@@ -29,6 +33,19 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferIntent', () => ({
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferCancellation', () => ({
     cancelKindeGuestTransferSafely: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateClient', async importOriginal => ({
+    ...await importOriginal<typeof import('../../lib/auth/kindeCandidateClient')>(),
+    readKindeCandidateAccess: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
+    acceptKindeCandidateInitialConsent: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestTransferHandoff', () => ({
+    inspectStagedKindeGuestHandoff: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestTransferEscrowPreparation', () => ({
+    prepareKindeGuestAccountEscrowCandidate: vi.fn(),
 }));
 
 const ISSUER = 'https://kinde.example';
@@ -68,6 +85,20 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             kind: 'oauth-return-observed', reservationId: intent.id,
             principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1, healthConsentRevision: 0 },
         });
+        vi.mocked(inspectStagedKindeGuestHandoff).mockResolvedValue({ kind: 'absent' });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'consent-required',
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1,
+                healthConsentRevision: 0, emailVerified: true } as never,
+        });
+        vi.mocked(acceptKindeCandidateInitialConsent).mockResolvedValue({
+            kind: 'consent-confirmed',
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1,
+                healthConsentRevision: 1, emailVerified: true } as never,
+            legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                privacyVersion: '1.0', termsVersion: '1.0', acceptedAt: new Date().toISOString() },
+        });
+        vi.mocked(prepareKindeGuestAccountEscrowCandidate).mockResolvedValue('account-escrow-preserved');
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
             reservation = { kind: 'absent' };
         });
@@ -108,10 +139,109 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
         expect(await screen.findByText(/Sessione Kinde e ritorno OAuth verificati/)).toBeTruthy();
         expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
         const [args] = vi.mocked(inspectKindeGuestTransferOAuthReturn).mock.calls[0];
         expect(args.stillCurrent()).toBe(true);
         expect(screen.getByText(/Il trasferimento dei progressi non è ancora abilitato/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
+    });
+
+    it('requires three unprefilled account consents and a separate explicit escrow action', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        expect(await screen.findByRole('region', { name: 'Consenso iniziale' })).toBeTruthy();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
+        const confirm = screen.getByRole('button', { name: 'Conferma consenso' });
+        expect(confirm).toHaveProperty('disabled', true);
+        for (const name of [
+            'Confermo di avere almeno 18 anni.',
+            'Ho letto e accetto i Termini e Condizioni.',
+            'Acconsento esplicitamente al trattamento dei dati sanitari per il servizio.',
+        ]) {
+            fireEvent.click(screen.getByRole('checkbox', { name }));
+        }
+        expect(confirm).toHaveProperty('disabled', false);
+        fireEvent.click(confirm);
+        await waitFor(() => expect(acceptKindeCandidateInitialConsent).toHaveBeenCalledTimes(1));
+        expect(acceptKindeCandidateInitialConsent).toHaveBeenCalledWith({
+            expectedOwner: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1 },
+            decision: { acceptedHealthData: true, acceptedTerms: true, confirmsOver18: true },
+            stillCurrent: expect.any(Function),
+        });
+        const prepare = await screen.findByRole('button', {
+            name: 'Prepara copia cifrata per il nuovo account',
+        });
+        expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
+        fireEvent.click(prepare);
+        expect(await screen.findByText(/Copia cifrata dell’account conservata/)).toBeTruthy();
+        expect(prepareKindeGuestAccountEscrowCandidate).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(/La sincronizzazione Cloudflare/)).toBeTruthy();
+    });
+
+    it('does not trust an OAuth return for an unrelated account or a suspended consent', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(readKindeCandidateAccess).mockResolvedValueOnce({
+            kind: 'consent-suspended',
+            status: 'withdrawn',
+            principal: { uid: 'k_' + 'B'.repeat(43), fenceEpoch: 1,
+                healthConsentRevision: 0 } as never,
+        });
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
+    });
+
+    it('resumes an intact guest marker without inventing a fresh OAuth attestation', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(inspectStagedKindeGuestHandoff).mockResolvedValue({
+            kind: 'staged', source: 'intact',
+            record: { intentId: intent.id } as never,
+        });
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        expect(await screen.findByRole('button', {
+            name: 'Prepara copia cifrata per il nuovo account',
+        })).toBeTruthy();
+        expect(screen.queryByText(/Sessione Kinde e ritorno OAuth verificati/)).toBeNull();
+        expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+        expect(inspectKindeGuestTransferOAuthReturn).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', {
+            name: 'Prepara copia cifrata per il nuovo account',
+        }));
+        expect(await screen.findByText(/Copia cifrata dell’account conservata/)).toBeTruthy();
+    });
+
+    it('keeps an interrupted escrow preparation recoverable without claiming success', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'consent-confirmed',
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1,
+                healthConsentRevision: 1, emailVerified: true } as never,
+            legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                privacyVersion: '1.0', termsVersion: '1.0', acceptedAt: new Date().toISOString() },
+        });
+        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
+            kind: 'oauth-return-observed', reservationId: intent.id,
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 },
+        });
+        vi.mocked(prepareKindeGuestAccountEscrowCandidate)
+            .mockRejectedValueOnce(new Error('Lost escrow response'));
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Prepara copia cifrata per il nuovo account',
+        }));
+        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(screen.queryByText(/Copia cifrata dell’account conservata/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Prepara copia cifrata per il nuovo account' })).toBeTruthy();
     });
 
     it('keeps an ambiguous OAuth request recoverable instead of auto-retrying or clearing data', async () => {
