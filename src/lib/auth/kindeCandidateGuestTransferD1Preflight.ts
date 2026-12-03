@@ -8,6 +8,7 @@ import { sameGuestKindeImport, importRecordForEscrow } from '../sync/guestKindeA
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import { assertKindeGuestImportJournalExact } from '../sync/kindeGuestImportJournalIntegrity';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
@@ -98,6 +99,8 @@ export async function inspectKindeGuestImportD1Preflight({
             || initial.replica.leaseUntilMs <= Date.now()) {
             return { kind: 'reconciliation-required' };
         }
+        await assertKindeGuestImportJournalExact(initial, scoped);
+        requireScoped();
         const transport = createCloudflareReplicaTransport(send);
         const control = await transport.control();
         requireScoped();

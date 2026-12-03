@@ -10,6 +10,9 @@ import { lockAllVaults } from './secureArchiveSession';
 import { commitLocal } from './localSnapshotCommit';
 import { isKindeGuestImportD1ControlPristine } from '../auth/kindeCandidateGuestTransferD1Preflight';
 import { assertDurableProjection } from './localJournalProjectionIntegrity';
+import { assertKindeGuestImportJournalExact } from './kindeGuestImportJournalIntegrity';
+import { updateArchiveRecord } from './secureArchiveRepository';
+import type { LocalEnvelope } from './localEnvelopeValidation';
 import { deliverCloudflareJournalCandidate } from './cloudflareJournalCandidate';
 import { importRecordForEscrow, parseGuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import type { GuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
@@ -123,6 +126,25 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         expect(saved?.pending).toEqual(operations);
         expect(await get('logbook:v2:' + OWNER)).toMatch(/^tlb-sealed:v1:/);
     });
+    it('reconstructs the exact original import operations and refuses an added causal replay', async () => {
+        await commitLocal(OWNER, imported(), base(), () => true, 0,
+            undefined, scope());
+        const valid = await readLocal(OWNER);
+        expect(valid).toBeDefined();
+        await expect(assertKindeGuestImportJournalExact(valid!, () => true))
+            .resolves.toBeUndefined();
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current) throw new Error('Missing account');
+            return { ...current, pending: [...current.pending, current.pending[0]],
+                revision: current.revision + 1 };
+        });
+        const changed = await readLocal(OWNER);
+        const before = await get('logbook:v2:' + OWNER);
+        await expect(assertKindeGuestImportJournalExact(changed!, () => true))
+            .rejects.toThrow(/differente dal primo commit/);
+        expect(await get('logbook:v2:' + OWNER)).toBe(before);
+    });
+
     it('does not deliver an import using the ordinary D1 journal without a transfer checkpoint', async () => {
         await commitLocal(OWNER, imported(), base(), () => true, 0,
             undefined, scope());

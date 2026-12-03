@@ -966,3 +966,8 @@ Il codice è candidato non montato nel frontend pubblico.
 Il primo import richiede inoltre assenza di dot storici in **tutti** gli
 slot del ledger replica D1, inclusi quelli ritirati: `lastSeq=0` e
 `checkpointClock` vuoto, oltre a scan AEAD senza documenti.
+
+Il preflight ricompila **esattamente** il primo journal guest→account
+su base vuota con il compilatore e l'ordinamento causale della produzione.
+Un'operazione append, duplicata o sostituita dopo l'import, anche a business
+identico, impedisce lo staging D1 automatico; i ciphertext persistono.
