@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal';
 import type { UserData } from '../../types';
 import { UserDataSchema } from '../schema';
+import { hasUserData } from '../merge';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
 import { sameGuestKindeImport, importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
@@ -83,6 +84,8 @@ export async function inspectKindeGuestImportD1Preflight({
             ...structuredClone(escrow.data), legalConsent: first.legalConsent,
         }) as UserData;
         if (!equal(initial.data, proposed)
+            || hasUserData(initial.baseline)
+            || !equal(initial.baseline.legalConsent, first.legalConsent)
             || Object.keys(initial.syncMetaByDocument).length !== 0
             || initial.pending.some(op => op.actorId !== initial.actorId)
             || !initial.replica || initial.actorId !== initial.replica.slot
@@ -113,7 +116,7 @@ export async function inspectKindeGuestImportD1Preflight({
             || observation.checkpoint.fenceEpoch !== expected.fenceEpoch
             || observation.checkpoint.consentRevision !== expected.healthConsentRevision
             || observation.checkpoint.revision !== control.revision
-            // Cleared business can still hide durable tombstones/casual history.
+            // Cleared business can still hide durable tombstones/causal history.
             || observation.checkpoint.documents.size !== 0) {
             return { kind: 'reconciliation-required' };
         }

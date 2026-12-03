@@ -7,6 +7,8 @@ import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
 import * as checkpointBridge from '../sync/kindeCandidateCheckpointBridge';
+import * as transportModule from '../sync/cloudReplicaTransport';
+import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults } from '../sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
@@ -410,6 +412,129 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                 browserCookies: cookie, send: mockedAccess(false, 2),
             })).rejects.toThrow(/storia causale/);
             expect(await get('logbook:v2:' + OWNER)).toBe(bytes);
+            expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+        } finally { grant.release(); }
+    });
+
+    it('preflights the first guest D1 batch with stable owner-scoped control, no writes or ACK', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        const legalConsent = {
+            hasAcceptedTerms: true, hasAcceptedHealthData: true,
+            acceptedAt: signedConsent.acceptedAt,
+            privacyVersion: LEGAL_VERSIONS.privacy,
+            termsVersion: LEGAL_VERSIONS.terms,
+        };
+        const empty = UserDataSchema.parse({ legalConsent }) as UserData;
+        const grant = await createAndMigrateVault(OWNER);
+        try {
+            await initializeLocal(OWNER, empty);
+            const leaseUntilMs = Date.now() + 60_000;
+            const checkpointAtMs = Date.now();
+            await updateArchiveRecord<LocalEnvelope>(OWNER, record => {
+                if (!record) throw new Error('Account vault missing');
+                return { ...record, actorId: 's00', actorSeq: 0, clock: {},
+                    consentRevision: 1,
+                    replica: { slot: 's00', replicaId: 'account-replica-test',
+                        generation: 1, leaseUntilMs, checkpointAtMs },
+                };
+            });
+            vi.spyOn(checkpointBridge, 'inspectKindeCandidateCloudCheckpoint')
+                .mockResolvedValue({
+                    kind: 'checkpoint-observed', principal, legalConsent,
+                    checkpoint: {
+                        revision: 3, fenceEpoch: 1, consentRevision: 1,
+                        documents: new Map(),
+                    },
+                });
+            const control = {
+                uid: UID, revision: 3, fenceEpoch: 1, consentRevision: 1,
+                replicas: { s00: { status: 'active', replicaId: 'account-replica-test',
+                    generation: 1, leaseUntilMs, checkpointAtMs,
+                    lastSeq: 0, checkpointClock: {} } },
+            };
+            const controlRead = vi.fn().mockResolvedValue(control);
+            const transport = transportModule.createCloudflareReplicaTransport(
+                mockedAccess(false, 2),
+            );
+            vi.spyOn(transportModule, 'createCloudflareReplicaTransport')
+                .mockReturnValue({ ...transport, control: controlRead });
+            const imported = await stageKindeGuestAccountBusinessImport({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            });
+            expect(imported).toBe('staged-locally');
+            const original = await get('logbook:v2:' + OWNER);
+            const result = await inspectKindeGuestImportD1Preflight({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            });
+            expect(result).toEqual({ kind: 'ready-to-prepare',
+                checkpointRevision: 3, pendingCount: expect.any(Number) });
+            expect(controlRead).toHaveBeenCalledTimes(2);
+            expect(await get('logbook:v2:' + OWNER)).toBe(original);
+            expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+        } finally { grant.release(); }
+    });
+
+    it('does not turn a changed D1 control into a transfer grant', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        const legalConsent = {
+            hasAcceptedTerms: true, hasAcceptedHealthData: true,
+            acceptedAt: signedConsent.acceptedAt,
+            privacyVersion: LEGAL_VERSIONS.privacy,
+            termsVersion: LEGAL_VERSIONS.terms,
+        };
+        const grant = await createAndMigrateVault(OWNER);
+        try {
+            await initializeLocal(OWNER, UserDataSchema.parse({ legalConsent }) as UserData);
+            const leaseUntilMs = Date.now() + 60_000;
+            const checkpointAtMs = Date.now();
+            await updateArchiveRecord<LocalEnvelope>(OWNER, record => {
+                if (!record) throw new Error('Account vault missing');
+                return { ...record, actorId: 's00', actorSeq: 0, clock: {},
+                    consentRevision: 1,
+                    replica: { slot: 's00', replicaId: 'account-replica-test',
+                        generation: 1, leaseUntilMs, checkpointAtMs },
+                };
+            });
+            vi.spyOn(checkpointBridge, 'inspectKindeCandidateCloudCheckpoint')
+                .mockResolvedValue({
+                    kind: 'checkpoint-observed', principal, legalConsent,
+                    checkpoint: { revision: 3, fenceEpoch: 1, consentRevision: 1,
+                        documents: new Map() },
+                });
+            const base = { uid: UID, revision: 3, fenceEpoch: 1,
+                consentRevision: 1, replicas: {
+                    s00: { status: 'active', replicaId: 'account-replica-test',
+                        generation: 1, leaseUntilMs, checkpointAtMs,
+                        lastSeq: 0, checkpointClock: {} },
+                } };
+            const controlRead = vi.fn()
+                .mockResolvedValueOnce(base)
+                .mockResolvedValueOnce({ ...base, revision: 4 });
+            const transport = transportModule.createCloudflareReplicaTransport(
+                mockedAccess(false, 2),
+            );
+            vi.spyOn(transportModule, 'createCloudflareReplicaTransport')
+                .mockReturnValue({ ...transport, control: controlRead });
+            await stageKindeGuestAccountBusinessImport({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            });
+            const ciphertext = await get('logbook:v2:' + OWNER);
+            expect(await inspectKindeGuestImportD1Preflight({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            })).toEqual({ kind: 'reconciliation-required' });
+            expect(await get('logbook:v2:' + OWNER)).toBe(ciphertext);
             expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
         } finally { grant.release(); }
     });
