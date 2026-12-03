@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LEGAL_VERSIONS } from '../../lib/legalVersions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KindeGuestTransferSource } from '../../lib/auth/kindeCandidateGuestTransferSource';
 import type {
@@ -89,14 +90,14 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         vi.mocked(readKindeCandidateAccess).mockResolvedValue({
             kind: 'consent-required',
             principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1,
-                healthConsentRevision: 0, emailVerified: true } as never,
+                healthConsentRevision: 0 },
         });
         vi.mocked(acceptKindeCandidateInitialConsent).mockResolvedValue({
             kind: 'consent-confirmed',
             principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1,
-                healthConsentRevision: 1, emailVerified: true } as never,
+                healthConsentRevision: 1 },
             legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
-                privacyVersion: '1.0', termsVersion: '1.0', acceptedAt: new Date().toISOString() },
+                privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms, acceptedAt: new Date().toISOString() },
         });
         vi.mocked(prepareKindeGuestAccountEscrowCandidate).mockResolvedValue('account-escrow-preserved');
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
@@ -187,7 +188,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             kind: 'consent-suspended',
             status: 'withdrawn',
             principal: { uid: 'k_' + 'B'.repeat(43), fenceEpoch: 1,
-                healthConsentRevision: 0 } as never,
+                healthConsentRevision: 0 },
         });
         mount();
         await candidateDialog();
@@ -223,9 +224,9 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         vi.mocked(readKindeCandidateAccess).mockResolvedValue({
             kind: 'consent-confirmed',
             principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1,
-                healthConsentRevision: 1, emailVerified: true } as never,
+                healthConsentRevision: 1 },
             legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
-                privacyVersion: '1.0', termsVersion: '1.0', acceptedAt: new Date().toISOString() },
+                privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms, acceptedAt: new Date().toISOString() },
         });
         vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
             kind: 'oauth-return-observed', reservationId: intent.id,
