@@ -35,6 +35,11 @@ export type KindeGuestTransferSource = {
  * must add an explicit, lossless migration contract before admitting it.
  */
 export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): void {
+    // A withdrawn or unreadable guest health-consent marker cannot be
+    // reinterpreted as permission to move health records to another owner.
+    if (readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal') !== null) {
+        throw new Error('Consenso salute ospite revocato: trasferimento vietato, copie preservate.');
+    }
     if (readDeviceValueStrict('workout', 'guest') !== null || local.data.activeWorkout
         || local.pending.length > 0 || local.replica !== null
         || local.cloudflareDelivery || local.cloudflareReplicaClaim
