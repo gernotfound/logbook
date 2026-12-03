@@ -608,6 +608,40 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
     });
 
+    it('cancels a staged guest handoff before account consent when no escrow exists', async () => {
+        const intent = await stageGuestMarker();
+        const original = await get(guestKey);
+        const offline = vi.fn<typeof fetch>().mockRejectedValue(new Error('Kinde unavailable'));
+        const inaccessibleCookies = vi.fn(() => { throw new Error('No account cookie'); });
+        await cancelKindeGuestTransferSafely({
+            intentId: intent.id, stillCurrent: () => true,
+            browserCookies: inaccessibleCookies, send: offline,
+        });
+        expect(offline).not.toHaveBeenCalled();
+        expect(inaccessibleCookies).not.toHaveBeenCalled();
+        expect((await readLocal('guest'))?.data).toEqual(seed());
+        expect((await readLocal('guest'))?.guestKindeHandoff).toBeUndefined();
+        expect(await get(guestKey)).not.toBe(original);
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
+    });
+
+    it('never bypasses account consent when an escrow ciphertext already exists', async () => {
+        const intent = await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        const inaccessible = vi.fn<typeof fetch>().mockRejectedValue(new Error('Kinde unavailable'));
+        await expect(cancelKindeGuestTransferSafely({
+            intentId: intent.id, stillCurrent: () => true,
+            browserCookies: cookie, send: inaccessible,
+        })).rejects.toThrow(/Kinde unavailable/);
+        expect(inaccessible).toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).not.toBeNull();
+    });
+
     it('cancels the prepared transfer in escrow-marker-intent order, preserving guest', async () => {
         const intent = await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
