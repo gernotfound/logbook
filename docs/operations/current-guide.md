@@ -66,6 +66,9 @@ del vault Kinde, separata da quella guest. L'account può
 riapertura del proprio vault con consenso autonomo verificato.
 Sono coperti dalla stessa politica di recupero e cancellazione
 anche i ciphertext escrow, senza dati salute in chiaro sul server.
+Il ritiro della preparazione segue l'ordine: copia cifrata account
+con sessione Kinde valida → verifica dell'eliminazione IDB →
+marker guest; nessuna delle due azioni elimina i dati business guest.
 **Non è stato attivato il cutover automatico:** manca il commit
 business+journal account con checkpoint/ACK autentico D1, scelta
 dei conflitti e cleanup guest dopo prova server. Nessun path Production viene aperto.
