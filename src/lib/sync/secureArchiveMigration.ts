@@ -155,8 +155,10 @@ export async function createAndMigrateVault(requestedOwner: string, isCurrent: (
             // The retained fence can be released ONLY with an empty archive.
             // A crash after persisting the new mirror but before localStorage
             // must reuse that same generation, rather than minting a new DEK.
+            const escrow = /^user:k_[A-Za-z0-9_-]{43}$/.test(owner)
+                ? await get<unknown>(guestKindeAccountEscrowStorageKey(owner)) : undefined;
             if (await get<unknown>('logbook:v2:' + owner) !== undefined
-                || assertKnownDeviceNames(owner).length > 0) {
+                || escrow !== undefined || assertKnownDeviceNames(owner).length > 0) {
                 throw new LocalPurgePendingError();
             }
         }
