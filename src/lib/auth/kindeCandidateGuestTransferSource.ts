@@ -5,6 +5,7 @@ import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 import { readDeviceValueStrict } from '../sync/deviceStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
+import { assertNoGuestDeviceRecoveryCopies } from '../sync/guestKindeTransferMutationFence';
 import { isReloadSessionCurrent, prepareForReload } from '../sync/reloadBarrier';
 import { captureSession, GUEST_SESSION_KEY, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
@@ -40,6 +41,7 @@ export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): voi
     if (readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal') !== null) {
         throw new Error('Consenso salute ospite revocato: trasferimento vietato, copie preservate.');
     }
+    assertNoGuestDeviceRecoveryCopies();
     if (readDeviceValueStrict('workout', 'guest') !== null || local.data.activeWorkout
         || local.pending.length > 0 || local.replica !== null
         || local.cloudflareDelivery || local.cloudflareReplicaClaim
@@ -95,6 +97,7 @@ export async function inspectKindeGuestTransferSource(
         const data = structuredClone(first.data);
         delete data.legalConsent;
         const second = await readLocal('guest');
+        assertNoGuestDeviceRecoveryCopies();
         if (!current() || requireUnlockedLocalKey('guest') !== key
             || !equal(first, second) || !equal(vault, readVaultControl('guest'))) {
             throw new Error('Archivio ospite modificato durante la lettura: riprovare.');
