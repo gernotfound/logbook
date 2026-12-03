@@ -9,6 +9,7 @@ import { createAndMigrateVault } from './secureArchiveMigration';
 import { lockAllVaults } from './secureArchiveSession';
 import { commitLocal } from './localSnapshotCommit';
 import { acknowledgeThrough } from './localJournalAcknowledgement';
+import { stageCloudflareDelivery } from './cloudReplicaDurableDelivery';
 import { parseGuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 import { isKindeGuestImportD1ControlPristine } from '../auth/kindeCandidateGuestTransferD1Preflight';
 import { assertDurableProjection } from './localJournalProjectionIntegrity';
@@ -168,11 +169,24 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         await commitLocal(OWNER, imported(), base(), () => true, 0,
             undefined, scope());
         const initial = (await readLocal(OWNER))!;
+        const paths = [...new Set(initial.pending.map(op => op.docPath))];
+        const control = {
+            uid: UID, revision: 0, fenceEpoch: 1, consentRevision: 1,
+            replicas: { s00: { ...initial.replica!, status: 'active' as const,
+                lastSeq: 0, checkpointClock: {} } },
+        };
+        const snapshot = {
+            revision: 0, fenceEpoch: 1, consentRevision: 1,
+            documents: paths.map(path => ({ path, revision: null, document: null })),
+        };
+        const staged = await stageCloudflareDelivery(OWNER, initial.pending,
+            snapshot, control, initial.replica!, 'unproven-guest-batch',
+            new Uint8Array(32).fill(37), () => true);
         const original = await get('logbook:v2:' + OWNER);
         await expect(acknowledgeThrough(
             OWNER, initial.pending.at(-1)!.seq, imported(), [], {},
             { operations: initial.pending, replica: initial.replica!,
-                trustedLegalConsent: consent, cloudflareBatchId: 'unproven-guest-batch' },
+                trustedLegalConsent: consent, cloudflareBatchId: staged.batch.batchId },
         )).rejects.toThrow(/ACK guest senza ricevuta D1/);
         expect(await get('logbook:v2:' + OWNER)).toBe(original);
         expect((await readLocal(OWNER))?.guestKindeD1Acknowledgement).toBeUndefined();
