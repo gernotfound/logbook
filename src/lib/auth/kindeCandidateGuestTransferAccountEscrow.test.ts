@@ -1484,6 +1484,19 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                 accountToBaseline: findLossyNormalization(local.baseline, expectedBase)?.join('.') ?? null,
                 equivalentDocumentSets: localBusinessByPath,
             };
+            const originShapes = {
+                guestGenerated: source.nutritionPlanningOrigin === 'generated-default',
+                guestMissing: source.nutritionPlanningOrigin === undefined,
+                baselineGenerated: local.baseline.nutritionPlanningOrigin === 'generated-default',
+                baselineMissing: local.baseline.nutritionPlanningOrigin === undefined,
+                expectedGenerated: expectedBase.nutritionPlanningOrigin === 'generated-default',
+                expectedMissing: expectedBase.nutritionPlanningOrigin === undefined,
+                d1Generated: f.documents.get('')?.business.nutritionPlanningOrigin === 'generated-default',
+                d1Null: f.documents.get('')?.business.nutritionPlanningOrigin === null,
+            };
+            expect.soft(originShapes, 'guest nutrition origin shape booleans only').toEqual(
+                Object.fromEntries(Object.keys(originShapes).map(key => [key, false])),
+            );
             expect.soft(businessPaths, 'partial ACK changed business paths only').toEqual({
                 sourceToAccount: null, accountToSource: null,
                 baselineToAccount: null, accountToBaseline: null,
