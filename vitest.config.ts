@@ -1,7 +1,7 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import { loadEnv } from 'vite';
 import { fileURLToPath } from 'node:url';
-import { assertIsolatedVitestEnvironment, TEST_BACKEND_ORIGIN } from './scripts/vitest-env-isolation';
+import { assertIsolatedVitestEnvironment, TEST_BACKEND_ORIGIN } from './scripts/vitest-env-isolation.ts';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from '@unplugin-pwa/vite';
 

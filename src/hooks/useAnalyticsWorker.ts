@@ -168,10 +168,8 @@ export function useAnalyticsWorker(enabled = true, latestOnly = false) {
             && (!latestOnly || requestSerialRef.current === serial);
         const runFallback = async () => {
             if (!isActiveGeneration()) throw new Error('Calcolo annullato: vista chiusa');
-            const start = performance.now();
             const result = await fallbackFn(signal);
             if (!isActiveGeneration()) throw new Error('Calcolo annullato: vista chiusa');
-            console.info(`Analytics fallback for ${type} took ${(performance.now() - start).toFixed(2)}ms`);
             return result;
         };
 

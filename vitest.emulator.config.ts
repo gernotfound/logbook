@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { assertIsolatedVitestEnvironment } from './scripts/vitest-env-isolation';
+import { assertIsolatedVitestEnvironment } from './scripts/vitest-env-isolation.ts';
 
 // The Firestore emulator launcher uses a demo project, but imported client
 // modules must also reject inherited Production endpoints before SDK startup.

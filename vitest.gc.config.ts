@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { assertIsolatedVitestEnvironment } from './scripts/vitest-env-isolation';
+import { assertIsolatedVitestEnvironment } from './scripts/vitest-env-isolation.ts';
 
 // GC tests load the transaction writer and its Firebase consent dependency.
 // Reject non-synthetic client endpoints before test modules initialize SDKs.
