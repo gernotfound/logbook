@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useCallback, useId } from 'react';
 import MuscleModelPaths from './MuscleModelPaths';
-import { Logic } from '../../lib/logic';
+import { MUSCLES } from '../../lib/constants/muscles';
+import { getMuscleName } from '../../lib/calc/workoutMuscleSearch';
 import { expandMusclePaths, getMuscleForPath, getMusclePathStyle } from '../../lib/calc/muscleMapPresentation';
 
-const MUSCLE_NAMES_MAP = new Map<string, string>(Logic.MUSCLES.map(m => [m.id, m.name]));
+const MUSCLE_NAMES_MAP = new Map<string, string>(MUSCLES.map(m => [m.id, m.name]));
 const EMPTY_MUSCLES: string[] = [];
 
 interface MuscleModelProps {
@@ -102,8 +103,8 @@ export default function MuscleModel({
                         ? 'Nessun muscolo evidenziato.'
                         : (
                             <>
-                                {selectedMuscles.length > 0 ? `${selectedMusclesLabel}: ${selectedMuscles.map(Logic.getMuscleName).join(', ')}. ` : ''}
-                                {secondaryMuscles.length > 0 ? `Secondari: ${secondaryMuscles.map(Logic.getMuscleName).join(', ')}.` : ''}
+                                {selectedMuscles.length > 0 ? `${selectedMusclesLabel}: ${selectedMuscles.map(getMuscleName).join(', ')}. ` : ''}
+                                {secondaryMuscles.length > 0 ? `Secondari: ${secondaryMuscles.map(getMuscleName).join(', ')}.` : ''}
                             </>
                         )}
                 </p>
@@ -113,7 +114,7 @@ export default function MuscleModel({
                 <details className="muscle-text-selection">
                     <summary className="disclosure-summary">Seleziona muscoli dall’elenco</summary>
                     <div className="muscle-text-options">
-                        {Logic.MUSCLES.map(muscle => {
+                        {MUSCLES.map(muscle => {
                             const isSelected = selectedMuscles.includes(muscle.id)
                                 || secondaryMuscles.includes(muscle.id)
                                 || Boolean(muscleColors?.[muscle.id]);

@@ -1,4 +1,4 @@
-import { Logic } from '../../../lib/logic';
+import { getMuscleName } from '../../../lib/calc/workoutMuscleSearch';
 import type { Exercise } from '../../../types';
 
 type ExerciseItem = Exercise;
@@ -18,7 +18,7 @@ export function trackingLabel(exercise: ExerciseItem): string {
 }
 
 export function muscleName(id: string): string {
-    return Logic.getMuscleName(id) || id;
+    return getMuscleName(id) || id;
 }
 
 export function muscleList(ids?: string[]): string {

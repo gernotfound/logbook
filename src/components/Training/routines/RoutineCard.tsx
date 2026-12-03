@@ -1,7 +1,7 @@
 import React from 'react';
 import MuscleModel from '../MuscleModel';
 import { ExerciseLibraryItem, Routine, RoutineExercise } from '../../../types';
-import { Logic } from '../../../lib/logic';
+import { getMuscleName } from '../../../lib/calc/workoutMuscleSearch';
 import { MAX_ROUTINE_SETS } from '../../../lib/routineSessionLimits';
 import { ContextMenu, ContextMenuItem } from '../../UI/ContextMenu';
 import { ChevronDown, ClipboardList, Copy, Pencil, Trash2 } from 'lucide-react';
@@ -60,8 +60,8 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
 
     const primaryMuscleIds = Array.from(primaryMuscles);
     const secondaryMuscleIds = Array.from(secondaryMuscles);
-    const primaryMuscleNames = primaryMuscleIds.map(muscleId => Logic.getMuscleName(muscleId));
-    const secondaryMuscleNames = secondaryMuscleIds.map(muscleId => Logic.getMuscleName(muscleId));
+    const primaryMuscleNames = primaryMuscleIds.map(muscleId => getMuscleName(muscleId));
+    const secondaryMuscleNames = secondaryMuscleIds.map(muscleId => getMuscleName(muscleId));
     const focusSummary = primaryMuscleNames.length > 0
         ? `${primaryMuscleNames.slice(0, 2).join(', ')}${primaryMuscleNames.length > 2 ? ` +${primaryMuscleNames.length - 2}` : ''}`
         : '';

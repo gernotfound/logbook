@@ -1,0 +1,75 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import MuscleModel from '../../../src/components/Training/MuscleModel';
+import { ExerciseSearchOption } from '../../../src/components/Training/ExerciseSearchOption';
+import { muscleList, muscleName } from '../../../src/components/Training/exercises/exerciseArchivePresentation';
+import type { ExerciseLibraryItem } from '../../../src/types';
+
+const presentationModules = [
+    'src/components/Training/routines/RoutineCard.tsx',
+    'src/components/Training/ExerciseSearchOption.tsx',
+    'src/components/Training/MuscleModel.tsx',
+    'src/components/Training/report/WorkoutReportContent.tsx',
+    'src/components/Training/exercises/exerciseArchivePresentation.ts',
+];
+
+afterEach(cleanup);
+
+describe('training muscle presentation boundary', () => {
+    it('does not import the cross-domain Logic facade into the five presentation modules', () => {
+        for (const path of presentationModules) {
+            const source = readFileSync(fileURLToPath(new URL('../../../' + path, import.meta.url)), 'utf8');
+            expect(source, path).not.toMatch(/from\s*['"][^'"]*\/lib\/logic(?:\.[jt]s)?['"]/);
+        }
+    });
+
+    it('retains the muscle labels, selected IDs, and text-selection action on the real map', () => {
+        const onToggleMuscle = vi.fn();
+        const { container } = render(<MuscleModel
+            selectedMuscles={['chest']}
+            secondaryMuscles={['quads_right']}
+            interactive
+            onToggleMuscle={onToggleMuscle}
+        />);
+        const legend = container.querySelector('.muscle-legend');
+        expect(legend?.textContent).toContain('Primari: Petto.');
+        expect(legend?.textContent).toContain('Secondari: Quadricipite destro.');
+        const button = Array.from(container.querySelectorAll<HTMLButtonElement>('.muscle-text-options button'))
+            .find(item => item.textContent?.startsWith('Petto'));
+        expect(button).toBeDefined();
+        expect(button?.getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(button!);
+        expect(onToggleMuscle).toHaveBeenCalledExactlyOnceWith('chest');
+    });
+
+    it('keeps canonical categories and option event identities', () => {
+        const onSelect = vi.fn();
+        const onHover = vi.fn();
+        const exercise: ExerciseLibraryItem = {
+            id: 'ex-chest', name: 'Panca', setsCount: 3, sets: [],
+            muscles: ['chest'], trackingType: 'weight_reps',
+        };
+        render(<ExerciseSearchOption exercise={exercise} index={2} listboxId="exercise-list"
+            resultCount={5} highlighted onSelect={onSelect} onHover={onHover} />);
+        const option = screen.getByRole('option');
+        expect(option.id).toBe('exercise-list-option-2');
+        expect(option.getAttribute('aria-posinset')).toBe('3');
+        expect(option.getAttribute('aria-setsize')).toBe('5');
+        expect(option.getAttribute('aria-selected')).toBe('true');
+        expect(option.textContent).toContain('Petto');
+        fireEvent.mouseEnter(option);
+        fireEvent.click(option);
+        expect(onHover).toHaveBeenCalledTimes(1);
+        expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves unknown muscle IDs instead of losing information in archive labels', () => {
+        expect(muscleName('chest')).toBe('Petto');
+        expect(muscleName('unrecognized_muscle')).toBe('unrecognized_muscle');
+        expect(muscleList(['chest', 'quads_right', 'unrecognized_muscle']))
+            .toBe('Petto, Quadricipite destro, unrecognized_muscle');
+        expect(muscleList([])).toBe('Nessuno');
+    });
+});

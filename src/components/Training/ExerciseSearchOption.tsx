@@ -1,5 +1,5 @@
 import { Activity, Plus, Timer } from 'lucide-react';
-import { getDetailedMuscleCategory } from '../../lib/logic';
+import { getDetailedMuscleCategory } from '../../lib/calc/planningVolume';
 import type { ExerciseLibraryItem } from '../../types';
 
 interface ExerciseSearchOptionProps {
