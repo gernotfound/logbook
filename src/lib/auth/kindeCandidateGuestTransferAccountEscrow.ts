@@ -2,7 +2,7 @@ import equal from 'fast-deep-equal';
 import type { UserData } from '../../types';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 import { isAccountDeletionPending } from '../sync/accountGate';
-import { guestKindeAccountEscrowStorageKey, type GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
+import type { GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
 import {
     readGuestKindeAccountEscrow, stageGuestKindeAccountEscrow,
 } from '../sync/guestKindeAccountEscrowRepository';
@@ -125,9 +125,9 @@ export async function stageKindeGuestAccountEscrow({
                 data: JSON.parse(JSON.stringify(data)) as UserData,
                 writtenAt: new Date().toISOString(),
             };
-            await stageGuestKindeAccountEscrow(owner, candidate, scoped);
+            const durable = await stageGuestKindeAccountEscrow(owner, candidate, scoped);
             if (!scoped()) throw new KindeCandidateBoundaryError();
-            return candidate;
+            return durable;
         });
         const after = await inspectStagedKindeGuestHandoff(scoped);
         if (after.kind !== 'staged' || after.source !== 'intact'
