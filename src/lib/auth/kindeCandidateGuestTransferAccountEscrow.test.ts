@@ -584,6 +584,78 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
     });
 
+    it('blocks pre-switch verification when RAM diverged after the tab clean snapshot', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get(ESCROW_KEY);
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
+        useAppStore.setState({
+            userData: { ...useAppStore.getState().userData!,
+                profile: { ...useAppStore.getState().userData!.profile, height: '199' } },
+        });
+        const send = mockedAccess(true, 4);
+        await expect(inspectKindeGuestOwnerSwitchPreflight({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(send).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(accountBytes);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+    });
+
+    it('refuses a validly encrypted but business-divergent account escrow before cutover', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
+        const guestBytes = await get(guestKey);
+        const grant = await createAndMigrateVault(OWNER);
+        let rewritten!: string;
+        try {
+            const escrow = (await readGuestKindeAccountEscrow(OWNER))!;
+            rewritten = sealLocalJson(requireUnlockedLocalKey(OWNER), OWNER, ESCROW_KEY, {
+                ...escrow, data: { ...escrow.data,
+                    profile: { ...escrow.data.profile, height: '199' } },
+            });
+            await set(ESCROW_KEY, rewritten);
+        } finally { grant.release(); }
+        const send = mockedAccess(true, 4);
+        await expect(inspectKindeGuestOwnerSwitchPreflight({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(rewritten);
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+    });
+
+    it('discards a successful Kinde observation when RAM changed during its requests', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        const trusted = mockedAccess(true, 4);
+        let requests = 0;
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            requests++;
+            const response = await trusted(route, init);
+            if (requests === 5) {
+                useAppStore.setState({
+                    userData: { ...useAppStore.getState().userData!,
+                        profile: { ...useAppStore.getState().userData!.profile, height: '187' } },
+                });
+            }
+            return response;
+        });
+        await expect(inspectKindeGuestOwnerSwitchPreflight({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(requests).toBeGreaterThanOrEqual(5);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+    });
+
     it('does not interpret an absent clean-tab witness as authorization to transfer', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
