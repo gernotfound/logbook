@@ -32,7 +32,9 @@ import { planGuestKindeImportBatches } from '../sync/guestKindeImportBatchSchedu
 import { boundedPendingTransactionBatch } from '../sync/syncBatching';
 import { stageCloudflareDelivery, resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
+import { lockAllVaults, unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
+import { sealLocalJson } from '../sync/secureArchiveCipher';
+import { GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { userOwner } from '../sync/owner';
 import {
@@ -556,20 +558,20 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toBe(corrupt);
     });
 
-    it('cannot stage when the guest snapshot or health consent changed', async () => {
+    it('freezes guest edits while handoff exists and rejects a withdrawn guest consent', async () => {
         await stageGuestMarker();
-        await updateArchiveRecord<LocalEnvelope>('guest', record => {
+        const retained = await get(guestKey);
+        await expect(updateArchiveRecord<LocalEnvelope>('guest', record => {
             if (!record) throw new Error('Missing guest');
             return { ...record, data: { ...record.data,
                 profile: { ...record.data.profile, height: '190' } } };
-        });
-        const retained = await get(guestKey);
-        await expect(stageKindeGuestAccountEscrow(escrowRequest())).rejects.toThrow();
+        })).rejects.toBeInstanceOf(GuestKindeTransferFrozenError);
         expect(await get(guestKey)).toBe(retained);
         expect(await get(ESCROW_KEY)).toBeUndefined();
-        // Fresh guest handoff cannot be created after withdrawal either.
+        // Independent local consent withdrawal remains possible while sealed.
         localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
         await expect(stageKindeGuestAccountEscrow(escrowRequest())).rejects.toThrow();
+        expect(await get(guestKey)).toBe(retained);
         expect(await get(ESCROW_KEY)).toBeUndefined();
     });
 
@@ -692,11 +694,12 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
         const accountCopy = await get(ESCROW_KEY);
         const guestCopy = await get(guestKey);
-        await updateArchiveRecord<LocalEnvelope>('guest', record => {
-            if (!record) throw new Error('Missing guest');
-            return { ...record, revision: record.revision + 1,
-                data: { ...record.data, profile: { ...record.data.profile, height: '196' } } };
-        });
+        // Simulate an authenticated but unauthorized ciphertext mutation
+        // below the production writer fence, to exercise recovery rejection.
+        const guest = (await readLocal('guest'))!;
+        await set(guestKey, sealLocalJson(requireUnlockedLocalKey('guest'),
+            'guest', guestKey, { ...guest, revision: guest.revision + 1,
+                data: { ...guest.data, profile: { ...guest.data.profile, height: '196' } } }));
         expect(await get(guestKey)).not.toBe(guestCopy);
         lockAllVaults();
         localStorage.setItem('logbook_is_guest', 'false');
