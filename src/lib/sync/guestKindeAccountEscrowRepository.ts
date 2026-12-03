@@ -40,27 +40,36 @@ export async function readGuestKindeAccountEscrow(
  */
 export async function stageGuestKindeAccountEscrow(
     owner: string, candidate: GuestKindeAccountEscrowRecord, stillCurrent: () => boolean,
-): Promise<void> {
+): Promise<GuestKindeAccountEscrowRecord> {
     if (!stillCurrent()) throw new Error('Sessione Kinde cambiata: escrow non scritto.');
     const storageKey = guestKindeAccountEscrowStorageKey(owner);
     const validated = parseGuestKindeAccountEscrowRecord(candidate, owner);
     assertNoLocalPurge(owner);
     const key = requireUnlockedLocalKey(owner);
+    let accepted: GuestKindeAccountEscrowRecord | null = null;
     await update<unknown>(storageKey, raw => {
         if (!stillCurrent() || requireUnlockedLocalKey(owner) !== key) {
             throw new LocalVaultLockedError();
         }
         if (raw !== undefined) {
             const prior = decrypt(raw, key, owner, storageKey);
-            if (!equal(prior, validated)) {
+            // The timestamp of a retried attempt is not part of its identity:
+            // a lost ACK must return the original ciphertext, not overwrite it.
+            if (!equal({ ...prior, writtenAt: validated.writtenAt }, validated)) {
                 throw new Error('Escrow Kinde già esistente: originale conservato per il recupero.');
             }
+            accepted = prior;
             return raw;
         }
         const sealed = sealLocalJson(key, owner, storageKey, validated);
         if (!stillCurrent() || requireUnlockedLocalKey(owner) !== key) {
             throw new LocalVaultLockedError();
         }
+        accepted = validated;
         return sealed;
     });
+    if (!stillCurrent() || !accepted) {
+        throw new Error('Sessione cambiata dopo la scrittura escrow: originale conservato.');
+    }
+    return accepted;
 }
