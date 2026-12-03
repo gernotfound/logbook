@@ -107,6 +107,12 @@ la riapertura dell'ambiente di prova.
 
 Il controllo `inspectKindeGuestTransferSource()` verifica con la barriera PWA
 le bozze e il journal locale prima di osservare un archivio guest AEAD.
+`assertKindeGuestTransferEnvelopeReady()` impedisce anche l'adozione
+silenziosa di journal storici di consenso, capsule e bozze di conflitto,
+intent di replica e altri materiali di recupero esterni a `UserData`.
+Questa verifica è ripetuta nel Web Lock della prenotazione e nel
+preflight post-OAuth: una revisione invariata da sola non può rendere
+trasferibile un archivio con stato di recupero ancora presente.
 `reserveKindeGuestTransferIntent()` registra, solo dopo una **scelta esplicita**
 del chiamante, un intento owner-scoped in `localStorage` e una ricevuta
 della scheda in `sessionStorage`, sotto Web Lock guest. Il record non contiene
