@@ -27,7 +27,7 @@ e [Static Assets/smoke #47072960003](https://github.com/gernotfound/logbook/acti
 dal proprietario prima del rollout; lo smoke HTTP non costituisce un
 collaudo reale del witness guest→Kinde.
 
-**Candidato successivo (pannello UI isolato, pubblico ancora bloccato):**
+**Codice integrato con PR #1660, pannello UI isolato e pubblico ancora bloccato:**
 `kindeCandidateGuestTransferStart.ts` prepara la navigazione OAuth
 esplicita della scheda guest con `POST` same-origin e header di intento,
 verifica la risposta JSON, l'issuer HTTPS atteso e il callback dell'app,
@@ -45,6 +45,13 @@ tentativo originale, di altra scheda e scaduto; avvio, verifica e
 annullamento sono azioni esplicite. Il chiamante pubblico non passa
 `candidateIssuerOrigin`, quindi `GuestKindeTransitionGate` mantiene
 il blocco guest→account e non carica questo pannello.
+**Step successivo solo candidato (v2.900.0):**
+`kindeCandidateGuestTransferCollision.ts` rifiuta l'importazione
+automatica quando l'account contiene dati business o recuperi pendenti,
+senza applicare la precedenza guest del merge legacy. Il caso account
+apparentemente vuoto è soltanto una constatazione in memoria, non
+un consenso, un commit o una ricevuta D1. La scelta e la conservazione
+di ogni eventuale conflitto richiedono ancora la transazione futura.
 Il flusso completo richiede ancora consenso account autonomo, merge
 causale, journal owner-scoped e ACK reale; fitness pubblico NO-GO.
 

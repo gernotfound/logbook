@@ -17,7 +17,7 @@ Il proprietario aveva verificato un login Kinde ordinario post-schema
 prima del rollout; nessun tentativo guest→Kinde witness è stato
 collaudato end-to-end con il provider dopo la distribuzione.
 
-**Preparazione tecnica successiva, solo candidato:** il nuovo adapter
+**Codice candidato integrato su main con PR #1660, ma non montato nella UI pubblica:** l'adapter
 `src/lib/auth/kindeCandidateGuestTransferStart.ts` lega la prenotazione
 guest all'avvio OAuth via POST same-origin e risposta JSON (non al form
 del login ordinario), imponendo issuer Kinde HTTPS pin-nato, callback
@@ -37,6 +37,11 @@ Non è collegato alla schermata pubblica, non conferisce consenso account,
 non legge/scrive dati salute cloud e non rimuove il guest: fallimenti e
 tentativi scaduti richiedono recupero/annullamento esplicito. La #1063
 mantiene residui e GO distinti; fitness pubblico NO-GO.
+
+**Controllo conflitti solo candidato v2.900.0:** il nuovo
+`inspectKindeGuestTransferCollision()` è in sola lettura e
+segnala account già popolato o con recupero da completare; non sceglie
+cosa sovrascrivere e non tocca l'archivio guest né la D1.
 
 **Checkpoint storici, non condizioni ancora aperte:** [#1656](https://github.com/gernotfound/logbook/pull/1656) ha integrato lo schema `0022` su `main 6ea022c4` (v2.894.0), applicato separatamente alla D1 Production dopo GO; [#1657](https://github.com/gernotfound/logbook/pull/1657) ha successivamente portato il contesto su `main d2af862c` (v2.895.0). La precedente CI [#46988778795](https://github.com/gernotfound/logbook/actions/runs/46988778795) era `success` su `dfe2dadf`, non sul candidato corrente. Quando furono scritti quei checkpoint, il nuovo login post-schema non era ancora attestato: la verifica successiva è riportata sopra.
 

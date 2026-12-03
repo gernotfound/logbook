@@ -185,7 +185,7 @@ sono riusciti; il provider ha confermato i quattro Worker attivi. Rimane
 assente una prova reale end-to-end del witness guest. Questi esiti non
 conferiscono consenso, proprietà dell'archivio, ACK né GO fitness.
 
-**Candidato v2.899.0, PR #1660 (non montato):**
+**Codice v2.899.0 integrato dalla PR #1660 in `main 3bbd9ad0` (UI non montata):**
 `beginKindeGuestTransferOAuth()` ottiene il redirect HTTPS da un avvio
 same-origin con header di prenotazione, senza navigazione automatica su
 risposta non attendibile. `inspectKindeGuestTransferOAuthReturn()`
@@ -208,6 +208,19 @@ dati. La UI distingue tentativo scaduto, altra scheda e record
 illeggibile; annulla soltanto il marker con le API guest protette e
 su richiesta dell'utente. Chiudere il dialogo invalida l'azione
 asincrona in corso. Nessun parametro URL abilita il pannello.
+
+**Candidato v2.900.0 — controllo negativo dei conflitti:**
+`inspectKindeGuestTransferCollision()` valuta soltanto un archivio
+account che il chiamante ha già ottenuto da vault e sessione Kinde
+verificati. Se dati business dell'account sono presenti, non tenta il
+merge automatico con precedenza guest: richiede una scelta esplicita e
+una conservazione verificabile delle due alternative. Journal, intenti
+D1, Recovery e consenso non coerente bloccano invece l'ammissione.
+Se l'account appare vuoto restituisce una sola *osservazione locale*,
+non un'operazione autorizzata o una prova di ACK. Il chiamante futuro
+dovrà ripetere tutte le verifiche di guest, sessione e consenso
+dentro il commit; questa funzione non cambia il flag guest, il vault,
+IndexedDB, il server o i dati.
 
 **Non ancora implementati:** attivazione autorizzata del pannello
 sul percorso guest reale, gestione dello sblocco vault nel ritorno
