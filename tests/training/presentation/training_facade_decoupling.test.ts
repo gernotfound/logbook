@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { Logic } from '../../../src/lib/logic';
+import { Logic, normalizeStem as facadeNormalizeStem } from '../../../src/lib/logic';
 import {
     formatItalianDate, formatSleepTime, generateId, getLocalDateString, parseDateInput,
 } from '../../../src/lib/utils/date';
@@ -65,7 +65,7 @@ describe('training action boundaries retain owner-module functions', () => {
         expect(Logic.generateUniqueName).toBe(generateUniqueName);
         expect(Logic.getMuscleName).toBe(getMuscleName);
         expect(Logic.MUSCLES).toBe(MUSCLES);
-        expect(Logic.normalizeStem).toBe(normalizeStem);
+        expect(facadeNormalizeStem).toBe(normalizeStem);
         expect(Logic.mergeActivePains).toBe(mergeActivePains);
         expect(Logic.validateWorkoutRatings).toBe(validateWorkoutRatings);
         expect(Logic.calculateCycleTimeline).toBe(calculateCycleTimeline);
