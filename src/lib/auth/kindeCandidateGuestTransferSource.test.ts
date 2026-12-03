@@ -80,6 +80,14 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         expect(await get('logbook:v2:user:guest')).toBeUndefined();
     });
 
+    it('refuses to stage withdrawn guest health data even when the vault remains readable', async () => {
+        const original = await get(guestKey);
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/Consenso salute ospite revocato/);
+        expect(await get(guestKey)).toBe(original);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+    });
+
     it('revalidates the same source after an OAuth-like navigation without rewriting it', async () => {
         const source = await inspectKindeGuestTransferSource();
         const before = await get(guestKey);
