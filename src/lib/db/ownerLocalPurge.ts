@@ -9,6 +9,7 @@ import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { stableStorageKeyInventory } from '../sync/stableStorageKeyInventory';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 import { GUEST_SESSION_KEY } from '../sync/sessionKeys';
+import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 
 // This boundary owns the write fence and the physical device purge only.
 // Account/consent authorization and server-complete evidence stay with db_account.
@@ -165,6 +166,25 @@ export async function purgeOwnerLocalData(owner: string, resumeOnly = false, gat
         } catch (error) { failures.push(error); }
         if (failures.length) {
             throw new AggregateError(failures, 'Pulizia locale incompleta (IndexedDB). Chiave cifrata e copie residue conservate per il recupero.');
+        }
+        gate?.assertStillSafe?.();
+        // This extra owner-scoped IDB ciphertext is intentionally outside the
+        // main envelope. It MUST be removed and read back before deleting the
+        // owner's wrapped key, or the owner purge would strand recoverable
+        // health data in an inaccessible orphan record.
+        if (/^user:k_[A-Za-z0-9_-]{43}$/.test(owner)) {
+            const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+            gate?.assertStillSafe?.();
+            try {
+                await del(escrowKey);
+                if ((await get<unknown>(escrowKey)) !== undefined) {
+                    failures.push(new Error('Escrow guest Kinde non eliminato: ' + escrowKey));
+                }
+            } catch (error) { failures.push(error); }
+            if (failures.length) {
+                throw new AggregateError(failures,
+                    'Escrow account non eliminato: chiave device conservata per il recupero.');
+            }
         }
         gate?.assertStillSafe?.();
 
