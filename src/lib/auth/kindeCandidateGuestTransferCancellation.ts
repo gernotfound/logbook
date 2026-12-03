@@ -1,4 +1,7 @@
 import equal from 'fast-deep-equal';
+import { get } from 'idb-keyval';
+import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
+import { userOwner } from '../sync/owner';
 import {
     inspectKindeGuestTransferReservation, cancelKindeGuestTransferIntent,
     abandonKindeGuestTransferIntentExplicitly,
@@ -40,9 +43,19 @@ export async function cancelKindeGuestTransferSafely({
             })) {
             throw new Error('Testimone ospite non corrispondente: nessun annullamento.');
         }
-        await retireKindeGuestAccountEscrowExplicitly({
-            intentId, stillCurrent, send, browserCookies,
-        });
+        // Before trusted account consent there may be a guest marker but no
+        // destination escrow. A read-only ciphertext presence check allows
+        // cancelling that incomplete phase without inventing account consent.
+        // If another tab stages an escrow after this read, the guest marker
+        // retirement below rechecks its absence under the shared Web Lock.
+        // Existing ciphertext still requires authenticated account retirement.
+        const escrowKey = guestKindeAccountEscrowStorageKey(userOwner(staged.record.targetUid));
+        if (await get<unknown>(escrowKey) !== undefined) {
+            if (!stillCurrent()) throw new Error('Recupero interrotto: dati conservati.');
+            await retireKindeGuestAccountEscrowExplicitly({
+                intentId, stillCurrent, send, browserCookies,
+            });
+        }
         if (!stillCurrent()) throw new Error('Recupero interrotto: dati conservati.');
         await retireStagedKindeGuestHandoffExplicitly(intentId, stillCurrent);
     }
