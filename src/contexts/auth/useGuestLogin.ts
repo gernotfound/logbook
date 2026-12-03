@@ -59,6 +59,9 @@ export function useGuestLogin({
             // An older logout must never delete a new guest generation.
             await withGuestLifecycleLock(async () => {
                 if (!isOriginalAttemptCurrent()) return;
+                // An unfinished guest→account transfer owns this exact
+                // generation. Never mint a fresh guest ID over its escrow.
+                assertNoPendingKindeGuestTransferForLifecycle();
                 clearAuthenticatedOwnerHint();
                 if (readBrowserValueStrict(GUEST_REVOCATION_KEY) !== null) {
                     await purgeGuest();
