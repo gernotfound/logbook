@@ -27,6 +27,10 @@ lettura la scheda originaria, il vault guest sbloccato e il witness
 trusted della sessione Kinde prima e dopo la risposta del Worker,
 anche se il consenso account non è stato ancora raccolto. Questa
 osservazione non sostituisce la preflight di trasferimento con consenso.
+Il pannello `KindeCandidateGuestTransitionGate`, caricato solo con
+configurazione candidata esplicita, propone avvio, verifica del ritorno e
+annullamento protetto della prenotazione guest, senza promesse di import
+già completato. La schermata pubblica rimane quella di blocco.
 Non è collegato alla schermata pubblica, non conferisce consenso account,
 non legge/scrive dati salute cloud e non rimuove il guest: fallimenti e
 tentativi scaduti richiedono recupero/annullamento esplicito. La #1063
