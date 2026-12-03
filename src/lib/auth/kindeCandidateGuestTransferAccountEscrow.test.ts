@@ -10,6 +10,7 @@ import { lockAllVaults } from '../sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { userOwner } from '../sync/owner';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
+import { stageGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
@@ -171,16 +172,27 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toBe(original);
     });
 
-    it('preserves an existing different escrow rather than overwriting it', async () => {
+    it('refuses another valid attempt without replacing the first escrow ciphertext', async () => {
+        await stageGuestMarker();
+        const originalRecord = await stageKindeGuestAccountEscrow(escrowRequest());
+        const original = await get(ESCROW_KEY);
+        const unlock = await createAndMigrateVault(OWNER);
+        try {
+            await expect(stageGuestKindeAccountEscrow(OWNER, {
+                ...originalRecord,
+                handoff: { ...originalRecord.handoff, intentId: 'f'.repeat(32) },
+            }, () => true)).rejects.toThrow(/già esistente/);
+        } finally { unlock.release(); }
+        expect(await get(ESCROW_KEY)).toBe(original);
+    });
+
+    it('fails closed on a malformed owner ciphertext and never overwrites it', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
-        const original = await get(ESCROW_KEY);
-        // An unknown but encrypted payload must not be used or replaced by
-        // another guest account attempt in the same owner vault.
-        const fake = String(original).replace(/.$/, 'A');
-        await set(ESCROW_KEY, fake);
+        const corrupt = 'tlb-sealed:v1:invalid';
+        await set(ESCROW_KEY, corrupt);
         await expect(stageKindeGuestAccountEscrow(escrowRequest())).rejects.toThrow();
-        expect(await get(ESCROW_KEY)).toBe(fake);
+        expect(await get(ESCROW_KEY)).toBe(corrupt);
     });
 
     it('cannot stage when the guest snapshot or health consent changed', async () => {
