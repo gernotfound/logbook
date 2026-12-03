@@ -413,7 +413,7 @@ export async function stageKindeGuestAccountBusinessImport({
         // projection must not disappear behind a durable import witness.
         // Perform the same lossless rehearsal used for account backup restore.
         await assertDurableProjection(initial.data, data, initial.actorId,
-            initial.actorSeq, initial.clock);
+            initial.actorSeq, initial.clock, false);
         if (!scoped()) throw new KindeCandidateBoundaryError();
         await commitLocal(owner, data, initial.data, scoped, initial.revision,
             undefined, { record, assertReady: assertDestination });

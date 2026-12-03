@@ -19,7 +19,15 @@ const canonicalBusiness = (value: UserData) =>
  */
 export async function assertDurableProjection(current: UserData, desired: UserData,
     actorId: string, actorSeq: number, clock: Record<string, number>,
+    allowLocalConflictMetadata = true,
 ): Promise<void> {
+    // The guest-transfer path cannot move device-only conflict decisions
+    // through a cloud semantic journal; restore has a separate metadata path.
+    if (!allowLocalConflictMetadata
+        && !equal(canonicalBusiness(current).pendingConflicts,
+            canonicalBusiness(desired).pendingConflicts)) {
+        throw new Error('Dati guest locali non rappresentabili nel journal: import sospeso.');
+    }
     const catalog = await getCachedCatalog();
     const baseDocuments = projectDocuments(current, catalog);
     const desiredDocuments = projectDocuments(desired, catalog);
@@ -32,7 +40,9 @@ export async function assertDurableProjection(current: UserData, desired: UserDa
     const sequenced = sequenceOperationsForBoundedTransactions(operations, actorId, actorSeq, clock);
     const { documents } = applySemanticOperations(baseDocuments, sequenced.operations);
     const replayed = applyRemoteDocuments(current, documents, catalog);
-    replayed.pendingConflicts = desired.pendingConflicts;
+    if (allowLocalConflictMetadata) {
+        replayed.pendingConflicts = desired.pendingConflicts;
+    }
     const normalizedReplay = canonicalBusiness(replayed);
     const normalizedDesired = canonicalBusiness(desired);
     if (!equal(normalizedReplay, normalizedDesired)) {

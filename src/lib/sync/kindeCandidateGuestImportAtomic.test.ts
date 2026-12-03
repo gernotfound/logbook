@@ -73,15 +73,18 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
             original!.actorId, original!.actorSeq, original!.clock)).resolves.toBeUndefined();
         expect((await readLocal(OWNER))?.guestKindeImport).toBeUndefined();
     });
-    it('refuses a local-only conflicted guest field that cannot be replayed as business', async () => {
+    it('rejects device-only conflict metadata before committing guest business', async () => {
         const original = await readLocal(OWNER);
         expect(original).toBeDefined();
         const desired = imported();
-        const unexpected = { guestOnlyMarker: 'must-not-be-lost' };
-        // This scenario must not be interpreted as a cloud-representable field.
-        (desired as UserData & { guestOnlyMarker?: unknown }).guestOnlyMarker = unexpected;
+        desired.pendingConflicts = {
+            nutritionPlanning: { notes: 'Decisione ospite ancora pendente' },
+        };
+        const before = await get('logbook:v2:' + OWNER);
         await expect(assertDurableProjection(original!.data, desired,
-            original!.actorId, original!.actorSeq, original!.clock)).rejects.toThrow();
+            original!.actorId, original!.actorSeq, original!.clock, false))
+            .rejects.toThrow(/non rappresentabili nel journal/);
+        expect(await get('logbook:v2:' + OWNER)).toBe(before);
         expect((await readLocal(OWNER))?.guestKindeImport).toBeUndefined();
     });
     it('saves one encrypted business+journal transaction and an untrusted local witness', async () => {
