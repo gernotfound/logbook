@@ -984,3 +984,21 @@ Una conferma HTTP priva della ricevuta o un ACK locale diretto non scrive
 questo record. La sua assenza non è prova di cloud vuoto; la sua presenza
 non consente ancora di cancellare l'archivio guest, che richiede il gate
 cross-owner, conferma server aggiornata e decisione esplicita separata.
+
+### CF-03 — mittente batch guest già sealed (candidato, non montato)
+
+`deliverKindeGuestImportD1Batch()` ammette **solo un batch guest già
+persistito** nel vault account, con identità/consenso trusted correnti,
+escrow originale e `guestKindeImport` corrispondenti. Chiede prima la
+ricevuta D1 hash-bound dell'intento immutabile. Se presente, esegue soltanto
+l'ACK locale con `guestKindeD1Acknowledgement` atomico; nessun nuovo
+writer, anche con replica storica ritirata. Soltanto se la receipt è assente
+può inviare gli **stessi** bytes AEAD, dopo fingerprint guest, ledger D1
+primario ancora pristine, lease replica, account journal invariato e secondo
+controllo trusted; un 409 o risposta incerta non generano un batch nuovo.
+
+Un edit guest che corre durante HTTP può lasciare D1 e guest divergenti:
+l'account può essere ACKed, ma il risultato distingue esplicitamente la
+sorgente divergente. Mai purge, owner cutover o dichiarazione di migrazione
+completa; si conserva il guest e l'escrow anche dopo l'ACK. Il percorso
+resta candidato **non accessibile** nel frontend pubblico identity-only.
