@@ -76,7 +76,7 @@ export async function logoutActiveGuestSession({
     );
     if (!purgeOutcome.ok) {
         await useDialogStore.getState().showAlert(
-            'Impossibile coordinare la chiusura della modalità locale. Nessuna nuova cancellazione viene avviata senza la protezione tra schede.'
+            'Impossibile uscire in sicurezza: verifica eventuali trasferimenti ospite in sospeso. I dati e la sessione locale non sono stati cancellati.'
         );
         return;
     }
