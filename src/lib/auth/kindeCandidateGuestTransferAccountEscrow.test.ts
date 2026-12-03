@@ -21,6 +21,7 @@ import { diffDocuments } from '../sync/semanticProjection';
 import { enforceMonthlyEntityTombstones } from '../sync/monthlyEntityTombstones';
 import { sequenceOperationsForBoundedTransactions } from '../sync/syncBatching';
 import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
 import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
