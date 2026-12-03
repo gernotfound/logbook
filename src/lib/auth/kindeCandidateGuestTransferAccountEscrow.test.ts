@@ -134,11 +134,12 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const accountEscrow = await stageKindeGuestAccountEscrow(escrowRequest());
         const raw = await get(ESCROW_KEY);
         expect(accountEscrow).toMatchObject({
-            format: 1, owner: OWNER, uid: UID,
+            format: 2, owner: OWNER, uid: UID,
             handoff: { intentId: intent.id, targetUid: UID, consentRevision: 1 },
             data: { profile: { height: '183' }, history: [{ id: 'guest-workout' }] },
         });
         expect(accountEscrow.data.legalConsent).toBeUndefined();
+        expect(accountEscrow.guestCiphertextDigest).toMatch(/^[a-f0-9]{64}$/);
         expect(raw).toMatch(/^tlb-sealed:v1:/);
         expect(String(raw)).not.toContain('guest-workout');
         expect(String(raw)).not.toContain(UID);
@@ -328,6 +329,37 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             expect(await get('logbook:v2:' + OWNER)).toBe(ciphertext);
             expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
         } finally { grant.release(); }
+    });
+
+    it('detects an authenticated guest edit after escrow when the account reopens', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        const accountCopy = await get(ESCROW_KEY);
+        const guestCopy = await get(guestKey);
+        await updateArchiveRecord<LocalEnvelope>('guest', record => {
+            if (!record) throw new Error('Missing guest');
+            return { ...record, revision: record.revision + 1,
+                data: { ...record.data, profile: { ...record.data.profile, height: '196' } } };
+        });
+        expect(await get(guestKey)).not.toBe(guestCopy);
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        const observation = await inspectKindeGuestAccountEscrow({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect(observation).toMatchObject({
+            kind: 'sealed-account-escrow', source: 'changed-requires-new-choice',
+        });
+        await expect(stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow(/Sorgente guest cambiata/);
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+        expect(await get(ESCROW_KEY)).toBe(accountCopy);
+        expect((await get(guestKey))).toMatch(/^tlb-sealed:v1:/);
+        expect(escrow.guestCiphertextDigest).toMatch(/^[a-f0-9]{64}$/);
     });
 
     it('does not import escrow while the browser is still in guest mode', async () => {

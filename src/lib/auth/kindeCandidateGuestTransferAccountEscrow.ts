@@ -8,6 +8,7 @@ import { applyRemoteDocuments, type DocumentData } from '../sync/documentProject
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import { commitLocal } from '../sync/localSnapshotCommit';
 import { assertDurableProjection } from '../sync/localJournalProjectionIntegrity';
+import { readGuestKindeSourceCiphertextDigest, assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
 import { removeUndefinedValuesForFirestore } from '../utils/object';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { inspectKindeGuestTransferCollision } from './kindeCandidateGuestTransferCollision';
@@ -122,23 +123,25 @@ export async function stageKindeGuestAccountEscrow({
 
         const saved = await withGuestLifecycleLock(async () => {
             if (!scoped()) throw new KindeCandidateBoundaryError();
+            const guestDigest = await readGuestKindeSourceCiphertextDigest();
             const check = await inspectStagedGuestWhileLocked();
-            if (!check || !equal(check.guestKindeHandoff, marker)
+            if (!scoped() || guestDigest !== await readGuestKindeSourceCiphertextDigest()
+                || !check || !equal(check.guestKindeHandoff, marker)
                 || check.revision !== marker.stagedRevision) {
                 throw new KindeCandidateBoundaryError();
             }
             const data = structuredClone(check.data);
             delete data.legalConsent;
             const candidate: GuestKindeAccountEscrowRecord = {
-                format: 1, owner, uid: first.principal.uid,
-                handoff: { ...marker },
+                format: 2, owner, uid: first.principal.uid,
+                handoff: { ...marker }, guestCiphertextDigest: guestDigest,
                 // The authenticated source is JSON data; do not carry
                 // undefined or guest legal-consent fields into the destination.
                 data: JSON.parse(JSON.stringify(data)) as UserData,
                 writtenAt: new Date().toISOString(),
             };
             const durable = await stageGuestKindeAccountEscrow(owner, candidate, scoped);
-            if (!scoped()) throw new KindeCandidateBoundaryError();
+            await assertGuestKindeSourceCiphertextUnchanged(guestDigest, scoped);
             return durable;
         });
         const after = await inspectStagedKindeGuestHandoff(scoped);
@@ -149,6 +152,7 @@ export async function stageKindeGuestAccountEscrow({
             throw new KindeCandidateBoundaryError();
         }
         const checked = await readGuestKindeAccountEscrow(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(saved.guestCiphertextDigest, scoped);
         if (!scoped() || !checked || !equal(checked, saved)) {
             throw new KindeCandidateBoundaryError();
         }
@@ -167,7 +171,8 @@ async function inspectStagedGuestWhileLocked() {
 export type KindeAccountGuestEscrowObservation =
     | { kind: 'absent' }
     | { kind: 'sealed-account-escrow'; owner: string; uid: string;
-        intentId: string; sourceDigest: string; business: UserData };
+        intentId: string; sourceDigest: string;
+        source: 'intact' | 'changed-requires-new-choice'; business: UserData };
 
 /**
  * Read the escrow AFTER an authenticated owner switch / reload. A new
@@ -209,8 +214,13 @@ export async function inspectKindeGuestAccountEscrow({
             || stored.handoff.consentRevision !== expected.healthConsentRevision) {
             throw new KindeCandidateBoundaryError();
         }
+        let source: 'intact' | 'changed-requires-new-choice' = 'intact';
+        try {
+            await assertGuestKindeSourceCiphertextUnchanged(stored.guestCiphertextDigest, scoped);
+        } catch { source = 'changed-requires-new-choice'; }
+        if (!scoped()) throw new KindeCandidateBoundaryError();
         return {
-            kind: 'sealed-account-escrow',
+            kind: 'sealed-account-escrow', source,
             owner, uid: stored.uid, intentId: stored.handoff.intentId,
             sourceDigest: stored.handoff.sourceDigest,
             business: structuredClone(stored.data),
@@ -348,6 +358,7 @@ export async function stageKindeGuestAccountBusinessImport({
             || escrow.handoff.fenceEpoch !== expected.fenceEpoch
             || escrow.handoff.consentRevision !== expected.healthConsentRevision
             || !hasUserData(escrow.data)) throw new KindeCandidateBoundaryError();
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         const record = importRecordForEscrow(escrow);
         const initial = await readLocal(owner);
         if (!scoped() || !initial) throw new KindeCandidateBoundaryError();
@@ -414,10 +425,11 @@ export async function stageKindeGuestAccountBusinessImport({
         // Perform the same lossless rehearsal used for account backup restore.
         await assertDurableProjection(initial.data, data, initial.actorId,
             initial.actorSeq, initial.clock, false);
-        if (!scoped()) throw new KindeCandidateBoundaryError();
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         await commitLocal(owner, data, initial.data, scoped, initial.revision,
             undefined, { record, assertReady: assertDestination });
         const saved = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         if (!scoped() || !saved?.guestKindeImport
             || !sameGuestKindeImport(saved.guestKindeImport, record)
             || !equal(removeUndefinedValuesForFirestore(saved.data),

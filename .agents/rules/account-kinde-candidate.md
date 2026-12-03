@@ -914,3 +914,17 @@ emettere quel journal senza prima ottenere il checkpoint e la decisione
 di riconciliazione specifici del trasferimento. Il divieto rimane anche
 dopo reload e impedisce che una chiamata normale di bootstrap invii
 implicitamente i dati guest a D1.
+
+### CF-03 — verifica ciphertext sorgente senza riaprire il guest (candidato)
+
+L'escrow account formato **2** conserva anche lo SHA-256 del ciphertext
+dell'envelope guest dopo il marker. Il digest è letto prima e dopo l'apertura
+autenticata del guest durante lo staging, custodito sotto la DEK account e
+confrontato dopo l'import e nei retry. L'osservazione da account non apre
+la DEK guest: confronta soltanto i byte cifrati IndexedDB. Una sorgente
+mancante, corrotta, risigillata oppure modificata dopo lo staging produce
+`changed-requires-new-choice` e impedisce **un nuovo import locale**;
+nessuna copia viene cancellata. Il fingerprint non è una freeze
+transazionale cross-tab, non prova un ACK D1 e non autorizza il cleanup.
+Il formato 1 dell'escrow non è mai stato rilasciato sul frontend pubblico
+e il candidato non ne effettua un upgrade che perderebbe la provenienza.

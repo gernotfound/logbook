@@ -28,7 +28,8 @@ const imported = (): UserData => UserDataSchema.parse({
         routineName: 'Ospite', exercises: [] }],
 }) as UserData;
 const escrow = (): GuestKindeAccountEscrowRecord => ({
-    format: 1, uid: UID, owner: OWNER, writtenAt: '2026-12-03T10:00:00.000Z',
+    format: 2, guestCiphertextDigest: 'f'.repeat(64),
+    uid: UID, owner: OWNER, writtenAt: '2026-12-03T10:00:00.000Z',
     data: UserDataSchema.parse({ profile: { height: '183' } }) as UserData,
     handoff: {
         format: 1, intentId: 'a'.repeat(32), guestGeneration: 'b'.repeat(32),
