@@ -28,7 +28,7 @@ describe('training action boundaries retain owner-module functions', () => {
     it('does not import the cross-domain facade from the eight action or editor modules', () => {
         for (const path of consumers) {
             const source = readFileSync(fileURLToPath(new URL('../../../' + path, import.meta.url)), 'utf8');
-            expect(source, path).not.toMatch(/from\\s*['"][^'"]*\\/lib\\/logic(?:\\.[jt]s)?['"]/);
+            expect(source, path).not.toMatch(/from\s*['"][^'"]*\/lib\/logic(?:\.[jt]s)?['"]/);
         }
     });
 
