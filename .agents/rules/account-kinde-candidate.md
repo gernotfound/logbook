@@ -1041,3 +1041,38 @@ il primo prefisso in questa condizione. Un journal disordinato/alterato resta
 un errore fail-closed. La diagnosi NON costituisce un piano eseguibile o un
 token di ACK: manca ancora la catena di receipt, il recupero dei parziali e
 la verifica D1 post-ultimo-batch. I dati guest e l'escrow restano conservati.
+
+
+## CF-03 — Prova del prefisso D1 dopo un ACK parziale (candidato, non montato)
+
+L'import guest multi-batch non è ancora abilitato. In un test isolato,
+lo staging durevole e la ricevuta D1 reale del primo prefisso possono però
+essere esercitati sullo stesso boundary utilizzato dal motore di replica.
+Un ACK parziale aggiorna solo il journal owner-scoped e la baseline
+autenticata: in presenza di pending residui, il percorso guest preserva
+**l'ordine originario degli allenamenti** solo dopo aver dimostrato che
+ogni documento business prima/dopo il replay è equivalente per path;
+una differenza blocca l'ACK e conserva i dati.
+
+`proveGuestKindeImportPrefix()` e
+`inspectKindeGuestImportD1Readback()` **leggono soltanto**:
+ricompilano tutte le operazioni dell'escrow AEAD indipendente dal journal
+residuo; richiedono un ACK su confine di batch, lo stesso UID/replica/
+consenso/epoch e clock, il suffisso persistito identico, la baseline
+corrispondente ai soli documenti confermati, due controlli D1 uguali e
+una scansione completa AEAD. Il confronto include path, business,
+metadati causali e writer per **ciascun batch**; `null` legale nel root
+non sostituisce il consenso Kinde/D1. Proprietà opzionali
+`undefined` e assenti sono equivalenti solo perché il formato JSON
+serializzato le omette; valori definiti e piani modificati dall'utente
+non sono normalizzati via. La variazione del ciphertext guest resta
+segnalata separatamente dalla prova della copia account.
+
+`account-prefix-confirmed-guest-intact` e
+`account-prefix-confirmed-guest-diverged` sono **osservazioni transitorie**,
+non grant per spedire altri batch, mutare la replica o cancellare il
+guest. Restano da costruire lo staging del prefisso successivo,
+il collegamento monotono delle ricevute, recovery dopo crash e
+lost ACK, nuove prove D1/consenso in ogni iterazione e cutover
+cross-owner che non perda modifiche concorrenti. Nessuna UI pubblica,
+nessuna scrittura D1 Production e nessun GO fitness.
