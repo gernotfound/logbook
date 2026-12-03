@@ -8,7 +8,7 @@ import TrainingSession from '../../../src/components/Training/TrainingSession';
 import SessionExerciseCard from '../../../src/components/Training/session/SessionExerciseCard';
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 
-import { Logic } from '../../../src/lib/logic';
+import * as nutritionCalc from '../../../src/lib/calc/nutrition';
 import { DB } from '../../../src/lib/db';
 import type { UserData, WorkoutSession } from '../../../src/types';
 import { captureSession } from '../../../src/lib/sync/session';
@@ -214,7 +214,7 @@ describe('Empirical Challenger: React Hooks, Memoization & Re-render Loop Stress
         });
 
         it('1.4 TDEE Calculation Isolation: local typing does NOT trigger TDEE recomputations', () => {
-            const tdeeSpy = vi.spyOn(Logic, 'calculateTDEEAndMacros');
+            const tdeeSpy = vi.spyOn(nutritionCalc, 'calculateTDEEAndMacros');
             const { result } = renderHook(() => useNutritionPlanning());
 
             expect(tdeeSpy).toHaveBeenCalledTimes(1);

@@ -65,7 +65,7 @@ await test('rejects an empty dedicated runner', () => {
   assert.match(compareAssignments(['a.test.ts'], { general: ['a.test.ts'], m7: [] }, 'Vitest').join('\n'), /empty runner m7/);
 });
 
-await test('DOM-free math tests have exactly one Node owner, never the general jsdom runner', () => {
+await test('DOM-free math tests have exactly one Node owner, never the general jsdom runner', async () => {
   const pure = [
     'tests/analytics/r1_tdee_empirical_challenge.test.ts',
     'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
@@ -111,6 +111,34 @@ await test('DOM-free math tests have exactly one Node owner, never the general j
   assert.match(validatePureNodeOwnership({
     isolated: pure, general: [pure[0]],
   }).join('\n'), /found isolated, general/);
+
+  // Load each lifecycle in a fresh process so Vite's config-module cache cannot
+  // hide a leaked exclusion in targeted, noncanonical Vitest commands.
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const { spawnSync } = await import('node:child_process');
+  const inspectRunner = [
+    "import { loadConfigFromFile } from 'vite';",
+    "const loaded = await loadConfigFromFile({ command: 'serve', mode: 'test' }, 'vitest.config.ts');",
+    "if (!loaded?.config.test?.exclude) throw new Error('General runner exclusions missing');",
+    "process.stdout.write('PURE_NODE_EXCLUDES=' + JSON.stringify(loaded.config.test.exclude));",
+  ].join('\n');
+  const exclusionsFor = (lifecycle) => {
+    const probe = spawnSync(process.execPath, ['--input-type=module', '-e', inspectRunner], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, npm_lifecycle_event: lifecycle },
+    });
+    if (probe.error) throw probe.error;
+    assert.equal(probe.status, 0, lifecycle + ': ' + probe.stderr + probe.stdout);
+    const marker = 'PURE_NODE_EXCLUDES=';
+    const offset = probe.stdout.lastIndexOf(marker);
+    assert.ok(offset >= 0, lifecycle + ': missing real Vitest exclusions');
+    return JSON.parse(probe.stdout.slice(offset + marker.length).split(/\r?\n/)[0]);
+  };
+  const canonicalExclusions = exclusionsFor('test');
+  const focusedExclusions = exclusionsFor('test:discovery');
+  assert.deepEqual(pure.filter(path => canonicalExclusions.includes(path)), pure);
+  assert.deepEqual(pure.filter(path => focusedExclusions.includes(path)), []);
 });
 
 await test('native Node discovery follows nested canonical scripts and rejects lost or duplicate suites', () => {

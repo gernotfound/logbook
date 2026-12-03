@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X, Clock, Layers } from 'lucide-react';
 import { computeWorkoutReport } from '../../../lib/calc/workoutReport';
-import { Logic } from '../../../lib/logic';
+import { formatItalianDate, getLocalDateString } from '../../../lib/utils/date';
+import { formatDuration } from '../../../lib/utils/duration';
 import { WorkoutReportContent } from './WorkoutReportContent';
 import type { WorkoutSession, Exercise, UserData } from '../../../types';
 import { useDialogStore } from '../../../store/useDialogStore';
@@ -32,7 +33,7 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
     const canSaveAsRoutine = Boolean(onSaveAsRoutine) && isFreeWorkoutJustEnded && hasExercises;
 
     const [isSavingAsRoutine, setIsSavingAsRoutine] = useState(false);
-    const [newRoutineName, setNewRoutineName] = useState(`Allenamento libero - ${Logic.getLocalDateString()}`);
+    const [newRoutineName, setNewRoutineName] = useState(`Allenamento libero - ${getLocalDateString()}`);
     const [isSavingRoutineLoading, setIsSavingRoutineLoading] = useState(false);
 
     useEffect(() => {
@@ -119,14 +120,14 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
                         <span className="text-sm text-primary font-bold">Allenamento completato</span>
                         <h1 id={titleId}>{report.workoutName}</h1>
                         <p style={{ margin: 0, fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                            {Logic.formatItalianDate ? Logic.formatItalianDate(report.date) : report.date}
+                            {formatItalianDate(report.date)}
                         </p>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
                         <div style={{ display: 'flex', gap: '10px' }}>
                             <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <Clock size={12} />
-                                {Logic.formatDuration ? Logic.formatDuration(report.durationSeconds) : report.durationSeconds}
+                                {formatDuration(report.durationSeconds)}
                             </span>
                             <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <Layers size={12} />

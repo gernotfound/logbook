@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Dumbbell } from 'lucide-react';
 import { useLocalToday } from '../../../hooks/useLocalToday';
-import { Logic } from '../../../lib/logic';
+import {
+    calculateCycleSchedule, calculateCycleTimeline, calculateCycleVolume, getNextScheduledRoutine,
+} from '../../../lib/calc/planning';
 import { isBoundedCycleCount, MAX_CALCULATED_CYCLE_WEEKS } from '../../../lib/calc/cycleLimits';
 import { getCycleRotationItems } from '../../../lib/calc/cycleRotationLabels';
 import { ContextMenu, type ContextMenuItem } from '../../UI/ContextMenu';
@@ -29,7 +31,7 @@ export function ActiveCycleCard({
     const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
     const cycleVolumeData = useMemo(
-        () => Logic.calculateCycleVolume(activeCycle, routines, library),
+        () => calculateCycleVolume(activeCycle, routines, library),
         [activeCycle, library, routines]
     );
     const macroVolume = useMemo(
@@ -37,20 +39,20 @@ export function ActiveCycleCard({
         [activeCycle, library, routines]
     );
     const today = useLocalToday();
-    const activeCycleTimeline = useMemo(() => Logic.calculateCycleTimeline(activeCycle, today), [activeCycle, today]);
+    const activeCycleTimeline = useMemo(() => calculateCycleTimeline(activeCycle, today), [activeCycle, today]);
     const missingRoutineCount = useMemo(() => {
         if (!activeCycle) return 0;
         const availableIds = new Set(routines.map(routine => routine.id));
         return activeCycle.routines.filter(item => !availableIds.has(item.routineId)).length;
     }, [activeCycle, routines]);
     const nextScheduled = useMemo(
-        () => Logic.getNextScheduledRoutine(activeCycle, routines, history),
+        () => getNextScheduledRoutine(activeCycle, routines, history),
         [activeCycle, history, routines]
     );
 
     // Read-only summary shares the bounded cycle calculation; historical invalid input stays unchanged.
     const plannedSchedule = useMemo(
-        () => Logic.calculateCycleSchedule(activeCycle, routines, false),
+        () => calculateCycleSchedule(activeCycle, routines, false),
         [activeCycle, routines],
     );
     const isInvalidSchedule = plannedSchedule.summaryText === 'Parametri del ciclo da correggere';

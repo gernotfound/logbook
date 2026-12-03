@@ -3,7 +3,7 @@ import { dispatchDurableOperation } from '../lib/sync/dispatchDurableOperation';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
-import { Logic } from '../lib/logic';
+import { generateId } from '../lib/utils/date';
 import { parseRoutineRecovery } from '../lib/routineRecoverySchema';
 import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../lib/sync/workoutRecoveryDraft';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
@@ -97,7 +97,7 @@ export function useTrainingRoutines() {
     const handleDuplicate = async (rtn: WorkoutRoutine) => {
         if (!isCurrentSession(draftSession)) return;
         try {
-            const operation = buildRoutineDuplicateOperation(rtn, routines, Logic.generateId('rtn'));
+            const operation = buildRoutineDuplicateOperation(rtn, routines, generateId('rtn'));
             await dispatchDurableOperation(dispatchDomainOperation, operation);
         } catch (err) {
             console.error(err);
@@ -144,7 +144,7 @@ export function useTrainingRoutines() {
                 exercises: routineExercises,
                 routines,
                 editingRoutineId,
-                createId: editingRoutineId ? undefined : Logic.generateId('rtn'),
+                createId: editingRoutineId ? undefined : generateId('rtn'),
             });
             await dispatchDurableOperation(dispatchDomainOperation, operations);
 

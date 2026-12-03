@@ -5,7 +5,8 @@ import { useLocalToday } from './useLocalToday';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
-import { Logic } from '../lib/logic';
+import { formatItalianDate } from '../lib/utils/date';
+import { calculateBodyFatByMethod } from '../lib/calc/bodyFat';
 import { hasMeasurementData } from '../lib/nutrition/measurementPresence';
 import { MEASUREMENT_CLEAR_PATCH, selectMeasurementHistory } from '../lib/nutrition/measurementHistory';
 import { parseMeasurementNumber, prepareBodyMeasurements } from '../lib/nutrition/measurementInput';
@@ -58,7 +59,7 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
     const handleDeleteMeasurement = async (dateStr: string) => {
         const session = captureSession();
         const submittedDraft = dateStr === targetDateStr ? { ...draft.values } : undefined;
-        const confirmed = await useDialogStore.getState().showConfirm(`Sei sicuro di voler eliminare la misurazione del ${Logic.formatItalianDate(dateStr)}?`);
+        const confirmed = await useDialogStore.getState().showConfirm(`Sei sicuro di voler eliminare la misurazione del ${formatItalianDate(dateStr)}?`);
         if (!confirmed || !isCurrentSession(session)) return;
         try {
             await dispatchDurableOperation(dispatchDomainOperation, {
@@ -112,7 +113,7 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
                     return false;
                 }
 
-                const calculatedBf = Logic.calculateBodyFatByMethod(female ? 'navy_female' : 'navy_male', {
+                const calculatedBf = calculateBodyFatByMethod(female ? 'navy_female' : 'navy_male', {
                     gender: profile.gender || 'M',
                     height,
                     waist: measurements.waist,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { Logic } from '../../lib/logic';
+import { formatSleepTime, getLocalDateString } from '../../lib/utils/date';
+import { getMuscleName } from '../../lib/calc/muscleNames';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../../lib/sync/workoutRecoveryDraft';
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
@@ -26,7 +27,7 @@ const METRICS: Array<{ key: ReadinessKey; label: string; low: string; high: stri
 ];
 
 function formatSleep(value: string | number | undefined): string | null {
-    const formatted = Logic.formatSleepTime(value);
+    const formatted = formatSleepTime(value);
     if (!formatted) return null;
     const [hours, minutes] = formatted.split(':').map(Number);
     if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
@@ -112,7 +113,7 @@ export default function PreSessionCheckIn({ workoutId, routineName, date, onStar
     const [cancelling, setCancelling] = useState(false);
     // Start and deletion target the same prepared workout, even before React rerenders.
     const actionInFlight = useRef(false);
-    const sessionDate = date || Logic.getLocalDateString();
+    const sessionDate = date || getLocalDateString();
 
     useEffect(() => {
         if (initialRecovery.error) blockReadinessPersistence(initialRecovery.error, initialRecovery.session);
@@ -241,7 +242,7 @@ export function WorkoutReadinessForm({
     cancel: () => Promise<void>;
 }) {
     const sleep = formatSleep(sleepHours);
-    const painNames = activePains.map(id => Logic.getMuscleName(id) || id);
+    const painNames = activePains.map(id => getMuscleName(id) || id);
     return (
         <section className="pre-session-checkin" aria-labelledby="pre-session-title">
             <div className="pre-session-heading">

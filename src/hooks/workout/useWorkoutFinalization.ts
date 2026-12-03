@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { Logic } from '../../lib/logic';
+import { mergeActivePains } from '../../lib/calc/workoutSession';
 import { authenticatedIdentitySource } from '../../lib/sync/authenticatedIdentitySource';
 import { draftRegistry } from '../../lib/utils/draftRegistry';
 import { resetGlobalWorkoutTimer } from '../../lib/utils/timer';
@@ -88,7 +88,7 @@ export function useWorkoutFinalization({
         try {
             const currentData = useAppStore.getState().userData;
             if (!currentData) throw new Error('Dati utente non caricati');
-            const finalActivePains = Logic.mergeActivePains(
+            const finalActivePains = mergeActivePains(
                 currentData.activePains || [],
                 sessionPains
             );

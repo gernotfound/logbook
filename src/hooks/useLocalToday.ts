@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from 'react';
-import { Logic } from '../lib/logic';
+import { getLocalDateString } from '../lib/utils/date';
 
-let currentToday = Logic.getLocalDateString();
+let currentToday = getLocalDateString();
 const listeners = new Set<() => void>();
 let midnightTimer: ReturnType<typeof setTimeout> | undefined;
 
 function refreshToday() {
-    const nextToday = Logic.getLocalDateString();
+    const nextToday = getLocalDateString();
     if (nextToday !== currentToday) {
         currentToday = nextToday;
         listeners.forEach(listener => listener());

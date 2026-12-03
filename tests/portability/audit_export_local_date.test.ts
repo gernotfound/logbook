@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Exporter } from '../../src/lib/export';
-import { Logic } from '../../src/lib/logic';
+import * as dateUtils from '../../src/lib/utils/date';
 import { useAppStore } from '../../src/store/useAppStore';
 import { CURRENT_BACKUP_SCHEMA, CURRENT_DATA_SCHEMA, CURRENT_SYNC_PROTOCOL } from '../../src/lib/schemaEvolution';
 import type { UserData } from '../../src/types';
@@ -24,7 +24,7 @@ describe('audit regression: emergency export local date', () => {
         useAppStore.setState({ userData, dataOwner: 'user:test-user-id' });
         vi.useFakeTimers();
         try {
-            const date = vi.spyOn(Logic, 'getLocalDateString').mockReturnValue('2026-09-18');
+            const date = vi.spyOn(dateUtils, 'getLocalDateString').mockReturnValue('2026-09-18');
             const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:logbook-test');
             const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 

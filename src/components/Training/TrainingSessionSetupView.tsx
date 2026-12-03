@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CalendarRange, Dumbbell } from 'lucide-react';
 import type { WorkoutCycleInfo } from '../../hooks/workout/workoutSessionPreparation';
-import { Logic } from '../../lib/logic';
+import { calculateCycleSchedule, calculateCycleTimeline, getNextScheduledRoutine } from '../../lib/calc/planning';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import type { TrainingCycle, WorkoutRoutine, WorkoutSession } from '../../types';
 import { getRoutineDurationEstimates } from './session/sessionDurationEstimate';
@@ -34,19 +34,19 @@ export function TrainingSessionSetupView({
     );
 
     const nextScheduled = useMemo(
-        () => Logic.getNextScheduledRoutine(activeCycle, routines, history),
+        () => getNextScheduledRoutine(activeCycle, routines, history),
         [activeCycle, routines, history],
     );
     const today = useLocalToday();
     const cycleTimeline = useMemo(
-        () => Logic.calculateCycleTimeline(activeCycle, today),
+        () => calculateCycleTimeline(activeCycle, today),
         [activeCycle, today],
     );
     const isCyclePeriodEnded = Boolean(activeCycle?.startDate && cycleTimeline.isEnded);
     const hasInvalidCycleDates = cycleTimeline.statusLabel === 'Parametri del ciclo da correggere';
     const hasInvalidCycleCounts = useMemo(
         () => activeCycle
-            ? Logic.calculateCycleSchedule(activeCycle, routines, false).summaryText === 'Parametri del ciclo da correggere'
+            ? calculateCycleSchedule(activeCycle, routines, false).summaryText === 'Parametri del ciclo da correggere'
             : false,
         [activeCycle, routines],
     );

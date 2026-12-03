@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { createFoodSearcher } from '../lib/calc/foodSearch';
-import { calculateDailyMacroTarget } from '../lib/calc/nutrition';
+import { calculateDailyMacroTarget, validateCustomFood } from '../lib/calc/nutrition';
 import { customFoodDraftFrom, customFoodValidationInput, emptyCustomFoodDraft } from '../lib/nutrition/customFoodDraft';
 import type { DomainOperation } from '../lib/sync/domainOperations';
-import { Logic } from '../lib/logic';
+import { getLatestUserWeight } from '../lib/calc/workoutVolume';
+import { generateId } from '../lib/utils/date';
 import type { Food, LoggedMealItem, NutritionDay, UserData } from '../types';
 import { createLoggedMealItem } from '../lib/nutrition/createLoggedMealItem';
 
@@ -39,7 +40,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
     const isDayOn = todayNutrition.isDayOn;
 
     // Use the shared parser to handle decimal commas and invalid measurements.
-    const latestWeight = useMemo(() => Logic.getLatestUserWeight(source.nutrition), [source.nutrition]);
+    const latestWeight = useMemo(() => getLatestUserWeight(source.nutrition), [source.nutrition]);
 
     const dailyTarget = calculateDailyMacroTarget(source.planning, isDayOn, latestWeight) ?? EMPTY_DAILY_TARGET;
 
@@ -71,7 +72,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
         const session = capture();
         if (!session?.isCurrent()) return;
         try {
-            const addedItem = createLoggedMealItem(food, mealType, Logic.generateId('meal'), Date.now());
+            const addedItem = createLoggedMealItem(food, mealType, generateId('meal'), Date.now());
             await persistNutrition({ type: 'nutrition-meal.upsert', date: targetDateStr, meal: addedItem });
             // The form may survive Auth A→B→A while this device commit awaits an ACK.
             if (session.isCurrent()) setSearchQuery('');
@@ -136,7 +137,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
     const saveCustomFood = async (): Promise<boolean> => {
         const session = capture();
         if (!session?.isCurrent()) return false;
-        const validation = Logic.validateCustomFood(customFoodValidationInput(cfData));
+        const validation = validateCustomFood(customFoodValidationInput(cfData));
         if (!validation.isValid) {
             await showAlert("Attenzione: errori nei dati dell'alimento:\n" + Object.values(validation.errors).join('\n'));
             return false;
@@ -144,7 +145,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
 
         if (validation.cleanData) {
             const currentEditingId = editingFoodId;
-            const id = currentEditingId ?? Logic.generateId('food');
+            const id = currentEditingId ?? generateId('food');
             try {
                 await persistNutrition({
                     type: currentEditingId === null ? 'food.upsert' : 'food.edit',

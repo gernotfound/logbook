@@ -10,6 +10,7 @@ import { createBackup, decodeImport, prepareImport } from '../../../src/lib/back
 import { computeWeeklyActivitySeries } from '../../../src/lib/calc/analytics';
 import { cardioDraftKind, localDateTimeToTimestamp } from '../../../src/lib/activity';
 import { Logic } from '../../../src/lib/logic';
+import * as workoutVolume from '../../../src/lib/calc/workoutVolume';
 import { Exporter } from '../../../src/lib/export';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -160,7 +161,7 @@ describe('activity export and local-day behavior', () => {
         useAppStore.setState({ userData: { ...parse({}), nutrition: {
             '2026-09-24': { date: '2026-09-24', kcal: 0, carbs: 0, pro: 0, fat: 0, weight: '79,5' },
         } } });
-        const parser = vi.spyOn(Logic, 'getLatestUserWeight');
+        const parser = vi.spyOn(workoutVolume, 'getLatestUserWeight');
         const hook = renderHook(() => useActivityTracking());
         expect(hook.result.current.trainingActivityContext).toHaveLength(8);
         expect(parser).toHaveBeenCalled();

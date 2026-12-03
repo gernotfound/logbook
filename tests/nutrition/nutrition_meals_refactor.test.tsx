@@ -6,7 +6,7 @@ import NutritionView from '../../src/components/Nutrition/NutritionView';
 import { useAppStore } from '../../src/store/useAppStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
 import type { NutritionSubTab } from '../../src/types';
-import { Logic } from '../../src/lib/logic';
+import * as workoutVolume from '../../src/lib/calc/workoutVolume';
 import { invalidateSession } from '../../src/lib/sync/session';
 import { emptyUserData, renderWithAuthenticatedTestOwner } from '../setup';
 
@@ -95,7 +95,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
             targetDateStr: '2026-08-16',
         };
 
-        const weightLookup = vi.spyOn(Logic, 'getLatestUserWeight');
+        const weightLookup = vi.spyOn(workoutVolume, 'getLatestUserWeight');
         renderWithAuthenticatedTestOwner(
             <NutritionMeals mealsHook={mockHook} selectedDate="2026-08-16" setSelectedDate={setSelectedDate} />
         );

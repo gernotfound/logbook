@@ -1,4 +1,4 @@
-import { Logic } from '../../../lib/logic';
+import { formatDuration } from '../../../lib/utils/duration';
 import { BufferedWorkoutScope } from '../../UI/bufferedWorkoutScope';
 import SessionRatings from './SessionRatings';
 import type { WorkoutSession } from '../../../types';
@@ -39,7 +39,7 @@ export default function PostSessionReview({
                 </div>
                 <div className="post-session-summary-grid">
                     <div>
-                        <strong>{Logic.formatDuration(durationSeconds)}</strong>
+                        <strong>{formatDuration(durationSeconds)}</strong>
                         <span>Durata</span>
                     </div>
                     <div>

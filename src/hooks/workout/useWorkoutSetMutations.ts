@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Logic } from '../../lib/logic';
+import { generateId } from '../../lib/utils/date';
 import { useAppStore } from '../../store/useAppStore';
 import type { SessionExerciseSet, WorkoutSession } from '../../types';
 import { sessionSetHasMeaningfulData } from '../../lib/workoutSetData';
@@ -29,7 +29,7 @@ export function useWorkoutSetMutations({ setLocalWorkout, showConfirm, scope = l
                 ...prev,
                 exercises: [
                     ...prev.exercises,
-                    { id: Logic.generateId('se'), exId, sets: [{ id: Logic.generateId('s'), kg: '', reps: '' }], sessionNote: '' }
+                    { id: generateId('se'), exId, sets: [{ id: generateId('s'), kg: '', reps: '' }], sessionNote: '' }
                 ]
             };
         });
@@ -56,7 +56,7 @@ export function useWorkoutSetMutations({ setLocalWorkout, showConfirm, scope = l
 
                         const existingSegments = Array.isArray(s.segments) ? s.segments : [];
                         const newSegment: any = {
-                            id: Logic.generateId('seg'),
+                            id: generateId('seg'),
                             kg: '',
                             reps: '',
                             technique: type,
@@ -126,15 +126,15 @@ export function useWorkoutSetMutations({ setLocalWorkout, showConfirm, scope = l
             if (!prev) return prev;
             const updatedExercises = prev.exercises.map((ex: any, i: number) => {
                 if (i !== exIndex) return ex;
-                const newSet: any = { id: Logic.generateId('s'), kg: '', reps: '' };
+                const newSet: any = { id: generateId('s'), kg: '', reps: '' };
                 if (ex.defaultTechnique === 'dropset') {
                     newSet.technique = 'dropset';
-                    newSet.segments = [{ id: Logic.generateId('seg'), kg: '', reps: '' }];
+                    newSet.segments = [{ id: generateId('seg'), kg: '', reps: '' }];
                 } else if (['rest_pause', 'cluster', 'rep_match', 'diminishing'].includes(ex.defaultTechnique)) {
                     newSet.technique = ex.defaultTechnique;
-                    newSet.segments = [{ id: Logic.generateId('seg'), kg: '', reps: '' }];
+                    newSet.segments = [{ id: generateId('seg'), kg: '', reps: '' }];
                 } else if (ex.defaultTechnique === 'isometrics') {
-                    newSet.segments = [{ id: Logic.generateId('seg'), kg: '', reps: '', time: '', technique: 'isometry' }];
+                    newSet.segments = [{ id: generateId('seg'), kg: '', reps: '', time: '', technique: 'isometry' }];
                 }
                 return { ...ex, sets: [...ex.sets, newSet] };
             });

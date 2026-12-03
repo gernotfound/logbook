@@ -1,5 +1,7 @@
 import { InvalidRoutineSessionPlanError, MAX_ROUTINE_SEGMENTS, MAX_ROUTINE_SETS, requireRoutineSessionCount } from '../../lib/routineSessionLimits';
-import { Logic } from '../../lib/logic';
+import { generateId, getLocalDateString } from '../../lib/utils/date';
+import { formatDuration, normalizeDuration } from '../../lib/utils/duration';
+import { validateWorkoutRatings } from '../../lib/calc/workoutSession';
 import type { UserData, WorkoutRoutine, WorkoutSession } from '../../types';
 import { assertWorkoutClockHealthy } from '../../lib/workoutClockGuard';
 
@@ -23,8 +25,8 @@ export interface WorkoutPreparationRuntime {
 }
 
 const defaultRuntime: WorkoutPreparationRuntime = {
-    generateId: (prefix) => Logic.generateId(prefix),
-    getLocalDateString: (value) => Logic.getLocalDateString(value),
+    generateId: (prefix) => generateId(prefix),
+    getLocalDateString: (value) => getLocalDateString(value),
     now: () => new Date().getTime(),
 };
 
@@ -164,9 +166,9 @@ export function prepareHistoricalWorkoutForEditing(
     let durationStr = workout.globalDurationStr || workout.manualDurationStr;
     if (!durationStr && workout.globalStartTime && workout.globalEndTime) {
         const diff = Math.max(0, Math.floor((workout.globalEndTime - workout.globalStartTime) / 1000));
-        durationStr = Logic.formatDuration(diff);
+        durationStr = formatDuration(diff);
     } else {
-        durationStr = Logic.normalizeDuration(durationStr);
+        durationStr = normalizeDuration(durationStr);
     }
 
     const sanitizedExercises = (workout.exercises || []).map((ex: any) => ({
@@ -205,8 +207,8 @@ export function prepareHistoricalWorkoutForSave(
     manualDuration: string,
     runtime: WorkoutPreparationRuntime = defaultRuntime,
 ): WorkoutSession {
-    const valRes = Logic.validateWorkoutRatings(ratings.mood, ratings.pump, ratings.fatigue);
-    const durationStr = Logic.normalizeDuration(
+    const valRes = validateWorkoutRatings(ratings.mood, ratings.pump, ratings.fatigue);
+    const durationStr = normalizeDuration(
         manualDuration?.trim() || currentWorkout.manualDurationStr || currentWorkout.globalDurationStr || '00:00:00',
     );
 
@@ -233,7 +235,7 @@ export function applyWorkoutCompletionDraft(
     currentWorkout: WorkoutSession,
     draft: WorkoutCompletionDraft,
 ): WorkoutSession {
-    const valRes = Logic.validateWorkoutRatings(draft.mood, draft.pump, draft.fatigue);
+    const valRes = validateWorkoutRatings(draft.mood, draft.pump, draft.fatigue);
     const waterValue = parseOptionalWaterLiters(draft.water);
 
     const nextWorkout: WorkoutSession = {
@@ -264,7 +266,7 @@ export function prepareCompletedWorkout(
     sessionPains: string[];
 } {
     const normalizedWorkout = repairWorkoutInstanceIdentities(currentWorkout, runtime);
-    const valRes = Logic.validateWorkoutRatings(
+    const valRes = validateWorkoutRatings(
         String(normalizedWorkout.moodRating ?? ''),
         String(normalizedWorkout.pumpRating ?? ''),
         String(normalizedWorkout.fatigueRating ?? ''),
@@ -274,7 +276,7 @@ export function prepareCompletedWorkout(
         assertWorkoutClockHealthy(String(normalizedWorkout.id), normalizedWorkout.globalStartTime, endTime);
     }
     const diff = Math.max(0, Math.floor((endTime - startTime) / 1000));
-    const durationStr = Logic.formatDuration(diff);
+    const durationStr = formatDuration(diff);
     const sessionPains = Array.isArray(normalizedWorkout.pains) ? normalizedWorkout.pains : [];
 
     const finishedWorkout: WorkoutSession = {

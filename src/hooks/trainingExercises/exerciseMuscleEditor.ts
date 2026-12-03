@@ -1,5 +1,4 @@
-import { Logic } from '../../lib/logic';
-import type { MuscleDef } from '../../lib/constants/muscles';
+import { MUSCLES, type MuscleDef } from '../../lib/constants/muscles';
 import { getExpandedMuscleIds, toggleSmartMuscleSelection } from './muscleSelection';
 
 export type MuscleSelectionMode = 'primary' | 'secondary';
@@ -47,7 +46,7 @@ export function removeExerciseMuscle(selection: MuscleDef[], muscle: MuscleDef):
 export function resolveExerciseMuscles(ids: readonly string[] | undefined): MuscleDef[] {
     const resolved: MuscleDef[] = [];
     for (const id of ids || []) {
-        const muscle = Logic.MUSCLES.find(candidate => candidate.id === id);
+        const muscle = MUSCLES.find(candidate => candidate.id === id);
         if (muscle) resolved.push(muscle);
     }
     return resolved;
