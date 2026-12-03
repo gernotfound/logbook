@@ -5,7 +5,8 @@ import { useLocalToday } from './useLocalToday';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
-import { Logic } from '../lib/logic';
+import { getLatestUserWeight } from '../lib/calc/workoutVolume';
+import { generateId } from '../lib/utils/date';
 import { cardioDraftKind } from '../lib/activity';
 import { EMPTY_CARDIO_DRAFT, cardioDraftFromSession, prepareCardioSessionFields } from '../lib/activityCardioForm';
 import { computeWeeklyActivitySeries, computeWeeklyTrainingActivityContext } from '../lib/calc/analytics';
@@ -53,7 +54,7 @@ export function useActivityTracking() {
 
     const trainingActivityContext = useMemo(() => {
         // Share the comma-decimal and invalid-measurement policy with nutrition.
-        const latestWeight = Logic.getLatestUserWeight(nutrition);
+        const latestWeight = getLatestUserWeight(nutrition);
         return computeWeeklyTrainingActivityContext(
             history,
             nutrition,
@@ -130,7 +131,7 @@ export function useActivityTracking() {
         }
         // Identity belongs to the operation boundary, never to validation.
         const cardioSession: CardioSession = {
-            id: existing?.id ?? Logic.generateId('cardio'),
+            id: existing?.id ?? generateId('cardio'),
             ...prepared.fields,
         };
 

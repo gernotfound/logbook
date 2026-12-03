@@ -1,4 +1,4 @@
-import { Logic } from '../lib/logic';
+import { getLocalDateString } from '../lib/utils/date';
 import { dispatchDurableOperation } from '../lib/sync/dispatchDurableOperation';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { useAppStore } from '../store/useAppStore';
@@ -15,7 +15,7 @@ export function captureNutritionStoreSession() {
 }
 
 export function useNutritionMeals(dateStr?: string) {
-    const date = dateStr || Logic.getLocalDateString();
+    const date = dateStr || getLocalDateString();
     const day = useAppStore(state => state.userData?.nutrition?.[date]);
     const customFoods = useAppStore(state => state.userData?.customFoods);
     const planning = useAppStore(state => state.userData?.nutritionPlanning);

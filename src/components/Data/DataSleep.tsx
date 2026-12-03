@@ -1,6 +1,6 @@
 import { ChevronDown, Moon, Pencil, Save, X } from 'lucide-react';
-import { Logic } from '../../lib/logic';
-import { shiftDateString } from '../../lib/utils/date';
+
+import { getLocalDateString, shiftDateString } from '../../lib/utils/date';
 import DataDateNavigator from './DataDateNavigator';
 import type { useSleepMeasurements } from '../../hooks/useSleepMeasurements';
 
@@ -51,7 +51,7 @@ function SleepField({ id, label, value, onChange }: SleepFieldProps) {
 }
 
 const DataSleep: React.FC<DataSleepProps> = ({ sleepHook, selectedDate, setSelectedDate, todayDateStr }) => {
-    const today = todayDateStr || Logic.getLocalDateString();
+    const today = todayDateStr || getLocalDateString();
     const isEditing = Boolean(sleepHook.editingDate);
     const activeDateStr = selectedDate || sleepHook.editingDate || today;
 
