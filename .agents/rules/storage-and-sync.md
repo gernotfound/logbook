@@ -152,8 +152,10 @@ trasferire business o passare automaticamente il guest a
 `logbook_is_guest=false`: il vault guest non è apribile dopo il
 cambio di modalità. Il candidato dispone già di escrow account, commit atomico
 business+journal+testimone e orchestratore D1 con ACK e readback
-integrale, ma resta da collegare il consenso guest→account e il cambio
-di owner riavviabile dopo crash. La schermata lato account candidato
+integrale, e dispone anche del flusso candidato di consenso Kinde indipendente
+seguito dalla preparazione esplicita guest→escrow. Restano da
+collegare il cambio di owner riavviabile dopo crash e la continuità
+fra le due schermate. La schermata lato account candidato
 preserva l'escrow e blocca il fitness anche dopo il readback completo:
 non è un cutover né una licenza a cancellare il guest.
 
