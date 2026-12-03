@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useId } from 'react';
 import MuscleModelPaths from './MuscleModelPaths';
 import { MUSCLES } from '../../lib/constants/muscles';
-import { getMuscleName } from '../../lib/calc/workoutMuscleSearch';
+import { getMuscleName } from '../../lib/calc/muscleNames';
 import { expandMusclePaths, getMuscleForPath, getMusclePathStyle } from '../../lib/calc/muscleMapPresentation';
 
 const MUSCLE_NAMES_MAP = new Map<string, string>(MUSCLES.map(m => [m.id, m.name]));

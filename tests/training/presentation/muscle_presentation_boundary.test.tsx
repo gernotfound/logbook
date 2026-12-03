@@ -6,6 +6,10 @@ import MuscleModel from '../../../src/components/Training/MuscleModel';
 import { ExerciseSearchOption } from '../../../src/components/Training/ExerciseSearchOption';
 import { muscleList, muscleName } from '../../../src/components/Training/exercises/exerciseArchivePresentation';
 import type { ExerciseLibraryItem } from '../../../src/types';
+import { getMuscleName as getPureMuscleName } from '../../../src/lib/calc/muscleNames';
+import { getMuscleName as getSearchMuscleName } from '../../../src/lib/calc/workoutMuscleSearch';
+import { getMuscleName as getCycleMuscleName } from '../../../src/lib/trainingCycleStrategy';
+import { Logic } from '../../../src/lib/logic';
 
 const presentationModules = [
     'src/components/Training/routines/RoutineCard.tsx',
@@ -63,6 +67,19 @@ describe('training muscle presentation boundary', () => {
         fireEvent.click(option);
         expect(onHover).toHaveBeenCalledTimes(1);
         expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses one canonical lookup across existing exports without loading a search index for labels', () => {
+        expect(getSearchMuscleName).toBe(getPureMuscleName);
+        expect(getCycleMuscleName).toBe(getPureMuscleName);
+        expect(Logic.getMuscleName).toBe(getPureMuscleName);
+        expect(getPureMuscleName('chest')).toBe('Petto');
+        expect(getPureMuscleName('quads_right')).toBe('Quadricipite destro');
+        expect(getPureMuscleName('unknown_muscle')).toBe('unknown_muscle');
+        expect(getPureMuscleName(null as unknown as string)).toBe('');
+        expect(getPureMuscleName(4 as unknown as string)).toBe('');
+        const source = readFileSync(fileURLToPath(new URL('../../../src/lib/calc/muscleNames.ts', import.meta.url)), 'utf8');
+        expect(source).not.toMatch(/fuse|workoutMuscleSearch|\/lib\/logic/i);
     });
 
     it('preserves unknown muscle IDs instead of losing information in archive labels', () => {

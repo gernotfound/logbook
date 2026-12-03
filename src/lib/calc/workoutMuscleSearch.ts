@@ -1,6 +1,7 @@
 import Fuse from 'fuse.js';
 import { MUSCLES } from '../constants/muscles';
 import { normalizeStem } from './searchNormalization';
+export { getMuscleName } from './muscleNames';
 
 const PREPARED_MUSCLES = (Array.isArray(MUSCLES) ? MUSCLES : []).map(m => ({
     ...m,
@@ -17,12 +18,6 @@ const STATIC_MUSCLE_FUSE = new Fuse(PREPARED_MUSCLES, {
     ignoreLocation: true,
     minMatchCharLength: 2
 });
-
-export function getMuscleName(id: string): string {
-    if (!id || typeof id !== 'string') return '';
-    const found = MUSCLES.find(m => m.id === id);
-    return found ? found.name : id;
-}
 
 export function searchMuscles(query: string, limit: number = 10): Array<{ id: string; name: string }> {
     if (!query || typeof query !== 'string' || !query.trim()) return [];

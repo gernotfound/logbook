@@ -1,7 +1,7 @@
 import { Trophy } from 'lucide-react';
 import type { WorkoutReport } from '../../../lib/calc/workoutReport';
 import { formatProgressionReference } from '../../../lib/calc/progression';
-import { getMuscleName } from '../../../lib/calc/workoutMuscleSearch';
+import { getMuscleName } from '../../../lib/calc/muscleNames';
 import { getCycleStrategyLabel } from '../../../lib/trainingCycleStrategy';
 import type { WorkoutSession } from '../../../types';
 import { WorkoutExerciseComparisons } from './WorkoutExerciseComparisons';

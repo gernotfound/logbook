@@ -1,7 +1,7 @@
 import React from 'react';
 import MuscleModel from '../MuscleModel';
 import { ExerciseLibraryItem, Routine, RoutineExercise } from '../../../types';
-import { getMuscleName } from '../../../lib/calc/workoutMuscleSearch';
+import { getMuscleName } from '../../../lib/calc/muscleNames';
 import { MAX_ROUTINE_SETS } from '../../../lib/routineSessionLimits';
 import { ContextMenu, ContextMenuItem } from '../../UI/ContextMenu';
 import { ChevronDown, ClipboardList, Copy, Pencil, Trash2 } from 'lucide-react';

@@ -1,4 +1,4 @@
-import { getMuscleName } from '../../../lib/calc/workoutMuscleSearch';
+import { getMuscleName } from '../../../lib/calc/muscleNames';
 import type { Exercise } from '../../../types';
 
 type ExerciseItem = Exercise;
