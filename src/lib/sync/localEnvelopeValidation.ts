@@ -14,6 +14,7 @@ import { parseCloudflareReplicaRetirementIntent, type CloudflareReplicaRetiremen
 import { parseRetiredReplicaConflictCapsule, type RetiredReplicaConflictCapsule } from './retiredReplicaConflictRecord';
 import { parseRetiredReplicaConflictDecisions, type RetiredReplicaConflictDecision } from './retiredReplicaConflictDecisionRecord';
 import { parseRetiredReplicaTransferDraft, type RetiredReplicaTransferDraft } from './retiredReplicaTransferDraftRecord';
+import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './guestKindeHandoffRecord';
 import {
     coversVectorClock, parseSemanticOperation, parseSyncMeta, parseVectorClock,
     type SemanticOperation, type SyncMeta, type VectorClock,
@@ -47,6 +48,8 @@ interface LocalEnvelopeV5 {
     retiredReplicaConflictDecisions?: RetiredReplicaConflictDecision[];
     // An owner-vault escrow of both authenticated alternatives; never a new causal actor or receipt.
     retiredReplicaTransferDraft?: RetiredReplicaTransferDraft;
+    // Candidate CF-03: encrypted guest-only pre-cutover witness, never an account grant.
+    guestKindeHandoff?: GuestKindeHandoffRecord;
     revision: number;
     // Persistent owner-scoped barrier for unverified cloud snapshots.
     cloudIntegrityFence?: string;
@@ -214,6 +217,8 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
     );
     const retiredReplicaTransferDraft = record.retiredReplicaTransferDraft === undefined ? undefined
         : parseRetiredReplicaTransferDraft(record.retiredReplicaTransferDraft, canonicalOwner);
+    const guestKindeHandoff = record.guestKindeHandoff === undefined ? undefined
+        : parseGuestKindeHandoffRecord(record.guestKindeHandoff, canonicalOwner, record.revision as number);
 
     return {
         ...(record as unknown as LocalEnvelopeV5),
@@ -232,6 +237,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ...(retiredReplicaConflictCapsule ? { retiredReplicaConflictCapsule } : {}),
         ...(retiredReplicaConflictDecisions ? { retiredReplicaConflictDecisions } : {}),
         ...(retiredReplicaTransferDraft ? { retiredReplicaTransferDraft } : {}),
+        ...(guestKindeHandoff ? { guestKindeHandoff } : {}),
         revision: record.revision,
     };
 }
