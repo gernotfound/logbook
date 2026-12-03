@@ -84,11 +84,11 @@ function matchesOriginalImport(
         const localBusiness = localDocuments.get(path);
         const localMeta = local.syncMetaByDocument[path];
         const writer = observed?.sync.writer;
-        if (!observed || !localBusiness || !localMeta
+        if (!observed || !localBusiness || !localMeta || !writer
             || !equal(business, localBusiness)
             || !equal(observed.business, business)
             || !equal(observed.sync, localMeta)
-            || writer?.slot !== ack.replica.slot
+            || writer.slot !== ack.replica.slot
             || writer.replicaId !== ack.replica.replicaId
             || writer.generation !== ack.replica.generation
             || writer.seq !== ack.lastSeq

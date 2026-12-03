@@ -1007,3 +1007,22 @@ Il testimone ACK conserva anche la tupla storica originale della replica
 (`slot`, `replicaId`, `generation`) ricevuta dal batch SHA-bound;
 la sua validazione non assume che una futura replica locale abbia ancora
 lo stesso slot. La verifica della tupla avviene nel commit ACK IndexedDB.
+
+
+## CF-03 — Readback indipendente dell'import guest dopo ACK (candidato 03/12/2026)
+
+`inspectKindeGuestImportD1Readback` richiede sessione/consenso Kinde correnti,
+owner-vault ed escrow AEAD autentici, marker locale D1 già ACKed e guest
+ciphertext leggibile. Esegue un controllo D1 primario prima e dopo una nuova
+scansione completa aperta con ADK `recovery-inspect` già emessa. Confronta
+l'esatto insieme dei path, business normalizzato dall'escrow guest, baseline
+account e metadati causali AEAD (incluso writer/seq/revisione), con la revisione
+della ricevuta. La copia guest e l'archivio account sono riletti dopo le
+attese; un cambiamento rende il risultato `reconciliation-required`.
+Il fingerprint guest divergente è distinto dal readback account riuscito;
+nessun archivio o chiave viene modificato/eliminato. Offline, scansioni
+incomplete, UID/epoch diversi o errori AEAD non equivalgono a prova.
+Questa osservazione può scadere immediatamente: **non** è un token di cutover
+o permesso di purge, non congela gli editor guest concorrenti e non copre
+ancora gli import multi-batch o account preesistenti. Il frontend resta
+`identityOnly`, fitness NO-GO.

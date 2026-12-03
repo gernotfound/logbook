@@ -11,6 +11,8 @@ import * as transportModule from '../sync/cloudReplicaTransport';
 import * as cloudKeyModule from '../sync/cloudflareAccountKeyCandidate';
 import type { CloudReplicaBatch } from '../sync/cloudReplicaTransport';
 import { deliverKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Delivery';
+import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
+import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
 import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
@@ -206,6 +208,46 @@ async function preparedGuestD1Batch() {
     })).toMatchObject({ kind: 'staged' });
     return { escrow, guestCopy, control, controlRead, remoteRead,
         server, commit, receipt, ciphertext: await get('logbook:v2:' + OWNER) };
+}
+
+
+async function preparedGuestD1Readback() {
+    const fixture = await preparedGuestD1Batch();
+    expect(await deliverKindeGuestImportD1Batch({
+        expected: principal, stillCurrent: () => true,
+        browserCookies: cookie, send: mockedAccess(false, 4),
+    })).toBe('account-acknowledged-guest-intact');
+    const committed = fixture.server.committed!;
+    const legalConsent = {
+        hasAcceptedTerms: true, hasAcceptedHealthData: true,
+        acceptedAt: signedConsent.acceptedAt,
+        privacyVersion: LEGAL_VERSIONS.privacy,
+        termsVersion: LEGAL_VERSIONS.terms,
+    };
+    // These are the ACTUAL AEAD-opened bytes committed by the synthetic D1
+    // transport, not a second hand-written projection of the guest data.
+    const documents = new Map(committed.documents.map(item => [
+        item.path,
+        readAccountCloudDocument(item.document, 'synthetic D1', UID, item.path,
+            new Uint8Array(32).fill(37)),
+    ]));
+    const observation = {
+        kind: 'checkpoint-observed' as const, principal, legalConsent,
+        checkpoint: { revision: committed.expectedRevision + 1,
+            fenceEpoch: 1, consentRevision: 1, documents },
+    };
+    vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+        .mockResolvedValue(observation);
+    const control = {
+        ...fixture.control, revision: committed.expectedRevision + 1,
+        replicas: { s00: {
+            ...fixture.control.replicas.s00,
+            lastSeq: committed.lastSeq,
+            checkpointClock: { s00: committed.lastSeq },
+        } },
+    };
+    fixture.controlRead.mockResolvedValue(control);
+    return { ...fixture, committed, documents, observation, control };
 }
 
 describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
@@ -897,4 +939,191 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         await expect(createAndMigrateVault(OWNER)).rejects.toThrow();
         expect(await get(ESCROW_KEY)).toBe(ciphertext);
     });
+    it('does not perform a full D1 readback when only a staged batch exists', async () => {
+        const { guestCopy, ciphertext } = await preparedGuestD1Batch();
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint).mockClear();
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 1),
+        })).toEqual({ kind: 'account-ack-required' });
+        expect(checkpointBridge.inspectKindeCandidateCloudCheckpoint).not.toHaveBeenCalled();
+        expect(await get('logbook:v2:' + OWNER)).toBe(ciphertext);
+        expect(await get(guestKey)).toBe(guestCopy);
+    });
+
+    it('independently reads AEAD-confirmed D1 business and causal metadata after ACK', async () => {
+        const { guestCopy, committed, documents, controlRead } = await preparedGuestD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        const readback = () => inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect(await readback()).toEqual({
+            kind: 'account-readback-confirmed-guest-intact',
+            revision: committed.expectedRevision + 1,
+            documentCount: documents.size,
+        });
+        expect(await readback()).toEqual({
+            kind: 'account-readback-confirmed-guest-intact',
+            revision: committed.expectedRevision + 1,
+            documentCount: documents.size,
+        });
+        expect(controlRead).toHaveBeenCalledTimes(4);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+    });
+
+    it('rejects a D1 scan missing one imported month while preserving both owners', async () => {
+        const { documents, observation, guestCopy } = await preparedGuestD1Readback();
+        const incomplete = new Map(documents);
+        const monthlyPath = [...incomplete.keys()].find(path => path.startsWith('history_months/'));
+        expect(monthlyPath).toBeDefined();
+        incomplete.delete(monthlyPath!);
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockResolvedValue({ ...observation, checkpoint: {
+                ...observation.checkpoint, documents: incomplete,
+            } });
+        const before = await get('logbook:v2:' + OWNER);
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(await get('logbook:v2:' + OWNER)).toBe(before);
+        expect(await get(guestKey)).toBe(guestCopy);
+    });
+
+    it('rejects additional D1 documents absent from the guest snapshot', async () => {
+        const { documents, observation } = await preparedGuestD1Readback();
+        const extra = new Map(documents);
+        extra.set('history_months/2026-10', documents.get('')!);
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockResolvedValue({ ...observation, checkpoint: {
+                ...observation.checkpoint, documents: extra,
+            } });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+    });
+
+    it('rejects changed business even with the expected D1 revision', async () => {
+        const { documents, observation } = await preparedGuestD1Readback();
+        const corrupted = new Map(documents);
+        const root = corrupted.get('')!;
+        corrupted.set('', { ...root, business: { ...root.business,
+            profile: { height: '999' },
+        } });
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockResolvedValue({ ...observation, checkpoint: {
+                ...observation.checkpoint, documents: corrupted,
+            } });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+    });
+
+    it('rejects a forged causal writer in an otherwise identical remote snapshot', async () => {
+        const { documents, observation } = await preparedGuestD1Readback();
+        const mutated = new Map(documents);
+        const original = mutated.get('')!;
+        mutated.set('', { ...original, sync: { ...original.sync,
+            writer: { ...original.sync.writer!, seq: original.sync.writer!.seq + 1 },
+        } });
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockResolvedValue({ ...observation, checkpoint: {
+                ...observation.checkpoint, documents: mutated,
+            } });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+    });
+
+    it('detects an advanced D1 revision before treating the ACK as recoverability', async () => {
+        const { control, controlRead } = await preparedGuestD1Readback();
+        controlRead.mockResolvedValue({ ...control, revision: control.revision + 1 });
+        const readback = vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint);
+        readback.mockClear();
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 1),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(readback).not.toHaveBeenCalled();
+    });
+
+    it('does not combine a stable scan with a changing primary control', async () => {
+        const { control, controlRead } = await preparedGuestD1Readback();
+        controlRead.mockResolvedValueOnce(control)
+            .mockResolvedValueOnce({ ...control, revision: control.revision + 1 });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+    });
+
+    it('reports changed guest ciphertext without erasing a verified account copy', async () => {
+        const { committed, documents, guestCopy } = await preparedGuestD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        await set(guestKey, 'tlb-sealed:v1:changed-after-ack');
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({
+            kind: 'account-readback-confirmed-guest-diverged',
+            revision: committed.expectedRevision + 1, documentCount: documents.size,
+        });
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).not.toBe(guestCopy);
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+    });
+
+    it('refuses to publish readback evidence after the Kinde session changes mid-scan', async () => {
+        const { observation, guestCopy } = await preparedGuestD1Readback();
+        let sameSession = true;
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockImplementationOnce(async () => {
+                sameSession = false;
+                return observation;
+            });
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        await expect(inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => sameSession,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(guestCopy);
+    });
+
+    it('rejects an account revision changed by another tab during the D1 scan', async () => {
+        const { observation } = await preparedGuestD1Readback();
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockImplementationOnce(async () => {
+                await updateArchiveRecord<LocalEnvelope>(OWNER, raw => {
+                    if (!raw) throw new Error('Missing local archive');
+                    return { ...raw, revision: raw.revision + 1 };
+                });
+                return observation;
+            });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+    });
+
+    it('preserves ciphertext when the independent checkpoint endpoint fails', async () => {
+        const { guestCopy } = await preparedGuestD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockRejectedValueOnce(new Error('Synthetic D1 read offline'));
+        await expect(inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow(/offline/);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(guestCopy);
+    });
+
 });
