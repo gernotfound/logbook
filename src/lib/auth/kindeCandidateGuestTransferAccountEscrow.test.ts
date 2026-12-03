@@ -961,6 +961,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const { guestCopy, committed, documents, controlRead, observation } = await preparedGuestD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
         const escrowBytes = await get(ESCROW_KEY);
+        await unlockVaultForOwner(OWNER);
         const saved = (await readLocal(OWNER))!;
         const catalogue = await getCachedCatalog();
         const originalGuest = UserDataSchema.parse({
