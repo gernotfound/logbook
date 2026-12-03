@@ -78,7 +78,8 @@ describe('training muscle presentation boundary', () => {
         expect(getPureMuscleName('unknown_muscle')).toBe('unknown_muscle');
         expect(getPureMuscleName(null as unknown as string)).toBe('');
         expect(getPureMuscleName(4 as unknown as string)).toBe('');
-        const source = readFileSync(fileURLToPath(new URL('../../../src/lib/calc/muscleNames.ts', import.meta.url)), 'utf8');
+        const modulePath = 'src/lib/calc/muscleNames.ts';
+        const source = readFileSync(fileURLToPath(new URL('../../../' + modulePath, import.meta.url)), 'utf8');
         expect(source).not.toMatch(/fuse|workoutMuscleSearch|\/lib\/logic/i);
     });
 

@@ -36,7 +36,6 @@ import {
 } from './calc/workout';
 import {
     calculateCycleVolume,
-    getDetailedMuscleCategory,
     calculateCycleTimeline,
     calculateCycleSchedule,
     getNextScheduledRoutine,
@@ -47,8 +46,7 @@ export {
     parseSleepInput,
     isSleepTimeValid,
 
-    normalizeStem,
-    getDetailedMuscleCategory
+    normalizeStem
 };
 
 export const Logic = {
