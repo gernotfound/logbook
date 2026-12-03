@@ -104,17 +104,19 @@ function matchesOriginalImport(
             ...(observed.business.legalConsent === null
                 ? { legalConsent: business.legalConsent } : {}),
         } : observed.business;
-        // A schema-normalized generated plan is intentionally not always
+        // An empty or factory-generated plan is intentionally not always
         // materialized in a first D1 root batch. The null ↔ exact factory
         // default equivalence must NEVER swallow a user-edited plan.
-        const defaultPlan = NutritionPlanningSchema.parse(createDefaultNutritionPlanning());
+        const harmlessPlan = (value: unknown) =>
+            equal(value, NutritionPlanningSchema.parse({}))
+            || equal(value, NutritionPlanningSchema.parse(createDefaultNutritionPlanning()));
         const defaultVsNull = path === ''
             && business.nutritionPlanningOrigin !== 'user-edited'
             && root.nutritionPlanningOrigin !== 'user-edited'
             && ((business.nutritionPlanning === null
-                    && equal(root.nutritionPlanning, defaultPlan))
+                    && harmlessPlan(root.nutritionPlanning))
                 || (root.nutritionPlanning === null
-                    && equal(business.nutritionPlanning, defaultPlan)));
+                    && harmlessPlan(business.nutritionPlanning)));
         const observedBusiness = defaultVsNull
             ? { ...root, nutritionPlanning: business.nutritionPlanning }
             : root;

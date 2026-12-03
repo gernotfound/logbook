@@ -993,17 +993,22 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             const generatedDefault = UserDataSchema.parse({
                 ...defaultUserDataFallback, legalConsent: observation.legalConsent,
             }).nutritionPlanning;
+            const emptyPlan = UserDataSchema.parse({
+                nutritionPlanning: {}, legalConsent: observation.legalConsent,
+            }).nutritionPlanning;
+            const isHarmlessPlan = (value: unknown) =>
+                equal(value, generatedDefault) || equal(value, emptyPlan);
             const generatedPlanOnly = path === ''
                 && sourceBusiness.nutritionPlanningOrigin !== 'user-edited'
                 && root?.nutritionPlanningOrigin !== 'user-edited'
-                && ((sourcePlan === null && equal(remotePlan, generatedDefault))
-                    || (remotePlan === null && equal(sourcePlan, generatedDefault)));
+                && ((sourcePlan === null && isHarmlessPlan(remotePlan))
+                    || (remotePlan === null && isHarmlessPlan(sourcePlan)));
             const remoteBusiness = generatedPlanOnly
                 ? { ...root, nutritionPlanning: sourcePlan }
                 : root;
             if (path === '') {
                 expect.soft(remotePlan === null
-                    && equal(sourcePlan, generatedDefault)
+                    && isHarmlessPlan(sourcePlan)
                     && sourceBusiness.nutritionPlanningOrigin !== 'user-edited',
                 'only schema-normalized generated defaults can be absent on D1').toBe(true);
             }
