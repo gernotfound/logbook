@@ -72,6 +72,15 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
     });
 
+    it('blocks account editors if a guest reservation survived without an account escrow', async () => {
+        localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'guest-attempt');
+        mount();
+        expect(await screen.findByText(/La preparazione ospite è ancora in sospeso/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+    });
+
     it('keeps fitness closed while escrow is present and confirms only complete D1 readback', async () => {
         const originalGuest = 'tlb-sealed:v1:guest-retained';
         const escrow = 'tlb-sealed:v1:account-escrow';
