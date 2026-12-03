@@ -22,6 +22,11 @@ collaudato end-to-end con il provider dopo la distribuzione.
 guest all'avvio OAuth via POST same-origin e risposta JSON (non al form
 del login ordinario), imponendo issuer Kinde HTTPS pin-nato, callback
 dell'app e ricontrollo della generazione guest prima della navigazione.
+Il successivo `inspectKindeGuestTransferOAuthReturn()` verifica in sola
+lettura la scheda originaria, il vault guest sbloccato e il witness
+trusted della sessione Kinde prima e dopo la risposta del Worker,
+anche se il consenso account non è stato ancora raccolto. Questa
+osservazione non sostituisce la preflight di trasferimento con consenso.
 Non è collegato alla schermata pubblica, non conferisce consenso account,
 non legge/scrive dati salute cloud e non rimuove il guest: fallimenti e
 tentativi scaduti richiedono recupero/annullamento esplicito. La #1063
