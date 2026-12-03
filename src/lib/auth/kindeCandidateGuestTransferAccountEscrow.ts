@@ -1,8 +1,9 @@
 import equal from 'fast-deep-equal';
+import { del, get } from 'idb-keyval';
 import type { UserData } from '../../types';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 import { isAccountDeletionPending } from '../sync/accountGate';
-import type { GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
+import { guestKindeAccountEscrowStorageKey, type GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
 import {
     readGuestKindeAccountEscrow, stageGuestKindeAccountEscrow,
 } from '../sync/guestKindeAccountEscrowRepository';
@@ -203,6 +204,91 @@ export async function inspectKindeGuestAccountEscrow({
             sourceDigest: stored.handoff.sourceDigest,
             business: structuredClone(stored.data),
         };
+    } finally {
+        grant.release();
+    }
+}
+
+/**
+ * Explicit cancellation of the ACCOUNT encrypted escrow while the guest is
+ * still active. The guest record is deliberately not removed here: its own
+ * separately confirmed retirement must follow. A lost delete response is
+ * safely repeatable because the guest lifecycle lock serializes staging and
+ * cancellation, and the original guest archive remains unchanged.
+ *
+ * This requires independently trusted Kinde account consent/identity, never
+ * the guest legal consent. Revoked/deleting accounts use the rights/erasure
+ * route instead; this candidate helper does not bypass that boundary.
+ */
+export async function retireKindeGuestAccountEscrowExplicitly({
+    intentId, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    intentId: string;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<void> {
+    if (!/^[0-9a-f]{32}$/.test(intentId)) throw new KindeCandidateBoundaryError();
+    const session = captureSession();
+    const currentGuest = () => stillCurrent() && session.owner === 'guest'
+        && isCurrentSession(session) && isActiveGuestSession();
+    const fence = captureKindeCandidateSessionFence({
+        stillCurrent: currentGuest, browserCookies,
+    });
+    const guest = await readLocal('guest');
+    const marker = guest?.guestKindeHandoff;
+    if (!fence.stillCurrent() || !marker || marker.intentId !== intentId
+        || marker.guestGeneration !== session.guestSessionId) {
+        throw new KindeCandidateBoundaryError();
+    }
+    const owner = userOwner(marker.targetUid);
+    const safe = () => fence.stillCurrent()
+        && accountLocallySafe(owner, marker.consentRevision);
+    if (!safe()) throw new KindeCandidateBoundaryError();
+    const first = await readKindeCandidateAccess({
+        stillCurrent: safe, send, browserCookies,
+    });
+    if (first.kind !== 'consent-confirmed'
+        || first.principal.uid !== marker.targetUid
+        || first.principal.fenceEpoch !== marker.fenceEpoch
+        || first.principal.healthConsentRevision !== marker.consentRevision) {
+        throw new KindeCandidateBoundaryError();
+    }
+    const grant = await createAndMigrateVault(owner, safe);
+    const scoped = () => safe() && grant.isCurrent();
+    try {
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+        const second = await readKindeCandidateAccess({
+            stillCurrent: scoped, send, browserCookies,
+        });
+        verifyAccess(second, first.principal, first.legalConsent);
+        await withGuestLifecycleLock(async () => {
+            if (!scoped()) throw new KindeCandidateBoundaryError();
+            const now = await readLocal('guest');
+            if (!scoped() || !now?.guestKindeHandoff
+                || !equal(now.guestKindeHandoff, marker)) {
+                throw new KindeCandidateBoundaryError();
+            }
+            const escrow = await readGuestKindeAccountEscrow(owner);
+            if (!scoped()) throw new KindeCandidateBoundaryError();
+            if (escrow && (escrow.uid !== marker.targetUid
+                || !equal(escrow.handoff, marker))) {
+                throw new KindeCandidateBoundaryError();
+            }
+            if (escrow) {
+                const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+                // No other candidate stage can race: both operations hold
+                // the same origin-scoped guest lifecycle Web Lock.
+                if (await get<unknown>(escrowKey) === undefined || !scoped()) {
+                    throw new KindeCandidateBoundaryError();
+                }
+                await del(escrowKey);
+                if (!scoped() || await get<unknown>(escrowKey) !== undefined) {
+                    throw new Error('Ritiro escrow Kinde non confermato: conservare il guest.');
+                }
+            }
+        });
+        if (!scoped()) throw new KindeCandidateBoundaryError();
     } finally {
         grant.release();
     }
