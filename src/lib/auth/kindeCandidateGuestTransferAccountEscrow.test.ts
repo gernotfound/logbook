@@ -1601,6 +1601,34 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
     });
 
 
+
+    it('reports an ACKed first batch as a prefix, never as a complete account import', async () => {
+        const f = await preparedGuestD1Batch({
+            extraGuestMonths: 10, skipBatchStage: true,
+        });
+        expect(await stageKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 5),
+            allowPartialImport: true,
+        })).toMatchObject({ kind: 'staged' });
+        expect(await deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 3),
+        })).toBe('account-prefix-acknowledged-guest-intact');
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.pending.length).toBeGreaterThan(0);
+            expect(local.guestKindeD1Acknowledgement).toMatchObject({
+                batchId: f.server.committed!.batchId,
+                lastSeq: f.server.committed!.lastSeq,
+            });
+            expect(local.cloudflareDelivery).toBeUndefined();
+        } finally { grant.release(); }
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+    });
+
     it('can explicitly seal only the first prefix of a large guest import without a D1 write', async () => {
         const f = await preparedGuestD1Batch({
             extraGuestMonths: 10, skipBatchStage: true,

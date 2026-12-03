@@ -27,6 +27,8 @@ export type KindeGuestImportDeliveryOutcome =
     | 'no-staged-intent'
     | 'previously-acknowledged-locally'
     | 'account-prefix-awaiting-next-stage'
+    | 'account-prefix-acknowledged-guest-intact'
+    | 'account-prefix-acknowledged-guest-diverged'
     | 'account-acknowledged-guest-intact'
     | 'account-acknowledged-guest-diverged';
 
@@ -202,15 +204,20 @@ export async function deliverKindeGuestImportD1Batch({
         const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         requireScoped();
         verify(last, first);
+        const pendingPrefix = saved.pending.length > 0;
         try {
             await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         } catch {
-            // The account batch may already be committed and ACKed, but the
-            // original guest changed. Preserve it for explicit reconciliation.
+            // A receipt can confirm an earlier prefix while guest changes:
+            // neither an incomplete import nor a divergent source is cutover.
             requireScoped();
-            return 'account-acknowledged-guest-diverged';
+            return pendingPrefix
+                ? 'account-prefix-acknowledged-guest-diverged'
+                : 'account-acknowledged-guest-diverged';
         }
-        return 'account-acknowledged-guest-intact';
+        return pendingPrefix
+            ? 'account-prefix-acknowledged-guest-intact'
+            : 'account-acknowledged-guest-intact';
     } finally {
         accountKey?.fill(0);
         grant.release();
