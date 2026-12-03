@@ -1,4 +1,4 @@
-import { Logic } from '../../../lib/logic';
+import { getMuscleName } from '../../../lib/calc/workoutMuscleSearch';
 
 interface RecoveryPainBadgesProps {
     activePains: string[];
@@ -40,7 +40,7 @@ export function RecoveryPainBadges({ activePains, expanded, id, onTogglePain }: 
                                 fontWeight: 600
                             }}
                         >
-                            {Logic.getMuscleName(mId)}
+                            {getMuscleName(mId)}
                             <button
                                 type="button"
                                 onClick={() => onTogglePain(mId)}
@@ -58,7 +58,7 @@ export function RecoveryPainBadges({ activePains, expanded, id, onTogglePain }: 
                                     alignItems: 'center',
                                     lineHeight: 1
                                 }}
-                                aria-label={`Rimuovi dolore ${Logic.getMuscleName(mId)}`}
+                                aria-label={`Rimuovi dolore ${getMuscleName(mId)}`}
                             >
                                 ✕
                             </button>
