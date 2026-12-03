@@ -3,6 +3,8 @@
 > **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
 
 
+**Postflight del rilascio documentale (03/12/2026):** PR [#1657](https://github.com/gernotfound/logbook/pull/1657) integrata in `main d2af862c` (v2.895.0). Il frontend Workers Static Assets è stato ridistribuito ([build/deploy/smoke #47004630717](https://github.com/gernotfound/logbook/actions/runs/47004630717)) e il readback Cloudflare mostra la nuova versione attiva al 100%; API/AuthGate/Kinde hanno confermato il deploy precedente con i workflow di skip riusciti, Firestore ha riconciliato senza deploy. Ledger delle due D1 invariati **22/5**, letto nuovamente in sola lettura. Nessuna attivazione fitness, migrazione SQL aggiuntiva, cancellazione o modifica DNS.
+
 ## CF-03 — schema D1 applicativa Production dopo la 0022 (readback 03/12/2026)
 
 **Fatto provider, non nuovo GO:** a seguito della [PR #1656](https://github.com/gernotfound/logbook/pull/1656) e del workflow manuale [#46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724) già eseguito con autorizzazione circoscritta, una nuova interrogazione Cloudflare **solo `SELECT`** ha letto `d1_migrations`: **22 righe, ID massimo 22** nella D1 app Production e **5 righe, ID massimo 5** nella D1 Recovery separata. Questo checkpoint aggiorna i successivi inventari storici `21/5`; non prova né modifica chiavi, backup, consenso o dati utente. **Non rieseguire la migrazione 0022.**

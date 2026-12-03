@@ -14,17 +14,17 @@
 
 Le autorizzazioni non si deducono da tipi TypeScript, status HTTP o da un DTO valido: [gateway](../../cloudflare/auth-proxy.mjs), Worker privati, SQL, vault IndexedDB e registro indipendente devono applicare ciascuno i guard di competenza. L'interfaccia pubblica rimane `identityOnly`: il binding `D1_API` risulta presente nel readback del 30/11, ma le route fitness `/v1/*` restano chiuse. Tutti i percorsi fitness citati sono candidati, non un grant pubblico.
 
-## Versioni ortogonali della baseline corrente
+## Versioni ortogonali — baseline del codice e readback datati
 
-| Dimensione | Valore letto dal codice | Autorità del formato | Rifiuto e compatibilità |
+| Dimensione | Valore verificato e sua provenienza | Autorità del formato | Rifiuto e compatibilità |
 | --- | --- | --- | --- |
-| Release applicativa | `package.json` `2.719.0` alla base di questa ADR | Build/SW e gate version bump | Non è un epoch Auth, migration SQL, consenso o versione persistita |
+| Release applicativa | `main d2af862c`, `package.json` **`2.895.0`** al 03/12/2026; `2.719.0` era il checkpoint iniziale dell'ADR | Build/SW e gate version bump | Non è un epoch Auth, migration SQL, consenso o versione persistita |
 | Data schema | `CURRENT_DATA_SCHEMA = 1` | [`schemaEvolution.ts`](../../src/lib/schemaEvolution.ts), `documentProjection`, codec e Worker | Versioni sconosciute non vengono reinterpretate come dati vuoti |
 | Sync protocol | `CURRENT_SYNC_PROTOCOL = 3` | `_sync`, clock causale e writer | Nessun fallback Protocol 1/2 pre-lancio; nuove semantiche richiedono evoluzione dichiarata client+server |
 | Envelope locale | `CURRENT_LOCAL_ENVELOPE = 5` | IndexedDB owner-scoped, vault e journal | Il namespace `logbook:v2:*` **non** è versione envelope; mai riscrivere ciphertext su parse failure |
 | Backup JSON | `CURRENT_BACKUP_SCHEMA = 3` | `logbook-backup`, parser import/export | V1/V2 pre-lancio esclusi; il backup rights-only è un **altro formato**, non un ripristino completo |
 | Envelope cloud cifrato | `_sealed.version = 1` | XChaCha20-Poly1305 + AAD owner/path/versioni in `cloudDocumentCipher.ts` | La KEK/ADK ha una propria versione di wrapping: non coincide con `_sealed.version` |
-| D1 applicativa / Recovery Production | ledger `0001–0020` / `0001–0005` del **vecchio checkpoint 26/11**, non attestati da questa ADR per le due nuove D1 Production del 29/11 | SQL migration e stato *effettivo* del provider | Sono versioni di schema **provider**, non schema business. Rileggere il ledger delle risorse Production identificate: il merge non esegue automaticamente le migrazioni remote |
+| D1 applicativa / Recovery Production | **Readback Cloudflare 03/12/2026:** `d1_migrations` app 22 righe (ID massimo 22), Recovery 5 righe (ID massimo 5); migrazione additiva `0022` applicata dopo GO circoscritto con [run #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724). Il vecchio `20/5` era lo snapshot del 26/11. | Migrazioni SQL nel repository **e** ledger/schema sul provider | Versione di schema provider, non schema business. Ripetere il readback prima di operare; la CI/merge non applica SQL e la `0022` già eseguita **non va ridispatchata**. Nessuna prova del fitness pubblico deriva da questo ledger |
 | Testi legali | Privacy `1.3.10`, Termini `1.2.6` | `legalVersions.ts` + impostazioni trusted di Auth Gate | Nuovi testi non riattivano vecchi consensi né riscrivono una precedente ricevuta |
 
 Le quattro versioni persistite sopra sono indipendenti e devono avanzare **solo quando cambia il loro formato**. In questa baseline fresh start non si importano identità, token, cifrari o dati del vecchio backend Firebase. Al primo formato effettivamente rilasciato da preservare, introdurre migrazioni deterministiche per i soli scope interessati, prima di Zod/merge; versioni future implicano `update-required` e nessun ACK, purge o downgrade. [Regola storage](../../.agents/rules/storage-and-sync.md).

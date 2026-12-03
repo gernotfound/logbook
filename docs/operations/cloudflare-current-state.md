@@ -2,7 +2,13 @@
 
 > **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
 
-## CF-03 — schema D1 Production 0022 e callback guest OAuth (checkpoint 03/12/2026)
+## CF-09 — contesto allineato e Static Assets 2.895.0 (readback 03/12/2026)
+
+La [PR #1657](https://github.com/gernotfound/logbook/pull/1657) ha aggiornato 9 file di contesto ed è integrata su `main d2af862c` (v2.895.0). [CI main #47004122022](https://github.com/gernotfound/logbook/actions/runs/47004122022), [API/AuthGate #47004524966](https://github.com/gernotfound/logbook/actions/runs/47004524966), [Kinde #47004588135](https://github.com/gernotfound/logbook/actions/runs/47004588135), [riconciliazione Firestore #47004525017](https://github.com/gernotfound/logbook/actions/runs/47004525017) e [Static Assets/smoke #47004630717](https://github.com/gernotfound/logbook/actions/runs/47004630717) sono conclusi con `success`. I Worker privati sono stati **verificati senza nuovo deploy**, Firestore riconciliato senza distribuire Rules/indici, mentre il frontend è stato ridistribuito. Readback Cloudflare: quattro Worker al 100%, frontend con nuova versione dal 03/12 00:37 UTC, D1 applicativa **22** migrazioni e Recovery **5**. Nessun callback OAuth guest #1655 o fitness sanitario distribuito. Questa è una prova di asset/infra, **non** di login reale, KEK recuperabile o GO fitness. Per il blocco corrente usare la [#1063](https://github.com/gernotfound/logbook/issues/1063), verificando nuovamente GitHub e provider.
+
+---
+
+## CF-03 — schema D1 Production 0022 e callback guest OAuth (checkpoint precedente al merge #1657, 03/12/2026)
 
 **Riferimento operativo:** [#1063](https://github.com/gernotfound/logbook/issues/1063). GitHub `main 6ea022c4` (v2.894.0) include la [PR schema-only #1656](https://github.com/gernotfound/logbook/pull/1656), senza distribuire il callback witness. Il workflow manuale [D1 #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724) ha applicato **una sola volta** `0022_guest_oauth_session_witness.sql` alla D1 applicativa Production dopo GO specifico. Il **readback diretto in sola lettura del 03/12** ha confermato il ledger applicativo **22/22** e Recovery **5/5**; nessuna migrazione ripetuta o altro dato Production modificato da questa lettura. Non rieseguire la `0022`.
 
