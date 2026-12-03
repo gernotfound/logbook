@@ -10,6 +10,12 @@ import {
     inspectStagedKindeGuestHandoff, stageKindeGuestTransferHandoff,
 } from './kindeCandidateGuestTransferHandoff';
 import { stageKindeGuestAccountEscrow } from './kindeCandidateGuestTransferAccountEscrow';
+import { UserDataSchema } from '../schema';
+import type { UserData } from '../../types';
+import type { GuestKindeHandoffRecord } from '../sync/guestKindeHandoffRecord';
+import type { GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
+import type { KindeGuestTransferIntent } from './kindeCandidateGuestTransferIntent';
+import type { KindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
 
 vi.mock('./kindeCandidateGuestTransferIntent', () => ({
     inspectKindeGuestTransferReservation: vi.fn(),
@@ -27,40 +33,52 @@ vi.mock('./kindeCandidateGuestTransferAccountEscrow', () => ({
     stageKindeGuestAccountEscrow: vi.fn(),
 }));
 
-const intent = {
+const intent: KindeGuestTransferIntent = {
     version: 1, id: 'a'.repeat(32), mode: 'register', startedAt: Date.now(),
     source: { guestGeneration: 'c'.repeat(32), sourceRevision: 7,
         vaultEpoch: 'd'.repeat(32), guestConsentMarker: null },
-} as const;
-const source = { kind: 'source-observed' as const, witness: intent.source, data: {} };
-const marker = {
+};
+const source: KindeGuestTransferSource = {
+    kind: 'source-observed', witness: intent.source,
+    data: UserDataSchema.parse({}) as UserData,
+};
+const marker: GuestKindeHandoffRecord = {
+    format: 1,
     intentId: intent.id, guestGeneration: intent.source.guestGeneration,
     sourceRevision: intent.source.sourceRevision,
     vaultEpoch: intent.source.vaultEpoch,
     guestConsentMarker: intent.source.guestConsentMarker,
-    targetUid: 'k_' + 'A'.repeat(43),
+    stagedRevision: intent.source.sourceRevision + 1,
+    sourceDigest: 'f'.repeat(64), targetUid: 'k_' + 'A'.repeat(43),
+    fenceEpoch: 1, consentRevision: 1,
+    capturedAt: new Date().toISOString(),
 };
-const escrow = { uid: marker.targetUid, handoff: marker };
+const escrow: GuestKindeAccountEscrowRecord = {
+    format: 2, owner: 'user:' + marker.targetUid,
+    uid: marker.targetUid, handoff: marker,
+    guestCiphertextDigest: 'e'.repeat(64),
+    data: source.data, writtenAt: new Date().toISOString(),
+};
 
 beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(readKindeGuestTransferIntentForOwnTab).mockReturnValue(intent as never);
+    vi.mocked(readKindeGuestTransferIntentForOwnTab).mockReturnValue(intent);
     vi.mocked(inspectKindeGuestTransferReservation).mockReturnValue({
         kind: 'own-tab', intent, expired: false,
-    } as never);
-    vi.mocked(inspectKindeGuestTransferSource).mockResolvedValue(source as never);
-    vi.mocked(stageKindeGuestTransferHandoff).mockResolvedValue(marker as never);
-    vi.mocked(stageKindeGuestAccountEscrow).mockResolvedValue(escrow as never);
+    });
+    vi.mocked(inspectKindeGuestTransferSource).mockResolvedValue(source);
+    vi.mocked(stageKindeGuestTransferHandoff).mockResolvedValue(marker);
+    vi.mocked(stageKindeGuestAccountEscrow).mockResolvedValue(escrow);
     vi.mocked(inspectStagedKindeGuestHandoff).mockResolvedValue({
         kind: 'staged', source: 'intact', record: marker,
-    } as never);
+    });
 });
 
 describe('guest-side escrow preparation candidate', () => {
     it('prepares marker once, then preserves account ciphertext without changing owner', async () => {
         vi.mocked(inspectStagedKindeGuestHandoff)
             .mockResolvedValueOnce({ kind: 'absent' })
-            .mockResolvedValueOnce({ kind: 'staged', source: 'intact', record: marker } as never);
+            .mockResolvedValueOnce({ kind: 'staged', source: 'intact', record: marker });
         await expect(prepareKindeGuestAccountEscrowCandidate({
             stillCurrent: () => true,
         })).resolves.toBe('account-escrow-preserved');
