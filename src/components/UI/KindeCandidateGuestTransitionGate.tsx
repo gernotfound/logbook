@@ -30,6 +30,7 @@ export function KindeCandidateGuestTransitionGate({
     const [error, setError] = useState(false);
     const [observed, setObserved] = useState(false);
     const mounted = useRef(false);
+    const lifetime = useRef(0);
     const running = useRef(false);
     const dialogRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
@@ -39,16 +40,21 @@ export function KindeCandidateGuestTransitionGate({
         containerRef: dialogRef, initialFocusRef: closeRef,
         active: !globalDialogOpen, onEscape: () => {
             mounted.current = false;
+            lifetime.current += 1;
             onClose();
         },
     });
 
     useEffect(() => {
+        lifetime.current += 1;
         mounted.current = true;
         // Page restore or a concurrent tab must never retain a visible
         // attestation as a usable owner grant. No remote probe runs here.
         const invalidate = () => {
             if (!mounted.current) return;
+            // A reactivated tab or a cross-tab change invalidates pending
+            // navigation as well as an earlier non-authoritative display.
+            lifetime.current += 1;
             setObserved(false);
             setReservation(readReservation());
         };
@@ -56,6 +62,7 @@ export function KindeCandidateGuestTransitionGate({
         window.addEventListener('pageshow', invalidate);
         return () => {
             mounted.current = false;
+            lifetime.current += 1;
             window.removeEventListener('storage', invalidate);
             window.removeEventListener('pageshow', invalidate);
         };
@@ -66,12 +73,13 @@ export function KindeCandidateGuestTransitionGate({
         running.current = true;
         setBusy(true);
         setError(false);
-        const stillCurrent = () => mounted.current;
+        const lease = lifetime.current;
+        const stillCurrent = () => mounted.current && lifetime.current === lease;
         void action(stillCurrent).catch(() => {
             if (stillCurrent()) setError(true);
         }).finally(() => {
             running.current = false;
-            if (stillCurrent()) {
+            if (mounted.current) {
                 setReservation(readReservation());
                 setBusy(false);
             }
@@ -122,6 +130,7 @@ export function KindeCandidateGuestTransitionGate({
 
     const close = () => {
         mounted.current = false;
+        lifetime.current += 1;
         onClose();
     };
 
