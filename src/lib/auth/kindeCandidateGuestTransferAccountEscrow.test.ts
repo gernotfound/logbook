@@ -18,9 +18,12 @@ import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { useAppStore } from '../../store/useAppStore';
 import { inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
 import { reserveKindeGuestTransferIntent } from './kindeCandidateGuestTransferIntent';
-import { stageKindeGuestTransferHandoff } from './kindeCandidateGuestTransferHandoff';
+import {
+    stageKindeGuestTransferHandoff, retireStagedKindeGuestHandoffExplicitly,
+} from './kindeCandidateGuestTransferHandoff';
 import {
     inspectKindeGuestAccountEscrow, stageKindeGuestAccountEscrow,
+    retireKindeGuestAccountEscrowExplicitly,
 } from './kindeCandidateGuestTransferAccountEscrow';
 
 const UID = 'k_' + 'A'.repeat(43);
@@ -210,6 +213,39 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
         await expect(stageKindeGuestAccountEscrow(escrowRequest())).rejects.toThrow();
         expect(await get(ESCROW_KEY)).toBeUndefined();
+    });
+
+    it('does not retire the guest marker while account ciphertext is present', async () => {
+        const intent = await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const original = await get(ESCROW_KEY);
+        const guestBefore = await get(guestKey);
+        await expect(retireStagedKindeGuestHandoffExplicitly(intent.id))
+            .rejects.toThrow(/Escrow cifrato Kinde ancora presente/);
+        expect(await get(ESCROW_KEY)).toBe(original);
+        expect(await get(guestKey)).toBe(guestBefore);
+    });
+
+    it('explicitly cancels account ciphertext first, then guest marker, preserving business', async () => {
+        const intent = await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        await expect(retireKindeGuestAccountEscrowExplicitly({
+            intentId: 'f'.repeat(32), stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(await get(ESCROW_KEY)).toBeDefined();
+        await retireKindeGuestAccountEscrowExplicitly({
+            intentId: intent.id, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+        await retireStagedKindeGuestHandoffExplicitly(intent.id);
+        const local = await readLocal('guest');
+        expect(local?.data).toEqual(seed());
+        expect(local?.guestKindeHandoff).toBeUndefined();
+        expect(local?.pending).toEqual([]);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
     });
 
     it('does not retain an orphan escrow after an authorized local owner purge', async () => {
