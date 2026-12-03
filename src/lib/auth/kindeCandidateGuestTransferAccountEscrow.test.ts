@@ -13,6 +13,7 @@ import type { CloudReplicaBatch } from '../sync/cloudReplicaTransport';
 import { deliverKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Delivery';
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
+import { parseSyncMeta } from '../sync/semanticProjection';
 import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
@@ -1029,8 +1030,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const { documents, observation } = await preparedGuestD1Readback();
         const mutated = new Map(documents);
         const original = mutated.get('')!;
-        mutated.set('', { ...original, sync: { ...original.sync,
-            writer: { ...original.sync.writer!, seq: original.sync.writer!.seq + 1 },
+        const sync = parseSyncMeta(original.sync);
+        mutated.set('', { ...original, sync: { ...sync,
+            writer: { ...sync.writer!, seq: sync.writer!.seq + 1 },
         } });
         vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
             .mockResolvedValue({ ...observation, checkpoint: {

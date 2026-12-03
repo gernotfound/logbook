@@ -11,6 +11,7 @@ import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } fr
 import { projectDocuments } from '../sync/documentProjection';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
+import { parseSyncMeta } from '../sync/semanticProjection';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
@@ -83,11 +84,20 @@ function matchesOriginalImport(
         const observed = checkpoint.documents.get(path);
         const localBusiness = localDocuments.get(path);
         const localMeta = local.syncMetaByDocument[path];
-        const writer = observed?.sync.writer;
-        if (!observed || !localBusiness || !localMeta || !writer
+        if (!observed || !localBusiness || !localMeta) return false;
+        // The schema-evolution gateway exposes metadata as unknown until
+        // the causal protocol validator has admitted its full shape.
+        let remoteMeta;
+        try {
+            remoteMeta = parseSyncMeta(observed.sync);
+        } catch {
+            return false;
+        }
+        const writer = remoteMeta.writer;
+        if (!writer
             || !equal(business, localBusiness)
             || !equal(observed.business, business)
-            || !equal(observed.sync, localMeta)
+            || !equal(remoteMeta, localMeta)
             || writer.slot !== ack.replica.slot
             || writer.replicaId !== ack.replica.replicaId
             || writer.generation !== ack.replica.generation
