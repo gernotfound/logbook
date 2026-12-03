@@ -1001,6 +1001,7 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
     it('recovers the exact sealed marker after destroying the in-memory key grant', async () => {
         const { record } = await stage();
         const stored = await get(guestKey);
+        sessionStorage.clear(); // A browser restart can lose the OAuth tab receipt.
         lockAllVaults();
         await createAndMigrateVault('guest');
         await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
@@ -1068,6 +1069,22 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         await expect(inspectStagedKindeGuestHandoff()).rejects.toThrow();
         expect(await get(guestKey)).toBe(stored);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+    });
+
+    it('rejects a rounded MAX_SAFE_INTEGER staged revision without rewriting ciphertext', async () => {
+        await stage();
+        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+            if (!current?.guestKindeHandoff) throw new Error('Missing handoff');
+            return { ...current, revision: Number.MAX_SAFE_INTEGER,
+                guestKindeHandoff: {
+                    ...current.guestKindeHandoff,
+                    sourceRevision: Number.MAX_SAFE_INTEGER,
+                    stagedRevision: Number.MAX_SAFE_INTEGER,
+                } };
+        });
+        const retained = await get(guestKey);
+        await expect(readLocal('guest')).rejects.toThrow(/guest non valida/);
+        expect(await get(guestKey)).toBe(retained);
     });
 
     it('never stages without independent account consent and a matching Worker witness', async () => {
