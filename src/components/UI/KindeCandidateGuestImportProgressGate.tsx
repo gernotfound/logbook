@@ -60,12 +60,15 @@ export function KindeCandidateGuestImportProgressGate({
         if (running.current || !principal || !owner || presence !== 'escrow-present') return;
         const pinned = { ...principal };
         const generation = view.generation;
-        const current = () => active.current && latestSession.current.view.phase === 'consent-confirmed'
-            && latestSession.current.view.generation === generation
-            && latestSession.current.view.principal.uid === pinned.uid
-            && latestSession.current.view.principal.fenceEpoch === pinned.fenceEpoch
-            && latestSession.current.view.principal.healthConsentRevision === pinned.healthConsentRevision
-            && isKindeAccountLocalFitnessClear(owner, pinned.healthConsentRevision);
+        const current = () => {
+            const observed = latestSession.current.view;
+            return active.current && observed.phase === 'consent-confirmed'
+                && observed.generation === generation
+                && observed.principal.uid === pinned.uid
+                && observed.principal.fenceEpoch === pinned.fenceEpoch
+                && observed.principal.healthConsentRevision === pinned.healthConsentRevision
+                && isKindeAccountLocalFitnessClear(owner, pinned.healthConsentRevision);
+        };
         running.current = true;
         setBusy(true);
         setFailed(false);
