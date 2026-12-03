@@ -182,10 +182,23 @@ la preflight di trasferimento mantiene il consenso trusted obbligatorio.
 Sessioni cambiate, cookie CSRF, sorgente obsoleta, prenotazioni scadute e
 risposte anomale falliscono senza adottare né eliminare il guest.
 
-**Non ancora implementati:** avvio UI esplicito, recupero/sblocco nella
-UI al ritorno da OAuth, consenso autonomo, scelta e risoluzione dei
-conflitti, merge causale, commit IndexedDB per owner, ACK autentico D1
-e cleanup guest solo dopo conferma server.
+**Nuovo pannello candidato, non attivo nel runtime pubblico:**
+`GuestKindeTransitionGate` conserva la schermata di blocco se non
+riceve una configurazione esplicita `candidateIssuerOrigin` fidata.
+Solo un chiamante candidato può montare via import lazy
+`KindeCandidateGuestTransitionGate`: i pulsanti avviano login o
+registrazione Kinde con controllo vault e prenotazione; una seconda
+azione verifica il callback nella scheda originaria senza adottare
+dati. La UI distingue tentativo scaduto, altra scheda e record
+illeggibile; annulla soltanto il marker con le API guest protette e
+su richiesta dell'utente. Chiudere il dialogo invalida l'azione
+asincrona in corso. Nessun parametro URL abilita il pannello.
+
+**Non ancora implementati:** attivazione autorizzata del pannello
+sul percorso guest reale, gestione dello sblocco vault nel ritorno
+OAuth, consenso autonomo, scelta e risoluzione dei conflitti, merge
+causale, commit IndexedDB per owner, ACK autentico D1 e cleanup guest
+solo dopo conferma server.
 Il consenso guest non è mai ereditato dall'account, che deve averlo
 accettato autonomamente. Il pubblico resta `identityOnly`, con blocco
 guest→Kinde; questi helper non sono montati nella PWA e non costituiscono
