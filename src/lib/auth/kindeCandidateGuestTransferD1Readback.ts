@@ -1,0 +1,205 @@
+import equal from 'fast-deep-equal';
+import type { CachedGlobalCatalog, UserData } from '../../types';
+import { UserDataSchema } from '../schema';
+import { getCachedCatalog } from '../catalog/catalogService';
+import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
+import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
+import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
+import type { AuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
+import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
+import { projectDocuments } from '../sync/documentProjection';
+import { readLocal } from '../sync/localArchiveBootstrap';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
+import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
+import { userOwner } from '../sync/owner';
+import { unlockVaultForOwner } from '../sync/secureArchiveSession';
+import {
+    captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    readKindeCandidateAccess, type KindeCandidateAccess,
+} from './kindeCandidateClient';
+
+type Confirmed = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
+type Principal = Confirmed['principal'];
+
+export type KindeGuestImportD1Readback =
+    | { kind: 'account-ack-required' }
+    | { kind: 'reconciliation-required' }
+    | { kind: 'account-readback-confirmed-guest-intact'; revision: number; documentCount: number }
+    | { kind: 'account-readback-confirmed-guest-diverged'; revision: number; documentCount: number };
+
+/**
+ * Independent account evidence after a receipt has been ACKed locally:
+ * compare a NEW complete ADK-authenticated D1 scan against both the account
+ * baseline and the original guest escrow, including every causal document.
+ * This is a temporary observation, never a guest cutover or purge capability.
+ */
+function matchesOriginalImport(
+    local: LocalEnvelope,
+    source: UserData,
+    checkpoint: AuthenticatedCloudflareCheckpoint,
+    control: CloudReplicaControlSnapshot,
+    catalog: CachedGlobalCatalog,
+): boolean {
+    const ack = local.guestKindeD1Acknowledgement;
+    const replica = local.replica;
+    if (!ack || !replica || !local.guestKindeImport
+        || local.guestKindeImport.uid !== ack.uid
+        || local.guestKindeImport.sourceDigest !== ack.sourceDigest
+        || local.guestKindeImport.intentId !== ack.intentId
+        || local.consentRevision !== ack.consentRevision
+        || ack.replica.slot !== replica.slot
+        || ack.replica.replicaId !== replica.replicaId
+        || ack.replica.generation !== replica.generation
+        || local.pending.length !== 0 || local.cloudflareDelivery
+        || local.cloudIntegrityFence || local.cloudflareReplicaClaim
+        || local.cloudflareReplicaRetirement || local.cloudflareReplicaCancellation
+        || !equal(local.data, local.baseline)
+        || control.uid !== ack.uid || control.revision !== ack.revision
+        || control.fenceEpoch !== ack.fenceEpoch
+        || control.consentRevision !== ack.consentRevision
+        || checkpoint.revision !== ack.revision
+        || checkpoint.fenceEpoch !== ack.fenceEpoch
+        || checkpoint.consentRevision !== ack.consentRevision) {
+        return false;
+    }
+
+    const active = control.replicas[ack.replica.slot];
+    if (!active || active.status !== 'active'
+        || active.replicaId !== ack.replica.replicaId
+        || active.generation !== ack.replica.generation
+        || active.lastSeq !== ack.lastSeq) {
+        return false;
+    }
+
+    const localDocuments = projectDocuments(local.baseline, catalog);
+    const originalDocuments = projectDocuments(source, catalog);
+    if (!localDocuments.size || checkpoint.documents.size !== localDocuments.size
+        || originalDocuments.size !== localDocuments.size
+        || Object.keys(local.syncMetaByDocument).length !== localDocuments.size) {
+        return false;
+    }
+    for (const [path, business] of originalDocuments) {
+        const observed = checkpoint.documents.get(path);
+        const localBusiness = localDocuments.get(path);
+        const localMeta = local.syncMetaByDocument[path];
+        const writer = observed?.sync.writer;
+        if (!observed || !localBusiness || !localMeta
+            || !equal(business, localBusiness)
+            || !equal(observed.business, business)
+            || !equal(observed.sync, localMeta)
+            || writer?.slot !== ack.replica.slot
+            || writer.replicaId !== ack.replica.replicaId
+            || writer.generation !== ack.replica.generation
+            || writer.seq !== ack.lastSeq
+            || writer.consentRevision !== ack.consentRevision) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Read-only post-ACK candidate. A hash-bound receipt is necessary, but an
+ * ACK alone cannot establish cloud recoverability. Never mutate D1, either
+ * local owner archive, escrow, session grants or guest ciphertext here.
+ * Source changes during the scan remain visible and block any future cutover.
+ */
+export async function inspectKindeGuestImportD1Readback({
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    expected: Readonly<Principal>;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<KindeGuestImportD1Readback> {
+    const owner = userOwner(expected.uid);
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const current = () => fence.stillCurrent()
+        && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision);
+    const requireCurrent = () => {
+        if (!current()) throw new KindeCandidateBoundaryError();
+    };
+    requireCurrent();
+    const request = { stillCurrent: current, send, browserCookies };
+    const first = await readKindeCandidateAccess(request);
+    if (first.kind !== 'consent-confirmed'
+        || !equal(first.principal, expected)) throw new KindeCandidateBoundaryError();
+    requireCurrent();
+
+    // A readback cannot create a fresh vault over absent or corrupt ciphertext.
+    const grant = await unlockVaultForOwner(owner, current);
+    const scoped = () => current() && grant.isCurrent();
+    const requireScoped = () => {
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+    };
+    try {
+        requireScoped();
+        const escrow = await readGuestKindeAccountEscrow(owner);
+        const local = await readLocal(owner);
+        requireScoped();
+        if (!escrow || !local?.guestKindeImport
+            || escrow.uid !== expected.uid
+            || escrow.handoff.fenceEpoch !== expected.fenceEpoch
+            || escrow.handoff.consentRevision !== expected.healthConsentRevision
+            || !sameGuestKindeImport(local.guestKindeImport, importRecordForEscrow(escrow))
+            || local.consentRevision !== expected.healthConsentRevision
+            || !equal(local.data.legalConsent, first.legalConsent)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        if (!local.guestKindeD1Acknowledgement) {
+            return { kind: 'account-ack-required' };
+        }
+        const ack = local.guestKindeD1Acknowledgement;
+        if (ack.fenceEpoch !== expected.fenceEpoch || ack.consentRevision !== expected.healthConsentRevision) {
+            throw new KindeCandidateBoundaryError();
+        }
+        const source = UserDataSchema.parse({
+            ...structuredClone(escrow.data), legalConsent: first.legalConsent,
+        }) as UserData;
+        const guestDigestBefore = await readGuestKindeSourceCiphertextDigest();
+        const catalog = await getCachedCatalog();
+        requireScoped();
+        const transport = createCloudflareReplicaTransport(send);
+        const control = await transport.control();
+        requireScoped();
+        if (control.uid !== expected.uid
+            || control.revision !== ack.revision
+            || control.fenceEpoch !== expected.fenceEpoch
+            || control.consentRevision !== expected.healthConsentRevision) {
+            return { kind: 'reconciliation-required' };
+        }
+        const observation = await inspectKindeCandidateCloudCheckpoint({
+            expected, stillCurrent: scoped, send, browserCookies,
+            keyPurpose: 'recovery-inspect',
+        });
+        requireScoped();
+        if (!equal(observation.principal, expected)
+            || !equal(observation.legalConsent, first.legalConsent)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        const again = await transport.control();
+        const afterLocal = await readLocal(owner);
+        const guestDigestAfter = await readGuestKindeSourceCiphertextDigest();
+        const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        requireScoped();
+        if (last.kind !== 'consent-confirmed' || !equal(last.principal, expected)
+            || !equal(last.legalConsent, first.legalConsent)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        if (!equal(control, again) || !equal(local, afterLocal)
+            || !matchesOriginalImport(local, source, observation.checkpoint, control, catalog)) {
+            return { kind: 'reconciliation-required' };
+        }
+        return {
+            kind: guestDigestBefore === escrow.guestCiphertextDigest
+                && guestDigestAfter === escrow.guestCiphertextDigest
+                ? 'account-readback-confirmed-guest-intact'
+                : 'account-readback-confirmed-guest-diverged',
+            revision: ack.revision,
+            documentCount: observation.checkpoint.documents.size,
+        };
+    } finally {
+        grant.release();
+    }
+}
