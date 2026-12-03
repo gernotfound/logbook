@@ -281,7 +281,7 @@ async function preparedGuestD1Readback() {
         replicas: { s00: {
             ...fixture.control.replicas.s00,
             lastSeq: committed.lastSeq,
-            checkpointClock: { s00: committed.lastSeq },
+            checkpointClock: { ...fixture.control.replicas.s00.checkpointClock },
         } },
     };
     fixture.controlRead.mockResolvedValue(control).mockClear();
@@ -357,7 +357,7 @@ async function preparedGuestPartialD1Readback() {
         replicas: { s00: {
             ...fixture.control.replicas.s00,
             lastSeq: committed.lastSeq,
-            checkpointClock: { s00: committed.lastSeq },
+            checkpointClock: { ...fixture.control.replicas.s00.checkpointClock },
         } },
     };
     fixture.controlRead.mockResolvedValue(control).mockClear();
@@ -1723,7 +1723,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             ...f.control, revision: second.expectedRevision + 1,
             replicas: { s00: { ...f.control.replicas.s00,
                 lastSeq: second.lastSeq,
-                checkpointClock: { s00: second.lastSeq },
+                checkpointClock: { ...f.control.replicas.s00.checkpointClock },
             } },
         });
         expect(await inspectKindeGuestImportD1Readback({
