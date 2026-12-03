@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSessionContext';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
@@ -292,7 +292,7 @@ function CandidateGuestModeRecoveryBoundary({
 }: {
     session: Session;
     candidateMode?: EntryProps['candidateMode'];
-    children: React.ReactNode;
+    children: ReactNode;
 }) {
     const phase = session.view.phase;
     if (candidateMode !== 'fitness'

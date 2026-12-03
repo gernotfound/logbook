@@ -40,7 +40,11 @@ export function KindeCandidateGuestModeRecoveryPanel({
         mounted.current = true;
         const invalidate = () => {
             lifetime.current += 1;
-            if (!running.current && !recovered.current) {
+            if (running.current) {
+                // In-flight key unwrap is invalidated on tab restoration or
+                // another tab's storage change. Keep a recoverable error UI.
+                setPhase('error');
+            } else if (!recovered.current) {
                 setPresence(readPresence());
                 setPhase('idle');
             }

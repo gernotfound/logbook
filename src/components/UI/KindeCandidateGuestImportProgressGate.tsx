@@ -11,7 +11,8 @@ import { userOwner } from '../../lib/sync/owner';
 import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
-type Presence = 'checking' | 'absent' | 'escrow-present' | 'guest-handoff-unresolved' | 'unreadable';
+type Presence = 'checking' | 'absent' | 'escrow-present' | 'guest-handoff-unresolved'
+    | 'guest-archive-unresolved' | 'unreadable';
 
 /**
  * Candidate account-side recovery screen. A raw IndexedDB presence read is
@@ -52,12 +53,14 @@ export function KindeCandidateGuestImportProgressGate({
                 const value = await get<unknown>(guestKindeAccountEscrowStorageKey(owner));
                 if (!alive || ticket !== probe) return;
                 if (value === undefined) {
-                    // A guest reservation surviving owner navigation without
-                    // its destination escrow is NOT an empty account handoff.
-                    // Block fitness rather than presenting a fresh editor over
-                    // an incompletely transferred guest archive.
+                    // A missing reservation is NOT proof that the original
+                    // guest ciphertext has been retired. Some interrupted
+                    // transitions may lose localStorage but preserve IndexedDB.
+                    const guest = await get<unknown>('logbook:v2:guest');
+                    if (!alive || ticket !== probe) return;
                     setPresence(readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null
-                        ? 'guest-handoff-unresolved' : 'absent');
+                        ? 'guest-handoff-unresolved'
+                        : guest !== undefined ? 'guest-archive-unresolved' : 'absent');
                 } else {
                     setPresence(typeof value === 'string' && value.startsWith('tlb-sealed:v1:')
                         ? 'escrow-present' : 'unreadable');
@@ -187,6 +190,12 @@ export function KindeCandidateGuestImportProgressGate({
             La preparazione ospite è ancora in sospeso, ma la copia cifrata account
             non è presente. Nessun dato viene considerato trasferito: recupera
             o annulla il tentativo originale dalla modalità ospite prima di procedere.
+        </p>}
+        {presence === 'guest-archive-unresolved' && <p role="alert">
+            Sul dispositivo esiste ancora un archivio ospite, ma non è possibile
+            collegarlo a una preparazione account verificata. Non viene trattato
+            come vuoto né sostituito: recupera la copia originale prima di
+            usare gli editor dell’account.
         </p>}
         {presence === 'escrow-present' && <>
             <p role="status">Trasferimento preparato o interrotto. La ripresa
