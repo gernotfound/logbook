@@ -22,6 +22,13 @@ export type KindeGuestImportD1RunOutcome =
     | { kind: 'receipt-recovery-required' }
     | { kind: 'journal-absent-unconfirmed' };
 
+/** Progress originates at durable journal/receipt/readback boundaries only. */
+export type KindeGuestImportD1Progress =
+    | { kind: 'batch-prepared' }
+    | { kind: 'batch-acknowledged'; acknowledgedBatches: number }
+    | { kind: 'prefix-confirmed'; confirmedDocumentCount: number; remainingDocumentCount: number }
+    | { kind: 'readback-confirmed'; documentCount: number };
+
 /**
  * Explicit, non-UI guest import candidate. Each step reads the authenticated
  * owner vault afresh; immutable staging, receipt-first delivery, journal ACK
@@ -35,13 +42,14 @@ export type KindeGuestImportD1RunOutcome =
  */
 export async function runKindeGuestImportD1Candidate({
     expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
-    maxBatches = 4,
+    maxBatches = 4, onProgress,
 }: {
     expected: Readonly<Principal>;
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
     maxBatches?: number;
+    onProgress?: (progress: KindeGuestImportD1Progress) => void;
 }): Promise<KindeGuestImportD1RunOutcome> {
     if (!Number.isSafeInteger(maxBatches) || maxBatches < 1 || maxBatches > 16) {
         throw new Error('Numero di batch guest non valido: journal preservato.');
@@ -75,6 +83,13 @@ export async function runKindeGuestImportD1Candidate({
         }
     };
     let acknowledgedBatches = 0;
+    // A React listener cannot invalidate an already committed D1 receipt.
+    // These callbacks are informational; only the returned verified outcome
+    // governs completion and no callback authorizes account or guest cleanup.
+    const report = (progress: KindeGuestImportD1Progress) => {
+        if (!current()) return;
+        try { onProgress?.(progress); } catch { /* Presentation does not control durable recovery. */ }
+    };
     // At most a stage and a delivery per batch, plus final readback.
     // A changed tab/session never drives an unbounded retry loop.
     for (let step = 0; step < 2 * maxBatches + 2; step++) {
@@ -99,6 +114,7 @@ export async function runKindeGuestImportD1Candidate({
                 return { kind: 'reconciliation-required' };
             }
             acknowledgedBatches++;
+            report({ kind: 'batch-acknowledged', acknowledgedBatches });
             continue;
         }
         if (local.guestKindeD1Acknowledgement) {
@@ -107,13 +123,19 @@ export async function runKindeGuestImportD1Candidate({
             const observation = await inspectKindeGuestImportD1Readback(request);
             requireCurrent();
             if (observation.kind !== 'account-prefix-confirmed-guest-intact') {
+                if (observation.kind === 'account-readback-confirmed-guest-intact') {
+                    report({ kind: 'readback-confirmed', documentCount: observation.documentCount });
+                }
                 return observation.kind === 'account-ack-required'
                     ? { kind: 'reconciliation-required' } : observation;
             }
+            report({ kind: 'prefix-confirmed', confirmedDocumentCount: observation.confirmedDocumentCount,
+                remainingDocumentCount: observation.remainingDocumentCount });
             if (acknowledgedBatches >= maxBatches) return observation;
             const staged = await stageNextKindeGuestImportD1Batch(request);
             requireCurrent();
             if (staged.kind !== 'staged') return { kind: 'reconciliation-required' };
+            report({ kind: 'batch-prepared' });
             continue;
         }
         if (local.pending.length === 0) return { kind: 'journal-absent-unconfirmed' };
@@ -124,7 +146,10 @@ export async function runKindeGuestImportD1Candidate({
             ...request, allowPartialImport: true,
         });
         requireCurrent();
-        if (staged.kind === 'staged') continue;
+        if (staged.kind === 'staged') {
+            report({ kind: 'batch-prepared' });
+            continue;
+        }
         if (staged.kind === 'receipt-recovery-required'
             || staged.kind === 'journal-absent-unconfirmed') return staged;
         return { kind: 'reconciliation-required' };
