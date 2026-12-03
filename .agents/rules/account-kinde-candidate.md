@@ -243,6 +243,28 @@ non rilegge l'Auth remoto e **non concede alcun permesso**.
 su scelta esplicita, in una transazione cifrata e con fence guest;
 non annulla OAuth, journal o dati.
 
+**Candidato v2.902.0 — escrow distinto sotto la DEK account:**
+`stageKindeGuestAccountEscrow()` richiede un testimone guest
+`intact`, la ricevuta OAuth Kinde del Worker, due letture di consenso
+trusted sullo stesso UID/epoch/CSRF e un owner account privo di revoca
+o cancellazione locale. Provvede al **solo vault del dispositivo
+dell'account**, senza creare dati fitness account o fare claim D1;
+con la sua DEK indipendente salva via IndexedDB un record
+`guest-kinde-account-escrow` AES/XChaCha20-Poly1305 autenticato
+dall'owner e dalla chiave di storage. La transazione è **create-only**:
+un retry identico rilegge l'originale, un altro tentativo o un byte
+corrotto bloccano senza sostituzione. Rilegge il testimone guest dopo
+l'operazione; in caso di modifica lascia la copia cifrata per
+recupero esplicito, non promuove i dati.
+`inspectKindeGuestAccountEscrow()` recupera tale copia **solo**
+dopo aver attestato sessione, consenso, owner e vault account con
+`isKindeAccountLocalFitnessClear`, anche dopo reload/cambio flag;
+non attribuisce alla copia consenso o grant di importazione.
+`ownerLocalPurge` elimina e verifica anche la chiave IDB aggiuntiva
+**prima** di cancellare la DEK, mentre `secureArchiveMigration`
+rifiuta un record orfano quando manca il controllo vault e valida
+l'AEAD durante la ripresa della migrazione.
+
 **Blocco strutturale da non aggirare:** `requireUnlockedLocalKey('guest')`
 non permette di aprire il vault dopo `logbook_is_guest=false`.
 Il marker preparatorio nel vault guest **non costituisce quindi
