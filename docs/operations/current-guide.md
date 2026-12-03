@@ -58,6 +58,7 @@ AEAD solo dopo doppia verifica HTTP account+consenso Kinde e
 witness OAuth. Il record è rileggibile dopo reload se resta
 attiva la medesima generazione guest; digest dell'intero envelope e revisione rilevano
 modifiche, e un annullamento esplicito ritira solo il marker.
+La revoca locale del consenso salute guest sospende il passaggio e preserva le copie cifrate.
 **Non** rende l'archivio disponibile dopo l'uscita dal guest:
 l'escrow owner-scoped e il cutover recuperabile con journal/ACK D1
 sono ancora da implementare. Nessun path Production viene aperto.
