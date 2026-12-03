@@ -15,6 +15,8 @@ const KindeCandidateRightsPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateRightsPanel')).KindeCandidateRightsPanel }));
 const KindeCandidateFitnessPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateFitnessPanel')).KindeCandidateFitnessPanel }));
+const KindeCandidateGuestImportProgressGate = lazy(async () =>
+    ({ default: (await import('./KindeCandidateGuestImportProgressGate')).KindeCandidateGuestImportProgressGate }));
 const KindeCandidateReplicaRegistryPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateReplicaRegistryPanel')).KindeCandidateReplicaRegistryPanel }));
 
@@ -242,8 +244,10 @@ function KindeAccountEntryView({
                 <div key={String(view.generation) + ':' + view.principal.uid + ':'
                     + String(view.principal.fenceEpoch) + ':' + String(view.principal.healthConsentRevision)}>
                     {showFitnessEntry ? (
-                        <Suspense fallback={<p role="status">Caricamento archivio account…</p>}>
-                            <KindeCandidateFitnessPanel session={session} management={management} />
+                        <Suspense fallback={<p role="status">Controllo trasferimento ospite…</p>}>
+                            <KindeCandidateGuestImportProgressGate session={session} management={management}>
+                                <KindeCandidateFitnessPanel session={session} management={management} />
+                            </KindeCandidateGuestImportProgressGate>
                         </Suspense>
                     ) : fitnessLifecycleMissing ? (
                         <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
