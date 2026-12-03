@@ -6,6 +6,7 @@ import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
+import { writeDeviceValue, readDeviceValueStrict, protectedDeviceKey } from '../sync/deviceStorage';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { lockAllVaults, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
@@ -974,6 +975,53 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(send).toHaveBeenCalledTimes(4);
         return { source, intent, record };
     };
+
+
+    it('rejects device-only drafts before escrow preparation, preserving their AEAD bytes', async () => {
+        const name = 'draft:buffered:guest-field';
+        writeDeviceValue(name, 'pending-value', 'guest');
+        const sealedKey = protectedDeviceKey(name, 'guest');
+        const original = localStorage.getItem(sealedKey);
+        expect(original).toMatch(/^tlb-sealed:v1:/);
+        await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/bozze o recuperi/);
+        expect(localStorage.getItem(sealedKey)).toBe(original);
+        expect(readDeviceValueStrict(name, 'guest')).toBe('pending-value');
+        writeDeviceValue(name, null, 'guest');
+        await expect(inspectKindeGuestTransferSource()).resolves.toMatchObject({
+            kind: 'source-observed',
+        });
+    });
+
+    it('rejects synchronous draft writes from other tabs after registration is reserved', async () => {
+        const name = 'draft:buffered:guest-field';
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const sealedKey = protectedDeviceKey(name, 'guest');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        expect(() => writeDeviceValue(name, 'foreign-tab-edit', 'guest'))
+            .toThrow(GuestKindeTransferFrozenError);
+        expect(() => writeDeviceValue(name, null, 'guest'))
+            .toThrow(GuestKindeTransferFrozenError);
+        expect(localStorage.getItem(sealedKey)).toBeNull();
+        await abandonKindeGuestTransferIntentExplicitly(intent.id);
+        writeDeviceValue(name, 'editable-after-cancel', 'guest');
+        expect(readDeviceValueStrict(name, 'guest')).toBe('editable-after-cancel');
+    });
+
+    it('never unfreezes device drafts by cancelling a reservation with an existing encrypted handoff', async () => {
+        const { intent, record } = await stage();
+        const name = 'draft:measurement:2026-12-03';
+        await expect(cancelKindeGuestTransferIntent(intent.id)).rejects.toThrow(/ritira prima il marker/);
+        await expect(abandonKindeGuestTransferIntentExplicitly(intent.id))
+            .rejects.toThrow(/Impossibile verificare l’archivio/);
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+        expect(() => writeDeviceValue(name, 'unsynced', 'guest'))
+            .toThrow(GuestKindeTransferFrozenError);
+        await retireStagedKindeGuestHandoffExplicitly(record.intentId);
+        await cancelKindeGuestTransferIntent(intent.id);
+        writeDeviceValue(name, 'editable-after-safe-retirement', 'guest');
+        expect(readDeviceValueStrict(name, 'guest')).toBe('editable-after-safe-retirement');
+    });
 
     it('rejects login-mode guest handoff before Auth I/O or encrypted writes', async () => {
         const source = await inspectKindeGuestTransferSource();
