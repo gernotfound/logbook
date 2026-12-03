@@ -958,7 +958,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
     });
 
     it('independently reads AEAD-confirmed D1 business and causal metadata after ACK', async () => {
-        const { guestCopy, committed, documents, controlRead } = await preparedGuestD1Readback();
+        const { guestCopy, committed, documents, controlRead, observation } = await preparedGuestD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
         const escrowBytes = await get(ESCROW_KEY);
         const saved = (await readLocal(OWNER))!;
