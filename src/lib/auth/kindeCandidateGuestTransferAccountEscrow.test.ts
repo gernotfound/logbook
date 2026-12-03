@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { clear, get, set, del } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEGAL_VERSIONS } from '../legalVersions';
+import { CURRENT_DATA_SCHEMA } from '../schemaEvolution';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
@@ -396,8 +397,10 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                         // its stamped causal history must not be overwritten.
                         documents: new Map([['', {
                             business: { profile: {} },
-                            dataSchemaVersion: 3,
-                            sync: { protocolVersion: 3, clock: { s01: 1 }, fields: {} },
+                            dataSchemaVersion: CURRENT_DATA_SCHEMA,
+                            sync: { protocolVersion: 3, clock: { s01: 1 }, fields: {},
+                                writer: { slot: 's01', replicaId: 'earlier-replica',
+                                    generation: 1, seq: 1, consentRevision: 1 } },
                         }]]),
                     },
                 } as Awaited<ReturnType<typeof checkpointBridge.inspectKindeCandidateCloudCheckpoint>>);
