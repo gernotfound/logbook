@@ -29,8 +29,9 @@ function invalid(): never {
     throw new Error('ACK D1 guest non valido: testimonianza e dati preservati.');
 }
 
-/** Historical owner-vault witness, installed ONLY with an exact D1 receipt
- * and the local causal ACK. It is not consent or permission to purge guest. */
+/** Owner-vault witness of the latest contiguous D1 prefix, replaced only
+ * atomically by a strictly newer exact receipt and local journal ACK.
+ * It is not consent, a cutover lease, or permission to purge guest. */
 export function parseGuestKindeD1Acknowledgement(
     raw: unknown, owner: string, imported: GuestKindeAccountImportRecord | undefined,
 ): GuestKindeD1Acknowledgement {

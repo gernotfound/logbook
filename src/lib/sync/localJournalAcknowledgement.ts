@@ -72,17 +72,28 @@ export async function acknowledgeThrough(
         let guestD1Ack: GuestKindeD1Acknowledgement | undefined;
         if (current.guestKindeImport) {
             if (!delivery.guestKindeD1Acknowledgement || !delivery.trustedLegalConsent
-                || !current.cloudflareDelivery || current.guestKindeD1Acknowledgement) {
+                || !current.cloudflareDelivery) {
                 throw new Error('ACK guest senza ricevuta D1 verificata: journal preservato.');
             }
             guestD1Ack = parseGuestKindeD1Acknowledgement(
                 delivery.guestKindeD1Acknowledgement, owner, current.guestKindeImport);
+            const previousAck = current.guestKindeD1Acknowledgement;
             if (guestD1Ack.batchId !== current.cloudflareDelivery.batch.batchId
                 || !equal(guestD1Ack.replica, current.cloudflareDelivery.batch.replica)
                 || guestD1Ack.revision !== current.cloudflareDelivery.batch.expectedRevision + 1
                 || guestD1Ack.lastSeq !== current.cloudflareDelivery.batch.lastSeq
                 || guestD1Ack.fenceEpoch !== current.cloudflareDelivery.batch.expectedFenceEpoch
-                || guestD1Ack.consentRevision !== current.cloudflareDelivery.batch.consentRevision) {
+                || guestD1Ack.consentRevision !== current.cloudflareDelivery.batch.consentRevision
+                || (previousAck && (
+                    previousAck.revision !== current.cloudflareDelivery.batch.expectedRevision
+                    || previousAck.lastSeq >= guestD1Ack.lastSeq
+                    || !equal(previousAck.replica, guestD1Ack.replica)
+                    || previousAck.uid !== guestD1Ack.uid
+                    || previousAck.intentId !== guestD1Ack.intentId
+                    || previousAck.sourceDigest !== guestD1Ack.sourceDigest
+                    || previousAck.fenceEpoch !== guestD1Ack.fenceEpoch
+                    || previousAck.consentRevision !== guestD1Ack.consentRevision
+                ))) {
                 throw new Error('ACK D1 non associato al batch guest originale.');
             }
         } else if (delivery.guestKindeD1Acknowledgement) {

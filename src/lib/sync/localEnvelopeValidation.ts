@@ -230,9 +230,20 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
     const guestKindeD1Acknowledgement = record.guestKindeD1Acknowledgement === undefined
         ? undefined : parseGuestKindeD1Acknowledgement(
             record.guestKindeD1Acknowledgement, canonicalOwner, guestKindeImport);
-    if (guestKindeD1Acknowledgement && (cloudflareDelivery
-        || pending.some(op => op.seq <= guestKindeD1Acknowledgement.lastSeq))) {
-        throw new Error('ACK D1 import incompatibile con un journal non concluso.');
+    if (guestKindeD1Acknowledgement && (
+        pending.some(op => op.seq <= guestKindeD1Acknowledgement.lastSeq)
+        || (cloudflareDelivery && (
+            cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision
+            || cloudflareDelivery.batch.lastSeq <= guestKindeD1Acknowledgement.lastSeq
+            || cloudflareDelivery.operations[0]?.seq <= guestKindeD1Acknowledgement.lastSeq
+            || cloudflareDelivery.batch.expectedFenceEpoch !== guestKindeD1Acknowledgement.fenceEpoch
+            || cloudflareDelivery.batch.consentRevision !== guestKindeD1Acknowledgement.consentRevision
+            || cloudflareDelivery.replica.slot !== guestKindeD1Acknowledgement.replica.slot
+            || cloudflareDelivery.replica.replicaId !== guestKindeD1Acknowledgement.replica.replicaId
+            || cloudflareDelivery.replica.generation !== guestKindeD1Acknowledgement.replica.generation
+        ))
+    )) {
+        throw new Error('ACK D1 import incompatibile con il successivo batch durevole.');
     }
 
     return {

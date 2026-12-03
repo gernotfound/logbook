@@ -21,6 +21,7 @@ type Principal = Confirmed['principal'];
 export type KindeGuestImportDeliveryOutcome =
     | 'no-staged-intent'
     | 'previously-acknowledged-locally'
+    | 'account-prefix-awaiting-next-stage'
     | 'account-acknowledged-guest-intact'
     | 'account-acknowledged-guest-diverged';
 
@@ -82,12 +83,13 @@ export async function deliverKindeGuestImportD1Batch({
             || initial.cloudflareReplicaRetirement || initial.cloudflareReplicaCancellation) {
             throw new KindeCandidateBoundaryError();
         }
-        if (initial.guestKindeD1Acknowledgement) {
-            if (initial.cloudflareDelivery) throw new KindeCandidateBoundaryError();
+        if (initial.guestKindeD1Acknowledgement && !initial.cloudflareDelivery) {
             const access = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
             requireScoped();
             verify(access, first);
-            return 'previously-acknowledged-locally';
+            return initial.pending.length
+                ? 'account-prefix-awaiting-next-stage'
+                : 'previously-acknowledged-locally';
         }
         const original = initial.cloudflareDelivery;
         if (!original) return 'no-staged-intent';
@@ -95,8 +97,13 @@ export async function deliverKindeGuestImportD1Batch({
             || original.batch.consentRevision !== expected.healthConsentRevision
             || !initial.replica
             || !equal(initial.replica, original.replica)
-            || !equal(initial.pending, original.operations)
-            || !initial.pending.length) throw new KindeCandidateBoundaryError();
+            || !equal(initial.pending.slice(0, original.operations.length), original.operations)
+            || !initial.pending.length
+            || (initial.guestKindeD1Acknowledgement && (
+                original.batch.expectedRevision !== initial.guestKindeD1Acknowledgement.revision
+                || original.operations[0]?.seq <= initial.guestKindeD1Acknowledgement.lastSeq
+                || original.batch.lastSeq <= initial.guestKindeD1Acknowledgement.lastSeq
+            ))) throw new KindeCandidateBoundaryError();
 
         // Already-issued cloud ADK: never provision a new key just to retry
         // the original ciphertext after a process crash.
@@ -126,7 +133,10 @@ export async function deliverKindeGuestImportD1Batch({
                 || control.revision !== batch.expectedRevision
                 || control.fenceEpoch !== expected.fenceEpoch
                 || control.consentRevision !== expected.healthConsentRevision
-                || !isKindeGuestImportD1ControlPristine(control)
+                || (initial.guestKindeD1Acknowledgement
+                    ? (control.revision !== initial.guestKindeD1Acknowledgement.revision
+                        || membership?.lastSeq !== initial.guestKindeD1Acknowledgement.lastSeq)
+                    : !isKindeGuestImportD1ControlPristine(control))
                 || !membership || membership.status !== 'active'
                 || membership.replicaId !== replica.replicaId
                 || membership.generation !== replica.generation
@@ -134,6 +144,32 @@ export async function deliverKindeGuestImportD1Batch({
                 || membership.checkpointAtMs !== replica.checkpointAtMs
                 || membership.leaseUntilMs <= Date.now()) {
                 throw new Error('D1 cambiata rispetto al batch guest: journal e guest preservati.');
+            }
+            if (initial.guestKindeD1Acknowledgement) {
+                // A primary revision match is insufficient to authenticate an
+                // already-ACKed prefix after a crash or restore.
+                const { inspectKindeCandidateCloudCheckpoint } = await import('../sync/kindeCandidateCheckpointBridge');
+                const { proveGuestKindeImportPrefix } = await import('../sync/guestKindeImportPrefixProof');
+                const { getCachedCatalog } = await import('../catalog/catalogService');
+                const { UserDataSchema } = await import('../schema');
+                const observation = await inspectKindeCandidateCloudCheckpoint({
+                    expected, stillCurrent: scoped, send, browserCookies,
+                    keyPurpose: 'recovery-inspect',
+                });
+                requireScoped();
+                const source = UserDataSchema.parse({
+                    ...structuredClone(escrow.data), legalConsent: first.legalConsent,
+                });
+                const proof = proveGuestKindeImportPrefix(
+                    { ...initial, cloudflareDelivery: undefined },
+                    source, observation.checkpoint, control, await getCachedCatalog(),
+                );
+                requireScoped();
+                if (!equal(observation.principal, expected)
+                    || !equal(observation.legalConsent, first.legalConsent)
+                    || !proof || proof.revision !== original.batch.expectedRevision) {
+                    throw new Error('Prefisso D1 guest non verificabile prima del successivo commit.');
+                }
             }
             const latest = await readLocal(owner);
             await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);

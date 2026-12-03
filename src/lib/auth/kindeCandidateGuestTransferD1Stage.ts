@@ -37,16 +37,20 @@ export type KindeGuestImportD1Staging =
  */
 export async function stageKindeGuestImportD1Batch({
     expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+    allowPartialImport = false,
 }: {
     expected: Readonly<Principal>;
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
+    /** Explicit candidate-only opt-in: the legacy single-batch caller stays blocked. */
+    allowPartialImport?: boolean;
 }): Promise<KindeGuestImportD1Staging> {
     const preflight = await inspectKindeGuestImportD1Preflight({
         expected, stillCurrent, send, browserCookies,
     });
-    if (preflight.kind !== 'ready-to-prepare') return preflight;
+    const isPartial = allowPartialImport && preflight.kind === 'multi-batch-required';
+    if (preflight.kind !== 'ready-to-prepare' && !isPartial) return preflight;
     const owner = userOwner(expected.uid);
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const current = () => fence.stillCurrent()
@@ -82,9 +86,10 @@ export async function stageKindeGuestImportD1Batch({
         }
         await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         const operations = boundedPendingTransactionBatch(initial.pending);
-        // The first import cannot be declared ready with only part of its
-        // original snapshot represented by the candidate immutable batch.
-        if (!operations.length || !equal(operations, initial.pending)
+        // A multi-batch caller must opt in explicitly after the complete
+        // preflight; the default single-batch path still refuses partial staging.
+        if (!operations.length || (!isPartial && !equal(operations, initial.pending))
+            || (isPartial && operations.length === initial.pending.length)
             || initial.pending.some(op => op.actorId !== initial.actorId)
             || initial.pending.length !== preflight.pendingCount) {
             return { kind: 'reconciliation-required' };
@@ -95,7 +100,8 @@ export async function stageKindeGuestImportD1Batch({
         const replica = initial.replica;
         const member = control.replicas[replica.slot];
         if (control.uid !== expected.uid
-            || control.revision !== preflight.checkpointRevision
+            || (preflight.kind === 'ready-to-prepare'
+                && control.revision !== preflight.checkpointRevision)
             || control.fenceEpoch !== expected.fenceEpoch
             || control.consentRevision !== expected.healthConsentRevision
             || !member || member.status !== 'active'
