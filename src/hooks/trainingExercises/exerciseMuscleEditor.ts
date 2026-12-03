@@ -1,5 +1,4 @@
-import { MUSCLES } from '../../lib/constants/muscles';
-import type { MuscleDef } from '../../lib/constants/muscles';
+import { MUSCLES, type MuscleDef } from '../../lib/constants/muscles';
 import { getExpandedMuscleIds, toggleSmartMuscleSelection } from './muscleSelection';
 
 export type MuscleSelectionMode = 'primary' | 'secondary';

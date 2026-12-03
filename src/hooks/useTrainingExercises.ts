@@ -1,9 +1,8 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import type { Exercise, WorkoutRoutine } from '../types';
-import type { MuscleDef } from '../lib/constants/muscles';
+import { MUSCLES, type MuscleDef } from '../lib/constants/muscles';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
-import { MUSCLES } from '../lib/constants/muscles';
 import { generateId } from '../lib/utils/date';
 import { buildExerciseDuplicateOperation } from '../lib/exerciseDuplicateIntent';
 import { captureSession, isCurrentSession } from '../lib/sync/session';

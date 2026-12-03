@@ -10,6 +10,7 @@ import { formatDuration, normalizeDuration } from '../../../src/lib/utils/durati
 import { generateUniqueName } from '../../../src/lib/utils/string';
 import { mergeActivePains, validateWorkoutRatings } from '../../../src/lib/calc/workoutSession';
 import { getMuscleName } from '../../../src/lib/calc/muscleNames';
+import { normalizeStem } from '../../../src/lib/calc/searchNormalization';
 import { MUSCLES } from '../../../src/lib/constants/muscles';
 import {
     calculateCycleSchedule, calculateCycleTimeline, calculateCycleVolume, getNextScheduledRoutine,
@@ -64,6 +65,7 @@ describe('training action boundaries retain owner-module functions', () => {
         expect(Logic.generateUniqueName).toBe(generateUniqueName);
         expect(Logic.getMuscleName).toBe(getMuscleName);
         expect(Logic.MUSCLES).toBe(MUSCLES);
+        expect(Logic.normalizeStem).toBe(normalizeStem);
         expect(Logic.mergeActivePains).toBe(mergeActivePains);
         expect(Logic.validateWorkoutRatings).toBe(validateWorkoutRatings);
         expect(Logic.calculateCycleTimeline).toBe(calculateCycleTimeline);

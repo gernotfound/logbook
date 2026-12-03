@@ -1,8 +1,7 @@
 import Fuse from 'fuse.js';
-import { MUSCLES } from '../../lib/constants/muscles';
-import { normalizeStem } from '../../lib/calc/workout';
-export { normalizeStem } from '../../lib/calc/workout';
-import type { MuscleDef } from '../../lib/constants/muscles';
+import { MUSCLES, type MuscleDef } from '../../lib/constants/muscles';
+import { normalizeStem } from '../../lib/calc/searchNormalization';
+export { normalizeStem } from '../../lib/calc/searchNormalization';
 
 type MuscleRef = Pick<MuscleDef, 'id'>;
 
