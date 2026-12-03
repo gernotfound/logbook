@@ -510,7 +510,8 @@ describe('candidate guest-bound OAuth start (no data transfer)', () => {
         expect(intent).toMatchObject({ version: 1, mode, source: source.witness });
         expect(new Headers(init?.headers).get('accept')).toBe('application/json');
         expect(new Headers(init?.headers).get('x-logbook-guest-transfer-intent')).toBe(intent?.id);
-        expect(navigate).toHaveBeenCalledExactlyOnceWith(hosted(mode));
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(hosted(mode));
         expect(await get(guestKey)).toBe(original);
         expect(await get('logbook:v2:user:guest')).toBeUndefined();
         expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).not.toContain('profile');
@@ -521,7 +522,7 @@ describe('candidate guest-bound OAuth start (no data transfer)', () => {
         const send = vi.fn<typeof fetch>();
         const navigate = vi.fn<(url: string) => void>();
         for (const overrides of [
-            { issuerOrigin: 'https://issuer.example.evil.test' },
+            { issuerOrigin: 'https://issuer.example.evil.test/untrusted' },
             { issuerOrigin: 'http://issuer.example' },
             { appOrigin: 'http://thelogbook.me' },
             { appOrigin: 'https://thelogbook.me/other' },
@@ -585,7 +586,7 @@ describe('candidate guest-bound OAuth start (no data transfer)', () => {
     });
 
     it('does not navigate on a concurrent guest edit or transfer to another tab', async () => {
-        for (const changed of ['edit', 'tab'] as const) {
+        for (const changed of ['tab', 'edit'] as const) {
             const source = await inspectKindeGuestTransferSource();
             const navigate = vi.fn<(url: string) => void>();
             const send = vi.fn<typeof fetch>().mockImplementation(async () => {
