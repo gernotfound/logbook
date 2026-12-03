@@ -26,7 +26,6 @@ export const DB = {
         return purgeCompletedAccountLocalData(owner);
     },
     async secureLogOut(options?: { discardUnsynced?: boolean; verifyCurrentDrafts?: () => Promise<void>; expectedUid?: string }) {
-        console.log("Eseguo il Log Out protetto...");
         const owner = storageOwner();
         const session = captureSession();
         const uid = owner.startsWith('user:') ? owner.slice('user:'.length) : null;
