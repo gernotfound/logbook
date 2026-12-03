@@ -9,7 +9,7 @@ interface HeaderDashboardProps {
 
 const HeaderDashboard = ({ streak, totalWorkouts, onOpenSettings }: HeaderDashboardProps) => {
     const today = getLocalDateString();
-    const formattedDate = formatItalianDate ? formatItalianDate(today) : today;
+    const formattedDate = formatItalianDate(today);
 
     return (
         <header className="home-header">
