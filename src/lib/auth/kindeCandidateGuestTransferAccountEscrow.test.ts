@@ -999,6 +999,27 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             const remoteBusiness = generatedPlanOnly
                 ? { ...root, nutritionPlanning: sourcePlan }
                 : root;
+            if (path === '') {
+                expect.soft({
+                    sourceIsNull: sourcePlan === null,
+                    remoteIsNull: remotePlan === null,
+                    sourceIsAbsent: sourcePlan === undefined,
+                    remoteIsAbsent: remotePlan === undefined,
+                    sourceIsDefault: equal(sourcePlan, generatedDefault),
+                    remoteIsDefault: equal(remotePlan, generatedDefault),
+                    sourceOrigin: sourceBusiness.nutritionPlanningOrigin ?? null,
+                    remoteOrigin: root?.nutritionPlanningOrigin ?? null,
+                }, 'nutrition plan normalization shape only, no values').toEqual({
+                    sourceIsNull: false,
+                    remoteIsNull: false,
+                    sourceIsAbsent: false,
+                    remoteIsAbsent: false,
+                    sourceIsDefault: true,
+                    remoteIsDefault: true,
+                    sourceOrigin: null,
+                    remoteOrigin: null,
+                });
+            }
             expect.soft({
                 absentOrChanged: findLossyNormalization(sourceBusiness, remoteBusiness)?.join('.'),
                 unexpectedOrChanged: findLossyNormalization(remoteBusiness, sourceBusiness)?.join('.'),
