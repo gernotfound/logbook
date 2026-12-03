@@ -278,7 +278,13 @@ export async function retireKindeGuestAccountEscrowExplicitly({
                 throw new KindeCandidateBoundaryError();
             }
             const escrow = await readGuestKindeAccountEscrow(owner);
+            const account = await readLocal(owner);
             if (!scoped()) throw new KindeCandidateBoundaryError();
+            // Canceling the source escrow after its atomic account import would
+            // falsely claim a rollback while account business and journal remain.
+            if (account?.guestKindeImport) {
+                throw new Error('Dati guest già importati localmente: annullamento escrow vietato.');
+            }
             if (escrow && (escrow.uid !== marker.targetUid
                 || !equal(escrow.handoff, marker))) {
                 throw new KindeCandidateBoundaryError();

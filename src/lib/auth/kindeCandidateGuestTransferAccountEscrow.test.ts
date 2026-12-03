@@ -13,6 +13,7 @@ import {
     guestKindeAccountEscrowStorageKey, parseGuestKindeAccountEscrowRecord,
 } from '../sync/guestKindeAccountEscrowRecord';
 import { stageGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
@@ -25,7 +26,7 @@ import {
 } from './kindeCandidateGuestTransferHandoff';
 import {
     inspectKindeGuestAccountEscrow, stageKindeGuestAccountEscrow,
-    retireKindeGuestAccountEscrowExplicitly,
+    retireKindeGuestAccountEscrowExplicitly, stageKindeGuestAccountBusinessImport,
 } from './kindeCandidateGuestTransferAccountEscrow';
 
 const UID = 'k_' + 'A'.repeat(43);
@@ -247,6 +248,38 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(local?.guestKindeHandoff).toBeUndefined();
         expect(local?.pending).toEqual([]);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+    });
+
+    it('blocks escrow cancellation after the first local account import witness', async () => {
+        const intent = await stageGuestMarker();
+        const staged = await stageKindeGuestAccountEscrow(escrowRequest());
+        const accountGrant = await createAndMigrateVault(OWNER);
+        try {
+            await initializeLocal(OWNER, UserDataSchema.parse({}) as UserData);
+            await updateArchiveRecord<LocalEnvelope>(OWNER, record => {
+                if (!record) throw new Error('Account vault missing');
+                return { ...record, guestKindeImport: importRecordForEscrow(staged) };
+            });
+        } finally { accountGrant.release(); }
+        const original = await get(ESCROW_KEY);
+        await expect(retireKindeGuestAccountEscrowExplicitly({
+            intentId: intent.id, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow(/già importati localmente/);
+        expect(await get(ESCROW_KEY)).toBe(original);
+        expect((await readLocal('guest'))?.guestKindeHandoff?.intentId).toBe(intent.id);
+    });
+
+    it('does not import escrow while the browser is still in guest mode', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const original = await get(ESCROW_KEY);
+        await expect(stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(await get(ESCROW_KEY)).toBe(original);
         expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
     });
 
