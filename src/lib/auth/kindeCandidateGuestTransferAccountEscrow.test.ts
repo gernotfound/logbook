@@ -8,6 +8,8 @@ import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
 import * as checkpointBridge from '../sync/kindeCandidateCheckpointBridge';
 import * as transportModule from '../sync/cloudReplicaTransport';
+import * as cloudKeyModule from '../sync/cloudflareAccountKeyCandidate';
+import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults } from '../sync/secureArchiveSession';
@@ -536,6 +538,98 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             })).toEqual({ kind: 'reconciliation-required' });
             expect(await get('logbook:v2:' + OWNER)).toBe(ciphertext);
             expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+        } finally { grant.release(); }
+    });
+
+    it('seals one owner-scoped D1 import batch after full preflight without HTTP commit or guest purge', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        const guestBytes = await get(guestKey);
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        const legalConsent = {
+            hasAcceptedTerms: true, hasAcceptedHealthData: true,
+            acceptedAt: signedConsent.acceptedAt,
+            privacyVersion: LEGAL_VERSIONS.privacy,
+            termsVersion: LEGAL_VERSIONS.terms,
+        };
+        const empty = UserDataSchema.parse({ legalConsent }) as UserData;
+        const grant = await createAndMigrateVault(OWNER);
+        try {
+            await initializeLocal(OWNER, empty);
+            const leaseUntilMs = Date.now() + 60_000;
+            const checkpointAtMs = Date.now();
+            await updateArchiveRecord<LocalEnvelope>(OWNER, record => {
+                if (!record) throw new Error('Account vault missing');
+                return { ...record, actorId: 's00', actorSeq: 0, clock: {},
+                    consentRevision: 1,
+                    replica: { slot: 's00', replicaId: 'account-replica-test',
+                        generation: 1, leaseUntilMs, checkpointAtMs },
+                };
+            });
+            vi.spyOn(checkpointBridge, 'inspectKindeCandidateCloudCheckpoint')
+                .mockResolvedValue({
+                    kind: 'checkpoint-observed', principal, legalConsent,
+                    checkpoint: { revision: 3, fenceEpoch: 1, consentRevision: 1,
+                        documents: new Map() },
+                });
+            const control = {
+                uid: UID, revision: 3, fenceEpoch: 1, consentRevision: 1,
+                replicas: { s00: { status: 'active', replicaId: 'account-replica-test',
+                    generation: 1, leaseUntilMs, checkpointAtMs,
+                    lastSeq: 0, checkpointClock: {} } },
+            };
+            const controlRead = vi.fn().mockResolvedValue(control);
+            const remoteRead = vi.fn().mockImplementation(async (paths: string[]) => ({
+                revision: 3, fenceEpoch: 1, consentRevision: 1,
+                documents: paths.map(path => ({ path, revision: null, document: null })),
+            }));
+            const transport = transportModule.createCloudflareReplicaTransport(
+                mockedAccess(false, 2),
+            );
+            const commitRemote = vi.fn();
+            const receiptRemote = vi.fn();
+            vi.spyOn(transportModule, 'createCloudflareReplicaTransport')
+                .mockReturnValue({ ...transport, control: controlRead, read: remoteRead,
+                    commit: commitRemote, receipt: receiptRemote });
+            const accountKey = vi.spyOn(cloudKeyModule, 'acquireCloudflareAccountKeyCandidate')
+                .mockImplementation(async () => new Uint8Array(32).fill(37));
+            const imported = await stageKindeGuestAccountBusinessImport({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            });
+            expect(imported).toBe('staged-locally');
+            const local = await readLocal(OWNER);
+            expect(local?.pending.length).toBeGreaterThan(0);
+            const send = mockedAccess(false, 5);
+            const first = await stageKindeGuestImportD1Batch({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send,
+            });
+            expect(first).toMatchObject({ kind: 'staged',
+                pendingCount: local!.pending.length, batchId: expect.any(String) });
+            const saved = await readLocal(OWNER);
+            expect(saved?.cloudflareDelivery?.batch.batchId).toBe(
+                first.kind === 'staged' ? first.batchId : '',
+            );
+            expect(saved?.cloudflareDelivery?.operations).toEqual(local?.pending);
+            expect(accountKey).toHaveBeenCalledWith(expect.objectContaining({
+                purpose: 'recovery-inspect',
+            }));
+            expect(commitRemote).not.toHaveBeenCalled();
+            expect(receiptRemote).not.toHaveBeenCalled();
+            expect(await get(guestKey)).toBe(guestBytes);
+            expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+            expect(escrow.guestCiphertextDigest).toMatch(/^[a-f0-9]{64}$/);
+            const original = await get('logbook:v2:' + OWNER);
+            const retry = await stageKindeGuestImportD1Batch({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 1),
+            });
+            expect(retry).toEqual({ kind: 'receipt-recovery-required' });
+            expect(await get('logbook:v2:' + OWNER)).toBe(original);
+            expect(commitRemote).not.toHaveBeenCalled();
         } finally { grant.release(); }
     });
 
