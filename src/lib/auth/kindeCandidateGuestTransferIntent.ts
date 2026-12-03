@@ -1,11 +1,11 @@
 import equal from 'fast-deep-equal';
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserJson } from '../sync/browserStorage';
-import { readDeviceValueStrict } from '../sync/deviceStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { captureSession, GUEST_SESSION_KEY, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import {
+    assertKindeGuestTransferEnvelopeReady,
     assertKindeGuestTransferSourceStillIntact,
     type KindeGuestTransferSource,
 } from './kindeCandidateGuestTransferSource';
@@ -140,13 +140,10 @@ export async function reserveKindeGuestTransferIntent(
             || readBrowserValueStrict('logbook:v2:guest:health-consent-withdrawal')
                 !== source.witness.guestConsentMarker
             || requireUnlockedLocalKey('guest') !== key
-            || !local || local.revision !== source.witness.sourceRevision
-            || local.pending.length > 0 || local.replica !== null || local.data.activeWorkout
-            || local.cloudflareDelivery || local.cloudflareReplicaClaim
-            || local.cloudflareReplicaRetirement || local.cloudIntegrityFence
-            || readDeviceValueStrict('workout', 'guest') !== null) {
+            || !local || local.revision !== source.witness.sourceRevision) {
             throw new Error('Sorgente ospite modificata o ancora occupata.');
         }
+        assertKindeGuestTransferEnvelopeReady(local);
         const data = structuredClone(local.data);
         delete data.legalConsent;
         if (!equal(data, source.data) || !equal(vault, readVaultControl('guest'))) {
