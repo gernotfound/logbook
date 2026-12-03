@@ -171,12 +171,25 @@ trasferire business o passare automaticamente il guest a
 cambio di modalità. Il candidato dispone già di escrow account, commit atomico
 business+journal+testimone e orchestratore D1 con ACK e readback
 integrale, e dispone anche del flusso candidato di consenso Kinde indipendente
-seguito dalla preparazione esplicita guest→escrow. Restano da
-collegare il cambio di owner riavviabile dopo crash e la continuità
-fra le due schermate. `inspectKindeGuestOwnerSwitchPreflight`
-confronta in sola lettura business guest/account e sessione Kinde,
-consenso indipendente, witness, escrow, digest, snapshot RAM e
-prenotazione; una scheda senza testimone RAM pulito fallisce chiusa,
+seguito dalla preparazione esplicita guest→escrow. Il **candidato non
+montato** ora include `selectKindeGuestAccountModeCandidate`: attesta
+di nuovo sessione, consenso, intent, envelope guest, escrow owner e RAM
+sotto Web Lock, blocca account locali già presenti, preserva ciphertext
+e generazione originali e scrive unicamente `logbook_is_guest=false`.
+Il risultato esige reload; non monta UI account e non compie invio D1.
+`reopenOriginalKindeGuestViewCandidate` riattiva solo il vecchio
+guest dopo verifica AEAD, anche offline, senza inventare una nuova
+generazione e senza eliminare la barriera di scrittura. Al fallimento
+ripristina il flag mode; al successo serve reload prima di mostrare
+business da IndexedDB. Nessuno dei due boundary è collegato alla UI
+pubblica o candidata. Restano continuità UX, recupero accessibile,
+schede con vecchio codice e collaudo D1 reale.
+`inspectKindeGuestOwnerSwitchPreflight`
+confronta in sola lettura il business guest AEAD **esatto** con
+escrow account AEAD, snapshot RAM e relativa base pulita, oltre a
+consenso Kinde indipendente, witness, digest e prenotazione, prima
+e dopo le richieste server; una copia AEAD autentica con business
+divergente non passa e il testimone RAM mancante fallisce chiuso,
 non può essere considerata verificata. Il risultato **non** è un token di commit, non prova l'assenza
 di writer obsoleti e non cambia `logbook_is_guest`.
 La schermata lato account candidato

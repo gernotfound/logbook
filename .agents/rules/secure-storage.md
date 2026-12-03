@@ -76,6 +76,25 @@ scrive **solo** escrow senza account business o journal.
 L'importazione transazionale futura richiederà ancora un
 checkpoint D1 e tutte le prove di consenso/sessione/causalità.
 
+## Recuperabilità al cambio di modalità guest→account (candidato, non pubblico)
+
+L'escrow account viene preparato con una DEK indipendente **prima**
+del possibile cambio di modalità. Il nuovo helper candidato
+`selectKindeGuestAccountModeCandidate` (non collegato alla UI)
+non distrugge il vault guest e non cancella la sua generazione:
+l'unico pivot persistito è il flag browser `logbook_is_guest=false`.
+In caso di crash prima del pivot l'ospite rimane attivo; dopo il pivot
+la coppia escrow account/marker guest rimane disponibile per la
+ripresa del journal D1 account e l'eventuale ritorno offline.
+Quest'ultimo usa `reopenOriginalKindeGuestViewCandidate`: riprende
+**solo** la generazione originaria e il suo vault AEAD, sotto lock,
+con verifica del digest completo; la prenotazione resta presente e
+gli editor guest rimangono congelati. I due risultati prescrivono un
+reload applicativo prima di riaprire UI e dati business. Non
+sostituiscono né ammettono una migrazione senza consenso account
+trusted, né giustificano purge o D1 ACK. Vecchi writer PWA e
+recupero UX restano non risolti.
+
 ## Vault locale e provisioning
 
 **MUST:** il vault `logbook:v2:${owner}:secure-vault-control` esiste in tre stati distinti: assente, `migrating`, `active`. Controlli corrotti/versioni future, una chiave IndexedDB persa o un record non autenticato **non sono** assenza dati. Nessun nuovo provisioning sopra ciphertext preesistente.

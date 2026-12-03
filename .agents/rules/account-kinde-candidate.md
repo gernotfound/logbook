@@ -1213,4 +1213,24 @@ di questa osservazione non autorizza il flag guest=false, commit,
 purge, merge o GO; le schede vecchie e la protezione del passaggio
 tra owner restano aperte.
 
+**Boundary candidati post-verifica copie (#1667, 03/12):**
+`selectKindeGuestAccountModeCandidate` ripete il preflight e, entro il
+guest Web Lock, rilegge l'originale AEAD, l'escrow account, il witness
+Kinde e l'intento `register`, con blocco se c'è già un envelope
+business account locale; cambia soltanto il flag guest a `false`,
+preservando archivio originale, DEK e prenotazione. Il risultato
+`reloadRequired:true` obbliga il successivo bootstrap a ristabilire
+identity/owner e account escrow, non rappresenta D1 ACK. Nessuna UI
+attiva lo invoca. `reopenOriginalKindeGuestViewCandidate` consente di
+preparare in sola lettura un ritorno **offline** all'originaria
+generazione guest se marker AEAD, intento e chiave originali sono
+autentici e non revocati; mai nuova generazione, mai annullamento
+implicito della prenotazione, recovery di Stato UI solo dopo reload.
+Su fallimento prima della verifica torna a `guest=false`, conservando
+i ciphertext. Le schede vecchie restano una fonte di scritture tardive
+che sospende l'import; la vera transizione UI e il readback D1 sono
+ancora da esercitare. La nuova osservazione `inspectKindeGuestOwnerSwitchPreflight`
+pretende in aggiunta equivalenza business AEAD **esatta** e che
+base/stato RAM siano uguali prima e dopo le attese server.
+
 Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.
