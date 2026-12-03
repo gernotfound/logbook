@@ -118,8 +118,13 @@ del chiamante, un intento owner-scoped in `localStorage` e una ricevuta
 della scheda in `sessionStorage`, sotto Web Lock guest. Il record non contiene
 dati fitness, UID Kinde, token, consenso account o ciphertext. Comprende
 generazione guest, revisione, epoca del vault, marker di consenso e modalità
-login/registrazione. Una scheda diversa non può adottarlo come proprio;
-un record malformato, sconosciuto o scaduto non è un slot libero.
+login/registrazione. Una scheda **priva** della ricevuta non può
+riprendere il tentativo; tuttavia `sessionStorage` può essere **copiato**
+da un'altra finestra con `opener` o in alcune duplicazioni scheda.
+Questa ricevuta è un vincolo locale di continuità, **non** una prova
+crittografica di scheda unica: OAuth e sessione devono essere attestati
+dal Worker, e nemmeno tale attestazione autorizza trasferimento, consenso
+o purge. Un record malformato, sconosciuto o scaduto non è uno slot libero.
 
 Un reload ordinario che preserva `sessionStorage` consente la lettura
 dell'intento; la perdita della ricevuta impone una **nuova scelta esplicita**:
