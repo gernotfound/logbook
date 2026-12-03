@@ -12,7 +12,7 @@ import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from '.
 import { clearAuthenticatedOwnerHint } from '../../lib/sync/authOwnerHint';
 import { ensureLocalVaultReady } from '../../lib/sync/secureArchiveUnlockFlow';
 import { isVaultUnlocked } from '../../lib/sync/secureArchiveSession';
-import { assertNoPendingKindeGuestTransferForLifecycle } from '../../lib/sync/guestKindeTransferMutationFence';
+import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
 import { GUEST_KEY } from '../../lib/sync/sessionKeys';
 
 export { GUEST_KEY } from '../../lib/sync/sessionKeys';
@@ -81,9 +81,11 @@ export function useGuestLogin({
                 activation.session = captureSession();
                 useDialogStore.getState().cancelAll();
             });
-        } catch {
+        } catch (error) {
             if (!isOriginalAttemptCurrent() && (!activation.session || !isCurrentSession(activation.session))) return;
-            setSaveError('Impossibile avviare la modalità locale: pulizia o coordinamento delle sessioni non disponibile. I dati esistenti restano protetti.');
+            setSaveError(error instanceof GuestKindeTransferFrozenError
+                ? 'Trasferimento ospite in sospeso: completa o annulla in sicurezza il tentativo originale prima di creare una nuova sessione locale.'
+                : 'Impossibile avviare la modalità locale: pulizia o coordinamento delle sessioni non disponibile. I dati esistenti restano protetti.');
             return;
         }
         // Guest activation and vault provisioning are separate awaits. A
