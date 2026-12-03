@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { InvalidRoutineSessionPlanError } from '../../lib/routineSessionLimits';
-import { Logic } from '../../lib/logic';
+import { getLocalDateString } from '../../lib/utils/date';
 import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../lib/utils/timer';
 import { buildFreeWorkout, buildRoutineWorkout } from './workoutSessionPreparation';
 import { readLocal } from '../../lib/sync/localRepository';
@@ -122,7 +122,7 @@ export function useWorkoutStart({
             const hasReadiness = readiness && Object.values(readiness).some(value => value !== undefined);
             const startedWorkout: WorkoutSession = {
                 ...currentWorkout,
-                date: Logic.getLocalDateString(startedAt),
+                date: getLocalDateString(startedAt),
                 globalStartTime: startedAt,
                 ...(hasReadiness ? { readiness: { capturedAt: startedAt, ...readiness } } : {}),
             };

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Logic } from '../../../lib/logic';
+import { formatItalianDate, generateId, parseDateInput } from '../../../lib/utils/date';
+import { calculateCycleSchedule, calculateCycleTimeline } from '../../../lib/calc/planning';
 import { MAX_EDITABLE_CYCLE_WEEKS, MAX_CYCLE_SESSIONS_PER_WEEK, previewCycleCount } from '../../../lib/calc/cycleLimits';
 import {
     computeEndDate, computeWeeksFromDates, initialCycleForm, prepareCycleSubmission, type CycleEditorDraft,
@@ -58,7 +59,7 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
     const field = <K extends keyof CycleEditorDraft>(key: K, next: CycleEditorDraft[K]) =>
         update(() => ({ [key]: next }));
 
-    const formatEnd = (date: string) => ({ endDate: date, endDateTextInput: Logic.formatItalianDate(date) });
+    const formatEnd = (date: string) => ({ endDate: date, endDateTextInput: formatItalianDate(date) });
     const fromStart = (previous: CycleEditorDraft, date: string, text: string) => ({
         startDate: date,
         dateTextInput: text,
@@ -80,31 +81,31 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
     });
     const handleStartDateTextChange = (event: ChangeEvent<HTMLInputElement>) => {
         const text = event.target.value;
-        const date = Logic.parseDateInput(text);
+        const date = parseDateInput(text);
         update(previous => date ? fromStart(previous, date, text) : { dateTextInput: text });
     };
     const handleStartDateTextBlur = () => update(previous => {
-        const date = Logic.parseDateInput(previous.dateTextInput);
-        if (date) return fromStart(previous, date, Logic.formatItalianDate(date));
-        return previous.startDate ? { dateTextInput: Logic.formatItalianDate(previous.startDate) } : null;
+        const date = parseDateInput(previous.dateTextInput);
+        if (date) return fromStart(previous, date, formatItalianDate(date));
+        return previous.startDate ? { dateTextInput: formatItalianDate(previous.startDate) } : null;
     });
     const handleStartCalendarDateChange = (event: ChangeEvent<HTMLInputElement>) => {
         const date = event.target.value;
-        if (date) update(previous => fromStart(previous, date, Logic.formatItalianDate(date)));
+        if (date) update(previous => fromStart(previous, date, formatItalianDate(date)));
     };
     const handleEndDateTextChange = (event: ChangeEvent<HTMLInputElement>) => {
         const text = event.target.value;
-        const date = Logic.parseDateInput(text);
+        const date = parseDateInput(text);
         update(previous => date ? fromEnd(previous, date, text) : { endDateTextInput: text });
     };
     const handleEndDateTextBlur = () => update(previous => {
-        const date = Logic.parseDateInput(previous.endDateTextInput);
-        if (date) return fromEnd(previous, date, Logic.formatItalianDate(date));
-        return previous.endDate ? { endDateTextInput: Logic.formatItalianDate(previous.endDate) } : null;
+        const date = parseDateInput(previous.endDateTextInput);
+        if (date) return fromEnd(previous, date, formatItalianDate(date));
+        return previous.endDate ? { endDateTextInput: formatItalianDate(previous.endDate) } : null;
     });
     const handleEndCalendarDateChange = (event: ChangeEvent<HTMLInputElement>) => {
         const date = event.target.value;
-        if (date) update(previous => fromEnd(previous, date, Logic.formatItalianDate(date)));
+        if (date) update(previous => fromEnd(previous, date, formatItalianDate(date)));
     };
     const openCalendar = (input: HTMLInputElement | null) => {
         if (!input || !canEdit()) return;
@@ -172,7 +173,7 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
             if (draft) await draft.save();
             else await onSave({
                 ...prepared.fields,
-                id: initialCycle?.id || Logic.generateId('cycle'),
+                id: initialCycle?.id || generateId('cycle'),
                 progressionMode: initialCycle?.progressionMode ?? 'sequential',
                 createdAt: initialCycle?.createdAt || Date.now(),
                 isActive: initialCycle?.isActive ?? false,
@@ -194,8 +195,8 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
         id: 'preview', name: name || 'Ciclo', durationWeeks: tempWeeks, sessionsPerWeek: tempFreq,
         startDate: startDate || undefined, endDate: endDate || undefined, routines: cycleRoutines,
     }), [name, tempWeeks, tempFreq, startDate, endDate, cycleRoutines]);
-    const timeline = useMemo(() => Logic.calculateCycleTimeline(preview), [preview]);
-    const schedule = useMemo(() => Logic.calculateCycleSchedule(preview, routines, showSchedulePreview),
+    const timeline = useMemo(() => calculateCycleTimeline(preview), [preview]);
+    const schedule = useMemo(() => calculateCycleSchedule(preview, routines, showSchedulePreview),
         [preview, routines, showSchedulePreview]);
 
     return {

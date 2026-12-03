@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Logic } from '../../../lib/logic';
+import { formatDuration } from '../../../lib/utils/duration';
 import { resumeWorkoutClock, sampleWorkoutClock } from '../../../lib/workoutClockGuard';
 import { useAppStore } from '../../../store/useAppStore';
 
@@ -27,7 +27,7 @@ export const GlobalTimer = ({ workoutId, startTime, isActive = true, onClockAnom
             const sample = sampleWorkoutClock(workoutId, startTime);
             if (sample.anomalous) surfaceClockAnomaly();
             const diff = Math.floor(sample.elapsedMs / 1000);
-            setDisplay(Logic.formatDuration(diff));
+            setDisplay(formatDuration(diff));
         };
 
         let interval: ReturnType<typeof setInterval> | null = null;
