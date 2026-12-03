@@ -1,10 +1,9 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSessionContext';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
-import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../../pages/TermsAndConditions';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
@@ -21,7 +20,6 @@ const KindeCandidateReplicaRegistryPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateReplicaRegistryPanel')).KindeCandidateReplicaRegistryPanel }));
 
 type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
-type AcceptConsent = ReturnType<typeof useKindeAccountSession>['acceptConsent'];
 
 const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required' | 'guest-blocked'>, string> = {
     'email-unverified': 'Verifica il tuo indirizzo email tramite Kinde prima di accedere ai dati.',
@@ -32,31 +30,6 @@ const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required'
     unavailable: 'Impossibile verificare la sessione in modo sicuro. Nessun dato è stato sbloccato.',
 };
 
-function KindeInitialConsentForm({ busy, onAccept }: { busy: boolean; onAccept: AcceptConsent }) {
-    const [over18, setOver18] = useState(false);
-    const [terms, setTerms] = useState(false);
-    const [health, setHealth] = useState(false);
-    const privacyDetails = useRef<HTMLDetailsElement>(null);
-    const termsDetails = useRef<HTMLDetailsElement>(null);
-
-    return (
-        <section aria-label="Consenso iniziale">
-            <p>Prima di utilizzare le funzioni fitness, conferma separatamente i seguenti requisiti.</p>
-            <label><input type="checkbox" checked={over18} disabled={busy}
-                onChange={event => setOver18(event.target.checked)} /> Confermo di avere almeno 18 anni.</label>
-            <label><input type="checkbox" checked={terms} disabled={busy}
-                onChange={event => setTerms(event.target.checked)} /> Ho letto e accetto i Termini e Condizioni.</label>
-            <label><input type="checkbox" checked={health} disabled={busy}
-                onChange={event => setHealth(event.target.checked)} /> Acconsento esplicitamente al trattamento dei dati sanitari per il servizio.</label>
-            <details ref={privacyDetails}><summary className="disclosure-summary">Leggi l'informativa sulla privacy</summary><PrivacyPolicy onClose={() => { if (privacyDetails.current) privacyDetails.current.open = false; }} /></details>
-            <details ref={termsDetails}><summary className="disclosure-summary">Leggi i Termini e Condizioni</summary><TermsAndConditions onClose={() => { if (termsDetails.current) termsDetails.current.open = false; }} /></details>
-            <button type="button" className="btn btn-primary" disabled={busy || !over18 || !terms || !health}
-                onClick={() => { void onAccept({
-                    confirmsOver18: over18, acceptedTerms: terms, acceptedHealthData: health,
-                }); }}>Conferma consenso</button>
-        </section>
-    );
-}
 
 /**
  * The public, identity-only entry doesn't contact consent or fitness APIs.
