@@ -1640,6 +1640,40 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
     });
 
+
+    it('blocks the next guest D1 commit after local health-consent withdrawal', async () => {
+        const f = await preparedGuestD1Batch();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        await expect(deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow(/Consenso salute ospite revocato/);
+        expect(f.commit).not.toHaveBeenCalled();
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
+    it('treats guest consent withdrawal as divergence after a valid prefix ACK', async () => {
+        const f = await preparedGuestPartialD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toMatchObject({
+            kind: 'account-prefix-confirmed-guest-diverged',
+            revision: f.committed.expectedRevision + 1,
+        });
+        expect(await stageNextKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(f.commit).toHaveBeenCalledTimes(1);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
     it('can explicitly seal only the first prefix of a large guest import without a D1 write', async () => {
         const f = await preparedGuestD1Batch({
             extraGuestMonths: 10, skipBatchStage: true,

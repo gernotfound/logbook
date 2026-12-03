@@ -1,8 +1,15 @@
 import { get } from 'idb-keyval';
 import { LocalCiphertextError, SEALED_LOCAL_PREFIX } from './secureArchiveCipher';
+import { readBrowserValueStrict } from './browserStorage';
 
 const GUEST_ARCHIVE = 'logbook:v2:guest';
 const MAX_CIPHERTEXT_LENGTH = 64 * 1024 * 1024;
+const GUEST_WITHDRAWAL = 'logbook:v2:guest:health-consent-withdrawal';
+
+export function isGuestKindeTransferHealthConsentClear(): boolean {
+    try { return readBrowserValueStrict(GUEST_WITHDRAWAL) === null; }
+    catch { return false; }
+}
 
 /**
  * An opaque, account-vault authenticated witness to the exact guest archive
@@ -26,8 +33,14 @@ export async function assertGuestKindeSourceCiphertextUnchanged(
     if (!current() || !/^[0-9a-f]{64}$/.test(expected)) {
         throw new Error('Sorgente guest non verificabile: copie cifrate preservate.');
     }
+    if (!isGuestKindeTransferHealthConsentClear()) {
+        throw new Error('Consenso salute ospite revocato o non leggibile: trasferimento bloccato.');
+    }
     const observed = await readGuestKindeSourceCiphertextDigest();
     if (!current() || observed !== expected) {
         throw new Error('Sorgente guest cambiata: importazione bloccata, entrambe le copie preservate.');
+    }
+    if (!isGuestKindeTransferHealthConsentClear()) {
+        throw new Error('Consenso salute ospite revocato o non leggibile: trasferimento bloccato.');
     }
 }

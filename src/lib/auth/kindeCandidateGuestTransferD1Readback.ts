@@ -7,7 +7,10 @@ import { createDefaultNutritionPlanning } from '../nutritionDefaults';
 import { NutritionPlanningSchema } from '../schemas/schema_nutrition';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
-import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
+import {
+    isGuestKindeTransferHealthConsentClear,
+    readGuestKindeSourceCiphertextDigest,
+} from '../sync/guestKindeSourceCiphertext';
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import type { AuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
@@ -222,6 +225,7 @@ export async function inspectKindeGuestImportD1Readback({
         const source = UserDataSchema.parse({
             ...structuredClone(escrow.data), legalConsent: first.legalConsent,
         }) as UserData;
+        const guestConsentClearBefore = isGuestKindeTransferHealthConsentClear();
         const guestDigestBefore = await readGuestKindeSourceCiphertextDigest();
         const catalog = await getCachedCatalog();
         requireScoped();
@@ -246,6 +250,7 @@ export async function inspectKindeGuestImportD1Readback({
         const again = await transport.control();
         const afterLocal = await readLocal(owner);
         const guestDigestAfter = await readGuestKindeSourceCiphertextDigest();
+        const guestConsentClearAfter = isGuestKindeTransferHealthConsentClear();
         const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         requireScoped();
         if (last.kind !== 'consent-confirmed' || !equal(last.principal, expected)
@@ -255,7 +260,10 @@ export async function inspectKindeGuestImportD1Readback({
         if (!equal(control, again) || !equal(local, afterLocal)) {
             return { kind: 'reconciliation-required' };
         }
-        const intact = guestDigestBefore === escrow.guestCiphertextDigest
+        // A guest consent withdrawal is an independent change to the source
+        // witness, even if its AEAD ciphertext bytes remain untouched.
+        const intact = guestConsentClearBefore && guestConsentClearAfter
+            && guestDigestBefore === escrow.guestCiphertextDigest
             && guestDigestAfter === escrow.guestCiphertextDigest;
         if (local.pending.length) {
             const prefix = proveGuestKindeImportPrefix(
