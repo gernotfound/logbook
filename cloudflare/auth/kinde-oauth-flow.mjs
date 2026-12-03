@@ -304,7 +304,8 @@ export function createKindeOAuthFlow(configuration, {
         && request.headers.get('sec-fetch-site') !== 'same-origin')) return denied(403);
     if (!db || typeof db.withSession !== 'function') return denied(503);
     const transferId = request.headers.get('x-logbook-guest-transfer-intent');
-    if (transferId !== null && (!GUEST_TRANSFER_ID.test(transferId)
+    if (transferId !== null && (url.pathname !== REGISTER_PATH
+      || !GUEST_TRANSFER_ID.test(transferId)
       || request.headers.get('accept') !== 'application/json')) return denied(400);
     try {
       if (await rateLimit(request) !== true) return denied(429);
@@ -395,7 +396,11 @@ export function createKindeOAuthFlow(configuration, {
       phase = 'identity-input';
       let principal;
       try {
-        principal = await provision(db, tokens, saved.nonce);
+        // The server-bound guest hash was persisted only for a registration
+        // start; the same callback may issue its import-bound session only
+        // when this OAuth identity was first admitted to LogBook in D1.
+        principal = await provision(db, tokens, saved.nonce,
+          saved.guest_transfer_hash !== null);
       } catch (error) {
         if (error instanceof KindePrincipalProvisionError
           && CALLBACK_FAILURE_PHASES.has(error.phase)) {
