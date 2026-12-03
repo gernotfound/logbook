@@ -7,7 +7,6 @@ import { useNutritionMeals } from '../../../src/hooks/useNutritionMeals';
 import { useNutritionPlanning } from '../../../src/hooks/useNutritionPlanning';
 import * as workoutVolume from '../../../src/lib/calc/workoutVolume';
 import * as nutritionCalc from '../../../src/lib/calc/nutrition';
-import * as workoutVolume from '../../../src/lib/calc/workoutVolume';
 import type { UserData, WorkoutSession } from '../../../src/types';
 
 describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isolation Stress', () => {
