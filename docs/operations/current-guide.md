@@ -10,32 +10,32 @@
 
 ## Ordine vincolante per schema D1 e Worker Auth
 
-Le migrazioni incluse in `main` non attestano lo schema remoto. Prima di
-distribuire un Worker che dipende da nuove colonne D1, verificare tramite
-provider il ledger **effettivo**, le colonne e la compatibilità con i
-Worker già attivi; non inferirli da CI, merge o file SQL presenti.
-Per l'incremento OAuth guest `0022`, lo schema additivo è in repository
-dopo #1656 ma il suo workflow manuale main-only resta una **scrittura
-Production distinta**: richiede GO mirato, preflight, lease exact-SHA,
-applicazione solo alla D1 applicativa e postflight 22/5. Recovery resta
-separata e sigillata. La PR OAuth #1655 non si integra finché il
-readback provider non dimostra l'applicazione sicura della 0022.
-La [#1063](https://github.com/gernotfound/logbook/issues/1063)
-conserva l'esito corrente e i permessi, senza duplicare qui un tracker.
+Il ledger remoto, non la presenza di migrazioni nel repository, certifica
+lo schema disponibile prima di un deploy. Per nuovi contratti verificare
+sempre il preflight e il postflight D1 applicativa e Recovery separata,
+i binding e il lease exact-main, senza rieseguire migrazioni già applicate.
 
-**Checkpoint datato 02/12/2026:** [run #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
-`success` e readback Cloudflare D1 app `22` con colonne/indice `0022`,
-Recovery `5/sealed`; nessuna scrittura Recovery. Questo non prova un
-login reale né autorizza il rilascio del callback della PR #1655.
-**Verifica login successiva (03/12/2026):** il proprietario ha completato
-l'accesso Kinde in una finestra privata, mostrando la PWA nella fase
-`identity-verified` senza errori console riferiti. Il readback D1
-indipendente conferma **una sessione emessa dopo `0022`**, ancora
-non revocata e non scaduta; Recovery resta `5/sealed`. Non confondere
-il login esistente con l'attestazione OAuth guest della PR #1655:
-i Worker candidate non sono ancora integrati.
-Per nuove modifiche riconfermare schema e provider invece di riutilizzare
-questo snapshot.
+**Checkpoint concluso 03/12/2026:** [migrazione Production `0022` #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
+`success`; readback D1 applicativa `22/22` con indice e colonne del
+witness, Recovery `5/5 sealed/generation 1`. [PR #1655](https://github.com/gernotfound/logbook/pull/1655)
+integrata in `main 1e59bbfb` (v2.897.0);
+[CI main #47072131341](https://github.com/gernotfound/logbook/actions/runs/47072131341),
+[API/AuthGate #47072600979](https://github.com/gernotfound/logbook/actions/runs/47072600979),
+[Kinde #47072795577](https://github.com/gernotfound/logbook/actions/runs/47072795577)
+e [Static Assets/smoke #47072960003](https://github.com/gernotfound/logbook/actions/runs/47072960003)
+`success`. Il login **ordinario** post-schema era stato verificato
+dal proprietario prima del rollout; lo smoke HTTP non costituisce un
+collaudo reale del witness guest→Kinde.
+
+**Candidato successivo (non montato nella UI):**
+`kindeCandidateGuestTransferStart.ts` prepara la navigazione OAuth
+esplicita della scheda guest con `POST` same-origin e header di intento,
+verifica la risposta JSON, l'issuer HTTPS atteso e il callback dell'app,
+poi ricontrolla la sorgente guest prima della navigazione. Fallimenti,
+cambio scheda o sorgente non autorizzano trasferimento, purge o retry
+automatici. La prenotazione resta per recupero/annullamento esplicito.
+Il flusso completo richiede ancora consenso account autonomo, merge
+causale, journal owner-scoped e ACK reale; fitness pubblico NO-GO.
 
 ## Entrare nel collaudo
 
