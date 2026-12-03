@@ -15,6 +15,7 @@ import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransfer
 import { runKindeGuestImportD1Candidate } from './kindeCandidateGuestTransferD1Orchestrator';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { cancelKindeGuestTransferSafely } from './kindeCandidateGuestTransferCancellation';
 import { parseSyncMeta } from '../sync/semanticProjection';
 import equal from 'fast-deep-equal';
 import { projectDocuments, applyRemoteDocuments } from '../sync/documentProjection';
@@ -605,6 +606,37 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(local?.pending).toEqual([]);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+    });
+
+    it('cancels the prepared transfer in escrow-marker-intent order, preserving guest', async () => {
+        const intent = await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        await cancelKindeGuestTransferSafely({
+            intentId: intent.id, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+        expect((await readLocal('guest'))?.guestKindeHandoff).toBeUndefined();
+        expect((await readLocal('guest'))?.data).toEqual(seed());
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+    });
+
+    it('resumes cancellation after an interrupted escrow-only retirement', async () => {
+        const intent = await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        await retireKindeGuestAccountEscrowExplicitly({
+            intentId: intent.id, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect((await readLocal('guest'))?.guestKindeHandoff).toBeDefined();
+        await cancelKindeGuestTransferSafely({
+            intentId: intent.id, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect((await readLocal('guest'))?.guestKindeHandoff).toBeUndefined();
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
+        expect((await readLocal('guest'))?.data).toEqual(seed());
     });
 
     it('blocks escrow cancellation after the first local account import witness', async () => {
