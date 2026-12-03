@@ -432,7 +432,7 @@ export async function stageKindeGuestAccountBusinessImport({
         // Escrow retirement uses the same cross-tab Web Lock. Its earlier
         // read can become stale during D1 inspection: check the immutable copy
         // again under the lock and hold it through the account IDB commit.
-        return withGuestLifecycleLock(async () => {
+        return await withGuestLifecycleLock(async () => {
             if (!scoped()) throw new KindeCandidateBoundaryError();
             const currentEscrow = await readGuestKindeAccountEscrow(owner);
             if (!scoped() || !currentEscrow || !equal(currentEscrow, escrow)) {
