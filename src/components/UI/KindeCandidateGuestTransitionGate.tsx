@@ -8,6 +8,7 @@ import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidat
 import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGuestTransferHandoff';
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
+import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
 import { KindeInitialConsentForm, type KindeInitialConsentDecision } from './KindeInitialConsentForm';
 import { inspectKindeGuestTransferSource } from '../../lib/auth/kindeCandidateGuestTransferSource';
 import {
@@ -22,6 +23,7 @@ type TransferStep =
     | { kind: 'ready-to-prepare' }
     | { kind: 'account-escrow-preserved' }
     | { kind: 'copies-verified' }
+    | { kind: 'mode-selected-reload-required' }
     | null;
 
 function readReservation(): Reservation {
@@ -30,9 +32,11 @@ function readReservation(): Reservation {
 }
 
 export function KindeCandidateGuestTransitionGate({
-    onClose, issuerOrigin,
+    onClose, issuerOrigin, reloadDocument = () => window.location.reload(),
 }: {
     onClose: () => void;
+    // Injectable navigation only for isolated tests; production uses a full reload.
+    reloadDocument?: () => void;
     // Trusted candidate configuration, never a URL, query parameter or OAuth response.
     issuerOrigin: string;
 }) {
@@ -44,6 +48,8 @@ export function KindeCandidateGuestTransitionGate({
     const mounted = useRef(false);
     const lifetime = useRef(0);
     const running = useRef(false);
+    // After the durable pivot the old guest UI must never be shown again.
+    const modeSelected = useRef(false);
     const dialogRef = useRef<HTMLElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
     const globalDialogOpen = useDialogStore(state => state.isOpen);
@@ -51,7 +57,7 @@ export function KindeCandidateGuestTransitionGate({
     useModalFocusTrap({
         containerRef: dialogRef, initialFocusRef: closeRef,
         active: !globalDialogOpen, onEscape: () => {
-            if (running.current) return;
+            if (running.current || modeSelected.current) return;
             mounted.current = false;
             lifetime.current += 1;
             onClose();
@@ -69,8 +75,12 @@ export function KindeCandidateGuestTransitionGate({
             // navigation as well as an earlier non-authoritative display.
             lifetime.current += 1;
             setObserved(false);
-            setTransferStep(null);
-            setReservation(readReservation());
+            if (modeSelected.current) {
+                setTransferStep({ kind: 'mode-selected-reload-required' });
+            } else {
+                setTransferStep(null);
+                setReservation(readReservation());
+            }
         };
         window.addEventListener('storage', invalidate);
         window.addEventListener('pageshow', invalidate);
@@ -83,7 +93,7 @@ export function KindeCandidateGuestTransitionGate({
     }, []);
 
     const run = (action: (stillCurrent: () => boolean) => Promise<void>) => {
-        if (running.current || !mounted.current) return Promise.resolve();
+        if (running.current || modeSelected.current || !mounted.current) return Promise.resolve();
         running.current = true;
         setBusy(true);
         setError(false);
@@ -204,6 +214,28 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
+    const selectAccount = () => {
+        void run(async current => {
+            if (transferStep?.kind !== 'copies-verified') {
+                throw new KindeCandidateBoundaryError();
+            }
+            // The previous read was only diagnostic. This helper repeats all
+            // trusted fences under the guest Web Lock before a single mode pivot.
+            const result = await selectKindeGuestAccountModeCandidate({
+                stillCurrent: current,
+            });
+            if (result.kind !== 'account-mode-selected-guest-preserved'
+                || result.reloadRequired !== true) throw new KindeCandidateBoundaryError();
+            modeSelected.current = true;
+            if (mounted.current) setTransferStep({ kind: 'mode-selected-reload-required' });
+            // No ordinary guest reload barrier can be used AFTER the mode
+            // changes: the durable guest is intentionally no longer current.
+            // The pivot already rejected RAM/drafts and reset the store.
+            try { reloadDocument(); }
+            catch { if (mounted.current) setError(true); }
+        });
+    };
+
     const cancel = () => {
         void run(async current => {
             const state = inspectKindeGuestTransferReservation();
@@ -219,7 +251,7 @@ export function KindeCandidateGuestTransitionGate({
     };
 
     const close = () => {
-        if (running.current) return;
+        if (running.current || modeSelected.current) return;
         mounted.current = false;
         lifetime.current += 1;
         onClose();
@@ -229,6 +261,7 @@ export function KindeCandidateGuestTransitionGate({
     const own = reservation.kind === 'own-tab';
     const foreign = reservation.kind === 'other-tab';
     const expired = (own || foreign) && reservation.expired;
+    const needsReload = modeSelected.current || transferStep?.kind === 'mode-selected-reload-required';
 
     return (
         <section ref={dialogRef} role="dialog" aria-modal="true" aria-busy={busy} tabIndex={-1}
@@ -237,7 +270,7 @@ export function KindeCandidateGuestTransitionGate({
             <p>Questa fase verifica la registrazione e può conservare una copia cifrata
                 separata sul dispositivo. I progressi ospite non vengono cancellati
                 né inviati automaticamente a Cloudflare.</p>
-            {ready && (
+            {ready && !needsReload && (
                 <div>
                     <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
                         Se Kinde riconosce un account già usato, i progressi ospite
@@ -246,7 +279,7 @@ export function KindeCandidateGuestTransitionGate({
                         onClick={begin}>Crea un account</button>
                 </div>
             )}
-            {own && !expired
+            {own && !expired && !needsReload
                 && transferStep?.kind !== 'account-escrow-preserved'
                 && transferStep?.kind !== 'copies-verified' && (
                 <button className="btn btn-primary" type="button" disabled={busy}
@@ -269,21 +302,36 @@ export function KindeCandidateGuestTransitionGate({
                 </>
             )}
             {transferStep?.kind === 'copies-verified' && (
-                <p role="status">Copie ospite e account verificate in questo momento.
-                    La verifica non autorizza il cambio modalità: le altre schede
-                    e il recupero dopo interruzioni devono ancora essere coordinati.
-                    I dati ospite restano intatti.</p>
+                <>
+                    <p role="status">Le due copie sono integre in questo momento. Per
+                        passare alla schermata account occorre una nuova verifica di
+                        Kinde, consenso, dati e schede sotto il blocco ospite.
+                        Nessun dato sarà eliminato e l’importazione D1 richiederà
+                        una conferma separata.</p>
+                    <button className="btn btn-primary" type="button" disabled={busy}
+                        onClick={selectAccount}>Passa all’account conservando i dati ospite</button>
+                </>
             )}
-            {foreign && (
+            {needsReload && (
+                <>
+                    <p role="status">Modalità account selezionata. Le copie cifrate
+                        ospite e account sono state conservate. È necessario ricaricare
+                        questa scheda per verificare la sessione account e riprendere
+                        il trasferimento. Nessun invio D1 è stato confermato da questo passaggio.</p>
+                    <button type="button" className="btn btn-primary" disabled={busy}
+                        onClick={reloadDocument}>Ricarica per continuare nell’account</button>
+                </>
+            )}
+            {!needsReload && foreign && (
                 <p role="status">Esiste già un tentativo associato a un’altra scheda.
                     Non può essere adottato automaticamente. Annullandolo potresti interrompere
                     il tentativo ancora aperto nell’altra scheda.</p>
             )}
-            {expired && (
+            {!needsReload && expired && (
                 <p role="status">La prenotazione non è più valida per verificare l’accesso.
                     Annullala esplicitamente prima di un nuovo tentativo.</p>
             )}
-            {(own || foreign) && (
+            {!needsReload && (own || foreign) && (
                 <>
                     <p role="status">Passaggio in sospeso. I salvataggi di questa versione
                         dell’app sono bloccati per proteggere il guest, ma una vecchia
@@ -299,19 +347,26 @@ export function KindeCandidateGuestTransitionGate({
                 <p role="alert">Non è possibile leggere in sicurezza la prenotazione.
                     I progressi locali rimangono conservati: nessun accesso o annullamento è stato avviato.</p>
             )}
-            {observed && transferStep?.kind !== 'account-escrow-preserved'
+            {observed && !needsReload && transferStep?.kind !== 'account-escrow-preserved'
                 && transferStep?.kind !== 'copies-verified' && (
                 <p role="status">Sessione Kinde e ritorno OAuth verificati in questa scheda.
                     Il trasferimento dei progressi non è ancora abilitato.</p>
             )}
-            {error && (
+            {error && !needsReload && (
                 <p role="alert">Operazione non confermata. I dati locali restano intatti:
                     verifica la connessione o lo stato della prenotazione prima di riprovare.</p>
             )}
+            {error && needsReload && (
+                <p role="alert">Il ricaricamento non è riuscito. La modalità account
+                    è già stata selezionata: usa il pulsante Ricarica, senza
+                    annullare o ripetere il trasferimento.</p>
+            )}
             {busy && <p role="status" aria-live="polite">Verifica e conservazione dei dati in corso…</p>}
-            <button ref={closeRef} type="button" className="btn" onClick={close} disabled={busy}>
-                Torna alla modalità locale
-            </button>
+            {!needsReload && (
+                <button ref={closeRef} type="button" className="btn" onClick={close} disabled={busy}>
+                    Torna alla modalità locale
+                </button>
+            )}
         </section>
     );
 }

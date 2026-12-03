@@ -35,15 +35,17 @@ export function GuestBanner({ onLogin }: { onLogin: () => void }) {
 // Until Kinde can transfer guest archives with verified ownership, never
 // invoke the old Firebase login from a guest-owned view.
 export function GuestKindeTransitionGate({
-  onClose, candidateIssuerOrigin,
+  onClose, candidateIssuerOrigin, candidateReload,
 }: {
   onClose: () => void;
   // Only an explicitly configured isolated candidate caller may set this.
   candidateIssuerOrigin?: string;
+  candidateReload?: () => void;
 }) {
   if (candidateIssuerOrigin !== undefined) {
     return <Suspense fallback={<p role="status">Caricamento verifica Kinde…</p>}>
-      <CandidateGuestTransitionGate onClose={onClose} issuerOrigin={candidateIssuerOrigin} />
+      <CandidateGuestTransitionGate onClose={onClose} issuerOrigin={candidateIssuerOrigin}
+        reloadDocument={candidateReload} />
     </Suspense>;
   }
   return <BlockedGuestKindeTransitionGate onClose={onClose} />;
