@@ -246,7 +246,7 @@ async function preparedGuestD1Readback() {
             checkpointClock: { s00: committed.lastSeq },
         } },
     };
-    fixture.controlRead.mockResolvedValue(control);
+    fixture.controlRead.mockResolvedValue(control).mockClear();
     return { ...fixture, committed, documents, observation, control };
 }
 
@@ -1124,6 +1124,36 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         })).rejects.toThrow(/offline/);
         expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
         expect(await get(guestKey)).toBe(guestCopy);
+    });
+
+    it('detects a guest update occurring while the complete remote scan is running', async () => {
+        const { observation, guestCopy } = await preparedGuestD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockImplementationOnce(async () => {
+                await set(guestKey, 'tlb-sealed:v1:guest-resealed-during-scan');
+                return observation;
+            });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toMatchObject({
+            kind: 'account-readback-confirmed-guest-diverged',
+        });
+        expect(await get(guestKey)).not.toBe(guestCopy);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+    });
+
+    it('fails closed when the original guest ciphertext disappears after ACK', async () => {
+        await preparedGuestD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        await del(guestKey);
+        await expect(inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
     });
 
 });
