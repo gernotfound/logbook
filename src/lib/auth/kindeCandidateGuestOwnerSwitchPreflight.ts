@@ -65,7 +65,7 @@ export async function inspectKindeGuestOwnerSwitchPreflight({
     const localTab = readTabSnapshotState(session);
     if (app.localPersistenceBlocked || app.syncing
         || app.dataOwner !== 'guest' || !app.userData
-        || app.localWorkout !== null || localTab?.dirty) {
+        || app.localWorkout !== null || !localTab || localTab.dirty) {
         throw new KindeCandidateBoundaryError();
     }
 
@@ -110,7 +110,7 @@ export async function inspectKindeGuestOwnerSwitchPreflight({
         || latest.kind !== 'own-tab' || latest.expired || !equal(latest.intent, intent)
         || appAfter.localPersistenceBlocked || appAfter.syncing
         || appAfter.dataOwner !== 'guest' || !appAfter.userData
-        || appAfter.localWorkout !== null || tabAfter?.dirty) {
+        || appAfter.localWorkout !== null || !tabAfter || tabAfter.dirty) {
         throw new KindeCandidateBoundaryError();
     }
     return {
