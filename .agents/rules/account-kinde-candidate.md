@@ -260,6 +260,17 @@ recupero esplicito, non promuove i dati.
 dopo aver attestato sessione, consenso, owner e vault account con
 `isKindeAccountLocalFitnessClear`, anche dopo reload/cambio flag;
 non attribuisce alla copia consenso o grant di importazione.
+**Ritiro esplicito senza escrow orfano:** se la copia account
+esiste, `retireStagedKindeGuestHandoffExplicitly()` rifiuta di
+eliminare prima il marker guest. `retireKindeGuestAccountEscrowExplicitly()`
+può cancellare la copia account solo con lo stesso owner
+Kinde e consenso verificato, sotto lo stesso Web Lock guest
+usato dalla creazione; verifica l'assenza del record IndexedDB
+prima di dichiarare il ritiro. Il guest resta intatto e il
+marker guest può essere ritirato separatamente. L'account
+revocato o in erasure usa i percorsi diritti, non aggira
+il gate sanitario per riaprire un escrow.
+
 `ownerLocalPurge` elimina e verifica anche la chiave IDB aggiuntiva
 **prima** di cancellare la DEK, mentre `secureArchiveMigration`
 rifiuta un record orfano quando manca il controllo vault e valida
