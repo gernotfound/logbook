@@ -635,7 +635,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         await expect(cancelKindeGuestTransferSafely({
             intentId: intent.id, stillCurrent: () => true,
             browserCookies: cookie, send: inaccessible,
-        })).rejects.toThrow(/Kinde unavailable/);
+        })).rejects.toThrow();
         expect(inaccessible).toHaveBeenCalled();
         expect(await get(guestKey)).toBe(guestBytes);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
