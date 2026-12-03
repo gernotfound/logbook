@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 import { get } from 'idb-keyval';
 import { useAppStore } from '../../store/useAppStore';
-import { readBrowserValueStrict, writeBrowserValue } from '../sync/browserStorage';
+import { writeBrowserValue } from '../sync/browserStorage';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import {
     assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear,
