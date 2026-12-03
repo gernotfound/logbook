@@ -44,6 +44,7 @@ export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): voi
         || local.retiredReplicaConflictCapsule
         || (local.retiredReplicaConflictDecisions?.length ?? 0) > 0
         || local.retiredReplicaTransferDraft
+        || local.guestKindeHandoff
         || local.lastClosedWorkoutId
         || (local.closedWorkoutIds?.length ?? 0) > 0
         || local.lastWorkoutDeviceIntent
