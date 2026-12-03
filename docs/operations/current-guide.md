@@ -56,7 +56,7 @@ di ogni eventuale conflitto richiedono ancora la transazione futura.
 atomica `guestKindeHandoff` è memorizzata nel vault guest
 AEAD solo dopo doppia verifica HTTP account+consenso Kinde e
 witness OAuth. Il record è rileggibile dopo reload se resta
-attiva la medesima generazione guest; digest e revisione rilevano
+attiva la medesima generazione guest; digest dell'intero envelope e revisione rilevano
 modifiche, e un annullamento esplicito ritira solo il marker.
 **Non** rende l'archivio disponibile dopo l'uscita dal guest:
 l'escrow owner-scoped e il cutover recuperabile con journal/ACK D1
