@@ -1,6 +1,7 @@
 import { get } from 'idb-keyval';
 import { LocalCiphertextError, SEALED_LOCAL_PREFIX } from './secureArchiveCipher';
 import { readBrowserValueStrict } from './browserStorage';
+import { assertNoGuestDeviceRecoveryCopies } from './guestKindeTransferMutationFence';
 
 const GUEST_ARCHIVE = 'logbook:v2:guest';
 const MAX_CIPHERTEXT_LENGTH = 64 * 1024 * 1024;
@@ -18,12 +19,14 @@ export function isGuestKindeTransferHealthConsentClear(): boolean {
  * No guest key is opened when an account later rechecks the fingerprint.
  */
 export async function readGuestKindeSourceCiphertextDigest(): Promise<string> {
+    assertNoGuestDeviceRecoveryCopies();
     const raw = await get<unknown>(GUEST_ARCHIVE);
     if (typeof raw !== 'string' || !raw.startsWith(SEALED_LOCAL_PREFIX)
         || raw.length > MAX_CIPHERTEXT_LENGTH) throw new LocalCiphertextError();
     const hash = new Uint8Array(await crypto.subtle.digest(
         'SHA-256', new TextEncoder().encode(raw),
     ));
+    assertNoGuestDeviceRecoveryCopies();
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 

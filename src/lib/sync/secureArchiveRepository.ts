@@ -3,6 +3,8 @@ import equal from 'fast-deep-equal';
 import { LocalCiphertextError, openLocalJson, sealLocalJson, SEALED_LOCAL_PREFIX } from './secureArchiveCipher';
 import { readVaultControl, requireUnlockedLocalKey, LocalVaultLockedError } from './secureArchiveSession';
 import { assertNoLocalPurge } from './localPurgeFence';
+import { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence';
+export { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence';
 
 /**
  * The ONE LocalEnvelope IndexedDB gateway, used by local repository modules.
@@ -53,13 +55,6 @@ function transformSynchronously<T>(
  * same-origin marker and revokes import even when this envelope is frozen.
  * This boundary does NOT cover synchronous device-storage drafts.
  */
-export class GuestKindeTransferFrozenError extends Error {
-    constructor() {
-        super('Trasferimento ospite in corso: modifica non salvata. Annulla il passaggio prima di modificare i dati.');
-        this.name = 'GuestKindeTransferFrozenError';
-    }
-}
-
 function assertGuestHandoffWriteBarrier(current: unknown, next: unknown): void {
     if (!current || typeof current !== 'object' || Array.isArray(current)
         || !Object.hasOwn(current, 'guestKindeHandoff')

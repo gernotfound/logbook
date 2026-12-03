@@ -5,6 +5,7 @@ import { LocalVaultLockedError, readVaultControl, requireUnlockedLocalKey } from
 import { isActiveGuestSession, storageOwner } from './session';
 import { assertNoLocalPurge } from './localPurgeFence';
 import { deviceKey, protectedDeviceKey } from './deviceStorageKeys';
+import { assertGuestTransferDeviceWriteAllowed } from './guestKindeTransferMutationFence';
 export { deviceKey, protectedDeviceKey } from './deviceStorageKeys';
 
 export { readDeviceValueStrict } from './deviceStorageRead';
@@ -16,6 +17,7 @@ export function writeDeviceValue(name: string, value: string | null, owner?: str
     if (resolvedOwner === 'guest' && !isActiveGuestSession()) {
         throw new Error('Sessione guest revocata: scrittura locale non consentita.');
     }
+    assertGuestTransferDeviceWriteAllowed(resolvedOwner);
     if (value !== null) requireHealthConsentWritable(resolvedOwner);
     const storageKey = deviceKey(name, resolvedOwner);
     const control = readVaultControl(resolvedOwner);
@@ -39,7 +41,12 @@ export function writeDeviceValue(name: string, value: string | null, owner?: str
     // An unreadable/tampered draft may not be overwritten or deleted.
     if (previous !== null) openLocalText(key, resolvedOwner, sealedKey, previous);
     if (requireUnlockedLocalKey(resolvedOwner) !== key) throw new LocalVaultLockedError();
-    if (value === null) removeBrowserValue(sealedKey);
-    else writeBrowserValue(sealedKey, sealLocalText(key, resolvedOwner, sealedKey, value));
+    // A second tab may publish a transfer intent while a large draft is sealed.
+    // These are deny-only checks, never evidence of atomicity or completion.
+    const sealed = value === null ? null : sealLocalText(key, resolvedOwner, sealedKey, value);
+    assertGuestTransferDeviceWriteAllowed(resolvedOwner);
+    if (sealed === null) removeBrowserValue(sealedKey);
+    else writeBrowserValue(sealedKey, sealed);
     if (requireUnlockedLocalKey(resolvedOwner) !== key) throw new LocalVaultLockedError();
+    assertGuestTransferDeviceWriteAllowed(resolvedOwner);
 }
