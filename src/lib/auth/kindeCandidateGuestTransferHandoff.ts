@@ -1,0 +1,167 @@
+import equal from 'fast-deep-equal';
+import type { UserData } from '../../types';
+import { readLocal } from '../sync/localArchiveBootstrap';
+import { validateLocalEnvelope, type LocalEnvelope } from '../sync/localEnvelopeValidation';
+import { updateArchiveRecord } from '../sync/secureArchiveRepository';
+import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
+import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
+import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
+import type { GuestKindeHandoffRecord } from '../sync/guestKindeHandoffRecord';
+import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError } from './kindeCandidateClient';
+import {
+    readKindeGuestTransferIntentForOwnTab,
+    type KindeGuestTransferIntent,
+} from './kindeCandidateGuestTransferIntent';
+import { inspectKindeGuestTransferAccountPreflight } from './kindeCandidateGuestTransferPreflight';
+import {
+    assertKindeGuestTransferEnvelopeReady,
+    type KindeGuestTransferSource,
+} from './kindeCandidateGuestTransferSource';
+
+function withoutGuestConsent(data: UserData): UserData {
+    const copy = structuredClone(data);
+    delete copy.legalConsent;
+    return copy;
+}
+
+async function sourceDigest(data: UserData): Promise<string> {
+    const bytes = new TextEncoder().encode(JSON.stringify(data));
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function requireGuestSession(current: () => boolean): void {
+    if (!current() || !isActiveGuestSession()) throw new KindeCandidateBoundaryError();
+}
+
+export type GuestKindeHandoffObservation =
+    | { kind: 'absent' }
+    | { kind: 'staged'; record: Readonly<GuestKindeHandoffRecord>;
+        source: 'intact' | 'changed-requires-new-choice' };
+
+/**
+ * Read a guest-vault handoff after a reload without silently adopting it as
+ * OAuth proof, account access or consent. A guest that was already retired
+ * cannot be recovered through this API: the owner switch must NOT be enabled
+ * until a separate crash-resumable escrow can be reopened on the account side.
+ */
+export async function inspectStagedKindeGuestHandoff(
+    stillCurrent: () => boolean = () => true,
+): Promise<GuestKindeHandoffObservation> {
+    const session = captureSession();
+    const current = () => stillCurrent() && session.owner === 'guest'
+        && isCurrentSession(session) && isActiveGuestSession();
+    requireGuestSession(current);
+    return withGuestLifecycleLock(async () => {
+        requireGuestSession(current);
+        const key = requireUnlockedLocalKey('guest');
+        const vault = readVaultControl('guest');
+        if (!vault || vault.phase !== 'active') throw new KindeCandidateBoundaryError();
+        const original = await readLocal('guest');
+        if (!current() || requireUnlockedLocalKey('guest') !== key || !original) {
+            throw new KindeCandidateBoundaryError();
+        }
+        const record = original.guestKindeHandoff;
+        if (!record) return { kind: 'absent' };
+        if (record.guestGeneration !== session.guestSessionId
+            || record.vaultEpoch !== vault.epoch
+            || record.guestConsentMarker !== (session.consentMarker ?? null)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        const digest = await sourceDigest(withoutGuestConsent(original.data));
+        const latest = await readLocal('guest');
+        if (!current() || requireUnlockedLocalKey('guest') !== key
+            || !equal(original, latest) || !equal(vault, readVaultControl('guest'))) {
+            throw new KindeCandidateBoundaryError();
+        }
+        return {
+            kind: 'staged',
+            record: { ...record },
+            source: original.revision === record.stagedRevision
+                && digest === record.sourceDigest ? 'intact' : 'changed-requires-new-choice',
+        };
+    });
+}
+
+/**
+ * Persist ONLY a pre-cutover witness in the existing authenticated guest
+ * envelope. The server verifies OAuth reservation and independent account
+ * consent before any local write. The Web Lock and synchronous IDB callback
+ * recheck the same guest, vault, intent, browser-session cookie and source.
+ *
+ * The business state, guest legal consent and journal are NOT copied to the
+ * Kinde owner. This step performs no owner switch, D1 mutation or ACK.
+ * A lost response leaves the encrypted marker for explicit observation and
+ * recovery while the original guest generation is still active.
+ */
+export async function stageKindeGuestTransferHandoff({
+    intent, source, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    intent: KindeGuestTransferIntent;
+    source: KindeGuestTransferSource;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<Readonly<GuestKindeHandoffRecord>> {
+    const session = captureSession();
+    const localCurrent = () => stillCurrent() && session.owner === 'guest'
+        && session.guestSessionId === source?.witness.guestGeneration
+        && session.consentMarker === source?.witness.guestConsentMarker
+        && isCurrentSession(session) && isActiveGuestSession();
+    const fence = captureKindeCandidateSessionFence({ stillCurrent: localCurrent, browserCookies });
+    requireGuestSession(fence.stillCurrent);
+    const observed = await inspectKindeGuestTransferAccountPreflight({
+        intent, source, stillCurrent: fence.stillCurrent, send, browserCookies,
+    });
+    requireGuestSession(fence.stillCurrent);
+    if (observed.reservationId !== intent.id
+        || !equal(intent.source, source.witness)) throw new KindeCandidateBoundaryError();
+
+    const digest = await sourceDigest(source.data);
+    requireGuestSession(fence.stillCurrent);
+    const marker: GuestKindeHandoffRecord = {
+        format: 1,
+        intentId: intent.id,
+        guestGeneration: source.witness.guestGeneration,
+        vaultEpoch: source.witness.vaultEpoch,
+        guestConsentMarker: source.witness.guestConsentMarker,
+        sourceRevision: source.witness.sourceRevision,
+        stagedRevision: source.witness.sourceRevision + 1,
+        sourceDigest: digest,
+        targetUid: observed.principal.uid,
+        fenceEpoch: observed.principal.fenceEpoch,
+        consentRevision: observed.principal.healthConsentRevision,
+        capturedAt: new Date().toISOString(),
+    };
+
+    await withGuestLifecycleLock(async () => {
+        requireGuestSession(fence.stillCurrent);
+        const key = requireUnlockedLocalKey('guest');
+        const vault = readVaultControl('guest');
+        if (!vault || vault.phase !== 'active'
+            || vault.epoch !== source.witness.vaultEpoch) throw new KindeCandidateBoundaryError();
+
+        await updateArchiveRecord<LocalEnvelope>('guest', raw => {
+            requireGuestSession(fence.stillCurrent);
+            if (requireUnlockedLocalKey('guest') !== key
+                || !equal(vault, readVaultControl('guest'))) throw new KindeCandidateBoundaryError();
+            const reservation = readKindeGuestTransferIntentForOwnTab();
+            if (!reservation || !equal(reservation, intent)) throw new KindeCandidateBoundaryError();
+            const local = validateLocalEnvelope(raw, 'guest');
+            if (!local || local.revision !== source.witness.sourceRevision
+                || !equal(withoutGuestConsent(local.data), source.data)) {
+                throw new Error('Dati guest modificati: preparazione sospesa senza perdita.');
+            }
+            assertKindeGuestTransferEnvelopeReady(local);
+            return { ...local, revision: marker.stagedRevision, guestKindeHandoff: marker };
+        });
+    });
+
+    // An outcome lost between IDB commit and return must remain recoverable.
+    // An obsolete session cannot claim it as a valid grant after the commit.
+    requireGuestSession(fence.stillCurrent);
+    const saved = await readLocal('guest');
+    if (!fence.stillCurrent() || !saved
+        || !equal(saved.guestKindeHandoff, marker)) throw new KindeCandidateBoundaryError();
+    return { ...marker };
+}
