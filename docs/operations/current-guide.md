@@ -52,28 +52,13 @@ senza applicare la precedenza guest del merge legacy. Il caso account
 apparentemente vuoto è soltanto una constatazione in memoria, non
 un consenso, un commit o una ricevuta D1. La scelta e la conservazione
 di ogni eventuale conflitto richiedono ancora la transazione futura.
-**Candidato v2.902.0 non montato:** una preparazione
-atomica `guestKindeHandoff` è memorizzata nel vault guest
-AEAD solo dopo doppia verifica HTTP account+consenso Kinde e
-witness OAuth. Il record è rileggibile dopo reload se resta
-attiva la medesima generazione guest; digest dell'intero envelope e revisione rilevano
-modifiche, e un annullamento esplicito ritira solo il marker.
-La revoca locale del consenso salute guest sospende il passaggio e preserva le copie cifrate.
-**Nuovo step v2.902.0 ancora candidato:** dopo il marker guest,
-uno snapshot senza consenso guest viene sigillato sotto la chiave
-del vault Kinde, separata da quella guest. L'account può
-**osservare** la copia cifrata dopo un cambio di modalità e
-riapertura del proprio vault con consenso autonomo verificato.
-Sono coperti dalla stessa politica di recupero e cancellazione
-anche i ciphertext escrow, senza dati salute in chiaro sul server.
-Il ritiro della preparazione segue l'ordine: copia cifrata account
-con sessione Kinde valida → verifica dell'eliminazione IDB →
-marker guest; nessuna delle due azioni elimina i dati business guest.
-**Non è stato attivato il cutover automatico:** manca il commit
-business+journal account con checkpoint/ACK autentico D1, scelta
-dei conflitti e cleanup guest dopo prova server. Nessun path Production viene aperto.
-Il flusso completo richiede ancora consenso account autonomo, merge
-causale, journal owner-scoped e ACK reale; fitness pubblico NO-GO.
+**Codice integrato con [PR #1665](https://github.com/gernotfound/logbook/pull/1665) (v2.903.0, main `882c948a`):** il trasferimento guest→account dispone di escrow cifrato indipendente dal guest, commit account+journal+marker atomico, preflight D1 pristine, staging durevole AEAD, sender receipt-first e ACK D1 scritto nella stessa transazione che ritira il prefisso locale. La sorgente guest e l'escrow sono conservati anche dopo la ricevuta. Questa è una capacità **candidata non montata nella UI**, non un'importazione Production osservata, né autorizza il cutover o il purge.
+
+**[PR draft #1666](https://github.com/gernotfound/logbook/pull/1666) (v2.904.0):** aggiunge un nuovo readback D1 completo post-ACK, autenticato con ADK, e una prova indipendente del prefisso ACK parziale ricostruito dall'escrow e dal journal causale originale. Verifica business, metadati writer/clock, revisione, inventario D1, baseline e continuità del suffisso; distingue un guest modificato da un account letto correttamente. Il preflight rileva gli import con più di otto documenti e li blocca **prima** dello staging parziale. Il candidato ha avuto CI e CodeQL riusciti sullo SHA `719ec33c`; nuovi commit richiedono gate exact-SHA aggiornati. Non è integrato, non è distribuito e non rappresenta una prova Safari/iOS reale.
+
+**Prossimo incremento tecnico, mantenendo fitness e UI pubblica chiusi:** riutilizzare i boundary persistenti esistenti per una catena di batch documentali, ognuno con CAS D1, ciphertext immutabile sigillato prima della rete, lookup della ricevuta prima del retry, ACK atomico e prova indipendente della revisione/prefisso dopo ogni passaggio. Il codice attuale blocca il secondo ACK guest (in `acknowledgeThrough`) e il sender considera un testimone esistente come già gestito: non basta eseguire un ciclo sul sender. Il nuovo protocollo deve avanzare il testimone monotonamente senza perdere la prova precedente, gestire risposta persa, crash prima/dopo commit e account/consenso/epoch mutati, sempre senza doppio writer o ACK fittizi.
+
+**Gate successivo:** preservare gli editor guest concorrenti con fence cross-owner e una scelta esplicita per conflitti/account già popolati, seguita da readback completo e verifica reale solo dopo C0–C5 e GO C6 per il collaudo sanitario. Nessun cleanup guest, attivazione fitness o scrittura sanitaria Production è implicito nel completamento del codice. Lo stato e la priorità operativa sono nella #1063.
 
 ## Entrare nel collaudo
 

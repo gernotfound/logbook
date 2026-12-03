@@ -276,7 +276,7 @@ il gate sanitario per riaprire un escrow.
 rifiuta un record orfano quando manca il controllo vault e valida
 l'AEAD durante la ripresa della migrazione.
 
-**Blocco strutturale da non aggirare:** `requireUnlockedLocalKey('guest')`
+**Vincolo storico al checkpoint v2.902.0, superato in parte dalla #1665:** `requireUnlockedLocalKey('guest')`
 non permette di aprire il vault dopo `logbook_is_guest=false`.
 Il marker preparatorio nel vault guest **non costituisce quindi
 ancora un handoff recuperabile dal lato account**: prima del cutover
@@ -286,7 +286,7 @@ reali e conservazione dell'archivio guest fino alla conferma.
 Non cambiare il flag guest, non montare il percorso fitness,
 non usare un UID o il tab receipt come chiave/permesso.
 
-**Non ancora implementati:** attivazione autorizzata del pannello
+**Limiti del checkpoint v2.902.0 (non rappresentano lo stato dopo #1665/#1666):** attivazione autorizzata del pannello
 sul percorso guest reale, gestione dello sblocco vault nel ritorno
 OAuth, consenso autonomo, scelta e risoluzione dei conflitti, merge
 causale, commit IndexedDB per owner, ACK autentico D1 e cleanup guest
@@ -1076,3 +1076,45 @@ il collegamento monotono delle ricevute, recovery dopo crash e
 lost ACK, nuove prove D1/consenso in ogni iterazione e cutover
 cross-owner che non perda modifiche concorrenti. Nessuna UI pubblica,
 nessuna scrittura D1 Production e nessun GO fitness.
+
+## CF-03 — Audit del boundary multi-batch e recovery (03/12/2026)
+
+**Stato verificato del codice, distinto dal rilascio:** `main 882c948a` include
+la PR #1665 (escrow guest sotto owner Kinde, journal + marker atomici,
+staging di un batch cifrato e percorso receipt-first con ACK locale).
+La [PR draft #1666](https://github.com/gernotfound/logbook/pull/1666)
+aggiunge readback ADK dell'intero set D1 e prova del prefisso parziale.
+Il candidato è rimasto identity-only per il pubblico; i risultati sintetici
+non sono una prova di scrittura D1 Production o di sincronizzazione Safari reale.
+
+**Limite dimostrato:** `deliverKindeGuestImportD1Batch` restituisce
+`previously-acknowledged-locally` se trova `guestKindeD1Acknowledgement`;
+`acknowledgeThrough` rifiuta una successiva ricevuta guest quando quel
+testimone è presente. Il preflight restituisce `multi-batch-required`
+e non sigilla il primo prefisso in import superiori a otto documenti.
+La prova di prefisso di #1666 è read-only e **non** autorizza il secondo invio.
+
+**Contratto obbligatorio per il futuro sender:** introdurre un avanzamento
+monotono del testimone `lastSeq`/`revision`, con prima ricevuta e
+prefissi precedenti verificati; ogni batch deve essere una sequenza
+contigua del journal originale e avere ID, ciphertext, D1 CAS, receipt
+hash-bound e ACK locale durevoli. Dopo crash/timeout o risposta ambigua
+cercare prima l'identica ricevuta, non risigillare né reinviare su
+una nuova epoca; in assenza di prova restare bloccati con tutti i byte
+conservati. Ripetere sessione, CSRF, UID, epoch, consenso, replica,
+fingerprint guest, baseline e frontier D1 prima/dopo le attese e nella
+transazione IndexedDB. Un'osservazione di readback non è un lease, un
+consenso o un permesso di purge.
+
+**Protezione del cutover:** senza un fence durevole valido tra editor guest
+e account, il cambio di modalità può perdere scritture concorrenti. Prima
+di qualsiasi disattivazione guest servono barriera di mutazione/recupero
+cross-owner, gestione dei conflitti con account già popolato, prova
+server della copia completa e verifica dell'assenza di aggiornamenti
+guest successivi; le copie restano leggibili sino alla conclusione
+dimostrata. Per la UX di conflitti richiedere al proprietario una
+scelta di prodotto soltanto quando il confine tecnico fail-closed è pronto.
+I test successivi devono coprire >8 documenti, crash in ogni confine,
+lost response e ACK, rinnovo sessione, A→B→A, seconda scheda, revoca,
+offline e readback con documenti mancanti/extra/metadati alterati.
+Nessun automatismo di purge o GO sanitario consegue da queste prove.
