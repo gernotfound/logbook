@@ -226,6 +226,9 @@ export async function cancelKindeGuestTransferIntent(expectedId: string): Promis
         if (!guest || guest.guestKindeHandoff) {
             throw new Error('Passaggio Kinde già preparato: ritira prima il marker e l’eventuale escrow cifrato.');
         }
+        if (readBrowserValueStrict(KEY) !== raw) {
+            throw new Error('Prenotazione Kinde modificata durante l’annullamento: dati preservati.');
+        }
         // Reservation-only cancellation does not delete guest business or device drafts.
         removeBrowserValue(KEY);
         sessionStorage.removeItem(TAB_RECEIPT_KEY);
