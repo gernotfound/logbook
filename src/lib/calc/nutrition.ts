@@ -1,6 +1,6 @@
 import { calculateBodyFat } from './bodyFat';
 import type { NutritionPlanning, UserData } from '../../types';
-import { parsePositiveWeight } from './workout';
+import { parsePositiveWeight } from './workoutVolume';
 import { parseDateInput } from '../utils/date';
 
 // Require complete numeric input: parseFloat incorrectly accepts strings with

@@ -1,4 +1,4 @@
-import { Logic } from './logic';
+import { formatSleepTime } from './utils/date';
 import { requireCanonicalWorkoutDate } from './sync/monthlyIntegrity';
 import type { Exercise, NutritionDay, SessionExercise, SessionExerciseSet, WorkoutSession } from '../types';
 
@@ -200,11 +200,11 @@ export function buildCsvFiles(
                 day.hip,
                 day.thighs,
                 day.calves,
-                Logic.formatSleepTime(day.sleepHours),
-                Logic.formatSleepTime(day.sleepDeep),
-                Logic.formatSleepTime(day.sleepLight),
-                Logic.formatSleepTime(day.sleepRem),
-                Logic.formatSleepTime(day.sleepAwake),
+                formatSleepTime(day.sleepHours),
+                formatSleepTime(day.sleepDeep),
+                formatSleepTime(day.sleepLight),
+                formatSleepTime(day.sleepRem),
+                formatSleepTime(day.sleepAwake),
                 day.measurementTime ?? '',
                 day.isDayOn ?? '',
                 jsonCell(day.meals ?? []),

@@ -3,7 +3,7 @@ import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useK
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { captureActivitySteps } from '../../lib/activity';
 import { computeWeeklyActivitySeries, computeWeeklyTrainingActivityContext } from '../../lib/calc/analytics';
-import { Logic } from '../../lib/logic';
+import { getLatestUserWeight } from '../../lib/calc/workoutVolume';
 import type { UserData } from '../../types';
 import { ActivityOverview } from './activity/ActivityOverview';
 import { KindeCandidateCardio } from './KindeCandidateCardio';
@@ -57,7 +57,7 @@ function ActivityDay({ realm, data, date, today, select }: {
         return {
             currentWeek: computeWeeklyActivitySeries(days, 1, today).points[0],
             trainingActivityContext: computeWeeklyTrainingActivityContext(
-                history ?? [], days, library ?? [], Logic.getLatestUserWeight(days), 8, today,
+                history ?? [], days, library ?? [], getLatestUserWeight(days), 8, today,
             ),
         };
     }, [nutrition, history, library, today]);

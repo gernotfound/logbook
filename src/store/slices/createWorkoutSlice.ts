@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand';
 import { DomainParsers } from '../../lib/schema';
-import { Logic } from '../../lib/logic';
+import { generateId } from '../../lib/utils/date';
 import { normalizeBusinessId } from '../../lib/businessIdentity';
 import type { WorkoutSession, SyncResult } from '../../types';
 import { readDeviceValueStrict } from '../../lib/sync/deviceStorage';
@@ -43,7 +43,7 @@ function persistLocalWorkout(workout: WorkoutSession | null, owner?: string): vo
 function uniqueRecoveredId(raw: unknown, prefix: string, seen: Set<string>): string {
     let id = normalizeBusinessId(raw);
     if (!id || seen.has(id)) {
-        do { id = Logic.generateId(prefix); } while (seen.has(id));
+        do { id = generateId(prefix); } while (seen.has(id));
     }
     seen.add(id);
     return id;
