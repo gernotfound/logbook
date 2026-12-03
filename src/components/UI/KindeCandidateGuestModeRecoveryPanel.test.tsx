@@ -113,6 +113,10 @@ describe('candidate account-side recovery without an available Kinde session', (
         expect(capturedCurrent?.()).toBe(true);
         await act(async () => { window.dispatchEvent(new Event('storage')); });
         expect(capturedCurrent?.()).toBe(false);
+        // An invalidated in-flight recovery cannot re-expose account actions
+        // until its original key/intent promise has settled safely.
+        expect(screen.queryByRole('button', { name: 'Accesso account candidato' })).toBeNull();
+        expect(screen.getByText(/Verifica della prenotazione e della copia ospite cifrata/)).toBeTruthy();
         await act(async () => { release(); });
         expect(await screen.findByText(/Non è stato possibile verificare la copia originale/)).toBeTruthy();
         expect(reload).not.toHaveBeenCalled();
