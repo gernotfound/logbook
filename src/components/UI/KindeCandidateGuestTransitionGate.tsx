@@ -13,6 +13,11 @@ import {
 
 type Reservation = KindeGuestTransferReservationState | { kind: 'unreadable' };
 
+function readReservation(): Reservation {
+    try { return inspectKindeGuestTransferReservation(); }
+    catch { return { kind: 'unreadable' }; }
+}
+
 export function KindeCandidateGuestTransitionGate({
     onClose, issuerOrigin,
 }: {
@@ -20,7 +25,7 @@ export function KindeCandidateGuestTransitionGate({
     // Trusted candidate configuration, never a URL, query parameter or OAuth response.
     issuerOrigin: string;
 }) {
-    const [reservation, setReservation] = useState<Reservation>({ kind: 'unreadable' });
+    const [reservation, setReservation] = useState<Reservation>(readReservation);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(false);
     const [observed, setObserved] = useState(false);
@@ -38,25 +43,14 @@ export function KindeCandidateGuestTransitionGate({
         },
     });
 
-    const refresh = () => {
-        try {
-            setReservation(inspectKindeGuestTransferReservation());
-            return true;
-        } catch {
-            setReservation({ kind: 'unreadable' });
-            return false;
-        }
-    };
-
     useEffect(() => {
         mounted.current = true;
-        refresh();
         // Page restore or a concurrent tab must never retain a visible
         // attestation as a usable owner grant. No remote probe runs here.
         const invalidate = () => {
             if (!mounted.current) return;
             setObserved(false);
-            refresh();
+            setReservation(readReservation());
         };
         window.addEventListener('storage', invalidate);
         window.addEventListener('pageshow', invalidate);
@@ -78,7 +72,7 @@ export function KindeCandidateGuestTransitionGate({
         }).finally(() => {
             running.current = false;
             if (stillCurrent()) {
-                refresh();
+                setReservation(readReservation());
                 setBusy(false);
             }
         });
