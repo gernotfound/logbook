@@ -94,9 +94,15 @@ function matchesOriginalImport(
             return false;
         }
         const writer = remoteMeta.writer;
+        // The signed Kinde/D1 consent row is authoritative. An encrypted
+        // fitness root may deliberately carry legalConsent:null; accept only
+        // THAT sentinel, then compare every other business field exactly.
+        const observedBusiness = path === '' && observed.business.legalConsent === null
+            ? { ...observed.business, legalConsent: business.legalConsent }
+            : observed.business;
         if (!writer
             || !equal(business, localBusiness)
-            || !equal(observed.business, business)
+            || !equal(observedBusiness, business)
             || !equal(remoteMeta, localMeta)
             || writer.slot !== ack.replica.slot
             || writer.replicaId !== ack.replica.replicaId

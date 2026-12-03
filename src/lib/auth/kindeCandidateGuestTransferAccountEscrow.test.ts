@@ -983,7 +983,10 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             const accountBusiness = baselineDocuments.get(path);
             const metadata = saved.syncMetaByDocument[path];
             expect.soft(equal(accountBusiness, sourceBusiness), 'account projection of ' + path).toBe(true);
-            expect.soft(equal(remote?.business, sourceBusiness), 'D1 projection of ' + path).toBe(true);
+            const remoteBusiness = path === '' && remote?.business.legalConsent === null
+                ? { ...remote.business, legalConsent: sourceBusiness.legalConsent }
+                : remote?.business;
+            expect.soft(equal(remoteBusiness, sourceBusiness), 'D1 projection of ' + path).toBe(true);
             expect.soft(equal(remote && parseSyncMeta(remote.sync), metadata),
                 'account causal metadata of ' + path).toBe(true);
             expect.soft(remote && parseSyncMeta(remote.sync).writer?.seq === committed.lastSeq,
