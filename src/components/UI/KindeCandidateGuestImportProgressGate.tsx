@@ -33,7 +33,9 @@ export function KindeCandidateGuestImportProgressGate({
     const running = useRef(false);
     const lifetime = useRef(0);
     const latestSession = useRef(session);
-    latestSession.current = session;
+    useEffect(() => {
+        latestSession.current = session;
+    }, [session]);
 
     useEffect(() => {
         active.current = true;
@@ -41,7 +43,7 @@ export function KindeCandidateGuestImportProgressGate({
         let probe = 0;
         const inspect = async () => {
             const ticket = ++probe;
-            if (!owner || !principal) {
+            if (!owner) {
                 if (alive) setPresence('unreadable');
                 return;
             }
@@ -82,7 +84,7 @@ export function KindeCandidateGuestImportProgressGate({
             window.removeEventListener('storage', recheck);
             window.removeEventListener('pagehide', onPageHide);
         };
-    }, [owner, view.generation, principal?.uid]);
+    }, [owner, view.generation]);
 
     const resume = () => {
         if (running.current || !principal || !owner || presence !== 'escrow-present') return;
