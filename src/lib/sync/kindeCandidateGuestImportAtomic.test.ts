@@ -1,0 +1,116 @@
+import 'fake-indexeddb/auto';
+import { clear, get } from 'idb-keyval';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LEGAL_VERSIONS } from '../legalVersions';
+import { UserDataSchema } from '../schema';
+import type { UserData } from '../../types';
+import { initializeLocal, readLocal } from './localArchiveBootstrap';
+import { createAndMigrateVault } from './secureArchiveMigration';
+import { lockAllVaults } from './secureArchiveSession';
+import { commitLocal } from './localSnapshotCommit';
+import { importRecordForEscrow, parseGuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
+import type { GuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
+
+const UID = 'k_' + 'A'.repeat(43);
+const OWNER = 'user:' + UID;
+const consent = {
+    hasAcceptedTerms: true, hasAcceptedHealthData: true,
+    acceptedAt: '2026-12-03T10:00:00.000Z',
+    privacyVersion: LEGAL_VERSIONS.privacy,
+    termsVersion: LEGAL_VERSIONS.terms,
+};
+const base = (): UserData => UserDataSchema.parse({ legalConsent: consent }) as UserData;
+const imported = (): UserData => UserDataSchema.parse({
+    legalConsent: consent, profile: { height: '183' },
+    history: [{ id: 'guest-workout', date: '2026-12-01',
+        routineName: 'Ospite', exercises: [] }],
+}) as UserData;
+const escrow = (): GuestKindeAccountEscrowRecord => ({
+    format: 1, uid: UID, owner: OWNER, writtenAt: '2026-12-03T10:00:00.000Z',
+    data: UserDataSchema.parse({ profile: { height: '183' } }) as UserData,
+    handoff: {
+        format: 1, intentId: 'a'.repeat(32), guestGeneration: 'b'.repeat(32),
+        vaultEpoch: 'c'.repeat(32), guestConsentMarker: null,
+        sourceRevision: 0, stagedRevision: 1, sourceDigest: 'd'.repeat(64),
+        targetUid: UID, fenceEpoch: 1, consentRevision: 1,
+        capturedAt: '2026-12-03T10:00:00.000Z',
+    },
+});
+let grant: Awaited<ReturnType<typeof createAndMigrateVault>>;
+beforeEach(async () => {
+    lockAllVaults();
+    localStorage.clear();
+    sessionStorage.clear();
+    await clear();
+    vi.stubGlobal('navigator', {
+        onLine: true,
+        locks: { request: async (_name: string, _opts: unknown,
+            run: () => Promise<unknown>) => run() },
+    });
+    grant = await createAndMigrateVault(OWNER);
+    await initializeLocal(OWNER, base());
+});
+afterEach(() => {
+    grant.release();
+    lockAllVaults();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+function scope(record = importRecordForEscrow(escrow())) {
+    return { record, assertReady: (current: NonNullable<Awaited<ReturnType<typeof readLocal>>>) => {
+        if (current.pending.length || current.data.profile?.height !== undefined) {
+            throw new Error('Account non vuoto');
+        }
+    } };
+}
+describe('guest→Kinde atomic account business + journal candidate', () => {
+    it('saves one encrypted business+journal transaction and an untrusted local witness', async () => {
+        const original = await readLocal(OWNER);
+        expect(original?.revision).toBe(0);
+        const operations = await commitLocal(OWNER, imported(), base(), () => true, 0,
+            undefined, scope());
+        expect(operations.length).toBeGreaterThan(0);
+        const saved = await readLocal(OWNER);
+        expect(saved?.guestKindeImport).toMatchObject({
+            intentId: 'a'.repeat(32), sourceDigest: 'd'.repeat(64),
+        });
+        expect(saved?.data.profile?.height).toBe('183');
+        expect(saved?.pending).toEqual(operations);
+        expect(await get('logbook:v2:' + OWNER)).toMatch(/^tlb-sealed:v1:/);
+    });
+    it('replays a lost return without resealing or duplicating causal operations', async () => {
+        const gate = scope();
+        await commitLocal(OWNER, imported(), base(), () => true, 0, undefined, gate);
+        const ciphertext = await get('logbook:v2:' + OWNER);
+        const after = await readLocal(OWNER);
+        const again = await commitLocal(OWNER, imported(), base(), () => true, 0,
+            undefined, scope({ ...gate.record, importedAt: '2026-12-03T11:00:00.000Z' }));
+        expect(again).toEqual([]);
+        expect(await get('logbook:v2:' + OWNER)).toBe(ciphertext);
+        expect((await readLocal(OWNER))?.pending).toEqual(after?.pending);
+    });
+    it('preserves the first ciphertext when a different escrow is presented', async () => {
+        const gate = scope();
+        await commitLocal(OWNER, imported(), base(), () => true, 0, undefined, gate);
+        const raw = await get('logbook:v2:' + OWNER);
+        await expect(commitLocal(OWNER, imported(), base(), () => true, 0, undefined,
+            scope({ ...gate.record, intentId: 'e'.repeat(32) }))).rejects.toThrow(/diverso/);
+        expect(await get('logbook:v2:' + OWNER)).toBe(raw);
+    });
+    it('fails closed on a concurrent revision or failed account guard', async () => {
+        const raw = await get('logbook:v2:' + OWNER);
+        await expect(commitLocal(OWNER, imported(), base(), () => true, 1,
+            undefined, scope())).rejects.toThrow();
+        await expect(commitLocal(OWNER, imported(), base(), () => false, 0,
+            undefined, scope())).rejects.toThrow();
+        expect(await get('logbook:v2:' + OWNER)).toBe(raw);
+        expect((await readLocal(OWNER))?.guestKindeImport).toBeUndefined();
+    });
+    it('rejects malformed or guest-owned receipt rather than normalizing it', () => {
+        const record = importRecordForEscrow(escrow());
+        expect(() => parseGuestKindeAccountImportRecord({
+            ...record, undocumented: true,
+        }, OWNER)).toThrow();
+        expect(() => parseGuestKindeAccountImportRecord(record, 'guest')).toThrow();
+    });
+});

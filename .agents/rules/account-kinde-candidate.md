@@ -888,3 +888,22 @@ effettivamente salvata. La revoca del consenso e il percorso rights-only
 post-revoca NON sono montati in questo incremento. L'eventuale
 attivazione runtime richiede verifica del lifecycle completo,
 consenso, rights/erasure, browser/provider e KEK indipendente.
+
+### CF-03 — import locale account+journal (candidato, non montato)
+
+Dopo l'escrow, `stageKindeGuestAccountBusinessImport()` ammette soltanto
+un owner Kinde già inizializzato con checkpoint D1 autenticato, consenso
+account indipendente e replica attiva. Una scansione AEAD D1 fresca deve
+risultare vuota nei dati business; il vault account locale deve avere
+baseline corrispondente e nessun dato, journal o conflitto da risolvere.
+`commitLocal` applica business e SemanticOperations e registra il
+testimone `guestKindeImport` **nella stessa transazione IndexedDB**:
+un retry della medesima sorgente non riemette operazioni causali.
+Sorgenti diverse, dati account preesistenti e risposte indeterminate
+falliscono chiusi conservando le copie.
+
+Questo è **solo un commit locale candidato**. Il marker account NON è
+una ricevuta D1 né una prova che la sorgente guest sia ancora invariata.
+Nessun invio, ACK, cleanup, ritiro guest o montaggio UI è attivato. Per
+il trasferimento completo occorrono prova/freeze cross-owner, gestione
+dei conflitti, consegna journal con ACK D1 autentico e recupero dei crash.
