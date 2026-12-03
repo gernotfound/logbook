@@ -3,6 +3,11 @@ import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 import { useDialogStore } from '../../store/useDialogStore';
 import { beginKindeGuestTransferOAuth } from '../../lib/auth/kindeCandidateGuestTransferStart';
 import { inspectKindeGuestTransferOAuthReturn } from '../../lib/auth/kindeCandidateGuestTransferPreflight';
+import { readKindeCandidateAccess, KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
+import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
+import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGuestTransferHandoff';
+import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
+import { KindeInitialConsentForm, type KindeInitialConsentDecision } from './KindeInitialConsentForm';
 import { inspectKindeGuestTransferSource } from '../../lib/auth/kindeCandidateGuestTransferSource';
 import {
     inspectKindeGuestTransferReservation,
@@ -11,6 +16,11 @@ import {
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
 
 type Reservation = KindeGuestTransferReservationState | { kind: 'unreadable' };
+type TransferStep =
+    | { kind: 'needs-account-consent'; uid: string; fenceEpoch: number }
+    | { kind: 'ready-to-prepare' }
+    | { kind: 'account-escrow-preserved' }
+    | null;
 
 function readReservation(): Reservation {
     try { return inspectKindeGuestTransferReservation(); }
@@ -28,6 +38,7 @@ export function KindeCandidateGuestTransitionGate({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(false);
     const [observed, setObserved] = useState(false);
+    const [transferStep, setTransferStep] = useState<TransferStep>(null);
     const mounted = useRef(false);
     const lifetime = useRef(0);
     const running = useRef(false);
@@ -56,6 +67,7 @@ export function KindeCandidateGuestTransitionGate({
             // navigation as well as an earlier non-authoritative display.
             lifetime.current += 1;
             setObserved(false);
+            setTransferStep(null);
             setReservation(readReservation());
         };
         window.addEventListener('storage', invalidate);
@@ -107,8 +119,71 @@ export function KindeCandidateGuestTransitionGate({
             if (state.kind !== 'own-tab' || state.expired) {
                 throw new Error('Tentativo non verificabile in questa scheda.');
             }
-            await inspectKindeGuestTransferOAuthReturn({ stillCurrent: current });
-            if (current()) setObserved(true);
+            // A crash between guest-marker and account-escrow staging must
+            // resume from the marker, not try to rebuild the original source.
+            const staged = await inspectStagedKindeGuestHandoff(current);
+            if (!current()) return;
+            if (staged.kind === 'staged') {
+                if (staged.source !== 'intact' || staged.record.intentId !== state.intent.id
+                    || state.intent.mode !== 'register') throw new KindeCandidateBoundaryError();
+                setTransferStep({ kind: 'ready-to-prepare' });
+                setObserved(true);
+                return;
+            }
+            const observation = await inspectKindeGuestTransferOAuthReturn({ stillCurrent: current });
+            if (!current() || observation.reservationId !== state.intent.id
+                || state.intent.mode !== 'register') throw new KindeCandidateBoundaryError();
+            const access = await readKindeCandidateAccess({ stillCurrent: current });
+            if (!current() || access.kind === 'signed-out'
+                || access.principal.uid !== observation.principal.uid
+                || access.principal.fenceEpoch !== observation.principal.fenceEpoch
+                || access.principal.healthConsentRevision !== observation.principal.healthConsentRevision) {
+                throw new KindeCandidateBoundaryError();
+            }
+            if (access.kind === 'consent-required' && access.principal.healthConsentRevision === 0) {
+                setTransferStep({ kind: 'needs-account-consent',
+                    uid: access.principal.uid, fenceEpoch: access.principal.fenceEpoch });
+            } else if (access.kind === 'consent-confirmed'
+                && access.principal.healthConsentRevision === 1) {
+                setTransferStep({ kind: 'ready-to-prepare' });
+            } else throw new KindeCandidateBoundaryError();
+            setObserved(true);
+        });
+    };
+
+    const accept = (decision: KindeInitialConsentDecision): Promise<void> => {
+        if (transferStep?.kind !== 'needs-account-consent') return Promise.resolve();
+        const expectedOwner = { uid: transferStep.uid, fenceEpoch: transferStep.fenceEpoch };
+        return new Promise<void>(resolve => {
+            run(async current => {
+                const state = inspectKindeGuestTransferReservation();
+                if (state.kind !== 'own-tab' || state.expired || state.intent.mode !== 'register') {
+                    throw new KindeCandidateBoundaryError();
+                }
+                const accepted = await acceptKindeCandidateInitialConsent({
+                    decision, expectedOwner, stillCurrent: current,
+                });
+                if (!current()) return;
+                if (accepted.principal.uid !== expectedOwner.uid
+                    || accepted.principal.fenceEpoch !== expectedOwner.fenceEpoch
+                    || accepted.principal.healthConsentRevision !== 1) {
+                    throw new KindeCandidateBoundaryError();
+                }
+                setTransferStep({ kind: 'ready-to-prepare' });
+            });
+            // The form's asynchronous contract is observed by the parent run;
+            // it never treats a callback resolution as a trusted consent ACK.
+            resolve();
+        });
+    };
+
+    const prepare = () => {
+        run(async current => {
+            if (transferStep?.kind !== 'ready-to-prepare') throw new KindeCandidateBoundaryError();
+            const result = await prepareKindeGuestAccountEscrowCandidate({ stillCurrent: current });
+            if (current() && result === 'account-escrow-preserved') {
+                setTransferStep({ kind: 'account-escrow-preserved' });
+            }
         });
     };
 
@@ -119,7 +194,10 @@ export function KindeCandidateGuestTransitionGate({
             await cancelKindeGuestTransferSafely({
                 intentId: state.intent.id, stillCurrent: current,
             });
-            if (current()) setObserved(false);
+            if (current()) {
+                setObserved(false);
+                setTransferStep(null);
+            }
         });
     };
 
@@ -139,8 +217,9 @@ export function KindeCandidateGuestTransitionGate({
         <section ref={dialogRef} role="dialog" aria-modal="true" aria-busy={busy} tabIndex={-1}
             aria-labelledby="guest-kinde-candidate-title" className="auth-panel">
             <h2 id="guest-kinde-candidate-title">Accesso Kinde per archivio locale</h2>
-            <p>Questa fase prepara e verifica l’accesso. I dati della modalità locale
-                non vengono trasferiti, sovrascritti né cancellati.</p>
+            <p>Questa fase verifica la registrazione e può conservare una copia cifrata
+                separata sul dispositivo. I progressi ospite non vengono cancellati
+                né inviati automaticamente a Cloudflare.</p>
             {ready && (
                 <div>
                     <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
@@ -150,9 +229,21 @@ export function KindeCandidateGuestTransitionGate({
                         onClick={begin}>Crea un account</button>
                 </div>
             )}
-            {own && !expired && (
+            {own && !expired && transferStep?.kind !== 'account-escrow-preserved' && (
                 <button className="btn btn-primary" type="button" disabled={busy}
                     onClick={verify}>Verifica il ritorno da Kinde</button>
+            )}
+            {own && !expired && transferStep?.kind === 'needs-account-consent' && (
+                <KindeInitialConsentForm busy={busy} onAccept={accept} />
+            )}
+            {own && !expired && transferStep?.kind === 'ready-to-prepare' && (
+                <button className="btn btn-primary" type="button" disabled={busy}
+                    onClick={prepare}>Prepara copia cifrata per il nuovo account</button>
+            )}
+            {transferStep?.kind === 'account-escrow-preserved' && (
+                <p role="status">Copia cifrata dell’account conservata sul dispositivo.
+                    I progressi ospite rimangono intatti. La sincronizzazione Cloudflare
+                    e il cambio definitivo di modalità non sono ancora attivi.</p>
             )}
             {foreign && (
                 <p role="status">Esiste già un tentativo associato a un’altra scheda.
@@ -179,7 +270,7 @@ export function KindeCandidateGuestTransitionGate({
                 <p role="alert">Non è possibile leggere in sicurezza la prenotazione.
                     I progressi locali rimangono conservati: nessun accesso o annullamento è stato avviato.</p>
             )}
-            {observed && (
+            {observed && transferStep?.kind !== 'account-escrow-preserved' && (
                 <p role="status">Sessione Kinde e ritorno OAuth verificati in questa scheda.
                     Il trasferimento dei progressi non è ancora abilitato.</p>
             )}
