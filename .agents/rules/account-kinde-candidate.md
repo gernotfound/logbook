@@ -1026,3 +1026,5 @@ Questa osservazione può scadere immediatamente: **non** è un token di cutover
 o permesso di purge, non congela gli editor guest concorrenti e non copre
 ancora gli import multi-batch o account preesistenti. Il frontend resta
 `identityOnly`, fitness NO-GO.
+
+**Normalizzazione business della root:** la scansione ADK preserva i valori originali; il confronto verso il guest accetta soltanto due eccezioni verificate dal contratto: `legalConsent: null` nel documento root mentre la prova autorevole Kinde/D1 resta positiva e costante, e il piano nutrizionale esattamente pari a `createDefaultNutritionPlanning()` al posto del sentinel `null` (o viceversa) quando nessuno dei due record ha `nutritionPlanningOrigin: user-edited`. Altri campi, piani personalizzati e metadati causali diversi falliscono chiusi. Non usare quest'equivalenza per tagliare dati senza un cutover transazionale.

@@ -2,6 +2,7 @@ import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
+import { createDefaultNutritionPlanning } from '../nutritionDefaults';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
@@ -97,9 +98,25 @@ function matchesOriginalImport(
         // The signed Kinde/D1 consent row is authoritative. An encrypted
         // fitness root may deliberately carry legalConsent:null; accept only
         // THAT sentinel, then compare every other business field exactly.
-        const observedBusiness = path === '' && observed.business.legalConsent === null
-            ? { ...observed.business, legalConsent: business.legalConsent }
-            : observed.business;
+        const root = path === '' ? {
+            ...observed.business,
+            ...(observed.business.legalConsent === null
+                ? { legalConsent: business.legalConsent } : {}),
+        } : observed.business;
+        // A generated-only nutrition plan is intentionally not always
+        // materialized in a first D1 root batch. The null ↔ exact factory
+        // default equivalence must NEVER swallow a user-edited plan.
+        const defaultPlan = createDefaultNutritionPlanning();
+        const defaultVsNull = path === ''
+            && business.nutritionPlanningOrigin !== 'user-edited'
+            && root.nutritionPlanningOrigin !== 'user-edited'
+            && ((business.nutritionPlanning === null
+                    && equal(root.nutritionPlanning, defaultPlan))
+                || (root.nutritionPlanning === null
+                    && equal(business.nutritionPlanning, defaultPlan)));
+        const observedBusiness = defaultVsNull
+            ? { ...root, nutritionPlanning: business.nutritionPlanning }
+            : root;
         if (!writer
             || !equal(business, localBusiness)
             || !equal(observedBusiness, business)

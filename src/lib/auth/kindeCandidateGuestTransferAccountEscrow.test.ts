@@ -18,6 +18,7 @@ import { parseSyncMeta } from '../sync/semanticProjection';
 import equal from 'fast-deep-equal';
 import { projectDocuments } from '../sync/documentProjection';
 import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
+import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
@@ -984,9 +985,20 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             const accountBusiness = baselineDocuments.get(path);
             const metadata = saved.syncMetaByDocument[path];
             expect.soft(equal(accountBusiness, sourceBusiness), 'account projection of ' + path).toBe(true);
-            const remoteBusiness = path === '' && remote?.business.legalConsent === null
+            const root = path === '' && remote?.business.legalConsent === null
                 ? { ...remote.business, legalConsent: sourceBusiness.legalConsent }
                 : remote?.business;
+            const sourcePlan = sourceBusiness.nutritionPlanning;
+            const remotePlan = root?.nutritionPlanning;
+            const generatedDefault = defaultUserDataFallback.nutritionPlanning;
+            const generatedPlanOnly = path === ''
+                && sourceBusiness.nutritionPlanningOrigin !== 'user-edited'
+                && root?.nutritionPlanningOrigin !== 'user-edited'
+                && ((sourcePlan === null && equal(remotePlan, generatedDefault))
+                    || (remotePlan === null && equal(sourcePlan, generatedDefault)));
+            const remoteBusiness = generatedPlanOnly
+                ? { ...root, nutritionPlanning: sourcePlan }
+                : root;
             expect.soft({
                 absentOrChanged: findLossyNormalization(sourceBusiness, remoteBusiness)?.join('.'),
                 unexpectedOrChanged: findLossyNormalization(remoteBusiness, sourceBusiness)?.join('.'),
@@ -1198,6 +1210,41 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         })).rejects.toThrow();
         expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+    });
+
+    it('never treats a customized remote nutrition plan as a generated default', async () => {
+        const { documents, observation, guestCopy } = await preparedGuestD1Readback();
+        const changed = new Map(documents);
+        const root = changed.get('')!;
+        changed.set('', { ...root, business: { ...root.business,
+            nutritionPlanning: { ...defaultUserDataFallback.nutritionPlanning,
+                weight: 99 },
+        } });
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockResolvedValue({ ...observation, checkpoint: {
+                ...observation.checkpoint, documents: changed,
+            } });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(await get(guestKey)).toBe(guestCopy);
+    });
+    it('rejects a root consent value that disagrees with Kinde/D1 authority', async () => {
+        const { documents, observation } = await preparedGuestD1Readback();
+        const changed = new Map(documents);
+        const root = changed.get('')!;
+        changed.set('', { ...root, business: { ...root.business,
+            legalConsent: { hasAcceptedTerms: false },
+        } });
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockResolvedValue({ ...observation, checkpoint: {
+                ...observation.checkpoint, documents: changed,
+            } });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
     });
 
 });
