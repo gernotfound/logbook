@@ -19,6 +19,7 @@ import {
     abandonKindeGuestTransferIntentExplicitly,
     cancelKindeGuestTransferIntent,
     readKindeGuestTransferIntentForOwnTab,
+    inspectKindeGuestTransferReservation,
     reserveKindeGuestTransferIntent,
     revalidateKindeGuestTransferIntent,
 } from './kindeCandidateGuestTransferIntent';
@@ -137,6 +138,57 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         }
         expect(await get(guestKey)).toBe(before);
         expect(await get('logbook:v2:user:guest')).toBeUndefined();
+    });
+
+    it('inspects empty, own-tab and expired reservations without reinterpreting or deleting them', async () => {
+        expect(inspectKindeGuestTransferReservation()).toEqual({ kind: 'absent' });
+        const source = await inspectKindeGuestTransferSource();
+        const original = await get(guestKey);
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        expect(inspectKindeGuestTransferReservation()).toEqual({
+            kind: 'own-tab', intent, expired: false,
+        });
+        const reservationKey = 'logbook:v2:guest:kinde-transfer-intent';
+        const expired = { ...intent, startedAt: Date.now() - 25 * 60 * 60 * 1000 };
+        localStorage.setItem(reservationKey, JSON.stringify(expired));
+        expect(inspectKindeGuestTransferReservation()).toEqual({
+            kind: 'own-tab', intent: expired, expired: true,
+        });
+        expect(() => readKindeGuestTransferIntentForOwnTab()).toThrow();
+        expect(await get(guestKey)).toBe(original);
+        await cancelKindeGuestTransferIntent(intent.id);
+        expect(inspectKindeGuestTransferReservation()).toEqual({ kind: 'absent' });
+        expect(await get(guestKey)).toBe(original);
+    });
+
+    it('reports a foreign-tab reservation but cannot adopt its OAuth proof', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const original = await get(guestKey);
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        expect(inspectKindeGuestTransferReservation()).toEqual({
+            kind: 'other-tab', intent, expired: false,
+        });
+        expect(() => readKindeGuestTransferIntentForOwnTab()).toThrow();
+        expect(await get(guestKey)).toBe(original);
+        await abandonKindeGuestTransferIntentExplicitly(intent.id);
+        expect(inspectKindeGuestTransferReservation()).toEqual({ kind: 'absent' });
+        expect(await get(guestKey)).toBe(original);
+    });
+
+    it('never classifies a corrupt or cross-generation reservation as absent', async () => {
+        const key = 'logbook:v2:guest:kinde-transfer-intent';
+        const raw = JSON.stringify({ version: 99, id: 'guest' });
+        localStorage.setItem(key, raw);
+        expect(() => inspectKindeGuestTransferReservation()).toThrow();
+        expect(localStorage.getItem(key)).toBe(raw);
+        localStorage.removeItem(key);
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'login');
+        const persisted = localStorage.getItem(key);
+        localStorage.setItem(GUEST_SESSION_KEY, 'd'.repeat(32));
+        expect(() => inspectKindeGuestTransferReservation()).toThrow();
+        expect(localStorage.getItem(key)).toBe(persisted);
     });
 
     it('blocks duplicate reservations and preserves the first choice until cancellation', async () => {
