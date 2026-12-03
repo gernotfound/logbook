@@ -776,6 +776,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             uid: UID, intentId: escrow.handoff.intentId,
             sourceDigest: escrow.handoff.sourceDigest,
             batchId: server.committed?.batchId,
+            replica: server.committed?.replica,
             revision: server.committed!.expectedRevision + 1,
             lastSeq: server.committed!.lastSeq,
             consentRevision: 1, fenceEpoch: 1,

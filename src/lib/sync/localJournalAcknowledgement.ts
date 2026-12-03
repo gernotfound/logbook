@@ -78,6 +78,7 @@ export async function acknowledgeThrough(
             guestD1Ack = parseGuestKindeD1Acknowledgement(
                 delivery.guestKindeD1Acknowledgement, owner, current.guestKindeImport);
             if (guestD1Ack.batchId !== current.cloudflareDelivery.batch.batchId
+                || !equal(guestD1Ack.replica, current.cloudflareDelivery.batch.replica)
                 || guestD1Ack.revision !== current.cloudflareDelivery.batch.expectedRevision + 1
                 || guestD1Ack.lastSeq !== current.cloudflareDelivery.batch.lastSeq
                 || guestD1Ack.fenceEpoch !== current.cloudflareDelivery.batch.expectedFenceEpoch

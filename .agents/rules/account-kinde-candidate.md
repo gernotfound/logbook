@@ -1002,3 +1002,8 @@ l'account può essere ACKed, ma il risultato distingue esplicitamente la
 sorgente divergente. Mai purge, owner cutover o dichiarazione di migrazione
 completa; si conserva il guest e l'escrow anche dopo l'ACK. Il percorso
 resta candidato **non accessibile** nel frontend pubblico identity-only.
+
+Il testimone ACK conserva anche la tupla storica originale della replica
+(`slot`, `replicaId`, `generation`) ricevuta dal batch SHA-bound;
+la sua validazione non assume che una futura replica locale abbia ancora
+lo stesso slot. La verifica della tupla avviene nel commit ACK IndexedDB.

@@ -172,7 +172,7 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         await expect(acknowledgeThrough(
             OWNER, initial.pending.at(-1)!.seq, imported(), [], {},
             { operations: initial.pending, replica: initial.replica!,
-                trustedLegalConsent: consent },
+                trustedLegalConsent: consent, cloudflareBatchId: 'unproven-guest-batch' },
         )).rejects.toThrow(/ACK guest senza ricevuta D1/);
         expect(await get('logbook:v2:' + OWNER)).toBe(original);
         expect((await readLocal(OWNER))?.guestKindeD1Acknowledgement).toBeUndefined();
@@ -183,7 +183,9 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         const ack = {
             format: 1 as const, uid: UID, intentId: importedWitness.intentId,
             sourceDigest: importedWitness.sourceDigest,
-            batchId: 'guest-receipt-original', fenceEpoch: 1,
+            batchId: 'guest-receipt-original',
+            replica: { slot: 's00', replicaId: 'ack-refusal-test', generation: 1 },
+            fenceEpoch: 1,
             consentRevision: 1, revision: 1, lastSeq: 1,
             acknowledgedAt: '2026-12-03T11:00:00.000Z',
         };

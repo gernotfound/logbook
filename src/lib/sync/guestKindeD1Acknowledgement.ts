@@ -6,8 +6,9 @@ const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const HEX_128 = /^[0-9a-f]{32}$/;
 const HEX_256 = /^[0-9a-f]{64}$/;
 const BATCH = /^[A-Za-z0-9_-]{16,128}$/;
+const SLOT = /^s(?:0[0-9]|1[0-5])$/;
 const FIELDS = ['format', 'uid', 'intentId', 'sourceDigest', 'batchId',
-    'fenceEpoch', 'consentRevision', 'revision', 'lastSeq', 'acknowledgedAt']
+    'fenceEpoch', 'consentRevision', 'replica', 'revision', 'lastSeq', 'acknowledgedAt']
     .sort().join(',');
 
 export type GuestKindeD1Acknowledgement = {
@@ -16,6 +17,7 @@ export type GuestKindeD1Acknowledgement = {
     intentId: string;
     sourceDigest: string;
     batchId: string;
+    replica: CloudReplicaBatch['replica'];
     fenceEpoch: number;
     consentRevision: number;
     revision: number;
@@ -34,6 +36,8 @@ export function parseGuestKindeD1Acknowledgement(
 ): GuestKindeD1Acknowledgement {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !imported) invalid();
     const r = raw as Record<string, unknown>;
+    const replica = r.replica && typeof r.replica === 'object' && !Array.isArray(r.replica)
+        ? r.replica as Record<string, unknown> : null;
     if (Object.keys(r).sort().join(',') !== FIELDS || r.format !== 1
         || typeof r.uid !== 'string' || !UID.test(r.uid) || userOwner(r.uid) !== owner
         || r.uid !== imported.uid || r.intentId !== imported.intentId
@@ -41,6 +45,10 @@ export function parseGuestKindeD1Acknowledgement(
         || r.sourceDigest !== imported.sourceDigest
         || typeof r.sourceDigest !== 'string' || !HEX_256.test(r.sourceDigest)
         || typeof r.batchId !== 'string' || !BATCH.test(r.batchId)
+        || !replica || Object.keys(replica).sort().join(',') !== 'generation,replicaId,slot'
+        || typeof replica.slot !== 'string' || !SLOT.test(replica.slot)
+        || typeof replica.replicaId !== 'string' || !replica.replicaId.trim()
+        || !Number.isSafeInteger(replica.generation) || Number(replica.generation) < 1
         || !Number.isSafeInteger(r.fenceEpoch) || Number(r.fenceEpoch) < 1
         || r.consentRevision !== imported.consentRevision
         || !Number.isSafeInteger(r.revision) || Number(r.revision) < 1
@@ -64,6 +72,8 @@ export function guestKindeD1AcknowledgementFromReceipt(
     return {
         format: 1, uid: imported.uid, intentId: imported.intentId,
         sourceDigest: imported.sourceDigest, batchId: batch.batchId,
+        replica: { slot: batch.replica.slot, replicaId: batch.replica.replicaId,
+            generation: batch.replica.generation },
         fenceEpoch: batch.expectedFenceEpoch, consentRevision: batch.consentRevision,
         revision: receipt.revision, lastSeq: receipt.lastSeq,
         acknowledgedAt: new Date().toISOString(),
