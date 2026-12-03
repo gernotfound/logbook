@@ -43,6 +43,16 @@ mantiene residui e GO distinti; fitness pubblico NO-GO.
 segnala account già popolato o con recupero da completare; non sceglie
 cosa sovrascrivere e non tocca l'archivio guest né la D1.
 
+**Preparazione persistita candidata v2.902.0:** il marker
+`guestKindeHandoff` viene scritto nell'archivio guest AEAD in una
+transazione IndexedDB dopo il preflight OAuth+sessione e il primo
+consenso account **separato**. Resta leggibile soltanto con la
+generazione guest attiva; il record non è un'autorizzazione
+trasferibile all'account, non porta il guest in modalità account
+e non abilita nessuna chiamata fitness pubblica.
+Recupero del marker, digest stale e annullamento esplicito sono
+casi separati dalla futura riconciliazione D1.
+
 **Checkpoint storici, non condizioni ancora aperte:** [#1656](https://github.com/gernotfound/logbook/pull/1656) ha integrato lo schema `0022` su `main 6ea022c4` (v2.894.0), applicato separatamente alla D1 Production dopo GO; [#1657](https://github.com/gernotfound/logbook/pull/1657) ha successivamente portato il contesto su `main d2af862c` (v2.895.0). La precedente CI [#46988778795](https://github.com/gernotfound/logbook/actions/runs/46988778795) era `success` su `dfe2dadf`, non sul candidato corrente. Quando furono scritti quei checkpoint, il nuovo login post-schema non era ancora attestato: la verifica successiva è riportata sopra.
 
 **Checkpoint storico CF-03 T2, 30/11/2026:** la [PR #1591](https://github.com/gernotfound/logbook/pull/1591)
