@@ -3,7 +3,8 @@ import type { Exercise, WorkoutRoutine } from '../types';
 import type { MuscleDef } from '../lib/constants/muscles';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
-import { Logic } from '../lib/logic';
+import { MUSCLES } from '../lib/constants/muscles';
+import { generateId } from '../lib/utils/date';
 import { buildExerciseDuplicateOperation } from '../lib/exerciseDuplicateIntent';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { getCachedCatalog } from '../lib/catalog/catalogService';
@@ -107,14 +108,14 @@ export function useTrainingExercises() {
     };
 
     const handleToggleMuscleById = (muscleId: string) => {
-        const m = Logic.MUSCLES.find(mu => mu.id === muscleId);
+        const m = MUSCLES.find(mu => mu.id === muscleId);
         if (m) {
             toggleMuscle(m);
         }
     };
 
     const removeMuscleById = (muscleId: string) => {
-        const muscle = Logic.MUSCLES.find(candidate => candidate.id === muscleId);
+        const muscle = MUSCLES.find(candidate => candidate.id === muscleId);
         if (!muscle) return;
         setSelectedMuscles(current => removeExerciseMuscle(current, muscle));
         setSecondaryMuscles(current => removeExerciseMuscle(current, muscle));
@@ -123,7 +124,7 @@ export function useTrainingExercises() {
     const handleDuplicate = async (ex: Exercise) => {
         if (!isCurrentSession(draftSession)) return;
         try {
-            await persistExercise(buildExerciseDuplicateOperation(ex, library, Logic.generateId('ex')));
+            await persistExercise(buildExerciseDuplicateOperation(ex, library, generateId('ex')));
         } catch (err) {
             if (!isCurrentSession(draftSession)) return;
             console.error(err);
@@ -207,7 +208,7 @@ export function useTrainingExercises() {
             return false;
         }
 
-        const savedExercise = buildExerciseSavePayload(library, editingExId, draft, () => Logic.generateId('ex'));
+        const savedExercise = buildExerciseSavePayload(library, editingExId, draft, () => generateId('ex'));
 
         try {
             assertCurrentDraft();

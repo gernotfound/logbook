@@ -10,6 +10,7 @@ import { formatDuration, normalizeDuration } from '../../../src/lib/utils/durati
 import { generateUniqueName } from '../../../src/lib/utils/string';
 import { mergeActivePains, validateWorkoutRatings } from '../../../src/lib/calc/workoutSession';
 import { getMuscleName } from '../../../src/lib/calc/muscleNames';
+import { MUSCLES } from '../../../src/lib/constants/muscles';
 import {
     calculateCycleSchedule, calculateCycleTimeline, calculateCycleVolume, getNextScheduledRoutine,
 } from '../../../src/lib/calc/planning';
@@ -36,8 +37,15 @@ describe('training action boundaries retain owner-module functions', () => {
         const roots = [
             fileURLToPath(new URL('../../../src/components/Training/', import.meta.url)),
             fileURLToPath(new URL('../../../src/hooks/workout/', import.meta.url)),
+            fileURLToPath(new URL('../../../src/hooks/trainingExercises/', import.meta.url)),
         ];
-        const paths = roots.flatMap(trainingSources);
+        const paths = [
+            ...roots.flatMap(trainingSources),
+            ...[
+                'useLocalToday.ts', 'useTrainingRoutines.ts', 'useTrainingExercises.ts',
+                'useWorkoutSession.ts',
+            ].map(path => fileURLToPath(new URL('../../../src/hooks/' + path, import.meta.url))),
+        ];
         expect(paths.length).toBeGreaterThan(0);
         for (const path of paths) {
             const source = readFileSync(path, 'utf8');
@@ -55,6 +63,7 @@ describe('training action boundaries retain owner-module functions', () => {
         expect(Logic.normalizeDuration).toBe(normalizeDuration);
         expect(Logic.generateUniqueName).toBe(generateUniqueName);
         expect(Logic.getMuscleName).toBe(getMuscleName);
+        expect(Logic.MUSCLES).toBe(MUSCLES);
         expect(Logic.mergeActivePains).toBe(mergeActivePains);
         expect(Logic.validateWorkoutRatings).toBe(validateWorkoutRatings);
         expect(Logic.calculateCycleTimeline).toBe(calculateCycleTimeline);

@@ -1,12 +1,12 @@
 import Fuse from 'fuse.js';
-import { Logic } from '../../lib/logic';
+import { MUSCLES } from '../../lib/constants/muscles';
 import { normalizeStem } from '../../lib/calc/workout';
 export { normalizeStem } from '../../lib/calc/workout';
 import type { MuscleDef } from '../../lib/constants/muscles';
 
 type MuscleRef = Pick<MuscleDef, 'id'>;
 
-const PREPARED_MUSCLES = Logic.MUSCLES.map((muscle) => ({
+const PREPARED_MUSCLES = MUSCLES.map((muscle) => ({
     ...muscle,
     _stemmedName: normalizeStem(muscle.name.toLowerCase())
 }));
@@ -28,7 +28,7 @@ export function filterMuscles(query: string): MuscleDef[] {
     const stemmedQuery = normalizeStem(rawQuery);
     const queryTokens = stemmedQuery.split(/\s+/).filter(Boolean);
 
-    const directMatches = Logic.MUSCLES.filter((muscle) => {
+    const directMatches = MUSCLES.filter((muscle) => {
         const nameLower = muscle.name.toLowerCase();
         if (nameLower.includes(rawQuery)) return true;
         const normalizedName = normalizeStem(nameLower);
@@ -76,8 +76,8 @@ export function getExpandedMuscleIds(musclesList: MuscleRef[]): Set<string> {
         const leftId = `${muscle.id}_left`;
         const rightId = `${muscle.id}_right`;
         if (
-            Logic.MUSCLES.find((candidate) => candidate.id === leftId) &&
-            Logic.MUSCLES.find((candidate) => candidate.id === rightId)
+            MUSCLES.find((candidate) => candidate.id === leftId) &&
+            MUSCLES.find((candidate) => candidate.id === rightId)
         ) {
             set.add(leftId);
             set.add(rightId);
@@ -99,8 +99,8 @@ export function toggleSmartMuscleSelection(
         const leftId = `${toggledMuscle.id}_left`;
         const rightId = `${toggledMuscle.id}_right`;
         if (
-            Logic.MUSCLES.find((candidate) => candidate.id === leftId) &&
-            Logic.MUSCLES.find((candidate) => candidate.id === rightId)
+            MUSCLES.find((candidate) => candidate.id === leftId) &&
+            MUSCLES.find((candidate) => candidate.id === rightId)
         ) {
             toggledIds.push(leftId, rightId);
         } else {
@@ -133,7 +133,7 @@ export function toggleSmartMuscleSelection(
                 const counterpartIndex = finalIds.indexOf(counterpart);
                 if (
                     counterpartIndex !== -1 &&
-                    Logic.MUSCLES.find((candidate) => candidate.id === baseId)
+                    MUSCLES.find((candidate) => candidate.id === baseId)
                 ) {
                     finalIds.splice(Math.max(i, counterpartIndex), 1);
                     finalIds.splice(Math.min(i, counterpartIndex), 1);
@@ -148,6 +148,6 @@ export function toggleSmartMuscleSelection(
     }
 
     return finalIds
-        .map((id) => Logic.MUSCLES.find((muscle) => muscle.id === id))
+        .map((id) => MUSCLES.find((muscle) => muscle.id === id))
         .filter((muscle): muscle is MuscleDef => Boolean(muscle));
 }

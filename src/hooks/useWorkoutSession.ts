@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
-import { Logic } from '../lib/logic';
+import { normalizeDuration } from '../lib/utils/duration';
 import { useWorkoutSetMutations } from './workout/useWorkoutSetMutations';
 import { useWorkoutStart } from './workout/useWorkoutStart';
 import { useWorkoutHistoryEditor } from './workout/useWorkoutHistoryEditor';
@@ -48,7 +48,7 @@ export function useWorkoutSession() {
     const manualDuration = activeWorkout
         ? (activeWorkout.isEditingHistory
             ? (activeWorkout.manualDurationStr ?? activeWorkout.globalDurationStr ?? '00:00:00')
-            : Logic.normalizeDuration(activeWorkout.manualDurationStr || activeWorkout.globalDurationStr || '00:00:00'))
+            : normalizeDuration(activeWorkout.manualDurationStr || activeWorkout.globalDurationStr || '00:00:00'))
         : '00:00:00';
     const pains = (activeWorkout?.pains && Array.isArray(activeWorkout.pains)) ? activeWorkout.pains : [];
 
