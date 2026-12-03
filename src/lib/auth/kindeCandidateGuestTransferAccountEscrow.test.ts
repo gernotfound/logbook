@@ -34,7 +34,6 @@ import { stageCloudflareDelivery, resumeCloudflareDelivery } from '../sync/cloud
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults, unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import { sealLocalJson } from '../sync/secureArchiveCipher';
-import { GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { userOwner } from '../sync/owner';
 import {
@@ -44,7 +43,7 @@ import { stageGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRep
 import { importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
-import { updateArchiveRecord } from '../sync/secureArchiveRepository';
+import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { useAppStore } from '../../store/useAppStore';
 import { inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
