@@ -119,10 +119,23 @@ di dati, una prova di consenso cloud o un batch ACK.
 La revisione dell'envelope aumenta anche per la preparazione e
 la lettura verifica il digest dell'intero envelope originale, inclusi i metadati di recupero, senza
 interpretare revisioni uguali come prova di assenza di modifiche.
-Un tentativo già staged blocca nuovi snapshot OAuth impliciti,
-ma l'archivio guest resta modificabile e recuperabile; in tal
-caso il marker risulta stale e impone nuova scelta esplicita.
-La cancellazione esplicita rimuove soltanto il marker.
+Dopo la persistenza di `guestKindeHandoff`, il gateway IndexedDB
+`updateArchiveRecord('guest')` rifiuta transazionalmente modifiche
+business e metadati da tutte le schede che usano il gateway corrente.
+Dalla prenotazione, `deviceStorage` blocca anche i nuovi salvataggi
+sincroni delle bozze; copie device preesistenti impediscono di considerare
+completa la sorgente. Questo blocco non copre le vecchie versioni della
+PWA né rende `localStorage` un confronto atomico tra schede:
+un'alterazione osservata invalida il digest e sospende l'import,
+preservando le copie.
+
+L'annullamento esplicito del tentativo è recuperabile nell'ordine
+escrow account (se presente) → marker guest → prenotazione. Un escrow
+presente richiede sessione e consenso Kinde indipendenti; se non è
+ancora stato creato, il marker può essere ritirato senza inventare
+un consenso account, ma la sua assenza viene ricontrollata sotto Web
+Lock prima del commit. Un import già registrato nel journal account
+vieta il falso rollback. Nessuna di queste operazioni autorizza purge.
 
 Il candidato prepara ora anche un secondo ciphertext separato,
 `guestKindeAccountEscrowStorageKey(owner)`, sigillato con la DEK
