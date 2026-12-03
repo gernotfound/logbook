@@ -27,7 +27,7 @@ e [Static Assets/smoke #47072960003](https://github.com/gernotfound/logbook/acti
 dal proprietario prima del rollout; lo smoke HTTP non costituisce un
 collaudo reale del witness guest→Kinde.
 
-**Candidato successivo (non montato nella UI):**
+**Candidato successivo (pannello UI isolato, pubblico ancora bloccato):**
 `kindeCandidateGuestTransferStart.ts` prepara la navigazione OAuth
 esplicita della scheda guest con `POST` same-origin e header di intento,
 verifica la risposta JSON, l'issuer HTTPS atteso e il callback dell'app,
@@ -38,6 +38,11 @@ verifica la sessione Kinde e il witness server anche prima del consenso
 account e ricontrolla identità e archivio prima di restituire la sola
 osservazione. Fallimenti, cambio scheda o sorgente non autorizzano
 trasferimento, purge o retry automatici. La prenotazione resta per recupero/annullamento esplicito.
+La UI candidata `KindeCandidateGuestTransitionGate` distingue
+tentativo originale, di altra scheda e scaduto; avvio, verifica e
+annullamento sono azioni esplicite. Il chiamante pubblico non passa
+`candidateIssuerOrigin`, quindi `GuestKindeTransitionGate` mantiene
+il blocco guest→account e non carica questo pannello.
 Il flusso completo richiede ancora consenso account autonomo, merge
 causale, journal owner-scoped e ACK reale; fitness pubblico NO-GO.
 
