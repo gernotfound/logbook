@@ -1,10 +1,8 @@
 import equal from 'fast-deep-equal';
 import { decodeImport, prepareImport } from '../backup';
-import { getCachedCatalog } from '../catalog/catalogService';
 import type { UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { removeUndefinedValuesForFirestore } from '../utils/object';
-import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     type KindeCandidateAccess } from './kindeCandidateClient';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
@@ -13,10 +11,8 @@ import { hydrateKindeCandidateArchive } from '../sync/kindeCandidateArchiveHydra
 import { deliverKindeCandidateJournal } from '../sync/kindeCandidateJournalBridge';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { commitLocal } from '../sync/localSnapshotCommit';
-import { projectDocuments, applyRemoteDocuments } from '../sync/documentProjection';
-import { enforceMonthlyEntityTombstones } from '../sync/monthlyEntityTombstones';
-import { diffDocuments, applySemanticOperations, coversVectorClock, type SemanticOperation } from '../sync/semanticProjection';
-import { sequenceOperationsForBoundedTransactions } from '../sync/syncBatching';
+import { coversVectorClock, type SemanticOperation } from '../sync/semanticProjection';
+import { assertDurableProjection } from '../sync/localJournalProjectionIntegrity';
 import { userOwner } from '../sync/owner';
 import { unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 
@@ -46,38 +42,6 @@ const sameBusiness = (left: UserData, right: UserData) => equal(canonicalBusines
 const includesOperation = (pending: readonly SemanticOperation[], operation: SemanticOperation) =>
     pending.some(candidate => equal(candidate, operation));
 
-/**
- * A bulk restore must be representable by the SAME semantic journal as the
- * production snapshot writer. Reject unrepresentable fields before the first
- * IndexedDB mutation; a successful JSON decode is not sufficient evidence.
- */
-async function assertDurableProjection(current: UserData, desired: UserData,
-    actorId: string, actorSeq: number, clock: Record<string, number>,
-): Promise<void> {
-    const catalog = await getCachedCatalog();
-    const baseDocuments = projectDocuments(current, catalog);
-    const desiredDocuments = projectDocuments(desired, catalog);
-    const provisional = actorSeq + 1;
-    const provisionalClock = { ...clock, [actorId]: provisional };
-    const diff = diffDocuments(baseDocuments, desiredDocuments, actorId, provisional, provisionalClock);
-    const operations = enforceMonthlyEntityTombstones(
-        baseDocuments, desiredDocuments, diff, actorId, provisional, provisionalClock,
-    );
-    const sequenced = sequenceOperationsForBoundedTransactions(operations, actorId, actorSeq, clock);
-    const { documents } = applySemanticOperations(baseDocuments, sequenced.operations);
-    const replayed = applyRemoteDocuments(current, documents, catalog);
-    replayed.pendingConflicts = desired.pendingConflicts;
-    const normalizedReplay = canonicalBusiness(replayed);
-    const normalizedDesired = canonicalBusiness(desired);
-    if (!equal(normalizedReplay, normalizedDesired)) {
-        // Emit a property path, never the health value. An extra *defined*
-        // field still fails; only JSON-elided undefined values are equivalent.
-        const missing = findLossyNormalization(normalizedDesired, normalizedReplay);
-        const unexpected = findLossyNormalization(normalizedReplay, normalizedDesired);
-        const path = (missing ?? unexpected ?? []).join('.') || '<root>';
-        throw new Error(`Backup non rappresentabile dal journal corrente (${path}): ripristino annullato.`);
-    }
-}
 
 /**
  * Candidate-only restore for an already consented Kinde owner. It first

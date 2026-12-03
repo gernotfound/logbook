@@ -7,6 +7,8 @@ import { getCachedCatalog } from '../catalog/catalogService';
 import { applyRemoteDocuments, type DocumentData } from '../sync/documentProjection';
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import { commitLocal } from '../sync/localSnapshotCommit';
+import { assertDurableProjection } from '../sync/localJournalProjectionIntegrity';
+import { removeUndefinedValuesForFirestore } from '../utils/object';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { inspectKindeGuestTransferCollision } from './kindeCandidateGuestTransferCollision';
 import { readBrowserValueStrict } from '../sync/browserStorage';
@@ -407,11 +409,19 @@ export async function stageKindeGuestAccountBusinessImport({
             ...structuredClone(escrow.data),
             legalConsent: first.legalConsent,
         }) as UserData;
+        // A nonempty causal diff is insufficient: fields outside the journal
+        // projection must not disappear behind a durable import witness.
+        // Perform the same lossless rehearsal used for account backup restore.
+        await assertDurableProjection(initial.data, data, initial.actorId,
+            initial.actorSeq, initial.clock);
+        if (!scoped()) throw new KindeCandidateBoundaryError();
         await commitLocal(owner, data, initial.data, scoped, initial.revision,
             undefined, { record, assertReady: assertDestination });
         const saved = await readLocal(owner);
         if (!scoped() || !saved?.guestKindeImport
-            || !sameGuestKindeImport(saved.guestKindeImport, record)) {
+            || !sameGuestKindeImport(saved.guestKindeImport, record)
+            || !equal(removeUndefinedValuesForFirestore(saved.data),
+                removeUndefinedValuesForFirestore(data))) {
             throw new KindeCandidateBoundaryError();
         }
         return 'staged-locally';

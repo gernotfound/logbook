@@ -8,6 +8,7 @@ import { initializeLocal, readLocal } from './localArchiveBootstrap';
 import { createAndMigrateVault } from './secureArchiveMigration';
 import { lockAllVaults } from './secureArchiveSession';
 import { commitLocal } from './localSnapshotCommit';
+import { assertDurableProjection } from './localJournalProjectionIntegrity';
 import { deliverCloudflareJournalCandidate } from './cloudflareJournalCandidate';
 import { importRecordForEscrow, parseGuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import type { GuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
@@ -65,6 +66,24 @@ function scope(record = importRecordForEscrow(escrow())) {
     } };
 }
 describe('guest→Kinde atomic account business + journal candidate', () => {
+    it('rehearses representable business before creating an import witness', async () => {
+        const original = await readLocal(OWNER);
+        expect(original).toBeDefined();
+        await expect(assertDurableProjection(original!.data, imported(),
+            original!.actorId, original!.actorSeq, original!.clock)).resolves.toBeUndefined();
+        expect((await readLocal(OWNER))?.guestKindeImport).toBeUndefined();
+    });
+    it('refuses a local-only conflicted guest field that cannot be replayed as business', async () => {
+        const original = await readLocal(OWNER);
+        expect(original).toBeDefined();
+        const desired = imported();
+        const unexpected = { guestOnlyMarker: 'must-not-be-lost' };
+        // This scenario must not be interpreted as a cloud-representable field.
+        (desired as UserData & { guestOnlyMarker?: unknown }).guestOnlyMarker = unexpected;
+        await expect(assertDurableProjection(original!.data, desired,
+            original!.actorId, original!.actorSeq, original!.clock)).rejects.toThrow();
+        expect((await readLocal(OWNER))?.guestKindeImport).toBeUndefined();
+    });
     it('saves one encrypted business+journal transaction and an untrusted local witness', async () => {
         const original = await readLocal(OWNER);
         expect(original?.revision).toBe(0);
