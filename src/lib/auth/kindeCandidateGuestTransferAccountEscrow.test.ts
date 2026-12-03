@@ -1786,13 +1786,14 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
     it('refuses the next stage when the owner session changes during D1 readback', async () => {
         const f = await preparedGuestPartialD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
+        let sameSession = true;
         vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
             .mockImplementationOnce(async () => {
-                invalidateSession();
+                sameSession = false;
                 return f.observation;
             });
         await expect(stageNextKindeGuestImportD1Batch({
-            expected: principal, stillCurrent: () => true,
+            expected: principal, stillCurrent: () => sameSession,
             browserCookies: cookie, send: mockedAccess(false, 2),
         })).rejects.toThrow();
         expect(f.commit).toHaveBeenCalledTimes(1);
