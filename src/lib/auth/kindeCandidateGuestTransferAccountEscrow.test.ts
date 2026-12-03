@@ -362,6 +362,55 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(escrow.guestCiphertextDigest).toMatch(/^[a-f0-9]{64}$/);
     });
 
+    it('refuses an authenticated empty-looking D1 root with causal history', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        const legalConsent = {
+            hasAcceptedTerms: true, hasAcceptedHealthData: true,
+            acceptedAt: signedConsent.acceptedAt,
+            privacyVersion: LEGAL_VERSIONS.privacy,
+            termsVersion: LEGAL_VERSIONS.terms,
+        };
+        const empty = UserDataSchema.parse({ legalConsent }) as UserData;
+        const grant = await createAndMigrateVault(OWNER);
+        try {
+            await initializeLocal(OWNER, empty);
+            await updateArchiveRecord<LocalEnvelope>(OWNER, record => {
+                if (!record) throw new Error('Account missing');
+                return { ...record, actorId: 's00', actorSeq: 0, clock: {},
+                    consentRevision: 1,
+                    replica: { slot: 's00', replicaId: 'account-replica-test',
+                        generation: 1, leaseUntilMs: Date.now() + 60_000,
+                        checkpointAtMs: Date.now() },
+                };
+            });
+            vi.spyOn(checkpointBridge, 'inspectKindeCandidateCloudCheckpoint')
+                .mockResolvedValue({
+                    kind: 'checkpoint-observed', principal, legalConsent,
+                    checkpoint: {
+                        revision: 3, fenceEpoch: 1, consentRevision: 1,
+                        // The data is empty but a real account root exists;
+                        // its stamped causal history must not be overwritten.
+                        documents: new Map([['', {
+                            business: { profile: {} },
+                            dataSchemaVersion: 3,
+                            sync: { protocolVersion: 3, clock: { s01: 1 }, fields: {} },
+                        }]]),
+                    },
+                } as Awaited<ReturnType<typeof checkpointBridge.inspectKindeCandidateCloudCheckpoint>>);
+            const bytes = await get('logbook:v2:' + OWNER);
+            await expect(stageKindeGuestAccountBusinessImport({
+                expected: principal, stillCurrent: () => true,
+                browserCookies: cookie, send: mockedAccess(false, 2),
+            })).rejects.toThrow(/storia causale/);
+            expect(await get('logbook:v2:' + OWNER)).toBe(bytes);
+            expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+        } finally { grant.release(); }
+    });
+
     it('does not import escrow while the browser is still in guest mode', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());

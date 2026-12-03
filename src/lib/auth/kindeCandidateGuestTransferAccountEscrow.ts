@@ -388,8 +388,12 @@ export async function stageKindeGuestAccountBusinessImport({
         // A D1 conflict can materialize on another device even while local
         // ciphertext is empty; never overwrite it with an implicit guest-first
         // import. The eventual D1 commit still performs its own CAS.
-        if (hasUserData(remote)) {
-            throw new Error('Account D1 già contenente dati: scelta esplicita necessaria.');
+        // Empty *business* is not an empty causal history: an authenticated
+        // root/month that was subsequently cleared can still carry field stamps
+        // and deletions. The first import is admitted only on a document-free
+        // D1 checkpoint; any other account needs explicit reconciliation.
+        if (observed.checkpoint.documents.size !== 0 || hasUserData(remote)) {
+            throw new Error('Account D1 con documenti o storia causale: scelta esplicita necessaria.');
         }
         const baseline = { ...remote, legalConsent: first.legalConsent };
         const source = {

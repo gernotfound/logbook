@@ -928,3 +928,8 @@ nessuna copia viene cancellata. Il fingerprint non è una freeze
 transazionale cross-tab, non prova un ACK D1 e non autorizza il cleanup.
 Il formato 1 dell'escrow non è mai stato rilasciato sul frontend pubblico
 e il candidato non ne effettua un upgrade che perderebbe la provenienza.
+
+Lo scan D1 per ammettere il **primo import** deve essere privo di documenti,
+non soltanto privo di dati visibili: un root o mese svuotato può ancora
+conservare tombstone e metadati causali. Ogni documento esistente impone
+una riconciliazione separata e preserva l'account, senza priorità guest.
