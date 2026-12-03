@@ -97,7 +97,8 @@ describe('candidate account-side recovery without an available Kinde session', (
     it('invalidates an in-flight recovery after a cross-tab mutation, never confirming reload', async () => {
         let capturedCurrent: (() => boolean) | undefined;
         let release!: () => void;
-        vi.mocked(reopenOriginalKindeGuestViewCandidate).mockImplementationOnce(async ({ stillCurrent }) => {
+        vi.mocked(reopenOriginalKindeGuestViewCandidate).mockImplementationOnce(async options => {
+            const stillCurrent = options?.stillCurrent;
             capturedCurrent = stillCurrent;
             await new Promise<void>(resolve => { release = resolve; });
             if (!stillCurrent?.()) throw new Error('Guest changed during verification');

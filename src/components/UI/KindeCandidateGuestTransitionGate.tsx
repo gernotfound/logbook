@@ -261,7 +261,7 @@ export function KindeCandidateGuestTransitionGate({
     const own = reservation.kind === 'own-tab';
     const foreign = reservation.kind === 'other-tab';
     const expired = (own || foreign) && reservation.expired;
-    const needsReload = modeSelected.current || transferStep?.kind === 'mode-selected-reload-required';
+    const needsReload = transferStep?.kind === 'mode-selected-reload-required';
 
     return (
         <section ref={dialogRef} role="dialog" aria-modal="true" aria-busy={busy} tabIndex={-1}

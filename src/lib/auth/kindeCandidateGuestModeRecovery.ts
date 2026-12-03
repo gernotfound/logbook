@@ -74,7 +74,7 @@ export async function reopenOriginalKindeGuestViewCandidate({
             && session.guestSessionId === generation
             && isCurrentSession(session) && isActiveGuestSession()
             && isGuestKindeTransferHealthConsentClear()
-            && readBrowserValueStrict(INTENT) !== null;
+            && equal(readKindeGuestTransferIntentForModeRecovery(), intent);
         let grant: Awaited<ReturnType<typeof createAndMigrateVault>> | null = null;
         try {
             if (!current()) throw new Error('Generazione ospite non più attiva.');
