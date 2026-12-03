@@ -132,7 +132,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
         await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:account');
         vi.mocked(readLocal).mockResolvedValue({
             guestKindeImport: { intentId: 'original' },
-        } as Awaited<ReturnType<typeof readLocal>>);
+        } as unknown as Awaited<ReturnType<typeof readLocal>>);
         const session = getSession();
         mount(session);
         fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
