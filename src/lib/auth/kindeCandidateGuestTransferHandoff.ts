@@ -117,6 +117,9 @@ export async function stageKindeGuestTransferHandoff({
     if (observed.reservationId !== intent.id
         || !equal(intent.source, source.witness)) throw new KindeCandidateBoundaryError();
 
+    if (!Number.isSafeInteger(source.witness.sourceRevision + 1)) {
+        throw new KindeCandidateBoundaryError();
+    }
     const digest = await sourceDigest(source.data);
     requireGuestSession(fence.stillCurrent);
     const marker: GuestKindeHandoffRecord = {
@@ -164,4 +167,40 @@ export async function stageKindeGuestTransferHandoff({
     if (!fence.stillCurrent() || !saved
         || !equal(saved.guestKindeHandoff, marker)) throw new KindeCandidateBoundaryError();
     return { ...marker };
+}
+
+/**
+ * An explicit cancellation retires ONLY the guest-vault handoff observation.
+ * It never changes the OAuth session/reservation, business data, sync journal,
+ * D1 state or guest activation flag. A crash during this IDB transaction
+ * leaves either the intact marker or the fully retired marker, not a half-copy.
+ */
+export async function retireStagedKindeGuestHandoffExplicitly(
+    expectedIntentId: string,
+    stillCurrent: () => boolean = () => true,
+): Promise<void> {
+    if (!/^[0-9a-f]{32}$/.test(expectedIntentId)) throw new KindeCandidateBoundaryError();
+    const session = captureSession();
+    const current = () => stillCurrent() && session.owner === 'guest'
+        && isCurrentSession(session) && isActiveGuestSession();
+    requireGuestSession(current);
+    await withGuestLifecycleLock(async () => {
+        requireGuestSession(current);
+        const key = requireUnlockedLocalKey('guest');
+        const vault = readVaultControl('guest');
+        if (!vault || vault.phase !== 'active') throw new KindeCandidateBoundaryError();
+        await updateArchiveRecord<LocalEnvelope>('guest', raw => {
+            requireGuestSession(current);
+            if (requireUnlockedLocalKey('guest') !== key
+                || !equal(vault, readVaultControl('guest'))) throw new KindeCandidateBoundaryError();
+            const local = validateLocalEnvelope(raw, 'guest');
+            const witness = local?.guestKindeHandoff;
+            if (!local || !witness || witness.intentId !== expectedIntentId
+                || witness.guestGeneration !== session.guestSessionId
+                || witness.guestConsentMarker !== (session.consentMarker ?? null)
+                || witness.vaultEpoch !== vault.epoch
+                || !Number.isSafeInteger(local.revision + 1)) throw new KindeCandidateBoundaryError();
+            return { ...local, revision: local.revision + 1, guestKindeHandoff: undefined };
+        });
+    });
 }
