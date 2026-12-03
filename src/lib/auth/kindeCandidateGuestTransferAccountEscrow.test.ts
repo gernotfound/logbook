@@ -269,6 +269,19 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(guestKey)).toMatch(/^tlb-sealed:v1:/);
     });
 
+    it('also blocks fresh-vault provisioning under a completed purge fence if escrow bytes survived', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        await purgeOwnerLocalData(OWNER);
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+        // Simulate an orphan IDB record left by an interrupted/older purge.
+        const orphan = 'tlb-sealed:v1:orphan-ciphertext';
+        await set(ESCROW_KEY, orphan);
+        await expect(createAndMigrateVault(OWNER)).rejects.toThrow();
+        expect(await get(ESCROW_KEY)).toBe(orphan);
+        expect(await get(guestKey)).toMatch(/^tlb-sealed:v1:/);
+    });
+
     it('does not mint a new account DEK over orphan ciphertext after control loss', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
