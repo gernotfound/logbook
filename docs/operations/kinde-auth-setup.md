@@ -5,16 +5,27 @@
 
 **Quando leggere:** configurazione Kinde, email/password, Google, OAuth/sessioni, callback e collaudi del provider. **Non inferire:** prove datate di login non attestano fitness account, consenso, recupero, email reset o Safari; lo stato live richiede readback competente.
 
-**Verifica post-schema successiva (03/12/2026):** il product owner ha
-completato un nuovo login su `thelogbook.me` in finestra privata, ha
-mostrato la PWA con sessione Kinde verificata e ha riferito zero errori
-console. Il readback D1 applicativa conferma **una sessione non revocata
-né scaduta creata dopo la migration `0022`**; Recovery `5/sealed`.
-La PR #1655 rimane un candidato non distribuito: questo test copre il
-login ordinario, non il witness OAuth guest e non il fitness. I checkpoint
-precedenti sotto restano storici; risultati correnti nella #1063.
+**Stato di rilascio verificato (03/12/2026):** [PR #1655](https://github.com/gernotfound/logbook/pull/1655)
+integrata su `main 1e59bbfb`, versione **2.897.0**. Il witness nel callback
+e nella sessione Kinde è distribuito: [CI main #47072131341](https://github.com/gernotfound/logbook/actions/runs/47072131341),
+[API/AuthGate #47072600979](https://github.com/gernotfound/logbook/actions/runs/47072600979),
+[Kinde #47072795577](https://github.com/gernotfound/logbook/actions/runs/47072795577),
+[Static Assets e smoke #47072960003](https://github.com/gernotfound/logbook/actions/runs/47072960003)
+tutti `success`; readback Cloudflare dei quattro Worker al 100%.
+La D1 applicativa mostra `22/22` e Recovery `5/5 sealed/generation 1`.
+Il proprietario aveva verificato un login Kinde ordinario post-schema
+prima del rollout; nessun tentativo guest→Kinde witness è stato
+collaudato end-to-end con il provider dopo la distribuzione.
 
-**Stato candidato verificato su GitHub (03/12/2026):** `main 3c8c216f` (v2.896.0), [PR draft #1655](https://github.com/gernotfound/logbook/pull/1655) su `97360d29` (candidata v2.897.0), senza commit di `main` mancanti. La [Milestone Verification #47066878189](https://github.com/gernotfound/logbook/actions/runs/47066878189) è `success` sullo SHA esatto, compresi Canonical Verification e CodeQL. La versione Kinde HTTP osservata su Cloudflare rimane quella precedente alla PR; questi gate non provano il witness nel runtime e non autorizzano merge, deploy OAuth o fitness pubblico.
+**Preparazione tecnica successiva, solo candidato:** il nuovo adapter
+`src/lib/auth/kindeCandidateGuestTransferStart.ts` lega la prenotazione
+guest all'avvio OAuth via POST same-origin e risposta JSON (non al form
+del login ordinario), imponendo issuer Kinde HTTPS pin-nato, callback
+dell'app e ricontrollo della generazione guest prima della navigazione.
+Non è collegato alla schermata pubblica, non conferisce consenso account,
+non legge/scrive dati salute cloud e non rimuove il guest: fallimenti e
+tentativi scaduti richiedono recupero/annullamento esplicito. La #1063
+mantiene residui e GO distinti; fitness pubblico NO-GO.
 
 **Checkpoint storici, non condizioni ancora aperte:** [#1656](https://github.com/gernotfound/logbook/pull/1656) ha integrato lo schema `0022` su `main 6ea022c4` (v2.894.0), applicato separatamente alla D1 Production dopo GO; [#1657](https://github.com/gernotfound/logbook/pull/1657) ha successivamente portato il contesto su `main d2af862c` (v2.895.0). La precedente CI [#46988778795](https://github.com/gernotfound/logbook/actions/runs/46988778795) era `success` su `dfe2dadf`, non sul candidato corrente. Quando furono scritti quei checkpoint, il nuovo login post-schema non era ancora attestato: la verifica successiva è riportata sopra.
 
