@@ -72,6 +72,16 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
     });
 
+    it('does not open account editors over orphan guest ciphertext even if its reservation was lost', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
+        mount();
+        expect(await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:orphan-guest-no-intent');
+    });
+
     it('blocks account editors if a guest reservation survived without an account escrow', async () => {
         localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'guest-attempt');
         mount();

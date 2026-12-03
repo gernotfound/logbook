@@ -778,6 +778,24 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
 
+    it('refuses offline guest recovery for a foreign or replaced transfer reservation', async () => {
+        const originalIntent = await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
+        await selectKindeGuestAccountModeCandidate({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedGuestModeHandoffAccess(),
+        });
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get(ESCROW_KEY);
+        localStorage.setItem('logbook:v2:guest:kinde-transfer-intent',
+            JSON.stringify({ ...originalIntent, id: 'f'.repeat(32) }));
+        await expect(reopenOriginalKindeGuestViewCandidate()).rejects.toThrow();
+        expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(accountBytes);
+    });
+
     it('preserves account-mode recovery when original guest ciphertext is corrupted', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());

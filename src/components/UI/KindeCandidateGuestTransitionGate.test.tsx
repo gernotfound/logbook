@@ -18,6 +18,7 @@ import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidat
 import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGuestTransferHandoff';
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
+import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferStart', () => ({
     beginKindeGuestTransferOAuth: vi.fn(),
@@ -52,6 +53,9 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferEscrowPreparation', () => ({
 vi.mock('../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight', () => ({
     inspectKindeGuestOwnerSwitchPreflight: vi.fn(),
 }));
+vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
+    selectKindeGuestAccountModeCandidate: vi.fn(),
+}));
 
 const ISSUER = 'https://kinde.example';
 const intent: KindeGuestTransferIntent = {
@@ -68,8 +72,9 @@ const source: KindeGuestTransferSource = {
 };
 let reservation: KindeGuestTransferReservationState;
 
-const mount = (issuerOrigin: string | null = ISSUER, onClose = vi.fn()) => {
-    const props = issuerOrigin === null ? {} : { candidateIssuerOrigin: issuerOrigin };
+const mount = (issuerOrigin: string | null = ISSUER, onClose = vi.fn(),
+    candidateReload?: () => void) => {
+    const props = issuerOrigin === null ? {} : { candidateIssuerOrigin: issuerOrigin, candidateReload };
     return {
         onClose,
         ...render(<GuestKindeTransitionGate onClose={onClose} {...props} />),
@@ -109,9 +114,87 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             intentId: intent.id, targetUid: 'k_' + 'A'.repeat(43),
             sourceDigest: 'a'.repeat(64),
         });
+        vi.mocked(selectKindeGuestAccountModeCandidate).mockResolvedValue({
+            kind: 'account-mode-selected-guest-preserved', reloadRequired: true,
+            uid: 'k_' + 'A'.repeat(43), intentId: intent.id,
+        });
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
             reservation = { kind: 'absent' };
         });
+    });
+
+    it('offers the candidate mode pivot only after explicit account consent, escrow and copy verification', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        const uid = 'k_' + 'A'.repeat(43);
+        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
+            kind: 'oauth-return-observed', reservationId: intent.id,
+            principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'consent-confirmed',
+            principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
+            legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
+                acceptedAt: new Date().toISOString() },
+        });
+        const onClose = vi.fn();
+        const reload = vi.fn();
+        mount(ISSUER, onClose, reload);
+        await candidateDialog();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Prepara copia cifrata per il nuovo account',
+        }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
+        expect(await screen.findByRole('button', {
+            name: 'Passa all’account conservando i dati ospite',
+        })).toBeTruthy();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', {
+            name: 'Passa all’account conservando i dati ospite',
+        }));
+        await waitFor(() => {
+            expect(selectKindeGuestAccountModeCandidate).toHaveBeenCalledTimes(1);
+            expect(reload).toHaveBeenCalledTimes(1);
+        });
+        expect(screen.getByText(/Modalità account selezionata/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Annulla in sicurezza/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Torna alla modalità locale' })).toBeNull();
+        await act(async () => { window.dispatchEvent(new Event('storage')); });
+        expect(screen.getByRole('button', { name: 'Ricarica per continuare nell’account' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Ricarica per continuare nell’account' }));
+        expect(reload).toHaveBeenCalledTimes(2);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
+    it('keeps the original guest controls when the account mode pivot fails', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        const uid = 'k_' + 'A'.repeat(43);
+        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
+            kind: 'oauth-return-observed', reservationId: intent.id,
+            principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'consent-confirmed',
+            principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
+            legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
+                acceptedAt: new Date().toISOString() },
+        });
+        vi.mocked(selectKindeGuestAccountModeCandidate).mockRejectedValueOnce(new Error('Old guest tab changed'));
+        const reload = vi.fn();
+        mount(ISSUER, vi.fn(), reload);
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Prepara copia cifrata per il nuovo account' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Passa all’account conservando i dati ospite' }));
+        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Torna alla modalità locale' })).toBeTruthy();
+        expect(reload).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
     it('never mounts the candidate without an explicitly configured trusted issuer', () => {
