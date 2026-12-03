@@ -1,4 +1,9 @@
 import equal from 'fast-deep-equal';
+import type { UserData } from '../../types';
+import { UserDataSchema } from '../schema';
+import { getCachedCatalog } from '../catalog/catalogService';
+import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
+import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
@@ -148,18 +153,14 @@ export async function deliverKindeGuestImportD1Batch({
             if (initial.guestKindeD1Acknowledgement) {
                 // A primary revision match is insufficient to authenticate an
                 // already-ACKed prefix after a crash or restore.
-                const { inspectKindeCandidateCloudCheckpoint } = await import('../sync/kindeCandidateCheckpointBridge');
-                const { proveGuestKindeImportPrefix } = await import('../sync/guestKindeImportPrefixProof');
-                const { getCachedCatalog } = await import('../catalog/catalogService');
-                const { UserDataSchema } = await import('../schema');
-                const observation = await inspectKindeCandidateCloudCheckpoint({
+                 const observation = await inspectKindeCandidateCloudCheckpoint({
                     expected, stillCurrent: scoped, send, browserCookies,
                     keyPurpose: 'recovery-inspect',
                 });
                 requireScoped();
                 const source = UserDataSchema.parse({
                     ...structuredClone(escrow.data), legalConsent: first.legalConsent,
-                });
+                }) as UserData;
                 const proof = proveGuestKindeImportPrefix(
                     { ...initial, cloudflareDelivery: undefined },
                     source, observation.checkpoint, control, await getCachedCatalog(),

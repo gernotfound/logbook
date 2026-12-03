@@ -97,7 +97,9 @@ function matchesOriginalImport(
         actor, 1, firstClock,
     );
     const compiled = sequenceOperationsForBoundedTransactions(changes, actor, 0, {});
-    const expectedSeqByPath = new Map(compiled.operations.map(op => [op.docPath, op.seq]));
+    const expectedSeqByPath = new Map<string, number>(
+        compiled.operations.map(op => [op.docPath, op.seq]),
+    );
     if (!localDocuments.size || checkpoint.documents.size !== localDocuments.size
         || accountDocuments.size !== localDocuments.size
         || originalDocuments.size !== localDocuments.size
