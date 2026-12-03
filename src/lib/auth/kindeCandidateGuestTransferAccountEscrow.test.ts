@@ -25,7 +25,7 @@ import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
 import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
-import { stageKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
+import { stageKindeGuestImportD1Batch, stageNextKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { planGuestKindeImportBatches } from '../sync/guestKindeImportBatchSchedule';
 import { boundedPendingTransactionBatch } from '../sync/syncBatching';
@@ -363,6 +363,26 @@ async function preparedGuestPartialD1Readback() {
     fixture.controlRead.mockResolvedValue(control).mockClear();
     return { ...fixture, committed, documents, observation, control,
         initialPending, originalAccount };
+}
+
+
+async function preparedGuestNextD1Staging() {
+    const f = await preparedGuestPartialD1Readback();
+    // The next uncommitted paths must be absent on the CURRENT D1 revision.
+    f.remoteRead.mockImplementation(async (paths: string[]) => ({
+        revision: f.control.revision, fenceEpoch: 1, consentRevision: 1,
+        documents: paths.map(path => ({ path, revision: null, document: null })),
+    }));
+    f.receipt.mockImplementation(async (batch: CloudReplicaBatch) => {
+        if (f.server.committed?.batchId !== batch.batchId) return null;
+        return { revision: batch.expectedRevision + 1, lastSeq: batch.lastSeq };
+    });
+    const staging = await stageNextKindeGuestImportD1Batch({
+        expected: principal, stillCurrent: () => true,
+        browserCookies: cookie, send: mockedAccess(false, 5),
+    });
+    expect(staging).toMatchObject({ kind: 'staged' });
+    return { ...f, staging };
 }
 
 describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
@@ -1577,6 +1597,156 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             revision: f.committed.expectedRevision + 1,
         });
         expect(await get('logbook:v2:' + OWNER)).toBe(f.originalAccount);
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+    });
+
+
+    it('can explicitly seal only the first prefix of a large guest import without a D1 write', async () => {
+        const f = await preparedGuestD1Batch({
+            extraGuestMonths: 10, skipBatchStage: true,
+        });
+        expect(await stageKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 5),
+            allowPartialImport: true,
+        })).toMatchObject({ kind: 'staged' });
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.cloudflareDelivery?.operations.length).toBeGreaterThan(0);
+            expect(local.cloudflareDelivery!.operations.length).toBeLessThan(local.pending.length);
+            expect(local.guestKindeD1Acknowledgement).toBeUndefined();
+        } finally { grant.release(); }
+        expect(f.commit).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+    });
+
+    it('seals a second prefix only after full D1 readback and retains the prior ACK', async () => {
+        const f = await preparedGuestNextD1Staging();
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeD1Acknowledgement).toMatchObject({
+                revision: f.committed.expectedRevision + 1,
+                lastSeq: f.committed.lastSeq,
+            });
+            expect(local.cloudflareDelivery).toMatchObject({
+                batch: { expectedRevision: f.control.revision },
+            });
+            expect(local.cloudflareDelivery!.operations[0].seq).toBeGreaterThan(f.committed.lastSeq);
+            expect(local.pending.length).toBe(f.initialPending - f.committed.lastSeq);
+        } finally { grant.release(); }
+        expect(f.commit).toHaveBeenCalledTimes(1);
+        expect(f.server.committed).toEqual(f.committed);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
+    it('commits a second sealed prefix with a new receipt, never replays the earlier writer', async () => {
+        const f = await preparedGuestNextD1Staging();
+        const firstAck = f.committed;
+        const outcome = await deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 3),
+        });
+        expect(outcome).toBe('account-acknowledged-guest-intact');
+        const second = f.server.committed!;
+        expect(second.batchId).not.toBe(firstAck.batchId);
+        expect(second.expectedRevision).toBe(firstAck.expectedRevision + 1);
+        expect(second.lastSeq).toBeGreaterThan(firstAck.lastSeq);
+        expect(f.commit).toHaveBeenCalledTimes(2);
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.cloudflareDelivery).toBeUndefined();
+            expect(local.pending).toHaveLength(0);
+            expect(local.guestKindeD1Acknowledgement).toMatchObject({
+                batchId: second.batchId, revision: second.expectedRevision + 1,
+                lastSeq: second.lastSeq,
+            });
+            const escrow = (await readGuestKindeAccountEscrow(OWNER))!;
+            expect(local.data.history).toEqual(escrow.data.history);
+        } finally { grant.release(); }
+        const allDocuments = new Map(f.documents);
+        for (const { path, document } of second.documents) {
+            allDocuments.set(path, readAccountCloudDocument(
+                document, 'synthetic second D1 prefix', UID, path,
+                new Uint8Array(32).fill(37),
+            ));
+        }
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockResolvedValue({ ...f.observation, checkpoint: {
+                ...f.observation.checkpoint, revision: second.expectedRevision + 1,
+                documents: allDocuments,
+            } });
+        f.controlRead.mockResolvedValue({
+            ...f.control, revision: second.expectedRevision + 1,
+            replicas: { s00: { ...f.control.replicas.s00,
+                lastSeq: second.lastSeq,
+                checkpointClock: { s00: second.lastSeq },
+            } },
+        });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toMatchObject({
+            kind: 'account-readback-confirmed-guest-intact',
+            revision: second.expectedRevision + 1,
+            documentCount: allDocuments.size,
+        });
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+    });
+
+    it('retains the second batch ciphertext after lost response and ACKs only its original receipt', async () => {
+        const f = await preparedGuestNextD1Staging();
+        const before = await get('logbook:v2:' + OWNER);
+        const old = f.committed;
+        f.commit.mockImplementationOnce(async () => {
+            throw new Error('Second D1 batch offline before commit');
+        });
+        await expect(deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 3),
+        })).rejects.toThrow(/offline/);
+        expect(await get('logbook:v2:' + OWNER)).toBe(before);
+        const grant = await unlockVaultForOwner(OWNER);
+        let batch: CloudReplicaBatch;
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeD1Acknowledgement?.lastSeq).toBe(old.lastSeq);
+            batch = structuredClone(local.cloudflareDelivery!.batch);
+        } finally { grant.release(); }
+        // The server may have committed while its response was lost.
+        // Confirm only those unchanged, authenticated ciphertext bytes.
+        f.server.committed = structuredClone(batch);
+        expect(await deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toBe('account-acknowledged-guest-intact');
+        expect(f.commit).toHaveBeenCalledTimes(2);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
+    it('refuses another prefix when D1 advanced or the guest ciphertext diverged', async () => {
+        const f = await preparedGuestPartialD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        f.controlRead.mockResolvedValue({
+            ...f.control, revision: f.control.revision + 1,
+        });
+        expect(await stageNextKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        f.controlRead.mockResolvedValue(f.control);
+        await set(guestKey, 'tlb-sealed:v1:guest-mutated-after-ACK');
+        expect(await stageNextKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(f.commit).toHaveBeenCalledTimes(1);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
     });
 
