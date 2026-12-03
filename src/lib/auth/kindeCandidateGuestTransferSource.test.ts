@@ -7,6 +7,7 @@ import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
 import { writeDeviceValue, readDeviceValueStrict, protectedDeviceKey } from '../sync/deviceStorage';
+import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { lockAllVaults, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
@@ -998,6 +999,10 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         const intent = await reserveKindeGuestTransferIntent(source, 'register');
         const sealedKey = protectedDeviceKey(name, 'guest');
         sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        // A new JS realm can reopen the same guest vault without adopting
+        // the tab receipt: the shared denial must still be in force.
+        lockAllVaults();
+        await createAndMigrateVault('guest');
         expect(() => writeDeviceValue(name, 'foreign-tab-edit', 'guest'))
             .toThrow(GuestKindeTransferFrozenError);
         expect(() => writeDeviceValue(name, null, 'guest'))
@@ -1067,6 +1072,23 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         });
         await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/recuperi ancora da gestire/);
         expect(await get(guestKey)).toBe(ciphertext);
+    });
+
+    it('refuses late legacy-tab device bytes even when the sealed IDB handoff is unchanged', async () => {
+        const { record } = await stage();
+        const original = await get(guestKey);
+        const lateKey = 'logbook:v2:guest:sealed:draft:buffered:late-legacy-tab';
+        localStorage.setItem(lateKey, 'tlb-sealed:v1:unverified-independent-copy');
+        // A same-origin old tab can bypass the new synchronous deny-only
+        // guard. The separate device inventory must still block import.
+        await expect(readGuestKindeSourceCiphertextDigest())
+            .rejects.toThrow(/bozze o recuperi/);
+        expect(await get(guestKey)).toBe(original);
+        expect(localStorage.getItem(lateKey)).toBe('tlb-sealed:v1:unverified-independent-copy');
+        await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
+            kind: 'staged', source: 'intact', record,
+        });
+        // The intact IDB witness alone is deliberately not an import grant.
     });
 
     it('recovers the exact sealed marker after destroying the in-memory key grant', async () => {
