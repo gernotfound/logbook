@@ -1471,6 +1471,24 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                 cloudDocumentCountExact: f.documents.size
                     === Object.keys(local.syncMetaByDocument).length,
             };
+            const localDocs = projectDocuments(local.data, catalog);
+            const sourceDocs = projectDocuments(source, catalog);
+            const localBusinessByPath = localDocs.size === sourceDocs.size
+                && [...sourceDocs].every(([path, business]) =>
+                    localDocs.has(path) && equal(localDocs.get(path), business));
+            const expectedBase = applyRemoteDocuments(empty, expectedCloud, catalog);
+            const businessPaths = {
+                sourceToAccount: findLossyNormalization(source, local.data)?.join('.') ?? null,
+                accountToSource: findLossyNormalization(local.data, source)?.join('.') ?? null,
+                baselineToAccount: findLossyNormalization(expectedBase, local.baseline)?.join('.') ?? null,
+                accountToBaseline: findLossyNormalization(local.baseline, expectedBase)?.join('.') ?? null,
+                equivalentDocumentSets: localBusinessByPath,
+            };
+            expect.soft(businessPaths, 'partial ACK changed business paths only').toEqual({
+                sourceToAccount: null, accountToSource: null,
+                baselineToAccount: null, accountToBaseline: null,
+                equivalentDocumentSets: true,
+            });
             expect.soft(diagnostic, 'independent partial ACK invariant shapes only').toEqual(
                 Object.fromEntries(Object.keys(diagnostic).map(key => [key, true])),
             );
