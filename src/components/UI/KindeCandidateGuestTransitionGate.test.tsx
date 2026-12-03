@@ -44,8 +44,8 @@ const source: KindeGuestTransferSource = {
 };
 let reservation: KindeGuestTransferReservationState;
 
-const mount = (issuerOrigin: string | undefined = ISSUER, onClose = vi.fn()) => {
-    const props = issuerOrigin === undefined ? {} : { candidateIssuerOrigin: issuerOrigin };
+const mount = (issuerOrigin: string | null = ISSUER, onClose = vi.fn()) => {
+    const props = issuerOrigin === null ? {} : { candidateIssuerOrigin: issuerOrigin };
     return {
         onClose,
         ...render(<GuestKindeTransitionGate onClose={onClose} {...props} />),
@@ -75,7 +75,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
     });
 
     it('never mounts the candidate without an explicitly configured trusted issuer', () => {
-        mount(undefined);
+        mount(null);
         expect(screen.getByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Accedi con Kinde' })).toBeNull();
         expect(inspectKindeGuestTransferReservation).not.toHaveBeenCalled();
