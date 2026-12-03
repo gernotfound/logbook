@@ -1,4 +1,10 @@
 import equal from 'fast-deep-equal';
+import type { UserData } from '../../types';
+import { UserDataSchema } from '../schema';
+import { getCachedCatalog } from '../catalog/catalogService';
+import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
+import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
+import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
 import { sameGuestKindeImport, importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
@@ -171,6 +177,173 @@ export async function stageKindeGuestImportD1Batch({
             || !equal(saved.cloudflareDelivery.operations, operations)
             || !saved.guestKindeImport
             || !sameGuestKindeImport(saved.guestKindeImport, initial.guestKindeImport!)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        return { kind: 'staged', batchId, pendingCount: operations.length };
+    } finally {
+        accountKey?.fill(0);
+        grant.release();
+    }
+}
+
+/**
+ * Stage ONLY the next original causal prefix after independent complete D1
+ * readback of an earlier ACK. Nothing here submits ciphertext or cuts over
+ * guest ownership. Any disagreement retains account journal and both vaults.
+ */
+export async function stageNextKindeGuestImportD1Batch({
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    expected: Readonly<Principal>;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<KindeGuestImportD1Staging> {
+    const prefix = await inspectKindeGuestImportD1Readback({
+        expected, stillCurrent, send, browserCookies,
+    });
+    if (prefix.kind !== 'account-prefix-confirmed-guest-intact') {
+        return { kind: 'reconciliation-required' };
+    }
+    const owner = userOwner(expected.uid);
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const current = () => fence.stillCurrent()
+        && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision);
+    const requireCurrent = () => {
+        if (!current()) throw new KindeCandidateBoundaryError();
+    };
+    requireCurrent();
+    const request = { stillCurrent: current, send, browserCookies };
+    const first = await readKindeCandidateAccess(request);
+    if (first.kind !== 'consent-confirmed'
+        || !equal(first.principal, expected)) throw new KindeCandidateBoundaryError();
+    requireCurrent();
+    const grant = await unlockVaultForOwner(owner, current);
+    const scoped = () => current() && grant.isCurrent();
+    const requireScoped = () => {
+        if (!scoped()) throw new KindeCandidateBoundaryError();
+    };
+    let accountKey: Uint8Array | undefined;
+    try {
+        requireScoped();
+        const escrow = await readGuestKindeAccountEscrow(owner);
+        const initial = await readLocal(owner);
+        requireScoped();
+        const ack = initial?.guestKindeD1Acknowledgement;
+        const replica = initial?.replica;
+        if (!escrow || !initial || !ack || !replica || !initial.guestKindeImport
+            || escrow.uid !== expected.uid
+            || escrow.handoff.fenceEpoch !== expected.fenceEpoch
+            || escrow.handoff.consentRevision !== expected.healthConsentRevision
+            || !sameGuestKindeImport(initial.guestKindeImport, importRecordForEscrow(escrow))
+            || initial.consentRevision !== expected.healthConsentRevision
+            || !equal(initial.data.legalConsent, first.legalConsent)
+            || initial.cloudIntegrityFence || initial.cloudflareDelivery
+            || initial.cloudflareReplicaClaim || initial.cloudflareReplicaRetirement
+            || initial.cloudflareReplicaCancellation
+            || initial.actorId !== replica.slot
+            || replica.leaseUntilMs <= Date.now()
+            || ack.revision !== prefix.revision || !initial.pending.length) {
+            return { kind: 'reconciliation-required' };
+        }
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+        const transport = createCloudflareReplicaTransport(send);
+        const control = await transport.control();
+        requireScoped();
+        const membership = control.replicas[replica.slot];
+        if (control.uid !== expected.uid
+            || control.revision !== ack.revision
+            || control.fenceEpoch !== expected.fenceEpoch
+            || control.consentRevision !== expected.healthConsentRevision
+            || !membership || membership.status !== 'active'
+            || membership.replicaId !== replica.replicaId
+            || membership.generation !== replica.generation
+            || membership.leaseUntilMs !== replica.leaseUntilMs
+            || membership.checkpointAtMs !== replica.checkpointAtMs
+            || membership.leaseUntilMs <= Date.now()
+            || membership.lastSeq !== ack.lastSeq) {
+            return { kind: 'reconciliation-required' };
+        }
+        // Reprove the entire already-ACKed prefix against the account
+        // snapshot that THIS staging operation will compare in its IDB CAS.
+        const observed = await inspectKindeCandidateCloudCheckpoint({
+            expected, stillCurrent: scoped, send, browserCookies,
+            keyPurpose: 'recovery-inspect',
+        });
+        requireScoped();
+        const source = UserDataSchema.parse({
+            ...structuredClone(escrow.data), legalConsent: first.legalConsent,
+        }) as UserData;
+        const proof = proveGuestKindeImportPrefix(
+            initial, source, observed.checkpoint, control, await getCachedCatalog(),
+        );
+        requireScoped();
+        if (!equal(observed.principal, expected)
+            || !equal(observed.legalConsent, first.legalConsent)
+            || !proof || proof.revision !== prefix.revision
+            || proof.confirmedDocumentCount !== prefix.confirmedDocumentCount
+            || proof.remainingBatchCount !== prefix.remainingBatchCount
+            || proof.remainingDocumentCount !== prefix.remainingDocumentCount) {
+            return { kind: 'reconciliation-required' };
+        }
+        const operations = boundedPendingTransactionBatch(initial.pending);
+        if (!operations.length || operations[0].seq <= ack.lastSeq
+            || operations.at(-1)!.seq <= ack.lastSeq
+            || initial.pending.some(op => op.actorId !== replica.slot)) {
+            return { kind: 'reconciliation-required' };
+        }
+        const paths = [...new Set(operations.map(op => op.docPath))];
+        const snapshot = await transport.read(paths);
+        requireScoped();
+        if (snapshot.revision !== control.revision
+            || snapshot.fenceEpoch !== control.fenceEpoch
+            || snapshot.consentRevision !== control.consentRevision
+            || snapshot.documents.length !== paths.length
+            || snapshot.documents.some((entry, index) => entry.path !== paths[index]
+                || entry.document !== null || entry.revision !== null)) {
+            return { kind: 'reconciliation-required' };
+        }
+        const again = await transport.control();
+        const latest = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+        const after = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        requireScoped();
+        if (after.kind !== 'consent-confirmed' || !equal(after.principal, expected)
+            || !equal(after.legalConsent, first.legalConsent)
+            || !equal(control, again) || !equal(initial, latest)) {
+            return { kind: 'reconciliation-required' };
+        }
+        accountKey = await acquireCloudflareAccountKeyCandidate({
+            expected: { uid: expected.uid, fenceEpoch: expected.fenceEpoch,
+                consentRevision: expected.healthConsentRevision },
+            purpose: 'recovery-inspect', stillCurrent: scoped,
+            csrfToken: () => fence.csrfToken, send,
+        });
+        requireScoped();
+        const checked = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+        const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        requireScoped();
+        if (last.kind !== 'consent-confirmed' || !equal(last.principal, expected)
+            || !equal(last.legalConsent, first.legalConsent) || !equal(initial, checked)) {
+            return { kind: 'reconciliation-required' };
+        }
+        const batchId = crypto.randomUUID();
+        await stageCloudflareDelivery(owner, operations, snapshot,
+            control, replica, batchId, accountKey, scoped, saved => {
+                if (!scoped() || !equal(saved, initial)
+                    || !saved.guestKindeD1Acknowledgement
+                    || !equal(saved.guestKindeD1Acknowledgement, ack)) {
+                    throw new KindeCandidateBoundaryError();
+                }
+            });
+        const saved = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+        requireScoped();
+        if (!saved?.cloudflareDelivery
+            || saved.cloudflareDelivery.batch.batchId !== batchId
+            || !equal(saved.cloudflareDelivery.operations, operations)
+            || !equal(saved.guestKindeD1Acknowledgement, ack)) {
             throw new KindeCandidateBoundaryError();
         }
         return { kind: 'staged', batchId, pendingCount: operations.length };
