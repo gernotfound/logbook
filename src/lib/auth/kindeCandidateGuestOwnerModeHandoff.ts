@@ -45,6 +45,7 @@ export async function selectKindeGuestAccountModeCandidate({
     browserCookies?: () => string;
 }): Promise<Readonly<{
     kind: 'account-mode-selected-guest-preserved';
+    reloadRequired: true;
     uid: string;
     intentId: string;
 }>> {
@@ -154,6 +155,7 @@ export async function selectKindeGuestAccountModeCandidate({
             useAppStore.getState().resetStore({ force: true });
             return {
                 kind: 'account-mode-selected-guest-preserved',
+                reloadRequired: true,
                 uid: first.principal.uid,
                 intentId: reservation.intent.id,
             };

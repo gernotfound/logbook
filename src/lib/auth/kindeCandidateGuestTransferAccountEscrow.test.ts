@@ -700,7 +700,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         });
 
         expect(result).toEqual({
-            kind: 'account-mode-selected-guest-preserved', uid: UID, intentId: intent.id,
+            kind: 'account-mode-selected-guest-preserved', reloadRequired: true, uid: UID, intentId: intent.id,
         });
         expect(send).toHaveBeenCalledTimes(14);
         expect(localStorage.getItem('logbook_is_guest')).toBe('false');
@@ -742,7 +742,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         vi.stubGlobal('fetch', offline);
 
         expect(await reopenOriginalKindeGuestViewCandidate()).toEqual({
-            kind: 'original-guest-view-reopened-readonly',
+            kind: 'original-guest-mode-restored-reload-required',
             generation, intentId: intent.id,
         });
         expect(offline).not.toHaveBeenCalled();

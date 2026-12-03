@@ -33,7 +33,7 @@ const MAX_GUEST_CIPHERTEXT_LENGTH = 64 * 1024 * 1024;
 export async function reopenOriginalKindeGuestViewCandidate({
     stillCurrent = () => true,
 }: { stillCurrent?: () => boolean } = {}): Promise<Readonly<{
-    kind: 'original-guest-view-reopened-readonly';
+    kind: 'original-guest-mode-restored-reload-required';
     generation: string;
     intentId: string;
 }>> {
@@ -98,7 +98,7 @@ export async function reopenOriginalKindeGuestViewCandidate({
             }
             useAppStore.getState().resetStore({ force: true });
             return {
-                kind: 'original-guest-view-reopened-readonly',
+                kind: 'original-guest-mode-restored-reload-required',
                 generation,
                 intentId: marker.intentId,
             };
