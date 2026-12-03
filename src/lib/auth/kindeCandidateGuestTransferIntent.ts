@@ -54,6 +54,9 @@ function parseIntent(raw: string): KindeGuestTransferIntent {
     return value as KindeGuestTransferIntent;
 }
 
+// Browser opener/duplicate-tab flows can clone sessionStorage. This receipt
+// only fences ordinary tab transitions; never use it as an authentication
+// factor, unique browsing-context identity, or permission to import/purge.
 function readTabReceipt(): string | null {
     if (typeof sessionStorage === 'undefined') throw new Error('Identità della scheda non verificabile.');
     return sessionStorage.getItem(TAB_RECEIPT_KEY);
@@ -71,6 +74,8 @@ function assertUnexpired(intent: KindeGuestTransferIntent): void {
  * replica membership, account write, or D1 acknowledgement is recorded here.
  * A redirect return needs its own proven OAuth callback and trusted consent.
  * An absent tab receipt after a browser restart must not auto-adopt this record.
+ * A copied sessionStorage receipt is not a unique tab proof either: the
+ * OAuth Worker must independently bind the attempt to the current session.
  */
 export type KindeGuestTransferReservationState =
     | { kind: 'absent' }
@@ -99,7 +104,7 @@ export function inspectKindeGuestTransferReservation(): KindeGuestTransferReserv
     };
 }
 
-/** A server witness can be checked only by the original unexpired tab. */
+/** Require the unexpired local tab receipt; it is not a unique-tab or owner proof. */
 export function readKindeGuestTransferIntentForOwnTab(): KindeGuestTransferIntent | null {
     const reservation = inspectKindeGuestTransferReservation();
     if (reservation.kind === 'absent') return null;
