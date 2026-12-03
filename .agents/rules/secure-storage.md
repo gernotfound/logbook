@@ -61,6 +61,10 @@ sessione OAuth Kinde verificata e consenso account autonomo, sotto la
 strict e create-only; non eredita il consenso guest, non usa UID
 come materiale crittografico, non genera D1 ACK e non è una
 licenza per fare purge. Un replay identico non cambia il ciphertext.
+Se l'escrow è ancora presente, il marker guest non può essere
+ritirato: una cancellazione esplicita, owner-bound e con Web Lock
+rimuove prima la copia account con readback, senza alterare guest.
+
 `ownerLocalPurge` cancella la nuova chiave IndexedDB, verificando
 l'assenza del record **prima** di eliminare key/mirror/control.
 La nuova creazione vault blocca la presenza di ciphertext escrow
