@@ -72,8 +72,10 @@ async function assertGuestTransferSessionWitness(
 }
 
 /**
- * Recover an explicit guest OAuth return in its original tab after the guest
- * device vault has been unlocked. This intentionally supports an unconsented
+ * Recover an explicit guest OAuth return with the matching tab receipt after
+ * the device vault has been unlocked. sessionStorage may be cloned by the
+ * browser, so the receipt cannot prove a unique tab or authorize any write.
+ * This intentionally supports an unconsented
  * Kinde account: legal/health consent must be obtained independently *after*
  * this observation and separately proved before any account write.
  *
