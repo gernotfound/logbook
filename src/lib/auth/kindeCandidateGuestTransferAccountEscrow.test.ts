@@ -373,9 +373,20 @@ async function preparedGuestNextD1Staging() {
         revision: f.control.revision, fenceEpoch: 1, consentRevision: 1,
         documents: paths.map(path => ({ path, revision: null, document: null })),
     }));
+    // Production receipts bind the entire ciphertext batch, not merely its ID.
     f.receipt.mockImplementation(async (batch: CloudReplicaBatch) => {
-        if (f.server.committed?.batchId !== batch.batchId) return null;
+        if (!f.server.committed || !equal(f.server.committed, batch)) return null;
         return { revision: batch.expectedRevision + 1, lastSeq: batch.lastSeq };
+    });
+    f.commit.mockImplementation(async (batch: CloudReplicaBatch, csrf: string) => {
+        expect(csrf).toBe(CSRF);
+        if (batch.expectedRevision !== f.control.revision
+            || batch.lastSeq <= f.committed.lastSeq) {
+            throw new Error('Synthetic D1 compare-and-swap refused stale guest batch');
+        }
+        f.server.committed = structuredClone(batch);
+        return { revision: batch.expectedRevision + 1,
+            lastSeq: batch.lastSeq, replayed: false };
     });
     const staging = await stageNextKindeGuestImportD1Batch({
         expected: principal, stillCurrent: () => true,
@@ -1754,6 +1765,38 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             browserCookies: cookie, send: mockedAccess(false, 3),
         })).toBe('account-acknowledged-guest-intact');
         expect(f.commit).toHaveBeenCalledTimes(2);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
+
+    it('does not send the second batch if guest changed after its ciphertext was staged', async () => {
+        const f = await preparedGuestNextD1Staging();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        await set(guestKey, 'tlb-sealed:v1:guest-resealed-before-second-commit');
+        await expect(deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow(/Sorgente guest cambiata/);
+        expect(f.commit).toHaveBeenCalledTimes(1);
+        expect(f.server.committed).toEqual(f.committed);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+    });
+
+    it('refuses the next stage when the owner session changes during D1 readback', async () => {
+        const f = await preparedGuestPartialD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockImplementationOnce(async () => {
+                invalidateSession();
+                return f.observation;
+            });
+        await expect(stageNextKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(f.commit).toHaveBeenCalledTimes(1);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
         expect(await get(guestKey)).toBe(f.guestCopy);
     });
 
