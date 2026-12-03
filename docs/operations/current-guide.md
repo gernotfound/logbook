@@ -27,6 +27,13 @@ conserva l'esito corrente e i permessi, senza duplicare qui un tracker.
 `success` e readback Cloudflare D1 app `22` con colonne/indice `0022`,
 Recovery `5/sealed`; nessuna scrittura Recovery. Questo non prova un
 login reale né autorizza il rilascio del callback della PR #1655.
+**Verifica login successiva (03/12/2026):** il proprietario ha completato
+l'accesso Kinde in una finestra privata, mostrando la PWA nella fase
+`identity-verified` senza errori console riferiti. Il readback D1
+indipendente conferma **una sessione emessa dopo `0022`**, ancora
+non revocata e non scaduta; Recovery resta `5/sealed`. Non confondere
+il login esistente con l'attestazione OAuth guest della PR #1655:
+i Worker candidate non sono ancora integrati.
 Per nuove modifiche riconfermare schema e provider invece di riutilizzare
 questo snapshot.
 

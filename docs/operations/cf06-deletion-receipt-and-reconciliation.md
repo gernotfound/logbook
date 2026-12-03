@@ -31,21 +31,23 @@ autorizza per deduzione il successivo step di scrittura.
    le due D1 EU Production, Worker privati, assenza di Worker/cron test-owner,
    Kinde Production, webhook/slot e scope Management. Fermarsi in caso di
    assenza di prova o drift. Inventariare le quote prima di configurare job.
-2. **Schema 0021 (Production: eseguito e riletto il 30/11):** il workflow
+2. **Schema Production aggiornato (0022 applicativa / 5 Recovery, 03/12):**
+   la migrazione CF-06 `0021` e i suoi trigger Kinde sono già presenti; la
+   successiva `0022`, additiva per OAuth guest, è stata applicata **una sola
+   volta** col [workflow #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
+   dopo GO specifico. Il workflow
    [Manutenzione D1 Production](../../.github/workflows/cloudflare-d1-production-migrations.yml)
-   consente un solo dispatch manuale su `main` con SHA esatto, dopo CI/CodeQL.
-   Riusa il token GitHub **D1 dedicato esistente** `CLOUDFLARE_D1_API_TOKEN`,
-   diverso dal token deploy Worker (verificato nella lista dei soli nomi,
-   non nel valore o nei permessi correnti). Il suo uso storico riuscito
-   non prova che sia tuttora valido: il preflight deve confermare accesso
-   e target reale; non salvare valori nel repository.
-   `scripts/verify-cf06-d1-migration.mjs` verifica SQL SHA-256
-   pinnato, ledger 20/5, nome/UUID/jurisdiction, bookmark PITR, schema,
-   Recovery `sealed`/1, assenza di richieste di cancellazione. Wrangler applica
-   esclusivamente la 0021 all'app D1; readback deve confermare 21/5 e il nuovo
-   fence SQL. **Se manca il token o un gate fallisce, STOP, senza dispatch
-   ripetuti, SQL manuali o tentativi di riparare il ledger.** Il workflow non
-   apre Recovery né monta cron, route o webhook.
+   su `main 6ea022c4` è pinnato alla **0022, non alla 0021**: **non
+   ridispatcharlo**. Il readback solo lettura del 03/12 conferma ledger app
+   `22/22` e Recovery `5/5`. Prima di operare riverificare target UUID,
+   schema/trigger, bookmark, stato Recovery e manifesti mediante
+   `scripts/verify-cf03-0022-d1-migration.mjs after` e credenziali
+   read-only adeguate. `scripts/verify-cf06-d1-migration.mjs` è pinnato
+   alla sola 0021 storica: non certifica il ledger 22. Il token
+   `CLOUDFLARE_D1_API_TOKEN` consente scritture Production e **non serve**
+   al preflight: non usarlo né ripetere SQL con Wrangler. Errore o drift:
+   STOP, senza reset o riparazioni manuali. Nessun gate di schema apre
+   Recovery, cron, route, webhook o cancellazione account.
 3. **Prontezza dei Worker e dei provider:** dopo la migrazione controllare
    attestazioni dei Worker, binding `RECOVERY_DB` nel Kinde HTTP, percorsi
    HTTP privati, custodia e restore della chiave erasure, M2M con soli
@@ -67,7 +69,7 @@ autorizza per deduzione il successivo step di scrittura.
    i Worker e aggiornare [quadro operativo](cloudflare-current-state.md)
    e [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
 
-**Stato verificato il 30/11/2026, dopo il
+**Checkpoint storico del 30/11/2026 (schema 21/5 superato dalla 0022 del 02/12), dopo il
 [workflow #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339):**
 schema 0021 applicato e riletto (app 21/Recovery 5), Recovery `sealed`/1,
 un principal preesistente invariato e nessuna cancellazione registrata.
@@ -101,11 +103,11 @@ Se la chiamata DELETE restituisce timeout, 429, corpo incompleto o perde la risp
 - un GET successivo che trova ancora l'identità può consentire un nuovo tentativo sotto lease/fence, dopo backoff;
 - un GET esatto `absent` con `delete_started_at_ms` già presente produce `provider-reconciliation-required`, **non** un secondo DELETE e non `complete`. L'assenza può dipendere da una cancellazione avvenuta o da un intervento esterno, senza un ACK indipendente.
 
-**Schema 0021 migrato, percorso webhook non attivato in Production:** Kinde documenta webhook `user.deleted` firmati come JWT `application/jwt` con chiave pubblica del tenant su `/.well-known/jwks`. L'ingresso `POST /api/auth/kinde/deletion/event` e il suo flag privato separato `CF06_KINDE_WEBHOOK_ENABLED=enabled` sono **spenti in Production**; non configurare un webhook nel tenant prima di inventario e GO specifico. L'ingresso autentica il JWT RS256 rispetto all'issuer configurato, controlla tipo, formato, età/timestamp dell'evento e associa l'esatto subject all'UID già derivato. Solo se il DELETE risulta precedentemente avviato per quello stesso owner disabilitato registra una prova SQL **immutabile**: UID, ID evento, orario firmato, hash del JWT; mai il token, subject, email o profilo in chiaro. Duplicati identici restituiscono 200 anche dopo risposta D1 persa; eventi estranei o anteriori vengono ignorati senza creare un account.
+**Trigger webhook introdotti nella 0021, percorso non attivato in Production (schema corrente app 0022):** Kinde documenta webhook `user.deleted` firmati come JWT `application/jwt` con chiave pubblica del tenant su `/.well-known/jwks`. L'ingresso `POST /api/auth/kinde/deletion/event` e il suo flag privato separato `CF06_KINDE_WEBHOOK_ENABLED=enabled` sono **spenti in Production**; non configurare un webhook nel tenant prima di inventario e GO specifico. L'ingresso autentica il JWT RS256 rispetto all'issuer configurato, controlla tipo, formato, età/timestamp dell'evento e associa l'esatto subject all'UID già derivato. Solo se il DELETE risulta precedentemente avviato per quello stesso owner disabilitato registra una prova SQL **immutabile**: UID, ID evento, orario firmato, hash del JWT; mai il token, subject, email o profilo in chiaro. Duplicati identici restituiscono 200 anche dopo risposta D1 persa; eventi estranei o anteriori vengono ignorati senza creare un account.
 
 Il trigger SQL 0021 ammette questa prova firmata al posto dell'ACK HTTP mancante, **non** al posto dei vincoli di completamento esistenti. Il job deve rileggere Kinde con GET esatto `absent`, riverificare cancellazione applicativa/ADK, deny indipendente e generazione Recovery, lease ed epoch correnti. Se il webhook manca, è invalido o non è correlabile, resta `provider-reconciliation-required`; non esiste inserimento manuale di un falso ACK. La regressione sintetica attraversa il gateway e il Worker con JWT firmato, altro owner, token alterato, evento vecchio, duplicato, scrittura D1 con risposta persa e finalizzazione senza secondo DELETE. **La prova locale non certifica il comportamento dei webhook reali** né l'ordine o la consegna dei loro eventi: servirà un account sintetico autorizzato e inventariato. [Kinde webhook e firma](https://docs.kinde.com/integrate/webhooks/add-manage-webhooks/) · [Evento, retry e idempotenza](https://docs.kinde.com/integrate/webhooks/about-webhooks/).
 
-**Procedura operativa sicura:** mantenere le lane in pausa prima di intervenire, preservare D1/Recovery e inventariare il solo owner autorizzato senza stampare subject/cookie/credenziali. Verificare slot webhook disponibile, destinazione HTTPS esatta, firma/JWKS del tenant, contatori dei fallimenti e disponibilità delle quote. Dopo aver verificato la migrazione schema 0021, abilitare prima il flag sul Worker privato e **solo con GO separato** registrare su Kinde esclusivamente l'evento `user.deleted`; la semplice route pubblica è priva di effetto senza flag e firma valida. Non usare il vecchio Audit log Kinde Free, che non documenta la cancellazione, come ACK autonomo. Se webhook perso o scaduto, conservare lo stato non terminale e ricorrere all'assistenza con evidenza provider indipendente. [Audit Kinde](https://docs.kinde.com/manage-users/view-activity/view-audit-log/).
+**Procedura operativa sicura:** mantenere le lane in pausa prima di intervenire, preservare D1/Recovery e inventariare il solo owner autorizzato senza stampare subject/cookie/credenziali. Verificare slot webhook disponibile, destinazione HTTPS esatta, firma/JWKS del tenant, contatori dei fallimenti e disponibilità delle quote. Dopo aver riverificato lo schema corrente 0022 e i trigger introdotti dalla 0021, abilitare prima il flag sul Worker privato e **solo con GO separato** registrare su Kinde esclusivamente l'evento `user.deleted`; la semplice route pubblica è priva di effetto senza flag e firma valida. Non usare il vecchio Audit log Kinde Free, che non documenta la cancellazione, come ACK autonomo. Se webhook perso o scaduto, conservare lo stato non terminale e ricorrere all'assistenza con evidenza provider indipendente. [Audit Kinde](https://docs.kinde.com/manage-users/view-activity/view-audit-log/).
 
 ## Custodia, rotazione e quote
 
@@ -118,4 +120,4 @@ Il trigger SQL 0021 ammette questa prova firmata al posto dell'ACK HTTP mancante
 
 La suite locale usa interi Worker, AuthGate, due SQLite indipendenti, OAuth firmato sintetico e simulate Management GET/DELETE: include perdita della callback, replay/seconda scheda, denial, logout, quota, chiavi diverse, uscita incerta e risposta terminale. I test non accedono a un tenant Kinde reale né a D1 Production e non sostituiscono la CI exact-SHA.
 
-Prima di abilitare la cancellazione Production: inventario live e consenso specifico per l'identità di prova, conferma del readback 0021 già eseguito, verifica slot/registrazione webhook e JWKS, attivazione controllata di Recovery/flag/secret con permessi minimi, prova della chiave in custodia, criterio per webhook mai ricevuto, regole privacy/DPA/retention, smoke E2E e rollback/procedura di supporto. **Non eseguire una DELETE reale con il solo GO al codice.** Il frontend pubblico resta identity-only, e una route raggiungibile ma chiusa dal flag non equivale a una funzionalità utente disponibile.
+Prima di abilitare la cancellazione Production: inventario live e consenso specifico per l'identità di prova, conferma di schema corrente 0022/Recovery 5 e trigger webhook introdotti nella 0021, verifica slot/registrazione webhook e JWKS, attivazione controllata di Recovery/flag/secret con permessi minimi, prova della chiave in custodia, criterio per webhook mai ricevuto, regole privacy/DPA/retention, smoke E2E e rollback/procedura di supporto. **Non eseguire una DELETE reale con il solo GO al codice.** Il frontend pubblico resta identity-only, e una route raggiungibile ma chiusa dal flag non equivale a una funzionalità utente disponibile.

@@ -156,8 +156,12 @@ readback e conferma della compatibilità prima del deploy OAuth #1655.
 applicato soltanto alla D1 applicativa. Readback Cloudflare indipendente:
 ledger **22**, entrambe le colonne `guest_transfer_hash` e indice parziale
 unico presenti; **Recovery 5/sealed/generation 1**. La sessione già
-presente è rimasta nel database, ma il login reale post-migrazione
-non è ancora attestato. La #1655 resta un candidato non distribuito,
+presente è rimasta nel database. **Verifica successiva (03/12/2026):**
+il product owner ha mostrato una finestra privata con sessione Kinde
+riconosciuta e nessun errore console riferito; readback D1 in sola lettura
+conferma una nuova sessione non revocata/non scaduta, emessa dopo `0022`.
+Ciò prova solo l'accesso Kinde ordinario, non il callback witness della
+#1655 ancora non distribuita, né consenso, dati fitness o guest transfer. La #1655 resta un candidato non distribuito,
 non autorizzato al merge dalla sola esecuzione dello schema.
 
 **Non ancora implementati:** avvio UI del tentativo guest associato a

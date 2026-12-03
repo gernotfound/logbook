@@ -5,7 +5,20 @@
 
 **Quando leggere:** configurazione Kinde, email/password, Google, OAuth/sessioni, callback e collaudi del provider. **Non inferire:** prove datate di login non attestano fitness account, consenso, recupero, email reset o Safari; lo stato live richiede readback competente.
 
-**Checkpoint CF-03 T2, 30/11/2026:** la [PR #1591](https://github.com/gernotfound/logbook/pull/1591)
+**Verifica post-schema successiva (03/12/2026):** il product owner ha
+completato un nuovo login su `thelogbook.me` in finestra privata, ha
+mostrato la PWA con sessione Kinde verificata e ha riferito zero errori
+console. Il readback D1 applicativa conferma **una sessione non revocata
+né scaduta creata dopo la migration `0022`**; Recovery `5/sealed`.
+La PR #1655 rimane un candidato non distribuito: questo test copre il
+login ordinario, non il witness OAuth guest e non il fitness. I checkpoint
+precedenti sotto restano storici; risultati correnti nella #1063.
+
+**Aggiornamento dopo il merge documentale (03/12/2026):** `main d2af862c` è alla versione **2.895.0**, con [gate post-merge e deploy Static Assets superati](https://github.com/gernotfound/logbook/actions/runs/47004630717). La PR OAuth [#1655](https://github.com/gernotfound/logbook/pull/1655) rimane *draft* su HEAD `dfe2dadf`, basato su `main 6ea022c4` e con bump storico `2.895.0`: la base è precedente all'ultimo `main` e la mergeability GitHub non sostituisce la verifica delle versioni e dei contenuti condivisi. La CI precedente non attesta un candidato riallineato. Prima di un eventuale rilascio servono aggiornamento della base, nuovo bump, prove exact-SHA e mandato specifico; nessun login reale post-schema è stato attestato. Il riferimento operativo è la [#1063](https://github.com/gernotfound/logbook/issues/1063).
+
+**Schema OAuth guest (checkpoint precedente al merge #1657, 03/12/2026):** `main 6ea022c4` (v2.894.0) include soltanto la migrazione D1 `0022` della [PR #1656](https://github.com/gernotfound/logbook/pull/1656), eseguita una sola volta sul database applicativo Production; ledger app/Recovery `22/5` confermati in readback solo SQL. Il callback/session witness è ancora **candidato non distribuito** nella [PR draft #1655](https://github.com/gernotfound/logbook/pull/1655), HEAD `dfe2dadf` con CI exact-SHA riuscita. Il login reale post-schema non è ancora attestato; il prossimo intervento OAuth richiede preflight e GO specifico, senza estendere il GO della migrazione SQL. Il fitness pubblico rimane identity-only/NO-GO. Stato operativo e criteri nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
+
+**Checkpoint storico CF-03 T2, 30/11/2026:** la [PR #1591](https://github.com/gernotfound/logbook/pull/1591)
 è integrata in `main 9e4c9eec221b199461522e5765da1991f1d84c19`
 (v2.837.0): replay OAuth concorrente e cambio owner A→B→A sono regressioni
 superate su SQLite/Worker reali in fixture sintetiche, con [CI exact-SHA](https://github.com/gernotfound/logbook/actions/runs/46472949732)

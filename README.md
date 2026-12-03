@@ -4,7 +4,7 @@
 
 È progettata per l'uso **offline**, con dati locali, backup e import/export. Accesso con account e sincronizzazione tra dispositivi sono in migrazione.
 
-**Stato (novembre 2026):** il frontend è online su [thelogbook.me](https://thelogbook.me) tramite Cloudflare Workers Static Assets. **La PWA non è ancora pronta per l'uso con dati reali:** autenticazione Kinde, API Workers/D1, sincronizzazione e protezioni cloud devono completare integrazione e collaudi.
+**Stato verificato al 3 dicembre 2026 (main `2.895.0`):** il frontend è distribuito su [thelogbook.me](https://thelogbook.me) tramite Cloudflare Workers Static Assets (deploy e smoke riusciti). Sono previsti ospite locale e ingresso account Kinde **identity-only**; non sono abilitati il fitness cloud dell'account o il trasferimento dei dati guest. Schema D1 applicativo `0022` applicato, Recovery separata; restano da dimostrare login reali, consenso, cifratura/chiavi, sincronizzazione, recovery e collaudi Safari/iOS. **Fitness cloud per utenti reali: NO-GO.**
 
 **Tecnologie:** React, TypeScript, Vite; Cloudflare Workers/D1 e Kinde per il nuovo backend.
 

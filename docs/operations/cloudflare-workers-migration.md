@@ -3,6 +3,16 @@
 > **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
 
 
+## CF-03 — Login Kinde post-`0022` verificato (03/12/2026)
+
+Il proprietario ha completato un accesso in finestra privata su
+`thelogbook.me`, con schermata `identity-verified` e nessun errore console
+riferito. Readback D1 Production senza dati personali: **una sessione
+nuova rispetto all'applicazione della `0022`**, non revocata e non scaduta;
+Recovery confermata `5/sealed/generation=1`. La funzionalità guest OAuth
+session witness di #1655 resta *draft* e non distribuita; non sono
+attestati trasferimento guest, consenso sanitario o funzionalità fitness.
+
 ## CF-03 — Migration `0022` applicata alla sola D1 Production (02/12/2026)
 
 **GO separato del proprietario, eseguito sul percorso protetto:**
