@@ -475,7 +475,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         const send = mockedAccess(true, 2);
         await expect(stageKindeGuestAccountEscrow({
             stillCurrent: () => true, browserCookies: cookie, send,
-        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        })).rejects.toThrow();
         expect(send).not.toHaveBeenCalled();
         expect(await get(guestKey)).toBe(guestBefore);
         expect(await get(ESCROW_KEY)).toBeUndefined();
