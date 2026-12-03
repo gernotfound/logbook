@@ -3,6 +3,7 @@ import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { createDefaultNutritionPlanning } from '../nutritionDefaults';
+import { NutritionPlanningSchema } from '../schemas/schema_nutrition';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
@@ -103,10 +104,10 @@ function matchesOriginalImport(
             ...(observed.business.legalConsent === null
                 ? { legalConsent: business.legalConsent } : {}),
         } : observed.business;
-        // A generated-only nutrition plan is intentionally not always
+        // A schema-normalized generated plan is intentionally not always
         // materialized in a first D1 root batch. The null ↔ exact factory
         // default equivalence must NEVER swallow a user-edited plan.
-        const defaultPlan = createDefaultNutritionPlanning();
+        const defaultPlan = NutritionPlanningSchema.parse(createDefaultNutritionPlanning());
         const defaultVsNull = path === ''
             && business.nutritionPlanningOrigin !== 'user-edited'
             && root.nutritionPlanningOrigin !== 'user-edited'

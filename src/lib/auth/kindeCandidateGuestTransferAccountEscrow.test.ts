@@ -990,7 +990,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                 : remote?.business;
             const sourcePlan = sourceBusiness.nutritionPlanning;
             const remotePlan = root?.nutritionPlanning;
-            const generatedDefault = defaultUserDataFallback.nutritionPlanning;
+            const generatedDefault = UserDataSchema.parse({
+                ...defaultUserDataFallback, legalConsent: observation.legalConsent,
+            }).nutritionPlanning;
             const generatedPlanOnly = path === ''
                 && sourceBusiness.nutritionPlanningOrigin !== 'user-edited'
                 && root?.nutritionPlanningOrigin !== 'user-edited'
@@ -1000,25 +1002,10 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                 ? { ...root, nutritionPlanning: sourcePlan }
                 : root;
             if (path === '') {
-                expect.soft({
-                    sourceIsNull: sourcePlan === null,
-                    remoteIsNull: remotePlan === null,
-                    sourceIsAbsent: sourcePlan === undefined,
-                    remoteIsAbsent: remotePlan === undefined,
-                    sourceIsDefault: equal(sourcePlan, generatedDefault),
-                    remoteIsDefault: equal(remotePlan, generatedDefault),
-                    sourceOrigin: sourceBusiness.nutritionPlanningOrigin ?? null,
-                    remoteOrigin: root?.nutritionPlanningOrigin ?? null,
-                }, 'nutrition plan normalization shape only, no values').toEqual({
-                    sourceIsNull: false,
-                    remoteIsNull: false,
-                    sourceIsAbsent: false,
-                    remoteIsAbsent: false,
-                    sourceIsDefault: true,
-                    remoteIsDefault: true,
-                    sourceOrigin: null,
-                    remoteOrigin: null,
-                });
+                expect.soft(remotePlan === null
+                    && equal(sourcePlan, generatedDefault)
+                    && sourceBusiness.nutritionPlanningOrigin !== 'user-edited',
+                'only schema-normalized generated defaults can be absent on D1').toBe(true);
             }
             expect.soft({
                 absentOrChanged: findLossyNormalization(sourceBusiness, remoteBusiness)?.join('.'),
