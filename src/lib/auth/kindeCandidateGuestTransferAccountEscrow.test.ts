@@ -156,7 +156,7 @@ async function preparedGuestD1Batch({
             routineName: 'Sintetico', exercises: [],
         }));
         const updated = UserDataSchema.parse({
-            ...current.data, history: [...(current.data.history ?? []), ...additional],
+            ...current.data, history: [...additional, ...(current.data.history ?? [])],
         }) as UserData;
         await updateArchiveRecord<LocalEnvelope>('guest', original => {
             if (!original || original.revision !== current.revision) {

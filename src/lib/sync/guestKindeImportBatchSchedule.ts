@@ -22,7 +22,7 @@ export function planGuestKindeImportBatches(
     for (const op of pending) {
         if (!actor || op.actorId !== actor || !Number.isSafeInteger(op.seq)
             || op.seq < 1 || op.seq < previousSeq
-            || op.clock[actor] !== op.seq || !op.docPath) {
+            || op.clock[actor] !== op.seq || typeof op.docPath !== 'string') {
             throw new Error('Journal guest non ordinato o con causalità incoerente: import sospeso.');
         }
         previousSeq = op.seq;
