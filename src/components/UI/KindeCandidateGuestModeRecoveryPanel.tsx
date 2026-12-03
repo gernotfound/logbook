@@ -34,12 +34,13 @@ export function KindeCandidateGuestModeRecoveryPanel({
     const lifetime = useRef(0);
     const mounted = useRef(false);
     const running = useRef(false);
+    const recovered = useRef(false);
 
     useEffect(() => {
         mounted.current = true;
         const invalidate = () => {
             lifetime.current += 1;
-            if (!running.current && phase !== 'reload-required') {
+            if (!running.current && !recovered.current) {
                 setPresence(readPresence());
                 setPhase('idle');
             }
@@ -54,7 +55,7 @@ export function KindeCandidateGuestModeRecoveryPanel({
             window.removeEventListener('pageshow', invalidate);
             window.removeEventListener('focus', invalidate);
         };
-    }, [phase]);
+    }, []);
 
     const recover = () => {
         if (!mounted.current || running.current || presence !== 'pending'
@@ -71,6 +72,7 @@ export function KindeCandidateGuestModeRecoveryPanel({
                 }
                 // The original guest is frozen and store state was cleared.
                 // Reload is required to rehydrate via the normal guest bootstrap.
+                recovered.current = true;
                 if (mounted.current) setPhase('reload-required');
                 try { reloadDocument(); }
                 catch { if (mounted.current) setReloadError(true); }
