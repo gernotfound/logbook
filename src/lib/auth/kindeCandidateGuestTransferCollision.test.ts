@@ -102,7 +102,7 @@ describe('candidate guest→Kinde read-only conflict admission', () => {
 
     it('refuses to reinterpret an unresolved guest nutrition choice as a plain snapshot', () => {
         const data = UserDataSchema.parse({
-            nutritionPlanning: { calories: 2000 },
+            nutritionPlanning: { notes: 'Piano ospite da risolvere' },
         }) as UserData;
         data.pendingConflicts = { nutritionPlanning: data.nutritionPlanning };
         expect(() => inspectKindeGuestTransferCollision({
