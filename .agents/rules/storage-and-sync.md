@@ -117,7 +117,7 @@ Questa è un'osservazione owner-neutral dell'account di destinazione
 registrata **nel solo vault guest AEAD**, non un trasferimento
 di dati, una prova di consenso cloud o un batch ACK.
 La revisione dell'envelope aumenta anche per la preparazione e
-la lettura verifica il digest dello snapshot guest senza
+la lettura verifica il digest dell'intero envelope originale, inclusi i metadati di recupero, senza
 interpretare revisioni uguali come prova di assenza di modifiche.
 Un tentativo già staged blocca nuovi snapshot OAuth impliciti,
 ma l'archivio guest resta modificabile e recuperabile; in tal
