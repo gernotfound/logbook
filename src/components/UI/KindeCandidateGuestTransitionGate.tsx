@@ -198,7 +198,7 @@ export function KindeCandidateGuestTransitionGate({
             const result = await inspectKindeGuestOwnerSwitchPreflight({
                 stillCurrent: current,
             });
-            if (current && current() && result.kind === 'guest-and-account-copies-intact') {
+            if (current() && result.kind === 'guest-and-account-copies-intact') {
                 setTransferStep({ kind: 'copies-verified' });
             }
         });
