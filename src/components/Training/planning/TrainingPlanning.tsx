@@ -3,7 +3,8 @@ import { useMemo, useRef, useState } from 'react';
 import { Copy, Pencil, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../../store/useAppStore';
 import { useDialogStore } from '../../../store/useDialogStore';
-import { Logic } from '../../../lib/logic';
+import { generateId } from '../../../lib/utils/date';
+import { generateUniqueName } from '../../../lib/utils/string';
 import { CycleEditor } from './CycleEditor';
 import { CycleCard } from './CycleCard';
 import { type ContextMenuItem } from '../../UI/ContextMenu';
@@ -145,8 +146,8 @@ export default function TrainingPlanning({ onOpenSession }: TrainingPlanningProp
     const handleDuplicateCycle = async (cycle: TrainingCycle) => {
         const duplicated: TrainingCycle = {
             ...cycle,
-            id: Logic.generateId('cycle'),
-            name: Logic.generateUniqueName(cycle.name, trainingCycles.map(item => item.name)),
+            id: generateId('cycle'),
+            name: generateUniqueName(cycle.name, trainingCycles.map(item => item.name)),
             createdAt: Date.now(),
             isActive: false
         };

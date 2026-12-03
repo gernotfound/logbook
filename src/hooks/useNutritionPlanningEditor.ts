@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef } from 'react';
-import { Logic } from '../lib/logic';
-import { parseFiniteNumericInput } from '../lib/calc/nutrition';
+import { getLatestUserWeight } from '../lib/calc/workoutVolume';
+import { calculateMacrosFromKg, calculateTDEEAndMacros, parseFiniteNumericInput } from '../lib/calc/nutrition';
 import type { NutritionPlanning, UserData } from '../types';
 import { createDefaultNutritionPlanning, normalizeOnDaysCount, parseOnDaysCount } from '../lib/nutritionDefaults';
 import type { DomainOperation } from '../lib/sync/domainOperations';
@@ -68,7 +68,7 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
     const savingWitness = useRef<EditWitness | null>(null);
 
     // Use the shared parser to handle decimal commas and invalid measurements.
-    const latestWeight = useMemo(() => Logic.getLatestUserWeight(nutritionMap), [nutritionMap]);
+    const latestWeight = useMemo(() => getLatestUserWeight(nutritionMap), [nutritionMap]);
 
     const defaultPlanning: NutritionPlanningDraft = { ...createDefaultNutritionPlanning(), weight: latestWeight };
 
@@ -102,16 +102,16 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
     };
 
     const w = numericInput(planning.weight, latestWeight);
-    const onMacrosCalc = Logic.calculateMacrosFromKg(w, currentOnMacros.carbsPerKg, currentOnMacros.proPerKg, currentOnMacros.fatPerKg);
-    const offMacrosCalc = Logic.calculateMacrosFromKg(w, currentOffMacros.carbsPerKg, currentOffMacros.proPerKg, currentOffMacros.fatPerKg);
-    const avgMacrosCalc = Logic.calculateMacrosFromKg(w, avgC, avgP, avgF);
+    const onMacrosCalc = calculateMacrosFromKg(w, currentOnMacros.carbsPerKg, currentOnMacros.proPerKg, currentOnMacros.fatPerKg);
+    const offMacrosCalc = calculateMacrosFromKg(w, currentOffMacros.carbsPerKg, currentOffMacros.proPerKg, currentOffMacros.fatPerKg);
+    const avgMacrosCalc = calculateMacrosFromKg(w, avgC, avgP, avgF);
 
     const tdeeUserData = useMemo(() => ({
         nutritionPlanning: storePlanning,
         nutrition: nutritionMap,
         profile: profile
     }), [storePlanning, nutritionMap, profile]);
-    const tdeeCalc = useMemo(() => Logic.calculateTDEEAndMacros(tdeeUserData), [tdeeUserData]);
+    const tdeeCalc = useMemo(() => calculateTDEEAndMacros(tdeeUserData), [tdeeUserData]);
 
     const updateDraft = (update: (value: NutritionPlanningDraft) => NutritionPlanningDraft) => {
         const witness = source.capture();

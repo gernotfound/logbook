@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ChevronDown, Copy, Pencil, Repeat2, Trash2 } from 'lucide-react';
-import { Logic } from '../../../lib/logic';
+import { calculateCycleTimeline, calculateCycleSchedule } from '../../../lib/calc/planning';
 import type { TrainingCycle, WorkoutRoutine } from '../../../types';
 import { isBoundedCycleCount, MAX_CALCULATED_CYCLE_WEEKS } from '../../../lib/calc/cycleLimits';
 import { ContextMenu, type ContextMenuItem } from '../../UI/ContextMenu';
@@ -52,11 +52,11 @@ export const CycleCard: React.FC<CycleCardProps> = ({
             setActionPending(false);
         }
     };
-    const timeline = Logic.calculateCycleTimeline(cycle);
+    const timeline = calculateCycleTimeline(cycle);
     const rotationItems = useMemo(() => getCycleRotationItems(cycle, routines), [cycle, routines]);
     // Inactive cards only compute the bounded summary. The compiler can
     // memoize this pure calculation without an explicit useMemo dependency list.
-    const schedule = Logic.calculateCycleSchedule(cycle, routines, isExpanded && showSchedule);
+    const schedule = calculateCycleSchedule(cycle, routines, isExpanded && showSchedule);
 
     const isInvalidSchedule = schedule.summaryText === 'Parametri del ciclo da correggere';
     const sessionsPerWeek = isInvalidSchedule ? null : schedule.sessionsPerWeek;

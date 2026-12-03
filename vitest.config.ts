@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { assertIsolatedVitestEnvironment, TEST_BACKEND_ORIGIN } from './scripts/vitest-env-isolation.ts';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from '@unplugin-pwa/vite';
+import { pureNodeSuitePaths } from './tests/runner/pureNodeSuitePaths.ts';
 
 // Vite's shell and .env.test.local precedence can override the tracked test
 // placeholders. Reject that effective configuration before test setup imports SDKs.
@@ -34,41 +35,7 @@ const dedicatedSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
 
 // These suites have a separate, discovery-verified Node owner. Keep the
 // dedicated M5/M7/M8 exclusion list unchanged and independently attested.
-const pureNodeSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
-  'tests/analytics/r1_tdee_empirical_challenge.test.ts',
-  'tests/analytics/r2_workout_report_empirical_challenge.test.ts',
-  'tests/analytics/analytics.test.ts',
-  'src/lib/calc/analytics.boundaries.test.ts',
-  'src/lib/calc/analytics.combinations.test.ts',
-  'src/lib/calc/analytics.regressions.test.ts',
-  'src/lib/calc/analytics.test.ts',
-  'src/lib/calc/bodyFat.test.ts',
-  'src/lib/calc/dailyMacroTarget.test.ts',
-  'src/lib/calc/foodSearch.test.ts',
-  'src/lib/calc/homeHealthMetrics.test.ts',
-  'src/lib/calc/homeTrainingMetrics.test.ts',
-  'src/lib/calc/progression-history.test.ts',
-  'src/lib/calc/progressionHistory.test.ts',
-  'src/lib/calc/routineFromWorkout.test.ts',
-  'src/lib/calc/searchPerformance.test.ts',
-  'src/lib/calc/workout.volume.test.ts',
-  'src/lib/calc/workoutReport.test.ts',
-  'src/lib/utils/dateNavigator.test.ts',
-  'src/components/Training/planning/cycleMacroVolume.test.ts',
-  'src/lib/calc/progression-inputs.test.ts',
-  'src/lib/calc/progression-records.test.ts',
-  'src/lib/calc/progression-techniques.test.ts',
-  'src/lib/calc/progression-timed.test.ts',
-  'src/lib/calc/workout.search.test.ts',
-  'src/lib/calc/workoutDuration.test.ts',
-  'src/lib/logic.planning.test.ts',
-  'src/lib/logic.test.ts',
-  'src/lib/logic.workout.test.ts',
-  'src/lib/nutrition/calculateCustomFoodKcal.test.ts',
-  'src/lib/nutrition/calculateLoggedMealTotals.test.ts',
-  'src/lib/nutrition/createLoggedMealItem.test.ts',
-  'src/lib/nutrition/customFoodDraft.test.ts',
-] : [];
+const pureNodeSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [...pureNodeSuitePaths] : [];
 
 
 export default defineConfig({

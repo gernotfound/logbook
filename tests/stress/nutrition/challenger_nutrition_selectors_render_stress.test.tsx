@@ -5,7 +5,8 @@ import { renderHook, act, render, screen } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useNutritionMeals } from '../../../src/hooks/useNutritionMeals';
 import { useNutritionPlanning } from '../../../src/hooks/useNutritionPlanning';
-import { Logic } from '../../../src/lib/logic';
+import * as workoutVolume from '../../../src/lib/calc/workoutVolume';
+import * as nutritionCalc from '../../../src/lib/calc/nutrition';
 import type { UserData, WorkoutSession } from '../../../src/types';
 
 describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isolation Stress', () => {
@@ -163,7 +164,7 @@ describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isola
     });
 
         it('does not rescan weight history for local UI changes but does after nutrition updates', () => {
-            const weightSpy = vi.spyOn(Logic, 'getLatestUserWeight');
+            const weightSpy = vi.spyOn(workoutVolume, 'getLatestUserWeight');
             try {
                 const { result } = renderHook(() => useNutritionMeals('2026-08-16'));
                 const initialCalls = weightSpy.mock.calls.length;
@@ -187,7 +188,7 @@ describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isola
         it('does NOT trigger TDEE recalculation or hook re-renders during active workout keystrokes', async () => {
             await prepareUnlockedTestArchive('user:test-user-id');
             let hookRenderCount = 0;
-            const tdeeSpy = vi.spyOn(Logic, 'calculateTDEEAndMacros');
+            const tdeeSpy = vi.spyOn(nutritionCalc, 'calculateTDEEAndMacros');
 
             const { result } = renderHook(() => {
                 hookRenderCount++;
@@ -223,7 +224,7 @@ describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isola
         });
 
         it('re-evaluates TDEE calculation when planning or profile dependencies change', () => {
-            const tdeeSpy = vi.spyOn(Logic, 'calculateTDEEAndMacros');
+            const tdeeSpy = vi.spyOn(nutritionCalc, 'calculateTDEEAndMacros');
             let hookRenderCount = 0;
 
             renderHook(() => {

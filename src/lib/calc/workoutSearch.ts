@@ -1,7 +1,7 @@
 import Fuse from 'fuse.js';
 import { MUSCLES } from '../constants/muscles';
 import { normalizeStem } from './searchNormalization';
-import { getDetailedMuscleCategory } from './planning';
+import { getDetailedMuscleCategory } from './planningVolume';
 
 /** Searchable exercise shape; preserve specialized exercise metadata on return. */
 interface SearchableExercise {

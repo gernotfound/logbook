@@ -256,14 +256,12 @@ describe('PWA reload activation and data barriers', () => {
         updateServiceWorker: mockUpdateServiceWorker,
       });
       render(<ReloadPrompt />);
-      const updating = act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
-        await began;
-      });
+      fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
       await began;
-      close();
-      complete();
-      await updating;
+      await act(async () => {
+        close();
+        complete();
+      });
       expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
       expect(screen.getByText(/Archivio account in verifica/i)).not.toBeNull();
     } finally {

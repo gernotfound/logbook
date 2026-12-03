@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { Logic } from '../../../lib/logic';
+import { getMuscleName } from '../../../lib/calc/muscleNames';
 import SessionExerciseCard from './SessionExerciseCard';
 
 type SessionExerciseAccordionProps = React.ComponentProps<typeof SessionExerciseCard> & {
@@ -26,7 +26,7 @@ const SessionExerciseAccordion = (props: SessionExerciseAccordionProps) => {
         : '';
     const primaryMuscles = Array.isArray(libDef?.muscles)
         ? libDef.muscles
-            .map((muscleId: string) => Logic.getMuscleName(muscleId) || muscleId)
+            .map((muscleId: string) => getMuscleName(muscleId) || muscleId)
             .filter(Boolean)
             .slice(0, 2)
         : [];

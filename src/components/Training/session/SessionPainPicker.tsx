@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Zap, X, Check, Plus, ChevronUp, ChevronDown } from 'lucide-react';
 import MuscleModel from '../MuscleModel';
-import { Logic } from '../../../lib/logic';
+import { getMuscleName } from '../../../lib/calc/muscleNames';
+import { searchMuscles } from '../../../lib/calc/workoutMuscleSearch';
 import { getPainMuscleColors } from '../../../lib/calc/muscleMapPresentation';
 
 interface SessionPainPickerProps {
@@ -16,7 +17,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
 
     const searchResults = useMemo(() => {
         if (!searchQuery.trim()) return [];
-        return Logic.searchMuscles(searchQuery, 8);
+        return searchMuscles(searchQuery, 8);
     }, [searchQuery]);
 
     const activePainsSet = useMemo(() => new Set(pains), [pains]);
@@ -180,7 +181,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                                         fontWeight: 600
                                     }}
                                 >
-                                    {Logic.getMuscleName(mId)}
+                                    {getMuscleName(mId)}
                                     <button
                                         type="button"
                                         onClick={() => handleToggleMuscle(mId)}
@@ -192,7 +193,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                                             alignItems: 'center',
                                             lineHeight: 1
                                         }}
-                                        aria-label={`Rimuovi dolore ${Logic.getMuscleName(mId)}`}
+                                        aria-label={`Rimuovi dolore ${getMuscleName(mId)}`}
                                     >
                                         <X size={14} aria-hidden="true" />
                                     </button>

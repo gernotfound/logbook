@@ -1,6 +1,6 @@
 import { useDialogStore } from '../store/useDialogStore';
 import { useAppStore } from '../store/useAppStore';
-import { Logic } from './logic';
+import { getLocalDateString } from './utils/date';
 import { createBackup, createShareBackup, decodeImport, prepareImport, type BackupCoverage, type ImportMode } from './backup';
 import { restoreMissingBackupDeviceDrafts } from './backupDeviceRecovery';
 import { restorePortableWorkout, restorePortableTimerAsPaused } from './backupWorkoutRecovery';
@@ -123,7 +123,7 @@ export const Exporter = {
         };
 
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-        triggerAnchorDownload(blob, `logbook_emergency_backup_${Logic.getLocalDateString()}.json`);
+        triggerAnchorDownload(blob, `logbook_emergency_backup_${getLocalDateString()}.json`);
     },
 
     async exportToCSV(

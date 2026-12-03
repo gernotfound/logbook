@@ -1,4 +1,4 @@
-import { MUSCLES } from './constants/muscles';
+export { getMuscleName } from './calc/muscleNames';
 import type { TrainingCycleIntent, TrainingCycleStrategy } from '../types';
 
 export const CYCLE_INTENT_LABELS: Record<TrainingCycleIntent, string> = {
@@ -13,12 +13,6 @@ export const CYCLE_FOCUS_LABELS: Record<NonNullable<TrainingCycleStrategy['progr
     density: 'Densit\u00e0',
     execution: 'Esecuzione',
 };
-
-const MUSCLE_NAMES = new Map(MUSCLES.map(muscle => [muscle.id, muscle.name]));
-
-export function getMuscleName(muscleId: string): string {
-    return MUSCLE_NAMES.get(muscleId) ?? muscleId;
-}
 
 export function getCycleStrategyLabel(strategy?: TrainingCycleStrategy): string {
     if (!strategy?.intent) return 'Obiettivo non specificato';

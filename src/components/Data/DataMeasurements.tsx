@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Activity, ChevronDown, Pencil, Plus, Ruler, Save, Trash2, UserRound, X } from 'lucide-react';
-import { Logic } from '../../lib/logic';
+import { calculateBodyFatByMethod } from '../../lib/calc/bodyFat';
 import { parseMeasurementNumber } from '../../lib/nutrition/measurementInput';
-import { shiftDateString } from '../../lib/utils/date';
+import { getLocalDateString, shiftDateString } from '../../lib/utils/date';
 import type { BodyFatProvenance, UserProfile } from '../../types';
 import DataDateNavigator from './DataDateNavigator';
 
@@ -104,8 +104,8 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
     calculateAndSave,
     onOpenBiometry,
 }) => {
-    const activeDateStr = targetDateStr || selectedDate || editingDate || Logic.getLocalDateString();
-    const todayStr = Logic.getLocalDateString();
+    const activeDateStr = targetDateStr || selectedDate || editingDate || getLocalDateString();
+    const todayStr = getLocalDateString();
     const isEditing = Boolean(editingDate || hasExistingData);
     // The optional calculation follows the saved provenance for the selected day.
     const selectionKey = `${activeDateStr}:${bfProvenance?.method ?? 'none'}`;
@@ -134,7 +134,7 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
                 detail: isFemale ? 'Servono vita, collo e fianchi.' : 'Servono vita e collo.',
             };
         }
-        const value = Logic.calculateBodyFatByMethod(isFemale ? 'navy_female' : 'navy_male', {
+        const value = calculateBodyFatByMethod(isFemale ? 'navy_female' : 'navy_male', {
             gender: profile.gender,
             height: profile.height,
             waist,

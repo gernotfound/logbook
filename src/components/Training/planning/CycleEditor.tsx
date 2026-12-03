@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { useDialogStore } from '../../../store/useDialogStore';
-import { Logic } from '../../../lib/logic';
+import { calculateCycleVolume } from '../../../lib/calc/planning';
 import type { Exercise, TrainingCycle, WorkoutRoutine } from '../../../types';
 import { useCycleForm, type CycleFormPersistence } from './useCycleForm';
 import { CycleSchedulePreview } from './CycleSchedulePreview';
@@ -101,7 +101,7 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
     }), [cycleRoutines, endDate, initialCycle?.id, name, startDate, tempFreq, tempWeeks]);
 
     const highlightedMuscles = useMemo(
-        () => Logic.calculateCycleVolume(previewCycle, routines, library).highlightedMuscles,
+        () => calculateCycleVolume(previewCycle, routines, library).highlightedMuscles,
         [library, previewCycle, routines]
     );
     const macroVolume = useMemo(
