@@ -67,7 +67,8 @@ rimuove prima la copia account con readback, senza alterare guest.
 
 `ownerLocalPurge` cancella la nuova chiave IndexedDB, verificando
 l'assenza del record **prima** di eliminare key/mirror/control.
-La nuova creazione vault blocca la presenza di ciphertext escrow
+La nuova creazione vault (anche con fence `purge-complete` ancora
+registrato) blocca la presenza di ciphertext escrow
 senza controllo recuperabile e la ripresa `migrating` ne convalida
 AEAD, owner e formato. Un guest ancora attivo non abilita
 `isKindeAccountLocalFitnessClear()`: la preparazione account
