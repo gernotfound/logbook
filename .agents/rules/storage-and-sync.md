@@ -138,6 +138,17 @@ un consenso account, ma la sua assenza viene ricontrollata sotto Web
 Lock prima del commit. Un import già registrato nel journal account
 vieta il falso rollback. Nessuna di queste operazioni autorizza purge.
 
+La nuova barriera `assertNoPendingKindeGuestTransferForLifecycle`
+rifiuta il normale **Esci** guest prima della conferma e dopo
+la conferma sotto `thelogbook:guest-lifecycle`; rifiuta anche
+una nuova attivazione guest sotto lo stesso lock. Il percorso
+`purgeGuestLocalData` ripete il controllo nelle fasi preflight,
+after-fence e assertStillSafe (incluso recupero di purge iniziato):
+nessun errore può essere trasformato in revoca prima della prova.
+Il controllo si basa sulla prenotazione locale condivisa: se questa
+è stata rimossa senza ritirare il marker cifrato, il percorso resta
+da proteggere con un inventario indipendente prima del cutover.
+
 Il candidato prepara ora anche un secondo ciphertext separato,
 `guestKindeAccountEscrowStorageKey(owner)`, sigillato con la DEK
 dell'account dopo OAuth e consenso account trusted. Il record è
@@ -155,7 +166,12 @@ business+journal+testimone e orchestratore D1 con ACK e readback
 integrale, e dispone anche del flusso candidato di consenso Kinde indipendente
 seguito dalla preparazione esplicita guest→escrow. Restano da
 collegare il cambio di owner riavviabile dopo crash e la continuità
-fra le due schermate. La schermata lato account candidato
+fra le due schermate. `inspectKindeGuestOwnerSwitchPreflight`
+confronta in sola lettura business guest/account e sessione Kinde,
+consenso indipendente, witness, escrow, digest, snapshot RAM e
+prenotazione, ma **non** è un token di commit, non prova l'assenza
+di writer obsoleti e non cambia `logbook_is_guest`.
+La schermata lato account candidato
 preserva l'escrow e blocca il fitness anche dopo il readback completo:
 non è un cutover né una licenza a cancellare il guest.
 

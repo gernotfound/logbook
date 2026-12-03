@@ -1184,4 +1184,21 @@ Il gateway IndexedDB `updateArchiveRecord('guest')` del candidato rifiuta ora mo
 
 **Candidato #1667 — annullamento recuperabile e import concorrente (03/12):** il dialogo di preparazione chiama `cancelKindeGuestTransferSafely()` per verificare in lettura lo stato durevole e ritirare **escrow account, se esiste → marker guest → prenotazione**; un escrow assente consente l'annullamento anche prima del consenso account, perché `retireStagedKindeGuestHandoffExplicitly()` ricontrolla l'assenza del ciphertext sotto Web Lock. Un escrow presente richiede sempre autenticazione e consenso Kinde indipendenti; letture ambigue non autorizzano cancellazione; un crash fra fasi conserva gli originali, e un import locale account già registrato vieta di fingere un rollback. Il writer account usa `withGuestLifecycleLock()` durante la riconvalida dell'escrow e il commit del testimone `guestKindeImport`, lo stesso lock del ritiro, dopo le verifiche di D1: un escrow visto prima dell'attesa non basta. Mantenere il grant di vault fino al termine dell'operazione asincrona. Il dialogo ospite candidato rende visibile il tentativo sospeso, ne impedisce la chiusura durante un'azione e, dopo ritorno OAuth, richiede il consenso account esplicito tramite lo stesso `KindeInitialConsentForm` del normale candidato. `acceptKindeCandidateInitialConsent` conferma sul server UID/epoch/revisione, senza riutilizzare il consenso guest. Il comando separato di preparazione chiama `prepareKindeGuestAccountEscrowCandidate`: se il marker guest esiste lo riconvalida e non lo riscrive; altrimenti osserva nuovamente source/intento e lo persiste, poi `stageKindeGuestAccountEscrow` autentica di nuovo Kinde e crea il ciphertext separato con Web Lock. Un errore mantiene guest e copie. **Nessun cambio owner, invio D1 o purge** avviene in questo percorso. Il nuovo `KindeCandidateGuestImportProgressGate`, **lato account fitness candidato**, blocca gli editor in presenza di escrow e consente ripresa esplicita dopo crash: esamina l'import locale originale, evita bootstrap generico su journal import già presente, registra business+journal solo se non ancora importati, poi usa `runKindeGuestImportD1Candidate`. Solo ACK e rilettura completa producono il messaggio di verifica D1; esso **non** autorizza cutover, attivazione fitness o purge. L'escrow rimane dopo l'esito. Il limite dei writer PWA vecchi e delle copie device resta aperto.
 
+**Barriera logout e osservazione pre-switch (#1667, 03/12):**
+`logoutActiveGuestSession` controlla la prenotazione Kinde prima
+della conferma e sotto Web Lock prima di revocare la generazione;
+`useGuestLogin` non la sostituisce con una nuova generazione;
+`purgeGuestLocalData` blocca la distruzione anche se avviata direttamente
+e nel recupero, verificando preflight/fence. Sono preservati la
+semantica di errore quando Web Locks mancano e il relativo test.
+`inspectKindeGuestOwnerSwitchPreflight` confronta il marker guest,
+l'escrow AEAD, il digest della sorgente, sessione/consenso OAuth
+e snapshot RAM del tab corrente, con ri-letture a fine verifica.
+Il nuovo comando di verifica nel dialogo candidato è **read-only
+rispetto ai dati business e D1**. La capacità di vault può richiedere
+la riconciliazione dei metadati device già persistiti. Un PASS
+di questa osservazione non autorizza il flag guest=false, commit,
+purge, merge o GO; le schede vecchie e la protezione del passaggio
+tra owner restano aperte.
+
 Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.

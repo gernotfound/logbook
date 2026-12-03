@@ -218,6 +218,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem(intentKey)).toBe('persisted-original-intent');
         expect(isActiveGuestSession()).toBe(true);
         expect(purgeGuestLocalData).not.toHaveBeenCalled();
+        expect(useAppStore.getState().saveError).toContain('Trasferimento ospite in sospeso');
     });
 
     it('does not activate a canceled Kinde-scoped guest action', async () => {
