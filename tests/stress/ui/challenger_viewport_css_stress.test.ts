@@ -26,6 +26,17 @@ function collectJsxClassTokens(source: string): string[] {
             tokens.push(...node.value.split(/\s+/));
             return;
         }
+        // A comparison literal is a condition, not a class applied to the DOM.
+        if (node.type === 'BinaryExpression' && node.operator !== '+') return;
+        if (node.type === 'ConditionalExpression') {
+            captureValue(node.consequent);
+            captureValue(node.alternate);
+            return;
+        }
+        if (node.type === 'LogicalExpression' && node.operator === '&&') {
+            captureValue(node.right);
+            return;
+        }
         if (node.type === 'TemplateElement') {
             const value = node.value;
             if (value && typeof value === 'object' && 'cooked' in value && typeof value.cooked === 'string') {
@@ -63,7 +74,7 @@ function collectJsxClassTokens(source: string): string[] {
 
 function findOrphanedUtilityClasses(css: string, usedTokens: Iterable<string>): string[] {
     const declared = [...new Set(
-        [...css.matchAll(/^\s*\.([a-zA-Z][\w-]*)(?=\s*[,{\r\n])/gm)].map((match) => match[1])
+        [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^\s*\.([a-zA-Z][\w-]*)(?=\s*[,{\r\n])/gm)].map((match) => match[1])
     )];
     const used = new Set(usedTokens);
     return declared.filter((className) => !used.has(className)).sort();
@@ -242,6 +253,15 @@ describe('Viewport CSS and source conformance', () => {
         it('6.1c: recognizes a class assembled by a JSX expression', () => {
             const markup = "<button className={'nav-item ' + (active ? 'active' : '')} />";
             expect(findOrphanedUtilityClasses('.nav-item { display: block; }', collectJsxClassTokens(markup))).toEqual([]);
+        });
+
+        it('6.1d: ignores CSS declarations in comments and class names used only as conditions', () => {
+            const css = '/*\n.p-10 { padding: 1rem; }\n*/\n.gap-10 { gap: .625rem; }';
+            const conditional = "<div className={mode === 'p-10' ? 'gap-10' : 'gap-10'} />";
+            expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(conditional))).toEqual([]);
+
+            const uncommented = '.p-10 { padding: 1rem; }\n.gap-10 { gap: .625rem; }';
+            expect(findOrphanedUtilityClasses(uncommented, collectJsxClassTokens(conditional))).toEqual(['p-10']);
         });
 
         it('6.2: refactored views retain visible section separation', () => {
