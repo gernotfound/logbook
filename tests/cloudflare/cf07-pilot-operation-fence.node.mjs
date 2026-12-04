@@ -428,7 +428,9 @@ void test('pilot session A-B-A rejects the old in-flight cookie before CAS', asy
     };
     const input = commitBody('batch000000001999');
     const stale = await f.call(uid, '/v1/sync/commit', { body: input, env });
-    assert.equal(stale.response.status, 503, 'old in-flight request loses pilot proof');
+    assert.equal(stale.response.status, 403, 'old in-flight session is revoked before the CAS');
+    assert.deepEqual(stale.body, { error: 'access-revoked' },
+      'fresh account identity cannot revive a previous HTTP session');
     assert.equal(attestations, 2);
     assert.equal(f.count('sync_receipts', uid), 0);
     assert.equal(f.count('sync_documents', uid), 0);
