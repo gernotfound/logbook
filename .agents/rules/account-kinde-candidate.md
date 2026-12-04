@@ -1,5 +1,34 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
+## CF-03 — prova durevole di import guest completato (candidato, 04/12/2026)
+
+Il solo `account-readback-confirmed-guest-intact` è una fotografia
+temporanea e **non** apre automaticamente l'account. Il candidato
+`finalizeKindeGuestImportCandidate` richiede un'ulteriore verifica trusted
+Kinde e consenso account, un nuovo readback D1 completo (ADK, business e
+metadati causali), identità dell'escrow account, digest ciphertext guest,
+assenza di pending e journal non riconciliati. Sotto il Web Lock di lifecycle
+guest registra atomicamente nell'envelope cifrato **account** il record
+`guestKindeCompletion`, legato a UID, intento, sorgente e ultimo ACK D1.
+Una modifica account concorrente fra readback e transazione invalida il
+commit; una risposta perduta può essere ripresa rileggendo lo stesso marker
+autenticato. Nessun campo business, generazione, consenso, ciphertext guest,
+escrow, journal o D1 viene cancellato/riscritto dalla finalizzazione.
+
+Il gate UI del solo fitness **candidato** concede l'apertura degli editor
+soltanto dopo il commit confermato oppure al reload dopo verifica del marker
+cifrato, dell'owner Kinde corrente, dell'escrow e del digest guest. Prima
+del commit ogni errore, consenso cambiato, guest divergente o D1 parziale
+preserva i due archivi e blocca gli editor. Il marker conserva la prova
+storica del readback, **non** è un'autorizzazione online perpetua, un ACK
+nuovo o un titolo di purge. La copia guest e l'escrow restano conservati
+e il vecchio guest rimane congelato; la pulizia è un flusso separato, con
+prove e consenso esplicito, non un effetto collaterale del readback.
+Queste funzioni non sono montate sul frontend identity-only pubblico;
+il GO fitness richiede i gate indipendenti di lifecycle, recovery, PWA e
+prove su browser/dispositivi reali.
+
+
 ## T1 — Recovery identity guard: snapshot e piano rollout (01/12/2026)
 
 Il controllo identity-only opzionale legge due volte la D1 Recovery

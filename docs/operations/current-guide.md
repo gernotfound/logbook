@@ -2,6 +2,8 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+**Finalizzazione durevole guest→account (candidato non pubblico, 04/12/2026):** dopo l'ACK D1 e una lettura AEAD integrale il pannello effettua **una nuova prova completa** sotto sessione Kinde e consenso account correnti. Soltanto `finalizeKindeGuestImportCandidate` può registrare un `guestKindeCompletion` nel vault cifrato dell'account con singolo commit IndexedDB, verificando l'escrow immutabile, la ricevuta, l'assenza di pending, il digest ciphertext guest e la stabilità del documento account. Dopo un crash il pannello rilegge la stessa prova con owner/sessione Kinde, escrow e fingerprint guest verificati; i dati account diventano accessibili **solo nel percorso fitness candidato**. Una verifica fallita resta bloccata. La copia guest e l'escrow sono conservati, senza cancellazione automatica; l'eliminazione dei dati guest e l'abilitazione del fitness pubblico necessitano ancora di procedure e autorizzazioni distinte. La prova locale attestava il readback D1 alla data del commit, non sostituisce le verifiche di consenso/sync attuali.
+
 ## Come riprendere un lavoro
 
 1. Individuare nella #1063 il risultato da ottenere, la PR o il referente, la prova mancante e l'operazione che ne dipende. Leggere su GitHub l'HEAD di `main`, la PR per numero e la run per ID. Confrontare il delta con l'ultima prova citata. Una ricerca vuota richiede una verifica diretta prima di concludere che una PR o una run manchi.
