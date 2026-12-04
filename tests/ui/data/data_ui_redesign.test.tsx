@@ -82,6 +82,28 @@ describe('Data UI redesign', () => {
         expect(screen.getByText('Profilo incompleto')).toBeDefined();
     });
 
+    it('routes every optional circumference to the corresponding editor setter', () => {
+        const setters = {
+            setChest: vi.fn(), setShoulders: vi.fn(), setBiceps: vi.fn(),
+            setThighs: vi.fn(), setCalves: vi.fn(),
+        };
+        const { container } = render(<DataMeasurements {...measurementProps(setters)} />);
+        fireEvent.click(screen.getByText('Altre misurazioni'));
+        for (const [id, setter] of [
+            ['measure-chest', setters.setChest],
+            ['measure-shoulders', setters.setShoulders],
+            ['measure-biceps', setters.setBiceps],
+            ['measure-thighs', setters.setThighs],
+            ['measure-calves', setters.setCalves],
+        ] as const) {
+            const field = container.querySelector<HTMLInputElement>(`#${id}`);
+            expect(field).not.toBeNull();
+            fireEvent.change(field!, { target: { value: '42.5' } });
+            expect(setter).toHaveBeenCalledExactlyOnceWith('42.5');
+        }
+        expect(container.querySelectorAll('.data-disclosure input')).toHaveLength(5);
+    });
+
     it('requires female hip circumference and keeps the optional US Navy estimate conditional', () => {
         const profile = { gender: 'F', height: 165 };
         const { rerender, container } = render(<DataMeasurements {...measurementProps({

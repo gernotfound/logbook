@@ -90,52 +90,52 @@ export function BodyFatMeasurements({
     })();
     return (
         <>
-                <fieldset className="data-bf-method">
-                    <legend>Massa grassa (facoltativa)</legend>
-                    <div className="data-method-switch">
-                        <label className={'data-method-option' + (calculateBf ? ' selected' : '')}>
-                            <input type="checkbox" checked={calculateBf}
-                                onChange={event => onCalculateBfChange(event.target.checked)} />
-                            <span className="data-method-dot" aria-hidden="true" />
-                            <span>
-                                <strong>Calcola la massa grassa</strong>
-                                <small>Stima opzionale con metodo US Navy</small>
-                            </span>
-                        </label>
-                    </div>
-                </fieldset>
-
-                <div className="data-calculation-flow">
-                    {calculateBf && (
-                        <div className="data-calculation-profile">
-                            <span>
-                                <small>Profilo usato per il calcolo</small>
-                                <strong>
-                                    {profile?.gender === 'F' ? 'Donna' : profile?.gender === 'M' ? 'Uomo' : 'Sesso non specificato'}
-                                    {' · '}
-                                    {profileHeight !== null && profileHeight >= 50 && profileHeight <= 250 ? `${profile.height} cm` : 'altezza mancante'}
-                                </strong>
-                            </span>
-                            {onOpenBiometry && (
-                                <button type="button" className="btn" onClick={onOpenBiometry}>
-                                    <UserRound size={16} aria-hidden="true" /> Controlla profilo
-                                </button>
-                            )}
-                        </div>
-                    )}
-                    <div className="data-form-grid">
-                        <MeasurementField id="measure-waist" label="Vita" value={waist} onChange={setWaist} />
-                        <MeasurementField id="measure-neck" label="Collo" value={neck} onChange={setNeck} />
-                        {isFemale && <MeasurementField id="measure-hip" label="Fianchi" value={hip} onChange={setHip} full />}
-                    </div>
-                    {calculateBf && (
-                        <output className="data-calculation-preview" aria-live="polite">
-                            <span>BF stimata</span>
-                            <strong>{estimate.value}</strong>
-                            <small>{estimate.detail}</small>
-                        </output>
-                    )}
+            <fieldset className="data-bf-method">
+                <legend>Massa grassa (facoltativa)</legend>
+                <div className="data-method-switch">
+                    <label className={'data-method-option' + (calculateBf ? ' selected' : '')}>
+                        <input type="checkbox" checked={calculateBf}
+                            onChange={event => onCalculateBfChange(event.target.checked)} />
+                        <span className="data-method-dot" aria-hidden="true" />
+                        <span>
+                            <strong>Calcola la massa grassa</strong>
+                            <small>Stima opzionale con metodo US Navy</small>
+                        </span>
+                    </label>
                 </div>
+            </fieldset>
+
+            <div className="data-calculation-flow">
+                {calculateBf && (
+                    <div className="data-calculation-profile">
+                        <span>
+                            <small>Profilo usato per il calcolo</small>
+                            <strong>
+                                {profile?.gender === 'F' ? 'Donna' : profile?.gender === 'M' ? 'Uomo' : 'Sesso non specificato'}
+                                {' · '}
+                                {profileHeight !== null && profileHeight >= 50 && profileHeight <= 250 ? `${profile.height} cm` : 'altezza mancante'}
+                            </strong>
+                        </span>
+                        {onOpenBiometry && (
+                            <button type="button" className="btn" onClick={onOpenBiometry}>
+                                <UserRound size={16} aria-hidden="true" /> Controlla profilo
+                            </button>
+                        )}
+                    </div>
+                )}
+                <div className="data-form-grid">
+                    <MeasurementField id="measure-waist" label="Vita" value={waist} onChange={setWaist} />
+                    <MeasurementField id="measure-neck" label="Collo" value={neck} onChange={setNeck} />
+                    {isFemale && <MeasurementField id="measure-hip" label="Fianchi" value={hip} onChange={setHip} full />}
+                </div>
+                {calculateBf && (
+                    <output className="data-calculation-preview" aria-live="polite">
+                        <span>BF stimata</span>
+                        <strong>{estimate.value}</strong>
+                        <small>{estimate.detail}</small>
+                    </output>
+                )}
+            </div>
         </>
     );
 }
@@ -168,28 +168,28 @@ export function AdditionalMeasurements({
         { id: 'measure-calves', label: 'Polpacci', value: calves, setValue: setCalves },
     ];
     return (
-                <details className="data-disclosure">
-                    <summary className="disclosure-summary data-disclosure-summary">
-                        <span className="data-icon-tile" aria-hidden="true"><Activity size={20} /></span>
-                        <span className="data-disclosure-copy">
-                            <strong>Altre misurazioni</strong>
-                            <small>{otherFields.length} campi opzionali · le misure usate nel calcolo non vengono duplicate</small>
-                        </span>
-                        <ChevronDown className="data-disclosure-chevron" size={20} aria-hidden="true" />
-                    </summary>
-                    <div className="data-disclosure-body">
-                        <div className="data-form-grid">
-                            {otherFields.map(field => (
-                                <MeasurementField
-                                    key={field.id}
-                                    id={field.id}
-                                    label={field.label}
-                                    value={field.value}
-                                    onChange={field.setValue}
-                                />
-                            ))}
-                        </div>
-                    </div>
-                </details>
+        <details className="data-disclosure">
+            <summary className="disclosure-summary data-disclosure-summary">
+                <span className="data-icon-tile" aria-hidden="true"><Activity size={20} /></span>
+                <span className="data-disclosure-copy">
+                    <strong>Altre misurazioni</strong>
+                    <small>{otherFields.length} campi opzionali · le misure usate nel calcolo non vengono duplicate</small>
+                </span>
+                <ChevronDown className="data-disclosure-chevron" size={20} aria-hidden="true" />
+            </summary>
+            <div className="data-disclosure-body">
+                <div className="data-form-grid">
+                    {otherFields.map(field => (
+                        <MeasurementField
+                            key={field.id}
+                            id={field.id}
+                            label={field.label}
+                            value={field.value}
+                            onChange={field.setValue}
+                        />
+                    ))}
+                </div>
+            </div>
+        </details>
     );
 }
