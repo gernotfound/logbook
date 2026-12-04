@@ -103,7 +103,7 @@ async function requireCandidatePilotWitness(request, env, service, path, headers
  * Redirects are handled by the browser, never followed by this Worker with
  * cookies, and unrecognized paths cannot be rewritten to the SPA shell.
  */
-export async function routeCandidateFirstPartyApi(request, env, { enforcePublicSessionLimit = false } = {}) {
+async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimit = false, enforcePilotAdmission = false } = {}) {
   let url;
   try { url = new URL(request.url); } catch { return denied(404); }
   const route = permittedRoute(url.pathname);
@@ -155,7 +155,7 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
     const transfer = request.headers.get('x-logbook-guest-transfer-intent');
     if (transfer !== null) headers.set('x-logbook-guest-transfer-intent', transfer);
   }
-  if (route.binding === 'D1_API' && requiresCandidatePilotAdmission(url.pathname)) {
+  if (enforcePilotAdmission && route.binding === 'D1_API' && requiresCandidatePilotAdmission(url.pathname)) {
     const rejected = await requireCandidatePilotWitness(request, env, service, url.pathname, headers);
     if (rejected) return rejected;
     // The preflight is not a lasting grant. The private D1 handler must
@@ -191,4 +191,24 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
     return denied(502);
   }
   return response;
+}
+
+/**
+ * Private synthetic candidate transport used by internal isolated fixtures.
+ * It cannot publish routes: the sole deployed frontend entrypoint uses the
+ * strict pilot-admitted variant below and still hard-404s fitness.
+ */
+export function routeCandidateFirstPartyApi(request, env, options = {}) {
+  return routeFirstPartyCandidate(request, env, {
+    enforcePublicSessionLimit: options.enforcePublicSessionLimit === true,
+    enforcePilotAdmission: false,
+  });
+}
+
+/** The only permissible router for a future public fitness ingress. */
+export function routePilotAdmittedFirstPartyApi(request, env, options = {}) {
+  return routeFirstPartyCandidate(request, env, {
+    enforcePublicSessionLimit: options.enforcePublicSessionLimit === true,
+    enforcePilotAdmission: true,
+  });
 }
