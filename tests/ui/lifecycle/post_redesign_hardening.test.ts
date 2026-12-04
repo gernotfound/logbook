@@ -115,9 +115,13 @@ describe('post-redesign UI hardening', () => {
     expect(read('src/components/Training/session/SessionPainPicker.tsx')).toContain('getPainMuscleColors(pains)');
     expect(read('src/lib/calc/muscleMapPresentation.ts')).toContain('var(--muscle-pain)');
   });
-  it('keeps the cycle duration compact and muscle search results in document flow', () => {
+  it('keeps the current cycle duration input compact and muscle search results in document flow', () => {
+    const editor = read('src/components/Training/planning/CycleEditor.tsx');
+    const planning = read('src/components/Training/planning/planning-redesign.css');
     const components = read('src/styles/components.css');
-    expect(components).toMatch(/\.cycle-duration-input\s*\{[^}]*width:\s*7\.5rem/);
+    expect(editor).toContain('className="planning-field planning-number-field"');
+    expect(editor).toContain('id="cycle-duration-weeks"');
+    expect(planning).toMatch(/\.planning-number-field input\s*\{[^}]*width:\s*5\.5rem/);
     expect(components).toMatch(/\.muscle-priority-results\s*\{[^}]*position:\s*static/);
   });
 
