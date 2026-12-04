@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { clear } from 'idb-keyval';
+import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../src/lib/firebase', () => {
@@ -17,7 +17,9 @@ import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-ht
 import { withKindeCandidateLocalReadiness } from '../../../src/lib/auth/kindeCandidateLocalReadiness';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
-import { isVaultUnlocked, lockAllVaults, readVaultControl } from '../../../src/lib/sync/secureArchiveSession';
+import { isVaultUnlocked, lockAllVaults, readVaultControl, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import type { LocalEnvelope } from '../../../src/lib/sync/localEnvelopeValidation';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 
 const uid = 'k_' + 'R'.repeat(43);
@@ -201,4 +203,42 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
             fixture.close();
         }
     });
+    it('refuses unfinished guest imports before ordinary hydration and preserves the encrypted account archive', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            await withKindeCandidateLocalReadiness({
+                ...client, expected,
+            }, async () => undefined);
+            const grant = await unlockVaultForOwner(owner, () => true);
+            try {
+                await updateArchiveRecord<LocalEnvelope>(owner, current => {
+                    if (!current) throw new Error('Account vault missing');
+                    return {
+                        ...current,
+                        guestKindeImport: {
+                            format: 1, uid, intentId: 'a'.repeat(32),
+                            sourceDigest: 'b'.repeat(64), guestGeneration: 'c'.repeat(32),
+                            consentRevision: 1, importedAt: '2026-12-04T10:00:00.000Z',
+                        },
+                        revision: current.revision + 1,
+                    };
+                });
+            } finally { grant.release(); }
+            const encrypted = await get('logbook:v2:' + owner);
+            const precedingSync = client.paths.filter(path => path.startsWith('/v1/sync/'));
+            const visit = vi.fn();
+            await expect(withKindeCandidateLocalReadiness({
+                ...client, expected,
+            }, visit)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(visit).not.toHaveBeenCalled();
+            expect(client.paths.filter(path => path.startsWith('/v1/sync/'))).toEqual(precedingSync);
+            expect(await get('logbook:v2:' + owner)).toBe(encrypted);
+            expect(isVaultUnlocked(owner)).toBe(false);
+        } finally {
+            fixture.close();
+        }
+    });
+
 });
