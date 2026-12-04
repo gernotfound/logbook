@@ -1,8 +1,5 @@
-import { lazy, Suspense } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useSettings } from '../../hooks/useSettings';
-
-const LegacyAccountCard = lazy(() => import('./AccountCardLegacy').then(module => ({ default: module.LegacyAccountCard })));
 
 function GuestAccountCard() {
     const { handleLogout } = useSettings();
@@ -23,11 +20,5 @@ function GuestAccountCard() {
 
 export function AccountCard() {
     const { currentUser, isGuest } = useAuth();
-    if (isGuest && !currentUser) return <GuestAccountCard />;
-    if (!currentUser || isGuest) return null;
-
-    // Legacy account controls must not initialize Firebase in the guest/Kinde-only entry.
-    return <Suspense fallback={<div className="card" role="status">Caricamento gestione account…</div>}>
-        <LegacyAccountCard key={currentUser.uid} />
-    </Suspense>;
+    return isGuest && !currentUser ? <GuestAccountCard /> : null;
 }
