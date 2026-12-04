@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import gate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
-import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy } from '../../cloudflare/api-route-policy.mjs';
+import apiWorker from '../../cloudflare/api/worker.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
 import { BODY_LIMIT_BYTES } from '../../cloudflare/api/replica-contracts.mjs';
 
 const ORIGIN = 'https://app.example.invalid';
@@ -207,6 +208,86 @@ void test('private pilot attestation binds exactly one verified Kinde owner to R
     sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms = ? WHERE uid = ?')
       .run(Date.now(), pilotUid);
     assert.equal((await ask(configured)).status, 401, 'stale cookie cannot replay pilot attestation');
+  } finally { sqlite.close(); registry.close(); }
+});
+
+void test('private D1 pilot adapter forwards only scoped session proof and rejects malformed witnesses', async () => {
+  const pilotUid = 'k_' + 'Z'.repeat(43);
+  const digest = createHash('sha256').update('thelogbook:pilot-owner:v1:' + pilotUid).digest('hex');
+  const { sqlite, env } = await fixture(pilotUid);
+  const registry = new DatabaseSync(':memory:');
+  applyCurrentD1RecoverySchema(registry);
+  const recoveryDb = {
+    withSession(mode) {
+      assert.equal(mode, 'first-primary');
+      return { prepare(sql) {
+        return { bind(...args) {
+          return { async first() { return registry.prepare(sql).get(...args) ?? null; } };
+        } };
+      } };
+    },
+  };
+  const authorized = {
+    ...env, RECOVERY_DB: recoveryDb, CF07_PILOT_ACCESS: 'enabled',
+    CF07_PILOT_OWNER_SHA256: digest, CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
+    CF06_RECOVERY_GENERATION: '2',
+  };
+  const path = ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH;
+  const makeProbe = (route = '/v1/sync/commit', options = {}) => new Request(path, {
+    method: 'POST', headers: {
+      origin: ORIGIN, 'x-original-route': route,
+      cookie: '__Host-logbook_session=' + token, 'x-csrf-token': csrf,
+      ...options,
+    },
+  });
+  const apiEnv = { API_ORIGIN: ORIGIN, AUTH_GATE: {
+    fetch: req => gate.fetch(req, authorized),
+  } };
+  try {
+    assert.equal((await apiWorker.fetch(makeProbe(), apiEnv)).status, 503,
+      'a sealed independent registry is not a pilot grant');
+    registry.exec("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1");
+    assert.equal((await apiWorker.fetch(makeProbe(), apiEnv)).status, 204);
+    const approved = await apiWorker.fetch(makeProbe('/v1/consent/initial'), apiEnv);
+    assert.equal(approved.status, 204);
+    assert.equal(await approved.text(), '');
+    assert.equal(approved.headers.get('cache-control'), 'no-store');
+    for (const route of ['/v1/consent/status', '/v1/consent/withdraw',
+      '/v1/cloud-key/rights-export', '/v1/account/deletion/start',
+      '/v1/sync/commit/status/unknown']) {
+      assert.equal((await apiWorker.fetch(makeProbe(route), apiEnv)).status, 404, route);
+    }
+    const wrongOrigin = new Request(path, { method: 'POST', headers: {
+      origin: 'https://other.invalid', 'x-original-route': '/v1/sync/control',
+    } });
+    assert.equal((await apiWorker.fetch(wrongOrigin, apiEnv)).status, 403);
+    assert.equal((await apiWorker.fetch(new Request(path, { method: 'GET' }), apiEnv)).status, 405);
+    assert.equal((await apiWorker.fetch(new Request(path + '?forged=1', {
+      method: 'POST', headers: { origin: ORIGIN },
+    }), apiEnv)).status, 400);
+    assert.equal((await apiWorker.fetch(new Request(path, {
+      method: 'POST', headers: { origin: ORIGIN }, body: '{}',
+    }), apiEnv)).status, 400);
+    assert.equal((await apiWorker.fetch(makeProbe('/v1/sync/control', {
+      'x-csrf-token': 'wrong',
+    }), apiEnv)).status, 403, 'untrusted CSRF must not be rescued by pilot flag');
+    assert.equal((await apiWorker.fetch(makeProbe(), {
+      API_ORIGIN: ORIGIN, AUTH_GATE: { fetch: async () => Response.json({
+        uid: pilotUid, authorized: true,
+      }) },
+    })).status, 503, 'ordinary 200 claims cannot masquerade as 204 attestation');
+    assert.equal((await apiWorker.fetch(makeProbe(), {
+      API_ORIGIN: ORIGIN, AUTH_GATE: { fetch: async () => new Response(null, {
+        status: 204, headers: { 'set-cookie': 'forged=true', 'cache-control': 'no-store' },
+      }) },
+    })).status, 503, 'pilot witness cannot install browser authentication');
+    registry.prepare('INSERT INTO recovery_account_erasure_denials (uid,intent_digest) VALUES (?,?)')
+      .run(pilotUid, 'e'.repeat(64));
+    assert.equal((await apiWorker.fetch(makeProbe(), apiEnv)).status, 503);
+    // Rights and session lifecycle still use the ordinary AuthGate route.
+    assert.equal((await status(env, {
+      route: '/v1/consent/withdraw', csrfValue: csrf,
+    })).status, 200);
   } finally { sqlite.close(); registry.close(); }
 });
 
