@@ -87,22 +87,40 @@ export function verifyRecoveryArchiveAttestation({
   return evidence;
 }
 
-async function digestStableFile(path, expected) {
+function fileWitness(stat) {
+  return {
+    dev: stat.dev, ino: stat.ino, size: stat.size,
+    mtimeNs: stat.mtimeNs, ctimeNs: stat.ctimeNs,
+    mode: stat.mode, nlink: stat.nlink,
+  };
+}
+
+async function openArchive(path, expected) {
   const descriptor = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    const before = await descriptor.stat();
-    assert.ok(before.isFile() && before.size === expected.bytes,
-      'archive file missing or unexpected size');
-    const hash = createHash('sha256');
-    for await (const chunk of descriptor.createReadStream({ autoClose: false })) hash.update(chunk);
-    const after = await descriptor.stat();
-    assert.ok(after.isFile() && before.size === after.size
-      && before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs
-      && before.ino === after.ino, 'archive changed during verification');
-    assert.equal(hash.digest('hex'), expected.sha256, 'archive checksum mismatch');
-  } finally {
+    const before = await descriptor.stat({ bigint: true });
+    assert.ok(before.isFile() && before.size === BigInt(expected.bytes)
+      && before.nlink === 1n, 'archive must be an unaliased regular file of signed size');
+    return { descriptor, before };
+  } catch (error) {
     await descriptor.close();
+    throw error;
   }
+}
+
+async function requireStableArchive(archive) {
+  const after = await archive.descriptor.stat({ bigint: true });
+  assert.deepEqual(fileWitness(after), fileWitness(archive.before),
+    'archive changed during verification');
+}
+
+async function digestOpenArchive(archive, expected) {
+  const hash = createHash('sha256');
+  for await (const chunk of archive.descriptor.createReadStream({ autoClose: false })) {
+    hash.update(chunk);
+  }
+  await requireStableArchive(archive);
+  assert.equal(hash.digest('hex'), expected.sha256, 'archive checksum mismatch');
 }
 
 /**
@@ -121,8 +139,26 @@ export async function inspectRecoveryArchive({
   const signed = verifyRecoveryArchiveAttestation({
     attestation, trustedSpkiBase64, expectedGeneration, minimumCheckpointSequence,
   });
-  await digestStableFile(appArchivePath, signed.app);
-  await digestStableFile(recoveryArchivePath, signed.recovery);
+  // A signature over paths with distinct names cannot prove that the two
+  // inputs are distinct archive objects: a hardlink or an accidentally copied
+  // application image must not masquerade as the independent Recovery image.
+  assert.notEqual(signed.app.sha256, signed.recovery.sha256,
+    'application and Recovery must have different archive contents');
+  const app = await openArchive(appArchivePath, signed.app);
+  try {
+    const recovery = await openArchive(recoveryArchivePath, signed.recovery);
+    try {
+      assert.ok(app.before.dev !== recovery.before.dev || app.before.ino !== recovery.before.ino,
+        'application and Recovery archive must be different physical files');
+      await digestOpenArchive(app, signed.app);
+      await digestOpenArchive(recovery, signed.recovery);
+      // Keep both handles open until both digests complete and recheck the first
+      // file after the second read. Neither path equality nor an earlier
+      // checksum can certify file stability across the entire pair.
+      await requireStableArchive(app);
+      await requireStableArchive(recovery);
+    } finally { await recovery.descriptor.close(); }
+  } finally { await app.descriptor.close(); }
   return {
     result: 'signed-archive-bytes-match-only',
     generation: signed.recoveryGeneration,

@@ -98,6 +98,20 @@ continua a richiedere
 `scripts/verify-cloudflare-production-recovery-preflight.mjs`,
 che effettua inventario esteso di metadati, schema e migrazioni.
 
+**Censimento read-only della D1 applicativa (`restore-census.mjs`, solo diagnostico):**
+oltre a proprietari, consenso e cancellazioni, il doppio inventario confronta
+metadati delle sessioni (hash token, epoch, scadenze e revoca), revisioni di
+`sync_state`, ricevute hash-bound e percorso/revisione/dimensione dei documenti
+cifrati. **Massimo 512 record per categoria**; record eccedenti, conteggi che
+cambiano, risposte D1 incomplete o differenze fra letture determinano STOP.
+Nessuna ADK e nessun dato sanitario in chiaro viene letto o restituito.
+Queste verifiche intercettano solo scritture **osservabili durante la
+scansione**. Una sessione, ricevuta o modifica nata dopo il bookmark, ma
+scomparsa nel database riportato indietro, resta invisibile: nessun
+censimento locale può ricostruire una storia esterna mancante. Anche un
+risultato coerente resta `consistent-for-diagnostics-only`, non GO restore,
+backup completo o prova di RPO nullo.
+
 ## REST-1/4 — custodia esterna di due archivi e testimone firmato (preparazione)
 
 **Non è stato esportato alcun archivio Production.** Cloudflare espone
@@ -160,7 +174,13 @@ di pin `verify-cloudflare-recovery-pin-attestation.mjs` ha scopo e dominio
 di firma differenti.
 
 L'esito positivo è soltanto `signed-archive-bytes-match-only` con
-`operationalReadiness=not-attested`: firma e hash non provano che un
+`operationalReadiness=not-attested`: il verificatore tiene aperti entrambi
+i file fino al termine, richiede file regolari senza hardlink (`nlink=1`),
+identità fisiche distinte, contenuti differenti e digest/stato stabili
+durante la lettura. Questo blocca il riuso accidentale dello stesso archivio
+sotto due nomi, **ma non certifica** che i due file provengano davvero dalle
+rispettive D1 o siano copie indipendenti custodite fuori dal provider.
+Firma e hash non provano che un
 archivio sia completo, decrittabile o semanticamente restaurabile, che
 i due snapshot siano atomici, che esistano copie offsite, o che
 sessioni/identità/revisioni post-bookmark siano state registrate.
@@ -243,10 +263,12 @@ secondo il piano del custode ancora da approvare.
 ## SEC-1 — Protocollo controllato per provare la KEK Production (NO-GO finché non eseguito)
 
 Questa sezione prepara una verifica, **non autorizza ad accedere, copiare,
-esportare, sostituire o ruotare `CLOUD_ACCOUNT_KEK_V1`**. Il test locale
-`cloudflareAccountKeyHttp.test.ts` usa soltanto una KEK sintetica e copie
-SQLite effimere della D1 applicativa e del registro indipendente: dopo la
-chiusura delle sorgenti riapre ADK, root e shard cifrati originali, senza
+esportare, sostituire o ruotare `CLOUD_ACCOUNT_KEK_V1`**. I test sintetici `tests/cloudflare/cf05-cloud-key-http.node.mjs` usano soltanto
+una KEK fittizia e copie SQLite effimere della D1 applicativa e del registro
+Recovery indipendente. Dopo la chiusura delle sorgenti, il Worker candidato
+recupera l'ADK esistente, i documenti root e shard cifrati e la ricevuta
+esatta: i ciphertext vengono verificati AEAD anche contro owner e path errati,
+corruzione e cross-account. Il replay deve lasciare una sola ricevuta senza
 creare una nuova issuance; con KEK assente, diversa o corrotta rifiuta ogni
 rilascio e mantiene byte/ledger. Non prova una copia custodita fuori da
 Cloudflare né l'identità della KEK Production.

@@ -1,4 +1,4 @@
-import { routeCandidateFirstPartyApi } from './first-party-api-candidate.mjs';
+import { routePilotAdmittedFirstPartyApi } from './first-party-api-candidate.mjs';
 import { PUBLIC_D1_ROUTES } from './public-d1-route-list.mjs';
 
 // Only explicitly reviewed paths can reach the appropriate private Worker.
@@ -32,7 +32,7 @@ export default {
     if (PUBLIC_D1_ROUTES.includes(url.pathname)) {
       return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
-    return routeCandidateFirstPartyApi(request, {
+    return routePilotAdmittedFirstPartyApi(request, {
       APP_ORIGIN: env?.APP_ORIGIN,
       KINDE_HTTP: env?.KINDE_HTTP,
       D1_API: env?.D1_API,

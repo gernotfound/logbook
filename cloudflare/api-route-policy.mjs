@@ -41,8 +41,21 @@ const ROUTES = Object.freeze({
   '/v1/auth/guest-transfer/status': withBodyCap(INTERNAL_IDENTITY_WRITE, 0),
   '/v1/account/deletion/start': withBodyCap(INTERNAL_IDENTITY_WRITE, 0),
 });
+export const CANDIDATE_PILOT_ATTESTATION_PATH = '/__internal/pilot-authorize';
+// The public gateway, not the browser, stamps an obligation to recheck.
+// This header is never a grant and is stripped from incoming client requests.
+export const CANDIDATE_PILOT_RECHECK_HEADER = 'x-logbook-private-pilot-recheck';
+export const CANDIDATE_PILOT_RECHECK_VALUE = 'v1';
 export const CANDIDATE_API_ROUTE_PATHS = Object.freeze(Object.keys(ROUTES));
 
 export function candidateApiRoutePolicy(path) {
   return Object.hasOwn(ROUTES, path) ? ROUTES[path] : null;
+}
+
+// Rights, revocation, logout and account deletion must work after pilot
+// admission is closed. Initial consent is a separate identity-only bootstrap.
+export function requiresCandidatePilotAdmission(path) {
+  const policy = candidateApiRoutePolicy(path);
+  return policy?.public === true
+    && (policy.identityOnly === false || path === '/v1/consent/initial');
 }

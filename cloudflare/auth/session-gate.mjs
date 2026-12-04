@@ -2,12 +2,14 @@
 // Only a future trusted Auth issuer may create/revoke these sessions.
 // This Worker has no public route and cannot mint an identity on request.
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
-import { candidateApiRoutePolicy } from '../api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { requirePinnedIdentityRecoveryAccess } from '../recovery/account-erasure-denials.mjs';
 
 export const SESSION_COOKIE = '__Host-logbook_session';
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
+const KINDE_UID = /^k_[A-Za-z0-9_-]{43}$/;
+const PILOT_UID_CONTEXT = 'thelogbook:pilot-owner:v1:';
 
 function json(payload, status) {
   return new Response(JSON.stringify(payload), {
@@ -61,8 +63,9 @@ function equalHash(left, right) {
 
 async function authorize(request, env) {
   const url = new URL(request.url);
+  const pilot = url.pathname === CANDIDATE_PILOT_ATTESTATION_PATH;
   if (request.method !== 'POST' || url.origin !== 'https://auth-gate.internal'
-    || url.pathname !== '/__internal/authorize' || url.search !== ''
+    || (url.pathname !== '/__internal/authorize' && !pilot) || url.search !== ''
     || request.body !== null) return json({ error: 'not-found' }, 404);
   if (typeof env.API_ORIGIN !== 'string' || !/^https:\/\/[^/]+$/.test(env.API_ORIGIN)
     || request.headers.get('origin') !== env.API_ORIGIN
@@ -71,7 +74,7 @@ async function authorize(request, env) {
   }
   const route = request.headers.get('x-original-route');
   const policy = candidateApiRoutePolicy(route);
-  if (!policy) {
+  if (!policy || (pilot && !requiresCandidatePilotAdmission(route))) {
     return json({ error: 'unauthorized' }, 403);
   }
   const identityOnly = policy.identityOnly;
@@ -160,9 +163,30 @@ async function authorize(request, env) {
   if (policy.csrfRequired && !csrfVerified) {
     return json({ error: 'csrf-required' }, 403);
   }
+  if (pilot) {
+    // This endpoint is private-only and deliberately has no public caller
+    // until C0–C5 pass. A browser header, account name or open D1 route alone
+    // cannot grant access: the owner comes from the current D1 session.
+    const expected = env.CF07_PILOT_OWNER_SHA256;
+    if (env.CF07_PILOT_ACCESS !== 'enabled'
+      || env.CF08_IDENTITY_RECOVERY_FENCE !== 'enabled'
+      || !KINDE_UID.test(row.uid) || !HASH.test(expected ?? '')) {
+      return json({ error: 'pilot-unavailable' }, 503);
+    }
+    const digest = await crypto.subtle.digest('SHA-256',
+      new TextEncoder().encode(PILOT_UID_CONTEXT + row.uid));
+    const actual = Array.from(new Uint8Array(digest),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    if (!equalHash(actual, expected)) return json({ error: 'unauthorized' }, 403);
+  }
   // With the opt-in enabled, a restored active principal/session cannot
   // bypass a terminal erasure decision in the independent Recovery D1.
   await requirePinnedIdentityRecoveryAccess(env, row.uid);
+  if (pilot) {
+    // An attestation is not a session grant or an ACK; never return UID,
+    // a token digest or a redirect to a future edge caller.
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+  }
   return json({
     uid: row.uid,
     authenticated: true,

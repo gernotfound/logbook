@@ -5,6 +5,8 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { validateIsolatedWorkers, validateIsolatedKindeCandidate } from '../../scripts/check-cloudflare-api-isolation.mjs';
+import publicEntry from '../../cloudflare/auth-proxy.mjs';
+import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { githubApiArgs, privateDeploymentPaths, mustDeployPrivateWorker, planFromGit, planVerifiedPrivateRelease, verifyFrontendPrivateReady } from '../../scripts/cloudflare-private-deploy-plan.mjs';
 
 const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
@@ -33,6 +35,41 @@ void test('workflow run inventory is reduced before gh returns data without drop
   ]) {
     assert.deepEqual(githubApiArgs(path), ['api', path]);
   }
+});
+
+void test('deployed frontend imports the strict pilot-admitted gateway, never the synthetic transport', () => {
+  const entrypoint = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
+  assert.match(entrypoint, /import \{ routePilotAdmittedFirstPartyApi \} from '\.\/first-party-api-candidate\.mjs'/);
+  assert.match(entrypoint, /return routePilotAdmittedFirstPartyApi\(request, \{/);
+  assert.doesNotMatch(entrypoint, /routeCandidateFirstPartyApi\(/);
+});
+
+void test('public identity-only ingress cannot reach private pilot attestation or fitness via forged flags', async () => {
+  let forwarded = 0;
+  const service = { async fetch() { forwarded++; return Response.json({ accepted: true }, {
+    headers: { 'cache-control': 'no-store' },
+  }); } };
+  const env = {
+    APP_ORIGIN: 'https://thelogbook.me',
+    D1_API: service, KINDE_HTTP: service,
+    CF07_PILOT_ACCESS: 'enabled',
+    CF07_PILOT_OWNER_SHA256: 'a'.repeat(64),
+    CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
+  };
+  for (const path of [...PUBLIC_D1_ROUTES, '/__internal/pilot-authorize', '/v1/sync/hidden']) {
+    const response = await publicEntry.fetch(new Request('https://thelogbook.me' + path, {
+      method: 'POST', headers: {
+        origin: 'https://thelogbook.me',
+        'content-type': 'application/json',
+        'x-pilot-owner': 'owner-of-my-choice',
+        'x-logbook-private-pilot-recheck': 'v1',
+      },
+      body: '{}',
+    }), env);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get('cache-control'), 'no-store', path);
+  }
+  assert.equal(forwarded, 0, 'no private Worker should receive a hidden fitness request');
 });
 
 void test('isolated Workers share the approved EU app and independent Recovery D1 via private binding', () => {

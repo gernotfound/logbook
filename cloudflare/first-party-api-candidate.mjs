@@ -2,7 +2,7 @@
 // must be deliberately enabled in the frontend Worker configuration after GO.
 // Never fall back to Static Assets for recognized API paths.
 import { edgeOAuthRateBucket, edgeSessionRateKey, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
-import { candidateApiRoutePolicy } from './api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
 import { KINDE_DELETION_WEBHOOK_PATH, MAX_KINDE_WEBHOOK_BYTES } from './auth/kinde-deletion-webhook.mjs';
 
 const KINDE_ROUTES = new Map([
@@ -18,6 +18,7 @@ const KINDE_ROUTES = new Map([
   ['/api/auth/logout', 'POST'],
 ]);
 const MAX_CALLBACK_QUERY_BYTES = 4_096;
+const PILOT_PREFLIGHT_TIMEOUT_MS = 10_000;
 const FORWARDED = [
   'accept', 'accept-language', 'content-type', 'cookie', 'origin',
   'sec-fetch-site', 'x-csrf-token',
@@ -52,6 +53,55 @@ function permittedRoute(path) {
   return null;
 }
 
+// An edge route must never be enough to grant fitness. The service binding
+// must return the exact 204 pilot witness after checking the *current* Kinde
+// session and independent Recovery. No document body is sent during preflight.
+async function requireCandidatePilotWitness(request, env, service, path, headers) {
+  const pilotHeaders = new Headers();
+  for (const key of ['origin', 'cookie', 'x-csrf-token', 'sec-fetch-site']) {
+    const value = headers.get(key);
+    if (value !== null) pilotHeaders.set(key, value);
+  }
+  pilotHeaders.set('x-original-route', path);
+  if (request.signal.aborted) return denied(503);
+  const controller = new AbortController();
+  const expired = Symbol('pilot-preflight-timeout');
+  let cancelRequest;
+  const disconnected = new Promise(resolve => { cancelRequest = resolve; });
+  const onDisconnect = () => { controller.abort(); cancelRequest(expired); };
+  request.signal.addEventListener('abort', onDisconnect, { once: true });
+  if (request.signal.aborted) onDisconnect();
+  let timer;
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(() => { controller.abort(); resolve(expired); }, PILOT_PREFLIGHT_TIMEOUT_MS);
+  });
+  try {
+    const witness = await Promise.race([
+      service.fetch(new Request(env.APP_ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH, {
+        method: 'POST', headers: pilotHeaders, redirect: 'manual', signal: controller.signal,
+      })),
+      deadline,
+      disconnected,
+    ]);
+    if (witness === expired || !(witness instanceof Response)
+      || controller.signal.aborted || witness.type === 'opaque'
+      || witness.type === 'opaqueredirect' || witness.type === 'error') return denied(503);
+    if ([401, 403, 429].includes(witness.status)) return denied(witness.status);
+    const directives = witness.headers.get('cache-control')?.toLowerCase().split(',') ?? [];
+    if (witness.status !== 204 || witness.body !== null
+      || witness.headers.has('set-cookie') || witness.headers.has('location')
+      || (witness.headers.get('content-length') !== null
+        && witness.headers.get('content-length') !== '0')
+      || !directives.some(value => value.trim() === 'no-store')) return denied(503);
+    return null;
+  } catch { return denied(503); }
+  finally {
+    clearTimeout(timer);
+    request.signal.removeEventListener('abort', onDisconnect);
+    controller.abort();
+  }
+}
+
 /**
  * Candidate service-binding gateway; it does not create identity, grant consent,
  * decrypt an ADK or acknowledge a journal. Private Workers independently check
@@ -64,7 +114,7 @@ function permittedRoute(path) {
  * Redirects are handled by the browser, never followed by this Worker with
  * cookies, and unrecognized paths cannot be rewritten to the SPA shell.
  */
-export async function routeCandidateFirstPartyApi(request, env, { enforcePublicSessionLimit = false } = {}) {
+async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimit = false, enforcePilotAdmission = false } = {}) {
   let url;
   try { url = new URL(request.url); } catch { return denied(404); }
   const route = permittedRoute(url.pathname);
@@ -116,6 +166,16 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
     const transfer = request.headers.get('x-logbook-guest-transfer-intent');
     if (transfer !== null) headers.set('x-logbook-guest-transfer-intent', transfer);
   }
+  if (enforcePilotAdmission && route.binding === 'D1_API' && requiresCandidatePilotAdmission(url.pathname)) {
+    const rejected = await requireCandidatePilotWitness(request, env, service, url.pathname, headers);
+    if (rejected) return rejected;
+    // The preflight is not a lasting grant. The private D1 handler must
+    // independently recheck session, consent and Recovery on the real request.
+    if (request.bodyUsed || request.signal.aborted) return denied(503);
+    // Do not forward any browser-supplied version of this marker. It creates
+    // only an obligation to check AuthGate again at D1, never authorization.
+    headers.set(CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE);
+  }
   let response;
   try {
     if (callback || url.pathname === '/api/auth/kinde/start'
@@ -145,4 +205,24 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
     return denied(502);
   }
   return response;
+}
+
+/**
+ * Private synthetic candidate transport used by internal isolated fixtures.
+ * It cannot publish routes: the sole deployed frontend entrypoint uses the
+ * strict pilot-admitted variant below and still hard-404s fitness.
+ */
+export function routeCandidateFirstPartyApi(request, env, options = {}) {
+  return routeFirstPartyCandidate(request, env, {
+    enforcePublicSessionLimit: options.enforcePublicSessionLimit === true,
+    enforcePilotAdmission: false,
+  });
+}
+
+/** The only permissible router for a future public fitness ingress. */
+export function routePilotAdmittedFirstPartyApi(request, env, options = {}) {
+  return routeFirstPartyCandidate(request, env, {
+    enforcePublicSessionLimit: options.enforcePublicSessionLimit === true,
+    enforcePilotAdmission: true,
+  });
 }
