@@ -18,6 +18,7 @@ const decoupledConsumers = [
     'src/hooks/useNutritionPlanningEditor.ts',
     'src/components/Data/DataSleep.tsx',
     'src/components/Data/DataMeasurements.tsx',
+    'src/components/Data/DataMeasurementFields.tsx',
     'src/components/Data/KindeCandidateActivity.tsx',
     'src/store/slices/createWorkoutSlice.ts',
     'src/lib/export.ts',
@@ -35,7 +36,7 @@ describe('cross-domain helper ownership', () => {
     });
 
     it('keeps the identified consumers independent of the cross-domain facade', () => {
-        expect(decoupledConsumers.length).toBe(11);
+        expect(decoupledConsumers.length).toBe(12);
         for (const file of decoupledConsumers) {
             const source = readFileSync(join(process.cwd(), file), 'utf8');
             expect(source, file).not.toMatch(facadeImport);

@@ -10,7 +10,10 @@ import { lockAllVaults } from './secureArchiveSession';
 import { commitLocal } from './localSnapshotCommit';
 import { acknowledgeThrough } from './localJournalAcknowledgement';
 import { stageCloudflareDelivery } from './cloudReplicaDurableDelivery';
-import { parseGuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
+import { guestKindeD1AcknowledgementFromReceipt, parseGuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
+import { completionForReadback } from './guestKindeAccountCompletionRecord';
+import { commitDomainOperations } from './localDomainCommit';
+import type { CloudReplicaBatch, CloudReplicaControlSnapshot, CloudReplicaSnapshot } from './cloudReplicaTransport';
 import { isKindeGuestImportD1ControlPristine } from '../auth/kindeCandidateGuestTransferD1Preflight';
 import { assertDurableProjection } from './localJournalProjectionIntegrity';
 import { assertKindeGuestImportJournalExact } from './kindeGuestImportJournalIntegrity';
@@ -273,4 +276,143 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         }, OWNER)).toThrow();
         expect(() => parseGuestKindeAccountImportRecord(record, 'guest')).toThrow();
     });
+    it('keeps the import frozen until full completion, then ACKs an ordinary account edit without rewriting the guest receipt', async () => {
+        const replica = {
+            slot: 's00', replicaId: 'completed-import-device', generation: 1,
+            checkpointAtMs: Date.now(), leaseUntilMs: Date.now() + 86_400_000,
+        };
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current) throw new Error('Account vault missing');
+            return { ...current, actorId: replica.slot, actorSeq: 0, clock: {},
+                consentRevision: 1, replica, revision: current.revision + 1 };
+        });
+        // The isolated D1 fixture returns an exact-batch receipt for encrypted
+        // documents; its cloud root and causal frontier seed the next edit.
+        await commitLocal(OWNER, imported(), base());
+        const initial = (await readLocal(OWNER))!;
+        expect(initial.pending.length).toBeGreaterThan(0);
+        const firstControl: CloudReplicaControlSnapshot = {
+            uid: UID, revision: 0, fenceEpoch: 1, consentRevision: 1,
+            replicas: { s00: { ...replica, status: 'active', lastSeq: 0, checkpointClock: {} } },
+        };
+        const firstSnapshot: CloudReplicaSnapshot = {
+            revision: 0, fenceEpoch: 1, consentRevision: 1,
+            documents: [...new Set(initial.pending.map(op => op.docPath))].map(path => ({
+                path, revision: null, document: null,
+            })),
+        };
+        const key = new Uint8Array(32).fill(37);
+        const makeTransport = (control: CloudReplicaControlSnapshot, snapshot: CloudReplicaSnapshot,
+            initialReceiptVisible = true) => {
+            let committed: CloudReplicaBatch | null = null;
+            let receiptVisible = initialReceiptVisible;
+            return {
+                revealReceipt: () => { receiptVisible = true; },
+                control: vi.fn(async () => control),
+                read: vi.fn(async () => snapshot),
+                commit: vi.fn(async (batch: CloudReplicaBatch, csrf: string) => {
+                    expect(csrf).toBe('synthetic-csrf');
+                    committed = structuredClone(batch);
+                    return { revision: batch.expectedRevision + 1, lastSeq: batch.lastSeq, replayed: false };
+                }),
+                receipt: vi.fn(async (batch: CloudReplicaBatch) => {
+                    if (!committed || !receiptVisible) return null;
+                    expect(batch).toEqual(committed);
+                    return { revision: batch.expectedRevision + 1, lastSeq: batch.lastSeq };
+                }),
+                commitOutcome: vi.fn(async () => ({ outcome: 'inconclusive' as const, currentRevision: control.revision })),
+                scanAll: vi.fn(async () => ({
+                    revision: control.revision, fenceEpoch: control.fenceEpoch,
+                    consentRevision: control.consentRevision, documents: [],
+                })),
+            };
+        };
+        const firstD1 = makeTransport(firstControl, firstSnapshot);
+        await expect(deliverCloudflareJournalCandidate(
+            OWNER, key, firstD1, 'synthetic-csrf', () => true,
+            { consentRevision: 1, fenceEpoch: 1, trustedLegalConsent: consent },
+        )).resolves.toBe('acknowledged');
+        const firstBatch = firstD1.commit.mock.calls[0][0];
+        const importedWitness = importRecordForEscrow(escrow());
+        const originalAck = guestKindeD1AcknowledgementFromReceipt(importedWitness, firstBatch, {
+            revision: 1, lastSeq: firstBatch.lastSeq,
+        });
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current || current.pending.length) throw new Error('First cloud ACK not persisted');
+            return { ...current, guestKindeImport: importedWitness,
+                guestKindeD1Acknowledgement: originalAck, revision: current.revision + 1 };
+        });
+        const frozen = await get('logbook:v2:' + OWNER);
+        const profilePatch = { type: 'profile.patch' as const, patch: { height: '184' } };
+        await expect(commitDomainOperations(OWNER, profilePatch, imported()))
+            .rejects.toThrow(/Import guest non finalizzato/);
+        await expect(commitLocal(OWNER, { ...imported(), profile: { height: '184' } }, imported()))
+            .rejects.toThrow(/Import guest non finalizzato/);
+        await expect(deliverCloudflareJournalCandidate(
+            OWNER, key, firstD1, 'synthetic-csrf', () => true,
+            { consentRevision: 1, fenceEpoch: 1, trustedLegalConsent: consent },
+        )).rejects.toThrow(/in attesa di riconciliazione D1/);
+        expect(await get('logbook:v2:' + OWNER)).toBe(frozen);
+
+        const completed = completionForReadback({
+            imported: importedWitness, ack: originalAck,
+            guestCiphertextDigest: escrow().guestCiphertextDigest,
+            documentCount: firstBatch.documents.length,
+        });
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current || !current.guestKindeD1Acknowledgement) throw new Error('Guest ACK missing');
+            return { ...current, guestKindeCompletion: completed, revision: current.revision + 1 };
+        });
+        const committed = await commitDomainOperations(OWNER, profilePatch, imported());
+        expect(committed.operations.length).toBeGreaterThan(0);
+        expect((await readLocal(OWNER))?.guestKindeCompletion).toEqual(completed);
+
+        const root = firstBatch.documents.find(doc => doc.path === '');
+        expect(root).toBeDefined();
+        const secondControl: CloudReplicaControlSnapshot = {
+            ...firstControl, revision: 1,
+            replicas: { s00: {
+                ...firstControl.replicas.s00,
+                lastSeq: firstBatch.lastSeq,
+                checkpointClock: { s00: firstBatch.lastSeq },
+            } },
+        };
+        const nextSnapshot: CloudReplicaSnapshot = {
+            revision: 1, fenceEpoch: 1, consentRevision: 1,
+            documents: [{ path: '', revision: 1, document: root!.document }],
+        };
+        const nextD1 = makeTransport(secondControl, nextSnapshot, false);
+        await expect(deliverCloudflareJournalCandidate(
+            OWNER, key, nextD1, 'synthetic-csrf', () => true,
+            { consentRevision: 1, fenceEpoch: 1, trustedLegalConsent: consent },
+        )).rejects.toThrow(/Ricevuta D1/);
+        const uncertain = (await readLocal(OWNER))!;
+        expect(uncertain.cloudflareDelivery).toBeDefined();
+        expect(uncertain.pending.length).toBeGreaterThan(0);
+        expect(uncertain.guestKindeD1Acknowledgement).toEqual(originalAck);
+        nextD1.revealReceipt();
+        await expect(deliverCloudflareJournalCandidate(
+            OWNER, key, nextD1, 'synthetic-csrf', () => true,
+            { consentRevision: 1, fenceEpoch: 1, trustedLegalConsent: consent },
+        )).resolves.toBe('acknowledged');
+        expect(nextD1.commit).toHaveBeenCalledOnce();
+        expect(nextD1.receipt).toHaveBeenCalled();
+        const saved = (await readLocal(OWNER))!;
+        expect(saved.pending).toEqual([]);
+        expect(saved.cloudflareDelivery).toBeUndefined();
+        expect(saved.data.profile?.height).toBe('184');
+        expect(saved.guestKindeImport).toEqual(importedWitness);
+        expect(saved.guestKindeD1Acknowledgement).toEqual(originalAck);
+        expect(saved.guestKindeCompletion).toEqual(completed);
+
+        // The historic first ACK remains a replay fence for its own replica,
+        // even though subsequent correctly sequenced account edits are valid.
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current) throw new Error('Account vault missing');
+            return { ...current, pending: structuredClone(initial.pending),
+                revision: current.revision + 1 };
+        });
+        await expect(readLocal(OWNER)).rejects.toThrow(/ACK D1 import incompatibile/);
+    });
+
 });

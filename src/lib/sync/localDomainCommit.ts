@@ -94,6 +94,11 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
     await updateArchiveRecord<any>(owner, raw => {
         const current = validateLocalEnvelope(raw, owner);
         if (guard && !guard(current)) throw new Error('Commit locale invalidato dal cambio sessione');
+        // A transfer-specific journal may be written only by its import path.
+        // A stale account realm cannot append ordinary edits before full D1 readback.
+        if (current?.guestKindeImport && !current.guestKindeCompletion) {
+            throw new Error('Import guest non finalizzato: dati e journal account invariati.');
+        }
         if (workoutIntent) {
             // Revalidate the source epoch IN the same IndexedDB commit which
             // would make this unacknowledged device snapshot a new cloud journal.

@@ -942,11 +942,24 @@ il trasferimento completo occorrono prova/freeze cross-owner, gestione
 dei conflitti, consegna journal con ACK D1 autentico e recupero dei crash.
 
 Il percorso ordinario `deliverCloudflareJournalCandidate` rifiuta
-esplicitamente un envelope contenente `guestKindeImport`: non può
-emettere quel journal senza prima ottenere il checkpoint e la decisione
-di riconciliazione specifici del trasferimento. Il divieto rimane anche
-dopo reload e impedisce che una chiamata normale di bootstrap invii
-implicitamente i dati guest a D1.
+un envelope con `guestKindeImport` **finché manca** `guestKindeCompletion`.
+La sola ricevuta D1, anche con prefissi già ACK, non sblocca il journal:
+servono la finalizzazione dopo readback integrale e i gate Kinde/consenso
+correnti. Anche `commitDomainOperations` e `commitLocal` generico
+rifiutano modifiche account non finalizzate nella transazione IndexedDB.
+`prepareKindeCandidateOwner`, `hydrateKindeCandidateArchive` e il
+checkpoint/snapshot writer `hydrateLocal` devono bloccare lo stesso import,
+indipendentemente da `drainPendingJournal`; la barriera dentro IndexedDB
+rimane necessaria contro il cambio stato durante la scansione remota.
+Una UI account senza escrow né ciphertext guest non può dedurre un
+account pulito: se esiste un envelope cifrato account, deve ispezionarlo
+senza ruotare il vault già in uso e bloccare ogni testimone import privo
+dell'escrow sorgente. Cifratura corrotta o assenza della chiave restano
+errori di recupero, non archivi vuoti.
+Dopo la finalizzazione, i nuovi batch ordinari usano le proprie ricevute
+D1 senza sostituire l'ACK storico dell'import; il parser del vault mantiene
+l'invariante del primo ACK e la causalità dei nuovi writer/repliche.
+Il codice rimane candidato e il guest originale non viene cancellato.
 
 ### CF-03 — verifica ciphertext sorgente senza riaprire il guest (candidato)
 
