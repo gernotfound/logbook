@@ -36,6 +36,9 @@ export async function hydrateKindeCandidateArchive({
     };
     if (!current()) throw new KindeCandidateBoundaryError();
     const local = await readLocal(owner);
+    if (!current() || (local?.guestKindeImport && !local.guestKindeCompletion)) {
+        throw new KindeCandidateBoundaryError();
+    }
     const { checkpoint, legalConsent } = await inspectKindeCandidateCloudCheckpoint({
         expected: principal, stillCurrent: current, send, browserCookies,
     });
