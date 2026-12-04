@@ -2,14 +2,13 @@
 // Only a future trusted Auth issuer may create/revoke these sessions.
 // This Worker has no public route and cannot mint an identity on request.
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
-import { candidateApiRoutePolicy } from '../api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { requirePinnedIdentityRecoveryAccess } from '../recovery/account-erasure-denials.mjs';
 
 export const SESSION_COOKIE = '__Host-logbook_session';
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const KINDE_UID = /^k_[A-Za-z0-9_-]{43}$/;
-const PILOT_AUTH_PATH = '/__internal/pilot-authorize';
 const PILOT_UID_CONTEXT = 'thelogbook:pilot-owner:v1:';
 
 function json(payload, status) {
@@ -64,7 +63,7 @@ function equalHash(left, right) {
 
 async function authorize(request, env) {
   const url = new URL(request.url);
-  const pilot = url.pathname === PILOT_AUTH_PATH;
+  const pilot = url.pathname === CANDIDATE_PILOT_ATTESTATION_PATH;
   if (request.method !== 'POST' || url.origin !== 'https://auth-gate.internal'
     || (url.pathname !== '/__internal/authorize' && !pilot) || url.search !== ''
     || request.body !== null) return json({ error: 'not-found' }, 404);
@@ -75,7 +74,7 @@ async function authorize(request, env) {
   }
   const route = request.headers.get('x-original-route');
   const policy = candidateApiRoutePolicy(route);
-  if (!policy || (pilot && (!policy.public || (policy.identityOnly && route !== '/v1/consent/initial')))) {
+  if (!policy || (pilot && !requiresCandidatePilotAdmission(route))) {
     return json({ error: 'unauthorized' }, 403);
   }
   const identityOnly = policy.identityOnly;
