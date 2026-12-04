@@ -15,6 +15,22 @@ lo schema disponibile prima di un deploy. Per nuovi contratti verificare
 sempre il preflight e il postflight D1 applicativa e Recovery separata,
 i binding e il lease exact-main, senza rieseguire migrazioni già applicate.
 
+**Schema 0023 integrato su main, non applicato a D1 Production (04/12):**
+la [PR #1669](https://github.com/gernotfound/logbook/pull/1669) ha
+integrato il file SQL
+additivo, il suo hash pin-nato, l'inventario GDPR/erasure aggiornato,
+la verifica integrale di DDL/ledger e il workflow manuale main-only.
+Non modifica il callback OAuth, l'AuthGate o la UI pubblica. La verifica
+periodica D1 accetta temporaneamente **solo** gli schemi 22 e 23, confrontando
+tutti gli oggetti SQL e il ledger completo con le fonti pin-nate, per non
+generare falsi allarmi prima/dopo la migrazione autorizzata. Questa
+tolleranza transitoria va rimossa nel successivo rilascio del Worker
+che richiederà esclusivamente 23. Il merge #1669 non ha
+applicato il nuovo SQL: richiede un GO **specifico** per la sola D1
+applicativa Production e un postflight distinto; Recovery rimane separata.
+La PR #1668 che usa la nuova tabella non è rilasciabile prima di tale
+attestazione. Nessun GO fitness o dato utente è implicito.
+
 **Checkpoint concluso 03/12/2026:** [migrazione Production `0022` #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
 `success`; readback D1 applicativa `22/22` con indice e colonne del
 witness, Recovery `5/5 sealed/generation 1`. [PR #1655](https://github.com/gernotfound/logbook/pull/1655)
@@ -82,7 +98,7 @@ di ogni eventuale conflitto richiedono ancora la transazione futura.
 
 **Candidato #1668 — registrazione Kinde interrompibile (04/12, PR draft):** la migration D1 applicativa `0023_guest_registration_recovery.sql` aggiunge una prova persistente e immutabile `uid ↔ digest intento guest`. In un unico `D1DatabaseSession.batch` il Worker inserisce prima la prova se il principal non esiste, poi il nuovo principal con FK differita, imponendo un commit o rollback comune. Una successiva autenticazione OIDC *fresca* riprende la stessa registrazione esclusivamente se UID, digest, stato attivo ed epoch originale coincidono; account preesistenti o altri intenti restano esclusi. La vecchia 0022 rimane immutabile e il controllo del nuovo schema è pin-nato con verifica del ledger D1 22→23 e Recovery invariata. Il digest associato all'account non è eliminabile durante una revoca o una disabilitazione; viene cancellato automaticamente quando il principal raggiunge lo stato terminale `deleted`.
 
-**Gate D1 0023:** questa modifica è **solo sul branch e non rilasciabile** fino a PR/CI e autorizzazione specifica per applicare la sola migrazione 0023 sulla D1 applicativa Production, con preflight 22/5 e postflight 23/5. Non assumere che `wrangler deploy` applichi SQL. Il retry dopo principal creato ma prima della sessione è coperto da fixture sintetiche; **non** è risolto il caso in cui una sessione sia stata emessa ma il browser abbia perso i cookie: l'indice unico 0022 sul digest impedisce di emettere un secondo testimone. Restano aperti la verifica di retry live, la concorrenza multi-tab/versioni PWA e la prova fitness D1 reale. Non effettuare login sanitario Production per verificare questo candidato.
+**Gate D1 0023:** il SQL è su `main` ma **non sulla D1 applicativa Production**. Il Worker runtime di #1668 resta esclusivamente candidato su branch fino a PR/CI e autorizzazione specifica per applicare la migrazione 0023 sulla D1 applicativa Production, con preflight 22/5 e postflight 23/5. Non assumere che `wrangler deploy` applichi SQL. Il retry dopo principal creato ma prima della sessione è coperto da fixture sintetiche; **non** è risolto il caso in cui una sessione sia stata emessa ma il browser abbia perso i cookie: l'indice unico 0022 sul digest impedisce di emettere un secondo testimone. Restano aperti la verifica di retry live, la concorrenza multi-tab/versioni PWA e la prova fitness D1 reale. Non effettuare login sanitario Production per verificare questo candidato.
 
 **Gate successivo:** completare il recupero end-to-end con UI pubblica ancora disabilitata, le protezioni contro writer delle vecchie schede e i casi non osservabili, la verifica dei conflitti D1/account e un readback Cloudflare reale solo dopo C0–C5 e GO C6 per il collaudo sanitario. Nessun cleanup guest, attivazione fitness o scrittura sanitaria Production è implicito nel completamento del codice. Lo stato e la priorità operativa sono nella #1063.
 
