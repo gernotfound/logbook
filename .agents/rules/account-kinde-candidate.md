@@ -1,5 +1,13 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
+## CF-07 / C4 — attestazione privata del singolo owner pilota (candidato, 04/12/2026)
+
+Il solo AuthGate privato espone `POST https://auth-gate.internal/__internal/pilot-authorize` per una **futura** autorizzazione di collaudo: non è una route browser. Riusando la verifica sessione primaria D1, richiede `x-original-route` di un endpoint fitness o `/v1/consent/initial`, policy email/consenso corrente, CSRF dove previsto e UID Kinde canonico firmato dalla sessione (mai da header browser). La risposta positiva è soltanto `204` senza UID, token, cookie o redirect; non è un ACK, una concessione fitness duratura o un'apertura dell'ingresso pubblico.
+
+La verifica `204` esige simultaneamente `CF07_PILOT_ACCESS=enabled`, `CF07_PILOT_OWNER_SHA256` valido sul digest SHA-256 di `thelogbook:pilot-owner:v1:` + UID Kinde server, `CF08_IDENTITY_RECOVERY_FENCE=enabled`, `CF06_RECOVERY_GENERATION` esterna e una D1 Recovery indipendente **open** senza denial, letta nuovamente prima della risposta. Tutti questi valori sono gestiti solo dal provider, mai nel repository o nel browser. Flag/pin assenti, non canonici, mismatched o Recovery indisponibile producono un rifiuto. Diritti, logout, revoca e cancellazione restano sul normale boundary AuthGate e non richiedono l'ammissione al collaudo.
+
+**Non ancora C4 PASS:** l'endpoint non è collegato al frontend e il 404 pubblico non è stato cambiato; prima di una futura apertura servono una nuova review del flusso ingress→attestazione→Worker D1, revalidazione della sessione e dei fence ad ogni azione, piano di stop per richieste in volo, provider readback C0–C5 e GO distinto C6. Nessuna configurazione Production è modificata da questo commit. La semplice presenza dei flag non apre le route.
+
 ## CF-03 — prova durevole di import guest completato (candidato, 04/12/2026)
 
 Il solo `account-readback-confirmed-guest-intact` è una fotografia
