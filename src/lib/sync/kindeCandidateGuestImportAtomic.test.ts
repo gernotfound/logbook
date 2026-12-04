@@ -392,6 +392,15 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
         expect(saved.guestKindeImport).toEqual(importedWitness);
         expect(saved.guestKindeD1Acknowledgement).toEqual(originalAck);
         expect(saved.guestKindeCompletion).toEqual(completed);
+
+        // The historic first ACK remains a replay fence for its own replica,
+        // even though subsequent correctly sequenced account edits are valid.
+        await updateArchiveRecord<LocalEnvelope>(OWNER, current => {
+            if (!current) throw new Error('Account vault missing');
+            return { ...current, pending: structuredClone(initial.pending),
+                revision: current.revision + 1 };
+        });
+        await expect(readLocal(OWNER)).rejects.toThrow(/ACK D1 import incompatibile/);
     });
 
 });
