@@ -16,6 +16,7 @@ const listCssFiles = (dir: string): string[] => readdirSync(resolve(dir), { with
 
 const adaptiveSurfaceFiles = [
   'src/components/Data/DataMeasurements.tsx',
+  'src/components/Data/DataMeasurementFields.tsx',
   'src/components/Data/DataSleep.tsx',
   'src/components/ExportSelector.tsx',
   'src/components/Nutrition/NutritionSupplementsForm.tsx',
