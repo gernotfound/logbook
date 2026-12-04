@@ -72,12 +72,15 @@ function collectJsxClassTokens(source: string): string[] {
     return tokens.filter(Boolean);
 }
 
-function findOrphanedUtilityClasses(css: string, usedTokens: Iterable<string>): string[] {
-    const declared = [...new Set(
+function declaredUtilityClasses(css: string): string[] {
+    return [...new Set(
         [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^\s*\.([a-zA-Z][\w-]*)(?=\s*[,{\r\n])/gm)].map((match) => match[1])
     )];
+}
+
+function findOrphanedUtilityClasses(css: string, usedTokens: Iterable<string>): string[] {
     const used = new Set(usedTokens);
-    return declared.filter((className) => !used.has(className)).sort();
+    return declaredUtilityClasses(css).filter((className) => !used.has(className)).sort();
 }
 
 function findSmallNativeInputFontSizes(sourceText: string, fileName: string): string[] {
@@ -232,14 +235,13 @@ describe('Viewport CSS and source conformance', () => {
                 .filter((file) => !/\.(?:test|spec)\.tsx$/.test(file))
                 .flatMap((file) => collectJsxClassTokens(fs.readFileSync(file, 'utf8')));
 
+            const css = fs.readFileSync(path.resolve(__dirname, '../../../src/styles/utilities.css'), 'utf8');
+            const declared = new Set(declaredUtilityClasses(css));
             for (const util of requiredUtilities) {
-                const escaped = util.replace('.', '\\.');
-                const regex = new RegExp(escaped + '\\s*\\{');
-                expect(globalCss, 'Missing live utility class ' + util + ' in global.css').toMatch(regex);
+                expect(declared.has(util.slice(1)), 'Missing active utility class ' + util + ' in utilities.css').toBe(true);
                 expect(used.includes(util.slice(1)), 'Orphan utility ' + util + ': no JSX consumer').toBe(true);
             }
 
-            const css = fs.readFileSync(path.resolve(__dirname, '../../../src/styles/utilities.css'), 'utf8');
             expect(findOrphanedUtilityClasses(css, used)).toEqual([]);
         });
 
@@ -259,6 +261,7 @@ describe('Viewport CSS and source conformance', () => {
             const css = '/*\n.p-10 { padding: 1rem; }\n*/\n.gap-10 { gap: .625rem; }';
             const conditional = "<div className={mode === 'p-10' ? 'gap-10' : 'gap-10'} />";
             expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(conditional))).toEqual([]);
+            expect(declaredUtilityClasses(css)).toEqual(['gap-10']);
 
             const uncommented = '.p-10 { padding: 1rem; }\n.gap-10 { gap: .625rem; }';
             expect(findOrphanedUtilityClasses(uncommented, collectJsxClassTokens(conditional))).toEqual(['p-10']);
