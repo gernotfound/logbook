@@ -14,6 +14,10 @@ type Session = ReturnType<typeof useKindeAccountSession>;
 type Presence = 'checking' | 'absent' | 'escrow-present' | 'guest-handoff-unresolved'
     | 'guest-archive-unresolved' | 'unreadable';
 
+// Each invocation is receipt-first and capped independently. Re-enter only
+// after a complete D1 prefix proof, with an overall bound on foreground work.
+const MAX_AUTO_RESUME_ROUNDS = 8;
+
 /**
  * Candidate account-side recovery screen. A raw IndexedDB presence read is
  * only a routing hint; account/consent, authenticated escrow, local journal,
@@ -153,22 +157,50 @@ export function KindeCandidateGuestImportProgressGate({
                 if (!current()) throw new Error('Sessione cambiata.');
             }
             setStep('Invio dei batch cifrati e verifica delle ricevute Cloudflare…');
-            const result = await runKindeGuestImportD1Candidate({
-                expected: pinned, stillCurrent: current,
-                onProgress: progress => {
-                    if (!current()) return;
-                    if (progress.kind === 'batch-prepared') {
-                        setStep('Batch preparato nel journal locale; ricevuta Cloudflare ancora da confermare…');
-                    } else if (progress.kind === 'batch-acknowledged') {
-                        setStep(`Batch confermati da Cloudflare: ${progress.acknowledgedBatches}. Controllo dell’archivio…`);
-                    } else if (progress.kind === 'prefix-confirmed') {
-                        setStep(`Documenti verificati: ${progress.confirmedDocumentCount}; ancora da verificare: ${progress.remainingDocumentCount}.`);
-                    } else {
-                        setStep(`Rilettura Cloudflare completata su ${progress.documentCount} documenti.`);
-                    }
-                },
-            });
-            if (current()) setOutcome(result);
+            let previousPrefix: {
+                revision: number; remainingBatchCount: number;
+                confirmedDocumentCount: number; remainingDocumentCount: number;
+            } | null = null;
+            for (let round = 0; round < MAX_AUTO_RESUME_ROUNDS; round++) {
+                if (!current()) throw new Error('Sessione cambiata.');
+                const result = await runKindeGuestImportD1Candidate({
+                    expected: pinned, stillCurrent: current,
+                    onProgress: progress => {
+                        if (!current()) return;
+                        if (progress.kind === 'batch-prepared') {
+                            setStep('Batch preparato nel journal locale; ricevuta Cloudflare ancora da confermare…');
+                        } else if (progress.kind === 'batch-acknowledged') {
+                            setStep(`Batch confermati in questa fase: ${progress.acknowledgedBatches}. Controllo dell’archivio…`);
+                        } else if (progress.kind === 'prefix-confirmed') {
+                            setStep(`Documenti verificati: ${progress.confirmedDocumentCount}; ancora da verificare: ${progress.remainingDocumentCount}.`);
+                        } else {
+                            setStep(`Rilettura Cloudflare completata su ${progress.documentCount} documenti.`);
+                        }
+                    },
+                });
+                if (!current()) return;
+                if (result.kind !== 'account-prefix-confirmed-guest-intact') {
+                    setOutcome(result);
+                    return;
+                }
+                if (!Number.isSafeInteger(result.revision) || result.revision < 1
+                    || !Number.isSafeInteger(result.remainingBatchCount) || result.remainingBatchCount < 1
+                    || !Number.isSafeInteger(result.confirmedDocumentCount) || result.confirmedDocumentCount < 0
+                    || !Number.isSafeInteger(result.remainingDocumentCount) || result.remainingDocumentCount < 0
+                    || (previousPrefix && (result.revision <= previousPrefix.revision
+                        || result.remainingBatchCount >= previousPrefix.remainingBatchCount
+                        || result.confirmedDocumentCount < previousPrefix.confirmedDocumentCount
+                        || result.remainingDocumentCount > previousPrefix.remainingDocumentCount))) {
+                    setOutcome({ kind: 'reconciliation-required' });
+                    return;
+                }
+                previousPrefix = result;
+                if (round + 1 === MAX_AUTO_RESUME_ROUNDS) {
+                    setOutcome(result);
+                    return;
+                }
+                setStep(`Cloudflare ha verificato ${result.confirmedDocumentCount} documenti; proseguo con i batch rimanenti…`);
+            }
         })().catch(() => {
             if (current()) setFailed(true);
         }).finally(() => {
