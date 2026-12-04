@@ -13,6 +13,29 @@ const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'u
 const gate = JSON.parse(readFileSync('cloudflare/auth/wrangler.isolated.jsonc', 'utf8'));
 const validate = (a, g) => validateIsolatedWorkers(a, g);
 
+void test('private deploy workflow installs locked packages before importing Worker runtime in tests', () => {
+  for (const [workflow, stepName] of [
+    ['cloudflare-api-isolated', 'Audit dependency install and verify private config'],
+    ['cloudflare-kinde-private', 'Test private configuration and provider verifier'],
+  ]) {
+    const source = readFileSync(new URL('../../.github/workflows/' + workflow + '.yml', import.meta.url), 'utf8');
+    const start = source.indexOf('      - name: ' + stepName);
+    assert.ok(start >= 0, workflow + ' required dependency verification step missing');
+    const next = source.indexOf('\n      - name:', start + 1);
+    assert.ok(next > start, workflow + ' required verification step not bounded');
+    const step = source.slice(start, next);
+    const guard = step.indexOf('node scripts/check-install-scripts.mjs');
+    const install = step.indexOf('npm ci');
+    const importedTest = step.indexOf('node --test ');
+    assert.ok(guard >= 0 && install > guard && importedTest > install,
+      workflow + ' must audit install scripts, install, THEN import tested Worker modules');
+    assert.match(step, /node scripts\/check-cloudflare-api-isolation\.mjs/,
+      workflow + ' isolation config guard must remain');
+    assert.match(step, /tests\/cloudflare\/cf02-api-isolation\.node\.mjs/,
+      workflow + ' must keep the actual API isolation regression');
+  }
+});
+
 void test('workflow run inventory is reduced before gh returns data without dropping gate identity fields', () => {
   for (const workflow of ['verification', 'cloudflare-api-isolated', 'cloudflare-kinde-private']) {
     const path = 'repos/' + repo + '/actions/workflows/' + workflow + '.yml/runs?per_page=100';
