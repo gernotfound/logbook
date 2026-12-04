@@ -89,6 +89,20 @@ function authenticated() {
 }
 
 describe('candidate-only replica registry presentation', () => {
+    it('clears an unreadable offline observation before showing a new registry snapshot', async () => {
+        authenticated();
+        vi.mocked(inspectKindeCandidateOfflineReplicaJournal).mockRejectedValueOnce(new Error('unreadable'));
+        render(<KindeAccountEntry candidateMode="preparation" />);
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Controlla modifiche offline su questo dispositivo',
+        }));
+        await screen.findByText(/Non è possibile verificare il journal locale/);
+        fireEvent.click(screen.getByRole('button', { name: 'Consulta il registro' }));
+        await screen.findByText(/replica contrassegnata attiva/);
+        expect(screen.queryByText(/Non è possibile verificare il journal locale/)).toBeNull();
+        expect(inspectKindeCandidateReplicaRegistry).toHaveBeenCalledTimes(1);
+    });
+
     it('offers explicit local escrow after preflight and does not claim a synchronized journal', async () => {
         authenticated();
         vi.mocked(inspectKindeCandidateOfflineReplicaJournal).mockResolvedValue({
