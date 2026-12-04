@@ -101,7 +101,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     } else {
       console.log(JSON.stringify(await inspectGuestRegistrationRecoveryProduction({
         phase, account: process.env.CLOUDFLARE_ACCOUNT_ID,
-        token: process.env.CLOUDFLARE_D1_API_TOKEN,
+        token: process.env.CLOUDFLARE_API_TOKEN,
       })));
     }
   } catch {
