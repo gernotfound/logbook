@@ -124,9 +124,13 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
   assert.deepEqual(verifyGuestRegistrationRecoverySnapshot(snapshot('after'), 'after'),
     { phase: 'after', appMigrations: 23, recoveryMigrations: 5, providerWrites: 0 });
   assert.equal(verifyCf02ProductionSchema(snapshot('after')).application.migrations, 23);
-  assert.throws(() => verifyCf02ProductionSchema(snapshot('before')), /migration ledger differs/);
+  assert.equal(verifyCf02ProductionSchema(snapshot('before')).application.migrations, 22,
+    'existing Production D1 remains valid before applying approved 0023');
   assert.equal(verifyCf02ProductionSchema(snapshot('before'),
     { historicalNames: through22 }).application.migrations, 22);
+  const invalidLedger = snapshot('after');
+  invalidLedger.app.ledger.push({ id: 24, name: '0024_unreviewed.sql' });
+  assert.throws(() => verifyCf02ProductionSchema(invalidLedger), /migration ledger differs/);
   assert.throws(() => verifyGuestRegistrationRecoverySnapshot(snapshot('before'), 'after'));
   assert.throws(() => verifyGuestRegistrationRecoverySnapshot(snapshot('after'), 'before'));
   for (const mutate of [
