@@ -37,6 +37,13 @@ void test('workflow run inventory is reduced before gh returns data without drop
   }
 });
 
+void test('deployed frontend imports the strict pilot-admitted gateway, never the synthetic transport', () => {
+  const entrypoint = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
+  assert.match(entrypoint, /import \{ routePilotAdmittedFirstPartyApi \} from '\.\/first-party-api-candidate\.mjs'/);
+  assert.match(entrypoint, /return routePilotAdmittedFirstPartyApi\(request, \{/);
+  assert.doesNotMatch(entrypoint, /routeCandidateFirstPartyApi\(/);
+});
+
 void test('public identity-only ingress cannot reach private pilot attestation or fitness via forged flags', async () => {
   let forwarded = 0;
   const service = { async fetch() { forwarded++; return Response.json({ accepted: true }, {
