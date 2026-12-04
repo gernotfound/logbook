@@ -3,8 +3,6 @@ import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { removeUndefinedValuesForFirestore } from '../utils/object';
 import { getCachedCatalog } from '../catalog/catalogService';
-import { createDefaultNutritionPlanning } from '../nutritionDefaults';
-import { NutritionPlanningSchema } from '../schemas/schema_nutrition';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import {
@@ -19,6 +17,7 @@ import { enforceMonthlyEntityTombstones } from '../sync/monthlyEntityTombstones'
 import { diffDocuments } from '../sync/semanticProjection';
 import { sequenceOperationsForBoundedTransactions } from '../sync/syncBatching';
 import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
+import { normalizeGuestImportReadbackBusiness } from '../sync/guestKindeImportBusinessEquivalence';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { parseSyncMeta } from '../sync/semanticProjection';
@@ -128,30 +127,9 @@ function matchesOriginalImport(
             return false;
         }
         const writer = remoteMeta.writer;
-        // The signed Kinde/D1 consent row is authoritative. An encrypted
-        // fitness root may deliberately carry legalConsent:null; accept only
-        // THAT sentinel, then compare every other business field exactly.
-        const root = path === '' ? {
-            ...observed.business,
-            ...(observed.business.legalConsent === null
-                ? { legalConsent: business.legalConsent } : {}),
-        } : observed.business;
-        // An empty or factory-generated plan is intentionally not always
-        // materialized in a first D1 root batch. The null ↔ exact factory
-        // default equivalence must NEVER swallow a user-edited plan.
-        const harmlessPlan = (value: unknown) =>
-            equal(value, NutritionPlanningSchema.parse({}))
-            || equal(value, NutritionPlanningSchema.parse(createDefaultNutritionPlanning()));
-        const defaultVsNull = path === ''
-            && business.nutritionPlanningOrigin !== 'user-edited'
-            && root.nutritionPlanningOrigin !== 'user-edited'
-            && ((business.nutritionPlanning === null
-                    && harmlessPlan(root.nutritionPlanning))
-                || (root.nutritionPlanning === null
-                    && harmlessPlan(business.nutritionPlanning)));
-        const observedBusiness = defaultVsNull
-            ? { ...root, nutritionPlanning: business.nutritionPlanning }
-            : root;
+        const observedBusiness = normalizeGuestImportReadbackBusiness(
+            path, observed.business, business,
+        );
         if (!writer
             || !equal(business, localBusiness)
             || !equal(observedBusiness, business)

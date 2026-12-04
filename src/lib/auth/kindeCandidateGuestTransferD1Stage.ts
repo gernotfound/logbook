@@ -10,8 +10,10 @@ import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSou
 import { sameGuestKindeImport, importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { stageCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
-import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
+import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot,
+    type CloudReplicaSnapshot } from '../sync/cloudReplicaTransport';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
@@ -31,6 +33,36 @@ export type KindeGuestImportD1Staging =
     | { kind: 'receipt-recovery-required' }
     | { kind: 'journal-absent-unconfirmed' }
     | { kind: 'reconciliation-required' };
+
+function matchesActiveImportReplica(
+    control: CloudReplicaControlSnapshot,
+    replica: NonNullable<LocalEnvelope['replica']>,
+    expected: Principal,
+): boolean {
+    if (control.uid !== expected.uid
+        || control.fenceEpoch !== expected.fenceEpoch
+        || control.consentRevision !== expected.healthConsentRevision) return false;
+    const member = control.replicas[replica.slot];
+    return !!member && member.status === 'active'
+        && member.replicaId === replica.replicaId
+        && member.generation === replica.generation
+        && member.leaseUntilMs === replica.leaseUntilMs
+        && member.checkpointAtMs === replica.checkpointAtMs
+        && member.leaseUntilMs > Date.now();
+}
+
+function isEmptyImportDestinationSnapshot(
+    snapshot: CloudReplicaSnapshot,
+    control: CloudReplicaControlSnapshot,
+    paths: readonly string[],
+): boolean {
+    return snapshot.revision === control.revision
+        && snapshot.fenceEpoch === control.fenceEpoch
+        && snapshot.consentRevision === control.consentRevision
+        && snapshot.documents.length === paths.length
+        && snapshot.documents.every((entry, index) => entry.path === paths[index]
+            && entry.document === null && entry.revision === null);
+}
 
 /**
  * Creates an immutable, AEAD-sealed first D1 batch inside the account vault
@@ -104,30 +136,16 @@ export async function stageKindeGuestImportD1Batch({
         const control = await transport.control();
         requireScoped();
         const replica = initial.replica;
-        const member = control.replicas[replica.slot];
-        if (control.uid !== expected.uid
-            || (preflight.kind === 'ready-to-prepare'
+        if ((preflight.kind === 'ready-to-prepare'
                 && control.revision !== preflight.checkpointRevision)
-            || control.fenceEpoch !== expected.fenceEpoch
-            || control.consentRevision !== expected.healthConsentRevision
-            || !member || member.status !== 'active'
-            || member.replicaId !== replica.replicaId
-            || member.generation !== replica.generation
-            || member.leaseUntilMs !== replica.leaseUntilMs
-            || member.checkpointAtMs !== replica.checkpointAtMs
-            || member.leaseUntilMs <= Date.now()
+            || !matchesActiveImportReplica(control, replica, expected)
             || !isKindeGuestImportD1ControlPristine(control)) {
             return { kind: 'reconciliation-required' };
         }
         const paths = [...new Set(operations.map(op => op.docPath))];
         const snapshot = await transport.read(paths);
         requireScoped();
-        if (snapshot.revision !== control.revision
-            || snapshot.fenceEpoch !== control.fenceEpoch
-            || snapshot.consentRevision !== control.consentRevision
-            || snapshot.documents.length !== paths.length
-            || snapshot.documents.some((entry, index) => entry.path !== paths[index]
-                || entry.document !== null || entry.revision !== null)) {
+        if (!isEmptyImportDestinationSnapshot(snapshot, control, paths)) {
             return { kind: 'reconciliation-required' };
         }
         const again = await transport.control();
@@ -250,18 +268,9 @@ export async function stageNextKindeGuestImportD1Batch({
         const transport = createCloudflareReplicaTransport(send);
         const control = await transport.control();
         requireScoped();
-        const membership = control.replicas[replica.slot];
-        if (control.uid !== expected.uid
-            || control.revision !== ack.revision
-            || control.fenceEpoch !== expected.fenceEpoch
-            || control.consentRevision !== expected.healthConsentRevision
-            || !membership || membership.status !== 'active'
-            || membership.replicaId !== replica.replicaId
-            || membership.generation !== replica.generation
-            || membership.leaseUntilMs !== replica.leaseUntilMs
-            || membership.checkpointAtMs !== replica.checkpointAtMs
-            || membership.leaseUntilMs <= Date.now()
-            || membership.lastSeq !== ack.lastSeq) {
+        if (control.revision !== ack.revision
+            || !matchesActiveImportReplica(control, replica, expected)
+            || control.replicas[replica.slot]?.lastSeq !== ack.lastSeq) {
             return { kind: 'reconciliation-required' };
         }
         // Reprove the entire already-ACKed prefix against the account
@@ -295,12 +304,7 @@ export async function stageNextKindeGuestImportD1Batch({
         const paths = [...new Set(operations.map(op => op.docPath))];
         const snapshot = await transport.read(paths);
         requireScoped();
-        if (snapshot.revision !== control.revision
-            || snapshot.fenceEpoch !== control.fenceEpoch
-            || snapshot.consentRevision !== control.consentRevision
-            || snapshot.documents.length !== paths.length
-            || snapshot.documents.some((entry, index) => entry.path !== paths[index]
-                || entry.document !== null || entry.revision !== null)) {
+        if (!isEmptyImportDestinationSnapshot(snapshot, control, paths)) {
             return { kind: 'reconciliation-required' };
         }
         const again = await transport.control();
