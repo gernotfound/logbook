@@ -17,7 +17,7 @@ describe('Viewport DOM matrix and planning-grid structure (jsdom)', () => {
         vi.restoreAllMocks();
     });
 
-    describe('4. .grid-2 Media Query Switch & Layout Verification', () => {
+    describe('4. Scoped planning grid breakpoint and layout verification', () => {
         it('4.1: CycleEditor uses the scoped responsive planning grid', () => {
             const { container } = render(
                 <CycleEditor
