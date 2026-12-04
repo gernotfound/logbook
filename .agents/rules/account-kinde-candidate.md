@@ -1,5 +1,19 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
+**Ambito:** contratti dei flussi fitness Kinde/D1 *candidati*, non un permesso per la PWA pubblica. Il percorso montato resta guest locale + Kinde identity-only. Per il rilascio verificato e lo stato provider consultare [guida operativa](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063), non le versioni storiche qui sotto.
+
+**Mappa di lettura per responsabilità (evita ripetere i medesimi checkpoint):**
+
+| Contratto da verificare | Sezioni pertinenti | Fonte complementare |
+|---|---|---|
+| Ingresso e autorizzazione | CF-07/C4 attestazione privata; Recovery identity guard; preflight OAuth | [Auth e sessioni private](../../cloudflare/api/auth-session-candidate.md) |
+| Guest→account | Prova di import completato, prenotazione locale, escrow e readback, multi-batch e recovery | [Storage candidato](storage-cloudflare-candidate.md) |
+| Mutazioni fitness | Navigazione, bozze, journal e ricevute dopo consenso | [Bozze device](device-drafts.md) e [Domain Operations](domain-operations.md) |
+| Revoca, diritti e cancellazione | CF-05 e relativi boundary Kinde; nessun purge da un ACK solo | [Consenso e diritti](health-cloudflare-candidate.md) e [CF-06](account-cf06-erasure.md) |
+| Evoluzione storica | Sezioni cronologiche 17/11–03/12; condizioni valide per quel singolo incremento | [Issue unica #1063](https://github.com/gernotfound/logbook/issues/1063) e relative PR |
+
+**Regola di manutenzione:** non trasformare un checkpoint candidato in istruzione operativa. Aggiungere qui solo invarianti e failure path non già specificati negli specialisti; lasciare prove di singole PR nella relativa discussione GitHub. Non rimuovere contratto, test o fail-closed perché la prima implementazione è pre-lancio.
+
 **C4 — quota AuthGate nel codice candidato (04/12/2026, ingresso fitness non attivo):** la stessa quota per sessione limita il normale controllo AuthGate e ogni ricontrollo pilota: un trasferimento multi-batch puo' esaurirla anche senza abuso. Il candidato conserva il rifiuto `429` sul ricontrollo prima/dopo commit, primo consenso e rilascio ADK, senza eliminare la ricevuta duratura o trasformare il rifiuto in ACK. La risposta negata dopo un commit già persistito non deve attivare un secondo ricontrollo soltanto per ricostruire lo stesso esito. Su quota esaurita il client deve conservare journal/escrow e riprendere da ricevuta autentica dopo una nuova prova; il limite Workers Free e la sostenibilita' del percorso restano gate pre-GO, senza aumenti del rate limiter Production né abilitazione del fitness.
 
 ## CF-07 / C4 — attestazione privata del singolo owner pilota (candidato, 04/12/2026)

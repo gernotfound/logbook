@@ -1,6 +1,6 @@
 # TheLogBook — migrazione Cloudflare: runbook e checkpoint storici
 
-> **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
+> **Runbook con istruzioni e checkpoint storici, non piano di migrazione da rieseguire.** Per lo stato verificato di release e ledger usare la [guida corrente](current-guide.md), per i gate la [#1063](https://github.com/gernotfound/logbook/issues/1063). Le sezioni datate 02–03/12 descrivono l'applicazione della `0022` e i test di allora: al readback del **04/12** la D1 applicativa ha già **23** migrazioni, Recovery **5**; non ripetere `0022` o `0023`. Prima di qualunque comando operativo verificare SHA, target, schema, permessi, stato dei Worker e autorizzazione specifica. Le procedure per ambienti di prova ritirati non si applicano a Production.
 
 
 ## CF-03 — Login Kinde post-`0022` verificato (03/12/2026)

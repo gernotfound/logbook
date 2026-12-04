@@ -1,6 +1,8 @@
 # CF-01/02 — contratti del candidato API D1 cifrato
 
-**Quando leggere:** route e policy HTTP, sessione Auth Gate, documenti cifrati, ACK, consenso e verifiche D1 isolate. **Non inferire:** Worker privato distribuito non implica route fitness pubblica; gli snapshot nelle sezioni datate non provano il provider corrente. Consultare il [quadro operativo](../../docs/operations/cloudflare-current-state.md).
+**Quando leggere:** route e policy HTTP, sessione Auth Gate, documenti cifrati, ACK, consenso e verifiche D1 isolate.
+
+**Stato 04/12/2026:** il frontend distribuito inoltra OAuth/sessione/logout Kinde al Worker privato e possiede `D1_API`, ma `cloudflare/auth-proxy.mjs` nega con **404** le route fitness. Le sezioni che descrivono componenti «not routed/not connected» sono incrementi storici: consultare [contratto Auth](auth-session-candidate.md#stato-verificato-il-04122026--ingresso-kinde-identity-only), [guida corrente](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063). **Non inferire:** Worker privato distribuito non implica route fitness pubblica; gli snapshot nelle sezioni datate non provano il provider corrente. Consultare il [quadro operativo](../../docs/operations/cloudflare-current-state.md).
 
 **Route authorization boundary:** `cloudflare/api-route-policy.mjs` is the single candidate allowlist and scope classification used by the public first-party D1 gateway, private `AUTH_GATE` and replica API's defensive checks of internal claims. It keeps `/v1/auth/logout` internal, distinguishes identity-only rights/withdrawal from verified-email fitness/initial consent, and marks routes that require CSRF. Its per-route byte ceilings reject excessive declared requests at the gateway and bound the replica and consent HTTP readers; empty-body routes retain their independent stream-draining guards. `Content-Length` is never proof of the actual stream length. Replica API JSON reads also have a 2-second per-read idle bound and 15-second total bound, matching the existing body-reader budget and browser cloud-request budget respectively. A timed-out body returns 408, while oversize and read failures remain fail-closed; cancellation is best-effort and never delays the response. The private Workers still own schema, session, owner, consent and recovery readbacks; a policy entry alone never grants access or publishes a Worker binding. Runtime-backed negative tests enforce the independently reviewed route set. A new route must be assigned exposure, scope and budget deliberately before either gateway can accept it.
 
@@ -36,8 +38,9 @@ email/initial consent; it does not grant fitness access.
 This endpoint **does not** discard local ciphertext/journal, revoke other
 devices, erase health data or close the account. A retry using an already
 revoked cookie receives 401: the UI must never infer the previous call
-succeeded without an authoritative response. The real frontend, credentials
-verifier, account rights and provider runtime are still disconnected.
+succeeded without an authoritative response. This paragraph records the initial private D1 logout implementation. The
+public Kinde identity-only frontend now has a separate wired logout route;
+that does **not** enable fitness, rights/erasure or the D1 health lifecycle.
 
 
 ## Review: recheck the actual session at D1 transaction time
@@ -53,7 +56,7 @@ disabled/unverified principal or mismatched owner forces the existing
 a document, receipt or new replica grant after a logout that committed
 before this SQL statement. The original 0001..0004 schemas are unchanged.
 
-**Read-side follow-up on this branch:** snapshot, paginated scan, replica
+**Read-side follow-up in the historical implementation increment:** snapshot, paginated scan, replica
 control, historical receipts/status, checkpoint-clock validation and error
 reconciliation now require the same live session hash in their authorizing
 SQL query. Protected reads use `withSession('first-primary')`; multiple
