@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { clear, get, set } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateGuestImportProgressGate } from './KindeCandidateGuestImportProgressGate';
 import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
@@ -204,6 +204,37 @@ describe('Kinde candidate guest D1 progress gate', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe(guest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
+    });
+
+    it('does not continue a stale prefix after the tab loses its foreground lease', async () => {
+        const guest = 'tlb-sealed:v1:original-guest';
+        const escrow = 'tlb-sealed:v1:original-escrow';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, escrow);
+        let release!: (result: Awaited<ReturnType<typeof runKindeGuestImportD1Candidate>>) => void;
+        vi.mocked(runKindeGuestImportD1Candidate).mockImplementationOnce(
+            () => new Promise<Awaited<ReturnType<typeof runKindeGuestImportD1Candidate>>>(
+                resolve => { release = resolve; },
+            ),
+        );
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        await waitFor(() => expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1));
+        window.dispatchEvent(new Event('focus'));
+        await act(async () => {
+            release({
+                kind: 'account-prefix-confirmed-guest-intact',
+                revision: 3, confirmedDocumentCount: 2,
+                remainingDocumentCount: 1, remainingBatchCount: 1,
+            });
+        });
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText(/Verificati 2 documenti/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' })
+            .hasAttribute('disabled')).toBe(false);
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(await get(GUEST_KEY)).toBe(guest);
         expect(await get(ESCROW_KEY)).toBe(escrow);
