@@ -63,7 +63,10 @@ async function requireCandidatePilotWitness(request, env, service, path, headers
     if (value !== null) pilotHeaders.set(key, value);
   }
   pilotHeaders.set('x-original-route', path);
+  if (request.signal.aborted) return denied(503);
   const controller = new AbortController();
+  const onDisconnect = () => controller.abort();
+  request.signal.addEventListener('abort', onDisconnect, { once: true });
   const expired = Symbol('pilot-preflight-timeout');
   let timer;
   const deadline = new Promise(resolve => {
@@ -88,7 +91,11 @@ async function requireCandidatePilotWitness(request, env, service, path, headers
       || !directives.some(value => value.trim() === 'no-store')) return denied(503);
     return null;
   } catch { return denied(503); }
-  finally { clearTimeout(timer); controller.abort(); }
+  finally {
+    clearTimeout(timer);
+    request.signal.removeEventListener('abort', onDisconnect);
+    controller.abort();
+  }
 }
 
 /**
