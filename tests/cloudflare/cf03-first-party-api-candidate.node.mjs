@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
-import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy } from '../../cloudflare/api-route-policy.mjs';
+import { routeCandidateFirstPartyApi, routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
 import apiWorker from '../../cloudflare/api/worker.mjs';
 import kindeWorker from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { withFixture, makeEnv, origin as privateOrigin } from './cf02-documents-fixture.mjs';
@@ -52,6 +52,97 @@ function privateApiRequest(body, headers = {}) {
     body, duplex: 'half',
   });
 }
+
+void test('strict future public gateway requires one private pilot witness for each reviewed health route', async () => {
+  const pilot = [];
+  const delivered = [];
+  const env = {
+    APP_ORIGIN: ORIGIN,
+    D1_API: {
+      async fetch(req) {
+        if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH) {
+          pilot.push(req);
+          return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+        }
+        delivered.push(req);
+        return reply('{"revision":0}');
+      },
+    },
+  };
+  const sensitive = CANDIDATE_API_ROUTE_PATHS.filter(requiresCandidatePilotAdmission);
+  assert.ok(sensitive.includes(CONTROL) && sensitive.includes('/v1/consent/initial')
+    && sensitive.includes('/v1/cloud-key/sync'));
+  for (const path of sensitive) {
+    const body = '{"proof":"not sent before pilot"}';
+    const response = await routePilotAdmittedFirstPartyApi(request(path, {
+      body, headers: {
+        cookie: '__Host-logbook_session=synthetic',
+        'x-csrf-token': CSRF, 'content-type': 'application/json',
+        authorization: 'Bearer attacker', 'x-original-route': '/v1/rights/scan',
+      },
+    }), env);
+    assert.equal(response.status, 200, path);
+    const probe = pilot.at(-1), forwarded = delivered.at(-1);
+    assert.equal(probe.url, ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH);
+    assert.equal(probe.method, 'POST');
+    assert.equal(probe.body, null, 'never expose health data during pilot preflight');
+    assert.equal(probe.headers.get('x-original-route'), path, 'trusted route overrides browser');
+    assert.equal(probe.headers.get('origin'), ORIGIN);
+    assert.equal(probe.headers.get('cookie'), '__Host-logbook_session=synthetic');
+    assert.equal(probe.headers.get('x-csrf-token'), CSRF);
+    assert.equal(probe.headers.has('authorization'), false);
+    assert.equal(forwarded.url, ORIGIN + path);
+    assert.equal(forwarded.headers.has('x-original-route'), false);
+    assert.equal(await forwarded.text(), body, 'post-attestation delivery preserves original bytes');
+  }
+  assert.equal(pilot.length, sensitive.length);
+  assert.equal(delivered.length, sensitive.length);
+
+  const rights = ['/v1/consent/status', '/v1/consent/withdraw',
+    '/v1/cloud-key/rights-export', '/v1/rights/scan', '/v1/account/activity'];
+  for (const path of rights) {
+    assert.equal(requiresCandidatePilotAdmission(path), false);
+    assert.equal((await routePilotAdmittedFirstPartyApi(request(path), env)).status, 200);
+  }
+  assert.equal(pilot.length, sensitive.length, 'closing pilot never hides rights and lifecycle');
+  assert.equal(delivered.length, sensitive.length + rights.length);
+});
+
+void test('strict pilot ingress fails closed on absence, unexpected success, cookies and lost private proof', async () => {
+  for (const [label, result, expected] of [
+    ['missing-owner', new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } }), 403],
+    ['no-session', new Response(null, { status: 401, headers: { 'cache-control': 'no-store' } }), 401],
+    ['rate-limited', new Response(null, { status: 429, headers: { 'cache-control': 'no-store' } }), 429],
+    ['inactive', new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } }), 503],
+    ['ordinary-json', reply('{"uid":"forged"}'), 503],
+    ['unexpected-201', new Response(null, { status: 201, headers: { 'cache-control': 'no-store' } }), 503],
+    ['no-cache-witness', new Response(null, { status: 204 }), 503],
+    ['cookie-witness', new Response(null, { status: 204, headers: {
+      'cache-control': 'no-store', 'set-cookie': 'session=forged',
+    } }), 503],
+    ['redirect-witness', new Response(null, { status: 204, headers: {
+      'cache-control': 'no-store', location: '/login',
+    } }), 503],
+    ['length-witness', new Response(null, { status: 204, headers: {
+      'cache-control': 'no-store', 'content-length': '1',
+    } }), 503],
+  ]) {
+    let calls = 0;
+    const env = { APP_ORIGIN: ORIGIN, D1_API: { async fetch() { calls++; return result; } } };
+    const response = await routePilotAdmittedFirstPartyApi(request(CONTROL, {
+      body: '{"doNotForward":true}', headers: { 'content-type': 'application/json' },
+    }), env);
+    assert.equal(response.status, expected, label);
+    assert.equal(response.headers.get('cache-control'), 'no-store', label);
+    assert.equal(response.headers.has('set-cookie'), false, label);
+    assert.equal(response.headers.has('location'), false, label);
+    assert.equal(calls, 1, 'never forward to the real D1 endpoint after an unverified pilot');
+  }
+  const rejected = await routePilotAdmittedFirstPartyApi(request(CONTROL), {
+    APP_ORIGIN: ORIGIN, D1_API: { async fetch() { throw Error('private timeout'); } },
+  });
+  assert.equal(rejected.status, 503);
+});
 
 void test('candidate gateway is not a generic proxy or an SPA fallback', async () => {
   const { env, calls } = environment();
