@@ -160,11 +160,24 @@ describe('Kinde candidate: authenticated retired replica preflight', () => {
             preserveKindeCandidateRetiredReplicaTransferDraft,
             preserveKindeCandidateRetiredReplicaConflicts,
         ]) {
-            const send = network({ before: control(8), after: control(9) });
+            // The first two controls classify the offline journal. The third
+            // precedes the encrypted full scan; only the fourth is raced.
+            accountKeySource.acquire.mockResolvedValueOnce(key.slice());
+            const originalSend = network();
+            let controlReads = 0;
+            const send = vi.fn<typeof fetch>(async (input, init) => {
+                if (String(input) === '/v1/sync/control' && ++controlReads === 4) {
+                    return response(control(9));
+                }
+                return originalSend(input, init);
+            });
             await expect(preserve({
                 expected, stillCurrent: () => true, send,
                 browserCookies: () => '__Host-logbook_csrf=' + csrf,
             })).rejects.toThrow();
+            expect(controlReads).toBe(4);
+            expect(vi.mocked(send).mock.calls.some(([input]) =>
+                String(input) === '/v1/sync/scan')).toBe(true);
             expect(await get(storage)).toBe(original);
             expect(vi.mocked(send).mock.calls.map(([input]) => String(input))
                 .every(path => !/commit|claim|retire|cloud-key/.test(path))).toBe(true);
