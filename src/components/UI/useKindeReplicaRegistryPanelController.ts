@@ -65,13 +65,18 @@ export function useKindeReplicaRegistryPanelController(session: Session) {
         setReceiptState('idle');
     };
 
-    const inspect = () => {
-        if (running.current || session.busy) return;
-        running.current = true;
+    const resetInspections = () => {
+        setState({ kind: 'idle' });
         clearSelection();
         setMaintenance('idle');
         clearPendingInspection();
         clearOfflineInspection();
+    };
+
+    const inspect = () => {
+        if (running.current || session.busy) return;
+        running.current = true;
+        resetInspections();
         setState({ kind: 'loading' });
         void session.inspectCandidateReplicas().then(observed => {
             if (mounted.current) setState({ kind: 'observed', control: observed.control });
@@ -105,11 +110,7 @@ export function useKindeReplicaRegistryPanelController(session: Session) {
     const inspectPending = () => {
         if (running.current || session.busy) return;
         running.current = true;
-        setState({ kind: 'idle' });
-        clearSelection();
-        setMaintenance('idle');
-        clearPendingInspection();
-        clearOfflineInspection();
+        resetInspections();
         setPendingState({ kind: 'loading' });
         void session.manageCandidateReplicaCancellation().then(mutation => {
             if (mounted.current) setPendingState(mutation ? { kind: 'observed', mutation } : { kind: 'none' });
@@ -135,11 +136,7 @@ export function useKindeReplicaRegistryPanelController(session: Session) {
     const inspectOffline = () => {
         if (running.current || session.busy) return;
         running.current = true;
-        setState({ kind: 'idle' });
-        clearSelection();
-        setMaintenance('idle');
-        clearPendingInspection();
-        clearOfflineInspection();
+        resetInspections();
         setOfflineState({ kind: 'loading' });
         void session.inspectCandidateOfflineReplicaJournal().then(result => {
             if (mounted.current) setOfflineState({ kind: 'observed', result });
@@ -153,7 +150,10 @@ export function useKindeReplicaRegistryPanelController(session: Session) {
             || offlineState.result.kind !== 'retired-pending') return;
         running.current = true;
         setRecoveryState({ kind: 'loading' });
-        setConflictPreservation({ kind: 'idle' });
+        // Both encrypted escrows are historical evidence. Only transient states
+        // become stale when another cloud observation starts.
+        if (conflictPreservation.kind !== 'saved') setConflictPreservation({ kind: 'idle' });
+        if (transferDraft.kind !== 'saved') setTransferDraft({ kind: 'idle' });
         setConflictDecisions({ kind: 'idle' });
         void session.inspectCandidateRetiredReplicaPreflight().then(result => {
             if (mounted.current) setRecoveryState({ kind: 'observed', result });
