@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { applyCurrentD1Schema } from './current-d1-schema.mjs';
+import { applyCurrentD1Schema, applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import gate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
@@ -10,21 +11,21 @@ const ORIGIN = 'https://app.example.invalid';
 const token = Buffer.alloc(32, 7).toString('base64url');
 const csrf = Buffer.alloc(32, 11).toString('base64url');
 
-async function fixture() {
+async function fixture(uid = 'account-a') {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
   applyCurrentD1Schema(sqlite);
   const epoch = 1;
   const now = Date.now();
   sqlite.prepare('INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,?,?,?)')
-    .run('account-a', 'active', 1, epoch);
-  sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,?)').run('account-a', 0);
+    .run(uid, 'active', 1, epoch);
+  sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,?)').run(uid, 0);
   sqlite.prepare('INSERT INTO health_consent_acceptances(uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed) VALUES (?,1,?,?,?,1)')
-    .run('account-a', '1.3.10', '1.2.6', Date.now() - 1000);
+    .run(uid, '1.3.10', '1.2.6', Date.now() - 1000);
   sqlite.prepare('INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,?,?,?)')
-    .run('account-a', 'active', now - 10000, epoch);
+    .run(uid, 'active', now - 10000, epoch);
   sqlite.prepare('INSERT INTO auth_sessions(token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms) VALUES (?,?,?,?,?,?,?)')
-    .run(await hashSessionSecret(token), 'account-a', epoch,
+    .run(await hashSessionSecret(token), uid, epoch,
       await hashSessionSecret(csrf), now - 5000, now + 60000, now + 3600000);
   let reads = 0;
   let rateChecks = 0;
@@ -126,6 +127,87 @@ void test('route policy covers the exact trusted D1 surface with independent aut
       assert.equal((await status(env, { route: unknown, csrfValue: csrf })).status, 403, unknown);
     }
   } finally { sqlite.close(); }
+});
+
+void test('private pilot attestation binds exactly one verified Kinde owner to Recovery, not browser claims', async () => {
+  const pilotUid = 'k_' + 'p'.repeat(43);
+  const digest = createHash('sha256').update('thelogbook:pilot-owner:v1:' + pilotUid).digest('hex');
+  const { sqlite, env } = await fixture(pilotUid);
+  const registry = new DatabaseSync(':memory:');
+  applyCurrentD1RecoverySchema(registry);
+  const recoveryDb = {
+    withSession(mode) {
+      assert.equal(mode, 'first-primary');
+      return {
+        prepare(sql) {
+          return {
+            bind(...args) {
+              return { async first() { return registry.prepare(sql).get(...args) ?? null; } };
+            },
+          };
+        },
+      };
+    },
+  };
+  const path = 'https://auth-gate.internal/__internal/pilot-authorize';
+  const ask = (environment, route = '/v1/sync/commit', csrfValue = csrf) =>
+    status(environment, { url: path, route, csrfValue });
+  try {
+    const configured = {
+      ...env, RECOVERY_DB: recoveryDb,
+      CF07_PILOT_ACCESS: 'enabled',
+      CF07_PILOT_OWNER_SHA256: digest,
+      CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
+      CF06_RECOVERY_GENERATION: '2',
+    };
+    assert.equal((await ask(env)).status, 503, 'no pilot config is never an implicit allow');
+    for (const fail of [
+      { ...configured, CF07_PILOT_ACCESS: undefined },
+      { ...configured, CF07_PILOT_ACCESS: 'disabled' },
+      { ...configured, CF07_PILOT_OWNER_SHA256: undefined },
+      { ...configured, CF07_PILOT_OWNER_SHA256: digest.toUpperCase() },
+      { ...configured, CF08_IDENTITY_RECOVERY_FENCE: undefined },
+      { ...configured, CF06_RECOVERY_GENERATION: undefined },
+      { ...configured, RECOVERY_DB: undefined },
+      { ...configured, RECOVERY_DB: env.DB },
+    ]) {
+      const response = await ask(fail);
+      assert.equal(response.status, 503);
+      assert.equal('uid' in await response.json(), false);
+    }
+    assert.equal((await ask({ ...configured, CF07_PILOT_OWNER_SHA256: '0'.repeat(64) })).status, 403);
+    assert.equal((await ask(configured, '/v1/consent/status')).status, 403);
+    assert.equal((await ask(configured, '/v1/cloud-key/rights-export')).status, 403);
+    assert.equal((await ask(configured, '/v1/account/deletion/start')).status, 403);
+    assert.equal((await ask(configured, '/v1/sync/commit', undefined)).status, 403);
+    assert.equal((await status(configured, {
+      url: path, route: '/v1/sync/commit', csrfValue: 'invalid',
+    })).status, 403);
+    assert.equal((await ask(configured)).status, 503, 'sealed Recovery never grants pilot access');
+    registry.exec("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1");
+    const approved = await ask(configured);
+    assert.equal(approved.status, 204);
+    assert.equal(await approved.text(), '', 'do not reveal UID or session hash');
+    assert.equal(approved.headers.get('cache-control'), 'no-store');
+    assert.equal((await ask(configured, '/v1/consent/initial')).status, 204);
+    assert.equal((await ask(configured, '/v1/sync/control', undefined)).status, 204);
+
+    // Rights and lifecycle remain accessible even after pilot access is disabled.
+    const withoutPilot = { ...env };
+    assert.equal((await status(withoutPilot, {
+      route: '/v1/consent/withdraw', csrfValue: csrf,
+    })).status, 200);
+    assert.equal((await status(withoutPilot, {
+      route: '/v1/account/deletion/start', csrfValue: csrf,
+    })).status, 200);
+
+    registry.prepare('INSERT INTO recovery_account_erasure_denials (uid,intent_digest) VALUES (?,?)')
+      .run(pilotUid, 'f'.repeat(64));
+    assert.equal((await ask(configured)).status, 503, 'independent terminal denial cannot be bypassed');
+    sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms = ? WHERE uid = ?')
+      .run(Date.now(), pilotUid);
+    assert.equal((await ask(configured)).status, 401, 'stale cookie cannot replay pilot attestation');
+  } finally { sqlite.close(); registry.close(); }
 });
 
 void test('unverified identity keeps only approved rights and lifecycle routes, never fitness or initial consent', async () => {
