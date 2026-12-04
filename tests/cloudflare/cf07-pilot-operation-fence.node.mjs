@@ -494,3 +494,46 @@ void test('initial combined admission denies a revoked pilot without a downstrea
     assert.equal(f.count('sync_documents', uid), 0);
   } finally { f.close(); }
 });
+
+void test('combined AuthGate witness remains private, route-scoped and owner-bound', async () => {
+  const f = await createCloudKeyHttpFixture([uid, other]);
+  try {
+    await f.consent(uid);
+    await f.consent(other);
+    enablePilot(f);
+    const authorize = (owner, route, pilotHeader) => {
+      const session = f.sessions.get(owner);
+      const headers = {
+        origin: ORIGIN, 'x-original-method': 'POST',
+        'x-original-route': route, cookie: session.cookies,
+        'x-csrf-token': session.csrf,
+      };
+      if (pilotHeader !== null) headers['x-logbook-private-initial-pilot'] = pilotHeader;
+      return f.env.AUTH_GATE.fetch(new Request('https://auth-gate.internal/__internal/authorize', {
+        method: 'POST', headers,
+      }));
+    };
+    const ordinary = await authorize(uid, '/v1/sync/control', null);
+    assert.equal(ordinary.status, 200);
+    assert.equal((await ordinary.json()).pilotAdmissionConfirmed, undefined,
+      'ordinary claims must never imply pilot admission');
+
+    const combined = await authorize(uid, '/v1/sync/control', 'v1');
+    assert.equal(combined.status, 200);
+    const claims = await combined.json();
+    assert.equal(claims.uid, uid);
+    assert.equal(claims.pilotAdmissionConfirmed, true,
+      'the owner-bound proof is issued by AuthGate and not by the API caller');
+
+    assert.equal((await authorize(uid, '/v1/consent/status', 'v1')).status, 403,
+      'identity/rights routes cannot be relabeled as pilot-fitness');
+    assert.equal((await authorize(uid, '/v1/sync/control', 'forged')).status, 403,
+      'noncanonical private pilot header fails closed');
+    assert.equal((await authorize(other, '/v1/sync/control', 'v1')).status, 503,
+      'a different authenticated Kinde owner cannot obtain the pilot witness');
+
+    f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+    assert.equal((await authorize(uid, '/v1/sync/control', 'v1')).status, 503,
+      'sealed independent Recovery denies the combined witness');
+  } finally { f.close(); }
+});
