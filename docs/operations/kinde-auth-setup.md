@@ -5,7 +5,9 @@
 
 **Quando leggere:** configurazione Kinde, email/password, Google, OAuth/sessioni, callback e collaudi del provider. **Non inferire:** prove datate di login non attestano fitness account, consenso, recupero, email reset o Safari; lo stato live richiede readback competente.
 
-**Stato di rilascio verificato (03/12/2026):** [PR #1655](https://github.com/gernotfound/logbook/pull/1655)
+**Checkpoint successivo 04/12/2026:** su [`main c357bc9b`](https://github.com/gernotfound/logbook/commit/c357bc9bba562d3473f844416c3f37baec450869) il rilascio identity-only è stato verificato in [CI/deploy/smoke](current-guide.md); D1 app **23** migrazioni, Recovery **5** sigillata. La `0023` e il callback guest non abilitano il trasferimento o il fitness pubblico. Le versioni e i ledger citati di seguito appartengono ai checkpoint datati: non usarli come inventario live.
+
+**Checkpoint storico di rilascio (03/12/2026, precedente alla 0023):** [PR #1655](https://github.com/gernotfound/logbook/pull/1655)
 integrata su `main 1e59bbfb`, versione **2.897.0**. Il witness nel callback
 e nella sessione Kinde è distribuito: [CI main #47072131341](https://github.com/gernotfound/logbook/actions/runs/47072131341),
 [API/AuthGate #47072600979](https://github.com/gernotfound/logbook/actions/runs/47072600979),

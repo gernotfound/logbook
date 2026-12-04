@@ -1,5 +1,7 @@
 # CF-06 — Ricevuta account Kinde, recupero e preflight
 
+**Aggiornamento verificato il 04/12/2026 (non GO):** readback Cloudflare in sola lettura: D1 applicativa **23/23** (ultima `0023_guest_registration_recovery.sql`), Recovery **5/5**. Le migrazioni `0021`, `0022` e `0023` sono già presenti; non rieseguire workflow o verificatori storici come se fossero una nuova procedura. La Recovery è stata osservata `sealed/generation=1` nel checkpoint operativo; per qualunque azione futura ricontrollarla sul provider. Nessuna autorizzazione a cron, webhook, enrollment, DELETE Kinde o cancellazioni Production deriva dal ledger. [Fonte operativa](current-guide.md) · [checklist #1063](https://github.com/gernotfound/logbook/issues/1063).
+
 ## Aggiornamento preflight (01/12/2026, T1)
 
 Readback aggregato Production: un principal e una sessione non revocata,
@@ -31,23 +33,19 @@ autorizza per deduzione il successivo step di scrittura.
    le due D1 EU Production, Worker privati, assenza di Worker/cron test-owner,
    Kinde Production, webhook/slot e scope Management. Fermarsi in caso di
    assenza di prova o drift. Inventariare le quote prima di configurare job.
-2. **Schema Production aggiornato (0022 applicativa / 5 Recovery, 03/12):**
-   la migrazione CF-06 `0021` e i suoi trigger Kinde sono già presenti; la
-   successiva `0022`, additiva per OAuth guest, è stata applicata **una sola
-   volta** col [workflow #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
-   dopo GO specifico. Il workflow
-   [Manutenzione D1 Production](../../.github/workflows/cloudflare-d1-production-migrations.yml)
-   su `main 6ea022c4` è pinnato alla **0022, non alla 0021**: **non
-   ridispatcharlo**. Il readback solo lettura del 03/12 conferma ledger app
-   `22/22` e Recovery `5/5`. Prima di operare riverificare target UUID,
-   schema/trigger, bookmark, stato Recovery e manifesti mediante
-   `scripts/verify-cf03-0022-d1-migration.mjs after` e credenziali
-   read-only adeguate. `scripts/verify-cf06-d1-migration.mjs` è pinnato
-   alla sola 0021 storica: non certifica il ledger 22. Il token
-   `CLOUDFLARE_D1_API_TOKEN` consente scritture Production e **non serve**
-   al preflight: non usarlo né ripetere SQL con Wrangler. Errore o drift:
-   STOP, senza reset o riparazioni manuali. Nessun gate di schema apre
-   Recovery, cron, route, webhook o cancellazione account.
+2. **Schema Production, controllo corrente (readback 04/12: app 23 / Recovery 5):**
+   verificare nuovamente su D1 applicativa Production identità UUID, ledger
+   ordinato fino alla `0023_guest_registration_recovery.sql`, trigger e schema
+   CF-06 della `0021`, oltre al bookmark e alla D1 Recovery separata.
+   La `0022` è stata applicata dal [workflow storico #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724), la `0023` da [workflow SQL autorizzato](https://github.com/gernotfound/logbook/actions/runs/47307825335): **non ripeterli**.
+   Gli script `verify-cf06-d1-migration.mjs` e `verify-cf03-0022-d1-migration.mjs`
+   attestano soltanto i rispettivi checkpoint precedenti, **non** il ledger 23.
+   Prima di una nuova operazione utilizzare solo letture e il verificatore
+   corrispondente all'esatta versione e al target; un preflight non impiega il
+   token `CLOUDFLARE_D1_API_TOKEN` abilitato alla scrittura. Drift, provider
+   indisponibile o prova insufficiente: **STOP**, senza nuovi SQL, reset o
+   riparazioni manuali. Nessun ledger apre Recovery, cron, webhook, route o
+   cancellazione account.
 3. **Prontezza dei Worker e dei provider:** dopo la migrazione controllare
    attestazioni dei Worker, binding `RECOVERY_DB` nel Kinde HTTP, percorsi
    HTTP privati, custodia e restore della chiave erasure, M2M con soli

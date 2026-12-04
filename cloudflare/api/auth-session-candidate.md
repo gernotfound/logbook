@@ -4,9 +4,17 @@
 
 **Non inferire:** la route candidata o un Worker privato distribuito non concedono fitness account pubblico.
 
-**Autorità:** [indice API](README.md), [Ciclo account](../../.agents/rules/account-lifecycle.md), [Auth candidate](../../.agents/rules/account-kinde-candidate.md) e [quadro operativo](../../docs/operations/cloudflare-current-state.md).
+**Autorità:** [indice API](README.md), [Ciclo account](../../.agents/rules/account-lifecycle.md), [Auth candidate](../../.agents/rules/account-kinde-candidate.md) e [guida operativa](../../docs/operations/current-guide.md).
+
+## Stato verificato il 04/12/2026 — ingresso Kinde identity-only
+
+Il bootstrap `src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`, non il vecchio `AuthProvider` Firebase. `cloudflare/auth-proxy.mjs` inoltra le route Kinde di avvio, registrazione, callback, sessione e logout al Worker HTTP privato tramite `KINDE_HTTP`, con `AUTH_GATE` privato. Il frontend distribuito possiede i binding `KINDE_HTTP` e `D1_API` (readback Cloudflare 04/12); il gateway restituisce comunque **404 per tutte le route fitness D1 pubbliche**. Il ledger applicativo letto sul provider è **23/23**, Recovery **5/5**; il solo ledger non dimostra l'attivazione di consenso, ADK, erasure o fitness. Il GO sanitario resta separato.
+
+**Come leggere il seguito:** i capitoli sottostanti descrivono incrementi iniziali successivi della migrazione, conservati per i contratti/failure path. Le frasi «not mounted», «not deployed», «no binding» e analoghe sono **storiche**, non prescrizioni né affermazioni sul runtime attuale. Le prove correnti appartengono a codice, provider, [guida operativa](../../docs/operations/current-guide.md) e [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 
 ## CF-03 private session gate candidate (not activated)
+
+> **Checkpoint di implementazione iniziale, non stato corrente.** Le affermazioni su route, binding e migrazioni non ancora presenti valgono alla data dell'incremento qui descritto. Per l'ingresso attualmente montato vedere la sezione di stato qui sopra.
 
 Migration `0003_auth_session_gate.sql` adds owner-scoped Auth principals and only
 SHA-256 hashes of 32-byte random session/CSRF tokens. This schema is **new baseline,
@@ -37,14 +45,17 @@ session issuance, token refresh, consent provisioning or key delivery exists
 in this increment.** Only the future trusted Auth service may mint/revoke
 sessions and synchronize `auth_epoch` with `sync_subjects.fence_epoch`.
 Never seed a synthetic session in a deployed service or treat this gate's
-unit tests as real authentication. `AUTH_GATE` remains unavailable to the
-live frontend. No public Worker API has been deployed, no DNS/cutover has
-been performed, and the Firebase runtime remains the active client path.
+unit tests as real authentication. At this initial checkpoint, `AUTH_GATE` was not yet connected to the public
+Kinde entrypoint and Firebase was still the active account path. This is
+superseded by the Kinde identity-only routing described above, **not** by
+public fitness availability.
 Production integration needs authenticated issuer, verified consent, logout
 and session revocation/recovery, edge abuse controls and runtime tests.
 
 
 ## CF-03 trusted session issuance candidate (not a login endpoint)
+
+> **Checkpoint storico della helper privata**, non una descrizione del wiring pubblico successivo. Il helper non autentica un UID fornito dal browser.
 
 `cloudflare/auth/session-issuer.mjs` is a private helper for the future
 password/Google handler **after** it verifies credentials and verified-email
@@ -76,10 +87,12 @@ synthetic and cannot validate provider CPU, OAuth or email delivery.
 
 ## CF-03 trusted OAuth candidate (not mounted)
 
+> **Checkpoint storico precedente al montaggio Kinde identity-only**: i divieti di esposizione qui sotto si riferiscono al codice incompleto di quell'incremento, non alla route Kinde verificata oggi.
+
 `cloudflare/auth/kinde-oauth-flow.mjs` contains an isolated server-only
 start/callback pair using Kinde Authorization Code + S256 PKCE. `POST /api/auth/kinde/start`
-is **not currently routed**; the companion `GET /api/auth/kinde/callback`
-is only a candidate callback path, not an allowed URL configured at Kinde.
+was **not yet routed at that checkpoint**; the companion `GET /api/auth/kinde/callback`
+was then only a candidate callback path, not an allowed URL configured at Kinde.
 The start request requires a same-origin `Origin` and an injected trusted
 abuse limiter. D1 migration `0008_kinde_oauth_attempts.sql` stores only
 a hash of the state, a browser-binding cookie hash, and short-lived
@@ -106,11 +119,14 @@ applied here.
 
 ## CF-03 candidate HTTP bridge (not routed; branch increment)
 
+> **Checkpoint storico prima dell'integrazione HTTP Kinde.** Il routing identity-only è stato successivamente collegato; la pubblicazione delle route fitness rimane vietata.
+
 `cloudflare/auth/kinde-http-worker.mjs` composes the already-tested
 Kinde code+PKCE exchange with a same-origin HTTP boundary and the existing
-D1 session/CSRF gate. This module has **no** published route or service
-binding on `thelogbook-frontend`; do not enable it by deploying
-the Static Assets Worker before the remaining release gates are met.
+D1 session/CSRF gate. At this early checkpoint, this module had **no** published route or service
+binding on `thelogbook-frontend`. The current Kinde identity-only routes are
+wired through the frontend; do not infer fitness availability or authorization
+from that integration.
 
 Candidate endpoints (same HTTPS origin as the PWA):
 - `POST /api/auth/kinde/start` (navigation, no body; Origin and

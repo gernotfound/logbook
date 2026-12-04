@@ -1,6 +1,6 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-> **Guida operativa con checkpoint storici.** La [checklist attiva unica #1063](https://github.com/gernotfound/logbook/issues/1063) sostituisce le vecchie issue come luogo di avanzamento. I riferimenti datati conservati nelle sezioni cronologiche sono **prove storiche**, non attività ancora aperte. Verificare sempre HEAD, codice e provider prima di usarli.
+> **Registro cronologico (non dashboard live).** Il checkpoint più recente di rilascio è nella [guida operativa breve](current-guide.md), mentre la [#1063](https://github.com/gernotfound/logbook/issues/1063) governa attività e GO. I capitoli di questo registro conservano prove di PR, CI, provider e decisioni **alla data indicata**, incluse configurazioni ormai ritirate. Non riscriverli come stato presente; per operare verificare nuovamente SHA, codice, provider e permessi. Evitare di aggiungere in futuro copie di un checkpoint già attestato nella PR/issue e negli altri registri.
 
 ## CF-09 — contesto allineato e Static Assets 2.895.0 (readback 03/12/2026)
 
