@@ -66,6 +66,7 @@ export async function withKindeCandidateLocalReadiness<T>(
             || !local.replica || local.replica.slot !== local.actorId
             || local.replica.leaseUntilMs <= Date.now()
             || local.pending.length > 0 || local.cloudflareDelivery
+            || (local.guestKindeImport && !local.guestKindeCompletion)
             || local.cloudflareReplicaClaim || local.cloudflareReplicaRetirement
             || local.cloudIntegrityFence || (local.archivedConsentJournals?.length ?? 0) > 0) {
             throw new KindeCandidateBoundaryError();

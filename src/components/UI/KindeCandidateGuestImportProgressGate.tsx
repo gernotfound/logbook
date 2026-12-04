@@ -11,7 +11,7 @@ import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalF
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { userOwner } from '../../lib/sync/owner';
-import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
+import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-complete' | 'guest-handoff-unresolved'
@@ -66,9 +66,66 @@ export function KindeCandidateGuestImportProgressGate({
                     // transitions may lose localStorage but preserve IndexedDB.
                     const guest = await get<unknown>('logbook:v2:guest');
                     if (!alive || ticket !== probe) return;
-                    setPresence(readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null
-                        ? 'guest-handoff-unresolved'
-                        : guest !== undefined ? 'guest-archive-unresolved' : 'absent');
+                    if (readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null) {
+                        completed.current = false;
+                        setPresence('guest-handoff-unresolved');
+                        return;
+                    }
+                    if (guest !== undefined) {
+                        completed.current = false;
+                        setPresence('guest-archive-unresolved');
+                        return;
+                    }
+                    // No escrow and no guest bytes do not prove a clean account:
+                    // a previously imported owner archive can survive both.
+                    const accountKey = 'logbook:v2:' + owner;
+                    const accountBytes = await get<unknown>(accountKey);
+                    if (!alive || ticket !== probe) return;
+                    if (accountBytes !== undefined) {
+                        const observed = latestSession.current.view;
+                        if (observed.phase !== 'consent-confirmed'
+                            || userOwner(observed.principal.uid) !== owner) {
+                            throw new Error('Sessione account cambiata.');
+                        }
+                        const pinned = { ...observed.principal };
+                        const generation = observed.generation;
+                        const current = () => {
+                            const fresh = latestSession.current.view;
+                            return alive && active.current && ticket === probe
+                                && fresh.phase === 'consent-confirmed'
+                                && fresh.generation === generation
+                                && fresh.principal.uid === pinned.uid
+                                && fresh.principal.fenceEpoch === pinned.fenceEpoch
+                                && fresh.principal.healthConsentRevision === pinned.healthConsentRevision
+                                && isKindeAccountLocalFitnessClear(owner, pinned.healthConsentRevision);
+                        };
+                        const grant = isVaultUnlocked(owner) ? null : await unlockVaultForOwner(owner, current);
+                        try {
+                            if (!current()) throw new Error('Sessione account cambiata.');
+                            const local = await readLocal(owner);
+                            const stillAccount = await get<unknown>(accountKey);
+                            const stillEscrow = await get<unknown>(guestKindeAccountEscrowStorageKey(owner));
+                            if (!current() || !local || local.owner !== owner
+                                || stillAccount !== accountBytes || stillEscrow !== undefined) {
+                                throw new Error('Archivio account cambiato durante la verifica.');
+                            }
+                            if (local.guestKindeImport || local.guestKindeD1Acknowledgement
+                                || local.guestKindeCompletion) {
+                                completed.current = false;
+                                setPresence('unreadable');
+                                return;
+                            }
+                        } finally {
+                            // Do not revoke an already active editor's capability.
+                            grant?.release();
+                        }
+                    }
+                    if (!alive || ticket !== probe) return;
+                    // After a clean, authenticated owner envelope is verified,
+                    // focus checks belong to its active fitness realm. Probing
+                    // again would unmount drafts and could rotate a live key.
+                    completed.current = accountBytes !== undefined;
+                    setPresence('absent');
                 } else if (typeof value !== 'string' || !value.startsWith('tlb-sealed:v1:')) {
                     completed.current = false;
                     setPresence('unreadable');

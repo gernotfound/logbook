@@ -9,7 +9,7 @@ import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandid
 import {
     finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal,
 } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
-import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
+import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
 
@@ -25,6 +25,7 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferCompletion', () => ({
 }));
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),
+    isVaultUnlocked: vi.fn(),
 }));
 vi.mock('../../lib/sync/localArchiveBootstrap', () => ({
     readLocal: vi.fn(),
@@ -57,6 +58,8 @@ beforeEach(async () => {
     await clear();
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'false');
+    vi.mocked(isVaultUnlocked).mockReturnValue(false);
+    vi.mocked(readLocal).mockResolvedValue(undefined);
     vi.mocked(stageKindeGuestAccountBusinessImport).mockResolvedValue('staged-locally');
     vi.mocked(finalizeKindeGuestImportCandidate).mockResolvedValue({
         kind: 'account-import-finalized-guest-preserved', documentCount: 3,
@@ -81,6 +84,53 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
         expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+    });
+
+    it.each(['unfinished import', 'completed import'] as const)(
+        'blocks an orphan %s without guest escrow or ciphertext', async kind => {
+            const ownerBytes = 'tlb-sealed:v1:account-import-preserved';
+            await set('logbook:v2:' + OWNER, ownerBytes);
+            vi.mocked(readLocal).mockResolvedValue({
+                owner: OWNER,
+                guestKindeImport: { intentId: 'original-guest' },
+                ...(kind === 'completed import'
+                    ? { guestKindeCompletion: { intentId: 'original-guest' } } : {}),
+            } as unknown as Awaited<ReturnType<typeof readLocal>>);
+            mount();
+            expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+            expect(screen.queryByText('Editor fitness account')).toBeNull();
+            expect(await get('logbook:v2:' + OWNER)).toBe(ownerBytes);
+            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+            expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+            expect(unlockVaultForOwner).toHaveBeenCalledOnce();
+        },
+    );
+
+    it('accepts a verified ordinary account without escrow and does not rotate its unlocked vault', async () => {
+        await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:ordinary-account');
+        vi.mocked(readLocal).mockResolvedValue({
+            owner: OWNER,
+        } as unknown as Awaited<ReturnType<typeof readLocal>>);
+        vi.mocked(isVaultUnlocked).mockReturnValue(true);
+        mount();
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+        expect(unlockVaultForOwner).not.toHaveBeenCalled();
+        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        window.dispatchEvent(new Event('focus'));
+        expect(screen.getByText('Editor fitness account')).toBeTruthy();
+        expect(readLocal).toHaveBeenCalledTimes(1);
+        expect(unlockVaultForOwner).not.toHaveBeenCalled();
+    });
+
+    it('fails closed on unreadable owner bytes without creating a fresh account', async () => {
+        const original = 'tlb-sealed:v1:unreadable-owner';
+        await set('logbook:v2:' + OWNER, original);
+        vi.mocked(readLocal).mockRejectedValueOnce(new Error('Corrupt authenticated envelope'));
+        mount();
+        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get('logbook:v2:' + OWNER)).toBe(original);
+        expect(unlockVaultForOwner).toHaveBeenCalledOnce();
     });
 
     it('does not open account editors over orphan guest ciphertext even if its reservation was lost', async () => {

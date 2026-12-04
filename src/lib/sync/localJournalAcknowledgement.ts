@@ -66,11 +66,11 @@ export async function acknowledgeThrough(
         } else if (delivery.cloudflareBatchId !== undefined) {
             throw new Error('Acknowledgement D1 senza intento durevole corrispondente; journal preservato.');
         }
-        // Guest-import evidence must become durable ONLY at the same moment
-        // the receipt-confirmed causal prefix is retired. A bare batch ID,
-        // including a caller-forged generic ACK, cannot create this witness.
+        // Until finalization, only a guest-specific receipt may retire the
+        // import prefix. After the complete readback, its original ACK must
+        // stay immutable while later ordinary account batches are acknowledged.
         let guestD1Ack: GuestKindeD1Acknowledgement | undefined;
-        if (current.guestKindeImport) {
+        if (current.guestKindeImport && !current.guestKindeCompletion) {
             if (!delivery.guestKindeD1Acknowledgement || !delivery.trustedLegalConsent
                 || !current.cloudflareDelivery) {
                 throw new Error('ACK guest senza ricevuta D1 verificata: journal preservato.');

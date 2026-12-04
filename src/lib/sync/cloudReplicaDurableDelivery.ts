@@ -116,7 +116,8 @@ async function reconcileStoredCloudflareDelivery(
     if (!intent) return 'idle';
     // A historical receipt proves the old commit, but cannot carry its Auth
     // epoch across logout/revocation into a new session's local ACK.
-    if (local.guestKindeImport && (!trustedLegalConsent || expectedFenceEpoch === undefined)) {
+    if (local.guestKindeImport && !local.guestKindeCompletion
+        && (!trustedLegalConsent || expectedFenceEpoch === undefined)) {
         throw new Error('ACK guest non autorizzato nel percorso ordinario: journal preservato.');
     }
     if (expectedFenceEpoch !== undefined && intent.batch.expectedFenceEpoch !== expectedFenceEpoch) {
@@ -171,7 +172,9 @@ async function reconcileStoredCloudflareDelivery(
     current(guard);
     await acknowledgeThrough(owner, lastSeq, remote, months, syncMeta, {
         operations: delivered, replica: intent.replica,
-        ...(local.guestKindeImport ? { guestKindeD1Acknowledgement: guestKindeD1AcknowledgementFromReceipt(local.guestKindeImport, intent.batch, confirmed) } : {}),
+        ...(local.guestKindeImport && !local.guestKindeCompletion
+            ? { guestKindeD1Acknowledgement: guestKindeD1AcknowledgementFromReceipt(local.guestKindeImport, intent.batch, confirmed) }
+            : {}),
         cloudflareBatchId: intent.batch.batchId,
         ...(trustedLegalConsent ? { trustedLegalConsent } : {}),
     }, guard);
