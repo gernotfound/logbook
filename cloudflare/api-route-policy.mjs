@@ -41,8 +41,17 @@ const ROUTES = Object.freeze({
   '/v1/auth/guest-transfer/status': withBodyCap(INTERNAL_IDENTITY_WRITE, 0),
   '/v1/account/deletion/start': withBodyCap(INTERNAL_IDENTITY_WRITE, 0),
 });
+export const CANDIDATE_PILOT_ATTESTATION_PATH = '/__internal/pilot-authorize';
 export const CANDIDATE_API_ROUTE_PATHS = Object.freeze(Object.keys(ROUTES));
 
 export function candidateApiRoutePolicy(path) {
   return Object.hasOwn(ROUTES, path) ? ROUTES[path] : null;
+}
+
+// Rights, revocation, logout and account deletion must work after pilot
+// admission is closed. Initial consent is a separate identity-only bootstrap.
+export function requiresCandidatePilotAdmission(path) {
+  const policy = candidateApiRoutePolicy(path);
+  return policy?.public === true
+    && (policy.identityOnly === false || path === '/v1/consent/initial');
 }
