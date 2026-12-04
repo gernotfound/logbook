@@ -267,3 +267,70 @@ void test('pilot quota on initial consent and key release is fail-closed without
     assert.equal(f.count('cloud_key_issuance', uid), 1);
   } finally { f.close(); }
 });
+
+
+void test('pilot AuthGate budget counts success, replay, and read paths without skipping Recovery', async t => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+
+    // Instrument the actual private AuthGate quota boundary and both primary
+    // D1 adapters. These are service calls/primary-session opens, not billed
+    // Cloudflare D1 rows or an end-to-end network latency benchmark.
+    let rateChecks = 0;
+    let appPrimaryOpens = 0;
+    let recoveryPrimaryOpens = 0;
+    const originalAppSession = f.db.withSession.bind(f.db);
+    const originalRecoverySession = f.recoveryDb.withSession.bind(f.recoveryDb);
+    f.gateEnv.API_RATE_LIMITER = {
+      limit: async ({ key }) => {
+        assert.match(key, /^sync:[a-f0-9]{64}$/);
+        rateChecks += 1;
+        return { success: true };
+      },
+    };
+    f.db.withSession = policy => {
+      appPrimaryOpens += 1;
+      return originalAppSession(policy);
+    };
+    f.recoveryDb.withSession = policy => {
+      recoveryPrimaryOpens += 1;
+      return originalRecoverySession(policy);
+    };
+
+    const sample = async (label, route, body, expectedRate, expectedRecovery) => {
+      rateChecks = 0;
+      appPrimaryOpens = 0;
+      recoveryPrimaryOpens = 0;
+      const result = await f.call(uid, route, { body });
+      assert.equal(result.response.status, 200, label);
+      assert.equal(rateChecks, expectedRate, label + ': every private recheck spends quota');
+      assert.equal(recoveryPrimaryOpens, expectedRecovery,
+        label + ': every AuthGate check and both D1 response fences read Recovery');
+      assert.ok(appPrimaryOpens >= expectedRate + 2,
+        label + ': AuthGate and both runtime sync fences read application D1');
+      t.diagnostic(JSON.stringify({
+        operation: label,
+        authGateQuotaChecks: rateChecks,
+        appPrimarySessionOpens: appPrimaryOpens,
+        recoveryPrimarySessionOpens: recoveryPrimaryOpens,
+      }));
+      return result;
+    };
+
+    const input = commitBody('batch000000001997');
+    const fresh = await sample('fresh-commit', '/v1/sync/commit', input, 4, 10);
+    assert.equal(fresh.body.replayed, false);
+    assert.equal(f.count('sync_receipts', uid), 1);
+
+    const replay = await sample('idempotent-replay', '/v1/sync/commit', input, 3, 8);
+    assert.equal(replay.body.replayed, true);
+    assert.equal(f.count('sync_receipts', uid), 1);
+
+    const control = await sample('control-read', '/v1/sync/control', {}, 3, 8);
+    assert.equal(control.body.uid, uid);
+  } finally { f.close(); }
+});
