@@ -382,17 +382,25 @@ withdrawn grant and pending job, and the independent registry confirms the
 withdrawal. An application write failure leaves the independent deny in
 place for retries. Auth epoch advances may not hide the
 right to withdraw; the old consent fence is preserved as job metadata.
-No request may claim erasure `complete`: the runner, rights-only export,
-ADK retirement and final receipt **are not implemented**. Missing migration,
-unavailable DB or an ambiguous readback fail closed.
+No withdrawal request may claim erasure `complete`: its ACK covers the durable
+withdrawal and pending job, not terminal deletion. This paragraph describes
+an earlier candidate baseline. The current code separately contains a
+candidate erasure runner/finalizer and the private
+`POST /v1/cloud-key/rights-export` endpoint for an existing ADK under
+owner/session/independent-withdrawal checks. Key release is **not** a
+complete rights-only archive export, a final erasure receipt or proof that
+the lifecycle has run on Production. Missing migrations, an unavailable D1
+or an ambiguous readback must still fail closed.
 
-**Incomplete and release NO-GO**: full Auth credential verifier, email/Google,
-full erasure finalizer/receipt and rights-only export, reacceptance,
-legal-change handling, keys/ADK, account deletion, real HTTP Cloudflare
-measurement, frontend consent UI wiring and provider deployment. Existing Firebase
-accounts and health data are NOT transferred. No live schema, route or DNS
-is modified by the candidate. The fixture tests run Node SQLite and fake
-service binding; they do not prove D1 runtime behavior.
+**Current release boundary (04/12/2026): NO-GO for public fitness.**
+Private Workers and candidate routes may be deployed without making these
+routes public or activating health processing. End-to-end rights-only data
+export, terminal erasure receipts, reacceptance/legal changes, KEK recovery,
+account deletion, real session/consent lifecycle, multi-device recovery and
+provider performance still require independent evidence and the C0–C6 gates
+in [#1063](https://github.com/gernotfound/logbook/issues/1063). Legacy Firebase
+accounts and health data are NOT transferred. Synthetic Node/SQLite tests
+cannot certify D1 Production behavior or a public route.
 
 
 ## CF-05 — candidate ADK/KEK custody in Workers/D1 (historical implementation baseline)
