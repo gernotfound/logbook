@@ -15,6 +15,9 @@ import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { withKindeCandidateLocalReadiness } from '../../../src/lib/auth/kindeCandidateLocalReadiness';
+import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
+import { hydrateKindeCandidateArchive } from '../../../src/lib/sync/kindeCandidateArchiveHydration';
+import { hydrateLocal } from '../../../src/lib/sync/localCloudHydration';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { isVaultUnlocked, lockAllVaults, readVaultControl, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
@@ -228,6 +231,21 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
             } finally { grant.release(); }
             const encrypted = await get('logbook:v2:' + owner);
             const precedingSync = client.paths.filter(path => path.startsWith('/v1/sync/'));
+            await expect(prepareKindeCandidateOwner({
+                ...client, expected, drainPendingJournal: false, retainDeviceVault: false,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            // A direct hydration caller must respect the same boundary.
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                await expect(hydrateKindeCandidateArchive({
+                    ...client, expected,
+                })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                const local = (await readLocal(owner))!;
+                await expect(hydrateLocal(owner, local.data, [], new Map(), 'all',
+                    () => true, {
+                        consentRevision: local.consentRevision!, localRevision: local.revision,
+                    })).rejects.toThrow('Checkpoint locale modificato');
+            } finally { grant.release(); }
             const visit = vi.fn();
             await expect(withKindeCandidateLocalReadiness({
                 ...client, expected,
