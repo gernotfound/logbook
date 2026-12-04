@@ -78,9 +78,10 @@ export async function prepareKindeCandidateOwner({
         });
         const previous = await readLocal(owner);
         if (!scoped()) throw new KindeCandidateBoundaryError();
-        // Normal readiness must not hydrate or drain an unfinished guest
-        // import. The dedicated transfer path owns its causal journal.
-        if (drainPendingJournal && previous?.guestKindeImport && !previous.guestKindeCompletion) {
+        // No generic bootstrap mode may hydrate, claim a replica or drain a
+        // journal from an unfinished guest import. Its own recovery path
+        // owns those transitions, even when drainPendingJournal is false.
+        if (previous?.guestKindeImport && !previous.guestKindeCompletion) {
             throw new KindeCandidateBoundaryError();
         }
         if (previous?.cloudflareDelivery) {
