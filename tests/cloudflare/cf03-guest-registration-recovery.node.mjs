@@ -57,6 +57,69 @@ void test('guest registration recovers after principal insertion but before sess
   assert.equal((await f.oauth.complete(f.db, f.callback(recovered, 'recover-same-intent'))).status, 400);
 });
 
+
+void test('lost guest registration cookies recover through fresh OIDC, rotating only the original session', async t => {
+  const f = await createKindeOAuthFixture();
+  t.after(() => f.close());
+  const intent = '7'.repeat(32);
+  const digest = createHash('sha256')
+    .update('TheLogBook:CF03:new-principal-guest:v2:' + intent).digest('hex');
+  const first = await beginGuest(f, intent);
+  const initial = await f.oauth.complete(f.db, f.callback(first, 'first-ack-cookie-lost'));
+  assert.equal(initial.status, 303);
+  const firstCookie = initial.headers.getSetCookie()
+    .find(cookie => cookie.startsWith('__Host-logbook_session='));
+  assert.ok(firstCookie);
+  const originalHash = createHash('sha256').update(firstCookie.split(';')[0].split('=')[1]).digest('hex');
+  assert.equal(f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash, originalHash);
+
+  // The initial Set-Cookie never reached the browser. OAuth starts again
+  // with the same device-held intent, NOT with the previous callback state.
+  const second = await beginGuest(f, intent);
+  const recovered = await f.oauth.complete(f.db, f.callback(second, 'fresh-oidc-cookie-reissue'));
+  assert.equal(recovered.status, 303);
+  assert.equal(recovered.headers.getSetCookie().length, 2);
+  const newCookie = recovered.headers.getSetCookie()
+    .find(cookie => cookie.startsWith('__Host-logbook_session='));
+  assert.ok(newCookie);
+  const newHash = createHash('sha256').update(newCookie.split(';')[0].split('=')[1]).digest('hex');
+  assert.notEqual(newHash, originalHash);
+  assert.deepEqual(f.sqlite.prepare(
+    'SELECT token_hash, guest_transfer_hash FROM auth_sessions').all(),
+  [{ token_hash: newHash, guest_transfer_hash: digest }],
+  'the old cookie is invalid and no duplicate guest session can exist');
+
+  const third = await beginGuest(f, '8'.repeat(32));
+  const otherIntent = await f.oauth.complete(f.db, f.callback(third, 'wrong-intent-after-rotation'));
+  assert.equal(otherIntent.status, 503);
+  assert.equal(otherIntent.headers.has('Set-Cookie'), false);
+  assert.equal(f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash, newHash);
+});
+
+void test('revoked or expired guest session cannot be resurrected by another Kinde callback', async t => {
+  for (const reason of ['revoked', 'expired']) {
+    await t.test(reason, async t => {
+      const f = await createKindeOAuthFixture();
+      t.after(() => f.close());
+      const intent = '9'.repeat(32);
+      const first = await beginGuest(f, intent);
+      assert.equal((await f.oauth.complete(f.db, f.callback(first, reason + '-first'))).status, 303);
+      const originalHash = f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash;
+      if (reason === 'revoked') {
+        f.sqlite.exec('UPDATE auth_sessions SET revoked_at_ms = MAX(issued_at_ms, CAST(strftime(\'%s\', \'now\') AS INTEGER)*1000)');
+      } else {
+        f.sqlite.exec('UPDATE auth_sessions SET issued_at_ms = issued_at_ms - 10000000, idle_expires_at_ms = idle_expires_at_ms - 10000000, absolute_expires_at_ms = absolute_expires_at_ms - 10000000');
+      }
+      const again = await beginGuest(f, intent);
+      const denied = await f.oauth.complete(f.db, f.callback(again, reason + '-retry'));
+      assert.equal(denied.status, 503);
+      assert.equal(denied.headers.has('Set-Cookie'), false);
+      assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS count FROM auth_sessions').get().count, 1);
+      assert.equal(f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash, originalHash);
+    });
+  }
+});
+
 void test('lost D1 batch ACK is recovered using primary readback, without minting a new LogBook identity', async t => {
   const f = await createKindeOAuthFixture();
   t.after(() => f.close());

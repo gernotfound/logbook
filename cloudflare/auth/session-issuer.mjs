@@ -40,6 +40,22 @@ export async function issueVerifiedSession(db, authenticatedUid, guestTransferHa
   const csrfToken = randomToken();
   try {
     const sessionHash = await hashSessionSecret(sessionToken);
+    const guestAdmissionFence = guestTransferHash === null ? '' : `
+        AND EXISTS (SELECT 1 FROM kinde_guest_registration_bindings b
+          WHERE b.uid = p.uid AND b.guest_transfer_hash = ?)`;
+    const guestSessionRecovery = guestTransferHash === null ? '' : `
+      ON CONFLICT(guest_transfer_hash) WHERE guest_transfer_hash IS NOT NULL
+      DO UPDATE SET
+        token_hash = excluded.token_hash,
+        csrf_hash = excluded.csrf_hash,
+        issued_at_ms = excluded.issued_at_ms,
+        idle_expires_at_ms = excluded.idle_expires_at_ms,
+        absolute_expires_at_ms = excluded.absolute_expires_at_ms
+      WHERE auth_sessions.uid = excluded.uid
+        AND auth_sessions.auth_epoch = excluded.auth_epoch
+        AND auth_sessions.revoked_at_ms IS NULL
+        AND auth_sessions.idle_expires_at_ms > excluded.issued_at_ms
+        AND auth_sessions.absolute_expires_at_ms > excluded.issued_at_ms`;
     // A single conditional INSERT is atomic with a concurrent principal
     // revocation: a stale epoch either cannot be inserted or is rejected by
     // the read-side session gate. No unverified or disabled principal can mint.
@@ -56,11 +72,14 @@ export async function issueVerifiedSession(db, authenticatedUid, guestTransferHa
       WHERE p.uid = ? AND p.status = 'active'
         AND p.verified_at_ms > 0 AND p.verified_at_ms <= clock.now_ms
         AND clock.now_ms > 0 AND clock.now_ms <= ?
+        ${guestAdmissionFence}
+      ${guestSessionRecovery}
       RETURNING issued_at_ms, idle_expires_at_ms, absolute_expires_at_ms
     `).bind(
       sessionHash, await hashSessionSecret(csrfToken),
       IDLE_TTL_MS, ABSOLUTE_TTL_MS, guestTransferHash, authenticatedUid,
       Number.MAX_SAFE_INTEGER - ABSOLUTE_TTL_MS,
+      ...(guestTransferHash === null ? [] : [guestTransferHash]),
     ).first();
     if (!result || !Number.isSafeInteger(result.issued_at_ms) || result.issued_at_ms <= 0
       || !Number.isSafeInteger(result.idle_expires_at_ms)
@@ -83,9 +102,11 @@ export async function issueVerifiedSession(db, authenticatedUid, guestTransferHa
       absoluteExpiresAtMs: result.absolute_expires_at_ms,
     };
   } catch {
-    // The caller must not return an auth success or cookie after a failed or
-    // ambiguous insert. A lost response may leave an expiring orphan session,
-    // but cannot authorize a different principal or fabricated login.
+    // The caller must not return an auth success or cookie after an
+    // ambiguous write. For a guest-bound retry, only a new verified Kinde
+    // callback with the original immutable intent can rotate its still-live
+    // session; this invalidates the previously issued cookie atomically.
+    // Revoked/expired sessions, changed owners or auth epochs fail closed.
     throw new SessionIssuanceError();
   }
 }

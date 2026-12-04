@@ -23,6 +23,10 @@ readback delle versioni attive e rilascio coordinato. Una decisione
 terminale già registrata richiede continuità del controllo anche durante
 una sospensione o un ripristino.
 
+## CF-03 — ripresa del cookie guest dopo callback (candidato, 04/12/2026)
+
+Nel callback guest nuova registrazione, il solo UID derivato dalla nuova verifica OIDC non è una prova sufficiente: la D1 deve contenere il binding immutabile UID+digest dell'intento guest (0023). Se il cookie di una sessione guest emessa non è mai stato ricevuto, un nuovo callback OIDC/PKCE con lo stesso intento può ruotare **la sola** sessione legata allo stesso UID, epoch e hash ancora attiva. L'UPDATE atomico invalida il precedente token e CSRF; una sessione revocata, scaduta, di altro owner o di altro epoch non è riattivabile. Un normale login con hash nullo non cambia comportamento. Questo recupero è candidato, da provare su backend reale soltanto dopo autorizzazione SQL 0023, non concede fitness né consenso.
+
 ## CF-03/08 — Preflight OAuth sul registro Recovery (T1, candidato 01/12/2026)
 
 La guardia identity-only resta **opt-in**, non abilitata nei manifest
