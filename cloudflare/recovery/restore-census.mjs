@@ -12,7 +12,11 @@ const COUNTS = Object.freeze({
   restored: `SELECT
     (SELECT COUNT(*) FROM (SELECT 1 FROM sync_subjects LIMIT ${MAX_OWNERS + 1})) AS owners,
     (SELECT COUNT(*) FROM (SELECT 1 FROM kinde_account_erasure_intents LIMIT ${MAX_OWNERS + 1})) AS accounts,
-    (SELECT COUNT(*) FROM (SELECT 1 FROM auth_principals LIMIT ${MAX_OWNERS + 1})) AS principals`,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM auth_principals LIMIT ${MAX_OWNERS + 1})) AS principals,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM auth_sessions LIMIT ${MAX_OWNERS + 1})) AS sessions,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM sync_state LIMIT ${MAX_OWNERS + 1})) AS states,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM sync_receipts LIMIT ${MAX_OWNERS + 1})) AS receipts,
+    (SELECT COUNT(*) FROM (SELECT 1 FROM sync_documents LIMIT ${MAX_OWNERS + 1})) AS documents`,
   independent: `SELECT singleton, mode, generation,
     EXISTS (SELECT 1 FROM recovery_erasure_cutoffs WHERE finalized = 0) AS pending_cutoff,
     (SELECT COUNT(*) FROM (SELECT 1 FROM recovery_owner_fences LIMIT ${MAX_OWNERS + 1})) AS owners,
@@ -41,6 +45,18 @@ const DENIAL_SQL = `SELECT d.uid, d.intent_digest FROM recovery_account_erasure_
 // Identity-only principals are real accounts even before first health consent.
 const PRINCIPAL_SQL = `SELECT uid, status, auth_epoch FROM auth_principals
   ORDER BY uid LIMIT ?`;
+// Bounded, read-only witnesses of application writes during a diagnostic scan.
+// No business plaintext or ADK is read; this is NOT post-bookmark history.
+const APPLICATION_WITNESS_SQL = Object.freeze({
+  sessions: `SELECT token_hash, uid, auth_epoch, csrf_hash, issued_at_ms,
+    idle_expires_at_ms, absolute_expires_at_ms, revoked_at_ms
+    FROM auth_sessions ORDER BY token_hash LIMIT ?`,
+  states: 'SELECT uid, revision FROM sync_state ORDER BY uid LIMIT ?',
+  receipts: `SELECT uid, batch_id, request_hash, committed_revision, last_seq
+    FROM sync_receipts ORDER BY uid, batch_id LIMIT ?`,
+  documents: `SELECT uid, path, revision, length(envelope_json) AS envelope_length
+    FROM sync_documents ORDER BY uid, path LIMIT ?`,
+});
 
 class CensusFailure extends Error {
   constructor(reason) { super(reason); this.reason = reason; }
@@ -77,7 +93,9 @@ function metadata(app, registry) {
   requireEvidence(restoredCount === independentCount, 'owner-coverage-mismatch');
   return { generation: registry.generation, restoredCount, independentCount,
     intentCount: count(app?.accounts), denialCount: count(registry?.accounts),
-    principalCount: count(app?.principals) };
+    principalCount: count(app?.principals),
+    sessionCount: count(app?.sessions), stateCount: count(app?.states),
+    receiptCount: count(app?.receipts), documentCount: count(app?.documents) };
 }
 function normalizedRows(rows, independent) {
   requireEvidence(Array.isArray(rows), 'scan-unavailable');
@@ -116,6 +134,20 @@ async function readAccountSnapshot(restored, independent) {
     denials: await readBoundedRows(independent, DENIAL_SQL),
     principals: await readBoundedRows(restored, PRINCIPAL_SQL),
   };
+}
+
+async function readApplicationWriteWitness(restored, counts) {
+  const snapshot = {};
+  const expected = {
+    sessions: counts.sessionCount, states: counts.stateCount,
+    receipts: counts.receiptCount, documents: counts.documentCount,
+  };
+  for (const [kind, sql] of Object.entries(APPLICATION_WITNESS_SQL)) {
+    const rows = await readBoundedRows(restored, sql);
+    requireEvidence(rows.length === expected[kind], 'application-write-count-changed-during-scan');
+    snapshot[kind] = rows;
+  }
+  return snapshot;
 }
 
 async function inspectAccountCoverage({ intents, denials, principals }, subjects) {
@@ -179,6 +211,8 @@ async function inspectAccountCoverage({ intents, denials, principals }, subjects
  * snapshot, trusted IAM, the original DB identity or historical completeness.
  * In particular, a write/restore between checks can still evade this read.
  * The only non-blocked result is "consistent-for-diagnostics-only".
+ * Write witnesses detect observable races DURING the scan, not earlier events
+ * erased by rollback; even matching witnesses are no proof of restore safety.
  */
 export async function inspectRestoredD1Census(restoredDb, independentDb) {
   try {
@@ -193,6 +227,7 @@ export async function inspectRestoredD1Census(restoredDb, independentDb) {
     const firstRestored = await readRows(restored, RESTORED_SQL, false);
     const firstIndependent = await readRows(independent, INDEPENDENT_SQL, true);
     const firstAccounts = await readAccountSnapshot(restored, independent);
+    const firstWrites = await readApplicationWriteWitness(restored, before);
     requireEvidence(firstRestored.length === before.restoredCount
       && firstIndependent.length === before.independentCount, 'owner-coverage-mismatch');
 
@@ -207,6 +242,7 @@ export async function inspectRestoredD1Census(restoredDb, independentDb) {
     const secondRestored = await readRows(restored, RESTORED_SQL, false);
     const secondIndependent = await readRows(independent, INDEPENDENT_SQL, true);
     const secondAccounts = await readAccountSnapshot(restored, independent);
+    const secondWrites = await readApplicationWriteWitness(restored, before);
     // Hash validation is asynchronous: the final seal/generation witness must
     // follow it, or a registry change during digesting can escape the check.
     await inspectAccountCoverage(secondAccounts, secondRestored);
@@ -220,6 +256,11 @@ export async function inspectRestoredD1Census(restoredDb, independentDb) {
       && before.restoredCount === after.restoredCount
       && before.independentCount === after.independentCount
       && before.principalCount === after.principalCount
+      && before.sessionCount === after.sessionCount
+      && before.stateCount === after.stateCount
+      && before.receiptCount === after.receiptCount
+      && before.documentCount === after.documentCount
+      && JSON.stringify(firstWrites) === JSON.stringify(secondWrites)
       && JSON.stringify(firstRestored) === JSON.stringify(secondRestored)
       && JSON.stringify(firstIndependent) === JSON.stringify(secondIndependent)
       && JSON.stringify(firstAccounts) === JSON.stringify(secondAccounts),

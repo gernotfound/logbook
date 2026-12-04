@@ -662,7 +662,7 @@ void test('operator census rejects switching between registry histories with mat
         assert.equal(mode, 'first-primary');
         return {
           prepare(sql) {
-            if (sql.includes('ORDER BY uid')) scans += 1;
+            if (sql.includes('FROM recovery_owner_fences') && sql.includes('ORDER BY uid')) scans += 1;
             return new Statement(scans < 2 ? first : second, sql);
           },
         };
@@ -677,6 +677,87 @@ void test('operator census rejects switching between registry histories with mat
     first.close();
     second.close();
   }
+});
+
+
+void test('operator census blocks session revocation racing its two application readbacks', async () => {
+  const app = new DatabaseSync(':memory:');
+  const ledger = new DatabaseSync(':memory:');
+  try {
+    app.exec('PRAGMA foreign_keys=ON');
+    applyCurrentD1Schema(app);
+    applyCurrentD1RecoverySchema(ledger);
+    const primary = new D1Sqlite(app);
+    const recovery = new D1Sqlite(ledger);
+    addOwner(app, 'owner-a');
+    await enrollIndependentOwner(recovery, 'owner-a');
+    await recordVerifiedInitialConsent(primary, recovery, 'owner-a');
+    await issueVerifiedSession(primary, 'owner-a');
+    assert.deepEqual(await inspectRestoredD1Census(primary, recovery),
+      { outcome: 'consistent-for-diagnostics-only' });
+    let revoked = false;
+    class RacingRevocation extends D1Sqlite {
+      prepare(sql) {
+        const original = super.prepare(sql);
+        if (!sql.includes('FROM auth_sessions ORDER BY token_hash')) return original;
+        return { bind(...args) {
+          const bound = original.bind(...args);
+          return { async all() {
+            const snapshot = await bound.all();
+            if (!revoked) {
+              revoked = true;
+              app.prepare('UPDATE auth_sessions SET revoked_at_ms=issued_at_ms WHERE uid=?')
+                .run('owner-a');
+            }
+            return snapshot;
+          } };
+        } };
+      }
+    }
+    assert.deepEqual(await inspectRestoredD1Census(new RacingRevocation(app), recovery),
+      { outcome: 'blocked', reason: 'coverage-changed-during-scan' });
+    assert.equal(revoked, true);
+    assert.deepEqual(await inspectRestoredD1Census(primary, recovery),
+      { outcome: 'consistent-for-diagnostics-only' },
+      'a stable revoked session is not proof of missing post-bookmark writes');
+  } finally { app.close(); ledger.close(); }
+});
+
+void test('operator census blocks a new session inserted between two bounded write witnesses', async () => {
+  const app = new DatabaseSync(':memory:');
+  const ledger = new DatabaseSync(':memory:');
+  try {
+    app.exec('PRAGMA foreign_keys=ON');
+    applyCurrentD1Schema(app);
+    applyCurrentD1RecoverySchema(ledger);
+    const primary = new D1Sqlite(app);
+    const recovery = new D1Sqlite(ledger);
+    addOwner(app, 'owner-a');
+    await enrollIndependentOwner(recovery, 'owner-a');
+    await recordVerifiedInitialConsent(primary, recovery, 'owner-a');
+    let inserted = false;
+    class RacingIssue extends D1Sqlite {
+      prepare(sql) {
+        const original = super.prepare(sql);
+        if (!sql.includes('FROM auth_sessions ORDER BY token_hash')) return original;
+        return { bind(...args) {
+          const bound = original.bind(...args);
+          return { async all() {
+            const snapshot = await bound.all();
+            if (!inserted) {
+              inserted = true;
+              await issueVerifiedSession(primary, 'owner-a');
+            }
+            return snapshot;
+          } };
+        } };
+      }
+    }
+    assert.deepEqual(await inspectRestoredD1Census(new RacingIssue(app), recovery),
+      { outcome: 'blocked', reason: 'application-write-count-changed-during-scan' });
+    assert.equal(inserted, true);
+    assert.equal(app.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
+  } finally { app.close(); ledger.close(); }
 });
 
 void test('operator census checks the registry seal after the last application count', async t => {

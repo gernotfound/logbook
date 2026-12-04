@@ -98,6 +98,20 @@ continua a richiedere
 `scripts/verify-cloudflare-production-recovery-preflight.mjs`,
 che effettua inventario esteso di metadati, schema e migrazioni.
 
+**Censimento read-only della D1 applicativa (`restore-census.mjs`, solo diagnostico):**
+oltre a proprietari, consenso e cancellazioni, il doppio inventario confronta
+metadati delle sessioni (hash token, epoch, scadenze e revoca), revisioni di
+`sync_state`, ricevute hash-bound e percorso/revisione/dimensione dei documenti
+cifrati. **Massimo 512 record per categoria**; record eccedenti, conteggi che
+cambiano, risposte D1 incomplete o differenze fra letture determinano STOP.
+Nessuna ADK e nessun dato sanitario in chiaro viene letto o restituito.
+Queste verifiche intercettano solo scritture **osservabili durante la
+scansione**. Una sessione, ricevuta o modifica nata dopo il bookmark, ma
+scomparsa nel database riportato indietro, resta invisibile: nessun
+censimento locale può ricostruire una storia esterna mancante. Anche un
+risultato coerente resta `consistent-for-diagnostics-only`, non GO restore,
+backup completo o prova di RPO nullo.
+
 ## REST-1/4 — custodia esterna di due archivi e testimone firmato (preparazione)
 
 **Non è stato esportato alcun archivio Production.** Cloudflare espone
