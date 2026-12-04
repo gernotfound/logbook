@@ -13,42 +13,87 @@ function isAstNode(value: unknown): value is AstNode {
 }
 
 function collectJsxClassTokens(source: string): string[] {
-    const tokens: string[] = [];
     const ast = parse(source, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] });
+    const used: string[] = [];
 
-    function captureValue(node: unknown): void {
-        if (Array.isArray(node)) {
-            node.forEach(captureValue);
-            return;
+    function joinValues(left: string[], right: string[]): string[] {
+        if (!left.length || !right.length || left.length * right.length > 64) return [];
+        return left.flatMap((prefix) => right.map((suffix) => prefix + suffix));
+    }
+
+    function staticClassValues(node: unknown): string[] {
+        if (!isAstNode(node)) return [];
+        if (node.type === 'StringLiteral') {
+            return typeof node.value === 'string' ? [node.value] : [];
         }
-        if (!isAstNode(node)) return;
-        if (node.type === 'StringLiteral' && typeof node.value === 'string') {
-            tokens.push(...node.value.split(/\s+/));
-            return;
+        if (node.type === 'JSXExpressionContainer' || node.type === 'ParenthesizedExpression'
+            || node.type === 'TSAsExpression' || node.type === 'TSSatisfiesExpression'
+            || node.type === 'TSNonNullExpression' || node.type === 'TSTypeAssertion') {
+            return staticClassValues(node.expression);
         }
-        // A comparison literal is a condition, not a class applied to the DOM.
-        if (node.type === 'BinaryExpression' && node.operator !== '+') return;
+        if (node.type === 'BinaryExpression') {
+            return node.operator === '+'
+                ? joinValues(staticClassValues(node.left), staticClassValues(node.right)) : [];
+        }
+        if (node.type === 'SequenceExpression') {
+            const expressions = Array.isArray(node.expressions) ? node.expressions : [];
+            return staticClassValues(expressions.at(-1));
+        }
         if (node.type === 'ConditionalExpression') {
-            captureValue(node.consequent);
-            captureValue(node.alternate);
-            return;
-        }
-        if (node.type === 'LogicalExpression' && node.operator === '&&') {
-            captureValue(node.right);
-            return;
-        }
-        if (node.type === 'TemplateElement') {
-            const value = node.value;
-            if (value && typeof value === 'object' && 'cooked' in value && typeof value.cooked === 'string') {
-                tokens.push(...value.cooked.split(/\s+/));
+            if (isAstNode(node.test) && node.test.type === 'BooleanLiteral') {
+                return staticClassValues(node.test.value ? node.consequent : node.alternate);
             }
-            return;
+            return [...staticClassValues(node.consequent), ...staticClassValues(node.alternate)];
         }
-        for (const [key, child] of Object.entries(node)) {
-            if (!['loc', 'extra', 'comments', 'tokens', 'errors'].includes(key) && (Array.isArray(child) || isAstNode(child))) {
-                captureValue(child);
+        if (node.type === 'LogicalExpression') {
+            if (node.operator === '&&') {
+                if (isAstNode(node.left) && node.left.type === 'BooleanLiteral' && !node.left.value) return [];
+                return staticClassValues(node.right);
             }
+            if (node.operator === '||') {
+                if (isAstNode(node.left) && node.left.type === 'StringLiteral') {
+                    return node.left.value ? staticClassValues(node.left) : staticClassValues(node.right);
+                }
+                if (isAstNode(node.left) && node.left.type === 'BooleanLiteral') {
+                    return node.left.value ? [] : staticClassValues(node.right);
+                }
+            }
+            if (node.operator === '??' && isAstNode(node.left) && node.left.type === 'StringLiteral') {
+                return staticClassValues(node.left);
+            }
+            return [...staticClassValues(node.left), ...staticClassValues(node.right)];
         }
+        if (node.type === 'TemplateLiteral') {
+            const quasis = Array.isArray(node.quasis) ? node.quasis : [];
+            const expressions = Array.isArray(node.expressions) ? node.expressions : [];
+            const first = isAstNode(quasis[0]) ? quasis[0].value : undefined;
+            if (!first || typeof first !== 'object' || !('cooked' in first) || typeof first.cooked !== 'string') return [];
+            let values = [first.cooked];
+            for (let i = 0; i < expressions.length; i++) {
+                const part = isAstNode(quasis[i + 1]) ? quasis[i + 1].value : undefined;
+                if (!part || typeof part !== 'object' || !('cooked' in part) || typeof part.cooked !== 'string') return [];
+                values = joinValues(values, staticClassValues(expressions[i]))
+                    .map((value) => value + part.cooked);
+                if (!values.length) return [];
+            }
+            return values;
+        }
+        if (node.type === 'CallExpression' && isAstNode(node.callee)
+            && node.callee.type === 'MemberExpression' && isAstNode(node.callee.property)
+            && node.callee.property.name === 'join' && Array.isArray(node.arguments)
+            && node.arguments.length === 1 && isAstNode(node.arguments[0])
+            && node.arguments[0].type === 'StringLiteral' && node.arguments[0].value === ' ') {
+            let array: unknown = node.callee.object;
+            if (isAstNode(array) && array.type === 'CallExpression' && isAstNode(array.callee)
+                && array.callee.type === 'MemberExpression' && isAstNode(array.callee.property)
+                && array.callee.property.name === 'filter') {
+                array = array.callee.object;
+            }
+            return isAstNode(array) && array.type === 'ArrayExpression' && Array.isArray(array.elements)
+                ? array.elements.flatMap(staticClassValues) : [];
+        }
+        // Arbitrary functions can transform their string arguments before returning a class.
+        return [];
     }
 
     function visit(node: unknown): void {
@@ -59,7 +104,7 @@ function collectJsxClassTokens(source: string): string[] {
         if (!isAstNode(node)) return;
         if (node.type === 'JSXAttribute' && isAstNode(node.name)
             && node.name.type === 'JSXIdentifier' && node.name.name === 'className') {
-            captureValue(node.value);
+            for (const value of staticClassValues(node.value)) used.push(...value.split(/\s+/));
         }
         for (const [key, child] of Object.entries(node)) {
             if (!['loc', 'extra', 'comments', 'tokens', 'errors'].includes(key) && (Array.isArray(child) || isAstNode(child))) {
@@ -69,12 +114,12 @@ function collectJsxClassTokens(source: string): string[] {
     }
 
     visit(ast);
-    return tokens.filter(Boolean);
+    return used.filter(Boolean);
 }
 
 function declaredUtilityClasses(css: string): string[] {
     return [...new Set(
-        [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^\s*\.([a-zA-Z][\w-]*)(?=\s*[,{\r\n])/gm)].map((match) => match[1])
+        [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^\s*\.([a-zA-Z][\w-]*)(?=\s*[,{\r\n:])/gm)].map((match) => match[1])
     )];
 }
 
@@ -265,6 +310,31 @@ describe('Viewport CSS and source conformance', () => {
 
             const uncommented = '.p-10 { padding: 1rem; }\n.gap-10 { gap: .625rem; }';
             expect(findOrphanedUtilityClasses(uncommented, collectJsxClassTokens(conditional))).toEqual(['p-10']);
+        });
+
+        it('6.1e: does not count arguments, discarded expressions or partial names as CSS users', () => {
+            const css = '.p-10 { padding: .625rem; }\n.gap-10 { gap: .625rem; }';
+            const markup = [
+                "<div className={'p-10' + '-disabled'} />",
+                "<div className={computeClass('p-10')} />",
+                "<div className={('p-10', 'gap-10')} />",
+                "<div className={false ? 'p-10' : 'gap-10'} />",
+            ].join('\n');
+            expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(markup))).toEqual(['p-10']);
+        });
+
+        it('6.1f: recognizes whole utility tokens in conditional concatenation and joined arrays', () => {
+            const css = '.nav-item { display: block; }\n.gap-10 { gap: .625rem; }';
+            const markup = [
+                "<button className={'nav-item ' + (active ? 'active' : '')} />",
+                "<div className={['gap-10', active && 'selected'].filter(Boolean).join(' ')} />",
+            ].join('\n');
+            expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(markup))).toEqual([]);
+        });
+
+        it('6.1g: tracks class selectors with pseudo-classes but not commented rules', () => {
+            const css = '/* .unused:hover { color: red; } */\n.gap-10:hover { gap: .625rem; }';
+            expect(declaredUtilityClasses(css)).toEqual(['gap-10']);
         });
 
         it('6.2: refactored views retain visible section separation', () => {
