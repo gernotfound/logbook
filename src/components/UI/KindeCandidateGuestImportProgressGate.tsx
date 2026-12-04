@@ -121,7 +121,10 @@ export function KindeCandidateGuestImportProgressGate({
                         }
                     }
                     if (!alive || ticket !== probe) return;
-                    completed.current = false;
+                    // After a clean, authenticated owner envelope is verified,
+                    // focus checks belong to its active fitness realm. Probing
+                    // again would unmount drafts and could rotate a live key.
+                    completed.current = accountBytes !== undefined;
                     setPresence('absent');
                 } else if (typeof value !== 'string' || !value.startsWith('tlb-sealed:v1:')) {
                     completed.current = false;
