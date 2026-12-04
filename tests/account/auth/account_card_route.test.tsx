@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 const state = vi.hoisted(() => ({
     user: null as { uid: string } | null,
@@ -13,34 +14,41 @@ vi.mock('../../../src/hooks/useAuth', () => ({
 vi.mock('../../../src/hooks/useSettings', () => ({
     useSettings: () => ({ handleLogout: state.logout }),
 }));
-vi.mock('../../../src/components/UI/AccountCardLegacy', () => ({
-    LegacyAccountCard: () => <h2>Controlli account legacy</h2>,
-}));
 
 import { AccountCard } from '../../../src/components/UI/AccountCard';
 
-describe('Account card session routing', () => {
-    it('loads account-only controls after a verified non-guest transition and removes them on logout', async () => {
+describe('Public account card provider isolation', () => {
+    it('has no account legacy or Firebase imports in its public module', () => {
+        expect(readFileSync('src/components/UI/AccountCard.tsx', 'utf8'))
+            .not.toMatch(/AccountCardLegacy|firebase\//);
+    });
+
+    it('shows local-only controls and hides them for any account-shaped identity', async () => {
+        vi.clearAllMocks();
         state.guest = true;
         state.user = null;
         const view = render(<AccountCard />);
         expect(screen.getByRole('heading', { name: 'Modalità locale' })).toBeTruthy();
-        expect(screen.queryByText('Controlli account legacy')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Esci dalla modalità locale' }));
+        expect(state.logout).toHaveBeenCalledOnce();
 
-        state.guest = false;
-        state.user = { uid: 'account-a' };
-        view.rerender(<AccountCard />);
-        expect(await screen.findByText('Controlli account legacy')).toBeTruthy();
+        await act(async () => {
+            state.guest = false;
+            state.user = { uid: 'old-firebase-user' };
+            view.rerender(<AccountCard />);
+        });
         expect(screen.queryByRole('heading', { name: 'Modalità locale' })).toBeNull();
 
-        state.guest = true;
-        state.user = { uid: 'account-a' };
-        view.rerender(<AccountCard />);
-        await waitFor(() => expect(screen.queryByText('Controlli account legacy')).toBeNull());
+        await act(async () => {
+            state.guest = true;
+            view.rerender(<AccountCard />);
+        });
         expect(screen.queryByRole('heading', { name: 'Modalità locale' })).toBeNull();
 
-        state.user = null;
-        view.rerender(<AccountCard />);
+        await act(async () => {
+            state.user = null;
+            view.rerender(<AccountCard />);
+        });
         expect(screen.getByRole('heading', { name: 'Modalità locale' })).toBeTruthy();
         view.unmount();
     });

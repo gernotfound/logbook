@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { validateSeed } from './seed-catalog.mjs';
+import { validateSeed } from './catalog-seed-validation.mjs';
 
 const MAX_DOCUMENT_BYTES = 800_000;
 const VERSION_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;

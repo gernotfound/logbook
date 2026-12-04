@@ -40,6 +40,31 @@ async function guestArchiveEntries(page: Page) {
   });
 }
 
+test('suspended guest consent is usable without requesting Firebase chunks or cloud endpoints', async ({ page }) => {
+  const legacyRequests: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    const forbiddenSource = url.pathname.includes('/src/lib/firebase') || url.pathname.includes('/src/lib/appCheck');
+    const forbiddenBundle = url.pathname.includes('/assets/firebase-') && url.pathname.endsWith('.js');
+    const forbiddenProvider = url.hostname.endsWith('.googleapis.com')
+      && ['firebase', 'firestore', 'identitytoolkit', 'firebaseappcheck'].some(host => url.hostname.startsWith(host + '.'));
+    if (forbiddenSource || forbiddenBundle || forbiddenProvider) {
+      legacyRequests.push(url.pathname);
+    }
+  });
+
+  await enterGuestMode(page);
+  await page.evaluate(() => localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn'));
+  await page.reload();
+
+  await expect(page.getByRole('region', { name: 'Cancellazione dei dati locali dopo la revoca' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Elimina dati di questo dispositivo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Prepara backup JSON' })).toBeVisible();
+  await expect(page.getByRole('button', { name: "Esci dall'account" })).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  expect(legacyRequests).toEqual([]);
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`guest withdrawal offers optional export, deletes local data and revokes other tabs in ${theme} theme`, async ({ page, context }) => {
     await page.emulateMedia({ colorScheme: theme });

@@ -29,7 +29,6 @@ const TrainingView = lazy(loadTrainingView);
 const NutritionView = lazy(loadNutritionView);
 const DataView = lazy(loadDataView);
 const SettingsView = lazy(loadSettingsView);
-const EmailVerificationGate = lazy(() => import('./components/UI/EmailVerificationGate').then(module => ({ default: module.EmailVerificationGate })));
 const HealthConsentSuspended = lazy(() => import('./components/UI/HealthConsentSuspended').then(module => ({ default: module.HealthConsentSuspended })));
 
 const BACKGROUND_VIEW_PRELOAD_ORDER = [
@@ -282,7 +281,8 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
   }
 
   if (currentUser && emailVerificationRequired) {
-    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento verifica email" />}><EmailVerificationGate /></Suspense></>;
+    // Fail closed for a legacy-shaped Auth state: the public provider never exposes it.
+    return <BrandLoadingScreen label="Account non disponibile: verifica email richiesta" />;
   }
 
   if (!currentUser && !isGuest) {
@@ -307,8 +307,13 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
     return <GuestMigrationFailureGate isGuest={isGuest} retryGuestMigration={retryGuestMigration} />;
   }
 
-  if ((isGuest || currentUser) && healthConsentStatus !== 'active') {
-    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><HealthConsentSuspended key={currentUser ? `user:${currentUser.uid}` : 'guest'} status={healthConsentStatus} user={currentUser} /></Suspense></>;
+  if (isGuest && healthConsentStatus !== 'active') {
+    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><HealthConsentSuspended key="guest" status={healthConsentStatus} user={null} /></Suspense></>;
+  }
+  if (currentUser && healthConsentStatus !== 'active') {
+    // The public provider never mounts account fitness. No legacy Firebase
+    // consent screen can turn an unexpected account-shaped state into a grant.
+    return <BrandLoadingScreen label="Account non disponibile: verifica consenso richiesta" />;
   }
 
   // Never render an unowned/foreign snapshot in a newly authenticated view.

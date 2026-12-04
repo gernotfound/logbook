@@ -1,0 +1,87 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
+import { parse } from '@babel/parser';
+import { describe, expect, it } from 'vitest';
+
+const ROOTS = [
+    'src/main.tsx',
+    'src/components/Home/HomeView.tsx',
+    'src/components/Training/TrainingView.tsx',
+    'src/components/Nutrition/NutritionView.tsx',
+    'src/components/Data/DataView.tsx',
+    'src/components/SettingsView.tsx',
+    'src/components/UI/HealthConsentSuspended.tsx',
+] as const;
+
+const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js'];
+
+function resolveSource(importer: string, specifier: string): string | null {
+    if (!specifier.startsWith('.') && !specifier.startsWith('@/')) return null;
+    const target = specifier.startsWith('@/')
+        ? resolve('src', specifier.slice(2))
+        : resolve(dirname(importer), specifier);
+    for (const suffix of EXTENSIONS) {
+        const path = target + suffix;
+        if (existsSync(path) && statSync(path).isFile() && /\.[cm]?[jt]sx?$/.test(path)) {
+            return path;
+        }
+    }
+    return null;
+}
+
+function imports(text: string): string[] {
+    const program = parse(text, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] }).program;
+    const result: string[] = [];
+    for (const node of program.body) {
+        if (node.type === 'ImportDeclaration') {
+            if (node.importKind === 'type'
+                || (node.specifiers.length > 0 && node.specifiers.every(spec =>
+                    spec.type === 'ImportSpecifier' && spec.importKind === 'type'))) continue;
+            result.push(node.source.value);
+        } else if (node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') {
+            if (node.exportKind === 'type' || !node.source) continue;
+            result.push(node.source.value);
+        }
+    }
+    return result;
+}
+
+function inspectStaticGraph(roots: readonly string[]): { modules: number; violations: string[] } {
+    const checked = new Set<string>();
+    const pending = roots.map(path => ({ path: resolve(path), trace: [path] }));
+    const violations: string[] = [];
+    while (pending.length) {
+        const current = pending.pop()!;
+        if (checked.has(current.path)) continue;
+        checked.add(current.path);
+        for (const specifier of imports(readFileSync(current.path, 'utf8'))) {
+            if (/^(?:firebase(?:\/|$)|@firebase\/|firebase-admin(?:\/|$))/.test(specifier)) {
+                violations.push([...current.trace, specifier].join(' -> '));
+                continue;
+            }
+            const dependency = resolveSource(current.path, specifier);
+            if (!dependency) continue;
+            const relativePath = relative(process.cwd(), dependency).replaceAll('\\', '/');
+            if (relativePath === 'src/lib/firebase.ts' || relativePath === 'src/lib/appCheck.ts') {
+                violations.push([...current.trace, relativePath].join(' -> '));
+                continue;
+            }
+            if (!checked.has(dependency)) {
+                pending.push({ path: dependency, trace: [...current.trace, relativePath] });
+            }
+        }
+    }
+    return { modules: checked.size, violations };
+}
+
+describe('public guest static import closure', () => {
+    it('never initializes Firebase or App Check through any eagerly loaded guest entrypoint', () => {
+        const result = inspectStaticGraph(ROOTS);
+        expect(result.modules).toBeGreaterThan(50);
+        expect(result.violations).toEqual([]);
+    });
+
+    it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {
+        expect(inspectStaticGraph(['src/lib/firebase.ts']).violations.some(path => path.includes('firebase/app'))).toBe(true);
+    });
+});

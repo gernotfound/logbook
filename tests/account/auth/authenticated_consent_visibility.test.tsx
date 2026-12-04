@@ -105,7 +105,9 @@ it('removes an authenticated fitness view on another tab withdrawal before the t
     window.dispatchEvent(new StorageEvent('storage', { key: marker, oldValue: null, newValue: 'withdrawn' }));
   });
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-  await screen.findByRole('heading', { name: 'Accesso a TheLogBook sospeso' });
+  expect(await screen.findByRole('status', { name: 'Account non disponibile: verifica consenso richiesta' })).toBeTruthy();
+  expect(screen.queryByRole('tab', { name: 'Biometria' })).toBeNull();
+  expect(screen.queryByRole('navigation')).toBeNull();
   expect(screen.queryByLabelText(/Altezza/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Salva profilo biometrico' })).toBeNull();
   expect(isHealthConsentWritable(owner)).toBe(false);

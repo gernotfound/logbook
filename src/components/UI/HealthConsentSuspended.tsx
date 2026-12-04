@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useAppStore } from '../../store/useAppStore';
 import type { User } from 'firebase/auth';
 import { useSettings } from '../../hooks/useSettings';
-import { recoverOldLocalEditsAfterConsent } from '../../lib/healthConsentRecovery';
 import { useDialogStore } from '../../store/useDialogStore';
 import { LEGAL_VERSIONS } from '../../lib/legalVersions';
 import { finishHealthConsentReacceptance, registerInitialHealthConsent, reacceptHealthConsent, reconfirmStaleHealthWithdrawal, retainNewerHealthConsent, refreshHealthConsent, subscribeHealthConsent, isVerifiedHealthWithdrawal, type HealthConsentStatus } from '../../lib/healthConsent';
@@ -10,13 +9,11 @@ import { safeHardReload } from '../../lib/sync/safeReload';
 import { UnverifiedTabSnapshotError } from '../../lib/sync/reloadBarrier';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
 import { TermsAndConditions } from '../../pages/TermsAndConditions';
-import { auth, signOut } from '../../lib/firebase';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import { readLocal } from '../../lib/sync/localRepository';
 import { isLocalPurgeIncomplete } from '../../lib/sync/localPurgeFence';
 import { hasDeviceRecoveryBackupSource } from '../../lib/db/backupSnapshot';
-import { purgeCompletedHealthDataLocal } from '../../lib/db/db_account';
-import { assertCurrentHealthDataErasureCompleted, readHealthDataErasureProgress, type HealthDataErasureOutcome } from '../../lib/healthDataErasure';
+import type { HealthDataErasureOutcome } from '../../lib/healthDataErasure';
 
 // The form has its own selection state: switching from pending to confirmed,
  // or back to pending, creates a fresh opt-in without a render-time reset.
@@ -91,16 +88,24 @@ export function HealthConsentSuspended({ status, user }: { status: HealthConsent
   const showReacceptForm = initialAcceptance || canReaccept;
 
   const verifyAutomaticErasure = useCallback(async () => {
-    if (!user || status !== 'withdrawn' || !verifiedWithdrawal || offline || checkingErasureRef.current
-        || auth.currentUser?.uid !== user.uid) return;
-    checkingErasureRef.current = true;
-    setCheckingErasure(true);
-    setError(null);
+    if (!user || status !== 'withdrawn' || !verifiedWithdrawal || offline || checkingErasureRef.current) return;
     const session = captureSession();
     const uid = user.uid;
     const owner = 'user:' + uid;
+    if (session.owner !== owner || !isCurrentSession(session)) return;
+    checkingErasureRef.current = true;
+    setCheckingErasure(true);
+    setError(null);
     try {
-      if (session.owner !== owner) throw new Error('Account diverso da quello da cancellare.');
+      // Only a verified legacy account may load its Firebase erasure machinery.
+      const [{ auth, signOut }, {
+        readHealthDataErasureProgress, assertCurrentHealthDataErasureCompleted,
+      }, { purgeCompletedHealthDataLocal }] = await Promise.all([
+        import('../../lib/firebase'),
+        import('../../lib/healthDataErasure'),
+        import('../../lib/db/db_account'),
+      ]);
+      if (!isCurrentSession(session) || auth.currentUser?.uid !== uid) return;
       const progress = await readHealthDataErasureProgress(user);
       if (!isCurrentSession(session) || auth.currentUser?.uid !== uid) return;
       setErasureProgress(progress);
@@ -147,7 +152,8 @@ export function HealthConsentSuspended({ status, user }: { status: HealthConsent
       );
     } catch (cause) {
       // A→B→A can restore the same UID after this request became stale.
-      if (isCurrentSession(session) && auth.currentUser?.uid === uid) {
+      // A failed lazy import cannot be used to infer which account is active.
+      if (isCurrentSession(session)) {
         setError(cause instanceof Error ? cause.message : 'Impossibile verificare la cancellazione.');
       }
     } finally {
@@ -210,6 +216,7 @@ export function HealthConsentSuspended({ status, user }: { status: HealthConsent
     setError(null);
     setRecoveryBusy(true);
     try {
+      const { recoverOldLocalEditsAfterConsent } = await import('../../lib/healthConsentRecovery');
       await recoverOldLocalEditsAfterConsent(user);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Recupero non riuscito; i dati locali restano conservati.');
