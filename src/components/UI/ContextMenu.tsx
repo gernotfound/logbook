@@ -304,8 +304,7 @@ const RenderedContextMenu: React.FC<RenderedContextMenuProps> = ({
             const itemClassNames = [
               'context-menu-item',
               isDanger ? 'context-menu-item-danger' : '',
-              isPrimary ? 'context-menu-item-primary' : '',
-              item.disabled ? 'context-menu-item-disabled' : ''
+              isPrimary ? 'context-menu-item-primary' : ''
             ]
               .filter(Boolean)
               .join(' ');

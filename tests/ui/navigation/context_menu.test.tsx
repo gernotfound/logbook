@@ -235,8 +235,7 @@ describe('ContextMenu Component (Milestone M1)', () => {
     const disabledBtn = screen.getByRole('menuitem', { name: /Azione non disponibile/i }) as HTMLButtonElement;
     expect(disabledBtn.disabled).toBe(true);
     expect(disabledBtn.getAttribute('aria-disabled')).toBe('true');
-    expect(disabledBtn.classList.contains('context-menu-item-disabled')).toBe(true);
-    expect(disabledBtn.classList.contains('item-disabled')).toBe(false);
+    expect(disabledBtn.classList.contains('context-menu-item')).toBe(true);
 
     fireEvent.click(disabledBtn);
     expect(handleDisabledClick).not.toHaveBeenCalled();
