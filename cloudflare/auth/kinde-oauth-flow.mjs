@@ -403,7 +403,7 @@ export function createKindeOAuthFlow(configuration, {
         // start; the same callback may issue its import-bound session only
         // when this OAuth identity was first admitted to LogBook in D1.
         principal = await provision(db, tokens, saved.nonce,
-          saved.guest_transfer_hash !== null);
+          saved.guest_transfer_hash);
       } catch (error) {
         if (error instanceof KindePrincipalProvisionError
           && CALLBACK_FAILURE_PHASES.has(error.phase)) {

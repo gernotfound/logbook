@@ -17,6 +17,7 @@ export async function createKindeOAuthFixture() {
   const db = {
     prepare(sql) {
       const bind = (...params) => ({
+        sql, params,
         async run() {
           const out = sqlite.prepare(sql).run(...params);
           return { success: true, meta: { changes: out.changes } };
@@ -25,6 +26,22 @@ export async function createKindeOAuthFixture() {
         bind,
       });
       return bind();
+    },
+    async batch(statements) {
+      assert.ok(Array.isArray(statements) && statements.length > 0);
+      sqlite.exec('BEGIN IMMEDIATE');
+      try {
+        const results = statements.map(stmt => {
+          assert.equal(typeof stmt.sql, 'string');
+          const out = sqlite.prepare(stmt.sql).run(...stmt.params);
+          return { success: true, meta: { changes: out.changes } };
+        });
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
     },
     withSession(mode) {
       assert.equal(mode, 'first-primary');
@@ -150,6 +167,7 @@ export async function createKindeOAuthFixture() {
   }
   return {
     sqlite, db, oauth, deletion, startRequest, start, callback, deletionCallback, config,
+    createOAuth: overrides => createKindeOAuthFlow(config, { ...dependencies, ...overrides }),
     setRate: value => { rateAllowed = value; },
     setStatus: value => { tokenStatus = value; },
     setTransportFailure: value => { transportFails = value; },
