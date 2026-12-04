@@ -75,11 +75,15 @@ export async function hydrateLocal(owner: string, cloudData: UserData, months: s
     await updateArchiveRecord<any>(owner, raw => {
         if (guard && !guard()) throw new Error('Hydration locale invalidata dal cambio sessione; journal preservato.');
         const current = validateLocalEnvelope(raw, owner);
+        // An unfinished guest import is owned by the transfer journal, not
+        // by any ordinary cloud hydration (with or without a checkpoint).
+        if (current?.guestKindeImport && !current.guestKindeCompletion) {
+            throw new Error('Import guest non finalizzato: hydration sospesa, archivio preservato.');
+        }
         if (checkpoint && (coverageMode !== 'all' || !cloudDocuments || !guard || !owner.startsWith('user:')
             || !Number.isSafeInteger(checkpoint.consentRevision) || checkpoint.consentRevision < 1
             || (current?.revision ?? null) !== checkpoint.localRevision
             || (current && (current.consentRevision !== checkpoint.consentRevision
-                || (current.guestKindeImport && !current.guestKindeCompletion)
                 || current.cloudIntegrityFence || current.cloudflareDelivery
                 || current.cloudflareReplicaClaim || current.cloudflareReplicaRetirement)))) {
             throw new Error('Checkpoint locale modificato o transizione incompleta; archivio preservato.');
