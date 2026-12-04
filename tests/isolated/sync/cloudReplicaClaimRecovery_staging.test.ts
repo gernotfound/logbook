@@ -429,6 +429,68 @@ describe('D1 claim: durable staging and first replay', () => {
         expect(after.data).toEqual(before.data);
     });
 
+    it('preserves a sealed cancellation when the owner session changes after the server proof', async () => {
+        const { staged } = await prepare();
+        await commitLocal(owner, data(171), data(170));
+        const before = (await readLocal(owner))!;
+        let isCurrent = true;
+        const proof = { outcome: 'not-committed' as const, currentRevision: staged.expectedRevision + 1 };
+        const cancel = vi.fn(async () => proof);
+        const control = async () => {
+            isCurrent = false;
+            return { uid, revision: proof.currentRevision, fenceEpoch: staged.expectedFenceEpoch,
+                consentRevision: staged.consentRevision, replicas: {} };
+        };
+
+        await expect(cancelCloudflareReplicaMutation(owner, staged.mutationId,
+            { cancelReplicaMutation: cancel, control }, 'session-csrf', () => isCurrent))
+            .rejects.toThrow('sessione');
+        const interrupted = (await readLocal(owner))!;
+        expect(interrupted.cloudflareReplicaClaim).toEqual(staged);
+        expect(interrupted.cloudflareReplicaCancellation).toBe(staged.mutationId);
+        expect(interrupted.pending).toEqual(before.pending);
+        expect(interrupted.data).toEqual(before.data);
+        expect(cancel).toHaveBeenCalledOnce();
+
+        lockAllVaults();
+        await unlockVaultForOwner(owner);
+        isCurrent = true;
+        await expect(cancelCloudflareReplicaMutation(owner, staged.mutationId, {
+            cancelReplicaMutation: cancel,
+            control: async () => ({ uid, revision: proof.currentRevision,
+                fenceEpoch: staged.expectedFenceEpoch, consentRevision: staged.consentRevision, replicas: {} }),
+        }, 'session-csrf', () => isCurrent)).resolves.toBe('cancelled');
+        const recovered = (await readLocal(owner))!;
+        expect(recovered.cloudflareReplicaClaim).toBeUndefined();
+        expect(recovered.cloudflareReplicaCancellation).toBeUndefined();
+        expect(recovered.pending).toEqual(before.pending);
+        expect(recovered.data).toEqual(before.data);
+    });
+
+    it('keeps concurrent offline edits when cancellation is proved during the remote read', async () => {
+        const { staged } = await prepare();
+        await commitLocal(owner, data(171), data(170));
+        const before = (await readLocal(owner))!;
+        const proof = { outcome: 'not-committed' as const, currentRevision: staged.expectedRevision + 1 };
+        const cancel = vi.fn(async () => proof);
+        const control = async () => {
+            await commitLocal(owner, data(172), data(171));
+            return { uid, revision: proof.currentRevision, fenceEpoch: staged.expectedFenceEpoch,
+                consentRevision: staged.consentRevision, replicas: {} };
+        };
+
+        await expect(cancelCloudflareReplicaMutation(owner, staged.mutationId,
+            { cancelReplicaMutation: cancel, control }, 'session-csrf', () => true))
+            .resolves.toBe('cancelled');
+        const after = (await readLocal(owner))!;
+        expect(after.cloudflareReplicaClaim).toBeUndefined();
+        expect(after.cloudflareReplicaCancellation).toBeUndefined();
+        expect(after.pending.length).toBeGreaterThan(before.pending.length);
+        expect(after.pending.slice(0, before.pending.length)).toEqual(before.pending);
+        expect(after.data).toEqual(data(172));
+        expect(cancel).toHaveBeenCalledOnce();
+    });
+
     it('preserves the sealed claim and journal when the cloud key is missing', async () => {
         const { staged, snapshot } = await prepare();
         await commitLocal(owner, data(171), data(170));
