@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import api from '../../cloudflare/api/worker.mjs';
+import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
+import { routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE } from '../../cloudflare/api-route-policy.mjs';
 import { attempt, replica } from './cf02-documents-fixture.mjs';
 import { createCloudKeyHttpFixture, ORIGIN, SYNC, RIGHTS, ACCEPT } from './cloud-key-http-fixture.mjs';
@@ -97,7 +99,7 @@ void test('pilot revoked after initial admission but before D1 CAS cannot write 
       ...f.env,
       AUTH_GATE: { fetch: async req => {
         if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH
-          && ++attestations === 2) {
+          && ++attestations === 1) {
           f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
         }
         return sourceGate.fetch(req);
@@ -107,7 +109,7 @@ void test('pilot revoked after initial admission but before D1 CAS cannot write 
       body: commitBody('batch000000001992'), env,
     });
     assert.equal(result.response.status, 503);
-    assert.equal(attestations, 2, 'pilot must be checked again just before the write');
+    assert.equal(attestations, 1, 'pilot must be checked again just before the write');
     assert.equal(f.count('sync_receipts', uid), 0);
     assert.equal(f.count('sync_documents', uid), 0);
     assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(uid).revision, 0);
@@ -170,7 +172,7 @@ void test('independent Recovery sealing after preflight forbids a new D1 commit'
     let attestations = 0;
     const env = { ...f.env, AUTH_GATE: { fetch: async req => {
       if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH
-        && ++attestations === 2) {
+        && ++attestations === 1) {
         f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
       }
       return original.fetch(req);
@@ -179,7 +181,7 @@ void test('independent Recovery sealing after preflight forbids a new D1 commit'
       body: commitBody('batch000000001994'), env,
     });
     assert.equal(stopped.response.status, 503);
-    assert.equal(attestations, 2);
+    assert.equal(attestations, 1);
     assert.equal(f.count('sync_receipts', uid), 0);
     assert.equal(f.count('sync_documents', uid), 0);
   } finally { f.close(); }
@@ -194,12 +196,12 @@ void test('pilot quota refusal before the SQL commit preserves all pending ciphe
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
     let count = 0;
-    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 2 }) };
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 1 }) };
     const input = commitBody('batch000000001995');
     const blocked = await f.call(uid, '/v1/sync/commit', { body: input });
     assert.equal(blocked.response.status, 429);
     assert.deepEqual(blocked.body, { error: 'rate-limited' });
-    assert.equal(count, 3, 'one normal AuthGate check and two independent pilot checks');
+    assert.equal(count, 2, 'initial AuthGate includes pilot; pre-CAS check remains independently charged');
     assert.equal(f.count('sync_receipts', uid), 0);
     assert.equal(f.count('sync_documents', uid), 0);
     f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: true }) };
@@ -218,12 +220,12 @@ void test('pilot quota refusal after the SQL commit is not an ACK and cannot tri
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
     let count = 0;
-    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 3 }) };
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 2 }) };
     const input = commitBody('batch000000001996');
     const blocked = await f.call(uid, '/v1/sync/commit', { body: input });
     assert.equal(blocked.response.status, 429);
     assert.deepEqual(blocked.body, { error: 'rate-limited' });
-    assert.equal(count, 4, 'do not consume another quota check after a failed post-commit ACK');
+    assert.equal(count, 3, 'one combined initial proof, one pre-CAS and one post-CAS proof');
     assert.equal(f.count('sync_receipts', uid), 1);
     assert.equal(f.count('sync_documents', uid), 1);
     assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(uid).revision, 1);
@@ -265,5 +267,301 @@ void test('pilot quota on initial consent and key release is fail-closed without
     assert.equal(recoveredKey.response.status, 200);
     assert.equal(recoveredKey.body.format, 'thelogbook-account-data-key');
     assert.equal(f.count('cloud_key_issuance', uid), 1);
+  } finally { f.close(); }
+});
+
+
+void test('pilot AuthGate budget counts success, replay, and read paths without skipping Recovery', async t => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+
+    // Instrument the actual private AuthGate quota boundary and both primary
+    // D1 adapters. These are service calls/primary-session opens, not billed
+    // Cloudflare D1 rows or an end-to-end network latency benchmark.
+    let rateChecks = 0;
+    let appPrimaryOpens = 0;
+    let recoveryPrimaryOpens = 0;
+    const originalAppSession = f.db.withSession.bind(f.db);
+    const originalRecoverySession = f.recoveryDb.withSession.bind(f.recoveryDb);
+    f.gateEnv.API_RATE_LIMITER = {
+      limit: async ({ key }) => {
+        assert.match(key, /^sync:[a-f0-9]{64}$/);
+        rateChecks += 1;
+        return { success: true };
+      },
+    };
+    f.db.withSession = policy => {
+      appPrimaryOpens += 1;
+      return originalAppSession(policy);
+    };
+    f.recoveryDb.withSession = policy => {
+      recoveryPrimaryOpens += 1;
+      return originalRecoverySession(policy);
+    };
+
+    const sample = async (label, route, body, expectedRate, expectedRecovery) => {
+      rateChecks = 0;
+      appPrimaryOpens = 0;
+      recoveryPrimaryOpens = 0;
+      const result = await f.call(uid, route, { body });
+      assert.equal(result.response.status, 200, label);
+      assert.equal(rateChecks, expectedRate, label + ': initial pilot and session validation share one charged AuthGate call');
+      assert.equal(recoveryPrimaryOpens, expectedRecovery,
+        label + ': every AuthGate check and both D1 response fences read Recovery');
+      assert.ok(appPrimaryOpens >= expectedRate + 2,
+        label + ': AuthGate and both runtime sync fences read application D1');
+      t.diagnostic(JSON.stringify({
+        operation: label,
+        authGateQuotaChecks: rateChecks,
+        appPrimarySessionOpens: appPrimaryOpens,
+        recoveryPrimarySessionOpens: recoveryPrimaryOpens,
+      }));
+      return result;
+    };
+
+    const input = commitBody('batch000000001997');
+    const fresh = await sample('fresh-commit', '/v1/sync/commit', input, 3, 8);
+    assert.equal(fresh.body.replayed, false);
+    assert.equal(f.count('sync_receipts', uid), 1);
+
+    const replay = await sample('idempotent-replay', '/v1/sync/commit', input, 2, 6);
+    assert.equal(replay.body.replayed, true);
+    assert.equal(f.count('sync_receipts', uid), 1);
+
+    const control = await sample('control-read', '/v1/sync/control', {}, 2, 6);
+    assert.equal(control.body.uid, uid);
+  } finally { f.close(); }
+});
+
+
+void test('future pilot gateway budget includes its own admission before private D1 checks', async t => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+    let charged = 0;
+    let recoveryPrimary = 0;
+    let d1ServiceCalls = 0;
+    const originalRecoverySession = f.recoveryDb.withSession.bind(f.recoveryDb);
+    f.gateEnv.API_RATE_LIMITER = {
+      limit: async () => { charged += 1; return { success: true }; },
+    };
+    f.recoveryDb.withSession = policy => {
+      recoveryPrimary += 1;
+      return originalRecoverySession(policy);
+    };
+    const gatewayEnv = {
+      APP_ORIGIN: ORIGIN,
+      D1_API: { fetch: forwarded => {
+        d1ServiceCalls += 1;
+        return api.fetch(forwarded, f.env);
+      } },
+    };
+    const sample = async (name, route, body, expectedAuth, expectedRecovery) => {
+      charged = 0;
+      recoveryPrimary = 0;
+      d1ServiceCalls = 0;
+      // The public caller's forged recheck header must be stripped and
+      // replaced only after the independent private pilot preflight.
+      const response = await routePilotAdmittedFirstPartyApi(
+        request(f, route, body, { marker: 'forged' }), gatewayEnv,
+      );
+      assert.equal(response.status, 200, name);
+      assert.equal(charged, expectedAuth, name + ': ingress and D1 quota');
+      assert.equal(recoveryPrimary, expectedRecovery, name + ': Recovery primary proofs');
+      assert.equal(d1ServiceCalls, 2, name + ': preflight plus actual D1 request');
+      t.diagnostic(JSON.stringify({
+        operation: name,
+        authGateQuotaChecks: charged,
+        recoveryPrimarySessionOpens: recoveryPrimary,
+        d1ServiceBindingCalls: d1ServiceCalls,
+      }));
+      return response.json();
+    };
+    const input = commitBody('batch000000001998');
+    const fresh = await sample('gateway-fresh-commit', '/v1/sync/commit', input, 4, 10);
+    assert.equal(fresh.replayed, false);
+    assert.equal(f.count('sync_receipts', uid), 1);
+    const replay = await sample('gateway-idempotent-replay', '/v1/sync/commit', input, 3, 8);
+    assert.equal(replay.replayed, true);
+    assert.equal(f.count('sync_receipts', uid), 1);
+    const control = await sample('gateway-control-read', '/v1/sync/control', {}, 3, 8);
+    assert.equal(control.uid, uid);
+  } finally { f.close(); }
+});
+
+
+void test('pilot session A-B-A rejects the old in-flight cookie before CAS', async () => {
+  const f = await createCloudKeyHttpFixture([uid, other]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+    const originalA = f.sessions.get(uid);
+    const otherOwnerSession = f.sessions.get(other);
+    let attestations = 0;
+    const sourceGate = f.env.AUTH_GATE;
+    const env = {
+      ...f.env,
+      AUTH_GATE: { fetch: async req => {
+        if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH
+          && ++attestations === 1) {
+          f.sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms = ? WHERE uid = ? AND revoked_at_ms IS NULL')
+            .run(Date.now(), uid);
+          f.sessions.set(uid, otherOwnerSession);
+          const freshA = await issueVerifiedSession(f.db, uid);
+          const cookies = freshA.setCookies.map(value => value.split(';')[0]).join('; ');
+          const csrf = freshA.setCookies[1].split(';')[0].split('=')[1];
+          f.sessions.set(uid, { cookies, csrf });
+          assert.notEqual(cookies, originalA.cookies,
+            'return to the same UID must not reuse the original session');
+        }
+        return sourceGate.fetch(req);
+      } },
+    };
+    const input = commitBody('batch000000001999');
+    const stale = await f.call(uid, '/v1/sync/commit', { body: input, env });
+    assert.equal(stale.response.status, 403, 'old in-flight session is revoked before the CAS');
+    assert.deepEqual(stale.body, { error: 'access-revoked' },
+      'fresh account identity cannot revive a previous HTTP session');
+    assert.equal(attestations, 1);
+    assert.equal(f.count('sync_receipts', uid), 0);
+    assert.equal(f.count('sync_documents', uid), 0);
+    const resumed = await f.call(uid, '/v1/sync/commit', { body: input });
+    assert.equal(resumed.response.status, 200, 'a new authorized A session may retry safely');
+    assert.equal(resumed.body.replayed, false);
+    assert.equal(f.count('sync_receipts', uid), 1);
+    assert.equal(f.count('sync_documents', uid), 1);
+  } finally { f.close(); }
+});
+
+void test('combined initial pilot requires an explicit AuthGate witness before any D1 sync write', async () => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+    const original = f.env.AUTH_GATE;
+    let pilotChecks = 0;
+    f.env.AUTH_GATE = { fetch: async req => {
+      if (new URL(req.url).pathname !== '/__internal/authorize') {
+        pilotChecks += 1;
+        return original.fetch(req);
+      }
+      const result = await original.fetch(req);
+      const data = await result.json();
+      if (data.pilotAdmissionConfirmed === true) delete data.pilotAdmissionConfirmed;
+      return Response.json(data, { status: result.status, headers: { 'cache-control': 'no-store' } });
+    } };
+    const denied = await f.call(uid, '/v1/sync/commit', {
+      body: commitBody('batch000000002000'),
+    });
+    assert.equal(denied.response.status, 503, 'missing initial pilot witness cannot become a grant');
+    assert.equal(pilotChecks, 0, 'must stop before any independent pre-CAS attestation');
+    assert.equal(f.count('sync_receipts', uid), 0);
+    assert.equal(f.count('sync_documents', uid), 0);
+  } finally { f.close(); }
+});
+
+void test('initial combined admission denies a revoked pilot without a downstream D1 operation', async () => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+    const original = f.env.AUTH_GATE;
+    let rechecks = 0;
+    f.env.AUTH_GATE = { fetch: async req => {
+      if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH) rechecks += 1;
+      return original.fetch(req);
+    } };
+    f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
+    const denied = await f.call(uid, '/v1/sync/commit', {
+      body: commitBody('batch000000002001'),
+    });
+    assert.equal(denied.response.status, 503);
+    assert.equal(rechecks, 0, 'initial combined proof prevents any later D1 sync work');
+    assert.equal(f.count('sync_receipts', uid), 0);
+    assert.equal(f.count('sync_documents', uid), 0);
+  } finally { f.close(); }
+});
+
+void test('combined AuthGate witness remains private, route-scoped and owner-bound', async () => {
+  const f = await createCloudKeyHttpFixture([uid, other]);
+  try {
+    await f.consent(uid);
+    await f.consent(other);
+    enablePilot(f);
+    const authorize = (owner, route, pilotHeader) => {
+      const session = f.sessions.get(owner);
+      const headers = {
+        origin: ORIGIN, 'x-original-method': 'POST',
+        'x-original-route': route, cookie: session.cookies,
+        'x-csrf-token': session.csrf,
+      };
+      if (pilotHeader !== null) headers['x-logbook-private-initial-pilot'] = pilotHeader;
+      return f.env.AUTH_GATE.fetch(new Request('https://auth-gate.internal/__internal/authorize', {
+        method: 'POST', headers,
+      }));
+    };
+    const ordinary = await authorize(uid, '/v1/sync/control', null);
+    assert.equal(ordinary.status, 200);
+    assert.equal((await ordinary.json()).pilotAdmissionConfirmed, undefined,
+      'ordinary claims must never imply pilot admission');
+
+    const combined = await authorize(uid, '/v1/sync/control', 'v1');
+    assert.equal(combined.status, 200);
+    const claims = await combined.json();
+    assert.equal(claims.uid, uid);
+    assert.equal(claims.pilotAdmissionConfirmed, true,
+      'the owner-bound proof is issued by AuthGate and not by the API caller');
+
+    assert.equal((await authorize(uid, '/v1/consent/status', 'v1')).status, 403,
+      'identity/rights routes cannot be relabeled as pilot-fitness');
+    assert.equal((await authorize(uid, '/v1/sync/control', 'forged')).status, 403,
+      'noncanonical private pilot header fails closed');
+    assert.equal((await authorize(other, '/v1/sync/control', 'v1')).status, 503,
+      'a different authenticated Kinde owner cannot obtain the pilot witness');
+
+    f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+    assert.equal((await authorize(uid, '/v1/sync/control', 'v1')).status, 503,
+      'sealed independent Recovery denies the combined witness');
+  } finally { f.close(); }
+});
+
+void test('pilot turned off between initial proof and sync read cannot disclose control data', async () => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    const db = Object.create(f.db);
+    const originalSession = f.db.withSession.bind(f.db);
+    let revoked = false;
+    db.withSession = policy => {
+      if (!revoked) {
+        revoked = true;
+        f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
+      }
+      return originalSession(policy);
+    };
+    const denied = await f.call(uid, '/v1/sync/control', {
+      body: {}, env: { ...f.env, DB: db },
+    });
+    assert.equal(revoked, true, 'the revocation happened after the initial AuthGate proof');
+    assert.equal(denied.response.status, 503,
+      'the post-read pilot check must deny a stale control snapshot');
+    assert.ok(!JSON.stringify(denied.body).includes(uid),
+      'a failed request must not leak the owner-bound control document');
+    f.gateEnv.CF07_PILOT_ACCESS = 'enabled';
+    assert.equal((await f.call(uid, '/v1/sync/control', { body: {} })).response.status, 200);
   } finally { f.close(); }
 });
