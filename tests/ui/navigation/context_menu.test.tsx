@@ -189,10 +189,10 @@ describe('ContextMenu Component (Milestone M1)', () => {
     expect(menuItems[0].classList.contains('context-menu-item-danger')).toBe(false);
 
     expect(menuItems[1].classList.contains('context-menu-item-primary')).toBe(true);
-    expect(menuItems[1].classList.contains('item-primary')).toBe(true);
+    expect(menuItems[1].classList.contains('item-primary')).toBe(false);
 
     expect(menuItems[2].classList.contains('context-menu-item-danger')).toBe(true);
-    expect(menuItems[2].classList.contains('item-danger')).toBe(true);
+    expect(menuItems[2].classList.contains('item-danger')).toBe(false);
   });
 
   it('calls item onClick, stops propagation, and closes menu on item click', () => {
@@ -236,6 +236,7 @@ describe('ContextMenu Component (Milestone M1)', () => {
     expect(disabledBtn.disabled).toBe(true);
     expect(disabledBtn.getAttribute('aria-disabled')).toBe('true');
     expect(disabledBtn.classList.contains('context-menu-item-disabled')).toBe(true);
+    expect(disabledBtn.classList.contains('item-disabled')).toBe(false);
 
     fireEvent.click(disabledBtn);
     expect(handleDisabledClick).not.toHaveBeenCalled();
