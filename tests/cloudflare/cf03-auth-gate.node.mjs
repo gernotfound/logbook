@@ -179,7 +179,7 @@ void test('private pilot attestation binds exactly one verified Kinde owner to R
     assert.equal((await ask(configured, '/v1/consent/status')).status, 403);
     assert.equal((await ask(configured, '/v1/cloud-key/rights-export')).status, 403);
     assert.equal((await ask(configured, '/v1/account/deletion/start')).status, 403);
-    assert.equal((await ask(configured, '/v1/sync/commit', undefined)).status, 403);
+    assert.equal((await status(configured, { url: path, route: '/v1/sync/commit' })).status, 403);
     assert.equal((await status(configured, {
       url: path, route: '/v1/sync/commit', csrfValue: 'invalid',
     })).status, 403);
