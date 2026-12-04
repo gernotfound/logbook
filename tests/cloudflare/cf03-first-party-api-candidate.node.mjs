@@ -144,6 +144,36 @@ void test('strict pilot ingress fails closed on absence, unexpected success, coo
   assert.equal(rejected.status, 503);
 });
 
+void test('strict pilot preflight cancels promptly on browser disconnect even with an uncooperative service', async () => {
+  const disconnect = new AbortController();
+  let resolveEntered;
+  const entered = new Promise(resolve => { resolveEntered = resolve; });
+  let calls = 0;
+  const env = {
+    APP_ORIGIN: ORIGIN,
+    D1_API: { fetch: async () => {
+      calls++;
+      resolveEntered();
+      return new Promise(() => {}); // Private binding ignores AbortSignal.
+    } },
+  };
+  const started = Date.now();
+  const pending = routePilotAdmittedFirstPartyApi(new Request(ORIGIN + CONTROL, {
+    method: 'POST', headers: { origin: ORIGIN }, signal: disconnect.signal,
+  }), env);
+  await entered;
+  disconnect.abort();
+  const response = await pending;
+  assert.equal(response.status, 503);
+  assert.ok(Date.now() - started < 1500, 'client cancellation cannot await service timeout');
+  assert.equal(calls, 1, 'no real fitness request is forwarded');
+  const alreadyAborted = await routePilotAdmittedFirstPartyApi(new Request(ORIGIN + CONTROL, {
+    method: 'POST', headers: { origin: ORIGIN }, signal: disconnect.signal,
+  }), env);
+  assert.equal(alreadyAborted.status, 503);
+  assert.equal(calls, 1);
+});
+
 void test('candidate gateway is not a generic proxy or an SPA fallback', async () => {
   const { env, calls } = environment();
   for (const path of ['/', '/login', '/favicon.ico', '/__/auth/handler',
