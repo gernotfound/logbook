@@ -21,6 +21,17 @@ CREATE TRIGGER kinde_guest_registration_immutable_update
 BEFORE UPDATE ON kinde_guest_registration_bindings
 BEGIN SELECT RAISE(ABORT, 'kinde-guest-registration-immutable'); END;
 
-CREATE TRIGGER kinde_guest_registration_immutable_delete
+-- Purge pseudonymous guest intent only at terminal account erasure.
+CREATE TRIGGER kinde_guest_registration_retained_until_terminal
 BEFORE DELETE ON kinde_guest_registration_bindings
-BEGIN SELECT RAISE(ABORT, 'kinde-guest-registration-immutable'); END;
+WHEN NOT EXISTS (
+  SELECT 1 FROM auth_principals WHERE uid = OLD.uid AND status = 'deleted'
+)
+BEGIN SELECT RAISE(ABORT, 'kinde-guest-registration-retained'); END;
+
+CREATE TRIGGER kinde_guest_registration_purge_after_erasure
+AFTER UPDATE OF status ON auth_principals
+WHEN OLD.status != 'deleted' AND NEW.status = 'deleted'
+BEGIN
+  DELETE FROM kinde_guest_registration_bindings WHERE uid = NEW.uid;
+END;

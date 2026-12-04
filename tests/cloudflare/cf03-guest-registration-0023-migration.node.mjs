@@ -61,17 +61,31 @@ void test('0023 witness is single-owner, immutable, constrained and cannot retro
     assert.throws(() => db.prepare('INSERT INTO kinde_guest_registration_bindings VALUES (?,?)')
       .run(other, 'b'.repeat(64)), /kinde-guest-registration-not-new/);
     const valid = 'a'.repeat(64);
-    db.prepare('INSERT INTO kinde_guest_registration_bindings VALUES (?,?)').run(uid, valid);
+    const newUid = 'k_' + 'c'.repeat(43);
+    db.exec('BEGIN IMMEDIATE');
+    db.prepare('INSERT INTO kinde_guest_registration_bindings VALUES (?,?)')
+      .run(newUid, valid);
+    db.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)")
+      .run(newUid, now);
+    db.exec('COMMIT');
     assert.throws(() => db.prepare('INSERT INTO kinde_guest_registration_bindings VALUES (?,?)')
-      .run(uid, 'b'.repeat(64)), /UNIQUE constraint/);
+      .run(newUid, 'b'.repeat(64)), /kinde-guest-registration-not-new/);
     assert.throws(() => db.prepare('UPDATE kinde_guest_registration_bindings SET guest_transfer_hash=? WHERE uid=?')
-      .run('b'.repeat(64), uid), /kinde-guest-registration-immutable/);
+      .run('b'.repeat(64), newUid), /kinde-guest-registration-immutable/);
     assert.throws(() => db.prepare('DELETE FROM kinde_guest_registration_bindings WHERE uid=?')
-      .run(uid), /kinde-guest-registration-immutable/);
-    for (const bad of ['AB'.repeat(32), 'a'.repeat(63), 'z'.repeat(64)]) {
+      .run(newUid), /kinde-guest-registration-retained/);
+    for (const [index, bad] of ['AB'.repeat(32), 'a'.repeat(63), 'z'.repeat(64)].entries()) {
+      // Absent principal tests the SQL CHECK, not the independent retroactive-bind guard.
+      const candidate = 'k_' + String(index + 3).repeat(43);
       assert.throws(() => db.prepare('INSERT INTO kinde_guest_registration_bindings VALUES (?,?)')
-        .run(other, bad));
+        .run(candidate, bad), /CHECK constraint/);
     }
+    db.prepare("UPDATE auth_principals SET status='disabled', auth_epoch=auth_epoch+1 WHERE uid=?")
+      .run(newUid);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM kinde_guest_registration_bindings').get().n, 1);
+    db.prepare("UPDATE auth_principals SET status='deleted' WHERE uid=?").run(newUid);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM kinde_guest_registration_bindings').get().n, 0,
+      'terminal deletion must remove the pseudonymous guest intent');
     assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
   } finally { db.close(); }
 });

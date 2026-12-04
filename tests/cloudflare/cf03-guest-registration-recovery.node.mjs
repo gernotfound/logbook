@@ -119,10 +119,12 @@ void test('atomic batch rolls back a new principal on conflicting immutable gues
   const hash = createHash('sha256')
     .update('TheLogBook:CF03:new-principal-guest:v2:' + id).digest('hex');
   const otherUid = 'k_' + 'z'.repeat(43);
-  f.sqlite.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)")
-    .run(otherUid, Date.now());
+  f.sqlite.exec('BEGIN IMMEDIATE');
   f.sqlite.prepare('INSERT INTO kinde_guest_registration_bindings(uid,guest_transfer_hash) VALUES (?,?)')
     .run(otherUid, hash);
+  f.sqlite.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)")
+    .run(otherUid, Date.now());
+  f.sqlite.exec('COMMIT');
   const original = await beginGuest(f, id);
   const denied = await f.oauth.complete(f.db, f.callback(original, 'colliding-intent'));
   assert.equal(denied.status, 503);
