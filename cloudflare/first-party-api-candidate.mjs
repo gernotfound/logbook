@@ -83,7 +83,7 @@ async function requireCandidatePilotWitness(request, env, service, path, headers
       deadline,
       disconnected,
     ]);
-    if (!(witness instanceof Response) || witness === expired
+    if (witness === expired || !(witness instanceof Response)
       || controller.signal.aborted || witness.type === 'opaque'
       || witness.type === 'opaqueredirect' || witness.type === 'error') return denied(503);
     if ([401, 403, 429].includes(witness.status)) return denied(witness.status);
