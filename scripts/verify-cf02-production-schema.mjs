@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { TARGETS, verifyPinnedMigrationSource } from './verify-cloudflare-freshstart-d1.mjs';
 import { readCf06Inventory, verifyCf06MigrationSource } from './verify-cf06-d1-migration.mjs';
 import { verifyGuestMigrationSource } from './verify-cf03-0022-d1-migration.mjs';
+import { verifyGuestRegistrationRecoverySource } from './verify-cf03-0023-d1-migration.mjs';
 
 // D1 owns these two tables; compare every application-owned object, including
 // the complete SQL of same-named triggers, against the pinned migration chain.
@@ -14,10 +15,14 @@ const APPLICATION_OBJECTS = `SELECT type, name, sql FROM sqlite_master
   ORDER BY type, name`;
 
 function migrationNames(target, historicalNames) {
-  return target === TARGETS.app
-    ? (historicalNames === null ? verifyGuestMigrationSource().app
-      : verifyCf06MigrationSource({ names: historicalNames }))
-    : verifyPinnedMigrationSource(TARGETS.recovery);
+  if (target !== TARGETS.app) return verifyPinnedMigrationSource(TARGETS.recovery);
+  if (historicalNames === null) return verifyGuestRegistrationRecoverySource().app;
+  // Historical ledgers are allowed only for explicitly-scoped preflight/tests;
+  // the default live attestation always requires the complete current schema.
+  if (historicalNames.length === 22) {
+    return verifyGuestMigrationSource({ appNames: historicalNames }).app;
+  }
+  return verifyCf06MigrationSource({ names: historicalNames });
 }
 
 function expectedObjects(target, names) {
@@ -76,7 +81,7 @@ export function verifyCf02ProductionSchema({ app, recovery }, {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    verifyGuestMigrationSource();
+    verifyGuestRegistrationRecoverySource();
     const snapshot = await readCf06Inventory({
       account: process.env.CLOUDFLARE_ACCOUNT_ID,
       token: process.env.CLOUDFLARE_API_TOKEN });
