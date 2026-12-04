@@ -44,8 +44,11 @@ test('suspended guest consent is usable without requesting Firebase chunks or cl
   const legacyRequests: string[] = [];
   page.on('request', request => {
     const url = new URL(request.url());
-    if (/\\/(?:src\\/lib\\/(?:firebase|appCheck)(?:\\.ts)?|assets\\/firebase-[^/]+\\.js)/i.test(url.pathname)
-        || /(?:firebase|firestore|identitytoolkit|firebaseappcheck)\\.googleapis\\.com$/i.test(url.hostname)) {
+    const forbiddenSource = url.pathname.includes('/src/lib/firebase') || url.pathname.includes('/src/lib/appCheck');
+    const forbiddenBundle = url.pathname.includes('/assets/firebase-') && url.pathname.endsWith('.js');
+    const forbiddenProvider = url.hostname.endsWith('.googleapis.com')
+      && ['firebase', 'firestore', 'identitytoolkit', 'firebaseappcheck'].some(host => url.hostname.startsWith(host + '.'));
+    if (forbiddenSource || forbiddenBundle || forbiddenProvider) {
       legacyRequests.push(url.pathname);
     }
   });
