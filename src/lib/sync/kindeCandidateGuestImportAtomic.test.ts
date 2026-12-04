@@ -286,8 +286,8 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
             return { ...current, actorId: replica.slot, actorSeq: 0, clock: {},
                 consentRevision: 1, replica, revision: current.revision + 1 };
         });
-        // A genuine encrypted, receipt-confirmed first D1 batch provides the
-        // cloud root and causal frontier used by the NEXT ordinary account edit.
+        // The isolated D1 fixture returns an exact-batch receipt for encrypted
+        // documents; its cloud root and causal frontier seed the next edit.
         await commitLocal(OWNER, imported(), base());
         const initial = (await readLocal(OWNER))!;
         expect(initial.pending.length).toBeGreaterThan(0);
