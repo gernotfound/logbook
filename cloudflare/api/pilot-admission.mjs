@@ -1,9 +1,46 @@
 // Private service-binding preflight for the future narrowly admitted fitness
 // ingress. This path is not a public API and cannot install an auth session.
-import { CANDIDATE_PILOT_ATTESTATION_PATH, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 
 const AUTH_GATE = 'https://auth-gate.internal' + CANDIDATE_PILOT_ATTESTATION_PATH;
+
+function pilotHeaders(request, env, route) {
+  return new Headers({
+    origin: env.API_ORIGIN,
+    'x-original-method': 'POST',
+    'x-original-route': route,
+    cookie: request.headers.get('cookie') ?? '',
+    'x-csrf-token': request.headers.get('x-csrf-token') ?? '',
+  });
+}
+
+/**
+ * A preflight is not a lasting grant. Every stamped candidate request must
+ * repeat the owner/session/Recovery proof at the sensitive operation boundary
+ * and before returning an ACK or a key. Legacy private fixture calls without
+ * a stamp remain testable while all real fitness ingress is hard-404; an
+ * explicitly configured pilot Worker cannot bypass this check even unstamped.
+ * No trusted state is inferred from the stamp itself.
+ */
+export async function requireCandidatePilotOperation(request, env, route) {
+  if (!requiresCandidatePilotAdmission(route)) return;
+  const stamp = request.headers.get(CANDIDATE_PILOT_RECHECK_HEADER);
+  if (stamp !== null && stamp !== CANDIDATE_PILOT_RECHECK_VALUE) {
+    throw new Error('pilot-invalid-stamp');
+  }
+  const enabled = stamp === CANDIDATE_PILOT_RECHECK_VALUE
+    || env?.CF07_PILOT_ACCESS !== undefined || env?.CF07_PILOT_OWNER_SHA256 !== undefined;
+  if (!enabled) return;
+  if (request.signal.aborted || !env?.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') {
+    throw new Error('pilot-unavailable');
+  }
+  const result = await fetchPrivateAuthGate(env.AUTH_GATE,
+    new Request(AUTH_GATE, { method: 'POST', headers: pilotHeaders(request, env, route), signal: request.signal }),
+    { allowEmptyPilotAttestation: true });
+  if (request.signal.aborted || result.status !== 204) throw new Error('pilot-denied');
+}
+
 
 function denied(status) {
   return Response.json({ error: status === 401 || status === 403 ? 'unauthorized' : 'pilot-unavailable' }, {
@@ -38,13 +75,7 @@ export async function attestCandidatePilot(request, env) {
 
   // The trusted ingress sets x-original-route from its reviewed policy; never
   // forward browser-authored metadata, bearer credentials or arbitrary headers.
-  const headers = new Headers({
-    origin: env.API_ORIGIN,
-    'x-original-method': 'POST',
-    'x-original-route': target,
-    cookie: request.headers.get('cookie') ?? '',
-    'x-csrf-token': request.headers.get('x-csrf-token') ?? '',
-  });
+  const headers = pilotHeaders(request, env, target);
   let result;
   try {
     result = await fetchPrivateAuthGate(env.AUTH_GATE,

@@ -2,7 +2,7 @@
 // must be deliberately enabled in the frontend Worker configuration after GO.
 // Never fall back to Static Assets for recognized API paths.
 import { edgeOAuthRateBucket, edgeSessionRateKey, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
 import { KINDE_DELETION_WEBHOOK_PATH, MAX_KINDE_WEBHOOK_BYTES } from './auth/kinde-deletion-webhook.mjs';
 
 const KINDE_ROUTES = new Map([
@@ -172,6 +172,9 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
     // The preflight is not a lasting grant. The private D1 handler must
     // independently recheck session, consent and Recovery on the real request.
     if (request.bodyUsed || request.signal.aborted) return denied(503);
+    // Do not forward any browser-supplied version of this marker. It creates
+    // only an obligation to check AuthGate again at D1, never authorization.
+    headers.set(CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE);
   }
   let response;
   try {

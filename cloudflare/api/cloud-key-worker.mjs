@@ -4,6 +4,7 @@ import { releaseCloudAccountDataKey } from './cloud-key-store.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
+import { requireCandidatePilotOperation } from './pilot-admission.mjs';
 
 const SYNC = '/v1/cloud-key/sync';
 const RECOVERY_INSPECT = '/v1/cloud-key/recovery-inspect';
@@ -96,14 +97,20 @@ export default {
     try {
       // An application D1 restore can resurrect an old consent. Require the
       // independent fitness fence before provisioning and again before release.
-      if (fitness) await requireCurrentIndependentSyncFence(env, granted.claims);
+      if (fitness) {
+        await requireCandidatePilotOperation(request, env, pathname);
+        await requireCurrentIndependentSyncFence(env, granted.claims);
+      }
       // The store checks current SQL on either side of crypto and checks
       // the independent withdrawal before unwrapping a rights-only key.
       adk = await releaseCloudAccountDataKey(env.DB, env, granted.claims, purpose);
       if (!(adk instanceof Uint8Array) || adk.length !== 32) {
         return reply({ error: 'unavailable' }, 503);
       }
-      if (fitness) await requireCurrentIndependentSyncFence(env, granted.claims);
+      if (fitness) {
+        await requireCandidatePilotOperation(request, env, pathname);
+        await requireCurrentIndependentSyncFence(env, granted.claims);
+      }
       const key = btoa(String.fromCharCode(...adk));
       return reply({
         format: 'thelogbook-account-data-key', version: 1, key,

@@ -2,7 +2,7 @@
 // secret-header login, test backdoor or fallback identity when AUTH_GATE is absent.
 import { z } from 'zod';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy } from '../api-route-policy.mjs';
-import { attestCandidatePilot } from './pilot-admission.mjs';
+import { attestCandidatePilot, requireCandidatePilotOperation } from './pilot-admission.mjs';
 import { BODY_LIMIT_BYTES, BadInput, id, claimInput, retireInput, readInput, pageInput, commitInput, commitStatusInput, authClaims, activityAuthClaims, uniquePaths, validateSealedBatch } from './replica-contracts.mjs';
 import {
   requireCurrentIndependentSyncFence, RuntimeSyncAccessRevokedError,
@@ -186,10 +186,15 @@ async function handler(request, env) {
   const uid = claims.uid;
   const consentRevision = claims.healthConsentRevision;
   const fenceEpoch = claims.fenceEpoch;
+  const recheckPilot = () => requireCandidatePilotOperation(request, env, route);
   // This private API is not operational without an independent D1. The
   // AuthGate's main-D1 proof is necessary but cannot survive its own restore.
-  if (route !== '/v1/rights/scan') await requireCurrentIndependentSyncFence(env, claims);
+  if (route !== '/v1/rights/scan') {
+    await recheckPilot();
+    await requireCurrentIndependentSyncFence(env, claims);
+  }
   const guardedReply = async (body, status = 200) => {
+    await recheckPilot();
     await requireCurrentIndependentSyncFence(env, claims);
     return reply(body, status);
   };
@@ -293,6 +298,7 @@ async function handler(request, env) {
       && row.current_revision === input.expectedRevision) {
       // A cancellation is a control revision fence, not a receipt or a data
       // mutation. The CAS and absent receipt are rechecked in the SQL write.
+      await recheckPilot();
       await fenceUncommittedReplicaMutation(env.DB, uid, consentRevision, fenceEpoch, input, claims.sessionHash);
       row = await readReplicaMutationOutcome(env.DB, uid, consentRevision, fenceEpoch, input.mutationId, claims.sessionHash);
       if (!row) throw new BadInput('access-revoked', 403);
@@ -355,6 +361,7 @@ async function handler(request, env) {
       sessionHash: claims.sessionHash,
     };
     try {
+      await recheckPilot();
       const stored = await writeReplicaMutation(env.DB, uid, mutation);
       return guardedReply(mutationResponse(input.mutationId, stored, false));
     } catch (error) {
@@ -413,6 +420,7 @@ async function handler(request, env) {
     return guardedReply({ batchId: input.batchId, revision: existing.committed_revision, lastSeq: existing.last_seq, replayed: true });
   }
   try {
+    await recheckPilot();
     const result = await commitEncryptedBatch(env.DB, uid, fenceEpoch, input, hash, claims.sessionHash);
     return guardedReply({ ...result, replayed: false });
   } catch (error) {

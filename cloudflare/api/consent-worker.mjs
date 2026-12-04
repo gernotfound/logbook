@@ -4,6 +4,7 @@ import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { candidateApiRoutePolicy } from '../api-route-policy.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
+import { requireCandidatePilotOperation } from './pilot-admission.mjs';
 import {
   armIndependentHealthWithdrawal, enrollIndependentOwner,
   recordVerifiedHealthWithdrawal, recordVerifiedInitialConsent, requireIndependentOwnerFence,
@@ -414,10 +415,15 @@ export default {
         return json({ status: 'withdrawn', revision: 1,
           fenceEpoch: claims.fenceEpoch, deletionStatus });
       }
+      await requireCandidatePilotOperation(request, env, url.pathname);
       const current = await readConsent(env.DB, claims);
       if (current.status !== 'unregistered') return json({ error: 'consent-conflict' }, 409);
       await enrollIndependentOwner(independentDb(env), claims.uid, claims.fenceEpoch, { requireOpen: true });
+      await requireCandidatePilotOperation(request, env, url.pathname);
       const result = await acceptInitial(env.DB, claims, env);
+      // A revoked pilot may leave an already persisted consent. Do not send
+      // a fictitious success; subsequent retry must read the real D1 outcome.
+      await requireCandidatePilotOperation(request, env, url.pathname);
       return json(result);
     } catch {
       return json({ error: 'unavailable-or-conflict' }, 503);
