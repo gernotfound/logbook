@@ -12,7 +12,7 @@ function dateText(milliseconds: number): string {
 export function KindeCandidateReplicaRegistryPanel({ session }: { session: KindeReplicaRegistrySession }) {
     const {
         state, selected, setSelected, confirmed, setConfirmed, maintenance,
-        pendingState, cancelConfirmed, setCancelConfirmed, cancelOutcome,
+        pendingState, setPendingState, cancelConfirmed, setCancelConfirmed, cancelOutcome,
         offlineState, recoveryState, conflictPreservation, transferDraft,
         conflictDecisions, conflictIndex, setConflictIndex, receiptState,
         inspect, manage, inspectPending, cancelPending, inspectOffline,
