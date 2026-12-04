@@ -150,9 +150,9 @@ export function useKindeReplicaRegistryPanelController(session: Session) {
             || offlineState.result.kind !== 'retired-pending') return;
         running.current = true;
         setRecoveryState({ kind: 'loading' });
-        setConflictPreservation({ kind: 'idle' });
-        // A saved encrypted draft is historical evidence even if this new
-        // cloud observation fails; only transient failures are reset.
+        // Both encrypted escrows are historical evidence. Only transient states
+        // become stale when another cloud observation starts.
+        if (conflictPreservation.kind !== 'saved') setConflictPreservation({ kind: 'idle' });
         if (transferDraft.kind !== 'saved') setTransferDraft({ kind: 'idle' });
         setConflictDecisions({ kind: 'idle' });
         void session.inspectCandidateRetiredReplicaPreflight().then(result => {

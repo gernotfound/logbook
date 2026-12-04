@@ -363,6 +363,13 @@ describe('candidate-only replica registry presentation', () => {
             stillCurrent: expect.any(Function),
         });
         expect((preserve as HTMLButtonElement).disabled).toBe(true);
+        vi.mocked(inspectKindeCandidateRetiredReplicaWithExistingKey).mockRejectedValueOnce(
+            new Error('registry changed'),
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Analizza la copia cloud e i possibili conflitti' }));
+        await screen.findByText(/Non è stato possibile verificare la copia cloud/);
+        expect(screen.getByText(/Conservata 1 entità con versioni concorrenti/)).toBeTruthy();
+        expect(preserveKindeCandidateRetiredReplicaConflicts).toHaveBeenCalledTimes(1);
     });
 
     it('does not interpret a possible lost ACK or a failed key inspection as recovered data', async () => {
