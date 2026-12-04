@@ -198,9 +198,12 @@ async function preparedGuestD1Batch({
 }: { extraGuestMonths?: number; skipBatchStage?: boolean } = {}) {
     if (extraGuestMonths) {
         const current = (await readLocal('guest'))!;
+        // Synthetic months must be chronological: the production journal
+        // rejects an order that cannot be replayed without changing history.
+        const firstYear = extraGuestMonths > 12 ? 2024 : 2025;
         const additional = Array.from({ length: extraGuestMonths }, (_, index) => ({
             id: 'guest-workout-month-' + String(index + 1).padStart(2, '0'),
-            date: String(2025 - Math.floor(index / 12)) + '-'
+            date: String(firstYear + Math.floor(index / 12)) + '-'
                 + String(index % 12 + 1).padStart(2, '0') + '-01',
             routineName: 'Sintetico', exercises: [],
         }));
