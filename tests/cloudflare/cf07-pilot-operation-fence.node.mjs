@@ -680,14 +680,31 @@ void test('paired synthetic AuthGate benchmark compares PR against exact main ba
     for (let i = 0; i < 40; i += 1) {
       await paired(i, 'gateway-control', '/v1/sync/control', {}, true);
     }
-    // Eight concurrent read/replay calls per batch: check both completion and
-    // throughput under overlap without mutating the same revision in parallel.
+    // Eight concurrent read/replay calls per batch. Count shared quota/D1
+    // adapters once at the batch boundary: per-call deltas would overcount
+    // overlapping requests and misrepresent actual quota consumption.
+    const concurrentBatch = async (item, scenario, route, body) => {
+      const before = { ...item.counters };
+      const cpuBefore = process.cpuUsage();
+      const responses = await Promise.all(Array.from({ length: 8 }, async () => {
+        const start = performance.now();
+        const result = await item.f.call(uid, route, { body });
+        assert.equal(result.response.status, 200, item.label + ' ' + scenario);
+        return { elapsedMs: performance.now() - start };
+      }));
+      const cpu = process.cpuUsage(cpuBefore);
+      const delta = Object.fromEntries(['quota', 'appD1', 'recoveryD1', 'd1Service']
+        .map(key => [key, (item.counters[key] - before[key]) / 8]));
+      const samples = item.samples.get(scenario) ?? [];
+      for (const response of responses) {
+        samples.push({ ...response, cpuUs: (cpu.user + cpu.system) / 8, ...delta });
+      }
+      item.samples.set(scenario, samples);
+    };
     for (let i = 0; i < 8; i += 1) {
       for (const item of i % 2 === 0 ? cases : [...cases].reverse()) {
-        await Promise.all(Array.from({ length: 8 }, () =>
-          invoke(item, 'concurrent-control', '/v1/sync/control', {})));
-        await Promise.all(Array.from({ length: 8 }, () =>
-          invoke(item, 'concurrent-replay', '/v1/sync/commit', lastInput)));
+        await concurrentBatch(item, 'concurrent-control', '/v1/sync/control', {});
+        await concurrentBatch(item, 'concurrent-replay', '/v1/sync/commit', lastInput);
       }
     }
     const percentile = (values, p) => {
