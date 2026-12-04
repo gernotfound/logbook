@@ -4,7 +4,7 @@ import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { candidateApiRoutePolicy } from '../api-route-policy.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
-import { requireCandidatePilotOperation } from './pilot-admission.mjs';
+import { PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
 import {
   armIndependentHealthWithdrawal, enrollIndependentOwner,
   recordVerifiedHealthWithdrawal, recordVerifiedInitialConsent, requireIndependentOwnerFence,
@@ -425,7 +425,8 @@ export default {
       // a fictitious success; subsequent retry must read the real D1 outcome.
       await requireCandidatePilotOperation(request, env, url.pathname);
       return json(result);
-    } catch {
+    } catch (error) {
+      if (error instanceof PilotAdmissionRateLimitedError) return json({ error: 'rate-limited' }, 429);
       return json({ error: 'unavailable-or-conflict' }, 503);
     }
   },

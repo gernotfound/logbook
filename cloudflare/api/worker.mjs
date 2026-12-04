@@ -2,7 +2,7 @@
 // secret-header login, test backdoor or fallback identity when AUTH_GATE is absent.
 import { z } from 'zod';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy } from '../api-route-policy.mjs';
-import { attestCandidatePilot, requireCandidatePilotOperation } from './pilot-admission.mjs';
+import { attestCandidatePilot, PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
 import { BODY_LIMIT_BYTES, BadInput, id, claimInput, retireInput, readInput, pageInput, commitInput, commitStatusInput, authClaims, activityAuthClaims, uniquePaths, validateSealedBatch } from './replica-contracts.mjs';
 import {
   requireCurrentIndependentSyncFence, RuntimeSyncAccessRevokedError,
@@ -360,11 +360,12 @@ async function handler(request, env) {
       expectedRevision: input.expectedRevision, fenceEpoch, consentRevision,
       sessionHash: claims.sessionHash,
     };
+    let stored;
     try {
       await recheckPilot();
-      const stored = await writeReplicaMutation(env.DB, uid, mutation);
-      return guardedReply(mutationResponse(input.mutationId, stored, false));
+      stored = await writeReplicaMutation(env.DB, uid, mutation);
     } catch (error) {
+      if (error instanceof PilotAdmissionRateLimitedError) throw error;
       const saved = await readReplicaMutationReceipt(env.DB, uid, consentRevision, fenceEpoch, input.mutationId, claims.sessionHash);
       if (saved) {
         if (saved.request_hash !== hash) throw new BadInput('mutation-id-conflict', 409);
@@ -390,6 +391,7 @@ async function handler(request, env) {
       }
       throw error;
     }
+    return guardedReply(mutationResponse(input.mutationId, stored, false));
   }
   if (route === '/v1/sync/scan') {
     const parsed = pageInput.safeParse(raw);
@@ -419,11 +421,12 @@ async function handler(request, env) {
     if (existing.request_hash !== hash) throw new BadInput('batch-id-conflict', 409);
     return guardedReply({ batchId: input.batchId, revision: existing.committed_revision, lastSeq: existing.last_seq, replayed: true });
   }
+  let committed;
   try {
     await recheckPilot();
-    const result = await commitEncryptedBatch(env.DB, uid, fenceEpoch, input, hash, claims.sessionHash);
-    return guardedReply({ ...result, replayed: false });
+    committed = await commitEncryptedBatch(env.DB, uid, fenceEpoch, input, hash, claims.sessionHash);
   } catch (error) {
+    if (error instanceof PilotAdmissionRateLimitedError) throw error;
     // Lost response is not evidence of no commit. Check the persisted receipt.
     const receipt = await readReceipt(env.DB, uid, consentRevision, fenceEpoch, input.batchId, claims.sessionHash);
     if (receipt) {
@@ -440,6 +443,7 @@ async function handler(request, env) {
     }
     throw error;
   }
+  return guardedReply({ ...committed, replayed: false });
 }
 
 export default {
@@ -459,6 +463,7 @@ export default {
     try { return await handler(request, env); }
     catch (error) {
       if (error instanceof BadInput) return reply({ error: error.message }, error.status);
+      if (error instanceof PilotAdmissionRateLimitedError) return reply({ error: 'rate-limited' }, 429);
       if (error instanceof RuntimeSyncAccessRevokedError) return reply({ error: 'access-revoked' }, 403);
       // No exception message, health plaintext, SQL statement or identity in API response.
       return reply({ error: 'cloud-unavailable' }, 503);

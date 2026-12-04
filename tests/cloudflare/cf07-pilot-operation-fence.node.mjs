@@ -184,3 +184,86 @@ void test('independent Recovery sealing after preflight forbids a new D1 commit'
     assert.equal(f.count('sync_documents', uid), 0);
   } finally { f.close(); }
 });
+
+
+void test('pilot quota refusal before the SQL commit preserves all pending ciphertext and receipts', async () => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+    let count = 0;
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 2 }) };
+    const input = commitBody('batch000000001995');
+    const blocked = await f.call(uid, '/v1/sync/commit', { body: input });
+    assert.equal(blocked.response.status, 429);
+    assert.deepEqual(blocked.body, { error: 'rate-limited' });
+    assert.equal(count, 3, 'one normal AuthGate check and two independent pilot checks');
+    assert.equal(f.count('sync_receipts', uid), 0);
+    assert.equal(f.count('sync_documents', uid), 0);
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: true }) };
+    const recovered = await f.call(uid, '/v1/sync/commit', { body: input });
+    assert.equal(recovered.response.status, 200);
+    assert.equal(recovered.body.replayed, false);
+    assert.equal(f.count('sync_receipts', uid), 1);
+  } finally { f.close(); }
+});
+
+void test('pilot quota refusal after the SQL commit is not an ACK and cannot trigger an extra recovery loop', async () => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+    let count = 0;
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 3 }) };
+    const input = commitBody('batch000000001996');
+    const blocked = await f.call(uid, '/v1/sync/commit', { body: input });
+    assert.equal(blocked.response.status, 429);
+    assert.deepEqual(blocked.body, { error: 'rate-limited' });
+    assert.equal(count, 4, 'do not consume another quota check after a failed post-commit ACK');
+    assert.equal(f.count('sync_receipts', uid), 1);
+    assert.equal(f.count('sync_documents', uid), 1);
+    assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(uid).revision, 1);
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: true }) };
+    const resumed = await f.call(uid, '/v1/sync/commit', { body: input });
+    assert.equal(resumed.response.status, 200);
+    assert.equal(resumed.body.replayed, true);
+    assert.equal(f.count('sync_receipts', uid), 1);
+    assert.equal(f.count('sync_documents', uid), 1);
+  } finally { f.close(); }
+});
+
+void test('pilot quota on initial consent and key release is fail-closed without losing durable state', async () => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    let count = 0;
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 3 }) };
+    const limitedConsent = await f.call(uid, '/v1/consent/initial', { body: ACCEPT });
+    assert.equal(limitedConsent.response.status, 429);
+    assert.deepEqual(limitedConsent.body, { error: 'rate-limited' });
+    assert.equal(f.count('health_consent_acceptances', uid), 1,
+      'the prior D1 consent write is durable even though no success was returned');
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: true }) };
+    const status = await f.call(uid, '/v1/consent/status');
+    assert.equal(status.response.status, 200);
+    assert.equal(status.body.status, 'active');
+    assert.equal((await f.call(uid, '/v1/consent/initial', { body: ACCEPT })).response.status, 409);
+
+    count = 0;
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 2 }) };
+    const limitedKey = await f.call(uid, SYNC);
+    assert.equal(limitedKey.response.status, 429);
+    assert.deepEqual(limitedKey.body, { error: 'rate-limited' });
+    assert.equal(f.count('cloud_key_issuance', uid), 1,
+      'a persisted key issuance is not a successful ADK disclosure');
+    f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: true }) };
+    const recoveredKey = await f.call(uid, SYNC);
+    assert.equal(recoveredKey.response.status, 200);
+    assert.equal(recoveredKey.body.format, 'thelogbook-account-data-key');
+    assert.equal(f.count('cloud_key_issuance', uid), 1);
+  } finally { f.close(); }
+});

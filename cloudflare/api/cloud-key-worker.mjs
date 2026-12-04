@@ -4,7 +4,7 @@ import { releaseCloudAccountDataKey } from './cloud-key-store.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
-import { requireCandidatePilotOperation } from './pilot-admission.mjs';
+import { PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
 
 const SYNC = '/v1/cloud-key/sync';
 const RECOVERY_INSPECT = '/v1/cloud-key/recovery-inspect';
@@ -119,7 +119,8 @@ export default {
         consentRevision: granted.claims.healthConsentRevision,
         purpose,
       }, 200);
-    } catch {
+    } catch (error) {
+      if (error instanceof PilotAdmissionRateLimitedError) return reply({ error: 'rate-limited' }, 429);
       return reply({ error: 'unavailable' }, 503);
     } finally {
       // The response necessarily contains the key for the authenticated

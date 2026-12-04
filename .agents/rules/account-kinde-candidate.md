@@ -1,5 +1,7 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
+**C4 — quota AuthGate nel candidato (04/12/2026, solo branch):** la stessa quota per sessione limita il normale controllo AuthGate e ogni ricontrollo pilota: un trasferimento multi-batch puo' esaurirla anche senza abuso. Il candidato conserva il rifiuto `429` sul ricontrollo prima/dopo commit, primo consenso e rilascio ADK, senza eliminare la ricevuta duratura o trasformare il rifiuto in ACK. La risposta negata dopo un commit già persistito non deve attivare un secondo ricontrollo soltanto per ricostruire lo stesso esito. Su quota esaurita il client deve conservare journal/escrow e riprendere da ricevuta autentica dopo una nuova prova; il limite Workers Free e la sostenibilita' del percorso restano gate pre-GO, senza aumenti del rate limiter Production né abilitazione del fitness.
+
 ## CF-07 / C4 — attestazione privata del singolo owner pilota (candidato, 04/12/2026)
 
 Il solo AuthGate privato espone `POST https://auth-gate.internal/__internal/pilot-authorize` per una **futura** autorizzazione di collaudo: non è una route browser. Riusando la verifica sessione primaria D1, richiede `x-original-route` di un endpoint fitness o `/v1/consent/initial`, policy email/consenso corrente, CSRF dove previsto e UID Kinde canonico firmato dalla sessione (mai da header browser). La risposta positiva è soltanto `204` senza UID, token, cookie o redirect; non è un ACK, una concessione fitness duratura o un'apertura dell'ingresso pubblico.

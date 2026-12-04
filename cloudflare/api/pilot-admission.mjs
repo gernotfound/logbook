@@ -5,6 +5,14 @@ import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 
 const AUTH_GATE = 'https://auth-gate.internal' + CANDIDATE_PILOT_ATTESTATION_PATH;
 
+// Preserve quota denial across private rechecks; it must never become an ACK.
+export class PilotAdmissionRateLimitedError extends Error {
+  constructor() {
+    super('pilot-rate-limited');
+    this.name = 'PilotAdmissionRateLimitedError';
+  }
+}
+
 function pilotHeaders(request, env, route) {
   return new Headers({
     origin: env.API_ORIGIN,
@@ -38,7 +46,9 @@ export async function requireCandidatePilotOperation(request, env, route) {
   const result = await fetchPrivateAuthGate(env.AUTH_GATE,
     new Request(AUTH_GATE, { method: 'POST', headers: pilotHeaders(request, env, route), signal: request.signal }),
     { allowEmptyPilotAttestation: true });
-  if (request.signal.aborted || result.status !== 204) throw new Error('pilot-denied');
+  if (request.signal.aborted) throw new Error('pilot-denied');
+  if (result.status === 429) throw new PilotAdmissionRateLimitedError();
+  if (result.status !== 204) throw new Error('pilot-denied');
 }
 
 
