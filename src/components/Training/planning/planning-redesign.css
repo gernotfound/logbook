@@ -155,7 +155,6 @@
   opacity: 0;
   cursor: pointer;
 }
-.planning-compat-date-input { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
 
 .planning-helper,
 .planning-period-summary,
