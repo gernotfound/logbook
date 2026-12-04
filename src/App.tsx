@@ -307,8 +307,13 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
     return <GuestMigrationFailureGate isGuest={isGuest} retryGuestMigration={retryGuestMigration} />;
   }
 
-  if ((isGuest || currentUser) && healthConsentStatus !== 'active') {
-    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><HealthConsentSuspended key={currentUser ? `user:${currentUser.uid}` : 'guest'} status={healthConsentStatus} user={currentUser} /></Suspense></>;
+  if (isGuest && healthConsentStatus !== 'active') {
+    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><HealthConsentSuspended key="guest" status={healthConsentStatus} user={null} /></Suspense></>;
+  }
+  if (currentUser && healthConsentStatus !== 'active') {
+    // The public provider never mounts account fitness. No legacy Firebase
+    // consent screen can turn an unexpected account-shaped state into a grant.
+    return <BrandLoadingScreen label="Account non disponibile: verifica consenso richiesta" />;
   }
 
   // Never render an unowned/foreign snapshot in a newly authenticated view.

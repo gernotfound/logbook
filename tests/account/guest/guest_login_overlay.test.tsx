@@ -104,6 +104,16 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         expect(screen.queryByTestId('global-dialog')).toBeNull();
     });
 
+    it('never renders a Firebase consent screen for an unexpected account-shaped session', () => {
+        authState.currentUser = { uid: 'unexpected-account' };
+        authState.isGuest = false;
+        render(<App />);
+        expect(screen.getByRole('status', { name: 'Account non disponibile: verifica consenso richiesta' })).toBeTruthy();
+        expect(screen.queryByText('Home view')).toBeNull();
+        expect(screen.queryByTestId('bottom-nav')).toBeNull();
+        expect(screen.queryByTestId('kinde-identity-entry')).toBeNull();
+    });
+
     it('mounts only the identity Kinde account entry for unauthenticated visitors', () => {
         authState.isGuest = false;
         render(<App />);
