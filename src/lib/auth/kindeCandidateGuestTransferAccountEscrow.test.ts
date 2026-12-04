@@ -37,6 +37,8 @@ import { stageKindeGuestImportD1Batch, stageNextKindeGuestImportD1Batch } from '
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { planGuestKindeImportBatches } from '../sync/guestKindeImportBatchSchedule';
 import { boundedPendingTransactionBatch } from '../sync/syncBatching';
+import { commitDomainOperations } from '../sync/localDomainCommit';
+import { deliverCloudflareJournalCandidate } from '../sync/cloudflareJournalCandidate';
 import { stageCloudflareDelivery, resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults, unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
@@ -2713,6 +2715,127 @@ async function readCompletionFixture() {
         expect(await get('logbook:v2:' + OWNER)).toBe(savedBytes);
         expect(await get(guestKey)).toBe(guestBytes);
         expect(f.commit).toHaveBeenCalledTimes(2);
+    });
+
+    it('continues a real staged guest import with a new account journal, exact D1 receipt and no guest ACK replacement', async () => {
+        const f = await preparedGuestD1Orchestration();
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
+        expect(f.receipts.size).toBe(2);
+
+        expect(await finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 15),
+        })).toMatchObject({ kind: 'account-import-finalized-guest-preserved' });
+
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const original = (await readLocal(OWNER))!;
+            const importedAck = structuredClone(original.guestKindeD1Acknowledgement);
+            const completed = structuredClone(original.guestKindeCompletion);
+            expect(importedAck).toBeDefined();
+            expect(completed).toBeDefined();
+            expect(original.pending).toEqual([]);
+
+            const edit = await commitDomainOperations(OWNER, {
+                type: 'profile.patch', patch: { height: '184' },
+            }, original.data);
+            expect(edit.operations.length).toBeGreaterThan(0);
+            expect((await readLocal(OWNER))?.pending).toEqual(edit.operations);
+
+            // Reuse the actual ciphertext written during the guest import. A
+            // separate strict CAS+receipt simulation models the following D1
+            // account write; receipt lookup cannot invent an acknowledgement.
+            const previousControl = await f.controlRead();
+            let revision = previousControl.revision;
+            let lastSeq = previousControl.replicas.s00.lastSeq;
+            const committed = new Map<string, CloudReplicaBatch>();
+            let receiptVisible = false;
+            const transport = {
+                control: async () => ({
+                    ...previousControl, revision,
+                    replicas: {
+                        ...previousControl.replicas,
+                        s00: { ...previousControl.replicas.s00, lastSeq },
+                    },
+                }),
+                read: async (paths: string[]) => ({
+                    revision, fenceEpoch: 1, consentRevision: 1,
+                    documents: paths.map(path => {
+                        const found = f.documents.get(path);
+                        return { path, revision: found?.revision ?? null,
+                            document: found?.document ?? null };
+                    }),
+                }),
+                commit: vi.fn(async (batch: CloudReplicaBatch, csrf: string) => {
+                    expect(csrf).toBe(CSRF);
+                    if (batch.expectedRevision !== revision || batch.lastSeq <= lastSeq
+                        || !batch.documents.length || committed.has(batch.batchId)) {
+                        throw new Error('D1 post-import CAS rejected stale or duplicate batch');
+                    }
+                    revision++;
+                    lastSeq = batch.lastSeq;
+                    const sealed = structuredClone(batch);
+                    for (const doc of sealed.documents) {
+                        f.documents.set(doc.path, { document: doc.document, revision });
+                    }
+                    committed.set(batch.batchId, sealed);
+                    return { revision, lastSeq, replayed: false };
+                }),
+                receipt: vi.fn(async (batch: CloudReplicaBatch) => {
+                    const saved = committed.get(batch.batchId);
+                    if (!receiptVisible || !saved || !equal(saved, batch)) return null;
+                    return { revision: saved.expectedRevision + 1, lastSeq: saved.lastSeq };
+                }),
+                commitOutcome: async () => ({
+                    outcome: 'inconclusive' as const, currentRevision: revision,
+                }),
+                scanAll: async () => ({
+                    revision, fenceEpoch: 1, consentRevision: 1, documents: [],
+                }),
+            };
+            const consent = {
+                hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                acceptedAt: signedConsent.acceptedAt,
+                privacyVersion: LEGAL_VERSIONS.privacy,
+                termsVersion: LEGAL_VERSIONS.terms,
+            };
+            const scope = { consentRevision: 1, fenceEpoch: 1, trustedLegalConsent: consent };
+            const accountKey = new Uint8Array(32).fill(37);
+            await expect(deliverCloudflareJournalCandidate(
+                OWNER, accountKey, transport, CSRF, () => true, scope,
+            )).rejects.toThrow(/Ricevuta D1/);
+            expect(transport.commit).toHaveBeenCalledOnce();
+            const uncertain = (await readLocal(OWNER))!;
+            expect(uncertain.cloudflareDelivery?.batch).toEqual(
+                transport.commit.mock.calls[0][0]);
+            expect(uncertain.pending).toEqual(edit.operations);
+            expect(uncertain.guestKindeD1Acknowledgement).toEqual(importedAck);
+
+            receiptVisible = true;
+            await expect(deliverCloudflareJournalCandidate(
+                OWNER, accountKey, transport, CSRF, () => true, scope,
+            )).resolves.toBe('acknowledged');
+            expect(transport.commit).toHaveBeenCalledOnce();
+            const saved = (await readLocal(OWNER))!;
+            expect(saved.pending).toEqual([]);
+            expect(saved.cloudflareDelivery).toBeUndefined();
+            expect(saved.data.profile?.height).toBe('184');
+            expect(saved.guestKindeD1Acknowledgement).toEqual(importedAck);
+            expect(saved.guestKindeCompletion).toEqual(completed);
+            const root = f.documents.get('');
+            expect(root).toBeDefined();
+            const opened = readAccountCloudDocument(root!.document, 'post-import account D1',
+                UID, '', accountKey);
+            expect(opened.business.profile).toMatchObject({ height: '184' });
+            expect(await get(guestKey)).toBe(guestBytes);
+            expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+            expect(f.receipts.size).toBe(2);
+        } finally { grant.release(); }
     });
 
     it('does not finalize an acknowledged but incomplete D1 prefix', async () => {

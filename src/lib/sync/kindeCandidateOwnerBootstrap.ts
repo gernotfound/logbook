@@ -78,6 +78,12 @@ export async function prepareKindeCandidateOwner({
         });
         const previous = await readLocal(owner);
         if (!scoped()) throw new KindeCandidateBoundaryError();
+        // No generic bootstrap mode may hydrate, claim a replica or drain a
+        // journal from an unfinished guest import. Its own recovery path
+        // owns those transitions, even when drainPendingJournal is false.
+        if (previous?.guestKindeImport && !previous.guestKindeCompletion) {
+            throw new KindeCandidateBoundaryError();
+        }
         if (previous?.cloudflareDelivery) {
             if (previous.consentRevision !== principal.healthConsentRevision
                 || !equal(previous.data.legalConsent, first.legalConsent)) throw new KindeCandidateBoundaryError();
