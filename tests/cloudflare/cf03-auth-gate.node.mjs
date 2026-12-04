@@ -115,6 +115,10 @@ void test('route policy covers the exact trusted D1 surface with independent aut
         identityOnly: !route.startsWith('/v1/sync/')
           && route !== '/v1/cloud-key/sync' && route !== '/v1/cloud-key/recovery-inspect',
         csrfRequired, emailVerifiedRequired, maxBodyBytes }, route);
+      assert.equal(requiresCandidatePilotAdmission(route),
+        route.startsWith('/v1/sync/') || route === '/v1/cloud-key/sync'
+          || route === '/v1/cloud-key/recovery-inspect' || route === '/v1/consent/initial',
+        'pilot admission must exclude rights and lifecycle: ' + route);
       if (route.startsWith('/v1/sync/') || route === '/v1/account/activity'
         || route === '/v1/rights/scan') {
         assert.equal(BODY_LIMIT_BYTES.get(route), maxBodyBytes, `private body cap missing: ${route}`);
