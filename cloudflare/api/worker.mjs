@@ -1,7 +1,8 @@
 // Candidate-only encrypted replica API. There is intentionally no public fixture,
 // secret-header login, test backdoor or fallback identity when AUTH_GATE is absent.
 import { z } from 'zod';
-import { candidateApiRoutePolicy } from '../api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy } from '../api-route-policy.mjs';
+import { attestCandidatePilot } from './pilot-admission.mjs';
 import { BODY_LIMIT_BYTES, BadInput, id, claimInput, retireInput, readInput, pageInput, commitInput, commitStatusInput, authClaims, activityAuthClaims, uniquePaths, validateSealedBatch } from './replica-contracts.mjs';
 import {
   requireCurrentIndependentSyncFence, RuntimeSyncAccessRevokedError,
@@ -436,6 +437,9 @@ async function handler(request, env) {
 export default {
   async fetch(request, env) {
     const route = new URL(request.url).pathname;
+    if (route === CANDIDATE_PILOT_ATTESTATION_PATH) {
+      return attestCandidatePilot(request, env);
+    }
     if (route === '/v1/consent/status' || route === '/v1/consent/initial' || route === '/v1/consent/withdraw') {
       return consentWorker.fetch(request, env);
     }
