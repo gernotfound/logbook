@@ -1239,4 +1239,20 @@ Production non sono ancora stati esercitati. La nuova osservazione `inspectKinde
 pretende in aggiunta equivalenza business AEAD **esatta** e che
 base/stato RAM siano uguali prima e dopo le attese server.
 
+**PWA reactivation / recovery gate (#1667):** dialogo guest-only, recupero
+offline dell'originale e pannello account D1 invalidano i risultati UI su
+`focus`, `pageshow`, `storage` e `visibilitychange`; `pagehide` revoca le
+operazioni in corso. Questi eventi non sono una prova atomica di assenza di
+writer nella scheda vecchia. Lo stato locale cifrato, il journal e un nuovo
+readback D1 restano le sole evidenze dell'eventuale importazione completa.
+
+**Registrazione parzialmente completata:** l'INSERT del nuovo principal D1
+precede il completamento del callback e della sessione Kinde. Se un errore
+successivo lascia il principal inserito senza sessione/escrow completati,
+un retry `register` con vincolo `changes=1` verrà rifiutato. Non è lecito
+convertire automaticamente questa situazione in un import su account
+esistente: serve un recupero esplicito, attestato dal server e idempotente
+sullo stesso tentativo, con guest e copie conservati. Questo failure path
+non è ancora dimostrato end-to-end.
+
 Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.
