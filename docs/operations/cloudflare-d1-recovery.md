@@ -243,10 +243,12 @@ secondo il piano del custode ancora da approvare.
 ## SEC-1 — Protocollo controllato per provare la KEK Production (NO-GO finché non eseguito)
 
 Questa sezione prepara una verifica, **non autorizza ad accedere, copiare,
-esportare, sostituire o ruotare `CLOUD_ACCOUNT_KEK_V1`**. Il test locale
-`cloudflareAccountKeyHttp.test.ts` usa soltanto una KEK sintetica e copie
-SQLite effimere della D1 applicativa e del registro indipendente: dopo la
-chiusura delle sorgenti riapre ADK, root e shard cifrati originali, senza
+esportare, sostituire o ruotare `CLOUD_ACCOUNT_KEK_V1`**. I test sintetici `tests/cloudflare/cf05-cloud-key-http.node.mjs` usano soltanto
+una KEK fittizia e copie SQLite effimere della D1 applicativa e del registro
+Recovery indipendente. Dopo la chiusura delle sorgenti, il Worker candidato
+recupera l'ADK esistente, i documenti root e shard cifrati e la ricevuta
+esatta: i ciphertext vengono verificati AEAD anche contro owner e path errati,
+corruzione e cross-account. Il replay deve lasciare una sola ricevuta senza
 creare una nuova issuance; con KEK assente, diversa o corrotta rifiuta ogni
 rilascio e mantiene byte/ledger. Non prova una copia custodita fuori da
 Cloudflare né l'identità della KEK Production.
