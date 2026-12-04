@@ -15,6 +15,21 @@ lo schema disponibile prima di un deploy. Per nuovi contratti verificare
 sempre il preflight e il postflight D1 applicativa e Recovery separata,
 i binding e il lease exact-main, senza rieseguire migrazioni già applicate.
 
+**Predisposizione candidato 0023, non applicata (04/12):** la PR
+schema-only `feat/cf03-0023-schema-preflight-20261204` include il file SQL
+additivo, il suo hash pin-nato, l'inventario GDPR/erasure aggiornato,
+la verifica integrale di DDL/ledger e il workflow manuale main-only.
+Non modifica il callback OAuth, l'AuthGate o la UI pubblica. La verifica
+periodica D1 accetta temporaneamente **solo** gli schemi 22 e 23, confrontando
+tutti gli oggetti SQL e il ledger completo con le fonti pin-nate, per non
+generare falsi allarmi prima/dopo la migrazione autorizzata. Questa
+tolleranza transitoria va rimossa nel successivo rilascio del Worker
+che richiederà esclusivamente 23. Il semplice merge di questa PR non
+applica il nuovo SQL: richiede un GO **specifico** per la sola D1
+applicativa Production e un postflight distinto; Recovery rimane separata.
+La PR #1668 che usa la nuova tabella non è rilasciabile prima di tale
+attestazione. Nessun GO fitness o dato utente è implicito.
+
 **Checkpoint concluso 03/12/2026:** [migrazione Production `0022` #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
 `success`; readback D1 applicativa `22/22` con indice e colonne del
 witness, Recovery `5/5 sealed/generation 1`. [PR #1655](https://github.com/gernotfound/logbook/pull/1655)

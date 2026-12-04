@@ -129,6 +129,14 @@
       "Encrypted provider subject; retain until acknowledged Kinde deletion and readback, then terminal trigger removes.",
       "Do not recover target from email or allow a denied owner to log in."
     ],
+    "kinde_guest_registration_bindings": [
+      "uid",
+      "pseudonymous-auth-admission",
+      "not-applicable",
+      "retain-proof",
+      "Hashed one-time guest-registration intent bound to a verified new principal; retained while active or disabled, automatically purged by trigger on terminal status deleted.",
+      "Do not restore a guest witness as permission. A restored active principal requires independent Recovery denial, owner epoch and OIDC verification."
+    ],
     "kinde_deletion_oauth_attempts": [
       "uid",
       "transient-auth",
@@ -413,6 +421,10 @@
         "key_id",
         "uid"
       ],
+      "kinde_guest_registration_bindings": [
+        "uid",
+        "guest_transfer_hash"
+      ],
       "kinde_deletion_oauth_attempts": [
         "auth_epoch",
         "browser_hash",
@@ -584,6 +596,10 @@
         "RESTRICT"
       ],
       "kinde_erasure_targets": [
+        "auth_principals",
+        "RESTRICT"
+      ],
+      "kinde_guest_registration_bindings": [
         "auth_principals",
         "RESTRICT"
       ],

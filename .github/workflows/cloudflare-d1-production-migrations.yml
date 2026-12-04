@@ -17,8 +17,8 @@ concurrency:
   queue: max
 
 jobs:
-  migrate-cf03-0022:
-    name: Apply pinned additive guest OAuth 0022 D1 schema with provider readback
+  migrate-cf03-0023:
+    name: Apply pinned guest registration recovery 0023 D1 schema with provider readback
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -40,15 +40,15 @@ jobs:
       - name: Verify exact main SHA and successful release/CodeQL gates
         run: node scripts/verify-cf06-d1-release-gate.mjs
       - name: Verify pinned migration SQL and exact two-D1 manifest
-        run: node scripts/verify-cf03-0022-d1-migration.mjs source
+        run: node scripts/verify-cf03-0023-d1-migration.mjs source
       - name: Read-only preflight of application and Recovery Production D1
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
-        run: node scripts/verify-cf03-0022-d1-migration.mjs before
+        run: node scripts/verify-cf03-0023-d1-migration.mjs before
       - name: Recheck main lease immediately before provider write
         run: node scripts/verify-cf06-d1-release-gate.mjs
-      - name: Apply exclusively the reviewed 0022 migration to app D1
+      - name: Apply exclusively the reviewed 0023 migration to app D1
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
@@ -56,8 +56,8 @@ jobs:
           npx --yes wrangler@4.159.0 d1 migrations apply
           thelogbook-prod-app-eu-fresh-20261129 --remote
           --config cloudflare/api/wrangler.isolated.jsonc
-      - name: Read back 22 app migrations and unchanged sealed Recovery D1
+      - name: Read back 23 app migrations and unchanged sealed Recovery D1
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
-        run: node scripts/verify-cf03-0022-d1-migration.mjs after
+        run: node scripts/verify-cf03-0023-d1-migration.mjs after

@@ -27,7 +27,9 @@ function sequence(target, names) {
 
 /** The historical 0021 verifier must still reject any subsequent migration. */
 export function verifyGuestMigrationSource({
-  appNames = readdirSync(TARGETS.app.dir).filter(name => name.endsWith('.sql')).sort(),
+  // This verifier is deliberately frozen at the reviewed 0022 boundary.
+  // New migrations are checked independently by their own pinned verifier.
+  appNames = readdirSync(TARGETS.app.dir).filter(name => name.endsWith('.sql')).sort().slice(0, 22),
   recoveryNames = readdirSync(TARGETS.recovery.dir).filter(name => name.endsWith('.sql')).sort(),
 } = {}) {
   const app = sequence(TARGETS.app, appNames);
