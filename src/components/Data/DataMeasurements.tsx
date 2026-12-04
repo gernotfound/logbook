@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Activity, ChevronDown, Pencil, Plus, Ruler, Save, Trash2, UserRound, X } from 'lucide-react';
-import { calculateBodyFatByMethod } from '../../lib/calc/bodyFat';
-import { parseMeasurementNumber } from '../../lib/nutrition/measurementInput';
+import { Pencil, Plus, Ruler, Save, Trash2, X } from 'lucide-react';
 import { getLocalDateString, shiftDateString } from '../../lib/utils/date';
 import type { BodyFatProvenance, UserProfile } from '../../types';
 import DataDateNavigator from './DataDateNavigator';
+import { AdditionalMeasurements, BodyFatMeasurements, MeasurementField } from './DataMeasurementFields';
 
 interface DataMeasurementsProps {
     profile: Pick<UserProfile, 'gender'> & { height?: string | number };
@@ -42,44 +41,6 @@ interface DataMeasurementsProps {
     onOpenBiometry?: () => void;
 }
 
-interface MeasurementFieldProps {
-    id: string;
-    label: string;
-    value: string;
-    unit?: string;
-    onChange: (value: string) => void;
-    full?: boolean;
-}
-
-function MeasurementField({
-    id,
-    label,
-    value,
-    unit = 'cm',
-    onChange,
-    full = false,
-}: MeasurementFieldProps) {
-    return (
-        <label className={`data-field${full ? ' data-field-full' : ''}`} style={{ minWidth: 0 }}>
-            {label}
-            <span className="data-input-with-unit" style={{ minWidth: 0 }}>
-                <input
-                    id={id}
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="0.1"
-                    value={value}
-                    placeholder="—"
-                    onChange={event => onChange(event.target.value)}
-                    onFocus={event => event.target.select()}
-                />
-                <span className="data-input-unit">{unit}</span>
-            </span>
-        </label>
-    );
-}
-
 const DataMeasurements: React.FC<DataMeasurementsProps> = ({
     profile,
     selectedDate,
@@ -115,49 +76,10 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
         ? (calculateBfChoice ?? savedCalculation)
         : selection.key === selectionKey ? selection.enabled : savedCalculation;
 
-    const isFemale = profile?.gender === 'F';
-    const profileHeight = parseMeasurementNumber(profile?.height);
-    const profileComplete = Boolean(
-        (profile?.gender === 'M' || profile?.gender === 'F')
-        && profileHeight !== null && profileHeight >= 50 && profileHeight <= 250
-    );
-    const estimate = (() => {
-        if (!profileComplete) {
-            return {
-                value: 'Profilo incompleto',
-                detail: 'Completa altezza e sesso nella pagina Biometria.',
-            };
-        }
-        if (!waist || !neck || (isFemale && !hip)) {
-            return {
-                value: 'Inserisci le misure richieste',
-                detail: isFemale ? 'Servono vita, collo e fianchi.' : 'Servono vita e collo.',
-            };
-        }
-        const value = calculateBodyFatByMethod(isFemale ? 'navy_female' : 'navy_male', {
-            gender: profile.gender,
-            height: profile.height,
-            waist,
-            neck,
-            hip: hip || undefined,
-        });
-        return value === null
-            ? { value: 'Controlla le misure', detail: 'I valori non permettono una stima attendibile.' }
-            : { value: `${value.toLocaleString('it-IT', { maximumFractionDigits: 1 })}%`, detail: 'Metodo US Navy · valore indicativo.' };
-    })();
-
     const handlePrevDay = () => setSelectedDate?.(shiftDateString(activeDateStr, -1));
     const handleNextDay = () => {
         if (activeDateStr !== todayStr) setSelectedDate?.(shiftDateString(activeDateStr, 1));
     };
-
-    const otherFields = [
-        { id: 'measure-chest', label: 'Torace', value: chest, setValue: setChest },
-        { id: 'measure-shoulders', label: 'Spalle', value: shoulders, setValue: setShoulders },
-        { id: 'measure-biceps', label: 'Braccia', value: biceps, setValue: setBiceps },
-        { id: 'measure-thighs', label: 'Cosce', value: thighs, setValue: setThighs },
-        { id: 'measure-calves', label: 'Polpacci', value: calves, setValue: setCalves },
-    ];
 
     return (
         <div className="data-page-grid">
@@ -217,79 +139,26 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
                 </div>
 
 
-                <fieldset className="data-bf-method">
-                    <legend>Massa grassa (facoltativa)</legend>
-                    <div className="data-method-switch">
-                        <label className={'data-method-option' + (calculateBf ? ' selected' : '')}>
-                            <input type="checkbox" checked={calculateBf}
-                                onChange={event => {
-                                    if (onCalculateBfChoiceChange) onCalculateBfChoiceChange(event.target.checked);
-                                    else setSelection({ key: selectionKey, enabled: event.target.checked });
-                                }} />
-                            <span className="data-method-dot" aria-hidden="true" />
-                            <span>
-                                <strong>Calcola la massa grassa</strong>
-                                <small>Stima opzionale con metodo US Navy</small>
-                            </span>
-                        </label>
-                    </div>
-                </fieldset>
+                <BodyFatMeasurements
+                    profile={profile}
+                    calculateBf={calculateBf}
+                    onCalculateBfChange={enabled => {
+                        if (onCalculateBfChoiceChange) onCalculateBfChoiceChange(enabled);
+                        else setSelection({ key: selectionKey, enabled });
+                    }}
+                    waist={waist} setWaist={setWaist}
+                    neck={neck} setNeck={setNeck}
+                    hip={hip} setHip={setHip}
+                    onOpenBiometry={onOpenBiometry}
+                />
 
-                <div className="data-calculation-flow">
-                    {calculateBf && (
-                        <div className="data-calculation-profile">
-                            <span>
-                                <small>Profilo usato per il calcolo</small>
-                                <strong>
-                                    {profile?.gender === 'F' ? 'Donna' : profile?.gender === 'M' ? 'Uomo' : 'Sesso non specificato'}
-                                    {' · '}
-                                    {profileHeight !== null && profileHeight >= 50 && profileHeight <= 250 ? `${profile.height} cm` : 'altezza mancante'}
-                                </strong>
-                            </span>
-                            {onOpenBiometry && (
-                                <button type="button" className="btn" onClick={onOpenBiometry}>
-                                    <UserRound size={16} aria-hidden="true" /> Controlla profilo
-                                </button>
-                            )}
-                        </div>
-                    )}
-                    <div className="data-form-grid">
-                        <MeasurementField id="measure-waist" label="Vita" value={waist} onChange={setWaist} />
-                        <MeasurementField id="measure-neck" label="Collo" value={neck} onChange={setNeck} />
-                        {isFemale && <MeasurementField id="measure-hip" label="Fianchi" value={hip} onChange={setHip} full />}
-                    </div>
-                    {calculateBf && (
-                        <output className="data-calculation-preview" aria-live="polite">
-                            <span>BF stimata</span>
-                            <strong>{estimate.value}</strong>
-                            <small>{estimate.detail}</small>
-                        </output>
-                    )}
-                </div>
-
-                <details className="data-disclosure">
-                    <summary className="disclosure-summary data-disclosure-summary">
-                        <span className="data-icon-tile" aria-hidden="true"><Activity size={20} /></span>
-                        <span className="data-disclosure-copy">
-                            <strong>Altre misurazioni</strong>
-                            <small>{otherFields.length} campi opzionali · le misure usate nel calcolo non vengono duplicate</small>
-                        </span>
-                        <ChevronDown className="data-disclosure-chevron" size={20} aria-hidden="true" />
-                    </summary>
-                    <div className="data-disclosure-body">
-                        <div className="data-form-grid">
-                            {otherFields.map(field => (
-                                <MeasurementField
-                                    key={field.id}
-                                    id={field.id}
-                                    label={field.label}
-                                    value={field.value}
-                                    onChange={field.setValue}
-                                />
-                            ))}
-                        </div>
-                    </div>
-                </details>
+                <AdditionalMeasurements
+                    chest={chest} setChest={setChest}
+                    shoulders={shoulders} setShoulders={setShoulders}
+                    biceps={biceps} setBiceps={setBiceps}
+                    thighs={thighs} setThighs={setThighs}
+                    calves={calves} setCalves={setCalves}
+                />
 
                 <div className="data-action-row">
                     {editingDate ? (
