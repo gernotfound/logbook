@@ -12,6 +12,16 @@ function isAstNode(value: unknown): value is AstNode {
         && 'type' in value && typeof value.type === 'string';
 }
 
+function findOrphanedUtilityClasses(css: string, markup: string): string[] {
+    const declared = [...new Set(
+        [...css.matchAll(/^\s*\.([a-zA-Z][\w-]*)(?=\s*[,{\r\n])/gm)].map((match) => match[1])
+    )];
+    const used = new Set(
+        [...markup.matchAll(/\bclassName="([^"]*)"/g)].flatMap((match) => match[1].split(/\s+/))
+    );
+    return declared.filter((className) => !used.has(className)).sort();
+}
+
 function findSmallNativeInputFontSizes(sourceText: string, fileName: string): string[] {
     const ast = parse(sourceText, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] });
     const violations: string[] = [];
@@ -174,6 +184,22 @@ describe('Viewport CSS and source conformance', () => {
                 expect(globalCss, `Missing live utility class ${util} in global.css`).toMatch(regex);
                 expect(referencedClasses.has(util.slice(1)), `Orphan utility ${util}: no static JSX consumer`).toBe(true);
             }
+        });
+
+        it('6.1b: all standalone shared CSS utilities have live JSX consumers', () => {
+            const css = fs.readFileSync(path.resolve(__dirname, '../../../src/styles/utilities.css'), 'utf8');
+            const source = fs.globSync('src/**/*.tsx')
+                .filter((file) => !/\.(?:test|spec)\.tsx$/.test(file))
+                .map((file) => fs.readFileSync(file, 'utf8'))
+                .join('\n');
+            expect(findOrphanedUtilityClasses(css, source)).toEqual([]);
+        });
+
+        it('6.1c: detects a missing utility consumer without confusing p-10 with gap-10', () => {
+            const css = '.p-10 { padding: .625rem; }\n.gap-10 { gap: .625rem; }';
+            const markup = '<div className="gap-10"></div>';
+            expect(findOrphanedUtilityClasses(css, markup)).toEqual(['p-10']);
+            expect(findOrphanedUtilityClasses(css, '<div className="gap-10 p-10"></div>')).toEqual([]);
         });
 
         it('6.2: refactored views retain visible section separation', () => {
