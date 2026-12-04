@@ -947,6 +947,15 @@ La sola ricevuta D1, anche con prefissi già ACK, non sblocca il journal:
 servono la finalizzazione dopo readback integrale e i gate Kinde/consenso
 correnti. Anche `commitDomainOperations` e `commitLocal` generico
 rifiutano modifiche account non finalizzate nella transazione IndexedDB.
+`prepareKindeCandidateOwner`, `hydrateKindeCandidateArchive` e il
+checkpoint/snapshot writer `hydrateLocal` devono bloccare lo stesso import,
+indipendentemente da `drainPendingJournal`; la barriera dentro IndexedDB
+rimane necessaria contro il cambio stato durante la scansione remota.
+Una UI account senza escrow né ciphertext guest non può dedurre un
+account pulito: se esiste un envelope cifrato account, deve ispezionarlo
+senza ruotare il vault già in uso e bloccare ogni testimone import privo
+dell'escrow sorgente. Cifratura corrotta o assenza della chiave restano
+errori di recupero, non archivi vuoti.
 Dopo la finalizzazione, i nuovi batch ordinari usano le proprie ricevute
 D1 senza sostituire l'ACK storico dell'import; il parser del vault mantiene
 l'invariante del primo ACK e la causalità dei nuovi writer/repliche.
