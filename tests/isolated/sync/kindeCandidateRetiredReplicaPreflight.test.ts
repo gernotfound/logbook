@@ -184,6 +184,34 @@ describe('Kinde candidate: authenticated retired replica preflight', () => {
         }
     });
 
+    it('rejects A→B→A session rollover before either encrypted escrow can be saved', async () => {
+        const original = await get(storage);
+        for (const preserve of [
+            preserveKindeCandidateRetiredReplicaTransferDraft,
+            preserveKindeCandidateRetiredReplicaConflicts,
+        ]) {
+            let cookie = '__Host-logbook_csrf=' + csrf;
+            const transient = key.slice();
+            accountKeySource.acquire.mockResolvedValueOnce(transient);
+            const send = network({ onScan: async () => {
+                cookie = '__Host-logbook_csrf=' + 'B'.repeat(43);
+                await Promise.resolve();
+                // Reauthentication as A yields the same UID/epoch/consent claims,
+                // but a different CSRF incarnation from the original A session.
+                cookie = '__Host-logbook_csrf=' + 'C'.repeat(43);
+            } });
+            await expect(preserve({
+                expected, stillCurrent: () => true, send, browserCookies: () => cookie,
+            })).rejects.toThrow();
+            expect(vi.mocked(send).mock.calls.some(([input]) =>
+                String(input) === '/v1/sync/scan')).toBe(true);
+            expect(vi.mocked(send).mock.calls.map(([input]) => String(input))
+                .every(path => !/commit|claim|retire|cloud-key/.test(path))).toBe(true);
+            expect(Array.from(transient)).toEqual(Array(32).fill(0));
+            expect(await get(storage)).toBe(original);
+        }
+    });
+
     it('does not escrow a lost-ACK candidate or a cloud scan racing with an offline edit', async () => {
         const before = (await readLocal(owner))!;
         accountKeySource.acquire.mockResolvedValue(key.slice());
