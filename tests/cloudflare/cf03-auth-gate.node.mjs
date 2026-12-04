@@ -503,4 +503,3 @@ void test('principal fences prohibit rollback and account resurrection at SQL bo
   } finally { sqlite.close(); }
 });
 
-import './cf07-pilot-operation-fence.node.mjs';
