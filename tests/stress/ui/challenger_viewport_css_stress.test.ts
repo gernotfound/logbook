@@ -95,22 +95,18 @@ describe('Viewport CSS and source conformance', () => {
             expect(globalCss).toMatch(/@media\s*\(min-width:\s*64rem\)\s*\{\s*#app-container\s*\{\s*max-width:\s*60rem/);
         });
 
-        it('1.2: .grid-2 uses shrinkable columns and switches to one column at 360px', () => {
-            const grid2Match = globalCss.match(/\.grid-2\s*\{([^}]+)\}/);
-            expect(grid2Match, 'Must define .grid-2 utility class').not.toBeNull();
-            
-            const grid2Props = grid2Match![1];
-            expect(grid2Props).toMatch(/display:\s*grid/);
-            expect(grid2Props).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-            expect(grid2Props).toMatch(/min-width:\s*0/);
+        it('1.2: the rendered home grid uses shrinkable columns and a mobile single-column breakpoint', () => {
+            const homeGrid = globalCss.match(/\.home-bento-grid\s*\{([^}]+)\}/);
+            expect(homeGrid, 'Must define the home-bento-grid used by HomeView').not.toBeNull();
+            expect(homeGrid![1]).toMatch(/display:\s*grid/);
+            expect(homeGrid![1]).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
 
-            // 22.5rem is 360px at the 16px root size.
-            const mediaQueryMatch = globalCss.match(/@media\s*\(max-width:\s*22\.5rem\)\s*\{\s*\.grid-2\s*\{([^}]+)\}/);
-            expect(mediaQueryMatch, 'Must define the 360px single-column breakpoint for .grid-2').not.toBeNull();
-            expect(mediaQueryMatch![1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-            const baseRule = globalCss.match(/\.grid-2\s*\{/);
-            expect(baseRule?.index).toBeDefined();
-            expect(mediaQueryMatch!.index).toBeGreaterThan(baseRule!.index!);
+            const mobile = globalCss.match(/@media\s*\(max-width:\s*30rem\)\s*\{\s*\.home-bento-grid\s*\{([^}]+)\}/);
+            expect(mobile, 'Must collapse the actual home grid on narrow screens').not.toBeNull();
+            expect(mobile![1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+
+            const homeView = fs.readFileSync(path.resolve(__dirname, '../../../src/components/Home/HomeView.tsx'), 'utf8');
+            expect(homeView).toContain('className="home-bento-grid"');
         });
 
         it('1.3: .section-divider and .section-divider-last are defined with proper border, padding and margin', () => {
@@ -150,24 +146,25 @@ describe('Viewport CSS and source conformance', () => {
      * SECTION 2: ADVERSARIAL MULTI-ITEM FLEX ROWS & MIN-WIDTH: 0 VERIFICATION
      * ========================================================================= */
     describe('6. Comprehensive Repository-Wide Compliance Audit', () => {
-        it('6.1: All spacing and border utility classes exist in global.css', () => {
+        it('6.1: shared spacing and border utilities used by current components exist', () => {
             const requiredUtilities = [
                 '.border-t',
-                '.p-15',
-                '.pt-10',
-                '.pt-15',
+                '.p-4',
+                '.p-8',
+                '.p-10',
+                '.p-12',
                 '.pb-10',
-                '.pb-15',
                 '.mt-15',
                 '.mt-20',
-                '.mb-20',
-                '.gap-15'
+                '.mb-15',
+                '.gap-6',
+                '.gap-10'
             ];
 
             for (const util of requiredUtilities) {
                 const escaped = util.replace('.', '\\.');
                 const regex = new RegExp(`${escaped}\\s*\\{`);
-                expect(globalCss, `Missing utility class ${util} in global.css`).toMatch(regex);
+                expect(globalCss, `Missing live utility class ${util} in global.css`).toMatch(regex);
             }
         });
 

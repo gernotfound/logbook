@@ -10,4 +10,4 @@
 .context-menu-item.item-danger, .context-menu-item.context-menu-item-danger { color: var(--danger-color); }
 .context-menu-item-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .context-menu-item-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.card:has(.context-menu-trigger[aria-expanded="true"]), div[style*="relative"]:has(.context-menu-trigger[aria-expanded="true"]), .context-menu-active-parent { position: relative; z-index: 50; }
+.card:has(.context-menu-trigger[aria-expanded="true"]), div[style*="relative"]:has(.context-menu-trigger[aria-expanded="true"]) { position: relative; z-index: 50; }
