@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { routeCandidateFirstPartyApi, routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
-import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
 import apiWorker from '../../cloudflare/api/worker.mjs';
 import kindeWorker from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { withFixture, makeEnv, origin as privateOrigin } from './cf02-documents-fixture.mjs';
@@ -79,6 +79,7 @@ void test('strict future public gateway requires one private pilot witness for e
         cookie: '__Host-logbook_session=synthetic',
         'x-csrf-token': CSRF, 'content-type': 'application/json',
         authorization: 'Bearer attacker', 'x-original-route': '/v1/rights/scan',
+        [CANDIDATE_PILOT_RECHECK_HEADER]: 'browser-forged',
       },
     }), env);
     assert.equal(response.status, 200, path);
@@ -93,6 +94,8 @@ void test('strict future public gateway requires one private pilot witness for e
     assert.equal(probe.headers.has('authorization'), false);
     assert.equal(forwarded.url, ORIGIN + path);
     assert.equal(forwarded.headers.has('x-original-route'), false);
+    assert.equal(forwarded.headers.get(CANDIDATE_PILOT_RECHECK_HEADER), CANDIDATE_PILOT_RECHECK_VALUE,
+      'trusted ingress overwrites forged client stamp only after 204');
     assert.equal(await forwarded.text(), body, 'post-attestation delivery preserves original bytes');
   }
   assert.equal(pilot.length, sensitive.length);
@@ -103,9 +106,24 @@ void test('strict future public gateway requires one private pilot witness for e
   for (const path of rights) {
     assert.equal(requiresCandidatePilotAdmission(path), false);
     assert.equal((await routePilotAdmittedFirstPartyApi(request(path), env)).status, 200);
+    assert.equal(delivered.at(-1).headers.has(CANDIDATE_PILOT_RECHECK_HEADER), false,
+      'rights and lifecycle must not inherit fitness pilot scope');
   }
   assert.equal(pilot.length, sensitive.length, 'closing pilot never hides rights and lifecycle');
   assert.equal(delivered.length, sensitive.length + rights.length);
+});
+
+void test('synthetic candidate fixture cannot preserve a browser-forged pilot-recheck header', async () => {
+  const { env, calls } = environment();
+  const result = await routeCandidateFirstPartyApi(request(CONTROL, {
+    body: '{}', headers: {
+      'content-type': 'application/json',
+      [CANDIDATE_PILOT_RECHECK_HEADER]: CANDIDATE_PILOT_RECHECK_VALUE,
+    },
+  }), env);
+  assert.equal(result.status, 200);
+  assert.equal(calls.data.length, 1);
+  assert.equal(calls.data[0].headers.has(CANDIDATE_PILOT_RECHECK_HEADER), false);
 });
 
 void test('strict pilot ingress fails closed on absence, unexpected success, cookies and lost private proof', async () => {

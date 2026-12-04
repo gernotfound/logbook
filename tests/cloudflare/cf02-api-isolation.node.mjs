@@ -62,6 +62,7 @@ void test('public identity-only ingress cannot reach private pilot attestation o
         origin: 'https://thelogbook.me',
         'content-type': 'application/json',
         'x-pilot-owner': 'owner-of-my-choice',
+        'x-logbook-private-pilot-recheck': 'v1',
       },
       body: '{}',
     }), env);
