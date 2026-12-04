@@ -253,7 +253,7 @@ cancellazione di eventuali segreti ancora registrati nel provider:
 eseguire readback/inventario e dismissione separata se autorizzata.
 Nessun cambio DNS, OAuth secret, billing o database è richiesto qui.
 
-**Stato di riferimento:** per l'ultimo readback Cloudflare consultare [quadro operativo](cloudflare-current-state.md). I valori sotto sono checkpoint datati, non una fotografia aggiornata automaticamente del provider.
+**Stato di riferimento (sezione storica 29/11):** il [quadro Cloudflare](cloudflare-current-state.md) conserva i checkpoint di questa fase, non l'ultimo readback. Per la più recente prova documentata consultare la [guida operativa](current-guide.md); prima di qualunque azione interrogare direttamente il provider. I valori sotto appartengono al 29/11, non sono un inventario aggiornato.
 
 ## Stato fresh start Production verificato · 29 novembre 2026
 

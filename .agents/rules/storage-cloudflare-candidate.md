@@ -1,5 +1,15 @@
 # Replica cifrata Cloudflare — candidato CF-03/04
 
+**Quando leggere:** trasporto D1, binding replica, claim/retirement, cloud key, checkpoint, ACK, retry e recovery con Kinde.
+
+**Non inferire:** un Worker privato o uno schema D1 presente non attestano un fitness account pubblico, né un ACK senza readback.
+
+**Autorità:** [Storage e sync](storage-and-sync.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). I gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
+
+**Stato:** contratto candidato delle repliche cifrate Kinde/Workers/D1; nessuna route fitness pubblica deriva da questo file. Per il checkpoint recente vedere la [guida corrente](../../docs/operations/current-guide.md), non il [registro storico Cloudflare](../../docs/operations/cloudflare-current-state.md).
+
+### CF-08 — censimento identity-only prima del restore (invariante del candidato)
+
 **CF-08 / census identity-only (T1):** un preflight di restore che conta
 solo `sync_subjects` può omettere i principal Kinde creati prima del primo
 consenso. L'operatore deve contare e leggere anche i principal bounded e
@@ -7,13 +17,6 @@ bloccare una identità priva sia di subject sia di intento di erasure
 attestato dal deny indipendente. Due letture stabili restano diagnosi,
 non snapshot distribuito né autorizzazione al ripristino. Le sessioni
 emesse dopo il bookmark non sono ricostruite dal solo censimento.
-
-
-**Quando leggere:** trasporto D1, binding replica, claim/retirement, cloud key, checkpoint, ACK, retry e recovery con Kinde.
-
-**Non inferire:** un Worker privato o uno schema D1 presente non attestano un fitness account pubblico, né un ACK senza readback.
-
-**Autorità:** [Storage e sync](storage-and-sync.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). I gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 Il Worker identifica il proprietario autenticato in ogni risposta di
 `/v1/sync/control`. Il client richiede questo campo e lo confronta con

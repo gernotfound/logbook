@@ -4,7 +4,7 @@
 
 **Non inferire:** la route candidata o un Worker privato distribuito non concedono fitness account pubblico.
 
-**Autorità:** [indice API](README.md), [Ciclo account](../../.agents/rules/account-lifecycle.md), [Auth candidate](../../.agents/rules/account-kinde-candidate.md) e [guida operativa](../../docs/operations/current-guide.md).
+**Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [Ciclo account](../../.agents/rules/account-lifecycle.md), [Auth candidate](../../.agents/rules/account-kinde-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
 
 ## Stato verificato il 04/12/2026 — ingresso Kinde identity-only
 

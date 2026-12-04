@@ -6,7 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** i checkpoint datati descrivono il candidato e non certificano il runtime pubblico; usare [quadro operativo Cloudflare](../../docs/operations/cloudflare-current-state.md) per l'ultimo readback documentato.
+**Stato:** le integrazioni Cloudflare fitness sono candidate e i trasporti Firebase citati sono legacy. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); il [quadro Cloudflare](../../docs/operations/cloudflare-current-state.md) conserva checkpoint datati e non certifica il provider corrente.
 
 ## Percorsi Cloudflare e replica candidata
 
@@ -34,7 +34,9 @@ Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery
 
 ## Architettura di storage
 
-L'app utilizza quattro livelli di storage con ruoli distinti:
+**Modello di storage locale e trasporto cloud legacy:** i livelli e i namespace della tabella descrivono l'implementazione locale e l'adapter Firestore ancora presente nel codice; non attestano una replica fitness pubblica. Il trasporto Workers/D1 resta candidato nel [contratto dedicato](storage-cloudflare-candidate.md).
+
+L'architettura distingue quattro livelli di storage con ruoli diversi:
 
 | Livello | Tecnologia | Ruolo | Dati principali |
 |---|---|---|---|

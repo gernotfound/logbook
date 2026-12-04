@@ -1,5 +1,7 @@
 # CF-07 — Audit di sicurezza perimetrale, 30 novembre 2026
 
+**Stato:** audit storico in sola lettura sulla baseline del 30/11, non inventario live e non mandato per modifiche edge. La #1061 indicata sotto è il riferimento di filone **alla data dell'audit**; la fonte corrente per lavori, priorità e GO è la [#1063](https://github.com/gernotfound/logbook/issues/1063), da confrontare sempre con il provider e il codice attuali.
+
 **Ambito:** readback GitHub/Cloudflare di TheLogBook, non GO funzionale e non configurazione applicata. Base iniziale `main` `e1225137fa16501a57e3fb8a71babe9272c12a85`, riallineata a `c24cd1d2c663960ef4cfdc68c2843712603942f5` (#1588, #1594, #1591 e #1596: gate di deploy privati, regressioni replay OAuth e documentazione CF-03). Owner operativo: [#1061](https://github.com/gernotfound/logbook/issues/1061); sostenibilità [#1054](https://github.com/gernotfound/logbook/issues/1054). Ogni stato provider va ricontrollato prima del rilascio. Nessuna modifica DNS, WAF, rate limit, IAM, D1, OAuth o deploy è stata applicata durante questo audit.
 
 ## DEF-1 — Superficie effettivamente inventariata

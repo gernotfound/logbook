@@ -1,5 +1,13 @@
 # Consenso e diritti salute Kinde/D1 — candidato CF-05/06
 
+**Quando leggere:** consenso iniziale Kinde, revoca, riaccettazione, rights-only, export ed erasure D1, inclusi race, lost ACK e recovery.
+
+**Non inferire:** consenso guest, snapshot locale o prova di job non autorizzano il cloud né provano cancellazione completa.
+
+**Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). Per le prove di revoca ed erasure seguire lo scenario GO-2 nel [registro della #1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7353479258).
+
+**Stato:** contratto del candidato Kinde/D1, non autorizzazione a pubblicare fitness o a cancellare dati Production. Le sezioni datate sono checkpoint; per il rilascio consultare la [guida corrente](../../docs/operations/current-guide.md) e per i gate la [#1063](https://github.com/gernotfound/logbook/issues/1063).
+
 ## CF-05/06/08 — Cancellazione account prevale su diritti post-revoca (T1, candidato 01/12/2026)
 
 La sola revoca sanitaria consente un recupero temporaneo **di ciphertext e
@@ -22,12 +30,6 @@ withdraw→rights→account deny, altro owner e deny durante unwrap.
 Non è una prova di erasure completa, data recovery o permesso di rilascio
 Production; il frontend pubblico rimane identity-only.
 
-
-**Quando leggere:** consenso iniziale Kinde, revoca, riaccettazione, rights-only, export ed erasure D1, inclusi race, lost ACK e recovery.
-
-**Non inferire:** consenso guest, snapshot locale o prova di job non autorizzano il cloud né provano cancellazione completa.
-
-**Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). Per le prove di revoca ed erasure seguire lo scenario GO-2 nel [registro della #1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7353479258).
 
 **Stato infrastrutturale 30/11/2026:** il frontend Production ha già il
 service binding `D1_API`, ma il bootstrap pubblico resta identity-only e il

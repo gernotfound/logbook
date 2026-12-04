@@ -4,7 +4,7 @@
 
 **Non inferire:** un job o marker D1 non prova Kinde-last, cleanup completo, presenza utente né scheduler live.
 
-**Autorità:** [indice API](README.md), [CF-06 account](../../.agents/rules/account-cf06-erasure.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md) e [guida operativa](../../docs/operations/current-guide.md).
+**Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [CF-06 account](../../.agents/rules/account-cf06-erasure.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
 
 **Stato verificato il 04/12/2026:** il frontend Cloudflare possiede il service binding privato `D1_API`, ma `cloudflare/auth-proxy.mjs` continua a rispondere **404 alle route `/v1/*` fitness**, compresa `/v1/account/activity`. Il modulo scheduled CF-06 è codice candidato: nell'inventario degli script Cloudflare TheLogBook non compare un Worker job dedicato. La presenza di migrazioni D1 e moduli privati non autorizza l'esecuzione di cancellazioni Production. Il perimetro di erasure e il GO restano nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
