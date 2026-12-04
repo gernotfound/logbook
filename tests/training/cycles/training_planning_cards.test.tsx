@@ -52,7 +52,7 @@ describe('Training Planning & Volume Calculations', () => {
             expect(editItem).toBeDefined();
             expect(dupItem).toBeDefined();
             expect(delItem).toBeDefined();
-            expect(delItem.className).toContain('item-danger');
+            expect(delItem.classList.contains('context-menu-item-danger')).toBe(true);
 
             // Click edit
             fireEvent.click(editItem);
@@ -116,7 +116,7 @@ describe('Training Planning & Volume Calculations', () => {
             const deleteItem = screen.getByRole('menuitem', { name: /Elimina/i });
             expect(editItem).toBeDefined();
             expect(deleteItem).toBeDefined();
-            expect(deleteItem.className).toContain('item-danger');
+            expect(deleteItem.classList.contains('context-menu-item-danger')).toBe(true);
 
             // Click edit item
             fireEvent.click(editItem);
