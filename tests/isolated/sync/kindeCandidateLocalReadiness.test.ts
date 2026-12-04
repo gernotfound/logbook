@@ -244,7 +244,7 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
                 await expect(hydrateLocal(owner, local.data, [], new Map(), 'all',
                     () => true, {
                         consentRevision: local.consentRevision!, localRevision: local.revision,
-                    })).rejects.toThrow('Checkpoint locale modificato');
+                    })).rejects.toThrow('Import guest non finalizzato');
             } finally { grant.release(); }
             const visit = vi.fn();
             await expect(withKindeCandidateLocalReadiness({
