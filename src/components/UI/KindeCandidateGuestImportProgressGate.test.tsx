@@ -307,6 +307,26 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
     });
 
+    it.each(['focus', 'pageshow', 'storage'] as const)(
+        'does not rotate an active completed-account vault on %s', async eventName => {
+            await set(ESCROW_KEY, 'tlb-sealed:v1:original-escrow');
+            await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:account-completed');
+            vi.mocked(inspectKindeGuestImportCompletionLocal).mockResolvedValue({
+                format: 1, uid: UID, intentId: 'f'.repeat(32),
+                sourceDigest: 'a'.repeat(64), guestGeneration: 'c'.repeat(32),
+                guestCiphertextDigest: 'b'.repeat(64), consentRevision: 1,
+                fenceEpoch: 1, batchId: 'batch-id-1234567', d1Revision: 4, lastSeq: 10,
+                documentCount: 3, verifiedAt: new Date().toISOString(),
+            });
+            mount();
+            expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+            window.dispatchEvent(new Event(eventName));
+            expect(screen.getByText('Editor fitness account')).toBeTruthy();
+            expect(inspectKindeGuestImportCompletionLocal).toHaveBeenCalledTimes(1);
+            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        },
+    );
+
     it('holds the account editor closed if durable D1 finalization is not verified', async () => {
         const guest = 'tlb-sealed:v1:preserved-guest';
         await set(GUEST_KEY, guest);

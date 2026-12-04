@@ -118,15 +118,18 @@ export function KindeCandidateGuestImportProgressGate({
             }
         };
         const recheck = () => {
+            if (!alive || completed.current) {
+                // A finished import is now owned by the account lifecycle.
+                // Re-unlocking its vault on focus would revoke the active
+                // fitness editor's device-key capability. Account consent,
+                // session and storage fences remain enforced by that realm.
+                return;
+            }
             lifetime.current += 1;
-            if (!alive) return;
             setOutcome(null);
             setFailed(running.current);
             if (running.current) return;
-            // Do not unmount live fitness editors merely because a completed
-            // session received a focus/pageshow event. Recheck in place, and
-            // only close them if authenticated local evidence fails.
-            if (!completed.current) setPresence('checking');
+            setPresence('checking');
             void inspect();
         };
         const onPageHide = () => { lifetime.current += 1; };
