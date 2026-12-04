@@ -79,6 +79,7 @@ export async function hydrateLocal(owner: string, cloudData: UserData, months: s
             || !Number.isSafeInteger(checkpoint.consentRevision) || checkpoint.consentRevision < 1
             || (current?.revision ?? null) !== checkpoint.localRevision
             || (current && (current.consentRevision !== checkpoint.consentRevision
+                || (current.guestKindeImport && !current.guestKindeCompletion)
                 || current.cloudIntegrityFence || current.cloudflareDelivery
                 || current.cloudflareReplicaClaim || current.cloudflareReplicaRetirement)))) {
             throw new Error('Checkpoint locale modificato o transizione incompleta; archivio preservato.');
