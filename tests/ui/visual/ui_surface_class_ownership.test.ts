@@ -7,7 +7,6 @@ const CSS_PATH = 'src/styles/ui-surfaces.css';
 const UI_SOURCES = [
   'src/App.tsx',
   'src/components/UI/AccountCard.tsx',
-  'src/components/UI/AccountCardLegacy.tsx',
   'src/components/UI/ConsentOverlay.tsx',
   'src/components/UI/ErrorBoundary.tsx',
   'src/components/UI/GlobalDialog.tsx',
@@ -33,8 +32,8 @@ describe('numbered UI surface CSS ownership', () => {
   });
 
   it('detects an orphaned selector and a missing declaration', () => {
-    const selectors = classes(declaredPattern, '.ui-app-123 { color: red; } .ui-account-card-27 { color: blue; }');
-    const users = classes(referencedPattern, 'className="ui-account-card-27 ui-global-dialog-123"');
+    const selectors = classes(declaredPattern, '.ui-app-123 { color: red; } .ui-account-card-5 { color: blue; }');
+    const users = classes(referencedPattern, 'className="ui-account-card-5 ui-global-dialog-123"');
 
     expect(selectors.filter((selector) => !users.includes(selector))).toEqual(['ui-app-123']);
     expect(users.filter((selector) => !selectors.includes(selector))).toEqual(['ui-global-dialog-123']);

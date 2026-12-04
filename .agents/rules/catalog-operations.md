@@ -27,37 +27,23 @@ I file `src/lib/catalog/seedExercises.json` e `src/lib/catalog/seedFoods.json` s
 
 Se `global_catalog/manifest` non è raggiungibile, il `CatalogService` cade sul seed locale secondo il proprio boundary. Essendo quest'ultimo vuoto, il fallback restituisce **array vuoti validi**, non un catalogo popolato. L'app non va in crash e i `customItems` dell'utente continuano a funzionare. Un'eccezione di lettura IndexedDB viene ritentata una volta; se fallisce nuovamente, il seed è soltanto un fallback temporaneo in memoria, senza sovrascrivere la cache esistente su disco. Un accesso successivo può riprovare a leggere la cache.
 
-## Script di seeding (`scripts/seed-catalog.mjs`)
+## Validazione degli input e preparazione del catalogo statico
 
-Lo script pubblica versioni del `global_catalog` su Firestore usando input JSON espliciti.
+`scripts/catalog-seed-validation.mjs` conserva la validazione condivisa degli input JSON: array non vuoti,
+ID e nomi validi, identità non duplicate, macronutrienti finiti e non negativi e dimensione
+massima di 800.000 byte. È usata da `scripts/build-static-catalog.mjs`, che aggiunge
+le verifiche specifiche del formato statico immutabile.
 
-### Validazione e dry-run
+Lo script amministrativo `scripts/seed-catalog.mjs`, che scriveva `global_catalog` su
+Firestore tramite Firebase Admin, è stato ritirato: non è un percorso del client guest,
+né una via alternativa per pubblicare il catalogo Cloudflare.
+La pubblicazione del catalogo statico rimane **separata**, non automatica e soggetta
+alla verifica di provenienza, formato, manifest e origin descritta più avanti.
 
-Lo script rifiuta array vuoti, ID assenti/duplicati, nomi vuoti, macronutrienti non numerici/negativi e documenti JSON oltre 800.000 byte. La validazione/dry-run avviene prima dell'inizializzazione Firebase Admin.
-
-Con i seed bundled correnti vuoti, quindi, il comando fallisce in validazione **prima di poter scrivere**. Non documentare il contrario: la protezione contro un catalogo vuoto è intenzionale e deve restare testata.
-
-**MAY:** eseguire `--dry-run` è il percorso raccomandato per validare file esterni e deve rimanere non distruttivo.
-
-Esempio sicuro:
-
-```bash
-node scripts/seed-catalog.mjs --dry-run --project=demo-logbook-audit --version=test-1 --exercises=/percorso/esercizi.json --foods=/percorso/alimenti.json
-```
-
-### Pubblicazione reale
-
-Progetto e versione sono obbligatori. Una scrittura richiede inoltre `--confirm` uguale al progetto indicato. Il service account opzionale deve appartenere allo stesso progetto; il file resta escluso da Git. Non esiste un progetto di produzione hardcoded.
-
-**MUST:** una pubblicazione reale non usa i seed bundled vuoti. Deve ricevere input esterni espliciti, validi e non vuoti, superare prima la validazione/dry-run e puntare a un progetto verificato.
-
-**MUST:** non indebolire i guardrail `--project`, `--version`, `--confirm`, non-empty validation o project-match per rendere più comodo il seeding.
-
-La pubblicazione crea `exercises_<versione>` e `foods_<versione>`, conserva l'eventuale manifest precedente in `previous_manifest_<versione>` e aggiorna il manifest in un'unica transazione. Il riuso di una versione esistente fallisce: i documenti letti dai client precedenti non vengono sovrascritti.
-
-Il percorso di scrittura richiede una verifica isolata con Admin SDK reale prima dell'uso operativo. I test correnti coprono validazione, dry-run e ordine delle scritture di una transazione simulata con mock; non verificano una pubblicazione su Firestore reale. L'assenza di un test end-to-end contro produzione non autorizza a saltare i guardrail.
-
-Per il rollback, dopo verifica dei documenti referenziati, ripristinare il manifest archiviato mediante una procedura amministrativa approvata. Non cancellare i documenti delle versioni precedenti mentre possono essere letti da client ancora attivi.
+**MUST:** conservare i test negativi di validazione (vuoti, duplicati, macronutrienti
+invalidi, dimensioni e schema) e il vincolo di manifest scritto per ultimo nel
+builder statico. I seed bundled intenzionalmente vuoti non autorizzano una
+pubblicazione di catalogo vuoto.
 
 ## Freschezza e pubblicazione nel client
 

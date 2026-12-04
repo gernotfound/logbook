@@ -29,7 +29,6 @@ const TrainingView = lazy(loadTrainingView);
 const NutritionView = lazy(loadNutritionView);
 const DataView = lazy(loadDataView);
 const SettingsView = lazy(loadSettingsView);
-const EmailVerificationGate = lazy(() => import('./components/UI/EmailVerificationGate').then(module => ({ default: module.EmailVerificationGate })));
 const HealthConsentSuspended = lazy(() => import('./components/UI/HealthConsentSuspended').then(module => ({ default: module.HealthConsentSuspended })));
 
 const BACKGROUND_VIEW_PRELOAD_ORDER = [
@@ -282,7 +281,8 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
   }
 
   if (currentUser && emailVerificationRequired) {
-    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento verifica email" />}><EmailVerificationGate /></Suspense></>;
+    // Fail closed for a legacy-shaped Auth state: the public provider never exposes it.
+    return <BrandLoadingScreen label="Account non disponibile: verifica email richiesta" />;
   }
 
   if (!currentUser && !isGuest) {
