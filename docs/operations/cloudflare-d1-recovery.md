@@ -49,6 +49,8 @@ ripristino storico. **Aggiornamento ledger:** la lettura del 03/12/2026 dopo la 
 la procedura di custodia non delegabile, con GO specifico per qualsiasi
 esercitazione operativa e senza condividere segreti in chat o GitHub.
 
+**Checkpoint successivo — readback Cloudflare del 04/12/2026, solo letture:** D1 applicativa con **23 migrazioni** e ultimo record `0023_guest_registration_recovery.sql`, D1 Recovery ancora **5/5** con `sealed/generation=1`. Le coppie `21/5` e `22/5` sopra sono checkpoint storici, non condizioni per rilanciare SQL. La presenza dei due DB e dei binding non dimostra backup indipendenti, recuperabilità della KEK né alcuna autorizzazione al restore Production.
+
 ## Preflight delle fasi B/C: coerenza D1 + Worker, non un GO (01/12/2026)
 
 Il controllo `node scripts/check-cloudflare-recovery-phase-d1.mjs inert`
