@@ -1155,6 +1155,52 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         });
     });
 
+    it('rejects marker retirement from an ordinary writer without an explicit cancellation witness', async () => {
+        const { record } = await stage();
+        const ciphertext = await get(guestKey);
+        await expect(updateArchiveRecord<LocalEnvelope>('guest', current => {
+            if (!current) throw new Error('Missing guest');
+            return { ...current, revision: current.revision + 1, guestKindeHandoff: undefined };
+        })).rejects.toBeInstanceOf(GuestKindeTransferFrozenError);
+        expect(await get(guestKey)).toBe(ciphertext);
+        expect((await readLocal('guest'))?.guestKindeHandoff).toEqual(record);
+    });
+
+    it.each(['business', 'metadata'] as const)(
+        'rejects %s mutation of the input before a forged handoff retirement',
+        async kind => {
+            const { record } = await stage();
+            const ciphertext = await get(guestKey);
+            await expect(updateArchiveRecord<LocalEnvelope>('guest', current => {
+                if (!current) throw new Error('Missing guest');
+                // A callback may mutate the decrypted input before returning
+                // a distinct record: the fence must compare against pre-callback bytes.
+                if (kind === 'business') {
+                    if (!current.data.profile) throw new Error('Missing profile');
+                    current.data.profile.height = '999';
+                } else {
+                    current.closedWorkoutIds = ['late-writer'];
+                }
+                return { ...current, revision: current.revision + 1, guestKindeHandoff: undefined };
+            }, { guestHandoffRetirementIntentId: record.intentId }))
+                .rejects.toBeInstanceOf(GuestKindeTransferFrozenError);
+            expect(await get(guestKey)).toBe(ciphertext);
+            expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+            await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
+                kind: 'staged', source: 'intact', record,
+            });
+        },
+    );
+
+    it('keeps unchanged guest ciphertext for an identity no-op while handoff is staged', async () => {
+        const { record } = await stage();
+        const ciphertext = await get(guestKey);
+        await expect(updateArchiveRecord<LocalEnvelope>('guest', current => current))
+            .resolves.toBeUndefined();
+        expect(await get(guestKey)).toBe(ciphertext);
+        expect((await readLocal('guest'))?.guestKindeHandoff).toEqual(record);
+    });
+
     it('blocks metadata-only writes during a handoff without tampering with its ciphertext', async () => {
         const { record } = await stage();
         const ciphertext = await get(guestKey);
