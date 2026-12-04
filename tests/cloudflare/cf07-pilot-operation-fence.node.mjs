@@ -631,15 +631,14 @@ void test('paired synthetic AuthGate benchmark compares PR against exact main ba
       const before = { ...item.counters };
       const cpuBefore = process.cpuUsage();
       const start = performance.now();
-      const response = useGateway
+      const outcome = useGateway
         ? await item.gateway(request(item.f, route, body), item.gatewayEnv)
-        : (await item.f.call(uid, route, { body })).response;
+        : await item.f.call(uid, route, { body });
+      const status = useGateway ? outcome.status : outcome.response.status;
+      const data = useGateway ? await outcome.json() : outcome.body;
       const elapsedMs = performance.now() - start;
       const cpu = process.cpuUsage(cpuBefore);
-      assert.equal(response.status, 200, item.label + ' ' + scenario);
-      // The response body is read in both implementations, but outside the
-      // measured interval to keep the metric focused on the Worker invocation.
-      const data = await response.json();
+      assert.equal(status, 200, item.label + ' ' + scenario);
       const metric = {
         elapsedMs, cpuUs: cpu.user + cpu.system,
         quota: item.counters.quota - before.quota,
