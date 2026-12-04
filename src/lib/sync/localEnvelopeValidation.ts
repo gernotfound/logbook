@@ -237,7 +237,11 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ? undefined : parseGuestKindeAccountCompletion(
             record.guestKindeCompletion, canonicalOwner,
             guestKindeImport, guestKindeD1Acknowledgement);
-    if (guestKindeD1Acknowledgement && !guestKindeCompletion
+    const originalGuestReplica = Boolean(guestKindeD1Acknowledgement && replica
+        && replica.slot === guestKindeD1Acknowledgement.replica.slot
+        && replica.replicaId === guestKindeD1Acknowledgement.replica.replicaId
+        && replica.generation === guestKindeD1Acknowledgement.replica.generation);
+    if (guestKindeD1Acknowledgement && (!guestKindeCompletion || originalGuestReplica)
         && pending.some(op => op.seq <= guestKindeD1Acknowledgement.lastSeq)) {
         throw new Error('ACK D1 import incompatibile con un journal non concluso.');
     }
@@ -245,6 +249,10 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
     // readback, not the current replica/sequence of subsequent account edits.
     if (guestKindeD1Acknowledgement && cloudflareDelivery && (
         cloudflareDelivery.batch.expectedRevision < guestKindeD1Acknowledgement.revision
+        || (originalGuestReplica && (
+            cloudflareDelivery.batch.lastSeq <= guestKindeD1Acknowledgement.lastSeq
+            || cloudflareDelivery.operations[0]?.seq <= guestKindeD1Acknowledgement.lastSeq
+        ))
         || (!guestKindeCompletion && (
             cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision
             || cloudflareDelivery.batch.lastSeq <= guestKindeD1Acknowledgement.lastSeq
