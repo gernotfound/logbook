@@ -151,7 +151,6 @@ describe('Viewport CSS and source conformance', () => {
                 '.border-t',
                 '.p-4',
                 '.p-8',
-                '.p-10',
                 '.p-12',
                 '.pb-10',
                 '.mt-15',
@@ -161,10 +160,19 @@ describe('Viewport CSS and source conformance', () => {
                 '.gap-10'
             ];
 
+            // The utilities pinned here must also have static JSX consumers.
+            const referencedClasses = new Set(
+                fs.globSync('src/**/*.tsx').flatMap((file) =>
+                    [...fs.readFileSync(file, 'utf8').matchAll(/\bclassName="([^"]*)"/g)]
+                        .flatMap((match) => match[1].split(/\s+/))
+                )
+            );
+
             for (const util of requiredUtilities) {
                 const escaped = util.replace('.', '\\.');
                 const regex = new RegExp(`${escaped}\\s*\\{`);
                 expect(globalCss, `Missing live utility class ${util} in global.css`).toMatch(regex);
+                expect(referencedClasses.has(util.slice(1)), `Orphan utility ${util}: no static JSX consumer`).toBe(true);
             }
         });
 
