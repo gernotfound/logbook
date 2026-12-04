@@ -92,15 +92,16 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         useAppStore.getState().setSyncing(false);
     });
 
-    it('shows the email-verification barrier before account views or navigation', async () => {
+    it('fails closed for an unverified legacy-shaped account without mounting account or guest UI', () => {
         authState.currentUser = { uid: 'pending-email' };
         authState.isGuest = false;
         authState.emailVerificationRequired = true;
         render(<App />);
-        expect(await screen.findByRole('heading', { name: 'Verifica la tua email' })).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Account non disponibile: verifica email richiesta' })).toBeTruthy();
         expect(screen.queryByText('Home view')).toBeNull();
+        expect(screen.queryByTestId('kinde-identity-entry')).toBeNull();
         expect(screen.queryByTestId('bottom-nav')).toBeNull();
-        expect(screen.getByTestId('global-dialog')).toBeTruthy();
+        expect(screen.queryByTestId('global-dialog')).toBeNull();
     });
 
     it('mounts only the identity Kinde account entry for unauthenticated visitors', () => {
