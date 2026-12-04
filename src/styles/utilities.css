@@ -37,11 +37,8 @@
 .font-bold { font-weight: 700; }
 .font-semibold { font-weight: 600; }
 .text-center { text-align: center; }
-.overflow-y-auto { overflow-y: auto; }
 .items-center { align-items: center; }
 .transition { transition: background-color 0.15s; }
-.cursor-pointer { cursor: pointer; }
-.flex-wrap { flex-wrap: wrap; }
 .block { display: block; }
 .safe-top { padding-top: env(safe-area-inset-top); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
