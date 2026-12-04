@@ -2,7 +2,7 @@
 // must be deliberately enabled in the frontend Worker configuration after GO.
 // Never fall back to Static Assets for recognized API paths.
 import { edgeOAuthRateBucket, edgeSessionRateKey, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
-import { candidateApiRoutePolicy } from './api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
 import { KINDE_DELETION_WEBHOOK_PATH, MAX_KINDE_WEBHOOK_BYTES } from './auth/kinde-deletion-webhook.mjs';
 
 const KINDE_ROUTES = new Map([
@@ -18,6 +18,7 @@ const KINDE_ROUTES = new Map([
   ['/api/auth/logout', 'POST'],
 ]);
 const MAX_CALLBACK_QUERY_BYTES = 4_096;
+const PILOT_PREFLIGHT_TIMEOUT_MS = 10_000;
 const FORWARDED = [
   'accept', 'accept-language', 'content-type', 'cookie', 'origin',
   'sec-fetch-site', 'x-csrf-token',
@@ -50,6 +51,44 @@ function permittedRoute(path) {
   if (policy?.public === true && Number.isSafeInteger(policy.maxBodyBytes)
     && policy.maxBodyBytes >= 0) return { binding: 'D1_API', method: 'POST', maxBodyBytes: policy.maxBodyBytes };
   return null;
+}
+
+// An edge route must never be enough to grant fitness. The service binding
+// must return the exact 204 pilot witness after checking the *current* Kinde
+// session and independent Recovery. No document body is sent during preflight.
+async function requireCandidatePilotWitness(request, env, service, path, headers) {
+  const pilotHeaders = new Headers();
+  for (const key of ['origin', 'cookie', 'x-csrf-token', 'sec-fetch-site']) {
+    const value = headers.get(key);
+    if (value !== null) pilotHeaders.set(key, value);
+  }
+  pilotHeaders.set('x-original-route', path);
+  const controller = new AbortController();
+  const expired = Symbol('pilot-preflight-timeout');
+  let timer;
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(() => { controller.abort(); resolve(expired); }, PILOT_PREFLIGHT_TIMEOUT_MS);
+  });
+  try {
+    const witness = await Promise.race([
+      service.fetch(new Request(env.APP_ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH, {
+        method: 'POST', headers: pilotHeaders, redirect: 'manual', signal: controller.signal,
+      })),
+      deadline,
+    ]);
+    if (!(witness instanceof Response) || witness === expired
+      || controller.signal.aborted || witness.type === 'opaque'
+      || witness.type === 'opaqueredirect' || witness.type === 'error') return denied(503);
+    if ([401, 403, 429].includes(witness.status)) return denied(witness.status);
+    const directives = witness.headers.get('cache-control')?.toLowerCase().split(',') ?? [];
+    if (witness.status !== 204 || witness.body !== null
+      || witness.headers.has('set-cookie') || witness.headers.has('location')
+      || (witness.headers.get('content-length') !== null
+        && witness.headers.get('content-length') !== '0')
+      || !directives.some(value => value.trim() === 'no-store')) return denied(503);
+    return null;
+  } catch { return denied(503); }
+  finally { clearTimeout(timer); controller.abort(); }
 }
 
 /**
@@ -115,6 +154,13 @@ export async function routeCandidateFirstPartyApi(request, env, { enforcePublicS
     '/api/auth/kinde/transfer/status'].includes(url.pathname)) {
     const transfer = request.headers.get('x-logbook-guest-transfer-intent');
     if (transfer !== null) headers.set('x-logbook-guest-transfer-intent', transfer);
+  }
+  if (route.binding === 'D1_API' && requiresCandidatePilotAdmission(url.pathname)) {
+    const rejected = await requireCandidatePilotWitness(request, env, service, url.pathname, headers);
+    if (rejected) return rejected;
+    // The preflight is not a lasting grant. The private D1 handler must
+    // independently recheck session, consent and Recovery on the real request.
+    if (request.bodyUsed || request.signal.aborted) return denied(503);
   }
   let response;
   try {
