@@ -2193,6 +2193,26 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         })).toEqual({ kind: 'reconciliation-required' });
     });
 
+    it('rejects a customized remote nutrition plan during an ACKed partial import', async () => {
+        const f = await preparedGuestPartialD1Readback();
+        const modified = new Map(f.documents);
+        const root = modified.get('')!;
+        modified.set('', { ...root, business: { ...root.business,
+            nutritionPlanning: { ...defaultUserDataFallback.nutritionPlanning,
+                weight: 99 },
+        } });
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
+            .mockResolvedValue({ ...f.observation, checkpoint: {
+                ...f.observation.checkpoint, documents: modified,
+            } });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(await get('logbook:v2:' + OWNER)).toBe(f.originalAccount);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
     it('refuses partial progress if a second tab edits the durable journal after the cloud scan', async () => {
         const f = await preparedGuestPartialD1Readback();
         vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)

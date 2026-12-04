@@ -2,8 +2,7 @@ import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { removeUndefinedValuesForFirestore } from '../utils/object';
-import { createDefaultNutritionPlanning } from '../nutritionDefaults';
-import { NutritionPlanningSchema } from '../schemas/schema_nutrition';
+import { normalizeGuestImportReadbackBusiness } from './guestKindeImportBusinessEquivalence';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import type { CloudReplicaControlSnapshot } from './cloudReplicaTransport';
 import { projectDocuments, applyRemoteDocuments, type DocumentData } from './documentProjection';
@@ -112,8 +111,6 @@ export function proveGuestKindeImportPrefix(
 
     const cloudBusiness = new Map<string, DocumentData>();
     const originals = projectDocuments(source, catalog);
-    const rootDefault = NutritionPlanningSchema.parse(createDefaultNutritionPlanning());
-    const emptyDefault = NutritionPlanningSchema.parse({});
     for (const [path, expectedSeq] of confirmedPaths) {
         const observed = checkpoint.documents.get(path);
         const accountMeta = local.syncMetaByDocument[path];
@@ -130,22 +127,10 @@ export function proveGuestKindeImportPrefix(
             || writer.consentRevision !== ack.consentRevision
             || writer.seq !== expectedSeq) return null;
 
-        const root = path === '' && observed.business.legalConsent === null
-            ? { ...observed.business, legalConsent: sourceBusiness.legalConsent }
-            : observed.business;
-        const harmlessPlan = (plan: unknown) =>
-            equal(plan, rootDefault) || equal(plan, emptyDefault);
-        const defaultVsNull = path === ''
-            && sourceBusiness.nutritionPlanningOrigin !== 'user-edited'
-            && root.nutritionPlanningOrigin !== 'user-edited'
-            && ((sourceBusiness.nutritionPlanning === null
-                    && harmlessPlan(root.nutritionPlanning))
-                || (root.nutritionPlanning === null
-                    && harmlessPlan(sourceBusiness.nutritionPlanning)));
-        const business = defaultVsNull
-            ? { ...root, nutritionPlanning: sourceBusiness.nutritionPlanning }
-            : root;
-        if (!equal(business, sourceBusiness)) return null;
+        if (!equal(
+            normalizeGuestImportReadbackBusiness(path, observed.business, sourceBusiness),
+            sourceBusiness,
+        )) return null;
         cloudBusiness.set(path, path === ''
             ? { ...observed.business, legalConsent: source.legalConsent }
             : observed.business);
