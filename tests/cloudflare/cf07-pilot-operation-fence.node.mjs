@@ -701,7 +701,8 @@ void test('paired synthetic AuthGate benchmark compares PR against exact main ba
       }
       item.samples.set(scenario, samples);
     };
-    for (let i = 0; i < 8; i += 1) {
+    // Use 24 paired batches to reduce tail-percentile noise from a small sample.
+    for (let i = 0; i < 24; i += 1) {
       for (const item of i % 2 === 0 ? cases : [...cases].reverse()) {
         await concurrentBatch(item, 'concurrent-control', '/v1/sync/control', {});
         await concurrentBatch(item, 'concurrent-replay', '/v1/sync/commit', lastInput);
