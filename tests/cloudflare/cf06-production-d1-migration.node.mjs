@@ -188,6 +188,25 @@ void test('exact-main gate denies stale, unverified or non-manual migration', as
     verifyGate: async () => { throw new Error('CodeQL failed'); } }), /CodeQL failed/);
 });
 
+void test('0023 D1 read-only preflight and postflight consume the same token env supplied by the workflow', () => {
+  const workflow = readFileSync('.github/workflows/cloudflare-d1-production-migrations.yml', 'utf8');
+  const verifier = readFileSync('scripts/verify-cf03-0023-d1-migration.mjs', 'utf8');
+  assert.match(verifier, /token: process\\.env\\.CLOUDFLARE_API_TOKEN,/);
+  assert.doesNotMatch(verifier, /token: process\\.env\\.CLOUDFLARE_D1_API_TOKEN,/);
+  for (const phase of ['before', 'after']) {
+    const step = workflow.split(/\\n\\s+- name: /).find(item =>
+      item.includes('run: node scripts/verify-cf03-0023-d1-migration.mjs ' + phase));
+    assert.ok(step, 'missing migration ' + phase + ' readback step');
+    assert.match(step, /CLOUDFLARE_ACCOUNT_ID: \\$\\{\\{ vars\\.CLOUDFLARE_ACCOUNT_ID \\}\\}/);
+    assert.match(step, /CLOUDFLARE_API_TOKEN: \\$\\{\\{ secrets\\.CLOUDFLARE_D1_API_TOKEN \\}\\}/);
+    assert.doesNotMatch(step, /CLOUDFLARE_D1_API_TOKEN: \\$\\{\\{/);
+  }
+  const apply = workflow.split(/\\n\\s+- name: /).find(item =>
+    item.includes('npx --yes wrangler@4.159.0 d1 migrations apply'));
+  assert.ok(apply, 'missing reviewed Wrangler migration step');
+  assert.match(apply, /CLOUDFLARE_API_TOKEN: \\$\\{\\{ secrets\\.CLOUDFLARE_D1_API_TOKEN \\}\\}/);
+});
+
 void test('one-off reviewed migration workflow cannot run on branch or without exact gate', () => {
   const file = readFileSync('.github/workflows/cloudflare-d1-production-migrations.yml', 'utf8');
   assert.match(file, /workflow_dispatch:/);
