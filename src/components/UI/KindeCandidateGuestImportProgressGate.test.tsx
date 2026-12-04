@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { clear, get, set } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateGuestImportProgressGate } from './KindeCandidateGuestImportProgressGate';
 import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
@@ -126,8 +126,11 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
     });
 
-    it('does not turn a verified prefix into full completion and resumes explicitly', async () => {
-        await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
+    it('continues a verified D1 prefix automatically, without treating it as cutover', async () => {
+        const originalGuest = 'tlb-sealed:v1:guest-retained';
+        const escrow = 'tlb-sealed:v1:account-escrow';
+        await set(GUEST_KEY, originalGuest);
+        await set(ESCROW_KEY, escrow);
         vi.mocked(runKindeGuestImportD1Candidate)
             .mockResolvedValueOnce({
                 kind: 'account-prefix-confirmed-guest-intact',
@@ -139,11 +142,102 @@ describe('Kinde candidate guest D1 progress gate', () => {
             });
         mount();
         fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
-        expect(await screen.findByText(/Verificati 2 documenti/)).toBeTruthy();
-        expect(screen.queryByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
         expect(await screen.findByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
+        expect(await get(GUEST_KEY)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+    });
+
+    it('bounds automatic continuation to eight confirmed prefixes and requires another explicit run', async () => {
+        const escrow = 'tlb-sealed:v1:large-account-escrow';
+        const guest = 'tlb-sealed:v1:large-guest';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, escrow);
+        let round = 0;
+        vi.mocked(runKindeGuestImportD1Candidate).mockImplementation(async () => {
+            round += 1;
+            return {
+                kind: 'account-prefix-confirmed-guest-intact',
+                revision: round + 2, confirmedDocumentCount: round,
+                remainingDocumentCount: 12 - round, remainingBatchCount: 12 - round,
+            };
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/Verificati 8 documenti/)).toBeTruthy();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(8);
+        expect(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe(guest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
+    });
+
+    it('refuses to spin when a subsequent prefix does not advance its D1 revision', async () => {
+        await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
+        vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValue({
+            kind: 'account-prefix-confirmed-guest-intact',
+            revision: 3, confirmedDocumentCount: 2,
+            remainingDocumentCount: 3, remainingBatchCount: 2,
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:retained');
+    });
+
+    it('stops automatic continuation after a lost response and preserves original ciphertext', async () => {
+        const guest = 'tlb-sealed:v1:guest-not-deleted';
+        const escrow = 'tlb-sealed:v1:account-not-deleted';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, escrow);
+        vi.mocked(runKindeGuestImportD1Candidate)
+            .mockResolvedValueOnce({
+                kind: 'account-prefix-confirmed-guest-intact',
+                revision: 3, confirmedDocumentCount: 2,
+                remainingDocumentCount: 1, remainingBatchCount: 1,
+            })
+            .mockRejectedValueOnce(new Error('Lost D1 receipt'));
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe(guest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
+    });
+
+    it('does not continue a stale prefix after the tab loses its foreground lease', async () => {
+        const guest = 'tlb-sealed:v1:original-guest';
+        const escrow = 'tlb-sealed:v1:original-escrow';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, escrow);
+        let release!: (result: Awaited<ReturnType<typeof runKindeGuestImportD1Candidate>>) => void;
+        vi.mocked(runKindeGuestImportD1Candidate).mockImplementationOnce(
+            () => new Promise<Awaited<ReturnType<typeof runKindeGuestImportD1Candidate>>>(
+                resolve => { release = resolve; },
+            ),
+        );
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        await waitFor(() => expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1));
+        window.dispatchEvent(new Event('focus'));
+        await act(async () => {
+            release({
+                kind: 'account-prefix-confirmed-guest-intact',
+                revision: 3, confirmedDocumentCount: 2,
+                remainingDocumentCount: 1, remainingBatchCount: 1,
+            });
+        });
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText(/Verificati 2 documenti/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' })
+            .hasAttribute('disabled')).toBe(false);
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe(guest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
     });
 
     it('resumes an already imported account without generic account bootstrap or duplicate import', async () => {
