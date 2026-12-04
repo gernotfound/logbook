@@ -17,6 +17,7 @@ import { parseRetiredReplicaTransferDraft, type RetiredReplicaTransferDraft } fr
 import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './guestKindeHandoffRecord';
 import { parseGuestKindeAccountImportRecord, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
+import { parseGuestKindeAccountCompletion, type GuestKindeAccountCompletion } from './guestKindeAccountCompletionRecord';
 import {
     coversVectorClock, parseSemanticOperation, parseSyncMeta, parseVectorClock,
     type SemanticOperation, type SyncMeta, type VectorClock,
@@ -56,6 +57,8 @@ interface LocalEnvelopeV5 {
     guestKindeImport?: GuestKindeAccountImportRecord;
     // Durable D1 hash-bound receipt plus local ACK, never a guest purge grant.
     guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement;
+    // Account-only proof of a complete D1 readback. The guest remains frozen.
+    guestKindeCompletion?: GuestKindeAccountCompletion;
     revision: number;
     // Persistent owner-scoped barrier for unverified cloud snapshots.
     cloudIntegrityFence?: string;
@@ -230,6 +233,10 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
     const guestKindeD1Acknowledgement = record.guestKindeD1Acknowledgement === undefined
         ? undefined : parseGuestKindeD1Acknowledgement(
             record.guestKindeD1Acknowledgement, canonicalOwner, guestKindeImport);
+    const guestKindeCompletion = record.guestKindeCompletion === undefined
+        ? undefined : parseGuestKindeAccountCompletion(
+            record.guestKindeCompletion, canonicalOwner,
+            guestKindeImport, guestKindeD1Acknowledgement);
     if (guestKindeD1Acknowledgement
         && pending.some(op => op.seq <= guestKindeD1Acknowledgement.lastSeq)) {
         throw new Error('ACK D1 import incompatibile con un journal non concluso.');
@@ -267,6 +274,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ...(guestKindeHandoff ? { guestKindeHandoff } : {}),
         ...(guestKindeImport ? { guestKindeImport } : {}),
         ...(guestKindeD1Acknowledgement ? { guestKindeD1Acknowledgement } : {}),
+        ...(guestKindeCompletion ? { guestKindeCompletion } : {}),
         revision: record.revision,
     };
 }

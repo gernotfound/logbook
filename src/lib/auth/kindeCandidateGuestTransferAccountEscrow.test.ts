@@ -13,6 +13,7 @@ import type { CloudReplicaBatch } from '../sync/cloudReplicaTransport';
 import { deliverKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Delivery';
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
 import { runKindeGuestImportD1Candidate } from './kindeCandidateGuestTransferD1Orchestrator';
+import { finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal } from './kindeCandidateGuestTransferCompletion';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { cancelKindeGuestTransferSafely } from './kindeCandidateGuestTransferCancellation';
@@ -2659,5 +2660,103 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get('logbook:v2:' + OWNER)).toBe(original);
     });
 
+
+    it('finalizes only after full D1 AEAD readback and restores the authenticated owner marker', async () => {
+        const f = await preparedGuestD1Orchestration();
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
+
+        const before = (await readLocal(OWNER))!;
+        expect(before.guestKindeCompletion).toBeUndefined();
+        const done = await finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 15),
+        });
+        expect(done).toMatchObject({ kind: 'account-import-finalized-guest-preserved' });
+        const after = (await readLocal(OWNER))!;
+        expect(after.revision).toBe(before.revision + 1);
+        expect(after.guestKindeCompletion).toMatchObject({
+            uid: UID, intentId: before.guestKindeImport!.intentId,
+            sourceDigest: before.guestKindeImport!.sourceDigest,
+            d1Revision: before.guestKindeD1Acknowledgement!.revision,
+            lastSeq: before.guestKindeD1Acknowledgement!.lastSeq,
+            guestCiphertextDigest: (await readGuestKindeAccountEscrow(OWNER))!.guestCiphertextDigest,
+        });
+        expect(after.data).toEqual(before.data);
+        expect(after.pending).toEqual(before.pending);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(await inspectKindeGuestImportCompletionLocal({
+            expected: principal, stillCurrent: () => true,
+        })).toEqual(after.guestKindeCompletion);
+        expect(f.receipts.size).toBe(2);
+
+        const savedBytes = await get('logbook:v2:' + OWNER);
+        expect(await finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 3),
+        })).toEqual(done);
+        expect(await get('logbook:v2:' + OWNER)).toBe(savedBytes);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(f.commit).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not finalize an acknowledged but incomplete D1 prefix', async () => {
+        const f = await preparedGuestD1Orchestration();
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 40), maxBatches: 1,
+        })).toMatchObject({ kind: 'account-prefix-confirmed-guest-intact' });
+        const beforeBytes = await get('logbook:v2:' + OWNER);
+        expect(await finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 3),
+        })).toEqual({ kind: 'account-import-not-finalized' });
+        expect(await get('logbook:v2:' + OWNER)).toBe(beforeBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect((await readLocal(OWNER))?.guestKindeCompletion).toBeUndefined();
+        expect(f.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses completion when original guest ciphertext changed after full remote ACK', async () => {
+        const f = await preparedGuestD1Orchestration();
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
+        const bytes = await get('logbook:v2:' + OWNER);
+        await set(guestKey, 'tlb-sealed:v1:guest-replaced-after-readback');
+        await expect(finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 6),
+        })).rejects.toThrow();
+        expect(await get('logbook:v2:' + OWNER)).toBe(bytes);
+        expect((await readLocal(OWNER))?.guestKindeCompletion).toBeUndefined();
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+        expect(f.commit).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not re-open an owner completion after source consent withdrawal', async () => {
+        const f = await preparedGuestD1Orchestration();
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
+        await finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 15),
+        });
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        const ownerBytes = await get('logbook:v2:' + OWNER);
+        await expect(inspectKindeGuestImportCompletionLocal({
+            expected: principal, stillCurrent: () => true,
+        })).rejects.toThrow();
+        expect(await get('logbook:v2:' + OWNER)).toBe(ownerBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
 
 });
