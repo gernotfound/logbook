@@ -182,7 +182,13 @@ async function authorize(request, env) {
       new TextEncoder().encode(PILOT_UID_CONTEXT + row.uid));
     const actual = Array.from(new Uint8Array(digest),
       byte => byte.toString(16).padStart(2, '0')).join('');
-    if (!equalHash(actual, expected)) return json({ error: 'unauthorized' }, 403);
+    if (!equalHash(actual, expected)) {
+      // The private D1 pilot flow historically reports a failed pilot
+      // attestation as unavailable, not as a revoked account session.
+      return initialPilot === 'v1'
+        ? json({ error: 'pilot-unavailable' }, 503)
+        : json({ error: 'unauthorized' }, 403);
+    }
   }
   // With the opt-in enabled, a restored active principal/session cannot
   // bypass a terminal erasure decision in the independent Recovery D1.
