@@ -15,8 +15,9 @@ lo schema disponibile prima di un deploy. Per nuovi contratti verificare
 sempre il preflight e il postflight D1 applicativa e Recovery separata,
 i binding e il lease exact-main, senza rieseguire migrazioni già applicate.
 
-**Predisposizione candidato 0023, non applicata (04/12):** la PR
-schema-only `feat/cf03-0023-schema-preflight-20261204` include il file SQL
+**Schema 0023 integrato su main, non applicato a D1 Production (04/12):**
+la [PR #1669](https://github.com/gernotfound/logbook/pull/1669) ha
+integrato il file SQL
 additivo, il suo hash pin-nato, l'inventario GDPR/erasure aggiornato,
 la verifica integrale di DDL/ledger e il workflow manuale main-only.
 Non modifica il callback OAuth, l'AuthGate o la UI pubblica. La verifica
@@ -24,8 +25,8 @@ periodica D1 accetta temporaneamente **solo** gli schemi 22 e 23, confrontando
 tutti gli oggetti SQL e il ledger completo con le fonti pin-nate, per non
 generare falsi allarmi prima/dopo la migrazione autorizzata. Questa
 tolleranza transitoria va rimossa nel successivo rilascio del Worker
-che richiederà esclusivamente 23. Il semplice merge di questa PR non
-applica il nuovo SQL: richiede un GO **specifico** per la sola D1
+che richiederà esclusivamente 23. Il merge #1669 non ha
+applicato il nuovo SQL: richiede un GO **specifico** per la sola D1
 applicativa Production e un postflight distinto; Recovery rimane separata.
 La PR #1668 che usa la nuova tabella non è rilasciabile prima di tale
 attestazione. Nessun GO fitness o dato utente è implicito.
@@ -95,7 +96,11 @@ di ogni eventuale conflitto richiedono ancora la transazione futura.
 
 **Audit del candidato #1667 (04/12/2026, solo codice non pubblico):** le tre schermate candidate invalidano verifiche e invii in corso ai cambi di scheda, focus, visibility e ripristino pagina. Il freeze IndexedDB opera soltanto per schede con codice aggiornato; una vecchia PWA ancora in memoria può scrivere e invalidare il digest originale. Il confronto del ciphertext prima/dopo l'invio è un controllo di coerenza, **non** una barriera universale contro vecchi writer. Serve una prova negativa multitab/versioni miste al boundary di salvataggio, con eventuale blocco durevole della generazione prima del cutover.
 
-**Recovery della nuova ammissione Kinde da provare:** sul Worker il primo INSERT D1 del principal deve risultare `changes=1`; se il callback fallisce **dopo** quell'INSERT ma **prima** della sessione verificata, il retry ordinario non risulta più una nuova ammissione. Non riqualificare quel principal come nuovo sulla sola dichiarazione client e non importare implicitamente in account esistenti: mantenere il guest congelato e costruire un percorso di recupero server-bound, idempotente e dimostrabile che distingua il tentativo originale da un login successivo. Coprire con test un errore della registrazione della destinazione di cancellazione, ACK/sessione perso, scadenza OAuth, cambio owner ed esito ambiguo.
+**Candidato #1668 — registrazione Kinde interrompibile (04/12, PR draft):** la migration D1 applicativa `0023_guest_registration_recovery.sql` aggiunge una prova persistente e immutabile `uid ↔ digest intento guest`. In un unico `D1DatabaseSession.batch` il Worker inserisce prima la prova se il principal non esiste, poi il nuovo principal con FK differita, imponendo un commit o rollback comune. Una successiva autenticazione OIDC *fresca* riprende la stessa registrazione esclusivamente se UID, digest, stato attivo ed epoch originale coincidono; account preesistenti o altri intenti restano esclusi. La vecchia 0022 rimane immutabile e il controllo del nuovo schema è pin-nato con verifica del ledger D1 22→23 e Recovery invariata. Il digest associato all'account non è eliminabile durante una revoca o una disabilitazione; viene cancellato automaticamente quando il principal raggiunge lo stato terminale `deleted`.
+
+**Gate D1 0023:** il SQL è su `main` ma **non sulla D1 applicativa Production**. Il Worker runtime di #1668 resta esclusivamente candidato su branch fino a CI exact-SHA riuscita e readback 23/5 della migrazione 0023 sulla D1 applicativa Production, già autorizzata dal PO ma non eseguita al controllo del 04/12/2026 (preflight 22/5). Non assumere che `wrangler deploy` applichi SQL. Il retry dopo principal creato ma prima della sessione è coperto da fixture sintetiche; il caso di cookie persi dopo l'emissione ora usa la rotazione atomica del testimone 0022 nella sessione ancora attiva, validata soltanto su fixture e non in Production. Restano aperti la verifica di retry live, la concorrenza multi-tab/versioni PWA e la prova fitness D1 reale. Non effettuare login sanitario Production per verificare questo candidato.
+
+**Cookie/sessione persi dopo emissione:** il candidato #1668 sostituisce in modo atomico un'unica sessione guest ancora attiva solo dopo un nuovo callback OIDC Kinde e la stessa prova immutabile UID+digest registrata in D1. Il precedente cookie viene invalidato dalla rotazione di token e CSRF; nessun nuovo collegamento ad account diversi, nessuna sessione revocata/scaduta viene riaperta. La perdita dei cookie non è ancora collaudata su Cloudflare Production; fixture sintetiche testano recupero, sessione precedente invalidata, revoca e scadenza. La UI pubblica resta disabilitata.
 
 **Gate successivo:** completare il recupero end-to-end con UI pubblica ancora disabilitata, le protezioni contro writer delle vecchie schede e i casi non osservabili, la verifica dei conflitti D1/account e un readback Cloudflare reale solo dopo C0–C5 e GO C6 per il collaudo sanitario. Nessun cleanup guest, attivazione fitness o scrittura sanitaria Production è implicito nel completamento del codice. Lo stato e la priorità operativa sono nella #1063.
 

@@ -21,9 +21,10 @@ export class KindePrincipalProvisionError extends Error {
  * owner ID. It contains neither email nor health data and avoids an
  * unverified, client-provided UID or a race between separate identity tables.
  * Deleted/disabled principals are not recreated or reactivated on sign-in.
- * A guest-transfer registration MUST insert a previously absent LogBook
- * principal. The primary D1 INSERT result is the admission authority, not
- * the hosted Kinde prompt, email address, or browser-provided intent mode.
+ * The original guest registration admits a new principal and its immutable
+ * intent digest in one D1 batch. Only a fresh, verified Kinde callback with
+ * that SAME server-stored digest may resume an interrupted admission. This
+ * cannot adopt an unrelated or previously existing LogBook account.
  */
 export function createKindePrincipalProvisioner(
   configuration, keySet, ensureErasureTarget = null, requireAccountAccess = null,
@@ -32,8 +33,9 @@ export function createKindePrincipalProvisioner(
     throw new TypeError('invalid-kinde-principal-dependencies');
   }
   const verifyLoginProof = createKindeLoginProofVerifier(configuration, keySet);
-  return async function provisionVerifiedPrincipal(db, oauthTokens, trustedNonce, requireNewLogBookAccount = false) {
-    if (typeof requireNewLogBookAccount !== 'boolean') throw new KindePrincipalProvisionError();
+  return async function provisionVerifiedPrincipal(db, oauthTokens, trustedNonce, guestRegistrationHash = null) {
+    if (guestRegistrationHash !== null && (typeof guestRegistrationHash !== 'string'
+      || !/^[a-f0-9]{64}$/.test(guestRegistrationHash))) throw new KindePrincipalProvisionError();
     if (!db || typeof db.withSession !== 'function') {
       throw new KindePrincipalProvisionError();
     }
@@ -60,15 +62,45 @@ export function createKindePrincipalProvisioner(
       // The read follows the insert on one primary-started D1 session.
       // An ambiguous/failed write never returns a UID or an auth success.
       const session = db.withSession('first-primary');
-      const inserted = await session.prepare(`
+      const insert = session.prepare(`
         INSERT INTO auth_principals(uid, status, verified_at_ms, auth_epoch)
         VALUES (?, 'active', ${D1_NOW_MS}, 1)
         ON CONFLICT(uid) DO NOTHING
-      `).bind(uid).run();
-      if (inserted?.success !== true
-        || ![0, 1].includes(inserted.meta?.changes)
-        || (requireNewLogBookAccount && inserted.meta.changes !== 1)) {
-        throw new Error('unproven-insert');
+      `).bind(uid);
+      if (guestRegistrationHash === null) {
+        const inserted = await insert.run();
+        if (inserted?.success !== true || ![0, 1].includes(inserted.meta?.changes)) {
+          throw new Error('unproven-insert');
+        }
+      } else {
+        if (typeof session.batch !== 'function') throw new Error('missing-atomic-batch');
+        // D1 executes batch statements as ONE SQLite transaction. The
+        // deferred FK permits the immutable witness to be inserted BEFORE
+        // its principal, but only when no principal already exists. The
+        // conditional principal INSERT then requires that exact witness.
+        // This is independent of changes() or any client-claimed status.
+        const outcomes = await session.batch([
+          session.prepare(`
+            INSERT INTO kinde_guest_registration_bindings(uid, guest_transfer_hash)
+            SELECT ?, ? WHERE NOT EXISTS (
+              SELECT 1 FROM auth_principals WHERE uid = ?
+            ) ON CONFLICT(uid) DO NOTHING
+          `).bind(uid, guestRegistrationHash, uid),
+          session.prepare(`
+            INSERT INTO auth_principals(uid, status, verified_at_ms, auth_epoch)
+            SELECT ?, 'active', ${D1_NOW_MS}, 1
+            WHERE EXISTS (
+              SELECT 1 FROM kinde_guest_registration_bindings
+              WHERE uid = ? AND guest_transfer_hash = ?
+            ) ON CONFLICT(uid) DO NOTHING
+          `).bind(uid, uid, guestRegistrationHash),
+        ]);
+        if (!Array.isArray(outcomes) || outcomes.length !== 2
+          || outcomes.some(result => result?.success !== true
+            || ![0, 1].includes(result.meta?.changes))
+          || outcomes[0].meta.changes !== outcomes[1].meta.changes) {
+          throw new Error('unproven-guest-admission');
+        }
       }
       const principal = await session.prepare(`
         SELECT uid, status, verified_at_ms, auth_epoch, ${D1_NOW_MS} AS observed_at_ms
@@ -81,6 +113,18 @@ export function createKindePrincipalProvisioner(
         || !Number.isSafeInteger(principal.auth_epoch)
         || principal.auth_epoch < 1) {
         throw new Error('principal-not-active');
+      }
+      if (guestRegistrationHash !== null) {
+        // An ambiguous previous callback may have inserted the principal,
+        // but only the original server-bound intent can recover the admission.
+        const binding = await session.prepare(`
+          SELECT guest_transfer_hash FROM kinde_guest_registration_bindings
+          WHERE uid = ?
+        `).bind(uid).first();
+        if (principal.auth_epoch !== 1
+          || binding?.guest_transfer_hash !== guestRegistrationHash) {
+          throw new Error('guest-registration-not-bound-to-new-principal');
+        }
       }
       // The provider identity is recoverable for account deletion only after
       // a verified OIDC callback. A required enrollment failure must prevent

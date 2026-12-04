@@ -109,7 +109,7 @@ void test('0022 Production verifier requires full DDL, exact 21→22 ledger and 
     { phase: 'before', appMigrations: 21, recoveryMigrations: 5, recovery: 'sealed', providerWrites: 0 });
   assert.deepEqual(verifyGuestMigrationSnapshot(snapshot('after'), 'after'),
     { phase: 'after', appMigrations: 22, recoveryMigrations: 5, recovery: 'sealed', providerWrites: 0 });
-  const periodic = verifyCf02ProductionSchema(snapshot('after'));
+  const periodic = verifyCf02ProductionSchema(snapshot('after'), { historicalNames: manifests.app });
   assert.equal(periodic.application.migrations, 22);
   assert.equal(periodic.recovery.migrations, 5);
   assert.throws(() => verifyGuestMigrationSnapshot(snapshot('before'), 'after'), /ledger mismatch/);
