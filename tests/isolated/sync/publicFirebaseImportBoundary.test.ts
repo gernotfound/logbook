@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
-import ts from 'typescript';
+import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
 
 const ROOTS = [
@@ -29,17 +29,18 @@ function resolveSource(importer: string, specifier: string): string | null {
     return null;
 }
 
-function imports(source: ts.SourceFile): string[] {
+function imports(text: string): string[] {
+    const program = parse(text, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] }).program;
     const result: string[] = [];
-    for (const node of source.statements) {
-        if (!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) continue;
-        const clause = ts.isImportDeclaration(node) ? node.importClause : undefined;
-        if (ts.isExportDeclaration(node) && node.isTypeOnly) continue;
-        if (clause?.isTypeOnly) continue;
-        if (clause && !clause.name && clause.namedBindings && ts.isNamedImports(clause.namedBindings)
-            && clause.namedBindings.elements.every(item => item.isTypeOnly)) continue;
-        if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-            result.push(node.moduleSpecifier.text);
+    for (const node of program.body) {
+        if (node.type === 'ImportDeclaration') {
+            if (node.importKind === 'type'
+                || (node.specifiers.length > 0 && node.specifiers.every(spec =>
+                    spec.type === 'ImportSpecifier' && spec.importKind === 'type'))) continue;
+            result.push(node.source.value);
+        } else if (node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') {
+            if (node.exportKind === 'type' || !node.source) continue;
+            result.push(node.source.value);
         }
     }
     return result;
@@ -53,9 +54,7 @@ function inspectStaticGraph(roots: readonly string[]): { modules: number; violat
         const current = pending.pop()!;
         if (checked.has(current.path)) continue;
         checked.add(current.path);
-        const source = ts.createSourceFile(current.path, readFileSync(current.path, 'utf8'),
-            ts.ScriptTarget.Latest, true, current.path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-        for (const specifier of imports(source)) {
+        for (const specifier of imports(readFileSync(current.path, 'utf8'))) {
             if (/^(?:firebase(?:\/|$)|@firebase\/|firebase-admin(?:\/|$))/.test(specifier)) {
                 violations.push([...current.trace, specifier].join(' -> '));
                 continue;
