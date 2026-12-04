@@ -82,6 +82,26 @@ describe('Data UI redesign', () => {
         expect(screen.getByText('Profilo incompleto')).toBeDefined();
     });
 
+    it('requires female hip circumference and keeps the optional US Navy estimate conditional', () => {
+        const profile = { gender: 'F', height: 165 };
+        const { rerender, container } = render(<DataMeasurements {...measurementProps({
+            profile, waist: '76', neck: '32', hip: '',
+        })} />);
+        fireEvent.click(screen.getByRole('checkbox', { name: /Calcola la massa grassa/i }));
+        expect(screen.getByText('Inserisci le misure richieste')).toBeDefined();
+        expect(screen.getByText('Servono vita, collo e fianchi.')).toBeDefined();
+        expect(container.querySelectorAll('#measure-hip')).toHaveLength(1);
+        rerender(<DataMeasurements {...measurementProps({
+            profile, waist: '76', neck: '32', hip: '95',
+        })} />);
+        expect(screen.getByText('Metodo US Navy · valore indicativo.')).toBeDefined();
+        expect(container.querySelectorAll('#measure-hip')).toHaveLength(1);
+        rerender(<DataMeasurements {...measurementProps({
+            profile: { gender: 'F', height: '0xA5' }, waist: '76', neck: '32', hip: '95',
+        })} />);
+        expect(screen.getByText('Profilo incompleto')).toBeDefined();
+    });
+
     it('resets optional BF calculation on date or saved provenance change', () => {
         const { rerender } = render(<DataMeasurements {...measurementProps()} />);
         const estimate = screen.getByRole('checkbox', { name: /Calcola la massa grassa/i }) as HTMLInputElement;
