@@ -6,6 +6,9 @@ import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccount
 import { KindeCandidateGuestImportProgressGate } from './KindeCandidateGuestImportProgressGate';
 import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
+import {
+    finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal,
+} from '../../lib/auth/kindeCandidateGuestTransferCompletion';
 import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
@@ -15,6 +18,10 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
 }));
 vi.mock('../../lib/auth/kindeCandidateGuestTransferAccountEscrow', () => ({
     stageKindeGuestAccountBusinessImport: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestTransferCompletion', () => ({
+    finalizeKindeGuestImportCandidate: vi.fn(),
+    inspectKindeGuestImportCompletionLocal: vi.fn(),
 }));
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),
@@ -51,6 +58,10 @@ beforeEach(async () => {
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'false');
     vi.mocked(stageKindeGuestAccountBusinessImport).mockResolvedValue('staged-locally');
+    vi.mocked(finalizeKindeGuestImportCandidate).mockResolvedValue({
+        kind: 'account-import-finalized-guest-preserved', documentCount: 3,
+    });
+    vi.mocked(inspectKindeGuestImportCompletionLocal).mockResolvedValue(null);
     vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValue({
         kind: 'account-readback-confirmed-guest-intact',
         revision: 4, documentCount: 3,
@@ -91,7 +102,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
     });
 
-    it('keeps fitness closed while escrow is present and confirms only complete D1 readback', async () => {
+    it('opens the account only after finalization persists a complete D1 readback', async () => {
         const originalGuest = 'tlb-sealed:v1:guest-retained';
         const escrow = 'tlb-sealed:v1:account-escrow';
         await set(GUEST_KEY, originalGuest);
@@ -102,7 +113,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
-        expect(await screen.findByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeTruthy();
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(session.prepareCandidateArchive).toHaveBeenCalledWith({ drainPendingJournal: false });
         expect(stageKindeGuestAccountBusinessImport).toHaveBeenCalledTimes(1);
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledWith({
@@ -112,7 +123,10 @@ describe('Kinde candidate guest D1 progress gate', () => {
         });
         expect(await get(GUEST_KEY)).toBe(originalGuest);
         expect(await get(ESCROW_KEY)).toBe(escrow);
-        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(finalizeKindeGuestImportCandidate).toHaveBeenCalledWith({
+            expected: { uid: UID, fenceEpoch: 1, healthConsentRevision: 1 },
+            stillCurrent: expect.any(Function),
+        });
     });
 
     it('keeps the original copies on ambiguous remote failure and offers explicit retry', async () => {
@@ -126,7 +140,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
     });
 
-    it('continues a verified D1 prefix automatically, without treating it as cutover', async () => {
+    it('continues a verified D1 prefix automatically and finalizes only after full readback', async () => {
         const originalGuest = 'tlb-sealed:v1:guest-retained';
         const escrow = 'tlb-sealed:v1:account-escrow';
         await set(GUEST_KEY, originalGuest);
@@ -142,11 +156,11 @@ describe('Kinde candidate guest D1 progress gate', () => {
             });
         mount();
         fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
-        expect(await screen.findByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeTruthy();
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
         expect(await get(GUEST_KEY)).toBe(originalGuest);
         expect(await get(ESCROW_KEY)).toBe(escrow);
-        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(screen.getByText('Editor fitness account')).toBeTruthy();
     });
 
     it('bounds automatic continuation to eight confirmed prefixes and requires another explicit run', async () => {
@@ -255,16 +269,75 @@ describe('Kinde candidate guest D1 progress gate', () => {
     });
 
     it.each(['focus', 'visibilitychange'] as const)(
-        'invalidates an earlier D1 completion on %s without automatic delivery', async eventName => {
+        'invalidates an earlier partial D1 prefix on %s without automatic delivery', async eventName => {
             await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
+            let round = 0;
+            vi.mocked(runKindeGuestImportD1Candidate).mockImplementation(async () => {
+                round += 1;
+                return {
+                    kind: 'account-prefix-confirmed-guest-intact',
+                    revision: 2 + round, confirmedDocumentCount: round,
+                    remainingDocumentCount: 12 - round, remainingBatchCount: 12 - round,
+                };
+            });
             mount();
             fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
-            expect(await screen.findByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeTruthy();
+            expect(await screen.findByText(/Verificati 8 documenti/)).toBeTruthy();
             (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
             expect(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
-            expect(screen.queryByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeNull();
-            expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText(/Verificati 8 documenti/)).toBeNull();
+            expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(8);
+            expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
             expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:retained');
+    });
+
+    it('recognizes authenticated completion after reload without another D1 write', async () => {
+        await set(ESCROW_KEY, 'tlb-sealed:v1:escrow-retained');
+        await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:account-retained');
+        vi.mocked(inspectKindeGuestImportCompletionLocal).mockResolvedValueOnce({
+            format: 1, uid: UID, intentId: 'f'.repeat(32),
+            sourceDigest: 'a'.repeat(64), guestGeneration: 'c'.repeat(32),
+            guestCiphertextDigest: 'b'.repeat(64), consentRevision: 1,
+            fenceEpoch: 1, batchId: 'batch-id-1234567', d1Revision: 4, lastSeq: 10,
+            documentCount: 3, verifiedAt: new Date().toISOString(),
+        });
+        mount();
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+    });
+
+    it.each(['focus', 'pageshow', 'storage'] as const)(
+        'does not rotate an active completed-account vault on %s', async eventName => {
+            await set(ESCROW_KEY, 'tlb-sealed:v1:original-escrow');
+            await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:account-completed');
+            vi.mocked(inspectKindeGuestImportCompletionLocal).mockResolvedValue({
+                format: 1, uid: UID, intentId: 'f'.repeat(32),
+                sourceDigest: 'a'.repeat(64), guestGeneration: 'c'.repeat(32),
+                guestCiphertextDigest: 'b'.repeat(64), consentRevision: 1,
+                fenceEpoch: 1, batchId: 'batch-id-1234567', d1Revision: 4, lastSeq: 10,
+                documentCount: 3, verifiedAt: new Date().toISOString(),
+            });
+            mount();
+            expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+            window.dispatchEvent(new Event(eventName));
+            expect(screen.getByText('Editor fitness account')).toBeTruthy();
+            expect(inspectKindeGuestImportCompletionLocal).toHaveBeenCalledTimes(1);
+            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        },
+    );
+
+    it('holds the account editor closed if durable D1 finalization is not verified', async () => {
+        const guest = 'tlb-sealed:v1:preserved-guest';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, 'tlb-sealed:v1:preserved-escrow');
+        vi.mocked(finalizeKindeGuestImportCandidate)
+            .mockResolvedValueOnce({ kind: 'account-import-not-finalized' });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe(guest);
     });
 
     it('fails closed on an invalid account escrow rather than exposing the fitness editor', async () => {
