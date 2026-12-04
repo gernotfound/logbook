@@ -8,7 +8,7 @@ export function validateSeed(items, kind) {
         ids.add(String(item.id));
         if (kind === 'foods' && ['kcal', 'pro', 'carbs', 'fat'].some(key => typeof item[key] !== 'number' || !Number.isFinite(item[key]) || item[key] < 0)) throw new Error('foods: macronutrienti non validi.');
     }
-    // Leave room for the Firestore document metadata and encoding overhead.
+    // Match the static reader's bounded 800 KB document budget before packaging.
     if (Buffer.byteLength(JSON.stringify({ items }), 'utf8') > 800_000) throw new Error(`${kind}: documento troppo grande, occorre un formato paginato.`);
     return items;
 }
