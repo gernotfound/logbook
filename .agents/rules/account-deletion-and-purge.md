@@ -6,7 +6,11 @@
 
 **Autorità:** [Ciclo account](account-lifecycle.md), [`AGENTS.md`](../../AGENTS.md), [CF-06 Kinde](account-cf06-erasure.md) e [Consenso salute](health-consent.md).
 
+**Applicabilità dei provider (04/12/2026):** le procedure sottostanti che citano `Firebase Auth`, `App Check`, Firestore, Vercel, `account_deletions/{uid}` e `session_revocations/{uid}` descrivono la **baseline legacy non montata** nel frontend pubblico Kinde-first. Mantenerne gli invarianti di integrità, ma **non** eseguirle come procedure Kinde/D1. Nel pubblico `useKindeAccountSession.logout()` revoca soltanto la sessione applicativa corrente e non Kinde SSO, tutti i dispositivi, journal o vault. La cancellazione completa Kinde e il cron inattività sono candidati **CF-06**, subordinati a flag, Recovery, prove di completamento e GO specifico. Per il nuovo percorso seguire [ciclo account](account-lifecycle.md) e [CF-06](account-cf06-erasure.md): una richiesta `accepted` non significa dati/identità eliminati; un errore o un'assenza Auth non concede purge.
+
 ## Revoca globale delle sessioni
+
+> **Sezione Firebase legacy.** L'azione «Disconnetti tutti i dispositivi» qui descritta **non** è disponibile come revoca globale nel percorso Kinde identity-only attuale.
 
 «Disconnetti tutti i dispositivi» è un'azione distinta dal logout ordinario. Richiede conferma dell'utente, autenticazione Firebase recente, token ID verificato con revocation check e App Check limited-use consumato. Il backend determina l'UID dal token validato, non da un input client, e revoca i refresh token tramite Firebase Admin.
 
@@ -17,6 +21,8 @@
 **LIMITAZIONE:** la revoca blocca l'accesso cloud alle sessioni precedenti ma non elimina i dati già conservati su dispositivi offline né ne impedisce l'uso locale finché restano offline. Nessuna interfaccia deve promettere una cancellazione remota dei dati locali. Il controllo del consenso sanitario resta un requisito indipendente.
 
 ## Eliminazione account
+
+> **Sezione Firebase/Vercel legacy.** Per Kinde usare il contratto CF-06: UI e job sono candidati, Kinde-last e receipt `complete` sono obblighi, non funzionalità pubbliche già validate.
 
 **MUST:** quando Firebase Auth è attivo ma la migrazione guest→account è differita fino al primo consenso, l'owner locale può restare `guest`. «Esci dall'account» deve soltanto eseguire il sign-out Firebase, preservando l'archivio guest. «Elimina account» deve avviare il job backend per l'UID autenticato senza toccare i dati ospite; ricevuta e cleanup dell'archivio account restano pendenti finché un'altra identità locale è attiva. Il callback Auth null aggiorna sempre `currentUser` a null.
 

@@ -223,7 +223,7 @@ attesta la sequenza 21→22 e Recovery invariata ma non applica SQL.
 Il **verificatore storico della 0021** deve continuare a rifiutare
 manifesti successivi, mentre il workflow di manutenzione Production
 `.github/workflows/cloudflare-d1-production-migrations.yml`, integrato
-nella PR #1656, è ora pin-nato alla sola 0022: manuale su `main`,
+nella PR #1656, era **a quel checkpoint** pin-nato alla sola 0022: manuale su `main`,
 con verifica exact-SHA, preflight e postflight 21→22. Il merge dello
 schema nel repository **non** lo applica sul provider: l'esecuzione
 di Wrangler sulla D1 applicativa Production richiede un GO separato,
@@ -264,10 +264,13 @@ risposte anomale falliscono senza adottare né eliminare il guest.
 `GuestKindeTransitionGate` conserva la schermata di blocco se non
 riceve una configurazione esplicita `candidateIssuerOrigin` fidata.
 Solo un chiamante candidato può montare via import lazy
-`KindeCandidateGuestTransitionGate`: i pulsanti avviano login o
-registrazione Kinde con controllo vault e prenotazione; una seconda
-azione verifica il callback nella scheda originaria senza adottare
-dati. La UI distingue tentativo scaduto, altra scheda e record
+`KindeCandidateGuestTransitionGate`: **questo checkpoint v2.899.0 è superato
+per la scelta di accesso**. La UI candidata attuale (decisione 03/12)
+espone solo «Crea un account» e avvia `register` con controllo del vault
+e della prenotazione; non consente login/import verso account già presenti.
+Il callback è verificato nella scheda originaria senza adottare dati,
+e il Worker richiede ammissione di nuovo principal TheLogBook in D1,
+non semplicemente il parametro hosted `prompt=create`. La UI distingue tentativo scaduto, altra scheda e record
 illeggibile; annulla soltanto il marker con le API guest protette e
 su richiesta dell'utente. Chiudere il dialogo invalida l'azione
 asincrona in corso. Nessun parametro URL abilita il pannello.
