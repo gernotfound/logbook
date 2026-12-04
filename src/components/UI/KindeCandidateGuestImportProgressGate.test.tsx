@@ -116,6 +116,10 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(unlockVaultForOwner).not.toHaveBeenCalled();
         expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        window.dispatchEvent(new Event('focus'));
+        expect(screen.getByText('Editor fitness account')).toBeTruthy();
+        expect(readLocal).toHaveBeenCalledTimes(1);
+        expect(unlockVaultForOwner).not.toHaveBeenCalled();
     });
 
     it('fails closed on unreadable owner bytes without creating a fresh account', async () => {
