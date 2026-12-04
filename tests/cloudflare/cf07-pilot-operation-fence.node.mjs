@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import api from '../../cloudflare/api/worker.mjs';
+import { routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE } from '../../cloudflare/api-route-policy.mjs';
 import { attempt, replica } from './cf02-documents-fixture.mjs';
 import { createCloudKeyHttpFixture, ORIGIN, SYNC, RIGHTS, ACCEPT } from './cloud-key-http-fixture.mjs';
@@ -332,5 +333,64 @@ void test('pilot AuthGate budget counts success, replay, and read paths without 
 
     const control = await sample('control-read', '/v1/sync/control', {}, 3, 8);
     assert.equal(control.body.uid, uid);
+  } finally { f.close(); }
+});
+
+
+void test('future pilot gateway budget includes its own admission before private D1 checks', async t => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+    let charged = 0;
+    let recoveryPrimary = 0;
+    let d1ServiceCalls = 0;
+    const originalRecoverySession = f.recoveryDb.withSession.bind(f.recoveryDb);
+    f.gateEnv.API_RATE_LIMITER = {
+      limit: async () => { charged += 1; return { success: true }; },
+    };
+    f.recoveryDb.withSession = policy => {
+      recoveryPrimary += 1;
+      return originalRecoverySession(policy);
+    };
+    const gatewayEnv = {
+      APP_ORIGIN: ORIGIN,
+      D1_API: { fetch: forwarded => {
+        d1ServiceCalls += 1;
+        return api.fetch(forwarded, f.env);
+      } },
+    };
+    const sample = async (name, route, body, expectedAuth, expectedRecovery) => {
+      charged = 0;
+      recoveryPrimary = 0;
+      d1ServiceCalls = 0;
+      // The public caller's forged recheck header must be stripped and
+      // replaced only after the independent private pilot preflight.
+      const response = await routePilotAdmittedFirstPartyApi(
+        request(f, route, body, { marker: 'forged' }), gatewayEnv,
+      );
+      assert.equal(response.status, 200, name);
+      assert.equal(charged, expectedAuth, name + ': ingress and D1 quota');
+      assert.equal(recoveryPrimary, expectedRecovery, name + ': Recovery primary proofs');
+      assert.equal(d1ServiceCalls, 2, name + ': preflight plus actual D1 request');
+      t.diagnostic(JSON.stringify({
+        operation: name,
+        authGateQuotaChecks: charged,
+        recoveryPrimarySessionOpens: recoveryPrimary,
+        d1ServiceBindingCalls: d1ServiceCalls,
+      }));
+      return response.json();
+    };
+    const input = commitBody('batch000000001998');
+    const fresh = await sample('gateway-fresh-commit', '/v1/sync/commit', input, 5, 12);
+    assert.equal(fresh.replayed, false);
+    assert.equal(f.count('sync_receipts', uid), 1);
+    const replay = await sample('gateway-idempotent-replay', '/v1/sync/commit', input, 4, 10);
+    assert.equal(replay.replayed, true);
+    assert.equal(f.count('sync_receipts', uid), 1);
+    const control = await sample('gateway-control-read', '/v1/sync/control', {}, 4, 10);
+    assert.equal(control.uid, uid);
   } finally { f.close(); }
 });
