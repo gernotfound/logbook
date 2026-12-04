@@ -1308,7 +1308,7 @@ operazioni in corso. Questi eventi non sono una prova atomica di assenza di
 writer nella scheda vecchia. Lo stato locale cifrato, il journal e un nuovo
 readback D1 restano le sole evidenze dell'eventuale importazione completa.
 
-**Candidato recovery Kinde #1668 — 0023 non applicata (04/12):** il
+**Checkpoint storico del candidato #1668 prima della migrazione 0023 (04/12):** il
 nuovo `kinde_guest_registration_bindings` in D1 applicativa associa
 immutabilmente `uid` e digest `new-principal-guest:v2`. Una transazione
 `D1DatabaseSession.batch` con FK differita inserisce prima questa
@@ -1325,15 +1325,11 @@ o `disabled`, ma un trigger sullo stato terminale `deleted` elimina
 il digest pseudonimo insieme alla cancellazione definitiva dell'account;
 questa pulizia non conferisce accesso né riabilita login o guest.
 
-Questa PR richiede **migrazione SQL 0023 Production esplicitamente
-autorizzata e verificata 22→23** prima di distribuire il codice che legge
-la nuova tabella. Non usare il deploy automatico come applicazione SQL.
+Per integrare e distribuire #1668 era obbligatoria una **migrazione SQL 0023 Production esplicitamente autorizzata e verificata 22→23** prima del codice che legge la nuova tabella. Tale gate è stato soddisfatto tramite il [workflow SQL #47307825335](https://github.com/gernotfound/logbook/actions/runs/47307825335), con readback applicativo 23/23 e Recovery 5/5; la [PR #1668](https://github.com/gernotfound/logbook/pull/1668) è poi stata integrata e distribuita come codice candidato. Il readback del **04/12/2026** riconferma `0023_guest_registration_recovery.sql` quale ultima migrazione nella D1 applicativa. **Non rieseguire la 0023**, né trattare un deploy applicativo come un'operazione SQL.
 Nel candidato #1668 il caso del callback che ha emesso la **sessione** ma i
 cui cookie sono andati perduti è gestito con una nuova verifica OIDC/PKCE e
 rotazione atomica della sola sessione guest ancora attiva, vincolata al
 medesimo owner, epoch e intento immutabile. I vecchi cookie vengono invalidati.
-La protezione è verificata con fixture SQLite sintetiche, **non** con un
-callback reale su Production. Rimangono aperti i test provider, le vecchie
-versioni PWA, D1 fitness e Safari. Guest conservato; nessun GO fitness.
+La protezione contro la perdita dei cookie è verificata con fixture SQLite sintetiche, **non** con una prova live del callback interrotto su Production. Rimangono aperti il collaudo browser/provider di questo recupero, la continuità PWA, il percorso fitness D1 e Safari. Il guest resta conservato: **nessun GO fitness**.
 
 Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.
