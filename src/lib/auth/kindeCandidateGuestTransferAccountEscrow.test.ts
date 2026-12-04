@@ -2309,6 +2309,44 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
     });
 
+    it('rejects a non-empty first-batch D1 snapshot before sealing any ciphertext', async () => {
+        const f = await preparedGuestD1Batch({ skipBatchStage: true });
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        f.remoteRead.mockImplementationOnce(async (paths: string[]) => ({
+            revision: f.control.revision, fenceEpoch: 1, consentRevision: 1,
+            documents: paths.map((path, index) => ({
+                path, revision: index === 0 ? f.control.revision : null,
+                document: index === 0 ? { unexpected: 'existing D1 ciphertext' } : null,
+            })),
+        }));
+        expect(await stageKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 5),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(f.commit).not.toHaveBeenCalled();
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
+    it('rejects a non-empty later-batch D1 snapshot despite a valid prior ACK', async () => {
+        const f = await preparedGuestPartialD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        f.remoteRead.mockImplementationOnce(async (paths: string[]) => ({
+            revision: f.control.revision, fenceEpoch: 1, consentRevision: 1,
+            documents: paths.map((path, index) => ({
+                path, revision: index === 0 ? f.control.revision : null,
+                document: index === 0 ? { unexpected: 'existing D1 ciphertext' } : null,
+            })),
+        }));
+        expect(await stageNextKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 5),
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(f.commit).toHaveBeenCalledTimes(1);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
     it('seals a second prefix only after full D1 readback and retains the prior ACK', async () => {
         const f = await preparedGuestNextD1Staging();
         const grant = await unlockVaultForOwner(OWNER);
