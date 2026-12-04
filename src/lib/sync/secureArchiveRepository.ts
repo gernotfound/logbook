@@ -51,23 +51,33 @@ function transformSynchronously<T>(
  *
  * The only permitted mutation is the explicit handoff retirement, with the
  * rest of the authenticated envelope byte-equivalent and revision advanced
- * exactly once. Consent withdrawal remains independently writable as a
+ * exactly once, with the original intent explicitly supplied by the
+ * cancellation boundary. Consent withdrawal remains independently writable as a
  * same-origin marker and revokes import even when this envelope is frozen.
  * This boundary does NOT cover synchronous device-storage drafts.
  */
-function assertGuestHandoffWriteBarrier(current: unknown, next: unknown): void {
-    if (!current || typeof current !== 'object' || Array.isArray(current)
-        || !Object.hasOwn(current, 'guestKindeHandoff')
-        || (current as Record<string, unknown>).guestKindeHandoff === undefined
-        || next === current) return;
+function assertGuestHandoffWriteBarrier(
+    original: unknown, next: unknown, retirementIntentId?: string,
+): void {
+    if (!original || typeof original !== 'object' || Array.isArray(original)
+        || !Object.hasOwn(original, 'guestKindeHandoff')
+        || (original as Record<string, unknown>).guestKindeHandoff === undefined) {
+        if (retirementIntentId !== undefined) throw new GuestKindeTransferFrozenError();
+        return;
+    }
     if (!next || typeof next !== 'object' || Array.isArray(next)) {
         throw new GuestKindeTransferFrozenError();
     }
-    const before = current as Record<string, unknown>;
+    const before = original as Record<string, unknown>;
     const after = next as Record<string, unknown>;
-    const { guestKindeHandoff: _beforeHandoff, revision: beforeRevision, ...beforeRest } = before;
+    const { guestKindeHandoff: beforeHandoff, revision: beforeRevision, ...beforeRest } = before;
     const { guestKindeHandoff: afterHandoff, revision: afterRevision, ...afterRest } = after;
-    if (afterHandoff !== undefined || !Number.isSafeInteger(beforeRevision)
+    const beforeIntentId = beforeHandoff && typeof beforeHandoff === 'object'
+        && !Array.isArray(beforeHandoff)
+        ? (beforeHandoff as Record<string, unknown>).intentId : null;
+    if (typeof retirementIntentId !== 'string' || !/^[0-9a-f]{32}$/.test(retirementIntentId)
+        || beforeIntentId !== retirementIntentId
+        || afterHandoff !== undefined || !Number.isSafeInteger(beforeRevision)
         || Number(beforeRevision) < 0 || !Number.isSafeInteger(afterRevision)
         || Number(afterRevision) !== Number(beforeRevision) + 1
         || !equal(beforeRest, afterRest)) {
@@ -78,6 +88,7 @@ function assertGuestHandoffWriteBarrier(current: unknown, next: unknown): void {
 /** The change callback remains *synchronous* inside idb-keyval.update. */
 export async function updateArchiveRecord<T>(
     owner: string, transform: (current: T | undefined) => T | undefined,
+    options: { guestHandoffRetirementIntentId?: string } = {},
 ): Promise<void> {
     const storageKey = 'logbook:v2:' + owner;
     assertNoLocalPurge(owner);
@@ -95,8 +106,17 @@ export async function updateArchiveRecord<T>(
                 throw new LocalCiphertextError();
             }
             const current = raw === undefined ? undefined : openLocalJson(sessionKey, owner, storageKey, raw) as T;
+            // Keep the original marker and business fields independent of a
+            // callback that mutates its input before returning a fresh object.
+            const originalGuest = owner === 'guest' && current && typeof current === 'object'
+                && !Array.isArray(current) && Object.hasOwn(current, 'guestKindeHandoff')
+                && (current as Record<string, unknown>).guestKindeHandoff !== undefined
+                ? structuredClone(current) : current;
             const next = transformSynchronously(current, raw !== undefined, transform);
-            if (owner === 'guest') assertGuestHandoffWriteBarrier(current, next);
+            // Returning the same input is an unchanged ciphertext no-op.
+            if (owner === 'guest' && (next !== current || options.guestHandoffRetirementIntentId !== undefined)) {
+                assertGuestHandoffWriteBarrier(originalGuest, next, options.guestHandoffRetirementIntentId);
+            }
             if (requireUnlockedLocalKey(owner) !== sessionKey) throw new LocalVaultLockedError();
             if (next === current) {
                 if (raw === undefined) throw absentNoOp;

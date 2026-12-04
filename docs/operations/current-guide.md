@@ -15,21 +15,25 @@ lo schema disponibile prima di un deploy. Per nuovi contratti verificare
 sempre il preflight e il postflight D1 applicativa e Recovery separata,
 i binding e il lease exact-main, senza rieseguire migrazioni già applicate.
 
-**Schema 0023 integrato su main, non applicato a D1 Production (04/12):**
-la [PR #1669](https://github.com/gernotfound/logbook/pull/1669) ha
-integrato il file SQL
-additivo, il suo hash pin-nato, l'inventario GDPR/erasure aggiornato,
-la verifica integrale di DDL/ledger e il workflow manuale main-only.
-Non modifica il callback OAuth, l'AuthGate o la UI pubblica. La verifica
-periodica D1 accetta temporaneamente **solo** gli schemi 22 e 23, confrontando
-tutti gli oggetti SQL e il ledger completo con le fonti pin-nate, per non
-generare falsi allarmi prima/dopo la migrazione autorizzata. Questa
-tolleranza transitoria va rimossa nel successivo rilascio del Worker
-che richiederà esclusivamente 23. Il merge #1669 non ha
-applicato il nuovo SQL: richiede un GO **specifico** per la sola D1
-applicativa Production e un postflight distinto; Recovery rimane separata.
-La PR #1668 che usa la nuova tabella non è rilasciabile prima di tale
-attestazione. Nessun GO fitness o dato utente è implicito.
+**Schema 0023 applicato e distribuzione #1668 verificata (04/12/2026):**
+[workflow SQL #47307825335](https://github.com/gernotfound/logbook/actions/runs/47307825335)
+**success** sul `main 3e31bdd4` (preflight applicativa 22/Recovery 5,
+postflight applicativa 23/Recovery 5). Il readback indipendente Cloudflare
+conferma la tabella `kinde_guest_registration_bindings` e i relativi
+quattro trigger sulla sola D1 applicativa. La D1 Recovery rimane
+`sealed/generation=1`; **non rieseguire la migrazione 0023**.
+
+[PR #1668](https://github.com/gernotfound/logbook/pull/1668)
+integrata su [`main bd3669e3`](https://github.com/gernotfound/logbook/commit/bd3669e3fb5e6b058fb9a0fd72e8275c50606ebd),
+v2.909.0: CI candidata e CI main (Main Release Gate e CodeQL) superate.
+Deployment automatici [API/AuthGate #47308680831](https://github.com/gernotfound/logbook/actions/runs/47308680831),
+[Kinde #47308827123](https://github.com/gernotfound/logbook/actions/runs/47308827123)
+e [Static Assets/smoke #47308972373](https://github.com/gernotfound/logbook/actions/runs/47308972373)
+tutti riusciti, con readback delle versioni Worker attive al 100%.
+L'identità e la sessione possono così recuperare un'interruzione secondo
+il nuovo protocollo server-bound; **non** è un collaudo browser reale
+di registrazione interrotta o cookie persi, non apre il trasferimento
+fitness né autorizza cancellazioni del guest.
 
 **Checkpoint concluso 03/12/2026:** [migrazione Production `0022` #46988425724](https://github.com/gernotfound/logbook/actions/runs/46988425724)
 `success`; readback D1 applicativa `22/22` con indice e colonne del
@@ -80,7 +84,7 @@ di ogni eventuale conflitto richiedono ancora la transazione futura.
 
 **Nuovo account TheLogBook — controllo server candidato PR #1667:** la prova di trasferimento della sessione cambia dominio hash a `new-principal-guest:v2`, impedendo di considerare valido un vecchio login guest-bound `guest-transfer:v1`; il controllo dell'intento sul Worker usa esclusivamente il nuovo dominio condiviso. Il Worker accetta un intento guest soltanto sull'avvio `/api/auth/kinde/register`; dopo verifica token OIDC/email, il callback può emettere una sessione legata all'intento soltanto se `INSERT ... ON CONFLICT DO NOTHING` del principal D1 restituisce esattamente **una nuova riga** sul database primario. Un account TheLogBook già presente rifiuta l'import, anche se la pagina hosted era `prompt=create` o si tenta una registrazione concorrente; il login ordinario resta distinto. Questo dimostra una nuova ammissione **TheLogBook** (non necessariamente un'identità Kinde appena creata), e non prova D1 fitness pristine, consenso o completezza del trasferimento. La prima importazione richiede ancora tutti i gate indipendenti: la presenza o integrazione del codice non dimostra l'attivazione del trasferimento pubblico. Per sapere quale Worker è effettivamente distribuito verificare la versione attiva su Cloudflare, separatamente dalla CI e dallo SHA GitHub.
 
-**Decisioni di prodotto del 03/12/2026 — candidato in sviluppo:** il passaggio dalla modalità ospite offre esclusivamente **«Crea un account»**. Il componente UI candidato avvia solo `register`, e le preparazioni cifrate guest→account rifiutano una prenotazione `login`; questo NON certifica ancora che Kinde abbia creato un'identità nuova: `prompt=create` mostra la registrazione hosted ma può terminare autenticando un utente già presente. L'attestazione server di nuova ammissione TheLogBook è implementata nel candidato ma non distribuita: restano obbligatorie verifica di account D1 e archivio locale senza business né storia causale, consenso account distinto, e fence guest con copertura completa. L'accesso a account preesistenti fuori dal passaggio guest rimane invariato. Un risultato ambiguo blocca l'import senza perdita del guest.
+**Decisioni di prodotto del 03/12/2026 — candidato in sviluppo:** il passaggio dalla modalità ospite offre esclusivamente **«Crea un account»**. Il componente UI candidato avvia solo `register`, e le preparazioni cifrate guest→account rifiutano una prenotazione `login`; questo NON certifica ancora che Kinde abbia creato un'identità nuova: `prompt=create` mostra la registrazione hosted ma può terminare autenticando un utente già presente. L'attestazione server di nuova ammissione TheLogBook è distribuita con #1668, ma non collaudata su una registrazione Kinde reale: restano obbligatorie verifica di account D1 e archivio locale senza business né storia causale, consenso account distinto, e fence guest con copertura completa. L'accesso a account preesistenti fuori dal passaggio guest rimane invariato. Un risultato ambiguo blocca l'import senza perdita del guest.
 
 **Fase di blocco IndexedDB candidata (PR #1667):** quando `guestKindeHandoff` è già nell'envelope cifrato, il gateway unico `updateArchiveRecord('guest')` rifiuta transazionalmente modifiche business e metadati da qualunque scheda che utilizzi quel gateway. Una scrittura concorrente precedente al marker invalida invece la prova dell'escrow; il ritiro esplicito del marker, dopo l'assenza dell'escrow account, riabilita le modifiche guest. La revoca del consenso guest resta indipendente. **Integrazione con le bozze nel candidato:** la prenotazione condivisa, conservata prima dell'OAuth, nega anche le nuove scritture/cancellazioni `deviceStorage` dell'ospite; il controllo stretto della sorgente e del digest rifiuta copie device-only già presenti, senza adottarle o eliminarle. Annullare la prenotazione non riapre gli editor se l'handoff cifrato non è stato prima ritirato. **Limite:** il marker `localStorage` è deny-only e non ha CAS atomico né protegge una vecchia scheda; UI/RAM e validazione del cutover restano incomplete. Non autorizza cutover/purge e non si deve mostrare come trasferimento completo.
 
@@ -96,11 +100,19 @@ di ogni eventuale conflitto richiedono ancora la transazione futura.
 
 **Audit del candidato #1667 (04/12/2026, solo codice non pubblico):** le tre schermate candidate invalidano verifiche e invii in corso ai cambi di scheda, focus, visibility e ripristino pagina. Il freeze IndexedDB opera soltanto per schede con codice aggiornato; una vecchia PWA ancora in memoria può scrivere e invalidare il digest originale. Il confronto del ciphertext prima/dopo l'invio è un controllo di coerenza, **non** una barriera universale contro vecchi writer. Serve una prova negativa multitab/versioni miste al boundary di salvataggio, con eventuale blocco durevole della generazione prima del cutover.
 
-**Candidato #1668 — registrazione Kinde interrompibile (04/12, PR draft):** la migration D1 applicativa `0023_guest_registration_recovery.sql` aggiunge una prova persistente e immutabile `uid ↔ digest intento guest`. In un unico `D1DatabaseSession.batch` il Worker inserisce prima la prova se il principal non esiste, poi il nuovo principal con FK differita, imponendo un commit o rollback comune. Una successiva autenticazione OIDC *fresca* riprende la stessa registrazione esclusivamente se UID, digest, stato attivo ed epoch originale coincidono; account preesistenti o altri intenti restano esclusi. La vecchia 0022 rimane immutabile e il controllo del nuovo schema è pin-nato con verifica del ledger D1 22→23 e Recovery invariata. Il digest associato all'account non è eliminabile durante una revoca o una disabilitazione; viene cancellato automaticamente quando il principal raggiunge lo stato terminale `deleted`.
+**PR #1668 integrata — registrazione Kinde interrompibile (04/12, runtime privato distribuito):** la migration D1 applicativa `0023_guest_registration_recovery.sql` aggiunge una prova persistente e immutabile `uid ↔ digest intento guest`. In un unico `D1DatabaseSession.batch` il Worker inserisce prima la prova se il principal non esiste, poi il nuovo principal con FK differita, imponendo un commit o rollback comune. Una successiva autenticazione OIDC *fresca* riprende la stessa registrazione esclusivamente se UID, digest, stato attivo ed epoch originale coincidono; account preesistenti o altri intenti restano esclusi. La vecchia 0022 rimane immutabile e il controllo del nuovo schema è pin-nato con verifica del ledger D1 22→23 e Recovery invariata. Il digest associato all'account non è eliminabile durante una revoca o una disabilitazione; viene cancellato automaticamente quando il principal raggiunge lo stato terminale `deleted`.
 
-**Gate D1 0023:** il SQL è su `main` ma **non sulla D1 applicativa Production**. Il Worker runtime di #1668 resta esclusivamente candidato su branch fino a CI exact-SHA riuscita e readback 23/5 della migrazione 0023 sulla D1 applicativa Production, già autorizzata dal PO ma non eseguita al controllo del 04/12/2026 (preflight 22/5). Non assumere che `wrangler deploy` applichi SQL. Il retry dopo principal creato ma prima della sessione è coperto da fixture sintetiche; il caso di cookie persi dopo l'emissione ora usa la rotazione atomica del testimone 0022 nella sessione ancora attiva, validata soltanto su fixture e non in Production. Restano aperti la verifica di retry live, la concorrenza multi-tab/versioni PWA e la prova fitness D1 reale. Non effettuare login sanitario Production per verificare questo candidato.
+**Gate D1 0023 — COMPLETATO:** la migration SQL è stata applicata con
+preflight 22/5 e postflight 23/5 verificati dal workflow manuale #47307825335.
+Il codice Worker #1668 è integrato in `main bd3669e3` e distribuito al 100%
+con la pipeline CI/Cloudflare verificata. Il retry dopo principal creato ma
+prima della sessione e la rotazione dopo cookie persi sono coperti da
+regressioni sintetiche; non sono stati collaudati con un'autenticazione
+Kinde realmente interrotta. Una build Worker non applica SQL e il ledger
+resta un contratto verificato separatamente. La UI pubblica resta
+identity-only: nessuna prova fitness Production e nessun GO per i dati salute.
 
-**Cookie/sessione persi dopo emissione:** il candidato #1668 sostituisce in modo atomico un'unica sessione guest ancora attiva solo dopo un nuovo callback OIDC Kinde e la stessa prova immutabile UID+digest registrata in D1. Il precedente cookie viene invalidato dalla rotazione di token e CSRF; nessun nuovo collegamento ad account diversi, nessuna sessione revocata/scaduta viene riaperta. La perdita dei cookie non è ancora collaudata su Cloudflare Production; fixture sintetiche testano recupero, sessione precedente invalidata, revoca e scadenza. La UI pubblica resta disabilitata.
+**Cookie/sessione persi dopo emissione:** il codice distribuito con #1668 sostituisce in modo atomico un'unica sessione guest ancora attiva solo dopo un nuovo callback OIDC Kinde e la stessa prova immutabile UID+digest registrata in D1. Il precedente cookie viene invalidato dalla rotazione di token e CSRF; nessun nuovo collegamento ad account diversi, nessuna sessione revocata/scaduta viene riaperta. La perdita dei cookie non è ancora collaudata su Cloudflare Production; fixture sintetiche testano recupero, sessione precedente invalidata, revoca e scadenza. La UI pubblica resta disabilitata.
 
 **Gate successivo:** completare il recupero end-to-end con UI pubblica ancora disabilitata, le protezioni contro writer delle vecchie schede e i casi non osservabili, la verifica dei conflitti D1/account e un readback Cloudflare reale solo dopo C0–C5 e GO C6 per il collaudo sanitario. Nessun cleanup guest, attivazione fitness o scrittura sanitaria Production è implicito nel completamento del codice. Lo stato e la priorità operativa sono nella #1063.
 

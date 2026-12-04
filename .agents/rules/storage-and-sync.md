@@ -122,6 +122,10 @@ interpretare revisioni uguali come prova di assenza di modifiche.
 Dopo la persistenza di `guestKindeHandoff`, il gateway IndexedDB
 `updateArchiveRecord('guest')` rifiuta transazionalmente modifiche
 business e metadati da tutte le schede che usano il gateway corrente.
+Il controllo confronta una copia originale pre-callback (non alterabile dal
+writer) e permette di ritirare il marker solo al percorso di annullamento
+esplicito con lo stesso intent ID e payload restante invariato. Un semplice
+snapshot modificato in memoria non è un permesso di ritiro.
 Dalla prenotazione, `deviceStorage` blocca anche i nuovi salvataggi
 sincroni delle bozze e `dispatchDomainOperation`/`saveUserData`/`setUserData`
 rifiutano gli avanzamenti ottimistici guest prima di alterare Zustand; copie device preesistenti impediscono di considerare

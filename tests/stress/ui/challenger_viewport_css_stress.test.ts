@@ -12,13 +12,60 @@ function isAstNode(value: unknown): value is AstNode {
         && 'type' in value && typeof value.type === 'string';
 }
 
-function findOrphanedUtilityClasses(css: string, markup: string): string[] {
+function collectJsxClassTokens(source: string): string[] {
+    const tokens: string[] = [];
+    const ast = parse(source, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] });
+
+    function captureValue(node: unknown): void {
+        if (Array.isArray(node)) {
+            node.forEach(captureValue);
+            return;
+        }
+        if (!isAstNode(node)) return;
+        if (node.type === 'StringLiteral' && typeof node.value === 'string') {
+            tokens.push(...node.value.split(/\s+/));
+            return;
+        }
+        if (node.type === 'TemplateElement') {
+            const value = node.value;
+            if (value && typeof value === 'object' && 'cooked' in value && typeof value.cooked === 'string') {
+                tokens.push(...value.cooked.split(/\s+/));
+            }
+            return;
+        }
+        for (const [key, child] of Object.entries(node)) {
+            if (!['loc', 'extra', 'comments', 'tokens', 'errors'].includes(key) && (Array.isArray(child) || isAstNode(child))) {
+                captureValue(child);
+            }
+        }
+    }
+
+    function visit(node: unknown): void {
+        if (Array.isArray(node)) {
+            node.forEach(visit);
+            return;
+        }
+        if (!isAstNode(node)) return;
+        if (node.type === 'JSXAttribute' && isAstNode(node.name)
+            && node.name.type === 'JSXIdentifier' && node.name.name === 'className') {
+            captureValue(node.value);
+        }
+        for (const [key, child] of Object.entries(node)) {
+            if (!['loc', 'extra', 'comments', 'tokens', 'errors'].includes(key) && (Array.isArray(child) || isAstNode(child))) {
+                visit(child);
+            }
+        }
+    }
+
+    visit(ast);
+    return tokens.filter(Boolean);
+}
+
+function findOrphanedUtilityClasses(css: string, usedTokens: Iterable<string>): string[] {
     const declared = [...new Set(
         [...css.matchAll(/^\s*\.([a-zA-Z][\w-]*)(?=\s*[,{\r\n])/gm)].map((match) => match[1])
     )];
-    const used = new Set(
-        [...markup.matchAll(/\bclassName="([^"]*)"/g)].flatMap((match) => match[1].split(/\s+/))
-    );
+    const used = new Set(usedTokens);
     return declared.filter((className) => !used.has(className)).sort();
 }
 
@@ -156,7 +203,7 @@ describe('Viewport CSS and source conformance', () => {
      * SECTION 2: ADVERSARIAL MULTI-ITEM FLEX ROWS & MIN-WIDTH: 0 VERIFICATION
      * ========================================================================= */
     describe('6. Comprehensive Repository-Wide Compliance Audit', () => {
-        it('6.1: shared spacing and border utilities used by current components exist', () => {
+        it('6.1: shared CSS utilities have declarations and JSX consumers', () => {
             const requiredUtilities = [
                 '.border-t',
                 '.p-4',
@@ -170,36 +217,31 @@ describe('Viewport CSS and source conformance', () => {
                 '.gap-10'
             ];
 
-            // The utilities pinned here must also have static JSX consumers.
-            const referencedClasses = new Set(
-                fs.globSync('src/**/*.tsx').flatMap((file) =>
-                    [...fs.readFileSync(file, 'utf8').matchAll(/\bclassName="([^"]*)"/g)]
-                        .flatMap((match) => match[1].split(/\s+/))
-                )
-            );
+            const used = fs.globSync('src/**/*.tsx')
+                .filter((file) => !/\.(?:test|spec)\.tsx$/.test(file))
+                .flatMap((file) => collectJsxClassTokens(fs.readFileSync(file, 'utf8')));
 
             for (const util of requiredUtilities) {
                 const escaped = util.replace('.', '\\.');
-                const regex = new RegExp(`${escaped}\\s*\\{`);
-                expect(globalCss, `Missing live utility class ${util} in global.css`).toMatch(regex);
-                expect(referencedClasses.has(util.slice(1)), `Orphan utility ${util}: no static JSX consumer`).toBe(true);
+                const regex = new RegExp(escaped + '\\s*\\{');
+                expect(globalCss, 'Missing live utility class ' + util + ' in global.css').toMatch(regex);
+                expect(used.includes(util.slice(1)), 'Orphan utility ' + util + ': no JSX consumer').toBe(true);
             }
-        });
 
-        it('6.1b: all standalone shared CSS utilities have live JSX consumers', () => {
             const css = fs.readFileSync(path.resolve(__dirname, '../../../src/styles/utilities.css'), 'utf8');
-            const source = fs.globSync('src/**/*.tsx')
-                .filter((file) => !/\.(?:test|spec)\.tsx$/.test(file))
-                .map((file) => fs.readFileSync(file, 'utf8'))
-                .join('\n');
-            expect(findOrphanedUtilityClasses(css, source)).toEqual([]);
+            expect(findOrphanedUtilityClasses(css, used)).toEqual([]);
         });
 
-        it('6.1c: detects a missing utility consumer without confusing p-10 with gap-10', () => {
+        it('6.1b: distinguishes p-10 from gap-10 and ignores commented-out JSX', () => {
             const css = '.p-10 { padding: .625rem; }\n.gap-10 { gap: .625rem; }';
-            const markup = '<div className="gap-10"></div>';
-            expect(findOrphanedUtilityClasses(css, markup)).toEqual(['p-10']);
-            expect(findOrphanedUtilityClasses(css, '<div className="gap-10 p-10"></div>')).toEqual([]);
+            const markup = '<div className="gap-10" />;\n// <div className="p-10" />';
+            expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(markup))).toEqual(['p-10']);
+            expect(findOrphanedUtilityClasses(css, collectJsxClassTokens('<div className="gap-10 p-10" />'))).toEqual([]);
+        });
+
+        it('6.1c: recognizes a class assembled by a JSX expression', () => {
+            const markup = "<button className={'nav-item ' + (active ? 'active' : '')} />";
+            expect(findOrphanedUtilityClasses('.nav-item { display: block; }', collectJsxClassTokens(markup))).toEqual([]);
         });
 
         it('6.2: refactored views retain visible section separation', () => {
