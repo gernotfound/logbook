@@ -50,6 +50,11 @@ function verifyDatabase(database, target, names) {
     'Missing D1 bookmark');
   assert.deepEqual(database.ledger, names.map((name, i) => ({ id: i + 1, name })),
     'D1 ledger not equal to pinned migration chain');
+  assert.ok(Array.isArray(database.objects), 'Missing D1 schema inventory');
+  for (const managed of ['_cf_KV', 'd1_migrations']) {
+    assert.equal(database.objects.filter(x => x.type === 'table' && x.name === managed).length, 1,
+      'D1 managed table missing or duplicated: ' + managed);
+  }
   const actual = database.objects.filter(x => x.name !== '_cf_KV' && x.name !== 'd1_migrations')
     .map(x => ({ type: x.type, name: x.name, sql: x.sql }))
     .sort((a, b) => a.type.localeCompare(b.type, 'en') || a.name.localeCompare(b.name, 'en'));
@@ -65,6 +70,16 @@ export function verifyGuestRegistrationRecoverySnapshot(snapshot, phase) {
   verifyDatabase(snapshot?.recovery, TARGETS.recovery, manifest.recovery);
   assert.deepEqual(snapshot.recovery.control, [{ mode: 'sealed', generation: 1 }],
     'Independent Recovery control must remain sealed at the verified generation');
+  assert.deepEqual(snapshot.recovery.denials, [{ count: 0 }],
+    'Independent account-denial state changed');
+  const counts = snapshot.app.counts;
+  assert.ok(Array.isArray(counts) && counts.length === 1,
+    'Missing application D1 aggregate census');
+  assert.ok(Number.isSafeInteger(counts[0].principals) && counts[0].principals >= 0,
+    'Malformed principal census');
+  for (const name of ['requests', 'intents', 'provider_progress', 'completions', 'targets']) {
+    assert.equal(counts[0][name], 0, 'Pending account deletion: ' + name);
+  }
   return { phase, appMigrations: app.length, recoveryMigrations: manifest.recovery.length,
     providerWrites: 0 };
 }

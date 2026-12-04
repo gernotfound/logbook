@@ -108,9 +108,13 @@ function snapshot(phase) {
       };
     } finally { db.close(); }
   }
-  return { app: database(TARGETS.app, names), recovery: {
+  return { app: {
+    ...database(TARGETS.app, names),
+    counts: [{ principals: 1, requests: 0, intents: 0, provider_progress: 0,
+      completions: 0, targets: 0 }],
+  }, recovery: {
     ...database(TARGETS.recovery, manifests.recovery),
-    control: [{ mode: 'sealed', generation: 1 }],
+    control: [{ mode: 'sealed', generation: 1 }], denials: [{ count: 0 }],
   } };
 }
 
@@ -129,7 +133,11 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
     x => { x.app.metadata.uuid = TARGETS.recovery.id; },
     x => { x.app.ledger[22].name = '0023_other.sql'; },
     x => { x.app.objects.pop(); },
+    x => { x.app.objects = x.app.objects.filter(r => r.name !== 'd1_migrations'); },
     x => { x.app.objects.find(r => r.name === 'kinde_guest_registration_bindings').sql = 'CREATE TABLE replacement'; },
+    x => { x.app.counts[0].targets = 1; },
+    x => { x.app.counts[0].principals = -1; },
+    x => { x.recovery.denials[0].count = 1; },
     x => { x.recovery.control[0].mode = 'open'; },
     x => { x.recovery.ledger.pop(); },
     x => { x.recovery.metadata.uuid = TARGETS.app.id; },
