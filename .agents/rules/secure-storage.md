@@ -73,14 +73,22 @@ senza controllo recuperabile e la ripresa `migrating` ne convalida
 AEAD, owner e formato. Un guest ancora attivo non abilita
 `isKindeAccountLocalFitnessClear()`: la preparazione account
 scrive **solo** escrow senza account business o journal.
-L'importazione transazionale futura richiederà ancora un
-checkpoint D1 e tutte le prove di consenso/sessione/causalità.
+L'importazione account business+journal+marker in un singolo commit IndexedDB
+è già implementata nel **candidato non pubblico**: segue escrow AEAD,
+controllo D1 pristine, sessione/consenso account e witness dell'intento.
+Il successivo invio D1 richiede staging durevole, receipt reale, ACK
+atomico locale, readback integrale e prova `guestKindeCompletion`; una
+copia escrow o un checkpoint osservato **non** costituiscono
+trasferimento completo o autorizzazione di purge. Contratto dei passaggi
+in [Storage Cloudflare candidato](storage-cloudflare-candidate.md) e
+[guida corrente](../../docs/operations/current-guide.md).
 
 ## Recuperabilità al cambio di modalità guest→account (candidato, non pubblico)
 
 L'escrow account viene preparato con una DEK indipendente **prima**
 del possibile cambio di modalità. Il nuovo helper candidato
-`selectKindeGuestAccountModeCandidate` (non collegato alla UI)
+`selectKindeGuestAccountModeCandidate` (invocato **solo** da
+`KindeCandidateGuestTransitionGate`, UI candidata non pubblica)
 non distrugge il vault guest e non cancella la sua generazione:
 l'unico pivot persistito è il flag browser `logbook_is_guest=false`.
 In caso di crash prima del pivot l'ospite rimane attivo; dopo il pivot
@@ -92,8 +100,9 @@ con verifica del digest completo; la prenotazione resta presente e
 gli editor guest rimangono congelati. I due risultati prescrivono un
 reload applicativo prima di riaprire UI e dati business. Non
 sostituiscono né ammettono una migrazione senza consenso account
-trusted, né giustificano purge o D1 ACK. Vecchi writer PWA e
-recupero UX restano non risolti.
+trusted, né giustificano purge o D1 ACK. I writer di versioni PWA precedenti non sono esclusi da un fence
+atomico globale; continuità UX con provider reali, crash/reload,
+Safari/iOS e modifiche RAM non osservabili restano gate pre-GO.
 
 ## Vault locale e provisioning
 

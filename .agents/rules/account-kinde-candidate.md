@@ -269,8 +269,12 @@ per la scelta di accesso**. La UI candidata attuale (decisione 03/12)
 espone solo «Crea un account» e avvia `register` con controllo del vault
 e della prenotazione; non consente login/import verso account già presenti.
 Il callback è verificato nella scheda originaria senza adottare dati,
-e il Worker richiede ammissione di nuovo principal TheLogBook in D1,
-non semplicemente il parametro hosted `prompt=create`. La UI distingue tentativo scaduto, altra scheda e record
+e il Worker richiede ammissione iniziale di un nuovo principal
+TheLogBook in D1 **oppure** ripresa verificata con nuovo callback OIDC
+dello stesso intento guest/UID/digest/epoch originale dopo un guasto di
+sessione, non semplicemente `prompt=create`. Il retry non apre account
+preesistenti estranei né riattiva sessioni revocate/scadute.
+La UI distingue tentativo scaduto, altra scheda e record
 illeggibile; annulla soltanto il marker con le API guest protette e
 su richiesta dell'utente. Chiudere il dialogo invalida l'azione
 asincrona in corso. Nessun parametro URL abilita il pannello.
