@@ -80,8 +80,8 @@ jobs:
           set -euo pipefail
           node scripts/check-install-scripts.mjs
           node scripts/check-cloudflare-api-isolation.mjs
-          node --test tests/cloudflare/cf02-api-isolation.node.mjs
           npm ci
+          node --test tests/cloudflare/cf02-api-isolation.node.mjs
       - name: Verify Worker bundling without provider side effects
         if: steps.relevance.outputs.required == 'true'
         run: |
