@@ -302,9 +302,12 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
             })),
         };
         const key = new Uint8Array(32).fill(37);
-        const makeTransport = (control: CloudReplicaControlSnapshot, snapshot: CloudReplicaSnapshot) => {
+        const makeTransport = (control: CloudReplicaControlSnapshot, snapshot: CloudReplicaSnapshot,
+            initialReceiptVisible = true) => {
             let committed: CloudReplicaBatch | null = null;
+            let receiptVisible = initialReceiptVisible;
             return {
+                revealReceipt: () => { receiptVisible = true; },
                 control: vi.fn(async () => control),
                 read: vi.fn(async () => snapshot),
                 commit: vi.fn(async (batch: CloudReplicaBatch, csrf: string) => {
@@ -313,7 +316,7 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
                     return { revision: batch.expectedRevision + 1, lastSeq: batch.lastSeq, replayed: false };
                 }),
                 receipt: vi.fn(async (batch: CloudReplicaBatch) => {
-                    if (!committed) return null;
+                    if (!committed || !receiptVisible) return null;
                     expect(batch).toEqual(committed);
                     return { revision: batch.expectedRevision + 1, lastSeq: batch.lastSeq };
                 }),
@@ -378,7 +381,16 @@ describe('guest→Kinde atomic account business + journal candidate', () => {
             revision: 1, fenceEpoch: 1, consentRevision: 1,
             documents: [{ path: '', revision: 1, document: root!.document }],
         };
-        const nextD1 = makeTransport(secondControl, nextSnapshot);
+        const nextD1 = makeTransport(secondControl, nextSnapshot, false);
+        await expect(deliverCloudflareJournalCandidate(
+            OWNER, key, nextD1, 'synthetic-csrf', () => true,
+            { consentRevision: 1, fenceEpoch: 1, trustedLegalConsent: consent },
+        )).rejects.toThrow(/Ricevuta D1/);
+        const uncertain = (await readLocal(OWNER))!;
+        expect(uncertain.cloudflareDelivery).toBeDefined();
+        expect(uncertain.pending.length).toBeGreaterThan(0);
+        expect(uncertain.guestKindeD1Acknowledgement).toEqual(originalAck);
+        nextD1.revealReceipt();
         await expect(deliverCloudflareJournalCandidate(
             OWNER, key, nextD1, 'synthetic-csrf', () => true,
             { consentRevision: 1, fenceEpoch: 1, trustedLegalConsent: consent },
