@@ -321,7 +321,7 @@ describe('Viewport CSS and source conformance', () => {
                 "<div className={computeClass('p-10')} />",
                 "<div className={('p-10', 'gap-10')} />",
                 "<div className={false ? 'p-10' : 'gap-10'} />",
-            ].join('\n');
+            ].join(';\n');
             expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(markup))).toEqual(['p-10']);
         });
 
@@ -330,7 +330,7 @@ describe('Viewport CSS and source conformance', () => {
             const markup = [
                 "<button className={'nav-item ' + (active ? 'active' : '')} />",
                 "<div className={['gap-10', active && 'selected'].filter(Boolean).join(' ')} />",
-            ].join('\n');
+            ].join(';\n');
             expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(markup))).toEqual([]);
         });
 
