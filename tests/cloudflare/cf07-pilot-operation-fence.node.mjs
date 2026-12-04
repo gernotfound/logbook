@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import api from '../../cloudflare/api/worker.mjs';
+import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE } from '../../cloudflare/api-route-policy.mjs';
 import { attempt, replica } from './cf02-documents-fixture.mjs';
@@ -392,5 +393,49 @@ void test('future pilot gateway budget includes its own admission before private
     assert.equal(f.count('sync_receipts', uid), 1);
     const control = await sample('gateway-control-read', '/v1/sync/control', {}, 4, 10);
     assert.equal(control.uid, uid);
+  } finally { f.close(); }
+});
+
+
+void test('pilot session A-B-A rejects the old in-flight cookie before CAS', async () => {
+  const f = await createCloudKeyHttpFixture([uid, other]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    assert.equal((await f.call(uid, SYNC)).response.status, 200);
+    seedReplica(f);
+    const originalA = f.sessions.get(uid);
+    const otherOwnerSession = f.sessions.get(other);
+    let attestations = 0;
+    const sourceGate = f.env.AUTH_GATE;
+    const env = {
+      ...f.env,
+      AUTH_GATE: { fetch: async req => {
+        if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH
+          && ++attestations === 2) {
+          f.sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms = ? WHERE uid = ? AND revoked_at_ms IS NULL')
+            .run(Date.now(), uid);
+          f.sessions.set(uid, otherOwnerSession);
+          const freshA = await issueVerifiedSession(f.db, uid);
+          const cookies = freshA.setCookies.map(value => value.split(';')[0]).join('; ');
+          const csrf = freshA.setCookies[1].split(';')[0].split('=')[1];
+          f.sessions.set(uid, { cookies, csrf });
+          assert.notEqual(cookies, originalA.cookies,
+            'return to the same UID must not reuse the original session');
+        }
+        return sourceGate.fetch(req);
+      } },
+    };
+    const input = commitBody('batch000000001999');
+    const stale = await f.call(uid, '/v1/sync/commit', { body: input, env });
+    assert.equal(stale.response.status, 503, 'old in-flight request loses pilot proof');
+    assert.equal(attestations, 2);
+    assert.equal(f.count('sync_receipts', uid), 0);
+    assert.equal(f.count('sync_documents', uid), 0);
+    const resumed = await f.call(uid, '/v1/sync/commit', { body: input });
+    assert.equal(resumed.response.status, 200, 'a new authorized A session may retry safely');
+    assert.equal(resumed.body.replayed, false);
+    assert.equal(f.count('sync_receipts', uid), 1);
+    assert.equal(f.count('sync_documents', uid), 1);
   } finally { f.close(); }
 });
