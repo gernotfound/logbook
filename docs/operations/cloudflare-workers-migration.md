@@ -101,6 +101,8 @@ del merge OAuth restano gli altri gate e il mandato di rilascio.
 
 ## HOST-1 — Preflight DNSSEC, HSTS e DNS (NESSUNA modifica eseguita)
 
+> **Sezione storica prima delle scritture del 01–02/12/2026:** la descrizione qui sotto di DNSSEC/HSTS disabilitati e la sequenza di attivazione Cloudflare **non devono essere rieseguite**. HSTS 30 giorni è già attivo, la firma DNSSEC Cloudflare è già stata abilitata e risulta `pending` al readback del 04/12. Sono ancora da verificare presso il parent `.me` l'eventuale DS e la catena completa; il suo inserimento/modifica tramite IONOS necessita di GO separato. Per decidere oggi partire dal [checkpoint DNSSEC successivo](#host-1--dnssec-cloudflare-firmato-in-attesa-del-ds-ionos-02122026) e da un nuovo preflight provider.
+
 **Fonte live:** [quadro operativo, verifica del 01/12/2026](cloudflare-current-state.md#host-1--dnssec--hsts--dns--preflight-operativo-01122026). Stato di partenza Cloudflare: DNSSEC `disabled`, HSTS `off`, Always Use HTTPS `on`, certificati advanced/universal `active`, apex su `thelogbook-frontend`, 11 record DNS e nessun `www`. La zona contiene servizi email (MX/TXT e CNAME di verifica); preservarne record e routing. Il progetto usa Workers Static Assets/Kinde **identity-only**, non la release fitness. **Non modificare impostazioni provider su un GO generico.**
 
 ### DNSSEC — sequenza consentita solo dopo preflight completo e GO mirato

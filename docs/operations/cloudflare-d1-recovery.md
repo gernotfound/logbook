@@ -15,6 +15,27 @@ inventari e verifiche non distruttive; nessuna nuova D1 test/staging.
 Un restore reale, anche per collaudo, richiede inventario, sicurezza
 dimostrata e **GO specifico**, non derivabile da questa guida o da #1063.
 
+**Manifesto legacy da non distribuire:** `cloudflare/recovery/wrangler.isolated.jsonc`
+continua a descrivere la D1 isolata del **16/11/2026**, non la D1 Recovery
+Production fresh start. È ancora letto dal test locale
+`tests/cloudflare/cf08-independent-owner-fence.node.mjs`, che ne valida la
+forma storica; la sua presenza nel repository **non** autorizza creazione,
+riattivazione, migrazioni o collegamenti verso quella D1. Anche
+`scripts/verify-cloudflare-recovery-d1-schema.mjs` conserva identificatori
+storici: non usarlo come preflight del target Production. La coppia corrente
+è nei manifesti dei Worker privati `cloudflare/api/wrangler.isolated.jsonc`
+e `cloudflare/auth/wrangler*.isolated.jsonc`; verificare comunque i binding
+sul provider prima di operare. Nessun workflow Production esaminato in
+questa verifica distribuisce il manifesto Recovery legacy.
+
+**Time Travel — readback limitato 04/12/2026:** entrambe le D1 Production
+restituiscono un bookmark con il solo endpoint GET di Cloudflare, senza
+eseguire alcun restore. Ciò prova la disponibilità **dell'API di bookmark**
+nel momento della lettura, non la finestra storica effettivamente recuperabile,
+una copia off-site, la recuperabilità della KEK, una barriera anti-rollback
+né la sicurezza di un ripristino per più owner. I bookmark non sono
+pubblicati nel repository.
+
 ## Fase B — inventario Production sigillata, senza abilitazione (01/12/2026)
 
 Il verificatore storico `scripts/verify-cloudflare-recovery-d1-schema.mjs` controlla la
