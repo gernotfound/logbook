@@ -70,10 +70,12 @@ function collectJsxClassTokens(source: string): string[] {
             if (!first || typeof first !== 'object' || !('cooked' in first) || typeof first.cooked !== 'string') return [];
             let values = [first.cooked];
             for (let i = 0; i < expressions.length; i++) {
-                const part = isAstNode(quasis[i + 1]) ? quasis[i + 1].value : undefined;
+                const quasi = quasis[i + 1];
+                const part = isAstNode(quasi) ? quasi.value : undefined;
                 if (!part || typeof part !== 'object' || !('cooked' in part) || typeof part.cooked !== 'string') return [];
+                const suffix = part.cooked;
                 values = joinValues(values, staticClassValues(expressions[i]))
-                    .map((value) => value + part.cooked);
+                    .map((value) => value + suffix);
                 if (!values.length) return [];
             }
             return values;
