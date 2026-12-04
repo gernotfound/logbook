@@ -1258,6 +1258,10 @@ può completare il login SOLO se UID, hash salvato nel tentativo, stato
 Nessun browser-provided uid, login su account preesistente o secondo
 intento è accettato. Il percorso normativo `issueVerifiedSession`
 rimane separato dall'ammissione e conserva l'ACK reale D1.
+Il testimone uid/hash rimane immutabile mentre lo stato è `active`
+o `disabled`, ma un trigger sullo stato terminale `deleted` elimina
+il digest pseudonimo insieme alla cancellazione definitiva dell'account;
+questa pulizia non conferisce accesso né riabilita login o guest.
 
 Questa PR richiede **migrazione SQL 0023 Production esplicitamente
 autorizzata e verificata 22→23** prima di distribuire il codice che legge

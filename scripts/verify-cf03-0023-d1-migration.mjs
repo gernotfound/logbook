@@ -9,7 +9,7 @@ import { readCf06Inventory } from './verify-cf06-d1-migration.mjs';
 import { verifyGuestMigrationSource } from './verify-cf03-0022-d1-migration.mjs';
 
 export const MIGRATION = '0023_guest_registration_recovery.sql';
-const MIGRATION_SHA256 = '3677b6af460124c3d390daa3b4a7e61d60499b5210b9dec3c54b3c6658ca8496';
+const MIGRATION_SHA256 = '47c7c21c979551d44a2dbeb9885b8c72345027accee0a3175438477910fa8c7e';
 
 export function verifyGuestRegistrationRecoverySource({
   appNames = readdirSync(TARGETS.app.dir).filter(name => name.endsWith('.sql')).sort(),
