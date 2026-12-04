@@ -74,15 +74,26 @@ export function createKindePrincipalProvisioner(
         }
       } else {
         if (typeof session.batch !== 'function') throw new Error('missing-atomic-batch');
-        // In the same SQLite transaction, changes() refers ONLY to the
-        // immediately preceding principal INSERT. A pre-existing account
-        // cannot acquire a guest registration witness on a retry.
+        // D1 executes batch statements as ONE SQLite transaction. The
+        // deferred FK permits the immutable witness to be inserted BEFORE
+        // its principal, but only when no principal already exists. The
+        // conditional principal INSERT then requires that exact witness.
+        // This is independent of changes() or any client-claimed status.
         const outcomes = await session.batch([
-          insert,
           session.prepare(`
             INSERT INTO kinde_guest_registration_bindings(uid, guest_transfer_hash)
-            SELECT ?, ? WHERE changes() = 1
-          `).bind(uid, guestRegistrationHash),
+            SELECT ?, ? WHERE NOT EXISTS (
+              SELECT 1 FROM auth_principals WHERE uid = ?
+            ) ON CONFLICT(uid) DO NOTHING
+          `).bind(uid, guestRegistrationHash, uid),
+          session.prepare(`
+            INSERT INTO auth_principals(uid, status, verified_at_ms, auth_epoch)
+            SELECT ?, 'active', ${D1_NOW_MS}, 1
+            WHERE EXISTS (
+              SELECT 1 FROM kinde_guest_registration_bindings
+              WHERE uid = ? AND guest_transfer_hash = ?
+            ) ON CONFLICT(uid) DO NOTHING
+          `).bind(uid, uid, guestRegistrationHash),
         ]);
         if (!Array.isArray(outcomes) || outcomes.length !== 2
           || outcomes.some(result => result?.success !== true
