@@ -502,3 +502,5 @@ void test('principal fences prohibit rollback and account resurrection at SQL bo
     assert.throws(() => sqlite.exec("UPDATE auth_principals SET status = 'active' WHERE uid = 'account-a'"));
   } finally { sqlite.close(); }
 });
+
+import './cf07-pilot-operation-fence.node.mjs';
