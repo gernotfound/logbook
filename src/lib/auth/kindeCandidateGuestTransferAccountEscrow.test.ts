@@ -2673,6 +2673,30 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(guestKey)).toBe(fixture.guestCopy);
     });
 
+    it('rejects A→B→A with unchanged UID and cookie while the guest D1 preflight awaits', async () => {
+        const fixture = await preparedGuestD1Orchestration();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const firstGeneration = 1;
+        let currentGeneration = firstGeneration;
+        const originalControl = fixture.controlRead.getMockImplementation()!;
+        fixture.controlRead.mockImplementationOnce(async () => {
+            // Different session and then same UID/epoch again; the React
+            // session generation is monotonic even if the cookie looks equal.
+            currentGeneration = 3;
+            return originalControl();
+        });
+        await expect(runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => currentGeneration === firstGeneration,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).rejects.toThrow();
+        expect(fixture.controlRead).toHaveBeenCalled();
+        expect(fixture.commit).not.toHaveBeenCalled();
+        expect(fixture.receipt).not.toHaveBeenCalled();
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(fixture.guestCopy);
+        expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
+    });
+
     it('restarts from the same D1 receipt after a commit succeeds but receipt read fails', async () => {
         const fixture = await preparedGuestD1Orchestration();
         const originalReceipt = fixture.receipt.getMockImplementation()!;
