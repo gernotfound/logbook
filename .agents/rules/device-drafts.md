@@ -23,6 +23,12 @@ Fonti principali: `src/lib/sync/workoutDeviceIntent.ts`, `workoutRecoveryDraft.t
 
 **MUST:** questa tabella orienta la ricerca, non sostituisce i guard di seguito. Owner e revisione non identificano da soli il workout; `localStorage` non offre CAS atomico cross-tab. In caso di ambiguità, conservare ciphertext e testimoni e bloccare replay o cleanup.
 
+## Guest→Kinde: copie dispositivo fuori dallo snapshot (candidato CF-03, PR #1667)
+
+La sorgente `UserData` e l'escrow account non includono i byte dei record device-only (`sealed:workout`, `sealed:timer`, `sealed:draft:*`, testimoni workout e recupero editor). `assertNoGuestDeviceRecoveryCopies` ne rifiuta la presenza prima della prenotazione/staging e durante la verifica account del digest guest: non è mai lecito dichiarare una copia nel cloud solo perché l'archivio IndexedDB è coerente. Le copie vengono conservate, non eliminate per sbloccare il gate.
+
+Dal momento in cui esiste una prenotazione Kinde guest, `writeDeviceValue` nega nuove scritture e rimozioni sincrone e ripete il controllo prima/dopo il salvataggio; una prenotazione corrotta non equivale a nessuna prenotazione. Il blocco persiste dopo reload/tra schede **che eseguono il codice aggiornato** e si libera soltanto con annullamento esplicito, dopo avere ritirato prima il marker `guestKindeHandoff` e ogni escrow account. `localStorage` non fornisce CAS tra schede e la barriera non autorizza cleanup, cutover o la riapertura di fitness Production. La schermata di attesa resta non montata e deve gestire RAM/UI e vecchie schede senza perdita prima del GO.
+
 ## Bozze bufferizzate del workout
 
 **MUST (CRITICAL, fresh start):** le bozze `draft:buffered:*` di un account autenticato si leggono esclusivamente come record owner-scoped con nome, formato `__logbookBufferedDraft: 1` e revisione positiva di consenso verificata. Un payload testuale pre-lancio, anche se custodito da ciphertext corrente e con consenso alla prima revisione, non prova l'origine: non importarlo, non sovrascriverlo e non cancellarlo durante una scrittura/cleanup. Le scritture account richiedono la generazione corrente del consenso; la mancanza del marker non autorizza un salvataggio senza revision. **La modalità ospite conserva intenzionalmente il formato testuale attuale** dentro l'archivio cifrato del guest. Rimangono immutati i witness indipendenti, i confronti della copia osservata, i Web Locks/lifecycle gate e l'esportazione esplicita delle prove di recupero.

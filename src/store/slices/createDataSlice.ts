@@ -11,6 +11,7 @@ import { persistPlainWorkoutSnapshot } from '../../lib/sync/workoutDeviceIntent'
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import { markTabSnapshotClean, markTabSnapshotDirty } from '../../lib/sync/tabSnapshotCausality';
 import { isUpdateRequiredError } from '../../lib/schemaEvolution';
+import { assertGuestTransferDeviceWriteAllowed } from '../../lib/sync/guestKindeTransferMutationFence';
 
 export interface DataSlice {
     userData: UserData | null;
@@ -113,6 +114,15 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (set, 
         }
 
         const session = captureSession();
+        try {
+            // Reject a queued editor update before advancing the in-memory
+            // snapshot. An IndexedDB handoff marker also fences the commit.
+            assertGuestTransferDeviceWriteAllowed(session.owner);
+        } catch (error) {
+            set({ localPersistenceBlocked: true, syncHealth: 'failed',
+                saveError: error instanceof Error ? error.message : 'Trasferimento ospite in corso.' });
+            return;
+        }
         if (state.userData !== null && state.dataOwner !== session.owner) {
             set({ localPersistenceBlocked: true, syncHealth: 'failed',
                 saveError: 'Dati in memoria non attribuiti alla sessione corrente. Riapri TheLogBook.' });

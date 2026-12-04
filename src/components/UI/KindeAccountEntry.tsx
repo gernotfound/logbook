@@ -1,10 +1,10 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSessionContext';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
-import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../../pages/TermsAndConditions';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { KindeInitialConsentForm } from './KindeInitialConsentForm';
+import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
@@ -15,11 +15,14 @@ const KindeCandidateRightsPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateRightsPanel')).KindeCandidateRightsPanel }));
 const KindeCandidateFitnessPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateFitnessPanel')).KindeCandidateFitnessPanel }));
+const KindeCandidateGuestImportProgressGate = lazy(async () =>
+    ({ default: (await import('./KindeCandidateGuestImportProgressGate')).KindeCandidateGuestImportProgressGate }));
+const KindeCandidateGuestModeRecoveryPanel = lazy(async () =>
+    ({ default: (await import('./KindeCandidateGuestModeRecoveryPanel')).KindeCandidateGuestModeRecoveryPanel }));
 const KindeCandidateReplicaRegistryPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateReplicaRegistryPanel')).KindeCandidateReplicaRegistryPanel }));
 
 type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
-type AcceptConsent = ReturnType<typeof useKindeAccountSession>['acceptConsent'];
 
 const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required' | 'guest-blocked'>, string> = {
     'email-unverified': 'Verifica il tuo indirizzo email tramite Kinde prima di accedere ai dati.',
@@ -30,31 +33,6 @@ const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required'
     unavailable: 'Impossibile verificare la sessione in modo sicuro. Nessun dato è stato sbloccato.',
 };
 
-function KindeInitialConsentForm({ busy, onAccept }: { busy: boolean; onAccept: AcceptConsent }) {
-    const [over18, setOver18] = useState(false);
-    const [terms, setTerms] = useState(false);
-    const [health, setHealth] = useState(false);
-    const privacyDetails = useRef<HTMLDetailsElement>(null);
-    const termsDetails = useRef<HTMLDetailsElement>(null);
-
-    return (
-        <section aria-label="Consenso iniziale">
-            <p>Prima di utilizzare le funzioni fitness, conferma separatamente i seguenti requisiti.</p>
-            <label><input type="checkbox" checked={over18} disabled={busy}
-                onChange={event => setOver18(event.target.checked)} /> Confermo di avere almeno 18 anni.</label>
-            <label><input type="checkbox" checked={terms} disabled={busy}
-                onChange={event => setTerms(event.target.checked)} /> Ho letto e accetto i Termini e Condizioni.</label>
-            <label><input type="checkbox" checked={health} disabled={busy}
-                onChange={event => setHealth(event.target.checked)} /> Acconsento esplicitamente al trattamento dei dati sanitari per il servizio.</label>
-            <details ref={privacyDetails}><summary className="disclosure-summary">Leggi l'informativa sulla privacy</summary><PrivacyPolicy onClose={() => { if (privacyDetails.current) privacyDetails.current.open = false; }} /></details>
-            <details ref={termsDetails}><summary className="disclosure-summary">Leggi i Termini e Condizioni</summary><TermsAndConditions onClose={() => { if (termsDetails.current) termsDetails.current.open = false; }} /></details>
-            <button type="button" className="btn btn-primary" disabled={busy || !over18 || !terms || !health}
-                onClick={() => { void onAccept({
-                    confirmsOver18: over18, acceptedTerms: terms, acceptedHealthData: health,
-                }); }}>Conferma consenso</button>
-        </section>
-    );
-}
 
 /**
  * The public, identity-only entry doesn't contact consent or fitness APIs.
@@ -242,8 +220,10 @@ function KindeAccountEntryView({
                 <div key={String(view.generation) + ':' + view.principal.uid + ':'
                     + String(view.principal.fenceEpoch) + ':' + String(view.principal.healthConsentRevision)}>
                     {showFitnessEntry ? (
-                        <Suspense fallback={<p role="status">Caricamento archivio account…</p>}>
-                            <KindeCandidateFitnessPanel session={session} management={management} />
+                        <Suspense fallback={<p role="status">Controllo trasferimento ospite…</p>}>
+                            <KindeCandidateGuestImportProgressGate session={session} management={management}>
+                                <KindeCandidateFitnessPanel session={session} management={management} />
+                            </KindeCandidateGuestImportProgressGate>
                         </Suspense>
                     ) : fitnessLifecycleMissing ? (
                         <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
@@ -303,6 +283,34 @@ function KindeAccountEntryView({
     );
 }
 
+/** This guest recovery route is only useful while Kinde is unavailable or
+ * its account fitness consent is not active. The consent-confirmed candidate
+ * uses the D1 import gate instead; never allow a parallel guest recovery
+ * request to race an in-flight batch sender. */
+function CandidateGuestModeRecoveryBoundary({
+    session, candidateMode, children,
+}: {
+    session: Session;
+    candidateMode?: EntryProps['candidateMode'];
+    children: ReactNode;
+}) {
+    const phase = session.view.phase;
+    if (candidateMode !== 'fitness'
+        || phase === 'consent-confirmed' || phase === 'consent-suspended'
+        || phase === 'legal-update-required' || phase === 'guest-blocked') {
+        return <>{children}</>;
+    }
+    let pending = false;
+    try {
+        pending = readBrowserValueStrict('logbook_is_guest') === 'false'
+            && readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null;
+    } catch { pending = true; }
+    if (!pending) return <>{children}</>;
+    return <Suspense fallback={<p role="status">Controllo recupero copia ospite…</p>}>
+        <KindeCandidateGuestModeRecoveryPanel>{children}</KindeCandidateGuestModeRecoveryPanel>
+    </Suspense>;
+}
+
 function StandaloneKindeAccountEntry({
     guestArchivePresent = false, identityOnly = false, candidateMode, candidateActivityEnabled,
     candidateLifecycleEnabled = false, onLocalGuest,
@@ -311,9 +319,11 @@ function StandaloneKindeAccountEntry({
         guestArchivePresent, identityOnly, candidatePreparationEnabled: !identityOnly && candidateMode !== undefined,
         candidateLifecycleEnabled, candidateActivityEnabled,
     });
-    return <KindeAccountEntryView session={session} identityOnly={identityOnly}
-        candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
-        candidateLifecycleEnabled={candidateLifecycleEnabled} onLocalGuest={onLocalGuest} />;
+    return <CandidateGuestModeRecoveryBoundary session={session} candidateMode={candidateMode}>
+        <KindeAccountEntryView session={session} identityOnly={identityOnly}
+            candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
+            candidateLifecycleEnabled={candidateLifecycleEnabled} onLocalGuest={onLocalGuest} />
+    </CandidateGuestModeRecoveryBoundary>;
 }
 
 /**
@@ -324,9 +334,11 @@ function StandaloneKindeAccountEntry({
 export function KindeAccountEntry(props: EntryProps) {
     const shared = useSharedKindeAccountSession();
     if (shared && !props.guestArchivePresent) {
-        return <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
-            candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
-            candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />;
+        return <CandidateGuestModeRecoveryBoundary session={shared} candidateMode={props.candidateMode}>
+            <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
+                candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
+                candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />
+        </CandidateGuestModeRecoveryBoundary>;
     }
     return <StandaloneKindeAccountEntry {...props} />;
 }

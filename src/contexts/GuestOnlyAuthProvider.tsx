@@ -3,6 +3,7 @@ import { AuthContext, defaultAuthContext, type AuthContextType } from './AuthCon
 import { GUEST_KEY, useGuestLogin } from './auth/useGuestLogin';
 import { logoutActiveGuestSession } from './auth/logoutActiveGuestSession';
 import { purgeGuestLocalData } from '../lib/db/guestLocalPurge';
+import { assertNoOrphanedGuestKindeHandoff } from '../lib/auth/guestKindeLifecycleSafety';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
 import {
@@ -79,6 +80,7 @@ export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
         authRunRef, isGuestRef, setIsGuest, setGuestMigrationStatus,
         setUserData, setSaveError, readAuthIdentity: readNoAuthenticatedIdentity,
         purgeGuest: purgeGuestLocalData,
+        guardGuestActivation: assertNoOrphanedGuestKindeHandoff,
     });
 
     const logout = useCallback(async (options?: { mode: 'normal' | 'force'; skipConfirm?: boolean }) => {

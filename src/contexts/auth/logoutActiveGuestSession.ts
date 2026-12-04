@@ -8,6 +8,8 @@ import {
 } from '../../lib/sync/session';
 import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
 import { removeBrowserValue } from '../../lib/sync/browserStorage';
+import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
+import { assertNoOrphanedGuestKindeHandoff } from '../../lib/auth/guestKindeLifecycleSafety';
 
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type GuestLogoutDependencies = {
@@ -28,6 +30,17 @@ export async function logoutActiveGuestSession({
     skipConfirm, isGuestRef, setIsGuest, setGuestMigrationStatus, purgeGuest,
 }: GuestLogoutDependencies): Promise<void> {
     if (!isActiveGuestSession()) return;
+    try {
+        assertNoPendingKindeGuestTransferForLifecycle();
+    } catch (error) {
+        if (error instanceof GuestKindeTransferFrozenError) {
+            await useDialogStore.getState().showAlert(
+                'Trasferimento ospite in corso. Per preservare i dati, riprendi o annulla in sicurezza il trasferimento prima di uscire.',
+            );
+            return;
+        }
+        throw error;
+    }
     const requestedSession = captureSession();
     if (!skipConfirm) {
         const confirmed = await useDialogStore.getState().showConfirm(
@@ -39,6 +52,9 @@ export async function logoutActiveGuestSession({
     const purgeOutcome = await Promise.resolve().then(() => withGuestLifecycleLock(async () => {
         // A new guest generation may have replaced the one that confirmed.
         if (!isCurrentSession(requestedSession)) return { purgeError: undefined };
+        // Recheck AFTER the confirmation and inside the same cross-tab lock
+        // used by reservation and escrow staging. Never revoke first.
+        await assertNoOrphanedGuestKindeHandoff();
         revokeGuestSession();
         useDialogStore.getState().cancelAll();
         useAppStore.getState().cancelPendingSyncs();
@@ -57,11 +73,13 @@ export async function logoutActiveGuestSession({
         return { purgeError };
     })).then(
         result => ({ ok: true as const, result }),
-        () => ({ ok: false as const }),
+        error => ({ ok: false as const, error: error as unknown }),
     );
     if (!purgeOutcome.ok) {
         await useDialogStore.getState().showAlert(
-            'Impossibile coordinare la chiusura della modalità locale. Nessuna nuova cancellazione viene avviata senza la protezione tra schede.'
+            purgeOutcome.error instanceof GuestKindeTransferFrozenError
+                ? 'Trasferimento ospite in corso. Riprendilo o annullalo in sicurezza prima di uscire; nessun dato è stato cancellato.'
+                : 'Impossibile coordinare la chiusura della modalità locale. Nessuna nuova cancellazione viene avviata senza la protezione tra schede.'
         );
         return;
     }

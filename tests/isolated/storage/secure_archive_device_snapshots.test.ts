@@ -64,6 +64,28 @@ describe('device snapshots, legacy writers and backup', () => {
         expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     });
 
+    it('fails closed on a malformed guest reservation while preserving the previous encrypted device draft', async () => {
+        const generation = 'c'.repeat(32);
+        localStorage.setItem(GUEST_SESSION_KEY, generation);
+        localStorage.setItem('logbook_is_guest', 'true');
+        activateGuestSession(generation);
+        await createAndMigrateVault('guest');
+        const name = 'draft:buffered:guest-field';
+        writeDeviceValue(name, 'original', 'guest');
+        const key = protectedDeviceKey(name, 'guest');
+        const original = localStorage.getItem(key);
+        localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'corrupted-json');
+        expect(() => writeDeviceValue(name, 'changed', 'guest'))
+            .toThrow(/Trasferimento ospite in corso/);
+        expect(() => writeDeviceValue(name, null, 'guest'))
+            .toThrow(/Trasferimento ospite in corso/);
+        expect(readDeviceValueStrict(name, 'guest')).toBe('original');
+        expect(localStorage.getItem(key)).toBe(original);
+        localStorage.removeItem('logbook:v2:guest:kinde-transfer-intent');
+        writeDeviceValue(name, 'changed', 'guest');
+        expect(readDeviceValueStrict(name, 'guest')).toBe('changed');
+    });
+
     it('refuses device writes for a guest generation before its vault exists', () => {
         localStorage.setItem(GUEST_SESSION_KEY, 'guest-device-epoch');
         localStorage.setItem('logbook_is_guest', 'true');

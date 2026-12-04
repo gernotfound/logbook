@@ -1,4 +1,5 @@
 import React from 'react';
+import { get, set, del } from 'idb-keyval';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuestOnlyAuthProvider } from '../../../src/contexts/GuestOnlyAuthProvider';
@@ -155,6 +156,87 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe('declined-logout-generation');
         expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
+    });
+
+    it('refuses guest logout while a transfer reservation is pending, without revoking or purging the guest', async () => {
+        restoreGuest('guest-pending-transfer-logout');
+        const intentKey = 'logbook:v2:guest:kinde-transfer-intent';
+        localStorage.setItem(intentKey, 'incomplete-or-unreadable-reservation');
+        const purge = vi.mocked(purgeGuestLocalData);
+        const confirm = vi.mocked(useDialogStore.getState().showConfirm);
+        const alert = vi.mocked(useDialogStore.getState().showAlert);
+        const { result } = renderHook(() => useAuth(), { wrapper });
+
+        await act(async () => { await result.current.logout({ mode: 'normal', skipConfirm: true }); });
+
+        expect(result.current.isGuest).toBe(true);
+        expect(isActiveGuestSession()).toBe(true);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+        expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
+        expect(localStorage.getItem(intentKey)).not.toBeNull();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(purge).not.toHaveBeenCalled();
+        expect(alert).toHaveBeenCalledWith(expect.stringContaining('Trasferimento ospite in corso'));
+    });
+
+    it('rechecks the guest transfer reservation under the Web Lock after an old logout confirmation', async () => {
+        restoreGuest('guest-transfer-arrives-during-confirmation');
+        const intentKey = 'logbook:v2:guest:kinde-transfer-intent';
+        let release!: (confirmed: boolean) => void;
+        vi.mocked(useDialogStore.getState().showConfirm)
+            .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        const purge = vi.mocked(purgeGuestLocalData);
+        const { result } = renderHook(() => useAuth(), { wrapper });
+
+        let logout!: Promise<void>;
+        await act(async () => {
+            logout = result.current.logout({ mode: 'normal' });
+            await Promise.resolve();
+        });
+        localStorage.setItem(intentKey, 'persisted-in-another-tab');
+        await act(async () => { release(true); await logout; });
+
+        expect(result.current.isGuest).toBe(true);
+        expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
+        expect(isActiveGuestSession()).toBe(true);
+        expect(purge).not.toHaveBeenCalled();
+        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
+            expect.stringContaining('Trasferimento ospite in corso'),
+        );
+    });
+
+    it('does not mint a different guest generation over a pending handoff', async () => {
+        restoreGuest('guest-generation-with-pending-transfer');
+        const intentKey = 'logbook:v2:guest:kinde-transfer-intent';
+        localStorage.setItem(intentKey, 'persisted-original-intent');
+        const previous = localStorage.getItem(GUEST_SESSION_KEY);
+        const { result } = renderHook(() => useAuth(), { wrapper });
+
+        await act(async () => { await result.current.loginAsGuest(); });
+
+        expect(result.current.isGuest).toBe(true);
+        expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe(previous);
+        expect(localStorage.getItem(intentKey)).toBe('persisted-original-intent');
+        expect(isActiveGuestSession()).toBe(true);
+        expect(purgeGuestLocalData).not.toHaveBeenCalled();
+        expect(useAppStore.getState().saveError).toContain('Trasferimento ospite in sospeso');
+    });
+
+    it('preserves unrevoked orphan guest ciphertext instead of minting an unrelated generation', async () => {
+        const archiveKey = 'logbook:v2:guest';
+        await set(archiveKey, 'tlb-sealed:v1:original-orphaned-guest');
+        const { result } = renderHook(() => useAuth(), { wrapper });
+        try {
+            await act(async () => { await result.current.loginAsGuest(); });
+            expect(result.current.isGuest).toBe(false);
+            expect(localStorage.getItem('logbook_is_guest')).toBeNull();
+            expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
+            expect(await get(archiveKey)).toBe('tlb-sealed:v1:original-orphaned-guest');
+            expect(useAppStore.getState().saveError).toContain('Trasferimento ospite in sospeso');
+            expect(purgeGuestLocalData).not.toHaveBeenCalled();
+        } finally {
+            await del(archiveKey);
+        }
     });
 
     it('does not activate a canceled Kinde-scoped guest action', async () => {

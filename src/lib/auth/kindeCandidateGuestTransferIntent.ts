@@ -104,6 +104,14 @@ export function inspectKindeGuestTransferReservation(): KindeGuestTransferReserv
     };
 }
 
+/** Read a strict, owner-neutral recovery witness AFTER guest mode was left.
+ * This is not a tab/OAuth proof and cannot authorize account access or import.
+ * Expired reservations remain recoverable for inspection, not for new writes. */
+export function readKindeGuestTransferIntentForModeRecovery(): KindeGuestTransferIntent | null {
+    const raw = readBrowserValueStrict(KEY);
+    return raw === null ? null : parseIntent(raw);
+}
+
 /** Require the unexpired local tab receipt; it is not a unique-tab or owner proof. */
 export function readKindeGuestTransferIntentForOwnTab(): KindeGuestTransferIntent | null {
     const reservation = inspectKindeGuestTransferReservation();
@@ -222,6 +230,14 @@ export async function cancelKindeGuestTransferIntent(expectedId: string): Promis
             || readBrowserValueStrict(GUEST_SESSION_KEY) !== current.source.guestGeneration) {
             throw new Error('Un’altra scheda o un’altra generazione è proprietaria della prenotazione.');
         }
+        const guest = await readLocal('guest');
+        if (!guest || guest.guestKindeHandoff) {
+            throw new Error('Passaggio Kinde già preparato: ritira prima il marker e l’eventuale escrow cifrato.');
+        }
+        if (readBrowserValueStrict(KEY) !== raw) {
+            throw new Error('Prenotazione Kinde modificata durante l’annullamento: dati preservati.');
+        }
+        // Reservation-only cancellation does not delete guest business or device drafts.
         removeBrowserValue(KEY);
         sessionStorage.removeItem(TAB_RECEIPT_KEY);
     });
@@ -255,7 +271,8 @@ export async function abandonKindeGuestTransferIntentExplicitly(
             throw new Error('Archivio ospite cambiato: nessuna prenotazione eliminata.');
         }
         const saved = await readLocal('guest');
-        if (!saved || !scoped() || requireUnlockedLocalKey('guest') !== key
+        if (!saved || saved.guestKindeHandoff || !scoped()
+            || requireUnlockedLocalKey('guest') !== key
             || !equal(vault, readVaultControl('guest')) || readBrowserValueStrict(KEY) !== raw) {
             throw new Error('Impossibile verificare l’archivio e l’intento originali.');
         }

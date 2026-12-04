@@ -1,7 +1,10 @@
 import { get, update } from 'idb-keyval';
+import equal from 'fast-deep-equal';
 import { LocalCiphertextError, openLocalJson, sealLocalJson, SEALED_LOCAL_PREFIX } from './secureArchiveCipher';
 import { readVaultControl, requireUnlockedLocalKey, LocalVaultLockedError } from './secureArchiveSession';
 import { assertNoLocalPurge } from './localPurgeFence';
+import { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence';
+export { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence';
 
 /**
  * The ONE LocalEnvelope IndexedDB gateway, used by local repository modules.
@@ -40,6 +43,38 @@ function transformSynchronously<T>(
     return next;
 }
 
+/**
+ * Once the guest handoff is persisted in the encrypted envelope, every normal
+ * business/metadata writer must stop at the same IndexedDB key transaction.
+ * A separate tab racing the handoff will therefore either commit BEFORE the
+ * source witness (making staging fail) or observe the witness and be rejected.
+ *
+ * The only permitted mutation is the explicit handoff retirement, with the
+ * rest of the authenticated envelope byte-equivalent and revision advanced
+ * exactly once. Consent withdrawal remains independently writable as a
+ * same-origin marker and revokes import even when this envelope is frozen.
+ * This boundary does NOT cover synchronous device-storage drafts.
+ */
+function assertGuestHandoffWriteBarrier(current: unknown, next: unknown): void {
+    if (!current || typeof current !== 'object' || Array.isArray(current)
+        || !Object.hasOwn(current, 'guestKindeHandoff')
+        || (current as Record<string, unknown>).guestKindeHandoff === undefined
+        || next === current) return;
+    if (!next || typeof next !== 'object' || Array.isArray(next)) {
+        throw new GuestKindeTransferFrozenError();
+    }
+    const before = current as Record<string, unknown>;
+    const after = next as Record<string, unknown>;
+    const { guestKindeHandoff: _beforeHandoff, revision: beforeRevision, ...beforeRest } = before;
+    const { guestKindeHandoff: afterHandoff, revision: afterRevision, ...afterRest } = after;
+    if (afterHandoff !== undefined || !Number.isSafeInteger(beforeRevision)
+        || Number(beforeRevision) < 0 || !Number.isSafeInteger(afterRevision)
+        || Number(afterRevision) !== Number(beforeRevision) + 1
+        || !equal(beforeRest, afterRest)) {
+        throw new GuestKindeTransferFrozenError();
+    }
+}
+
 /** The change callback remains *synchronous* inside idb-keyval.update. */
 export async function updateArchiveRecord<T>(
     owner: string, transform: (current: T | undefined) => T | undefined,
@@ -61,6 +96,7 @@ export async function updateArchiveRecord<T>(
             }
             const current = raw === undefined ? undefined : openLocalJson(sessionKey, owner, storageKey, raw) as T;
             const next = transformSynchronously(current, raw !== undefined, transform);
+            if (owner === 'guest') assertGuestHandoffWriteBarrier(current, next);
             if (requireUnlockedLocalKey(owner) !== sessionKey) throw new LocalVaultLockedError();
             if (next === current) {
                 if (raw === undefined) throw absentNoOp;

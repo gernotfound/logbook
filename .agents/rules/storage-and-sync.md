@@ -119,10 +119,42 @@ di dati, una prova di consenso cloud o un batch ACK.
 La revisione dell'envelope aumenta anche per la preparazione e
 la lettura verifica il digest dell'intero envelope originale, inclusi i metadati di recupero, senza
 interpretare revisioni uguali come prova di assenza di modifiche.
-Un tentativo già staged blocca nuovi snapshot OAuth impliciti,
-ma l'archivio guest resta modificabile e recuperabile; in tal
-caso il marker risulta stale e impone nuova scelta esplicita.
-La cancellazione esplicita rimuove soltanto il marker.
+Dopo la persistenza di `guestKindeHandoff`, il gateway IndexedDB
+`updateArchiveRecord('guest')` rifiuta transazionalmente modifiche
+business e metadati da tutte le schede che usano il gateway corrente.
+Dalla prenotazione, `deviceStorage` blocca anche i nuovi salvataggi
+sincroni delle bozze e `dispatchDomainOperation`/`saveUserData`/`setUserData`
+rifiutano gli avanzamenti ottimistici guest prima di alterare Zustand; copie device preesistenti impediscono di considerare
+completa la sorgente. Questo blocco non copre le vecchie versioni della
+PWA né rende `localStorage` un confronto atomico tra schede:
+un'alterazione osservata invalida il digest e sospende l'import,
+preservando le copie.
+
+L'annullamento esplicito del tentativo è recuperabile nell'ordine
+escrow account (se presente) → marker guest → prenotazione. Un escrow
+presente richiede sessione e consenso Kinde indipendenti; se non è
+ancora stato creato, il marker può essere ritirato senza inventare
+un consenso account, ma la sua assenza viene ricontrollata sotto Web
+Lock prima del commit. Un import già registrato nel journal account
+vieta il falso rollback. Nessuna di queste operazioni autorizza purge.
+
+La nuova barriera `assertNoPendingKindeGuestTransferForLifecycle`
+rifiuta il normale **Esci** guest prima della conferma e dopo
+la conferma sotto `thelogbook:guest-lifecycle`; rifiuta anche
+una nuova attivazione guest sotto lo stesso lock. Il percorso
+`purgeGuestLocalData` ripete il controllo nelle fasi preflight,
+after-fence e assertStillSafe (incluso recupero di purge iniziato):
+nessun errore può essere trasformato in revoca prima della prova.
+Prima della revoca, nuova generazione o cancellazione,
+`assertNoOrphanedGuestKindeHandoff` cerca anche l'envelope guest
+cifrato: con sessione attiva lo apre tramite la DEK locale e
+rifiuta un `guestKindeHandoff` sopravvissuto alla prenotazione;
+senza guest attivo ma con ciphertext **non revocato** vieta di
+generare una nuova sessione a partire dal presunto vuoto. I dati
+corrotti/il vault non disponibile falliscono chiusi.
+Questa protezione vale per i chiamanti e la PWA aggiornati; non
+impedisce a una vecchia versione già aperta di scrivere fuori dai
+nuovi boundary e non concede un cutover.
 
 Il candidato prepara ora anche un secondo ciphertext separato,
 `guestKindeAccountEscrowStorageKey(owner)`, sigillato con la DEK
@@ -136,11 +168,39 @@ nuova DEK sopra un escrow orfano non riconciliato.
 Non assumere che la presenza del marker o dell'escrow basti per
 trasferire business o passare automaticamente il guest a
 `logbook_is_guest=false`: il vault guest non è apribile dopo il
-cambio di modalità. Un futuro boundary deve
-preparare l'escrow per l'owner Kinde, poi coordinare cambio
-proprietario, commit business+journal+marker nella stessa
-transazione IndexedDB e delivery D1/ACK verificati. Vietato
-cancellare il guest in base al solo marker o all'esito OAuth.
+cambio di modalità. Il candidato dispone già di escrow account, commit atomico
+business+journal+testimone e orchestratore D1 con ACK e readback
+integrale, e dispone anche del flusso candidato di consenso Kinde indipendente
+seguito dalla preparazione esplicita guest→escrow. Il **candidato non montato nel runtime pubblico** include
+`selectKindeGuestAccountModeCandidate`: attesta
+di nuovo sessione, consenso, intent, envelope guest, escrow owner e RAM
+sotto Web Lock, blocca account locali già presenti, preserva ciphertext
+e generazione originali e scrive unicamente `logbook_is_guest=false`.
+Il risultato esige reload; non monta UI account e non compie invio D1.
+`reopenOriginalKindeGuestViewCandidate` riattiva solo il vecchio
+guest dopo verifica AEAD, anche offline, senza inventare una nuova
+generazione e senza eliminare la barriera di scrittura. Al fallimento
+ripristina il flag mode; al successo serve reload prima di mostrare
+business da IndexedDB. I due boundary sono collegati **solo alla UI candidata isolata**:
+il dialogo guest richiede un'ulteriore scelta esplicita e ricarica
+dopo il pivot; il recupero account propone il ritorno offline alla
+copia originale soltanto fuori dal flusso D1 attivo e impone reload.
+Il gate di import account ora tratta anche ciphertext guest orfani
+senza prenotazione come recupero irrisolto: nessun editor account
+può interpretarli come assenza di dati. Non è stato collaudato
+il flusso integrato fra UI/Worker reali, né sono protette
+atomicamente le vecchie schede PWA.
+`inspectKindeGuestOwnerSwitchPreflight`
+confronta in sola lettura il business guest AEAD **esatto** con
+escrow account AEAD, snapshot RAM e relativa base pulita, oltre a
+consenso Kinde indipendente, witness, digest e prenotazione, prima
+e dopo le richieste server; una copia AEAD autentica con business
+divergente non passa e il testimone RAM mancante fallisce chiuso,
+non può essere considerata verificata. Il risultato **non** è un token di commit, non prova l'assenza
+di writer obsoleti e non cambia `logbook_is_guest`.
+La schermata lato account candidato
+preserva l'escrow e blocca il fitness anche dopo il readback completo:
+non è un cutover né una licenza a cancellare il guest.
 
 ## Pipeline di salvataggio transazionale (Journaling e Semantic Merge)
 

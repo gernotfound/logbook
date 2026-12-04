@@ -21,6 +21,9 @@ export class KindePrincipalProvisionError extends Error {
  * owner ID. It contains neither email nor health data and avoids an
  * unverified, client-provided UID or a race between separate identity tables.
  * Deleted/disabled principals are not recreated or reactivated on sign-in.
+ * A guest-transfer registration MUST insert a previously absent LogBook
+ * principal. The primary D1 INSERT result is the admission authority, not
+ * the hosted Kinde prompt, email address, or browser-provided intent mode.
  */
 export function createKindePrincipalProvisioner(
   configuration, keySet, ensureErasureTarget = null, requireAccountAccess = null,
@@ -29,7 +32,8 @@ export function createKindePrincipalProvisioner(
     throw new TypeError('invalid-kinde-principal-dependencies');
   }
   const verifyLoginProof = createKindeLoginProofVerifier(configuration, keySet);
-  return async function provisionVerifiedPrincipal(db, oauthTokens, trustedNonce) {
+  return async function provisionVerifiedPrincipal(db, oauthTokens, trustedNonce, requireNewLogBookAccount = false) {
+    if (typeof requireNewLogBookAccount !== 'boolean') throw new KindePrincipalProvisionError();
     if (!db || typeof db.withSession !== 'function') {
       throw new KindePrincipalProvisionError();
     }
@@ -62,7 +66,8 @@ export function createKindePrincipalProvisioner(
         ON CONFLICT(uid) DO NOTHING
       `).bind(uid).run();
       if (inserted?.success !== true
-        || ![0, 1].includes(inserted.meta?.changes)) {
+        || ![0, 1].includes(inserted.meta?.changes)
+        || (requireNewLogBookAccount && inserted.meta.changes !== 1)) {
         throw new Error('unproven-insert');
       }
       const principal = await session.prepare(`

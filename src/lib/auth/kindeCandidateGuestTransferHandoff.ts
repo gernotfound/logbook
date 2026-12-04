@@ -27,7 +27,9 @@ function withoutGuestConsent(data: UserData): UserData {
     return copy;
 }
 
-async function sourceDigest(envelope: LocalEnvelope, sourceRevision = envelope.revision): Promise<string> {
+export async function computeKindeGuestHandoffSourceDigest(
+    envelope: LocalEnvelope, sourceRevision = envelope.revision,
+): Promise<string> {
     // The marker itself and its metadata-only revision did not exist in the
     // observed source. Hash every OTHER persisted field, not just UserData:
     // an unrevisioned change to baseline, recovery journal or causal state
@@ -76,7 +78,7 @@ export async function inspectStagedKindeGuestHandoff(
             || record.guestConsentMarker !== (session.consentMarker ?? null)) {
             throw new KindeCandidateBoundaryError();
         }
-        const digest = await sourceDigest(original, record.sourceRevision);
+        const digest = await computeKindeGuestHandoffSourceDigest(original, record.sourceRevision);
         const latest = await readLocal('guest');
         if (!current() || requireUnlockedLocalKey('guest') !== key
             || !equal(original, latest) || !equal(vault, readVaultControl('guest'))) {
@@ -111,6 +113,9 @@ export async function stageKindeGuestTransferHandoff({
     send?: typeof fetch;
     browserCookies?: () => string;
 }): Promise<Readonly<GuestKindeHandoffRecord>> {
+    // Registration intent alone cannot prove that Kinde created a new identity.
+    // The destination still requires independent pristine D1 causal-history checks.
+    if (intent.mode !== 'register') throw new KindeCandidateBoundaryError();
     const session = captureSession();
     const localCurrent = () => stillCurrent() && session.owner === 'guest'
         && session.guestSessionId === source?.witness.guestGeneration
@@ -135,7 +140,7 @@ export async function stageKindeGuestTransferHandoff({
         throw new KindeCandidateBoundaryError();
     }
     assertKindeGuestTransferEnvelopeReady(captured);
-    const digest = await sourceDigest(captured);
+    const digest = await computeKindeGuestHandoffSourceDigest(captured);
     requireGuestSession(fence.stillCurrent);
     const marker: GuestKindeHandoffRecord = {
         format: 1,

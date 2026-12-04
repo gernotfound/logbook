@@ -1173,3 +1173,86 @@ cross-owner, gestione conflitti o cutover. Il preflight standard continua a rest
 l'opt-in o la UI account fitness. Prima dell'uso reale verificare
 collisioni, crash, risposta persa, lease scaduti, revoca, secondo device
 e Safari; nessun ACK o readback è un permesso di purge del guest.
+
+## CF-03 — Decisioni di prodotto: registrazione guest-only e schermata di attesa (03/12/2026)
+
+La UI candidata di guest→Kinde offre solo `register`, senza pulsante `login`. Il primo handoff cifrato nell'archivio guest e il successivo escrow account rifiutano gli intenti `mode: login` prima di inviare dati salute o modificare l'archivio. Le prenotazioni preesistenti rimangono recuperabili/annullabili esplicitamente; i normali login account al di fuori della migrazione restano invariati. **Attestazione server implementata nel candidato:** la pagina hosted `prompt=create` non garantisce identità Kinde effettivamente nuova; il Worker rifiuta intenti guest sull'endpoint login e il callback, dopo verifica OIDC, esige il primo INSERT `auth_principals` riuscito (`changes === 1`) sul D1 primario prima di emettere una sessione legata al `guest_transfer_hash`. L'hash witness guest usa il dominio versionato `TheLogBook:CF03:new-principal-guest:v2:` in callback e endpoint di stato: le sessioni create col precedente hash `guest-transfer:v1` sono incompatibili e non possono attestare un nuovo account dopo il rollout. Solo l'ammissione nuova all'app TheLogBook è provata (non l'età dell'identità Kinde); account TheLogBook già presenti/registrazioni concorrenti sono fail-closed. Resta obbligatoria la destinazione D1/local-vault senza business o storia causale, consenso indipendente e tutti i guard di sessione/fence. Un callback perso dopo la prima registrazione può lasciare un account senza una sessione guest importabile: preservare guest, non riqualificarlo implicitamente come nuovo.
+
+Il gateway IndexedDB `updateArchiveRecord('guest')` del candidato rifiuta ora modifiche business/metadata dopo la scrittura atomica di `guestKindeHandoff`; ammette soltanto no-op e ritiro esplicito del marker con revisione successiva e tutti gli altri byte logici invariati. Questo protegge i writer che condividono l'envelope fra schede. Nel candidato, la prenotazione condivisa blocca inoltre le nuove scritture/cancellazioni sincrone tramite `deviceStorage`, con riconvalida prima e dopo l'operazione. `assertNoGuestDeviceRecoveryCopies` impedisce di considerare un import pronto in presenza di copie device-only, prima dell'escrow e durante il readback del ciphertext guest. **Non** copre i writer di una vecchia PWA né una race/ABA non osservabile di `localStorage`: resta una barriera deny-only, non l'attestazione di un cutover transazionale. RAM/UI, recupero dopo errori e gate di purge restano aperti anche se un readback D1 è PASS. La revoca del consenso guest, marker indipendente, deve restare possibile senza riscrivere il business.
+
+**Annullamento fail-closed:** `cancelKindeGuestTransferIntent` e `abandonKindeGuestTransferIntentExplicitly` non ritirano la prenotazione se esiste ancora `guestKindeHandoff` nel vault guest: bisogna prima verificare e ritirare l'eventuale escrow cifrato account, quindi il marker guest, poi la prenotazione che blocca i device writer. Lo stato orfano/corrotto blocca, non libera l'editor per presunzione. Il consenso salute guest resta revocabile tramite il marker distinto senza riscrivere il business.
+
+**Candidato #1667 — annullamento recuperabile e import concorrente (03/12):** il dialogo di preparazione chiama `cancelKindeGuestTransferSafely()` per verificare in lettura lo stato durevole e ritirare **escrow account, se esiste → marker guest → prenotazione**; un escrow assente consente l'annullamento anche prima del consenso account, perché `retireStagedKindeGuestHandoffExplicitly()` ricontrolla l'assenza del ciphertext sotto Web Lock. Un escrow presente richiede sempre autenticazione e consenso Kinde indipendenti; letture ambigue non autorizzano cancellazione; un crash fra fasi conserva gli originali, e un import locale account già registrato vieta di fingere un rollback. Il writer account usa `withGuestLifecycleLock()` durante la riconvalida dell'escrow e il commit del testimone `guestKindeImport`, lo stesso lock del ritiro, dopo le verifiche di D1: un escrow visto prima dell'attesa non basta. Mantenere il grant di vault fino al termine dell'operazione asincrona. Il dialogo ospite candidato rende visibile il tentativo sospeso, ne impedisce la chiusura durante un'azione e, dopo ritorno OAuth, richiede il consenso account esplicito tramite lo stesso `KindeInitialConsentForm` del normale candidato. `acceptKindeCandidateInitialConsent` conferma sul server UID/epoch/revisione, senza riutilizzare il consenso guest. Il comando separato di preparazione chiama `prepareKindeGuestAccountEscrowCandidate`: se il marker guest esiste lo riconvalida e non lo riscrive; altrimenti osserva nuovamente source/intento e lo persiste, poi `stageKindeGuestAccountEscrow` autentica di nuovo Kinde e crea il ciphertext separato con Web Lock. Un errore mantiene guest e copie. **Nessun cambio owner, invio D1 o purge** avviene in questo percorso. Il nuovo `KindeCandidateGuestImportProgressGate`, **lato account fitness candidato**, blocca gli editor in presenza di escrow e consente ripresa esplicita dopo crash: esamina l'import locale originale, evita bootstrap generico su journal import già presente, registra business+journal solo se non ancora importati, poi usa `runKindeGuestImportD1Candidate`. Solo ACK e rilettura completa producono il messaggio di verifica D1; esso **non** autorizza cutover, attivazione fitness o purge. L'escrow rimane dopo l'esito. Il limite dei writer PWA vecchi e delle copie device resta aperto.
+
+**Barriera logout e osservazione pre-switch (#1667, 03/12):**
+`logoutActiveGuestSession` controlla la prenotazione Kinde prima
+della conferma e sotto Web Lock prima di revocare la generazione;
+`useGuestLogin` non la sostituisce con una nuova generazione;
+`purgeGuestLocalData` blocca la distruzione anche se avviata direttamente
+e nel recupero, verificando preflight/fence.
+Il guard asincrono `assertNoOrphanedGuestKindeHandoff` si applica
+anche quando la prenotazione non segreta è scomparsa: rilegge
+l'envelope AEAD guest con la sessione attiva per individuare il
+marker ancora persistito e nega nuove generazioni su ciphertext
+non revocato dopo un passaggio interrotto. Nessun dato di un'altra
+identità viene adottato o eliminato per compensare l'errore.
+Sono preservati la semantica di errore quando Web Locks mancano
+e il relativo test.
+`inspectKindeGuestOwnerSwitchPreflight` confronta il marker guest,
+l'escrow AEAD, il digest della sorgente, sessione/consenso OAuth
+e snapshot RAM del tab corrente, con ri-letture a fine verifica. La prova
+di snapshot **pulito e presente** è obbligatoria; la sua assenza non
+significa che la scheda sia senza modifiche. Il controllo dei ciphertext
+orfani nella nuova attivazione guest è installato nel provider pubblico
+Kinde-first: il bootstrap storico Firebase usa il guard sincrono di
+prenotazione senza pretendere un vault già aperto prima dell'attivazione.
+Il nuovo comando di verifica nel dialogo candidato è **read-only
+rispetto ai dati business e D1**. La capacità di vault può richiedere
+la riconciliazione dei metadati device già persistiti. Un PASS
+di questa osservazione non autorizza il flag guest=false, commit,
+purge, merge o GO; le schede vecchie e la protezione del passaggio
+tra owner restano aperte.
+
+**Boundary candidati post-verifica copie (#1667, 03/12):**
+`selectKindeGuestAccountModeCandidate` ripete il preflight e, entro il
+guest Web Lock, rilegge l'originale AEAD, l'escrow account, il witness
+Kinde e l'intento `register`, con blocco se c'è già un envelope
+business account locale; cambia soltanto il flag guest a `false`,
+preservando archivio originale, DEK e prenotazione. Il risultato
+`reloadRequired:true` obbliga il successivo bootstrap a ristabilire
+identity/owner e account escrow, non rappresenta D1 ACK.
+Solo la UI candidata isolata `KindeCandidateGuestTransitionGate`
+può invocarlo dopo la verifica delle copie, tramite un pulsante
+esplicito. La UI pubblica continua a rifiutare il trasferimento. `reopenOriginalKindeGuestViewCandidate` consente di
+preparare in sola lettura un ritorno **offline** all'originaria
+generazione guest se marker AEAD, intento e chiave originali sono
+autentici e non revocati; mai nuova generazione, mai annullamento
+implicito della prenotazione, recovery di Stato UI solo dopo reload.
+Su fallimento prima della verifica torna a `guest=false`, conservando
+i ciphertext. Il pannello account candidato mostra questa sola
+ripresa quando non è attivo il flusso D1 account e impone un reload
+al termine; non riapre editor guest. Il gate D1 account blocca anche
+ciphertext guest orfano quando mancano sia prenotazione sia escrow.
+Le schede vecchie restano una fonte di scritture tardive che sospende
+l'import; il flusso integrato tra le due UI e il readback D1
+Production non sono ancora stati esercitati. La nuova osservazione `inspectKindeGuestOwnerSwitchPreflight`
+pretende in aggiunta equivalenza business AEAD **esatta** e che
+base/stato RAM siano uguali prima e dopo le attese server.
+
+**PWA reactivation / recovery gate (#1667):** dialogo guest-only, recupero
+offline dell'originale e pannello account D1 invalidano i risultati UI su
+`focus`, `pageshow`, `storage` e `visibilitychange`; `pagehide` revoca le
+operazioni in corso. Questi eventi non sono una prova atomica di assenza di
+writer nella scheda vecchia. Lo stato locale cifrato, il journal e un nuovo
+readback D1 restano le sole evidenze dell'eventuale importazione completa.
+
+**Registrazione parzialmente completata:** l'INSERT del nuovo principal D1
+precede il completamento del callback e della sessione Kinde. Se un errore
+successivo lascia il principal inserito senza sessione/escrow completati,
+un retry `register` con vincolo `changes=1` verrà rifiutato. Non è lecito
+convertire automaticamente questa situazione in un import su account
+esistente: serve un recupero esplicito, attestato dal server e idempotente
+sullo stesso tentativo, con guest e copie conservati. Questo failure path
+non è ancora dimostrato end-to-end.
+
+Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.

@@ -12,6 +12,7 @@ import { findPendingAccountDeletion, isAccountDeletionPending } from '../../lib/
 import { UserDataSchema } from '../../lib/schema';
 import { isUpdateRequiredError } from '../../lib/schemaEvolution';
 import { applyDomainOperations, type DomainOperationBatch } from '../../lib/sync/domainOperations';
+import { assertGuestTransferDeviceWriteAllowed } from '../../lib/sync/guestKindeTransferMutationFence';
 import { markTabSnapshotClean, markTabSnapshotDirty } from '../../lib/sync/tabSnapshotCausality';
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
 
@@ -298,9 +299,12 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                 set({ userData: null, dataOwner: null, saveError: null });
                 return synced;
             }
+            const session = captureSession();
+            // The same cross-tab reservation also fences optimistic Zustand
+            // writes. The IndexedDB marker remains the transactional backstop.
+            assertGuestTransferDeviceWriteAllowed(session.owner);
             const data = UserDataSchema.parse(next) as unknown as UserData;
             const generation = get().syncGeneration + 1;
-            const session = captureSession();
             if (userData) markTabSnapshotDirty(session, userData);
             set({ userData: data, dataOwner: session.owner, syncing: true, syncHealth: 'saving', syncPresentation: 'normal', saveError: null, syncGeneration: generation });
             // Snapshot writes remain for bulk boundaries (hydration/import/guest merge), not ordinary domain actions.
@@ -316,11 +320,12 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                 return updateRequiredResult(get().compatibilityError ?? 'Aggiornamento richiesto.');
             }
             assertLocalPersistenceWritable();
-            requireHealthConsentWritable(captureSession().owner);
+            const session = captureSession();
+            assertGuestTransferDeviceWriteAllowed(session.owner);
+            requireHealthConsentWritable(session.owner);
             const userData = get().userData;
             if (!userData) throw new Error('Dati utente non caricati');
 
-            const session = captureSession();
             const dataOwner = get().dataOwner;
             if (dataOwner !== session.owner) {
                 throw new Error('Dati locali non allineati con la sessione corrente. Attendi il completamento dell’accesso.');

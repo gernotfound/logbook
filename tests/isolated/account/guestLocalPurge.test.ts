@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { purgeGuestLocalData } from '../../../src/lib/db/guestLocalPurge';
 import { purgeOwnerLocalData } from '../../../src/lib/db/ownerLocalPurge';
@@ -29,6 +30,38 @@ describe('Guest-only purge without account identity SDK', () => {
             preflight: expect.any(Function), afterFence: expect.any(Function),
             assertStillSafe: expect.any(Function),
         }));
+    });
+
+    it('protects guest ciphertext during a malformed or incomplete Kinde transfer', async () => {
+        localStorage.setItem('logbook_is_guest', 'true');
+        localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'unreadable-original-intent');
+        await expect(purgeGuestLocalData()).rejects.toThrow('Trasferimento ospite in corso');
+        const guards = vi.mocked(purgeOwnerLocalData).mock.calls[0]?.[2];
+        expect(guards).toBeDefined();
+        await expect(guards?.afterFence()).rejects.toThrow('Trasferimento ospite in corso');
+        expect(() => guards?.assertStillSafe?.()).toThrow('Trasferimento ospite in corso');
+    });
+
+    it('rejects a transfer that arrives between purge preflight and the guarded phase', async () => {
+        localStorage.setItem('logbook_is_guest', 'true');
+        let preflightPassed = false;
+        vi.mocked(purgeOwnerLocalData).mockImplementationOnce(async (_owner, _resume, guard) => {
+            await guard?.preflight();
+            preflightPassed = true;
+            localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'arrived-during-purge');
+            await guard?.afterFence();
+        });
+        await expect(purgeGuestLocalData()).rejects.toThrow('Trasferimento ospite in corso');
+        expect(preflightPassed).toBe(true);
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent'))
+            .toBe('arrived-during-purge');
+    });
+
+    it('does not resume a pending guest purge over a later transfer reservation', async () => {
+        localStorage.setItem(GUEST_FENCE, 'purge-in-progress:v1');
+        localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'preserve-escrow');
+        await expect(purgeGuestLocalData()).rejects.toThrow('Trasferimento ospite in corso');
+        expect(purgeOwnerLocalData).toHaveBeenCalledWith('guest', true, expect.any(Object));
     });
 
     it('rejects an unresolved guest health withdrawal without purging', async () => {

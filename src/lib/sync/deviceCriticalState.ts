@@ -52,6 +52,15 @@ export function persistOwnerBoundWorkoutSnapshot(
             throw new Error('Workout modificato da un’altra scheda: copia condivisa preservata.');
         }
     }
+    // OAuth return rechecks the guest after its transfer reservation exists.
+    // An absent workout has nothing to flush: do not turn an empty no-op into a
+    // forbidden device write. Existing/corrupt snapshots still take the normal
+    // checked path and cannot be silently removed during a transfer.
+    if (beforeFlush === undefined && localWorkout === null
+        && readDeviceValueStrict('workout', session.owner) === null) {
+        if (!isCurrentSession(session)) throw new Error('Sessione cambiata durante il salvataggio del workout.');
+        return;
+    }
     persistPlainWorkoutSnapshot(localWorkout, session.owner);
 
     if (!isCurrentSession(session)) throw new Error('Sessione cambiata durante il salvataggio del workout.');

@@ -1,0 +1,230 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { get } from 'idb-keyval';
+import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
+import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
+import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
+import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
+import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
+import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
+import { readLocal } from '../../lib/sync/localArchiveBootstrap';
+import { userOwner } from '../../lib/sync/owner';
+import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
+
+type Session = ReturnType<typeof useKindeAccountSession>;
+type Presence = 'checking' | 'absent' | 'escrow-present' | 'guest-handoff-unresolved'
+    | 'guest-archive-unresolved' | 'unreadable';
+
+/**
+ * Candidate account-side recovery screen. A raw IndexedDB presence read is
+ * only a routing hint; account/consent, authenticated escrow, local journal,
+ * D1 receipt and complete readback are revalidated by their own boundaries.
+ * No pending guest escrow may fall through to the ordinary fitness editor.
+ */
+export function KindeCandidateGuestImportProgressGate({
+    session, management, children,
+}: { session: Session; management: ReactNode; children: ReactNode }) {
+    const view = session.view;
+    const principal = view.phase === 'consent-confirmed' ? view.principal : null;
+    const owner = principal ? userOwner(principal.uid) : null;
+    const [presence, setPresence] = useState<Presence>('checking');
+    const [busy, setBusy] = useState(false);
+    const [step, setStep] = useState<string | null>(null);
+    const [failed, setFailed] = useState(false);
+    const [outcome, setOutcome] = useState<KindeGuestImportD1RunOutcome | null>(null);
+    const active = useRef(false);
+    const running = useRef(false);
+    const lifetime = useRef(0);
+    const latestSession = useRef(session);
+    useEffect(() => {
+        latestSession.current = session;
+    }, [session]);
+
+    useEffect(() => {
+        active.current = true;
+        let alive = true;
+        let probe = 0;
+        const inspect = async () => {
+            const ticket = ++probe;
+            if (!owner) {
+                if (alive) setPresence('unreadable');
+                return;
+            }
+            try {
+                const value = await get<unknown>(guestKindeAccountEscrowStorageKey(owner));
+                if (!alive || ticket !== probe) return;
+                if (value === undefined) {
+                    // A missing reservation is NOT proof that the original
+                    // guest ciphertext has been retired. Some interrupted
+                    // transitions may lose localStorage but preserve IndexedDB.
+                    const guest = await get<unknown>('logbook:v2:guest');
+                    if (!alive || ticket !== probe) return;
+                    setPresence(readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null
+                        ? 'guest-handoff-unresolved'
+                        : guest !== undefined ? 'guest-archive-unresolved' : 'absent');
+                } else {
+                    setPresence(typeof value === 'string' && value.startsWith('tlb-sealed:v1:')
+                        ? 'escrow-present' : 'unreadable');
+                }
+            } catch {
+                if (alive && ticket === probe) setPresence('unreadable');
+            }
+        };
+        const recheck = () => {
+            lifetime.current += 1;
+            if (!alive) return;
+            setOutcome(null);
+            setFailed(running.current);
+            if (running.current) return;
+            setPresence('checking');
+            void inspect();
+        };
+        const onPageHide = () => { lifetime.current += 1; };
+        void inspect();
+        // IndexedDB does not broadcast mutations to this view. A tab restore,
+        // new focus, visibility return or same-origin storage change invalidates
+        // any displayed readback; only an explicit fresh D1 run can confirm it again.
+        window.addEventListener('focus', recheck);
+        window.addEventListener('pageshow', recheck);
+        window.addEventListener('storage', recheck);
+        document.addEventListener('visibilitychange', recheck);
+        window.addEventListener('pagehide', onPageHide);
+        return () => {
+            alive = false;
+            active.current = false;
+            lifetime.current += 1;
+            window.removeEventListener('focus', recheck);
+            window.removeEventListener('pageshow', recheck);
+            window.removeEventListener('storage', recheck);
+            document.removeEventListener('visibilitychange', recheck);
+            window.removeEventListener('pagehide', onPageHide);
+        };
+    }, [owner, view.generation]);
+
+    const resume = () => {
+        if (running.current || !principal || !owner || presence !== 'escrow-present') return;
+        const pinned = {
+            uid: principal.uid,
+            fenceEpoch: principal.fenceEpoch,
+            healthConsentRevision: principal.healthConsentRevision,
+        };
+        const generation = view.generation;
+        const lease = lifetime.current;
+        const current = () => {
+            const observed = latestSession.current.view;
+            return active.current && lifetime.current === lease
+                && observed.phase === 'consent-confirmed'
+                && observed.generation === generation
+                && observed.principal.uid === pinned.uid
+                && observed.principal.fenceEpoch === pinned.fenceEpoch
+                && observed.principal.healthConsentRevision === pinned.healthConsentRevision
+                && isKindeAccountLocalFitnessClear(owner, pinned.healthConsentRevision);
+        };
+        running.current = true;
+        setBusy(true);
+        setFailed(false);
+        setOutcome(null);
+        setStep('Verifica dell’account e delle copie cifrate…');
+        void (async () => {
+            if (!current()) throw new Error('Sessione cambiata.');
+            // Resume the original guest-specific journal directly. Generic
+            // account hydration must never replay or overwrite a staged import.
+            const localRaw = await get<unknown>('logbook:v2:' + owner);
+            let alreadyImported = false;
+            if (localRaw !== undefined) {
+                const grant = await unlockVaultForOwner(owner, current);
+                try {
+                    const local = await readLocal(owner);
+                    if (!current() || !local) throw new Error('Archivio account non verificabile.');
+                    alreadyImported = Boolean(local.guestKindeImport);
+                } finally { grant.release(); }
+            }
+            if (!current()) throw new Error('Sessione cambiata.');
+            if (!alreadyImported) {
+                const ready = await latestSession.current.prepareCandidateArchive({
+                    drainPendingJournal: false,
+                });
+                if (!current() || ready.kind !== 'candidate-observed'
+                    || ready.checkpointRevision === null
+                    || (ready.replicaOutcome !== 'adopted' && ready.replicaOutcome !== 'already-active')) {
+                    throw new Error('Archivio account non ancora pronto.');
+                }
+                setStep('Registrazione cifrata dei progressi sul dispositivo…');
+                await stageKindeGuestAccountBusinessImport({ expected: pinned, stillCurrent: current });
+                if (!current()) throw new Error('Sessione cambiata.');
+            }
+            setStep('Invio dei batch cifrati e verifica delle ricevute Cloudflare…');
+            const result = await runKindeGuestImportD1Candidate({
+                expected: pinned, stillCurrent: current,
+                onProgress: progress => {
+                    if (!current()) return;
+                    if (progress.kind === 'batch-prepared') {
+                        setStep('Batch preparato nel journal locale; ricevuta Cloudflare ancora da confermare…');
+                    } else if (progress.kind === 'batch-acknowledged') {
+                        setStep(`Batch confermati da Cloudflare: ${progress.acknowledgedBatches}. Controllo dell’archivio…`);
+                    } else if (progress.kind === 'prefix-confirmed') {
+                        setStep(`Documenti verificati: ${progress.confirmedDocumentCount}; ancora da verificare: ${progress.remainingDocumentCount}.`);
+                    } else {
+                        setStep(`Rilettura Cloudflare completata su ${progress.documentCount} documenti.`);
+                    }
+                },
+            });
+            if (current()) setOutcome(result);
+        })().catch(() => {
+            if (current()) setFailed(true);
+        }).finally(() => {
+            running.current = false;
+            if (active.current) {
+                setStep(null);
+                setBusy(false);
+            }
+        });
+    };
+
+    if (presence === 'absent') return <>{children}</>;
+    return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
+        <h3>Trasferimento ospite → account</h3>
+        <p>La copia ospite rimane sul dispositivo. Nessun dato verrà eliminato
+            automaticamente, neanche dopo una ricevuta Cloudflare.</p>
+        {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
+        {presence === 'unreadable' && <p role="alert">Non posso verificare lo stato
+            del trasferimento: l’archivio account resta bloccato.</p>}
+        {presence === 'guest-handoff-unresolved' && <p role="alert">
+            La preparazione ospite è ancora in sospeso, ma la copia cifrata account
+            non è presente. Nessun dato viene considerato trasferito: recupera
+            o annulla il tentativo originale dalla modalità ospite prima di procedere.
+        </p>}
+        {presence === 'guest-archive-unresolved' && <p role="alert">
+            Sul dispositivo esiste ancora un archivio ospite, ma non è possibile
+            collegarlo a una preparazione account verificata. Non viene trattato
+            come vuoto né sostituito: recupera la copia originale prima di
+            usare gli editor dell’account.
+        </p>}
+        {presence === 'escrow-present' && <>
+            <p role="status">Trasferimento preparato o interrotto. La ripresa
+                utilizza il journal cifrato originale e controlla i dati sul server.</p>
+            {busy && <p role="status" aria-live="polite">{step}</p>}
+            {failed && <p role="alert">Operazione non confermata. I dati e le ricevute
+                già salvati sono conservati. Puoi tentare una nuova verifica esplicita.</p>}
+            {outcome?.kind === 'account-readback-confirmed-guest-intact' && (
+                <p role="status">Ricevute e rilettura completa Cloudflare confermate
+                    per {outcome.documentCount} documenti. La copia ospite rimane intatta;
+                    il passaggio definitivo all’account non è ancora abilitato.</p>
+            )}
+            {outcome?.kind === 'account-prefix-confirmed-guest-intact' && (
+                <p role="status">Verificati {outcome.confirmedDocumentCount} documenti
+                    su Cloudflare; ne restano {outcome.remainingDocumentCount}.
+                    La verifica parziale non completa il trasferimento.</p>
+            )}
+            {outcome && outcome.kind !== 'account-readback-confirmed-guest-intact'
+                && outcome.kind !== 'account-prefix-confirmed-guest-intact' && (
+                <p role="alert">È necessaria una riconciliazione o una verifica ulteriore.
+                    Nessuna conclusione o pulizia dei dati è autorizzata.</p>
+            )}
+            {outcome?.kind !== 'account-readback-confirmed-guest-intact' && (
+                <button type="button" className="btn btn-primary" disabled={busy}
+                    onClick={resume}>Riprendi e verifica su Cloudflare</button>
+            )}
+        </>}
+        {management}
+    </section>;
+}

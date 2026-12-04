@@ -19,6 +19,9 @@ const MAX_PROVIDER_JSON_CHUNKS = 256;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const GUEST_TRANSFER_ID = /^[a-f0-9]{32}$/;
 const GUEST_TRANSFER_HASH = /^[a-f0-9]{64}$/;
+// Versioned domain separation rejects previously issued guest-bound sessions
+// which did not prove a new LogBook principal on registration.
+export const GUEST_REGISTRATION_HASH_CONTEXT = 'TheLogBook:CF03:new-principal-guest:v2:';
 const CODE = /^[\x21-\x7E]{1,2048}$/;
 
 class KindeOAuthError extends Error {
@@ -304,7 +307,8 @@ export function createKindeOAuthFlow(configuration, {
         && request.headers.get('sec-fetch-site') !== 'same-origin')) return denied(403);
     if (!db || typeof db.withSession !== 'function') return denied(503);
     const transferId = request.headers.get('x-logbook-guest-transfer-intent');
-    if (transferId !== null && (!GUEST_TRANSFER_ID.test(transferId)
+    if (transferId !== null && (url.pathname !== REGISTER_PATH
+      || !GUEST_TRANSFER_ID.test(transferId)
       || request.headers.get('accept') !== 'application/json')) return denied(400);
     try {
       if (await rateLimit(request) !== true) return denied(429);
@@ -324,7 +328,7 @@ export function createKindeOAuthFlow(configuration, {
       const stateHash = await digestHex(state);
       const browserHash = await digestHex(browser);
       const guestTransferHash = transferId === null ? null
-        : await digestHex('TheLogBook:CF03:guest-transfer:v1:' + transferId);
+        : await digestHex(GUEST_REGISTRATION_HASH_CONTEXT + transferId);
       const codeChallenge = await pkceChallenge(verifier);
       const primary = db.withSession('first-primary');
       // A bounded, indexed sweep stops abandoned PKCE verifiers accumulating
@@ -395,7 +399,11 @@ export function createKindeOAuthFlow(configuration, {
       phase = 'identity-input';
       let principal;
       try {
-        principal = await provision(db, tokens, saved.nonce);
+        // The server-bound guest hash was persisted only for a registration
+        // start; the same callback may issue its import-bound session only
+        // when this OAuth identity was first admitted to LogBook in D1.
+        principal = await provision(db, tokens, saved.nonce,
+          saved.guest_transfer_hash !== null);
       } catch (error) {
         if (error instanceof KindePrincipalProvisionError
           && CALLBACK_FAILURE_PHASES.has(error.phase)) {

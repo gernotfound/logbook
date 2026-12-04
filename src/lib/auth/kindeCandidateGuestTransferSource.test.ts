@@ -5,10 +5,13 @@ import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { updateArchiveRecord } from '../sync/secureArchiveRepository';
+import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
+import { writeDeviceValue, readDeviceValueStrict, protectedDeviceKey } from '../sync/deviceStorage';
+import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
-import { lockAllVaults } from '../sync/secureArchiveSession';
+import { lockAllVaults, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
+import { sealLocalJson } from '../sync/secureArchiveCipher';
 import { useAppStore } from '../../store/useAppStore';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
@@ -974,6 +977,98 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         return { source, intent, record };
     };
 
+
+    it('rejects device-only drafts before escrow preparation, preserving their AEAD bytes', async () => {
+        const name = 'draft:buffered:guest-field';
+        writeDeviceValue(name, 'pending-value', 'guest');
+        const sealedKey = protectedDeviceKey(name, 'guest');
+        const original = localStorage.getItem(sealedKey);
+        expect(original).toMatch(/^tlb-sealed:v1:/);
+        await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/bozze o recuperi/);
+        expect(localStorage.getItem(sealedKey)).toBe(original);
+        expect(readDeviceValueStrict(name, 'guest')).toBe('pending-value');
+        writeDeviceValue(name, null, 'guest');
+        await expect(inspectKindeGuestTransferSource()).resolves.toMatchObject({
+            kind: 'source-observed',
+        });
+    });
+
+    it('rejects synchronous draft writes from other tabs after registration is reserved', async () => {
+        const name = 'draft:buffered:guest-field';
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const sealedKey = protectedDeviceKey(name, 'guest');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        // A new JS realm can reopen the same guest vault without adopting
+        // the tab receipt: the shared denial must still be in force.
+        lockAllVaults();
+        await createAndMigrateVault('guest');
+        expect(() => writeDeviceValue(name, 'foreign-tab-edit', 'guest'))
+            .toThrow(GuestKindeTransferFrozenError);
+        expect(() => writeDeviceValue(name, null, 'guest'))
+            .toThrow(GuestKindeTransferFrozenError);
+        expect(localStorage.getItem(sealedKey)).toBeNull();
+        await abandonKindeGuestTransferIntentExplicitly(intent.id);
+        writeDeviceValue(name, 'editable-after-cancel', 'guest');
+        expect(readDeviceValueStrict(name, 'guest')).toBe('editable-after-cancel');
+    });
+
+    it('blocks optimistic domain edits from another current-version tab after reservation', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        const sealed = await get(guestKey);
+        const snapshot = useAppStore.getState().userData;
+        await expect(useAppStore.getState().dispatchDomainOperation({
+            type: 'profile.patch', patch: { height: '194' },
+        })).rejects.toBeInstanceOf(GuestKindeTransferFrozenError);
+        expect(useAppStore.getState().userData).toEqual(snapshot);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
+        expect(await get(guestKey)).toBe(sealed);
+    });
+
+    it('does not optimistically replace a guest snapshot while a transfer reservation exists', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        const sealed = await get(guestKey);
+        const snapshot = useAppStore.getState().userData;
+        useAppStore.getState().setUserData({
+            ...snapshot!, profile: { ...snapshot!.profile, height: '199' },
+        });
+        expect(useAppStore.getState().userData).toEqual(snapshot);
+        expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
+        expect(useAppStore.getState().saveError).toMatch(/Trasferimento ospite in corso/);
+        expect(await get(guestKey)).toBe(sealed);
+    });
+
+    it('never unfreezes device drafts by cancelling a reservation with an existing encrypted handoff', async () => {
+        const { intent, record } = await stage();
+        const name = 'draft:measurement:2026-12-03';
+        await expect(cancelKindeGuestTransferIntent(intent.id)).rejects.toThrow(/ritira prima il marker/);
+        await expect(abandonKindeGuestTransferIntentExplicitly(intent.id))
+            .rejects.toThrow(/Impossibile verificare l’archivio/);
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+        expect(() => writeDeviceValue(name, 'unsynced', 'guest'))
+            .toThrow(GuestKindeTransferFrozenError);
+        await retireStagedKindeGuestHandoffExplicitly(record.intentId);
+        await cancelKindeGuestTransferIntent(intent.id);
+        writeDeviceValue(name, 'editable-after-safe-retirement', 'guest');
+        expect(readDeviceValueStrict(name, 'guest')).toBe('editable-after-safe-retirement');
+    });
+
+    it('rejects login-mode guest handoff before Auth I/O or encrypted writes', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'login');
+        const original = await get(guestKey);
+        const send = trustedReads();
+        await expect(stageKindeGuestTransferHandoff({
+            source, intent, send, browserCookies: cookie, stillCurrent: () => true,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(send).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(original);
+        expect((await readLocal('guest'))?.guestKindeHandoff).toBeUndefined();
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(intent);
+    });
+
     it('persists a consent-fenced marker in authenticated guest ciphertext, never in the account', async () => {
         const initial = await get(guestKey);
         const { source, intent, record } = await stage();
@@ -1006,6 +1101,23 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(await get(guestKey)).toBe(ciphertext);
     });
 
+    it('refuses late legacy-tab device bytes even when the sealed IDB handoff is unchanged', async () => {
+        const { record } = await stage();
+        const original = await get(guestKey);
+        const lateKey = 'logbook:v2:guest:sealed:draft:buffered:late-legacy-tab';
+        localStorage.setItem(lateKey, 'tlb-sealed:v1:unverified-independent-copy');
+        // A same-origin old tab can bypass the new synchronous deny-only
+        // guard. The separate device inventory must still block import.
+        await expect(readGuestKindeSourceCiphertextDigest())
+            .rejects.toThrow(/bozze o recuperi/);
+        expect(await get(guestKey)).toBe(original);
+        expect(localStorage.getItem(lateKey)).toBe('tlb-sealed:v1:unverified-independent-copy');
+        await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
+            kind: 'staged', source: 'intact', record,
+        });
+        // The intact IDB witness alone is deliberately not an import grant.
+    });
+
     it('recovers the exact sealed marker after destroying the in-memory key grant', async () => {
         const { record } = await stage();
         const stored = await get(guestKey);
@@ -1018,33 +1130,39 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(await get(guestKey)).toBe(stored);
     });
 
-    it('flags a guest edit as stale even when another writer fails to increment revision', async () => {
+    it('fences business edits across independent IndexedDB writers once the handoff is durable', async () => {
         const { record } = await stage();
-        await updateArchiveRecord<LocalEnvelope>('guest', current => {
-            if (!current) throw new Error('Missing guest');
-            return { ...current, data: { ...current.data,
-                profile: { ...current.data.profile, height: '188' } } };
-        });
-        const stored = await get(guestKey);
+        const ciphertext = await get(guestKey);
+        const attempted = await Promise.allSettled([
+            updateArchiveRecord<LocalEnvelope>('guest', current => {
+                if (!current) throw new Error('Missing guest');
+                return { ...current, revision: current.revision + 1,
+                    data: { ...current.data, profile: { ...current.data.profile, height: '188' } } };
+            }),
+            updateArchiveRecord<LocalEnvelope>('guest', current => {
+                if (!current) throw new Error('Missing guest');
+                return { ...current, data: { ...current.data, profile: { ...current.data.profile, height: '189' } } };
+            }),
+        ]);
+        for (const result of attempted) {
+            expect(result.status).toBe('rejected');
+            if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(GuestKindeTransferFrozenError);
+        }
+        expect(await get(guestKey)).toBe(ciphertext);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('183');
         await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
-            kind: 'staged', source: 'changed-requires-new-choice', record,
+            kind: 'staged', source: 'intact', record,
         });
-        expect((await readLocal('guest'))?.data.profile?.height).toBe('188');
-        expect(await get(guestKey)).toBe(stored);
     });
 
-    it('detects recovery metadata changed without a revision or business-data change', async () => {
+    it('blocks metadata-only writes during a handoff without tampering with its ciphertext', async () => {
         const { record } = await stage();
-        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+        const ciphertext = await get(guestKey);
+        await expect(updateArchiveRecord<LocalEnvelope>('guest', current => {
             if (!current) throw new Error('Missing guest');
             return { ...current, closedWorkoutIds: ['closed-after-preparation'] };
-        });
+        })).rejects.toBeInstanceOf(GuestKindeTransferFrozenError);
         expect((await readLocal('guest'))?.revision).toBe(record.stagedRevision);
-        expect((await readLocal('guest'))?.data).toEqual(seed());
-        const ciphertext = await get(guestKey);
-        await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
-            kind: 'staged', source: 'changed-requires-new-choice', record,
-        });
         expect(await get(guestKey)).toBe(ciphertext);
     });
 
@@ -1062,16 +1180,23 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(local?.pending).toEqual([]);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         expect(await get('logbook:v2:user:' + UID)).toBeUndefined();
+        await updateArchiveRecord<LocalEnvelope>('guest', current => {
+            if (!current) throw new Error('Missing record after cancel');
+            return { ...current, revision: current.revision + 1,
+                data: { ...current.data, profile: { ...current.data.profile, height: '190' } } };
+        });
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('190');
     });
 
     it('rejects malformed or forged persisted handoff metadata without rewriting ciphertext', async () => {
         await stage();
-        await updateArchiveRecord<LocalEnvelope>('guest', current => {
-            if (!current?.guestKindeHandoff) throw new Error('Missing record');
-            return { ...current, guestKindeHandoff: {
-                ...current.guestKindeHandoff, targetUid: 'guest', fenceEpoch: 0,
-            } };
-        });
+        // Inject authenticated but malformed ciphertext below the repository
+        // barrier: a production writer is forbidden to mutate a staged handoff.
+        const current = (await readLocal('guest'))!;
+        await set(guestKey, sealLocalJson(requireUnlockedLocalKey('guest'),
+            'guest', guestKey, { ...current, guestKindeHandoff: {
+                ...current.guestKindeHandoff!, targetUid: 'guest', fenceEpoch: 0,
+            } }));
         const stored = await get(guestKey);
         await expect(readLocal('guest')).rejects.toThrow(/guest non valida/);
         await expect(inspectStagedKindeGuestHandoff()).rejects.toThrow();
@@ -1081,15 +1206,14 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
 
     it('rejects a rounded MAX_SAFE_INTEGER staged revision without rewriting ciphertext', async () => {
         await stage();
-        await updateArchiveRecord<LocalEnvelope>('guest', current => {
-            if (!current?.guestKindeHandoff) throw new Error('Missing handoff');
-            return { ...current, revision: Number.MAX_SAFE_INTEGER,
+        const current = (await readLocal('guest'))!;
+        await set(guestKey, sealLocalJson(requireUnlockedLocalKey('guest'),
+            'guest', guestKey, { ...current, revision: Number.MAX_SAFE_INTEGER,
                 guestKindeHandoff: {
-                    ...current.guestKindeHandoff,
+                    ...current.guestKindeHandoff!,
                     sourceRevision: Number.MAX_SAFE_INTEGER,
                     stagedRevision: Number.MAX_SAFE_INTEGER,
-                } };
-        });
+                } }));
         const retained = await get(guestKey);
         await expect(readLocal('guest')).rejects.toThrow(/guest non valida/);
         expect(await get(guestKey)).toBe(retained);
