@@ -64,6 +64,11 @@ function equalHash(left, right) {
 async function authorize(request, env) {
   const url = new URL(request.url);
   const pilot = url.pathname === CANDIDATE_PILOT_ATTESTATION_PATH;
+  // Private service-binding callers can fold the initial pilot proof into
+  // identity authorization; public headers never reach this interface.
+  const initialPilot = request.headers.get('x-logbook-private-initial-pilot');
+  if (initialPilot !== null && initialPilot !== 'v1') return json({ error: 'unauthorized' }, 403);
+  const verifyPilot = pilot || initialPilot === 'v1';
   if (request.method !== 'POST' || url.origin !== 'https://auth-gate.internal'
     || (url.pathname !== '/__internal/authorize' && !pilot) || url.search !== ''
     || request.body !== null) return json({ error: 'not-found' }, 404);
@@ -74,7 +79,7 @@ async function authorize(request, env) {
   }
   const route = request.headers.get('x-original-route');
   const policy = candidateApiRoutePolicy(route);
-  if (!policy || (pilot && !requiresCandidatePilotAdmission(route))) {
+  if (!policy || (verifyPilot && !requiresCandidatePilotAdmission(route))) {
     return json({ error: 'unauthorized' }, 403);
   }
   const identityOnly = policy.identityOnly;
@@ -163,7 +168,7 @@ async function authorize(request, env) {
   if (policy.csrfRequired && !csrfVerified) {
     return json({ error: 'csrf-required' }, 403);
   }
-  if (pilot) {
+  if (verifyPilot) {
     // This endpoint is private-only and deliberately has no public caller
     // until C0–C5 pass. A browser header, account name or open D1 route alone
     // cannot grant access: the owner comes from the current D1 session.
@@ -197,6 +202,7 @@ async function authorize(request, env) {
     rateGatePassed: true,
     // Only private service-binding consumers see this digest.
     sessionHash: tokenHash,
+    ...(verifyPilot ? { pilotAdmissionConfirmed: true } : {}),
   }, 200);
 }
 
