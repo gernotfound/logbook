@@ -154,6 +154,23 @@ describe('Kinde candidate: authenticated retired replica preflight', () => {
             .every(path => !/cloud-key|commit|claim|retire|receipt/.test(path))).toBe(true);
     });
 
+    it('keeps both encrypted escrows untouched if the registry changes during reinspection', async () => {
+        const original = await get(storage);
+        for (const preserve of [
+            preserveKindeCandidateRetiredReplicaTransferDraft,
+            preserveKindeCandidateRetiredReplicaConflicts,
+        ]) {
+            const send = network({ before: control(8), after: control(9) });
+            await expect(preserve({
+                expected, stillCurrent: () => true, send,
+                browserCookies: () => '__Host-logbook_csrf=' + csrf,
+            })).rejects.toThrow();
+            expect(await get(storage)).toBe(original);
+            expect(vi.mocked(send).mock.calls.map(([input]) => String(input))
+                .every(path => !/commit|claim|retire|cloud-key/.test(path))).toBe(true);
+        }
+    });
+
     it('does not escrow a lost-ACK candidate or a cloud scan racing with an offline edit', async () => {
         const before = (await readLocal(owner))!;
         accountKeySource.acquire.mockResolvedValue(key.slice());

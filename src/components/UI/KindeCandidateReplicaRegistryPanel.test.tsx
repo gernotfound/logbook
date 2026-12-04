@@ -138,6 +138,35 @@ describe('candidate-only replica registry presentation', () => {
         });
     });
 
+    it('invalidates a previous encrypted transfer status before a new cloud diagnosis', async () => {
+        authenticated();
+        vi.mocked(inspectKindeCandidateOfflineReplicaJournal).mockResolvedValue({
+            kind: 'retired-pending', pendingOperations: 3, slot: 's03', generation: 2, reason: 'retired',
+        });
+        render(<KindeAccountEntry candidateMode="preparation" />);
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Controlla modifiche offline su questo dispositivo',
+        }));
+        const diagnose = await screen.findByRole('button', {
+            name: 'Analizza la copia cloud e i possibili conflitti',
+        });
+        fireEvent.click(diagnose);
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Salva una proposta cifrata di recupero offline',
+        }));
+        await screen.findByText(/Proposta cifrata salvata su questo dispositivo/);
+        vi.mocked(inspectKindeCandidateRetiredReplicaWithExistingKey).mockRejectedValueOnce(
+            new Error('cloud changed'),
+        );
+        fireEvent.click(diagnose);
+        await screen.findByText(/Non è stato possibile verificare la copia cloud/);
+        expect(screen.queryByText(/Proposta cifrata salvata su questo dispositivo/)).toBeNull();
+        expect(preserveKindeCandidateRetiredReplicaTransferDraft).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('button', {
+            name: 'Salva una proposta cifrata di recupero offline',
+        })).toBeNull();
+    });
+
     it('does not expose registry inspection in public identity-only or guest mode', async () => {
         authenticated();
         const publicEntry = render(<KindeAccountEntry identityOnly />);
