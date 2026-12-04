@@ -235,7 +235,7 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
                 ...client, expected, drainPendingJournal: false, retainDeviceVault: false,
             })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             // A direct hydration caller must respect the same boundary.
-            const grant = await unlockVaultForOwner(owner);
+            const hydrationGrant = await unlockVaultForOwner(owner);
             try {
                 await expect(hydrateKindeCandidateArchive({
                     ...client, expected,
@@ -247,7 +247,7 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
                     })).rejects.toThrow('Import guest non finalizzato');
                 await expect(hydrateLocal(owner, local.data, [], new Map(), 'all',
                     () => true)).rejects.toThrow('Import guest non finalizzato');
-            } finally { grant.release(); }
+            } finally { hydrationGrant.release(); }
             const visit = vi.fn();
             await expect(withKindeCandidateLocalReadiness({
                 ...client, expected,
