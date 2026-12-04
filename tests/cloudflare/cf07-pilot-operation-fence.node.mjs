@@ -537,3 +537,31 @@ void test('combined AuthGate witness remains private, route-scoped and owner-bou
       'sealed independent Recovery denies the combined witness');
   } finally { f.close(); }
 });
+
+void test('pilot turned off between initial proof and sync read cannot disclose control data', async () => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    enablePilot(f);
+    await f.consent(uid);
+    const db = Object.create(f.db);
+    const originalSession = f.db.withSession.bind(f.db);
+    let revoked = false;
+    db.withSession = policy => {
+      if (!revoked) {
+        revoked = true;
+        f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
+      }
+      return originalSession(policy);
+    };
+    const denied = await f.call(uid, '/v1/sync/control', {
+      body: {}, env: { ...f.env, DB: db },
+    });
+    assert.equal(revoked, true, 'the revocation happened after the initial AuthGate proof');
+    assert.equal(denied.response.status, 503,
+      'the post-read pilot check must deny a stale control snapshot');
+    assert.ok(!JSON.stringify(denied.body).includes(uid),
+      'a failed request must not leak the owner-bound control document');
+    f.gateEnv.CF07_PILOT_ACCESS = 'enabled';
+    assert.equal((await f.call(uid, '/v1/sync/control', { body: {} })).response.status, 200);
+  } finally { f.close(); }
+});
