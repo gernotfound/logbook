@@ -225,7 +225,7 @@ void test('guest OAuth witness lives only on the verified callback session', asy
   } finally { f.close(); }
 });
 
-void test('guest OAuth malformed ID and double-binding fail closed with no new session cookie', async () => {
+void test('guest OAuth malformed ID and foreign guest intent fail closed with no new session cookie', async () => {
   const f = await fixture();
   try {
     for (const id of ['bad', 'A'.repeat(32), 'a'.repeat(33)]) {
@@ -236,11 +236,11 @@ void test('guest OAuth malformed ID and double-binding fail closed with no new s
       assert.equal((await f.oauth.start(f.db, new Request(req, { headers }))).status, 400);
     }
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
-    async function begin() {
+    async function begin(intent = 'b'.repeat(32)) {
       const req = f.startRequest('', 'register');
       const headers = new Headers(req.headers);
       headers.set('accept', 'application/json');
-      headers.set('x-logbook-guest-transfer-intent', 'b'.repeat(32));
+      headers.set('x-logbook-guest-transfer-intent', intent);
       const response = await f.oauth.start(f.db, new Request(req, { headers }));
       assert.equal(response.status, 200);
       const url = new URL((await response.json()).authorizationUrl);
@@ -250,7 +250,7 @@ void test('guest OAuth malformed ID and double-binding fail closed with no new s
     const first = await begin();
     assert.equal((await f.oauth.complete(f.db, f.callback(first, 'first-bind'))).status, 303);
     const initialHash = f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash;
-    const second = await begin();
+    const second = await begin('c'.repeat(32));
     const denied = await f.oauth.complete(f.db, f.callback(second, 'second-bind'));
     assert.equal(denied.status, 503);
     assert.equal(denied.headers.has('set-cookie'), false);

@@ -84,10 +84,11 @@ void test('lost guest registration cookies recover through fresh OIDC, rotating 
   assert.ok(newCookie);
   const newHash = createHash('sha256').update(newCookie.split(';')[0].split('=')[1]).digest('hex');
   assert.notEqual(newHash, originalHash);
-  assert.deepEqual(f.sqlite.prepare(
-    'SELECT token_hash, guest_transfer_hash FROM auth_sessions').all(),
-  [{ token_hash: newHash, guest_transfer_hash: digest }],
-  'the old cookie is invalid and no duplicate guest session can exist');
+  const persistedSessions = f.sqlite.prepare(
+    'SELECT token_hash, guest_transfer_hash FROM auth_sessions').all();
+  assert.equal(persistedSessions.length, 1, 'no second guest session may be issued');
+  assert.equal(persistedSessions[0].token_hash, newHash, 'old cookie must be invalid');
+  assert.equal(persistedSessions[0].guest_transfer_hash, digest);
 
   const third = await beginGuest(f, '8'.repeat(32));
   const otherIntent = await f.oauth.complete(f.db, f.callback(third, 'wrong-intent-after-rotation'));
@@ -108,7 +109,7 @@ void test('revoked or expired guest session cannot be resurrected by another Kin
       if (reason === 'revoked') {
         f.sqlite.exec('UPDATE auth_sessions SET revoked_at_ms = MAX(issued_at_ms, CAST(strftime(\'%s\', \'now\') AS INTEGER)*1000)');
       } else {
-        f.sqlite.exec('UPDATE auth_sessions SET issued_at_ms = issued_at_ms - 10000000, idle_expires_at_ms = idle_expires_at_ms - 10000000, absolute_expires_at_ms = absolute_expires_at_ms - 10000000');
+        f.sqlite.exec('UPDATE auth_sessions SET issued_at_ms = issued_at_ms - 10000000, idle_expires_at_ms = issued_at_ms - 9999999');
       }
       const again = await beginGuest(f, intent);
       const denied = await f.oauth.complete(f.db, f.callback(again, reason + '-retry'));
@@ -116,6 +117,34 @@ void test('revoked or expired guest session cannot be resurrected by another Kin
       assert.equal(denied.headers.has('Set-Cookie'), false);
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS count FROM auth_sessions').get().count, 1);
       assert.equal(f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash, originalHash);
+    });
+  }
+});
+
+
+void test('guest cookie recovery rejects a session that changed owner or authentication epoch', async t => {
+  for (const change of ['owner', 'epoch']) {
+    await t.test(change, async t => {
+      const f = await createKindeOAuthFixture();
+      t.after(() => f.close());
+      const intent = '5'.repeat(32);
+      const first = await beginGuest(f, intent);
+      assert.equal((await f.oauth.complete(f.db, f.callback(first, change + '-issued'))).status, 303);
+      const tokenHash = f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash;
+      if (change === 'owner') {
+        const otherUid = 'k_' + 'y'.repeat(43);
+        f.sqlite.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)")
+          .run(otherUid, Date.now());
+        f.sqlite.prepare('UPDATE auth_sessions SET uid = ?').run(otherUid);
+      } else {
+        f.sqlite.exec('UPDATE auth_sessions SET auth_epoch = 2');
+      }
+      const retry = await beginGuest(f, intent);
+      const denied = await f.oauth.complete(f.db, f.callback(retry, change + '-retry'));
+      assert.equal(denied.status, 503);
+      assert.equal(denied.headers.has('Set-Cookie'), false);
+      assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
+      assert.equal(f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash, tokenHash);
     });
   }
 });
