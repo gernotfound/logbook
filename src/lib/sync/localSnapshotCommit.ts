@@ -52,6 +52,9 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
     await updateArchiveRecord<any>(owner, raw => {
         if (guard && !guard()) throw new Error('Commit locale invalidato dal cambio sessione');
         const current = validateLocalEnvelope(raw, owner);
+        if (!importRecord && current?.guestKindeImport && !current.guestKindeCompletion) {
+            throw new Error('Import guest non finalizzato: dati e journal account invariati.');
+        }
         if (importRecord && current?.guestKindeImport) {
             if (!sameGuestKindeImport(current.guestKindeImport, importRecord)) {
                 throw new Error('Import Kinde diverso già presente: dati originali preservati.');
