@@ -10,9 +10,10 @@ const MAX_CHUNKS = 256;
  * Preserve non-2xx statuses for each caller's existing error contract.
  * @param {{fetch(request: Request): Promise<Response>}} service
  * @param {Request} request
+ * @param {{ allowEmptyPilotAttestation?: boolean }} [options]
  * @returns {Promise<{status: number, claims: any}>}
  */
-export async function fetchPrivateAuthGate(service, request) {
+export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAttestation = false } = {}) {
   const controller = new AbortController();
   const timedOut = Symbol('auth-gate-timeout');
   let totalTimer;
@@ -32,6 +33,20 @@ export async function fetchPrivateAuthGate(service, request) {
     ]);
     if (!(response instanceof Response) || controller.signal.aborted) {
       throw new Error('auth-gate-unavailable');
+    }
+    // A pilot attestation deliberately has no claims or body. Accept its
+    // exact 204 only for the explicit private pilot exchange; never interpret
+    // other 2xx, cookies or redirects as an authorization witness.
+    if (allowEmptyPilotAttestation && response.status === 204) {
+      const directives = response.headers.get('cache-control')?.toLowerCase().split(',') ?? [];
+      if (response.body !== null || response.headers.has('set-cookie')
+        || response.headers.has('location')
+        || (response.headers.get('content-length') !== null
+          && response.headers.get('content-length') !== '0')
+        || !directives.some(value => value.trim() === 'no-store')) {
+        throw new Error('auth-gate-invalid-pilot-attestation');
+      }
+      return { status: 204, claims: null };
     }
     // The internal authorization contract grants claims only on exact 200.
     // 201/202/206 are not interchangeable with a completed identity proof.
