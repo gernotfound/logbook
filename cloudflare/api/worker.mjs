@@ -155,7 +155,7 @@ async function authorize(request, env, route) {
   // scope. The underlying SQL/session/consent fences remain independent.
   if (policy.emailVerifiedRequired && !claims.emailVerified) throw new BadInput('unauthorized', 403);
   if (policy.csrfRequired && !claims.csrfVerified) throw new BadInput('csrf-required', 403);
-  return { ...claims, initialPilotAttested: initialPilotRequired };
+  return { claims, initialPilotAttested: initialPilotRequired };
 }
 
 async function handler(request, env) {
@@ -181,7 +181,7 @@ async function handler(request, env) {
     if (env.CF06_FOREGROUND_ACTIVITY_ENABLED !== 'enabled') return reply({ error: 'activity-unavailable' }, 503);
     if (!env.DB || !env.RECOVERY_DB || env.DB === env.RECOVERY_DB) return reply({ error: 'activity-unavailable' }, 503);
     checkJsonRequestHeaders(request, maxBodyBytes);
-    const claims = await authorize(request, env, route);
+    const { claims } = await authorize(request, env, route);
     if (!z.strictObject({}).safeParse(await jsonBounded(request, maxBodyBytes)).success) {
       throw new BadInput('invalid-input', 400);
     }
@@ -199,7 +199,7 @@ async function handler(request, env) {
   // spending private AuthGate rate-limit, crypto or D1 read budget.
   // Streaming size checks still run after Auth on untrusted/chunked bodies.
   checkJsonRequestHeaders(request, maxBodyBytes);
-  const claims = await authorize(request, env, route);
+  const { claims, initialPilotAttested } = await authorize(request, env, route);
   const uid = claims.uid;
   const consentRevision = claims.healthConsentRevision;
   const fenceEpoch = claims.fenceEpoch;
@@ -209,7 +209,7 @@ async function handler(request, env) {
   if (route !== '/v1/rights/scan') {
     // Only the first pilot check is folded into authorization.
     // Pre-CAS and pre-ACK rechecks below remain independently mandatory.
-    if (!claims.initialPilotAttested) await recheckPilot();
+    if (!initialPilotAttested) await recheckPilot();
     await requireCurrentIndependentSyncFence(env, claims);
   }
   const guardedReply = async (body, status = 200) => {
