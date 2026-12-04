@@ -1,7 +1,7 @@
 // Candidate-only encrypted replica API. There is intentionally no public fixture,
 // secret-header login, test backdoor or fallback identity when AUTH_GATE is absent.
 import { z } from 'zod';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy } from '../api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { attestCandidatePilot, PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
 import { BODY_LIMIT_BYTES, BadInput, id, claimInput, retireInput, readInput, pageInput, commitInput, commitStatusInput, authClaims, activityAuthClaims, uniquePaths, validateSealedBatch } from './replica-contracts.mjs';
 import {
@@ -117,6 +117,14 @@ async function authorize(request, env, route) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') {
     throw new BadInput('auth-unavailable', 503);
   }
+  const stamp = request.headers.get(CANDIDATE_PILOT_RECHECK_HEADER);
+  // A malformed stamp still goes through the original fail-closed recheck.
+  // A valid stamp or explicit pilot configuration requires fresh admission
+  // inside the already-mandatory first AuthGate exchange.
+  const initialPilotRequired = (stamp === null || stamp === CANDIDATE_PILOT_RECHECK_VALUE)
+    && requiresCandidatePilotAdmission(route)
+    && (stamp === CANDIDATE_PILOT_RECHECK_VALUE
+      || env.CF07_PILOT_ACCESS !== undefined || env.CF07_PILOT_OWNER_SHA256 !== undefined);
   const headers = new Headers({
     'x-original-method': request.method,
     'x-original-route': route,
@@ -124,6 +132,7 @@ async function authorize(request, env, route) {
     'cookie': request.headers.get('cookie') ?? '',
     'x-csrf-token': request.headers.get('x-csrf-token') ?? '',
   });
+  if (initialPilotRequired) headers.set('x-logbook-private-initial-pilot', 'v1');
   let response;
   try {
     response = await fetchPrivateAuthGate(env.AUTH_GATE, new Request('https://auth-gate.internal/__internal/authorize', { method: 'POST', headers }));
@@ -132,13 +141,21 @@ async function authorize(request, env, route) {
   if (response.status === 401 || response.status === 403) throw new BadInput('unauthorized', response.status);
   if (response.status < 200 || response.status >= 300) throw new BadInput('auth-unavailable', 503);
   let claims;
-  try { claims = (route === '/v1/account/activity' ? activityAuthClaims : authClaims).parse(response.claims); }
+  try {
+    let body = response.claims;
+    if (initialPilotRequired) {
+      if (body?.pilotAdmissionConfirmed !== true) throw new Error('pilot-attestation-missing');
+      const { pilotAdmissionConfirmed: _confirmed, ...rest } = body;
+      body = rest;
+    }
+    claims = (route === '/v1/account/activity' ? activityAuthClaims : authClaims).parse(body);
+  }
   catch { throw new BadInput('auth-unavailable', 503); }
   // A compromised or stale internal response cannot override the route's
   // scope. The underlying SQL/session/consent fences remain independent.
   if (policy.emailVerifiedRequired && !claims.emailVerified) throw new BadInput('unauthorized', 403);
   if (policy.csrfRequired && !claims.csrfVerified) throw new BadInput('csrf-required', 403);
-  return claims;
+  return { ...claims, initialPilotAttested: initialPilotRequired };
 }
 
 async function handler(request, env) {
@@ -190,7 +207,9 @@ async function handler(request, env) {
   // This private API is not operational without an independent D1. The
   // AuthGate's main-D1 proof is necessary but cannot survive its own restore.
   if (route !== '/v1/rights/scan') {
-    await recheckPilot();
+    // Only the first pilot check is folded into authorization.
+    // Pre-CAS and pre-ACK rechecks below remain independently mandatory.
+    if (!claims.initialPilotAttested) await recheckPilot();
     await requireCurrentIndependentSyncFence(env, claims);
   }
   const guardedReply = async (body, status = 200) => {
