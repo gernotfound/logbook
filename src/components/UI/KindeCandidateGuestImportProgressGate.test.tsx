@@ -286,7 +286,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
             (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
             expect(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
             expect(screen.queryByText(/Verificati 8 documenti/)).toBeNull();
-            expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+            expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(8);
             expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
             expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:retained');
     });

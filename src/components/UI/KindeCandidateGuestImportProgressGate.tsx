@@ -84,21 +84,27 @@ export function KindeCandidateGuestImportProgressGate({
                         return;
                     }
                     const observed = latestSession.current.view;
-                    if (observed.phase !== 'consent-confirmed' || !principal
-                        || observed.principal.uid !== principal.uid
-                        || observed.principal.fenceEpoch !== principal.fenceEpoch
-                        || observed.principal.healthConsentRevision !== principal.healthConsentRevision) {
+                    if (observed.phase !== 'consent-confirmed'
+                        || userOwner(observed.principal.uid) !== owner) {
                         throw new Error('Sessione account cambiata.');
                     }
+                    const pinned = {
+                        uid: observed.principal.uid,
+                        fenceEpoch: observed.principal.fenceEpoch,
+                        healthConsentRevision: observed.principal.healthConsentRevision,
+                    };
                     const originalGeneration = observed.generation;
                     const marker = await inspectKindeGuestImportCompletionLocal({
-                        expected: {
-                            uid: principal.uid, fenceEpoch: principal.fenceEpoch,
-                            healthConsentRevision: principal.healthConsentRevision,
+                        expected: pinned,
+                        stillCurrent: () => {
+                            const fresh = latestSession.current.view;
+                            return alive && active.current && ticket === probe
+                                && fresh.phase === 'consent-confirmed'
+                                && fresh.generation === originalGeneration
+                                && fresh.principal.uid === pinned.uid
+                                && fresh.principal.fenceEpoch === pinned.fenceEpoch
+                                && fresh.principal.healthConsentRevision === pinned.healthConsentRevision;
                         },
-                        stillCurrent: () => alive && active.current && ticket === probe
-                            && latestSession.current.view.phase === 'consent-confirmed'
-                            && latestSession.current.view.generation === originalGeneration,
                     });
                     if (!alive || ticket !== probe) return;
                     completed.current = Boolean(marker);

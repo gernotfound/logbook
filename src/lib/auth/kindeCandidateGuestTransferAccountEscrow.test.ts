@@ -2661,6 +2661,16 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
     });
 
 
+async function readCompletionFixture() {
+    const grant = await unlockVaultForOwner(OWNER);
+    try {
+        return {
+            local: await readLocal(OWNER),
+            escrow: await readGuestKindeAccountEscrow(OWNER),
+        };
+    } finally { grant.release(); }
+}
+
     it('finalizes only after full D1 AEAD readback and restores the authenticated owner marker', async () => {
         const f = await preparedGuestD1Orchestration();
         const guestBytes = await get(guestKey);
@@ -2670,21 +2680,21 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             browserCookies: cookie, send: mockedAccess(false, 60),
         })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
 
-        const before = (await readLocal(OWNER))!;
+        const before = ((await readCompletionFixture()).local)!;
         expect(before.guestKindeCompletion).toBeUndefined();
         const done = await finalizeKindeGuestImportCandidate({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 15),
         });
         expect(done).toMatchObject({ kind: 'account-import-finalized-guest-preserved' });
-        const after = (await readLocal(OWNER))!;
+        const after = ((await readCompletionFixture()).local)!;
         expect(after.revision).toBe(before.revision + 1);
         expect(after.guestKindeCompletion).toMatchObject({
             uid: UID, intentId: before.guestKindeImport!.intentId,
             sourceDigest: before.guestKindeImport!.sourceDigest,
             d1Revision: before.guestKindeD1Acknowledgement!.revision,
             lastSeq: before.guestKindeD1Acknowledgement!.lastSeq,
-            guestCiphertextDigest: (await readGuestKindeAccountEscrow(OWNER))!.guestCiphertextDigest,
+            guestCiphertextDigest: (await readCompletionFixture()).escrow!.guestCiphertextDigest,
         });
         expect(after.data).toEqual(before.data);
         expect(after.pending).toEqual(before.pending);
@@ -2718,7 +2728,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         })).toEqual({ kind: 'account-import-not-finalized' });
         expect(await get('logbook:v2:' + OWNER)).toBe(beforeBytes);
         expect(await get(guestKey)).toBe(f.guestCopy);
-        expect((await readLocal(OWNER))?.guestKindeCompletion).toBeUndefined();
+        expect(((await readCompletionFixture()).local)?.guestKindeCompletion).toBeUndefined();
         expect(f.commit).toHaveBeenCalledTimes(1);
     });
 
@@ -2735,7 +2745,7 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             browserCookies: cookie, send: mockedAccess(false, 6),
         })).rejects.toThrow();
         expect(await get('logbook:v2:' + OWNER)).toBe(bytes);
-        expect((await readLocal(OWNER))?.guestKindeCompletion).toBeUndefined();
+        expect(((await readCompletionFixture()).local)?.guestKindeCompletion).toBeUndefined();
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
         expect(f.commit).toHaveBeenCalledTimes(2);
     });
