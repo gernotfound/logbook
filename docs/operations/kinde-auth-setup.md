@@ -483,18 +483,22 @@ Il percorso candidato di callback Kinde→TheLogBook è
 `https://thelogbook.kinde.com/login/callback` (che è Google→Kinde).
 Non inserirlo nelle Allowed callback URLs di Kinde prima di avere
 un Worker pubblico che lo serva realmente e di autorizzare la modifica.
-La route HTTP attuale è ancora isolata. Si dovranno verificare
+La route HTTP era ancora isolata **al checkpoint qui descritto**, precedente al montaggio Kinde identity-only. Per il routing attuale confrontare `cloudflare/auth-proxy.mjs`, `src/main.tsx` e [guida operativa](current-guide.md). Restano da verificare
 l'accesso Kinde, la token Audience reale, sessioni, email/password
 min 15, reset, logout SSO, integrazione UI e Safari. I secret non
 devono essere trasferiti al browser né copiati nelle issue.
 
-### CF-03 — integrazione sintetica degli endpoint (non operativa su Kinde live)
+### CF-03 — integrazione sintetica degli endpoint (checkpoint storico precedente al montaggio)
 
-Il candidato `cloudflare/auth/kinde-http-worker.mjs` non è collegato a un'origine pubblica. La suite `tests/cloudflare/cf03-kinde-http-worker.node.mjs` usa firme RS256 sintetiche per attraversare i boundary reali callback → sessione D1 → AuthGate → primo consenso → replica, incluse revoca, logout e isolamento owner. Non verifica le callback abilitate nel tenant Kinde, la policy password, invio email, login Google, browser Safari, cifratura cloud o ripristino. I valori reali del client secret restano esclusivamente nei secret server una volta autorizzati. Consultare [runbook Cloudflare](cloudflare-workers-migration.md) e [CF-03 #1057](https://github.com/gernotfound/logbook/issues/1057).
+**Ambito temporale:** questo incremento precede il routing Kinde identity-only. Ora `cloudflare/auth-proxy.mjs` inoltra le route OAuth/sessione/logout al Worker Kinde privato, ma continua a rispondere **404 alle route fitness**. Le asserzioni di non-collegamento e i limiti della suite qui sotto descrivono il checkpoint originale, non un test sul provider corrente.
 
-### CF-03 — ingresso browser e sessione client candidati
+Il candidato `cloudflare/auth/kinde-http-worker.mjs` non era collegato a un'origine pubblica **in quel checkpoint**. La suite `tests/cloudflare/cf03-kinde-http-worker.node.mjs` usa firme RS256 sintetiche per attraversare i boundary reali callback → sessione D1 → AuthGate → primo consenso → replica, incluse revoca, logout e isolamento owner. Non verifica le callback abilitate nel tenant Kinde, la policy password, invio email, login Google, browser Safari, cifratura cloud o ripristino. I valori reali del client secret restano esclusivamente nei secret server una volta autorizzati. Consultare [runbook Cloudflare](cloudflare-workers-migration.md) e [CF-03 #1057](https://github.com/gernotfound/logbook/issues/1057).
 
-È predisposto `src/lib/auth/kindeCandidateClient.ts` per il successivo cambio di provider: navigazione nativa `POST /api/auth/kinde/start` senza password nel frontend, lettura read-only di cookie sessione D1 tramite `/api/auth/session` e di consenso tramite `/v1/consent/status`, con controllo di owner/epoch/revisione e divieto di trasformare il fallback in guest o in ACK cloud. `cloudflare/auth/kinde-http-worker.mjs` rifiuta form non vuoti ma gestisce anche empty POST con body stream del browser. Sono testate soltanto fixture sintetiche, non URL/callback reali del tenant. Nessuna route o UI Kinde è stata resa pubblica, nessuna credenziale configurata, e il frontend effettivo continua a usare Firebase finché non esiste il percorso completo e collaudato.
+### CF-03 — ingresso browser e sessione client (checkpoint storico precedente a Kinde identity-only)
+
+**Nota:** lo stato del bootstrap pubblico è cambiato dal checkpoint originale: `src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider` in modalità identity-only. Le frasi sotto sulla mancata pubblicazione di route/UI sono storiche; non dimostrano né escludono l'operatività reale del tenant senza readback provider e collaudo browser.
+
+Era predisposto `src/lib/auth/kindeCandidateClient.ts` per il successivo cambio di provider: navigazione nativa `POST /api/auth/kinde/start` senza password nel frontend, lettura read-only di cookie sessione D1 tramite `/api/auth/session` e di consenso tramite `/v1/consent/status`, con controllo di owner/epoch/revisione e divieto di trasformare il fallback in guest o in ACK cloud. `cloudflare/auth/kinde-http-worker.mjs` rifiuta form non vuoti ma gestisce anche empty POST con body stream del browser. Sono testate soltanto fixture sintetiche, non URL/callback reali del tenant. Al tempo di quel checkpoint nessuna route o UI Kinde era stata resa pubblica e il frontend usava ancora il vecchio provider Firebase. **Oggi questa frase è superata per il percorso identity-only**, ma la pubblicazione delle route fitness, la gestione dei dati sanitari e il GO rimangono separati.
 
 ### CF-03 — ripresa della PR integrata #1209 (18/11/2026)
 
