@@ -151,7 +151,9 @@ export function useKindeReplicaRegistryPanelController(session: Session) {
         running.current = true;
         setRecoveryState({ kind: 'loading' });
         setConflictPreservation({ kind: 'idle' });
-        setTransferDraft({ kind: 'idle' });
+        // A saved encrypted draft is historical evidence even if this new
+        // cloud observation fails; only transient failures are reset.
+        if (transferDraft.kind !== 'saved') setTransferDraft({ kind: 'idle' });
         setConflictDecisions({ kind: 'idle' });
         void session.inspectCandidateRetiredReplicaPreflight().then(result => {
             if (mounted.current) setRecoveryState({ kind: 'observed', result });

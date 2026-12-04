@@ -138,7 +138,33 @@ describe('candidate-only replica registry presentation', () => {
         });
     });
 
-    it('invalidates a previous encrypted transfer status before a new cloud diagnosis', async () => {
+    it('clears a failed draft status before re-observing the cloud', async () => {
+        authenticated();
+        vi.mocked(inspectKindeCandidateOfflineReplicaJournal).mockResolvedValue({
+            kind: 'retired-pending', pendingOperations: 3, slot: 's03', generation: 2, reason: 'retired',
+        });
+        vi.mocked(preserveKindeCandidateRetiredReplicaTransferDraft).mockRejectedValueOnce(
+            new Error('concurrent archive change'),
+        );
+        render(<KindeAccountEntry candidateMode="preparation" />);
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Controlla modifiche offline su questo dispositivo',
+        }));
+        const diagnose = await screen.findByRole('button', {
+            name: 'Analizza la copia cloud e i possibili conflitti',
+        });
+        fireEvent.click(diagnose);
+        fireEvent.click(await screen.findByRole('button', {
+            name: 'Salva una proposta cifrata di recupero offline',
+        }));
+        await screen.findByText(/Proposta non confermata/);
+        fireEvent.click(diagnose);
+        await screen.findByText(/la copia remota corrispondeva alla base/);
+        expect(screen.queryByText(/Proposta non confermata/)).toBeNull();
+        expect(preserveKindeCandidateRetiredReplicaTransferDraft).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a previously saved encrypted draft as historical evidence when a reinspection fails', async () => {
         authenticated();
         vi.mocked(inspectKindeCandidateOfflineReplicaJournal).mockResolvedValue({
             kind: 'retired-pending', pendingOperations: 3, slot: 's03', generation: 2, reason: 'retired',
@@ -160,7 +186,7 @@ describe('candidate-only replica registry presentation', () => {
         );
         fireEvent.click(diagnose);
         await screen.findByText(/Non è stato possibile verificare la copia cloud/);
-        expect(screen.queryByText(/Proposta cifrata salvata su questo dispositivo/)).toBeNull();
+        expect(screen.getByText(/Proposta cifrata salvata su questo dispositivo/)).toBeTruthy();
         expect(preserveKindeCandidateRetiredReplicaTransferDraft).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('button', {
             name: 'Salva una proposta cifrata di recupero offline',
