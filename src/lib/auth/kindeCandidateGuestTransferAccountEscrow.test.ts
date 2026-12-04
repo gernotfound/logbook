@@ -2803,6 +2803,57 @@ async function readCompletionFixture() {
     } finally { grant.release(); }
 }
 
+    it('rejects a second-tab account revision change between complete D1 scan and finalization CAS', async () => {
+        const fixture = await preparedGuestD1Orchestration();
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
+        const before = (await readCompletionFixture()).local!;
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        const authenticated = mockedAccess(false, 15);
+        let consentReads = 0;
+        let intervened = false;
+        const send: typeof fetch = async (route, init) => {
+            if (route === '/v1/consent/status' && ++consentReads === 4) {
+                // A separate current-version writer advances owner metadata
+                // AFTER the authenticated D1 readback and BEFORE final CAS.
+                const grant = await unlockVaultForOwner(OWNER);
+                try {
+                    await updateArchiveRecord<LocalEnvelope>(OWNER, raw => {
+                        if (!raw) throw new Error('Missing synthetic account');
+                        return { ...raw, revision: raw.revision + 1 };
+                    });
+                } finally { grant.release(); }
+                intervened = true;
+            }
+            return authenticated(route, init);
+        };
+        await expect(finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(intervened).toBe(true);
+        const after = (await readCompletionFixture()).local!;
+        expect(after.revision).toBe(before.revision + 1);
+        expect(after.guestKindeCompletion).toBeUndefined();
+        expect(after.guestKindeD1Acknowledgement).toEqual(before.guestKindeD1Acknowledgement);
+        expect(after.pending).toEqual(before.pending);
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        expect(fixture.commit).toHaveBeenCalledTimes(2);
+
+        // A fresh run may re-read D1 and commit against the new, unmodified
+        // business snapshot; the stale completion was never accepted.
+        expect(await finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 15),
+        })).toMatchObject({ kind: 'account-import-finalized-guest-preserved' });
+        expect(fixture.commit).toHaveBeenCalledTimes(2);
+        expect(await get(guestKey)).toBe(originalGuest);
+    });
+
     it('does not finalize an import when the fresh D1 completion scan fails, and resumes without re-sending', async () => {
         const fixture = await preparedGuestD1Orchestration();
         expect(await runKindeGuestImportD1Candidate({
