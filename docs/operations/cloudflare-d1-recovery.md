@@ -160,7 +160,13 @@ di pin `verify-cloudflare-recovery-pin-attestation.mjs` ha scopo e dominio
 di firma differenti.
 
 L'esito positivo è soltanto `signed-archive-bytes-match-only` con
-`operationalReadiness=not-attested`: firma e hash non provano che un
+`operationalReadiness=not-attested`: il verificatore tiene aperti entrambi
+i file fino al termine, richiede file regolari senza hardlink (`nlink=1`),
+identità fisiche distinte, contenuti differenti e digest/stato stabili
+durante la lettura. Questo blocca il riuso accidentale dello stesso archivio
+sotto due nomi, **ma non certifica** che i due file provengano davvero dalle
+rispettive D1 o siano copie indipendenti custodite fuori dal provider.
+Firma e hash non provano che un
 archivio sia completo, decrittabile o semanticamente restaurabile, che
 i due snapshot siano atomici, che esistano copie offsite, o che
 sessioni/identità/revisioni post-bookmark siano state registrate.

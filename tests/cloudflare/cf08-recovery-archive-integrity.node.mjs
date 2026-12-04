@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -109,6 +109,29 @@ void test('REST-4: paired synthetic D1 snapshots can be independently verified a
       symlinkSync(recPath, recoveryLink);
       await assert.rejects(inspectRecoveryArchive({ ...signed, appArchivePath: appLink }), /ELOOP/);
       await assert.rejects(inspectRecoveryArchive({ ...signed, recoveryArchivePath: recoveryLink }), /ELOOP/);
+
+      const appHardlink = join(dir, 'app-hardlink.sqlite');
+      linkSync(appPath, appHardlink);
+      try {
+        await assert.rejects(inspectRecoveryArchive({
+          ...signed, appArchivePath: appHardlink,
+        }), /unaliased regular file/, 'distinct file names can alias the same app backup');
+      } finally { unlinkSync(appHardlink); }
+      const recoveryHardlink = join(dir, 'recovery-hardlink.sqlite');
+      linkSync(recPath, recoveryHardlink);
+      try {
+        await assert.rejects(inspectRecoveryArchive({
+          ...signed, recoveryArchivePath: recoveryHardlink,
+        }), /unaliased regular file/, 'distinct file names can alias the same Recovery backup');
+      } finally { unlinkSync(recoveryHardlink); }
+      // A correctly signed manifest cannot make a duplicated application
+      // archive into a Recovery archive, even with separate physical inodes.
+      const duplicateApp = join(dir, 'recovery-actually-app.sqlite');
+      copyFileSync(appPath, duplicateApp);
+      const signedDuplicate = makeEvidence(appPath, duplicateApp, '5');
+      assert.equal(verifyRecoveryArchiveAttestation(signedDuplicate).checkpointSequence, '5');
+      await assert.rejects(inspectRecoveryArchive(signedDuplicate),
+        /different archive contents/);
 
       const manifestPath = join(dir, 'signed-manifest.json');
       writeFileSync(manifestPath, JSON.stringify(signed.attestation));
