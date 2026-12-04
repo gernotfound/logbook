@@ -65,9 +65,12 @@ async function requireCandidatePilotWitness(request, env, service, path, headers
   pilotHeaders.set('x-original-route', path);
   if (request.signal.aborted) return denied(503);
   const controller = new AbortController();
-  const onDisconnect = () => controller.abort();
-  request.signal.addEventListener('abort', onDisconnect, { once: true });
   const expired = Symbol('pilot-preflight-timeout');
+  let cancelRequest;
+  const disconnected = new Promise(resolve => { cancelRequest = resolve; });
+  const onDisconnect = () => { controller.abort(); cancelRequest(expired); };
+  request.signal.addEventListener('abort', onDisconnect, { once: true });
+  if (request.signal.aborted) onDisconnect();
   let timer;
   const deadline = new Promise(resolve => {
     timer = setTimeout(() => { controller.abort(); resolve(expired); }, PILOT_PREFLIGHT_TIMEOUT_MS);
@@ -78,6 +81,7 @@ async function requireCandidatePilotWitness(request, env, service, path, headers
         method: 'POST', headers: pilotHeaders, redirect: 'manual', signal: controller.signal,
       })),
       deadline,
+      disconnected,
     ]);
     if (!(witness instanceof Response) || witness === expired
       || controller.signal.aborted || witness.type === 'opaque'
