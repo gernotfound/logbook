@@ -78,6 +78,11 @@ export async function prepareKindeCandidateOwner({
         });
         const previous = await readLocal(owner);
         if (!scoped()) throw new KindeCandidateBoundaryError();
+        // Normal readiness must not hydrate or drain an unfinished guest
+        // import. The dedicated transfer path owns its causal journal.
+        if (drainPendingJournal && previous?.guestKindeImport && !previous.guestKindeCompletion) {
+            throw new KindeCandidateBoundaryError();
+        }
         if (previous?.cloudflareDelivery) {
             if (previous.consentRevision !== principal.healthConsentRevision
                 || !equal(previous.data.legalConsent, first.legalConsent)) throw new KindeCandidateBoundaryError();
