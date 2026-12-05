@@ -1,0 +1,33 @@
+{
+  "name": "thelogbook-api-isolated",
+  "main": "./worker.sec1c.mjs",
+  "compatibility_date": "2026-11-12",
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "thelogbook-prod-app-eu-fresh-20261129",
+      "database_id": "347ead53-e44d-4507-8c8f-94d1d3bf1fd5",
+      "migrations_dir": "./migrations"
+    },
+    {
+      "binding": "RECOVERY_DB",
+      "database_name": "thelogbook-prod-recovery-eu-fresh-20261129",
+      "database_id": "b06447f8-47f2-476e-9772-332af43f1c29",
+      "migrations_dir": "../recovery/migrations"
+    }
+  ],
+  "services": [
+    {
+      "binding": "AUTH_GATE",
+      "service": "thelogbook-cf03-auth-gate-isolated"
+    }
+  ],
+  "vars": {
+    "API_ORIGIN": "https://thelogbook.me",
+    "CONSENT_PRIVACY_VERSION": "1.3.10",
+    "CONSENT_TERMS_VERSION": "1.2.6"
+  }
+}
