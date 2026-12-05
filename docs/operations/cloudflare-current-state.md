@@ -338,7 +338,7 @@ estratto. L'assenza di ADK/issuance esistenti impedisce oggi di provare
 il recupero di ciphertext Production preesistenti. La presenza di una
 sessione/principal non autorizza a usarli come identità di collaudo.
 
-**Matrice SEC-1 delle evidenze ancora assenti:**
+**Matrice SEC-1 al checkpoint del 30/11/2026 (storico, non stato corrente):** la riga sulla custodia riflette l'assenza della conferma *a quella data*. Il proprietario ha **confermato il 05/12 la disponibilità della copia esterna**, senza attestare che sia identica alla KEK Production. Per i risultati già acquisiti e le prove residue non usare la checklist storica: consultare il [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia) e il gate C3 della [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 | Gate | Stato e limite |
 | --- | --- |
