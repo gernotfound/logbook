@@ -149,6 +149,19 @@ if (!productionWorkflow.includes('dist/appearance.js dist/appearance.css dist/lo
     !productionWorkflow.includes('Missing no-store on verified PWA shortcut')) {
   failures.push('Cloudflare release must validate bootstrap script/style/mascot bytes, MIME and mutable no-store headers');
 }
+// A verified frontend release must observe *all* currently blocked fitness
+// paths on the deployed edge, not just two representative URLs. This is
+// an anonymous, non-mutating check; the source-level gateway protects POST.
+const fitnessDenySmoke = productionWorkflow.indexOf(
+  'node scripts/verify-cloudflare-closed-fitness-routes.mjs',
+);
+if (fitnessDenySmoke < productionWorkflow.indexOf('name: Non-destructive smoke of thelogbook.me')
+    || fitnessDenySmoke < 0
+    || !readFileSync('scripts/verify-cloudflare-closed-fitness-routes.mjs', 'utf8')
+      .includes("import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';")) {
+  failures.push('Cloudflare release must probe the full reviewed fitness route list after deploy');
+}
+
 // The PWA build generates launcher icons in prebuild, but the CDN still must
 // deliver the matching files with image MIME instead of an HTML fallback.
 if (!productionWorkflow.includes('/icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico') ||
