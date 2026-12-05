@@ -111,7 +111,7 @@ void test('SEC-1C operator handler stays disabled, private-only, bounded and fai
     headers: overrides.headers ?? { 'content-type': 'application/json' },
     ...(overrides.method === 'GET' ? {} : { body: overrides.body ?? JSON.stringify(request) }),
   });
-  const denied = await handler.fetch(createRequest(), { ...env, CF05_SEC1C_ENABLED: undefined });
+  const denied = await handler.fetch(createRequest(), { CF05_SEC1C_ENABLED: undefined });
   assert.equal(denied.status, 404);
   assert.equal(denied.headers.get('cache-control'), 'no-store');
   const ok = await handler.fetch(createRequest(), env);
