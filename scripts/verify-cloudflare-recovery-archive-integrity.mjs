@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, createPublicKey, verify as verifySignature } from 'node:crypto';
 import { constants } from 'node:fs';
-import { readFile, open } from 'node:fs/promises';
+import { lstat, readFile, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -95,13 +95,32 @@ function fileWitness(stat) {
   };
 }
 
+/**
+ * A stable file descriptor is not a stable pathname: an atomic rename can
+ * replace the named archive while the original descriptor remains unchanged.
+ * This check is best-effort; the custodian must still prevent concurrent
+ * filesystem writes throughout the offline verification.
+ */
+export async function requireOpenArchivePathIdentity(descriptor, filename) {
+  const [opened, named] = await Promise.all([
+    descriptor.stat({ bigint: true }), lstat(filename, { bigint: true }),
+  ]);
+  assert.ok(named.isFile() && named.nlink === 1n
+    && named.dev === opened.dev && named.ino === opened.ino
+    && named.size === opened.size && named.mtimeNs === opened.mtimeNs
+    && named.ctimeNs === opened.ctimeNs && named.mode === opened.mode,
+  'archive pathname changed during verification');
+}
+
 async function openArchive(path, expected) {
-  const descriptor = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const filename = resolve(path);
+  const descriptor = await open(filename, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const before = await descriptor.stat({ bigint: true });
     assert.ok(before.isFile() && before.size === BigInt(expected.bytes)
       && before.nlink === 1n, 'archive must be an unaliased regular file of signed size');
-    return { descriptor, before };
+    await requireOpenArchivePathIdentity(descriptor, filename);
+    return { descriptor, before, filename };
   } catch (error) {
     await descriptor.close();
     throw error;
@@ -112,6 +131,7 @@ async function requireStableArchive(archive) {
   const after = await archive.descriptor.stat({ bigint: true });
   assert.deepEqual(fileWitness(after), fileWitness(archive.before),
     'archive changed during verification');
+  await requireOpenArchivePathIdentity(archive.descriptor, archive.filename);
 }
 
 async function digestOpenArchive(archive, expected) {

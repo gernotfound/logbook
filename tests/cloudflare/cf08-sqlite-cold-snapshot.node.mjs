@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +31,41 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
       assert.ok(physical.applicationSchemaObjects >= 25);
       assert.ok(physical.recoverySchemaObjects >= 10);
       assert.ok(physical.limitations.includes('post-bookmark-writes-and-replay'));
+
+      // An active WAL is not a cold single-file image: a read-only SQLite
+      // connection can see its committed writes even when the main file has
+      // not changed. The inspector must refuse rather than certify it.
+      const walCopy = join(dir, 'active-writer.sqlite');
+      copyFileSync(applicationPath, walCopy);
+      const writer = new DatabaseSync(walCopy);
+      try {
+        assert.equal(writer.prepare('PRAGMA journal_mode=WAL').get().journal_mode, 'wal');
+        writer.exec('PRAGMA wal_autocheckpoint=0');
+        const prior = writer.prepare('SELECT uid, auth_epoch FROM auth_principals LIMIT 1').get();
+        assert.ok(prior && Number.isSafeInteger(prior.auth_epoch));
+        writer.prepare('UPDATE auth_principals SET auth_epoch=? WHERE uid=?')
+          .run(prior.auth_epoch + 1, prior.uid);
+        assert.equal(existsSync(walCopy + '-wal'), true);
+        const readonly = new DatabaseSync(walCopy, { readOnly: true });
+        try {
+          assert.equal(readonly.prepare('SELECT auth_epoch FROM auth_principals WHERE uid=?')
+            .get(prior.uid).auth_epoch, prior.auth_epoch + 1);
+        } finally { readonly.close(); }
+        assert.throws(() => inspectOfflineRecoverySqlitePair({
+          ...opts, applicationPath: walCopy,
+        }), /sidecar/);
+      } finally { writer.close(); }
+
+      // Even orphaned rollback/shm files make the source ambiguous. Validate
+      // both database inputs; the check must not open either file first.
+      for (const suffix of ['-shm', '-journal']) {
+        const sidecarCopy = join(dir, 'stray-' + suffix.slice(1) + '.sqlite');
+        copyFileSync(recoveryPath, sidecarCopy);
+        writeFileSync(sidecarCopy + suffix, Buffer.from('not-a-cold-copy'));
+        assert.throws(() => inspectOfflineRecoverySqlitePair({
+          ...opts, recoveryPath: sidecarCopy,
+        }), /sidecar/);
+      }
 
       // Independent oracle: a later identity-only principal is real in the
       // source, but absent from the valid old snapshot. Structural success MUST

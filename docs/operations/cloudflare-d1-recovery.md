@@ -228,7 +228,13 @@ L'esito positivo è soltanto `signed-archive-bytes-match-only` con
 `operationalReadiness=not-attested`: il verificatore tiene aperti entrambi
 i file fino al termine, richiede file regolari senza hardlink (`nlink=1`),
 identità fisiche distinte, contenuti differenti e digest/stato stabili
-durante la lettura. Questo blocca il riuso accidentale dello stesso archivio
+durante la lettura. Il controllo verifica inoltre che il **percorso**
+continui a individuare l'inode aperto: una sostituzione con `rename`
+può lasciare invariato il descrittore mentre il nome punta ad altri
+byte. I test esercitano questa sostituzione con un descrittore reale.
+Il confronto dei due stati rimane puntuale: **non sostituisce la
+quiescenza del filesystem né blocca rinomine concorrenti** fra controlli.
+Questo blocca il riuso accidentale dello stesso archivio
 sotto due nomi, **ma non certifica** che i due file provengano davvero dalle
 rispettive D1 o siano copie indipendenti custodite fuori dal provider.
 Firma e hash non provano che un
@@ -269,6 +275,14 @@ LOGBOOK_EXPECTED_RECOVERY_GENERATION=3 node scripts/check-cloudflare-recovery-sq
 
 La generazione **deve provenire dall'autorita' esterna**, non essere
 letta e accettata automaticamente dalla stessa copia sotto verifica.
+**Usare solo due file SQLite checkpointed e chiusi**, senza writer attivi
+o file ausiliari `-wal`, `-shm`, `-journal`: un lettore SQLite
+`readOnly` può vedere modifiche committate presenti nel WAL anche se il
+file principale non cambia. Il verificatore rifiuta questi sidecar prima
+dell'apertura e durante il controllo finale di entrambi gli archivi;
+non può però certificare l'assenza di una modifica transitoria fra le
+due osservazioni, né la provenienza completa del file. I custodi devono
+garantire la quiescenza nella procedura di copia.
 Lo script apre entrambe le immagini in modalita' read-only, esclude
 link simbolici e file identici, verifica `integrity_check` SQLite,
 vincoli FK e schema completo contro tutte le migrazioni locali
@@ -276,8 +290,10 @@ applicativa/Recovery. Il readback Production mostra inoltre due tabelle
 create dal provider, `_cf_KV` e `d1_migrations`: non si ignorano
 indiscriminatamente. Il loro SQL deve corrispondere al DDL del provider
 attualmente verificato, e tutte le righe ordinate di `d1_migrations`
-(id e nome) devono corrispondere senza lacune ai 21/5 file di migrazione
-correnti. Un dump che omette i metadati D1 fallisce chiuso: non
+(id e nome) devono corrispondere senza lacune ai **23/5** file
+di migrazione correnti (applicativa/Recovery al checkpoint 05/12/2026);
+il confronto effettivo è sempre con il manifest locale completo, non
+con un numero fisso scritto nel runbook. Un dump che omette i metadati D1 fallisce chiuso: non
 ricostruire artificialmente un registro di migrazioni per farlo passare.
 Il formato interno del provider potrebbe cambiare e richiedere una
 nuova verifica esplicita, senza allentare automaticamente il gate.
