@@ -73,6 +73,32 @@ async function activeVersion() {
     'API Worker must have a single fully deployed version');
   return { deployment: top.id, version: top.versions[0].version_id };
 }
+async function verifyMainReleaseGate(sha) {
+  const githubHeaders = {
+    accept: 'application/vnd.github+json',
+    'user-agent': 'thelogbook-sec1c-custodian',
+    ...(process.env.GH_TOKEN ? { authorization: 'Bearer ' + process.env.GH_TOKEN } : {}),
+  };
+  async function get(path) {
+    const response = await fetch('https://api.github.com/repos/gernotfound/logbook' + path, {
+      headers: githubHeaders, signal: AbortSignal.timeout(15_000),
+    });
+    assertValid(response.ok, 'Cannot verify GitHub main release gate');
+    return response.json();
+  }
+  const workflows = await get('/actions/runs?event=push&head_sha=' + sha + '&per_page=100');
+  const success = workflows.workflow_runs?.filter(run =>
+    run.name === 'Milestone Verification' && run.head_sha === sha
+    && run.status === 'completed' && run.conclusion === 'success') ?? [];
+  assertValid(success.length === 1, 'No unique successful exact-main Milestone Verification');
+  const jobs = await get('/actions/runs/' + success[0].id + '/jobs?per_page=100');
+  for (const name of ['Main Release Gate', 'Security / CodeQL']) {
+    const found = jobs.jobs?.filter(job => job.name === name) ?? [];
+    assertValid(found.length === 1 && found[0].conclusion === 'success',
+      'Missing verified exact-main release gate: ' + name);
+  }
+}
+
 async function preflight() {
   assertValid(/^[a-f0-9]{32}$/.test(account ?? '') && !!token,
     'Set Cloudflare account ID and a scoped token locally, never in chat');
@@ -96,7 +122,8 @@ async function removeSecrets() {
 async function wrangler(args, { detached = false } = {}) {
   const bin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const child = spawn(bin, ['--yes', 'wrangler@4.159.0', ...args], {
-    cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: root, env: Object.fromEntries(Object.entries(process.env)
+      .filter(([name]) => name !== 'GH_TOKEN')), stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true, shell: process.platform === 'win32',
   });
   if (detached) {
@@ -164,6 +191,7 @@ async function run() {
     return;
   }
   const sha = verifyLocalMain();
+  await verifyMainReleaseGate(sha);
   const original = await preflight();
   if (command === '--preflight') {
     process.stdout.write('SEC-1C: provider preflight PASS. Current main ' + sha.slice(0, 8)
