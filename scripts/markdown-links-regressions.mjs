@@ -45,9 +45,56 @@ await test('reference definition and HTML href are checked', () => {
   assert.equal(failures.length, 2);
 });
 
-await test('encoded URI errors fail closed; external URLs and same-document anchors are excluded', () => {
-  const input = '[bad](%GG.md)\n[external](mailto:support@example.com)\n[anchor](#intro)';
+await test('encoded URI errors fail closed; external URLs are excluded and valid anchors are checked', () => {
+  const input = '[bad](%GG.md)\n[external](mailto:support@example.com)\n# Intro\n[anchor](#intro)';
   const failures = verify(['AGENTS.md'], new Map([['AGENTS.md', input]]));
   assert.equal(failures.length, 1);
   assert.match(failures[0], /malformed URL encoding/);
+});
+
+await test('missing local and cross-document Markdown anchors fail with source lines', () => {
+  const files = new Map([
+    ['docs/index.md', '# Intro\n[good](#intro)\n[missing](#gone)\n[cross](guide.md#absent)'],
+    ['docs/guide.md', '# Present'],
+  ]);
+  const failures = verify(['docs/index.md'], files);
+  assert.equal(failures.length, 2);
+  assert.match(failures[0], /docs\/index\.md:3: missing Markdown anchor/);
+  assert.match(failures[1], /docs\/index\.md:4: missing Markdown anchor/);
+});
+
+await test('GitHub heading punctuation, duplicate suffixes and explicit HTML anchors resolve', () => {
+  const files = new Map([
+    ['docs/index.md', [
+      '[first](guide.md#host-1--dnssec--hsts-05122026)',
+      '[second](guide.md#host-1--dnssec--hsts-05122026-1)',
+      '[manual](guide.md#manual)',
+      '[named](guide.md#install-kinde-worker)',
+    ].join('\n')],
+    ['docs/guide.md', [
+      '# HOST-1 — DNSSEC / HSTS (05/12/2026)',
+      '# HOST-1 — DNSSEC / HSTS (05/12/2026)',
+      '## Install [Kinde](https://example.com) `Worker`',
+      '<a id="manual"></a>',
+    ].join('\n')],
+  ]);
+  assert.deepEqual(verify(['docs/index.md'], files), []);
+});
+
+await test('fenced headings are not anchors; malformed fragments fail closed', () => {
+  const files = new Map([
+    ['docs/index.md', [
+      '[bad](#ghost)',
+      '[bad-encoding](#%GG)',
+      '[asset](icon.svg#layer-id)',
+      '~~~md',
+      '# Ghost',
+      '~~~',
+    ].join('\n')],
+    ['docs/icon.svg', '<svg id="layer-id"></svg>'],
+  ]);
+  const failures = verify(['docs/index.md'], files);
+  assert.equal(failures.length, 2);
+  assert.match(failures[0], /missing Markdown anchor/);
+  assert.match(failures[1], /malformed anchor encoding/);
 });

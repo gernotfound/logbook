@@ -61,7 +61,7 @@ Il gate verifica il candidato del branch; non autorizza merge o deploy. Se l'ute
 - MUST: la CI parallela include lo stesso `test:repo-hygiene` tra i leaf command obbligatori.
 - MUST: modifiche tracciate o file non tracciati non ignorati presenti prima della verifica rendono il risultato non autorevole e fanno fallire il gate.
 - MUST: i file testuali controllati dal gate sono UTF-8 valido senza BOM.
-- MUST: `test:repo-hygiene` verifica anche i collegamenti interni relativi nei Markdown tracciati; un target locale mancante o un path che esce dal repository blocca la CI. I link web esterni e i frammenti/anchor non costituiscono prova live e sono esclusi da questo controllo.
+- MUST: `test:repo-hygiene` verifica i collegamenti interni relativi dei Markdown tracciati, incluse le ancore verso titoli Markdown locali e identificatori HTML espliciti. Target mancanti, percorsi esterni al repository e ancore locali inesistenti bloccano la CI. I link web esterni e le ancore di formati non Markdown restano esclusi: il controllo non dimostra lo stato live.
 - MUST: il gate non riscrive automaticamente file malformati.
 
 ### Repository documentation hygiene

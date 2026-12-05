@@ -26,26 +26,74 @@ export function markdownTargets(markdown) {
   return targets;
 }
 
+// Match GitHub's heading fragments, including doubled hyphens and repeated titles.
+export function markdownAnchors(markdown) {
+  const anchors = new Set();
+  const duplicates = new Map();
+  let fence = null;
+  for (const original of markdown.split(/\r?\n/)) {
+    const marker = original.match(/^ {0,3}(\x60{3,}|~{3,})/);
+    if (marker) {
+      const symbol = marker[1][0];
+      if (!fence) fence = { symbol, size: marker[1].length };
+      else if (fence.symbol === symbol && marker[1].length >= fence.size) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    for (const match of original.matchAll(/<a\s+[^>]*\b(?:id|name)=["']([^"']+)["']/g)) anchors.add(match[1]);
+    const heading = original.match(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/);
+    if (!heading) continue;
+    const name = heading[1]
+      .replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/<[^>]*>/g, '')
+      .replace(/[\x60*~]/g, '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}_\- ]/gu, '')
+      .trim()
+      .replace(/ /g, '-');
+    if (!name) continue;
+    const duplicate = duplicates.get(name) ?? 0;
+    anchors.add(duplicate ? name + '-' + duplicate : name);
+    duplicates.set(name, duplicate + 1);
+  }
+  return anchors;
+}
+
 export function checkMarkdownLinks(sources, { read, exists }) {
   const failures = [];
+  const anchorCache = new Map();
+  const anchorsFor = source => {
+    if (!anchorCache.has(source)) anchorCache.set(source, markdownAnchors(read(source)));
+    return anchorCache.get(source);
+  };
   for (const source of sources) {
     for (const { target, line } of markdownTargets(read(source))) {
       const unwrapped = target.startsWith('<') && target.endsWith('>')
         ? target.slice(1, -1)
         : target;
-      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(unwrapped)) continue;
-      const pathOnly = unwrapped.split(/[?#]/, 1)[0];
-      if (!pathOnly) continue;
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(unwrapped)) continue;
+      const [pathWithQuery, rawAnchor] = unwrapped.split('#', 2);
+      const pathOnly = pathWithQuery.split('?', 1)[0];
+      if (!pathOnly && !rawAnchor) continue;
       let decoded;
       try { decoded = decodeURIComponent(pathOnly); }
-      catch { failures.push(`${source}:${line}: malformed URL encoding: ${target}`); continue; }
+      catch { failures.push(source + ':' + line + ': malformed URL encoding: ' + target); continue; }
       if (decoded.startsWith('/') || decoded.includes('\\')) {
-        failures.push(`${source}:${line}: invalid repository-relative link: ${target}`);
+        failures.push(source + ':' + line + ': invalid repository-relative link: ' + target);
         continue;
       }
-      const destination = posix.normalize(posix.join(posix.dirname(source), decoded));
+      const destination = pathOnly ? posix.normalize(posix.join(posix.dirname(source), decoded)) : source;
       if (destination === '..' || destination.startsWith('../') || !exists(destination)) {
-        failures.push(`${source}:${line}: missing or out-of-repository target ${target} -> ${destination}`);
+        failures.push(source + ':' + line + ': missing or out-of-repository target ' + target + ' -> ' + destination);
+        continue;
+      }
+      if (rawAnchor && destination.endsWith('.md')) {
+        let anchor;
+        try { anchor = decodeURIComponent(rawAnchor); }
+        catch { failures.push(source + ':' + line + ': malformed anchor encoding: ' + target); continue; }
+        if (!anchorsFor(destination).has(anchor)) {
+          failures.push(source + ':' + line + ': missing Markdown anchor: ' + target + ' -> ' + destination + '#' + anchor);
+        }
       }
     }
   }
