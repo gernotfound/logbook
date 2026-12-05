@@ -73,6 +73,7 @@ jobs:
           LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
           LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
           LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+          LOGBOOK_RECOVERY_MINIMUM_GENERATION: ${{ vars.LOGBOOK_RECOVERY_MINIMUM_GENERATION }}
         run: node scripts/check-cloudflare-release-recovery.mjs api
       - name: Audit dependency install and verify private config
         if: steps.relevance.outputs.required == 'true'
@@ -100,6 +101,7 @@ jobs:
           LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
           LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
           LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+          LOGBOOK_RECOVERY_MINIMUM_GENERATION: ${{ vars.LOGBOOK_RECOVERY_MINIMUM_GENERATION }}
         run: node scripts/check-cloudflare-release-recovery.mjs api --before-worker-deploy
       - name: Verify main lease again immediately before provider writes
         if: steps.relevance.outputs.required == 'true'
@@ -139,4 +141,5 @@ jobs:
           LOGBOOK_RECOVERY_RELEASE_GENERATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_GENERATION }}
           LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
           LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
+          LOGBOOK_RECOVERY_MINIMUM_GENERATION: ${{ vars.LOGBOOK_RECOVERY_MINIMUM_GENERATION }}
         run: node scripts/check-cloudflare-release-recovery.mjs api
