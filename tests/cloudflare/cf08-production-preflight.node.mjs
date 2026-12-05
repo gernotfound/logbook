@@ -133,6 +133,20 @@ void test('operator Production inspector submits only read-only SELECT queries a
       else if (sql.includes('d1_migrations')) result = app ? evidence.appLedger : evidence.recoveryLedger;
       else if (sql.includes('cloud_account_keys')) {
         appStatsReads++;
+        if (appStatsReads === 1) {
+          // Execute the actual preflight SELECT against the current migrations,
+          // rather than relying solely on a hand-written mock result.
+          const sqlite = new DatabaseSync(':memory:');
+          try {
+            applyCurrentD1Schema(sqlite);
+            const observed = sqlite.prepare(sql).get();
+            assert.deepEqual(Object.keys(observed).sort(),
+              Object.keys(evidence.appStats[0]).sort());
+            for (const value of Object.values(observed)) {
+              assert.ok(Number.isSafeInteger(value) && value >= 0);
+            }
+          } finally { sqlite.close(); }
+        }
         // Simulates a commit that changes only a revision while row counts
         // remain constant, without exposing an owner or document payload.
         result = injectAppWrite && appStatsReads % 2 === 0
