@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -81,6 +82,46 @@ const REVIEWED_D1_CALLS = Object.freeze({
   'recovery/restore-census.mjs': [4, 0, 0, 1],
   'recovery/runtime-sync-fence.mjs': [1, 0, 0, 1],
   'recovery/terminal-erasure-cutoff.mjs': [4, 0, 0, 4],
+});
+
+// Git blob IDs pin the full reviewed source, not only SQL verbs/call counts.
+// A changed module needs an explicit D1 writer review before updating its ID.
+// These IDs are change detectors, not Production provenance or a restore proof.
+// Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
+const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
+  'api/cloud-key-store.mjs': [1000838733, 2095204013, 2440055135, 1668158333, 3989746262],
+  'api/consent-worker.mjs': [352015636, 3915878303, 3789419643, 875409274, 43605664],
+  'api/d1-document-store.mjs': [4103704490, 1420064964, 2554729451, 2976636237, 3559564750],
+  'api/logout-worker.mjs': [2417383785, 2893395673, 646379592, 628387361, 4125965675],
+  'api/replica-maintenance.mjs': [3610756023, 2075434088, 1768733144, 2977447152, 2974641144],
+  'auth/kinde-deletion-attempts.mjs': [3032207612, 3134535475, 152552805, 3907871211, 2918721715],
+  'auth/kinde-deletion-status.mjs': [1903316952, 1076692841, 1319492583, 4045052142, 2171304508],
+  'auth/kinde-deletion-webhook.mjs': [378653933, 1769907631, 2758964264, 3509745858, 723664427],
+  'auth/kinde-foreground-activity.mjs': [1074459013, 78816982, 1552587946, 75055883, 671934170],
+  'auth/kinde-http-worker.mjs': [293281243, 3453635800, 723675401, 3228358916, 2217615649],
+  'auth/kinde-manual-deletion-http.mjs': [3908945620, 4167564381, 3799660254, 1626450839, 2783489990],
+  'auth/kinde-oauth-flow.mjs': [244608532, 2395725728, 1857134386, 2671897656, 256808543],
+  'auth/kinde-principal-provisioner.mjs': [3497539294, 214431286, 2560170179, 3775271031, 4131412798],
+  'auth/session-gate.mjs': [3484638362, 3801658876, 2906692499, 1878197727, 1350209089],
+  'auth/session-issuer.mjs': [1857020676, 3233373666, 1016039623, 2739683448, 865078948],
+  'jobs/health-erasure-worker.mjs': [79218021, 722421751, 2111468332, 30307695, 300527895],
+  'jobs/kinde-account-erasure-app-step.mjs': [3063903182, 1552874976, 1004013977, 1620051890, 1134477350],
+  'jobs/kinde-account-erasure-provider-step.mjs': [662428616, 3915544312, 3993001374, 1192622548, 2945553437],
+  'jobs/kinde-account-erasure-requests.mjs': [296786100, 2642038109, 3399065171, 3427044788, 3249376949],
+  'jobs/kinde-account-erasure-runner.mjs': [786684739, 977698097, 3446516908, 1632697548, 3597497616],
+  'jobs/kinde-account-erasure-scheduler.mjs': [2873363412, 3826798814, 1158932357, 1861792104, 790163408],
+  'jobs/kinde-erasure-intent.mjs': [3169646194, 380208717, 2596306074, 2716093618, 2561227734],
+  'jobs/kinde-erasure-target-store.mjs': [3877318495, 3448054068, 2116887748, 572331959, 4048546374],
+  'jobs/kinde-inactivity-candidates.mjs': [3429753261, 2218299098, 4151033041, 2059182499, 3106300297],
+  'jobs/kinde-inactivity-dry-run.mjs': [2943008140, 3744456225, 4165284018, 343491968, 3126195196],
+  'jobs/kinde-inactivity-enqueue-scan.mjs': [3247222246, 3287450029, 3107617708, 1158493552, 571507583],
+  'jobs/kinde-inactivity-enqueue-scheduler.mjs': [3608495967, 3668388300, 3748840061, 1066959328, 2921767624],
+  'jobs/kinde-inactivity-enqueue.mjs': [3520604112, 3551329455, 2581245728, 3856013532, 3097494097],
+  'recovery/account-erasure-denials.mjs': [2265442178, 1878913441, 2623311434, 2824106745, 2290916704],
+  'recovery/independent-owner-fence.mjs': [2644348409, 3521316161, 1127833217, 1332733528, 3147340742],
+  'recovery/restore-census.mjs': [3531140476, 666930309, 1639524070, 3799632922, 1766100568],
+  'recovery/runtime-sync-fence.mjs': [622215234, 2922410569, 2965263387, 3591810377, 2319766612],
+  'recovery/terminal-erasure-cutoff.mjs': [896059329, 2293893703, 30828955, 3685355061, 3097573905],
 });
 
 const DYNAMIC = Object.freeze({
@@ -166,6 +207,31 @@ function collectSources(directory, root, result = {}) {
   return result;
 }
 
+// Git object encoding is deterministic for the UTF-8 repository sources.
+// Comparing complete module blobs closes the same-count SQL rewrite gap;
+// it intentionally also forces review after unrelated edits in D1 modules.
+function gitBlobWords(source) {
+  const bytes = Buffer.from(source, 'utf8');
+  const digest = createHash('sha1')
+    .update('blob ' + bytes.length + String.fromCharCode(0)).update(bytes).digest();
+  return Array.from({ length: 5 }, (_, index) => digest.readUInt32BE(index * 4));
+}
+
+export function inspectReviewedD1SourceChanges(sources) {
+  assert.ok(sources && typeof sources === 'object' && !Array.isArray(sources));
+  assert.deepEqual(Object.keys(REVIEWED_D1_MODULE_BLOBS).sort(), Object.keys(REVIEWED_D1_CALLS).sort(),
+    'every reviewed D1 callsite module must have a reviewed source blob');
+  const findings = [];
+  for (const [file, blobId] of Object.entries(REVIEWED_D1_MODULE_BLOBS)) {
+    if (!Object.hasOwn(sources, file)) continue;
+    assert.equal(typeof sources[file], 'string', 'reviewed D1 source must be readable');
+    if (gitBlobWords(sources[file]).some((word, index) => word !== blobId[index])) {
+      findings.push('reviewed-d1-source-changed:' + file);
+    }
+  }
+  return findings.sort();
+}
+
 export function verifyCurrentRecoveryWriterSurface() {
   const root = fileURLToPath(new URL('../cloudflare/', import.meta.url));
   const sources = collectSources(root, root);
@@ -173,7 +239,7 @@ export function verifyCurrentRecoveryWriterSurface() {
   assert.equal(probe.name, 'thelogbook-cf00-local-only');
   assert.equal(probe.d1_databases?.length, 1);
   assert.equal(probe.d1_databases[0].database_id, '00000000-0000-4000-8000-000000000001');
-  const findings = inspectReviewedWriterSources(sources);
+  const findings = [...inspectReviewedWriterSources(sources), ...inspectReviewedD1SourceChanges(sources)];
   assert.deepEqual(findings, [], 'Cloudflare D1 SQL writer surface changed: review required');
   return {
     outcome: 'static-writer-surface-matches-reviewed-candidate-only',

@@ -5,7 +5,7 @@
 **Decisione operativa SEC-1 (05/12/2026, conferma successiva del PO):** la copia esterna della KEK è stata **verificata personalmente dal custode** secondo la sua dichiarazione; il proprietario chiede esplicitamente **di non effettuare un'altra attestazione SEC-1C**. Il risultato è **accettato come dichiarazione del custode**, non come test crittografico live osservato dagli agenti. Evitare nuove richieste di token, accesso alla chiave o cerimonie Wrangler. Fonte canonica e condizioni eccezionali di riapertura: [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia). Gli altri gate C3/Recovery e il GO fitness restano separati.
 
 
-## Stato corrente verificato — 05/12/2026 (checkpoint, non GO)
+## Checkpoint di integrazione — 05/12/2026 (storico, non GO)
 
 La [PR #1700](https://github.com/gernotfound/logbook/pull/1700) è integrata con
 squash su [`main 319e5f45`](https://github.com/gernotfound/logbook/commit/319e5f45ec4fa6f5ffee22bba4eea5c2bfc257db),
@@ -37,14 +37,12 @@ Time Travel, export D1, accesso fitness o una nuova verifica SEC-1C della KEK.
 Per gli stati correnti C0–C6 consultare la [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 Questo è un checkpoint datato: riconfermare GitHub e Cloudflare prima di agire.
 
-## C0/C4 — prova di non esposizione fitness a ogni rilascio (candidato, non main)
+## C0/C4 — prova di non esposizione fitness a ogni rilascio (integrata, solo anonima)
 
-La CI Static Assets già controlla un sottoinsieme di route fitness (due
-esempi), ma in un rilascio futuro una singola route esposta per errore
-potrebbe non essere intercettata. Il candidato nel branch
-`fix/cf04-all-fitness-routes-release-smoke-20261205` aggiunge
-`scripts/verify-cloudflare-closed-fitness-routes.mjs`: dopo il deployment
-del frontend, sul dominio esatto `https://thelogbook.me` esegue soltanto
+La [PR #1701](https://github.com/gernotfound/logbook/pull/1701) è
+integrata in `main` (versione 2.937.0); la CI Static Assets usa
+`scripts/verify-cloudflare-closed-fitness-routes.mjs` dopo il deploy
+del frontend. Sul dominio `https://thelogbook.me` esegue soltanto
 **GET e HEAD anonimi** per tutte le route dell'allowlist
 `PUBLIC_D1_ROUTES` e pretende `404`, `no-store`, assenza di redirect
 e cookie. Non invia credenziali, richieste POST o dati sanitari, e non
@@ -58,8 +56,7 @@ richieste POST/autenticate, edge location o il corretto funzionamento
 sanitario. I test su `auth-proxy.mjs` continuano a presidiare i rifiuti
 POST e gli header client; la verifica C4 completa richiede comunque
 ammissione trusted dello specifico owner, Recovery aperta e pin
-indipendente prima di un futuro GO C6. Questo controllo può essere
-integrato mantenendo il fitness chiuso; **non è un meccanismo
+indipendente prima di un futuro GO C6. Il controllo è già integrato e il fitness resta chiuso; **non è un meccanismo
 di attivazione** e la CI verde non equivale a GO pubblico.
 
 ## Preflight Recovery e chiusura dell’ingresso fitness — 05/12/2026
