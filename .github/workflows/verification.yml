@@ -286,6 +286,18 @@ jobs:
         with:
           category: "/language:javascript-typescript"
 
+      - name: Diagnostic CodeQL rule IDs (temporary, this PR only)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sarif="$(dirname "$GITHUB_WORKSPACE")/results/javascript.sarif"
+          if [ ! -f "$sarif" ]; then
+            echo "SARIF not found at expected path"
+            exit 0
+          fi
+          jq -r '.runs[]?.results[]? | [(.ruleId // "unknown"), (.locations[0].physicalLocation.artifactLocation.uri // "?"), ((.locations[0].physicalLocation.region.startLine // 0) | tostring)] | @tsv' "$sarif" | head -n 100
+
   canonical:
     name: "Canonical Verification"
     runs-on: ubuntu-24.04
