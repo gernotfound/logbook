@@ -7,20 +7,22 @@
 
 ## Stato corrente verificato — 05/12/2026 (checkpoint, non GO)
 
-La [PR #1698](https://github.com/gernotfound/logbook/pull/1698) ha integrato su
-[`main d0de333a`](https://github.com/gernotfound/logbook/commit/d0de333afcfcfe2f766b03ebdc3c101d95ff1847)
-la versione **2.934.0**. [CI main #47523736341](https://github.com/gernotfound/logbook/actions/runs/47523736341)
+La [PR #1699](https://github.com/gernotfound/logbook/pull/1699) ha integrato su
+[`main 2c311cf0`](https://github.com/gernotfound/logbook/commit/2c311cf059fb8a4b7bc6ba94c9ed1cf772fb2389)
+la versione **2.935.0**. [CI main #47531093444](https://github.com/gernotfound/logbook/actions/runs/47531093444)
 SUCCESS (Main Release Gate e CodeQL);
-[API/AuthGate #47524048880](https://github.com/gernotfound/logbook/actions/runs/47524048880)
-e [Kinde #47524088532](https://github.com/gernotfound/logbook/actions/runs/47524088532)
-SUCCESS, con deploy privati intenzionalmente saltati perché le versioni erano invariate;
-[Static Assets #47524115310](https://github.com/gernotfound/logbook/actions/runs/47524115310)
-SUCCESS con nuovo deployment e smoke HTTP; [Firestore #47524048956](https://github.com/gernotfound/logbook/actions/runs/47524048956)
-SUCCESS. Nel readback Cloudflare successivo: quattro Worker attivi a versione unica
-100%, D1 applicativa/Recovery con ledger **23/5**, Recovery
-`sealed/generation=1`, KEK presente soltanto come secret e nessuna nuova
-Workers Route pubblica. **Il fitness pubblico rimane chiuso**: nel codice
-`cloudflare/auth-proxy.mjs` le route D1 restituiscono 404.
+[API/AuthGate #47531358915](https://github.com/gernotfound/logbook/actions/runs/47531358915)
+e [Kinde #47531408258](https://github.com/gernotfound/logbook/actions/runs/47531408258)
+SUCCESS con skip intenzionale dei deploy privati invariati;
+[Static Assets #47531444410](https://github.com/gernotfound/logbook/actions/runs/47531444410)
+SUCCESS con nuovo deployment del frontend e smoke HTTP;
+[Firestore #47531358958](https://github.com/gernotfound/logbook/actions/runs/47531358958)
+SUCCESS. Nel readback Cloudflare del 05/12: quattro Worker attivi a
+versione unica 100%, D1 applicativa/Recovery **23/5 migrazioni**, Recovery
+`sealed/generation=1`, KEK presente soltanto come binding secret,
+nessuna Workers Route aggiuntiva e nessun Cron Trigger. Il frontend
+`cloudflare/auth-proxy.mjs` continua a rispondere **404** sulle route
+fitness. **Nessun GO sanitario**.
 
 **Audit dei risultati già integrati:** recupero registrazione guest [#1668](https://github.com/gernotfound/logbook/pull/1668),
 ripresa degli import [#1674](https://github.com/gernotfound/logbook/pull/1674),
