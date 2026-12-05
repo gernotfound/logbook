@@ -31,7 +31,9 @@ function fileWitness(path) {
 }
 
 function add(hash, type, value) {
-  const bytes = Buffer.isBuffer(value) ? value : Buffer.from(String(value), 'utf8');
+  const bytes = value instanceof Uint8Array
+    ? Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+    : Buffer.from(String(value), 'utf8');
   const size = Buffer.allocUnsafe(8);
   size.writeBigUInt64BE(BigInt(bytes.length));
   hash.update(type).update(size).update(bytes);
@@ -47,7 +49,7 @@ function addValue(hash, value) {
     bytes.writeDoubleBE(value);
     return add(hash, 'R', bytes);
   }
-  if (Buffer.isBuffer(value)) return add(hash, 'B', value);
+  if (value instanceof Uint8Array) return add(hash, 'B', value);
   assert.fail('unsupported SQLite value type');
 }
 
