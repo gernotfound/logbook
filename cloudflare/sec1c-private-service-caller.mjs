@@ -12,7 +12,7 @@ export async function requestSec1cOverBinding(binding, signedChallenge) {
   try {
     if (typeof binding?.fetch !== 'function') throw new Sec1cTransportRejected();
     const body = JSON.stringify(signedChallenge);
-    if (typeof body !== 'string' || Buffer.byteLength(body, 'utf8') > 1024) {
+    if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > 1024) {
       throw new Sec1cTransportRejected();
     }
     const response = await binding.fetch(new Request(INTERNAL_URL, {
@@ -28,20 +28,29 @@ export async function requestSec1cOverBinding(binding, signedChallenge) {
     }
     if (!response.body) throw new Sec1cTransportRejected();
     const reader = response.body.getReader();
+    const expiry = Date.now() + 2_500;
     let size = 0;
     const chunks = [];
     let complete = false;
     try {
       for (let count = 0; count <= 16; count++) {
-        const part = await reader.read();
+        const ms = expiry - Date.now();
+        if (ms <= 0) throw new Sec1cTransportRejected();
+        let timer;
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Sec1cTransportRejected()), ms);
+        });
+        let part;
+        try { part = await Promise.race([reader.read(), timeout]); }
+        finally { clearTimeout(timer); }
         if (part.done) { complete = true; break; }
         size += part.value.byteLength;
         if (count === 16 || size > MAX_PROOF_BYTES) throw new Sec1cTransportRejected();
         chunks.push(part.value);
       }
     } finally {
-      if (!complete) await reader.cancel().catch(() => {});
-      reader.releaseLock();
+      if (!complete) void reader.cancel().catch(() => {});
+      try { reader.releaseLock(); } catch { /* An abandoned timed-out read can still own the stream. */ }
     }
     if (!complete) throw new Sec1cTransportRejected();
     const bytes = new Uint8Array(size);
