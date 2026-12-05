@@ -3,7 +3,7 @@
 > **Baseline Firebase legacy al 6 novembre 2026**: revoca integrata con [PR #826](https://github.com/gernotfound/logbook/pull/826) e [PR #829](https://github.com/gernotfound/logbook/pull/829). Questa implementazione non attesta il target Kinde/Workers/D1 né il suo fitness account pubblico. La CI non dimostra collaudi autenticati Production.
 > **Gate pre-utenti esterni: NO-GO.** Restano aperti collaudi multi-dispositivo, configurazioni e contratti dei fornitori, validazione giuridica delle basi e della conservazione residua. Questo documento non è un parere legale né una DPIA.
 
-## Stato e gate attuale — Kinde/Workers/D1 (01/12/2026)
+## Stato e gate attuale — Kinde/Workers/D1
 
 **Stato pubblico: identity-only, nessun GO fitness.** Login e registrazione Kinde disponibili non significano consenso sanitario trusted operativo né cancellazione D1 utilizzabile dall'utente. Il binding frontend verso l'API non è un permesso di esercizio; le due D1 Production (app e Recovery) non sono ambienti di prova. Il vecchio protocollo Firebase descritto più sotto è **storia implementativa**, non il gate del nuovo servizio.
 
@@ -19,8 +19,8 @@
 
 ## Decisioni di prodotto per la beta pubblica (6 novembre 2026)
 
-- La **beta è l'applicazione completa attuale**, non una variante limitata: registrazione libera a qualsiasi maggiorenne, senza inviti e senza introdurre restrizioni artificiali alle funzioni. La dicitura beta non esonera dagli obblighi GDPR o dai requisiti di sicurezza.
-- I partecipanti possono inserire **dati personali reali**, inclusi dati che possono rientrare nell'art. 9 GDPR: il gate legale e i collaudi di Production restano quindi obbligatori **prima** dell'apertura a terzi.
+- La **beta pubblica prevista** dovrà offrire l'applicazione completa, non una variante limitata: registrazione libera a qualsiasi maggiorenne, senza inviti e senza introdurre restrizioni artificiali alle funzioni. **Non coincide con il percorso identity-only attualmente esposto** e richiede prima il GO sanitario e legale. La dicitura beta non esonera dagli obblighi GDPR o dai requisiti di sicurezza.
+- Nella beta pubblica prevista i partecipanti potranno inserire **dati personali reali**, inclusi dati che possono rientrare nell'art. 9 GDPR: il gate legale e i collaudi di Production restano quindi obbligatori **prima** dell'apertura a terzi.
 - Maggiore età: dichiarazione esplicita **18+ separata** dall'accettazione dei termini e dal consenso salute, senza raccogliere data di nascita o documento. È un'autodichiarazione, **non** una verifica anagrafica forte.
 - La **modalità ospite** continua a usare soltanto il vault locale e rimane disponibile. Nessun consenso o dato guest è automaticamente attribuito a un nuovo account.
 - **Nessun reset alla fine della beta:** tutti i dati creati nella baseline supportata devono rimanere disponibili attraverso le release, salvo cancellazione avviata dall'utente, revoca del consenso o futura policy d'inattività effettivamente implementata e giuridicamente validata.
