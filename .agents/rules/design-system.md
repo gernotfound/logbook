@@ -65,6 +65,8 @@ La scala tipografica ha come fonte canonica `src/styles/tokens.css`. Per il prim
 
 **Aggiornamento e installazione:** il prompt `ReloadPrompt` richiede un'azione esplicita, verifica l'attivazione del worker e ricontrolla `prepareForReload()` prima della navigazione; un'altra scheda che riceve `controllerchange` non può ricaricarsi automaticamente. Il pulsante di installazione appare soltanto se il browser emette `beforeinstallprompt`; su iPhone/iPad `KindeAccountEntry` e Impostazioni illustrano il percorso manuale Safari «Condividi → Aggiungi alla schermata Home». Il manifest o `display-mode: standalone` non dimostrano l'installazione né la durabilità dei dati.
 
+**Funzioni dipendenti dal dispositivo:** `src/main.tsx` invoca `requestDurableStorage()` (`src/lib/storageStatus.ts`), che tenta `navigator.storage.persisted()`/`persist()` e pubblica l'esito in Impostazioni → Diagnostica archiviazione. La richiesta non garantisce il permesso, la conservazione dei dati o il recupero se il profilo del browser viene eliminato. Durante l'allenamento attivo `WorkoutSessionEditor` usa `useWakeLock()` come tentativo *best-effort* di tenere lo schermo acceso: API assente, rifiuto del sistema operativo, sospensione e ritorno in foreground non assicurano l'acquisizione continuativa. Non presentare il wake lock come una garanzia di non sospensione o di salvataggio.
+
 Per errori, protezioni owner/epoch e seconda barriera di reload il contratto autorevole resta [Storage e sincronizzazione](storage-and-sync.md#pwa-update-barrier).
 
 ## Verifica
