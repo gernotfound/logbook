@@ -105,14 +105,19 @@ async function wrangler(args, { detached = false } = {}) {
     child.stderr.resume();
     return child;
   }
-  const done = await Promise.race([
-    new Promise((ok, reject) => {
-      child.once('error', reject);
-      child.once('exit', code => code === 0 ? ok(true) : reject(Error('Wrangler failed')));
-    }),
-    sleep(120_000).then(() => { child.kill(); throw Error('Wrangler timed out'); }),
-  ]);
-  return done;
+  const timeout = new AbortController();
+  try {
+    return await Promise.race([
+      new Promise((ok, reject) => {
+        child.once('error', reject);
+        child.once('exit', code => code === 0 ? ok(true) : reject(Error('Wrangler failed')));
+      }),
+      sleep(120_000, undefined, { signal: timeout.signal, ref: false }).then(() => {
+        child.kill();
+        throw Error('Wrangler timed out');
+      }),
+    ]);
+  } finally { timeout.abort(); }
 }
 async function availablePort() {
   return new Promise((ok, reject) => {
