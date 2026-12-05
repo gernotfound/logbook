@@ -1,5 +1,3 @@
-export { Sec1cOperator } from './sec1c-operator-entrypoint.mjs';
-
 // Candidate-only encrypted replica API. There is intentionally no public fixture,
 // secret-header login, test backdoor or fallback identity when AUTH_GATE is absent.
 import { z } from 'zod';
