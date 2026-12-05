@@ -82,7 +82,10 @@ test('Kinde entry scrolls without leaking local registration inputs or overflowi
     await expect(card.getByRole('button', { name: 'Registrati con Kinde' })).toBeVisible();
     await expect(card.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
     await expect(page.locator('#auth-login-box')).toHaveCount(0);
-    await expect(card.locator('input')).toHaveCount(0);
+    await expect(card.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' })).not.toBeChecked();
+    await expect(card.getByRole('button', { name: 'Registrati con Kinde' })).toBeDisabled();
+    await expect(card.locator('input[type="checkbox"]')).toHaveCount(1);
+    await expect(card.locator('input[type="email"], input[type="password"], input[type="text"]')).toHaveCount(0);
     expect(await card.evaluate(el => getComputedStyle(el).overflowY)).toBe('visible');
     expect(await overlay.evaluate(el => getComputedStyle(el).overflowY)).toBe('auto');
     expect((await card.boundingBox())!.width).toBeGreaterThan(240);
