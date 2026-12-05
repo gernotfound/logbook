@@ -206,10 +206,26 @@ dalla baseline SQL del progetto. I writer sintetici
 `cloudflare/cf00` sono esclusi soltanto perché il manifesto
 testato li vincola a una D1 locale separata dalla Production.
 
-**Limite del guardrail:** il controllo sintattico dei punti di accesso
-non è un parser semantico; una riscrittura dello stesso punto di accesso
-senza variazione del conteggio, alias o SQL interamente generato possono
-sfuggire al test. Il controllo statico non dimostra che un
+La scansione dei punti di accesso conta sia chiamate tramite punto
+(`db.prepare(...)`) sia accessi con chiave letterale
+(`db['prepare'](...)`): una query generata in un nuovo modulo non deve
+sfuggire al controllo solo per la forma dell'accesso. Le chiavi calcolate,
+alias e invocazioni indirette rimangono limiti di questa euristica.
+
+**Controllo aggiuntivo della sorgente revisionata:** per ciascuno dei 33
+moduli con chiamate D1 censite, il gate conserva l'identificativo Git blob
+dell'intero file. Anche quando le tabelle e i conteggi delle chiamate
+rimangono uguali, una riscrittura SQL o delle verifiche di autorizzazione
+ferma il gate finché il modulo non è riesaminato e la baseline aggiornata
+esplicitamente (l'identificativo si ricava con `git hash-object` sul file).
+La regressione cambia un predicato della sessione senza modificare i
+conteggi, e richiede il rifiuto. Il controllo è volutamente conservativo:
+anche modifiche non SQL in questi moduli comportano revisione.
+
+**Limite del guardrail:** non è un parser semantico né una garanzia che
+un modulo privo di chiamate D1 sintatticamente riconosciute sia innocuo:
+alias, chiamate indirette, SQL generato fuori dal perimetro e operatori
+possono sfuggire all'inventario iniziale. Il controllo statico non dimostra che un
 provider, un operatore o SQL generato non aggiungano mutazioni; non osserva
 richieste già ammesse o scritture fra D1, né garantisce che una sospensione
 di route impedisca tutti i commit. Un esito verde resta
