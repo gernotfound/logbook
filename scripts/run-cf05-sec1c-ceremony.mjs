@@ -169,12 +169,52 @@ async function waitForLoopback(port, processHandle) {
   }
   throw Error('Local remote binding did not become available');
 }
+function canonical(value, bytes) {
+  assertValid(typeof value === 'string' && value.length <= 512
+    && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value),
+  'Untrusted attestation field');
+  const data = Buffer.from(value, 'base64');
+  assertValid(data.length === bytes && data.toString('base64') === value,
+    'Untrusted attestation bytes');
+  return value;
+}
+
+function safeEvidence(request, proof, source, sha) {
+  assertValid(request && typeof request === 'object' && !Array.isArray(request)
+    && Object.keys(request).sort().join(',') === 'challenge,expiresAtMs,format,session,signature'
+    && request.format === 'thelogbook-sec1c-challenge-v1'
+    && Number.isSafeInteger(request.expiresAtMs), 'Untrusted challenge envelope');
+  assertValid(proof && typeof proof === 'object' && !Array.isArray(proof)
+    && Object.keys(proof).sort().join(',') ===
+      'challenge,ciphertext,expiresAtMs,format,iv,session,tag'
+    && proof.format === 'thelogbook-sec1c-proof-v1'
+    && proof.session === request.session && proof.challenge === request.challenge
+    && proof.expiresAtMs === request.expiresAtMs, 'Untrusted proof envelope');
+  assertValid(/^[a-f0-9-]{36}$/.test(source?.deployment ?? '')
+    && /^[a-f0-9-]{36}$/.test(source?.version ?? '')
+    && /^[a-f0-9]{40}$/.test(sha), 'Untrusted provider identity');
+  // Only these fixed, non-secret fields may cross from the remote response to
+  // local evidence. Reject arbitrary provider JSON before any filesystem write.
+  return {
+    challenge: { format: request.format, session: canonical(request.session, 32),
+      challenge: canonical(request.challenge, 32), expiresAtMs: request.expiresAtMs,
+      signature: canonical(request.signature, 64) },
+    proof: { format: proof.format, session: canonical(proof.session, 32),
+      challenge: canonical(proof.challenge, 32), expiresAtMs: proof.expiresAtMs,
+      iv: canonical(proof.iv, 12), ciphertext: canonical(proof.ciphertext, 32),
+      tag: canonical(proof.tag, 16) },
+    source: { worker: script, deployment: source.deployment, version: source.version,
+      mainSha: sha, at: new Date().toISOString() },
+  };
+}
+
 async function saveProof(request, proof, source, sha) {
+  const safe = safeEvidence(request, proof, source, sha);
   const dir = join(homedir(), 'TheLogBook-SEC1C-' + Date.now());
   await mkdir(dir, { mode: 0o700 });
   const files = [
-    ['challenge.json', request], ['proof.json', proof],
-    ['source.json', { worker: script, ...source, mainSha: sha, at: new Date().toISOString() }],
+    ['challenge.json', safe.challenge], ['proof.json', safe.proof],
+    ['source.json', safe.source],
   ];
   for (const [file, value] of files)
     await writeFile(join(dir, file), JSON.stringify(value, null, 2) + '\n',
