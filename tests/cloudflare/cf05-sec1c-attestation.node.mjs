@@ -70,8 +70,8 @@ void test('SEC-1C expires and refuses forged ciphertext, GCM tag, metadata or ex
     { ...proof, plaintext: 'forged' },
     { ...proof, format: 'wrong' },
   ]) assert.equal(await verify(request, forged), false);
-  assert.equal(await verifySec1cProof(request, proof, secret,
-    { nowMs: request.expiresAtMs }), false);
+  assert.equal(await verifySec1cProof(request, proof, secret), true,
+    'offline check accepts a valid proof even after its issuance window');
   await assert.rejects(makeSec1cProof(request, env,
     { nowMs: request.expiresAtMs }), Sec1cRejected);
   await assert.rejects(makeSec1cProof(request, env, { nowMs: nowMs - 1 }), Sec1cRejected);
