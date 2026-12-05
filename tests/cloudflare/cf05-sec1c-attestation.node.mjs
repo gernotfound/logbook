@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { verifySec1cWithNode } from '../../scripts/cf05-sec1c-independent-verifier.mjs';
+import { safeEvidence } from '../../scripts/run-cf05-sec1c-ceremony.mjs';
 import { requestSec1cOverBinding, Sec1cTransportRejected }
   from '../../cloudflare/sec1c-private-service-caller.mjs';
 import {
@@ -292,4 +293,40 @@ void test('SEC-1C local-only caller rejects browsers and invalid bindings', asyn
     assert.equal(reply.status, 404);
     assert.equal(reply.headers.get('cache-control'), 'no-store');
   }
+});
+
+void test('SEC-1C local evidence rejects arbitrary provider fields before filesystem handoff', async () => {
+  const signed = await createLocalSec1cChallenge();
+  const env = {
+    CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
+    CF05_SEC1C_OPERATOR_SESSION: signed.request.session,
+    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey,
+    CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(Date.now() + 300_000),
+  };
+  const proof = await makeSec1cProof(signed.request, env);
+  const source = {
+    deployment: '12121212-1212-1212-1212-121212121212',
+    version: '34343434-3434-3434-3434-343434343434',
+  };
+  const sha = 'a'.repeat(40);
+  const safe = safeEvidence(signed.request, proof, source, sha);
+  assert.deepEqual(Object.keys(safe), ['challenge', 'proof', 'source']);
+  assert.deepEqual(Object.keys(safe.proof).sort(), [
+    'challenge','ciphertext','expiresAtMs','format','iv','session','tag',
+  ]);
+  assert.equal(verifySec1cWithNode(safe.challenge, safe.proof, secret), true);
+  assert.equal(safe.source.deployment, source.deployment);
+  assert.deepEqual(Object.keys(safe.source).sort(), [
+    'at','deployment','mainSha','version','worker',
+  ]);
+  for (const [challenge, alteredProof, alteredSource, alteredSha] of [
+    [signed.request, { ...proof, extra: 'arbitrary upstream text' }, source, sha],
+    [signed.request, { ...proof, ciphertext: 'invalid' }, source, sha],
+    [signed.request, { ...proof, iv: 'AAA' }, source, sha],
+    [signed.request, { ...proof, session: 'bogus' }, source, sha],
+    [signed.request, proof, { ...source, version: '../../../other' }, sha],
+    [signed.request, proof, source, 'not-a-commit'],
+    [{ ...signed.request, debug: true }, proof, source, sha],
+  ]) assert.throws(() => safeEvidence(challenge, alteredProof, alteredSource, alteredSha),
+    /Untrusted/);
 });
