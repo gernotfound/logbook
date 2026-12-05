@@ -185,11 +185,16 @@ operatori, migrazioni manuali o scritture concorrenti esterne.
 | **Job account/erasure**: `jobs/health-erasure-worker.mjs`, `jobs/kinde-account-erasure-{requests,app-step,provider-step,scheduler}.mjs`, `jobs/kinde-erasure-target-store.mjs`, `jobs/kinde-inactivity-{dry-run,enqueue,enqueue-scheduler}.mjs` | Intenti, target, progressi, ricevute provider, checkpoint, cancellazioni fisiche e stato dei retry | La fonte esterna di deny tutela alcune decisioni terminali, ma non ricostruisce tutte le fasi dei job né un ACK di Kinde perduto con la D1 applicativa. |
 | **Recovery indipendente**: `recovery/independent-owner-fence.mjs`, `recovery/account-erasure-denials.mjs`, `recovery/terminal-erasure-cutoff.mjs` e trigger SQL | Floor owner, deny account, cutoff e generazioni | Le due D1 sono transazioni e domini di guasto distinti: un controllo coerente dei floor non è un journal applicativo completo né uno snapshot atomico cross-D1. |
 
-**Guardrail automatico sul codice candidato:** 
+**Guardrail automatico sul codice candidato:**
 `node scripts/check-cloudflare-recovery-writer-surface.mjs`
 confronta i moduli mutanti e i target SQL letterali delle superfici
 `cloudflare/api`, `auth`, `jobs` e `recovery` con una
-mappa esplicita, senza aggiungere una nuova sorgente dati Production.
+mappa esplicita. Controlla inoltre il numero dei punti di accesso D1
+(`prepare`, `exec`, `batch`, `withSession`) di tutti i moduli candidati
+che già interrogano D1, inclusi quelli di sola lettura: una nuova query
+costruita concatenando stringhe, non riconoscibile tramite il verbo SQL,
+richiede comunque revisione quando introduce un punto di accesso.
+Non aggiunge una nuova sorgente dati Production.
 I writer dinamici di pulizia account/salute devono mantenere la derivazione
 dalle allowlist già sottoposte a revisione. Il test
 `cf08-recovery-writer-surface.node.mjs` impedisce che una nuova
@@ -201,7 +206,10 @@ dalla baseline SQL del progetto. I writer sintetici
 `cloudflare/cf00` sono esclusi soltanto perché il manifesto
 testato li vincola a una D1 locale separata dalla Production.
 
-**Limite del guardrail:** il controllo statico non dimostra che un
+**Limite del guardrail:** il controllo sintattico dei punti di accesso
+non è un parser semantico; una riscrittura dello stesso punto di accesso
+senza variazione del conteggio, alias o SQL interamente generato possono
+sfuggire al test. Il controllo statico non dimostra che un
 provider, un operatore o SQL generato non aggiungano mutazioni; non osserva
 richieste già ammesse o scritture fra D1, né garantisce che una sospensione
 di route impedisca tutti i commit. Un esito verde resta
