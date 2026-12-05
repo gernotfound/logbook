@@ -119,3 +119,19 @@ await test('untracked Markdown is never read even when linked from a trusted sou
   assert.equal(failures.length, 1);
   assert.match(failures[0], /missing Markdown anchor/);
 });
+
+await test('HTML tags and Markdown links have stable headings without nested sanitization', () => {
+  const files = new Map([
+    ['docs/index.md', [
+      '[inline](guide.md#title)',
+      '[formatted](guide.md#hello-world)',
+      '[nested](guide.md#title-1)',
+    ].join('\n')],
+    ['docs/guide.md', [
+      '# Ti<s<em>tle</em>',
+      '## Hello <strong>world</strong>',
+      '# Title',
+    ].join('\n')],
+  ]);
+  assert.deepEqual(verify(['docs/index.md'], files), []);
+});

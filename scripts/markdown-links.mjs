@@ -26,6 +26,31 @@ export function markdownTargets(markdown) {
   return targets;
 }
 
+function headingVisibleText(markdown) {
+  let visible = '';
+  for (let i = 0; i < markdown.length;) {
+    if (markdown[i] === '<') {
+      const end = markdown.indexOf('>', i + 1);
+      if (end !== -1) { i = end + 1; continue; }
+    }
+    const labelOpen = markdown[i] === '!' ? i + 1 : i;
+    if (markdown[labelOpen] === '[') {
+      const labelClose = markdown.indexOf(']', labelOpen + 1);
+      const uriClose = labelClose !== -1 && markdown[labelClose + 1] === '('
+        ? markdown.indexOf(')', labelClose + 2)
+        : -1;
+      if (uriClose !== -1) {
+        visible += markdown.slice(labelOpen + 1, labelClose);
+        i = uriClose + 1;
+        continue;
+      }
+    }
+    visible += markdown[i];
+    i += 1;
+  }
+  return visible;
+}
+
 // Match GitHub's heading fragments, including doubled hyphens and repeated titles.
 function markdownAnchors(markdown) {
   const anchors = new Set();
@@ -43,9 +68,7 @@ function markdownAnchors(markdown) {
     for (const match of original.matchAll(/<a\s+[^>]*\b(?:id|name)=["']([^"']+)["']/g)) anchors.add(match[1]);
     const heading = original.match(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/);
     if (!heading) continue;
-    const name = heading[1]
-      .replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]*>/g, '')
+    const name = headingVisibleText(heading[1])
       .replace(/[\x60*~]/g, '')
       .toLowerCase()
       .replace(/[^\p{L}\p{N}_\- ]/gu, '')
