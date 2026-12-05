@@ -93,7 +93,11 @@ void test('SEC-1C code is not reachable by the deployed API dispatcher or public
   const publicIngress = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(api, /sec1c-kek-proof|makeSec1cProof|\/__internal\/sec1c/i);
   assert.doesNotMatch(publicIngress, /sec1c|kek-proof/i);
-  assert.match(api, /export \{ Sec1cOperator \} from '\.\/sec1c-operator-entrypoint\.mjs'/);
+  assert.doesNotMatch(api, /Sec1cOperator|sec1c-operator-entrypoint/);
+  const optIn = readFileSync(new URL('../../cloudflare/api/worker.sec1c.mjs',
+    import.meta.url), 'utf8');
+  assert.match(optIn, /export \{ default \} from '\.\/worker\.mjs'/);
+  assert.match(optIn, /export \{ Sec1cOperator \} from '\.\/sec1c-operator-entrypoint\.mjs'/);
   const entrypoint = readFileSync(new URL('../../cloudflare/api/sec1c-operator-entrypoint.mjs',
     import.meta.url), 'utf8');
   assert.match(entrypoint, /import \{ WorkerEntrypoint \} from 'cloudflare:workers'/);
