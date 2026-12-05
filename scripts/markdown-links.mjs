@@ -61,13 +61,12 @@ function markdownAnchors(markdown) {
 
 export function checkMarkdownLinks(sources, { read, exists }) {
   const failures = [];
-  const anchorCache = new Map();
-  const anchorsFor = source => {
-    if (!anchorCache.has(source)) anchorCache.set(source, markdownAnchors(read(source)));
-    return anchorCache.get(source);
-  };
+  // Resolve anchors only from the trusted tracked Markdown inventory; never read
+  // a path supplied by a link in a document (including potential symlinks).
+  const documents = new Map(sources.map(source => [source, read(source)]));
+  const anchorCache = new Map([...documents].map(([source, markdown]) => [source, markdownAnchors(markdown)]));
   for (const source of sources) {
-    for (const { target, line } of markdownTargets(read(source))) {
+    for (const { target, line } of markdownTargets(documents.get(source))) {
       const unwrapped = target.startsWith('<') && target.endsWith('>')
         ? target.slice(1, -1)
         : target;
@@ -91,7 +90,7 @@ export function checkMarkdownLinks(sources, { read, exists }) {
         let anchor;
         try { anchor = decodeURIComponent(rawAnchor); }
         catch { failures.push(source + ':' + line + ': malformed anchor encoding: ' + target); continue; }
-        if (!anchorsFor(destination).has(anchor)) {
+        if (!anchorCache.get(destination)?.has(anchor)) {
           failures.push(source + ':' + line + ': missing Markdown anchor: ' + target + ' -> ' + destination + '#' + anchor);
         }
       }

@@ -3,7 +3,8 @@ import test from 'node:test';
 import { checkMarkdownLinks, markdownTargets } from './markdown-links.mjs';
 
 function verify(sources, files) {
-  return checkMarkdownLinks(sources, {
+  const trackedMarkdown = [...new Set([...sources, ...files.keys()])].filter(path => path.endsWith('.md'));
+  return checkMarkdownLinks(trackedMarkdown, {
     read: name => files.get(name),
     exists: name => files.has(name),
   });
@@ -97,4 +98,24 @@ await test('fenced headings are not anchors; malformed fragments fail closed', (
   assert.equal(failures.length, 2);
   assert.match(failures[0], /missing Markdown anchor/);
   assert.match(failures[1], /malformed anchor encoding/);
+});
+
+await test('untracked Markdown is never read even when linked from a trusted source', () => {
+  const sources = ['docs/index.md'];
+  const files = new Map([
+    ['docs/index.md', '[link](unsafe.md#heading)'],
+    ['docs/unsafe.md', '# Heading'],
+  ]);
+  let reads = 0;
+  const failures = checkMarkdownLinks(sources, {
+    read: name => {
+      reads += 1;
+      assert.equal(name, 'docs/index.md');
+      return files.get(name);
+    },
+    exists: name => files.has(name),
+  });
+  assert.equal(reads, 1);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /missing Markdown anchor/);
 });
