@@ -447,7 +447,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             intentId: intent.id, stillCurrent: expect.any(Function),
         });
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Crea un account' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Crea un account' })).toHaveProperty('disabled', true);
+        expect(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' })).toHaveProperty('checked', false);
     });
 
     it('does not verify an expired intent, but permits explicit safe cancellation', async () => {
@@ -538,7 +539,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             mount();
             await candidateDialog();
             confirmAdultForRegistration();
-        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
             await waitFor(() => expect(capturedCurrent).not.toBeNull());
             expect(capturedCurrent!()).toBe(true);
             await act(async () => {
