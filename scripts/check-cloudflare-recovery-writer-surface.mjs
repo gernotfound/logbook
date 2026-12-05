@@ -110,7 +110,7 @@ const D1_METHODS = Object.freeze(['prepare', 'exec', 'batch', 'withSession']);
 export function staticD1CallCounts(source) {
   assert.equal(typeof source, 'string', 'D1 source must be readable');
   return D1_METHODS.map(method =>
-    [...source.matchAll(new RegExp('\\\\.' + method + '\\\\s*\\\\(', 'g'))].length);
+    [...source.matchAll(new RegExp('\\.' + method + '\\s*\\(', 'g'))].length);
 }
 
 export function inspectReviewedWriterSources(sources) {
