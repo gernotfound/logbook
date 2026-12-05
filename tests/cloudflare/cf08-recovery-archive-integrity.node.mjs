@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { open as openFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -8,9 +9,34 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { withFixture } from './cf02-documents-fixture.mjs';
 import {
-  inspectRecoveryArchive, verifyRecoveryArchiveAttestation,
+  inspectRecoveryArchive, requireOpenArchivePathIdentity,
+  verifyRecoveryArchiveAttestation,
 } from '../../scripts/verify-cloudflare-recovery-archive-integrity.mjs';
 import { APP_DB_ID, makeEvidence } from './recovery-archive-fixture.mjs';
+
+void test('REST-4: signed archive pathname swap is rejected even when its open descriptor stays stable', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'logbook-archive-rename-'));
+  const name = join(dir, 'archive.enc');
+  const moved = join(dir, 'opened-original.enc');
+  writeFileSync(name, 'signed-original');
+  try {
+    const descriptor = await openFile(name, 'r');
+    try {
+      await requireOpenArchivePathIdentity(descriptor, name);
+      const before = await descriptor.stat({ bigint: true });
+      renameSync(name, moved);
+      writeFileSync(name, 'other-file-content');
+      const after = await descriptor.stat({ bigint: true });
+      assert.equal(after.ino, before.ino, 'open descriptor still sees original inode');
+      assert.equal(after.mtimeNs, before.mtimeNs, 'original descriptor metadata unchanged');
+      await assert.rejects(requireOpenArchivePathIdentity(descriptor, name),
+        /pathname changed/, 'a renamed archive must not retain an outdated positive verdict');
+      unlinkSync(name);
+      await assert.rejects(requireOpenArchivePathIdentity(descriptor, name),
+        /ENOENT/, 'a removed archive path must not retain an outdated positive verdict');
+    } finally { await descriptor.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 void test('REST-4: paired synthetic D1 snapshots can be independently verified and cold-opened', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-archive-'));
