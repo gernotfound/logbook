@@ -5,7 +5,9 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-## Struttura Firestore — `global_catalog`
+## Struttura Firestore legacy — `global_catalog`
+
+**Perimetro:** questa collezione e le sue Security Rules sono il contratto dell'adapter [Firestore legacy](../../src/lib/catalog/firestoreCatalogAdapter.ts). Il [bootstrap pubblico](../../src/main.tsx) carica il catalogo soltanto da memoria, IndexedDB o seed tramite `getCachedCatalog()`; **non** avvia `syncGlobalCatalog()` né una lettura Firestore. Le regole seguenti restano verificate dai test del vecchio backend, non attestano una fonte remota attiva nella PWA guest/Kinde. La pubblicazione del catalogo Static Assets segue un contratto separato e non è attivata da questo documento.
 
 Il manifest indica i documenti dati della versione pubblicata; `exercises_v1` e `foods_v1` sono anche i riferimenti nominali del seed bundled, non un fallback da imporre a ogni pubblicazione. La forma è:
 
@@ -25,7 +27,7 @@ I file `src/lib/catalog/seedExercises.json` e `src/lib/catalog/seedFoods.json` s
 
 ### Fallback offline
 
-Se `global_catalog/manifest` non è raggiungibile, il `CatalogService` cade sul seed locale secondo il proprio boundary. Essendo quest'ultimo vuoto, il fallback restituisce **array vuoti validi**, non un catalogo popolato. L'app non va in crash e i `customItems` dell'utente continuano a funzionare. Un'eccezione di lettura IndexedDB viene ritentata una volta; se fallisce nuovamente, il seed è soltanto un fallback temporaneo in memoria, senza sovrascrivere la cache esistente su disco. Un accesso successivo può riprovare a leggere la cache.
+`getCachedCatalog()` legge memoria e IndexedDB e, se non trova una cache valida, usa il seed locale **senza interrogare Firestore**. Solo il vecchio adapter `syncGlobalCatalog()` tenta la lettura di `global_catalog/manifest`: quando fallisce conserva il catalogo locale ottenuto da `getCachedCatalog()`. Con seed bundled vuoto e nessuna cache valida, il risultato contiene **array vuoti validi**, non un catalogo popolato. L'app non va in crash e i `customItems` dell'utente continuano a funzionare. Un'eccezione di lettura IndexedDB viene ritentata una volta; se fallisce nuovamente, il seed è soltanto un fallback temporaneo in memoria, senza sovrascrivere la cache esistente su disco. Un accesso successivo può riprovare a leggere la cache.
 
 ## Validazione degli input e preparazione del catalogo statico
 
@@ -49,7 +51,7 @@ pubblicazione di catalogo vuoto.
 
 Il numero del catalogo/manifest è indipendente dalla release PWA e non va incrementato per un bump di `package.json`. La sola versione non certifica una cache completa: il client confronta anche schema, riferimenti e conteggi. Il seed locale con versione `1.0.0` non impedisce il download di un manifest popolato con la stessa versione. Documenti mancanti, conteggi diversi e ID non validi/duplicati mantengono la cache precedente senza marcarla aggiornata; una successiva sincronizzazione può riprovare. I download concorrenti nello stesso contesto JavaScript condividono un'unica richiesta tramite `syncInFlight`; non è prevista una deduplicazione tra schede o dispositivi distinti.
 
-Durante `DB.loadCloudPayload()`, la verifica remota del catalogo e la lettura del documento root Firestore vengono avviate in parallelo. Prima di risolvere la libreria e pubblicare lo stato idratato, il caricamento attende l'esito del catalogo: quando sono arrivati nuovi esercizi/alimenti li usa immediatamente, evitando uno stato UI costruito da una cache precedente.
+**Nel percorso account Firebase legacy**, durante `DB.loadCloudPayload()`, la verifica remota del catalogo e la lettura del documento root Firestore vengono avviate in parallelo. Prima di risolvere la libreria e pubblicare lo stato idratato, il caricamento attende l'esito del catalogo: quando sono arrivati nuovi esercizi/alimenti li usa immediatamente, evitando uno stato UI costruito da una cache precedente.
 Offline, in caso di timeout o errore remoto, usa il catalogo locale/seed; non scrive alcuna modifica di catalogo nel journal dell'utente. La modalità guest continua a utilizzare la cache locale senza avviare da sola letture Firestore, come previsto dalla policy di accesso ospite. I client già aperti verificano la freschezza durante le normali hydration (incluso il ritorno in foreground), senza listener realtime.
 `persisted: false` indica che l'aggiornamento remoto è disponibile in memoria ma il salvataggio IndexedDB è fallito; `updated: true` da solo non attesta durata dopo il riavvio. Gli omonimi con ID distinti restano visibili; su collisione di ID il custom locale ha precedenza. I test `guest_bootstrap_lifecycle` e `training_exercises_library_ui` verificano i percorsi guest e di ripristino esercizi con una cache persistita e memoria inizialmente vuota; non certificano invece il comportamento su dispositivi reali o tutte le gare multi-scheda.
 
