@@ -15,7 +15,8 @@ async function fixture() {
   const signed = await createLocalSec1cChallenge({ nowMs });
   const env = { CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
     CF05_SEC1C_OPERATOR_SESSION: signed.request.session,
-    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey };
+    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey,
+    CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(nowMs + 300_000) };
   return { ...signed, env };
 }
 const call = (req, env) => makeSec1cProof(req, env, { nowMs });
@@ -43,6 +44,11 @@ void test('SEC-1C refuses missing operator flag, public key, wrong session, key 
   for (const invalid of [
     { ...env, CF05_SEC1C_ENABLED: undefined },
     { ...env, CF05_SEC1C_ENABLED: 'enabled' },
+    { ...env, CF05_SEC1C_SESSION_EXPIRES_AT_MS: undefined },
+    { ...env, CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(nowMs - 1) },
+    { ...env, CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(nowMs + 600_001) },
+    { ...env, CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(nowMs + 15_000) },
+    { ...env, CF05_SEC1C_SESSION_EXPIRES_AT_MS: 'not-a-timestamp' },
     { ...env, CF05_SEC1C_OPERATOR_PUBLIC_KEY: undefined },
     { ...env, CF05_SEC1C_OPERATOR_SESSION: randomBytes(32).toString('base64') },
     { ...env, CLOUD_ACCOUNT_KEK_V1: undefined },
@@ -114,6 +120,7 @@ void test('SEC-1C operator handler stays disabled, private-only, bounded and fai
       CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
       CF05_SEC1C_OPERATOR_SESSION: signed.request.session,
       CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey,
+      CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(Date.now() + 300_000),
       get DB() { throw Error('SEC-1C must never access D1'); },
       get RECOVERY_DB() { throw Error('SEC-1C must never access Recovery'); },
     } };
@@ -157,6 +164,7 @@ void test('SEC-1C operator session can be provisioned before short-lived challen
     CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
     CF05_SEC1C_OPERATOR_SESSION: operator.session,
     CF05_SEC1C_OPERATOR_PUBLIC_KEY: operator.operatorPublicKey,
+    CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(nowMs + 900_000),
   };
   const proof = await makeSec1cProof(request, env, { nowMs: nowMs + 600_001 });
   assert.equal(verifySec1cWithNode(request, proof, secret), true);
@@ -171,7 +179,8 @@ void test('SEC-1C named service binding caller only forwards a signed challenge'
   const request = signed.request;
   const env = { CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
     CF05_SEC1C_OPERATOR_SESSION: request.session,
-    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey };
+    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey,
+    CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(Date.now() + 300_000) };
   const { default: handler } = await import('../../cloudflare/api/sec1c-operator-handler.mjs');
   let calls = 0;
   const binding = {
@@ -196,7 +205,8 @@ void test('SEC-1C private transport fails closed on wrong binding, response or s
   const request = signed.request;
   const env = { CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
     CF05_SEC1C_OPERATOR_SESSION: request.session,
-    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey };
+    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey,
+    CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(Date.now() + 300_000) };
   const { default: handler } = await import('../../cloudflare/api/sec1c-operator-handler.mjs');
   const valid = await handler.fetch(new Request(
     'https://sec1c-operator.internal/__internal/sec1c/kek-proof', {
