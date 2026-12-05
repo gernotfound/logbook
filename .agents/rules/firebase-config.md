@@ -5,6 +5,8 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+**Perimetro corrente verificato nel repository (04/12/2026):** `src/main.tsx` monta guest locale e Kinde identity-only, mentre il frontend pubblico è definito in `cloudflare/wrangler.jsonc`. Gli header/CSP degli Static Assets Cloudflare sono nella sorgente `cloudflare/_headers`, copiata in `dist/_headers` da `scripts/build-cloudflare-assets.mjs`. `firebase.json` e il workflow Firebase Hosting conservano soltanto il contratto di **Hosting legacy**, non definiscono gli header distribuiti su `thelogbook.me`. GitHub indica il workflow `Firebase Hosting Production` come `disabled_manually` al readback del 04/12/2026; il workflow Cloudflare Static Assets è attivo. Gli stati del provider e le risposte HTTP richiedono comunque verifiche live separate. **Non riabilitare Hosting Firebase o modificare i provider su queste sole evidenze.**
+
 ## Stato transitorio Hosting — 12/11/2026
 
 Il proprietario ha fornito l'output CLI della **disattivazione del solo sito `thelogbook`** nel progetto `logbook-db-98cc4` e confermato di aver disabilitato il workflow GitHub `Firebase Hosting Production`. Le sezioni sottostanti che descrivono `thelogbook.web.app` come **Production Hosting** rappresentano ora il **contratto precedente mantenuto per diagnosi e test**, non una prova di servizio raggiungibile o un ordine di riattivazione. Il progetto Firebase e il site ID predefinito `logbook-db-98cc4` restano distinti. Il candidato Cloudflare imposta `VITE_FIREBASE_AUTH_DOMAIN` al proprio hostname `workers.dev`; Auth, Google redirect, App Check e helper serviti dall'upstream `firebaseapp.com` richiedono verifiche browser/provider separate. Non cancellare Firebase Auth/Firestore/App Check né ridurre l'allowlist delle 25 API.
@@ -176,17 +178,17 @@ Se si cambia o si aggiunge un dominio di hosting:
 
 Questi stati console sono **VERIFY**, non facts dimostrati dal repository.
 
-## Hosting, CSP e deploy frontend
+## Hosting Firebase legacy, CSP e deploy frontend Cloudflare
 
-La CSP e gli header del frontend Firebase Hosting sono configurati in `firebase.json`. Vercel non è più il provider degli header/browser asset del frontend target.
+La CSP e gli header del **vecchio** frontend Firebase Hosting sono configurati in `firebase.json`. Per il **frontend pubblico Cloudflare**, la sorgente degli header è `cloudflare/_headers`, copiata da `scripts/build-cloudflare-assets.mjs` tra gli asset distribuiti; `cloudflare/wrangler.jsonc` definisce l'entrypoint e i binding. L'esistenza di questi file non certifica che il provider stia servendo esattamente quella versione. Vercel non è il provider degli header/browser asset del frontend Cloudflare.
 
-Prima di modificarli:
-1. leggere `firebase.json`;
+Prima di modificare gli header **Firebase legacy**, leggere `firebase.json`; per la PWA Cloudflare leggere invece `cloudflare/_headers`, `scripts/build-cloudflare-assets.mjs`, `cloudflare/wrangler.jsonc` e i relativi test di smoke. Nel contratto legacy rimangono i seguenti vincoli di sicurezza:
+1. verificare la configurazione effettiva del target, senza usare il file Firebase come fonte della CSP Cloudflare;
 2. **MUST:** mantenere l'allowlist minima necessaria a Firebase/Auth/App Check, Firebase Installations e backend Vercel; le API Google usate dal runtime sono elencate esplicitamente, senza `*.googleapis.com`;
 3. **MUST:** non introdurre wildcard `script-src`, `connect-src` Google API o CORS `*`;
 4. verificare login popup/redirect, sync, App Check, assenza di richieste GA4, account deletion e PWA.
 
-Il workflow `.github/workflows/firebase-hosting-production.yml` deploya Hosting soltanto dopo che `Firebase Firestore Production` ha completato con successo la riconciliazione dello stesso exact SHA di `main`; questo serializza i cutover che cambiano contemporaneamente client e Rules. Ricontrolla l'exact SHA e usa Workload Identity Federation. Il deploy resta limitato a `--only hosting`.
+Il workflow `.github/workflows/firebase-hosting-production.yml` **contiene** ancora il meccanismo storico che, se abilitato, distribuisce Hosting soltanto dopo `Firebase Firestore Production` riuscito sullo stesso exact SHA di `main`, con controllo SHA, Workload Identity Federation e `--only hosting`. **GitHub lo segnala disabilitato manualmente (readback 04/12/2026)**: non considerarlo un deploy corrente e non riabilitarlo senza mandato specifico.
 
 Il workflow separato `.github/workflows/firebase-firestore-production.yml` gestisce esclusivamente Firestore Rules/indici. Dopo ogni gate canonico verde sul push a `main`, ricontrolla l'exact SHA e riconcilia lo stato desiderato di quello SHA con il provider live: se le Rules differiscono o manca un indice desiderato esegue il deploy, se gli indici desiderati o le exemption single-field sono già in una Long Running Operation coerente col target attende e verifica senza rilanciare mutazioni ridondanti, se Rules e indici sono già allineati termina senza mutazioni.
 
@@ -207,7 +209,7 @@ Root app shell, `index.html`, manifest, service worker e Workbox devono essere e
 Non riattivare Vercel senza mandato specifico. Conservare i test del selettore `scripts/vercel-ignore-build.mjs` finché il selettore e i suoi chiamanti esistono; eliminarli insieme alla vecchia funzionalità solo dopo che il nuovo backend è stato provato.
 ## Sicurezza HTTP
 
-Gli header browser del frontend sono configurati in `firebase.json`; `vercel.json` disciplina invece routing/runtime del backend Vercel. Leggere entrambi i file prima di descrivere il contratto HTTP corrente.
+Gli header del vecchio frontend Firebase Hosting sono descritti in `firebase.json`; quelli degli Static Assets Cloudflare derivano da `cloudflare/_headers` durante `scripts/build-cloudflare-assets.mjs`. `vercel.json` disciplina il routing/runtime del backend Vercel legacy. Per descrivere **l'HTTP pubblico corrente**, verificare `cloudflare/wrangler.jsonc`, il codice del gateway e l'artefatto `_headers`, poi le risposte effettivamente servite; non assumere che la presenza di `firebase.json` o `vercel.json` equivalga ad hosting attivo.
 
 ## File di credenziali
 

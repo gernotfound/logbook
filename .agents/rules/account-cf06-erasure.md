@@ -9,17 +9,19 @@
 L'autorizzazione a creare e cancellare un account sintetico è distinta dalla
 prontezza tecnica. Prima di chiedere al proprietario login o interventi in Kinde,
 completare tutti i preflight automatici possibili: `main` e CI/CodeQL esatti,
-ledger D1 aggiornato al manifesto (readback 03/12: app 0022, Recovery 0005), Worker/binding/flag privati, M2M con
+ledger D1 effettivo rispetto al manifesto (readback 04/12: app 0023/23, Recovery 0005/5; **checkpoint da riverificare**), Worker/binding/flag privati, M2M con
 soli scope richiesti, segreti in custodia, quota, eventi firmati e protezione
 dell'owner reale. Se un gate manca, **STOP**: niente account fittizio, cron,
 DELETE o apertura Recovery. Non riutilizzare account o UID già presenti.
 
-**Stato Production (D1 confermate il 30/11; Worker dal readback 29/11):** il Worker temporaneo
+**Checkpoint storico Production 29–30/11/2026 (non inventario live):** il Worker temporaneo
 `thelogbook-cf06-health-erasure-test-isolated` e le vecchie D1 di prova
 sono **dismessi** (censimento in [quadro operativo](../../docs/operations/cloudflare-current-state.md));
 restano due D1 Production, applicativa e Recovery separata. Recovery era
-`sealed`/generazione 1 all'ultimo readback SQL documentato, da riverificare
-prima di qualsiasi operazione. Nessun test-owner o cron remoto di prova va
+`sealed`/generazione 1 nel checkpoint citato, da riverificare
+prima di qualsiasi operazione. Per l'ultimo checkpoint documentale usare la
+[guida corrente](../../docs/operations/current-guide.md); per operare conta
+solo il readback del provider competente. Nessun test-owner o cron remoto di prova va
 ricreato, e nessun job/account deletion è autorizzato da questo contratto.
 L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recovery
 `open`/2 è **solo cronologia**, non il programma operativo corrente.

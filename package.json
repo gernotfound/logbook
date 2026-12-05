@@ -1,7 +1,7 @@
 {
   "name": "logbook",
   "private": true,
-  "version": "2.924.0",
+  "version": "2.925.0",
   "type": "module",
   "packageManager": "npm@11.21.0",
   "engines": {
@@ -86,7 +86,7 @@
     "zustand": "^5.1.0"
   },
   "overrides": {
-    "minimatch": "11.0.8",
+    "minimatch": "11.0.10",
     "jwks-rsa": {
       "jose": "5.10.0"
     },
@@ -99,8 +99,8 @@
     "glob": "14.0.6",
     "qs": "6.16.1",
     "picomatch": "file:vendor/picomatch",
-    "cross-spawn": "7.1.0",
-    "websocket-driver": "0.8.2",
+    "cross-spawn": "7.1.2",
+    "websocket-driver": "0.8.3",
     "websocket-extensions": "0.3.0"
   },
   "devDependencies": {

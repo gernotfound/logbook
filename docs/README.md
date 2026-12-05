@@ -2,6 +2,19 @@
 
 Questo file è la **mappa dei documenti**; non è un contratto di esecuzione né una prova dello stato Production. I contratti operativi hanno un solo punto di ingresso in AGENTS; le guide sotto non ne ampliano il mandato.
 
+## Inventario e responsabilità delle fonti
+
+L'inventario va ricavato dall'albero GitHub di `main` a ogni audit, includendo i documenti fuori da `docs/`. Questa mappa collega le **famiglie di fonti**, non è un censimento statico di tutti i filename; la ricerca di riferimenti deve includere anche file non indicizzati.
+
+| Famiglia | Dove iniziare | Ruolo e limite |
+|---|---|---|
+| Istruzioni e contratti normativi | [`AGENTS.md`](../AGENTS.md), [`.agents/rules/`](../.agents/rules/account-lifecycle.md) tramite la mappa in AGENTS | Processo e invarianti, non prove di implementazione |
+| Architettura e operazioni | [ADR](architecture/cloudflare-provider-seams.md), [guida corrente](operations/current-guide.md), [registri storici](operations/cloudflare-current-state.md) | Decisioni tecniche vs checkpoint datati; il provider live resta indipendente |
+| Contratti dei Worker e dei prototipi | [API privata](../cloudflare/api/README.md), [job CF-06](../cloudflare/jobs/README.md), [banco CF-00](../cloudflare/cf00/README.md) | Specifiche del candidato e test, non permessi di esercizio |
+| Compliance e testi pubblici | [indice completo del dossier](compliance/README.md), [confronto informative/runtime](compliance/public-notice-runtime-reconciliation.md) | Bozze e decisioni da approvare; pagine pubbliche verificate nel codice e runtime |
+| Test, PR, issue e automazioni | [indice test](../tests/README.md), [template PR](../.github/pull_request_template.md), [template issue](../.github/ISSUE_TEMPLATE/ai-ready.md), [#1063](https://github.com/gernotfound/logbook/issues/1063) | Contratti di prova e stato GitHub, non dimostrazione di deploy |
+| Manifesti eseguibili | `package.json`, `package-lock.json`, `.github/workflows/`, `cloudflare/**/wrangler*.jsonc`, [inventario D1](operations/cloudflare-d1-data-inventory.json) | Fonte tecnica di versioni, comandi e configurazione dichiarata; verificare il provider per il live |
+
 ## Gerarchia e uso corretto
 
 1. **Istruzioni per agenti:** [`AGENTS.md`](../AGENTS.md) è il file comandante e contiene la mappa dei [contratti specialistici](../.agents/rules/), da aprire esplicitamente secondo il task. I sottofile specializzano, senza contraddire o ampliare il mandato.
@@ -59,7 +72,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 
 ## Privacy, dati salute e accesso di utenti esterni
 
-Il [pacchetto compliance](compliance/README.md) distingue l'uso personale del progetto dalla prevista apertura gratuita ad altri utenti maggiorenni. **Il gate per l'accesso di utenti esterni con dati reali è ancora NO-GO**, anche senza accordi commerciali: prima dell'apertura restano da chiudere le verifiche tecniche, privacy e legali indicate nel dossier. Il pacchetto **non certifica conformità GDPR** e richiede revisione professionale.
+La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il catalogo completo: il [pacchetto compliance](compliance/README.md#documenti) indicizza anche istruttoria sulle basi giuridiche, valutazione DPIA estesa, due diligence DPA, presidio privacy e confronto informative/runtime. Il pacchetto distingue l'uso personale del progetto dalla prevista apertura gratuita ad altri utenti maggiorenni. **Il gate per l'accesso di utenti esterni con dati reali è ancora NO-GO**, anche senza accordi commerciali: prima dell'apertura restano da chiudere le verifiche tecniche, privacy e legali indicate nel dossier. Il pacchetto **non certifica conformità GDPR** e richiede revisione professionale.
 
 | Documento | Stato | Per quale attività |
 |---|---|---|

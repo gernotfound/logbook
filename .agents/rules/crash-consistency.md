@@ -7,6 +7,8 @@
 
 ## Obiettivo
 
+**Applicazione dei contratti:** `commitLocal()`, il journal owner-scoped e `acknowledgeThrough()` sono boundary locali condivisi. Le sezioni che nominano `replicateJournal()`, `runTransaction`, Firestore o App Check descrivono la consegna **Firebase legacy** (`src/lib/sync/replicateJournal.ts`). Il candidato D1 usa staging durevole, receipt reale e riconciliazione separati (`cloudflareJournalCandidate.ts`, `cloudReplicaDurableDelivery.ts`): deve preservare le stesse garanzie di crash e lost ACK, ma una prova Firestore non attesta quel trasporto né la sua apertura pubblica. Consultare [Storage Cloudflare candidato](storage-cloudflare-candidate.md) e [guida operativa](../../docs/operations/current-guide.md).
+
 La pipeline local-first deve rimanere recuperabile quando il processo viene interrotto o una singola boundary I/O fallisce. M3 non introduce una seconda coda o un secondo protocollo: rende verificabile il contratto già implicito in IndexedDB journal + semantic replay.
 
 ## Invarianti obbligatorie

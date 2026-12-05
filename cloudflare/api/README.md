@@ -2,6 +2,8 @@
 
 **Quando leggere:** route e policy HTTP, sessione Auth Gate, documenti cifrati, ACK, consenso e verifiche D1 isolate.
 
+**Gerarchia:** questo è un **indice e una mappa dei contratti API**, non la fonte delle autorizzazioni. [`AGENTS.md`](../../AGENTS.md) e i [contratti specialistici](../../.agents/rules/account-lifecycle.md) regolano processo e invarianti; il codice delle route, le verifiche di GitHub e il provider determinano rispettivamente implementazione, integrazione e stato live.
+
 **Stato 04/12/2026:** il frontend distribuito inoltra OAuth/sessione/logout Kinde al Worker privato e possiede `D1_API`, ma `cloudflare/auth-proxy.mjs` nega con **404** le route fitness. Le sezioni che descrivono componenti «not routed/not connected» sono incrementi storici: consultare [contratto Auth](auth-session-candidate.md#stato-verificato-il-04122026--ingresso-kinde-identity-only), [guida corrente](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063). **Non inferire:** Worker privato distribuito non implica route fitness pubblica; gli snapshot nelle sezioni datate non provano il provider corrente. Consultare il [quadro operativo](../../docs/operations/cloudflare-current-state.md).
 
 **Route authorization boundary:** `cloudflare/api-route-policy.mjs` is the single candidate allowlist and scope classification used by the public first-party D1 gateway, private `AUTH_GATE` and replica API's defensive checks of internal claims. It keeps `/v1/auth/logout` internal, distinguishes identity-only rights/withdrawal from verified-email fitness/initial consent, and marks routes that require CSRF. Its per-route byte ceilings reject excessive declared requests at the gateway and bound the replica and consent HTTP readers; empty-body routes retain their independent stream-draining guards. `Content-Length` is never proof of the actual stream length. Replica API JSON reads also have a 2-second per-read idle bound and 15-second total bound, matching the existing body-reader budget and browser cloud-request budget respectively. A timed-out body returns 408, while oversize and read failures remain fail-closed; cancellation is best-effort and never delays the response. The private Workers still own schema, session, owner, consent and recovery readbacks; a policy entry alone never grants access or publishes a Worker binding. Runtime-backed negative tests enforce the independently reviewed route set. A new route must be assigned exposure, scope and budget deliberately before either gateway can accept it.
@@ -17,7 +19,7 @@
 | Erasure CF-06 e osservazione attività identity-only | [Erasure e attività candidate](erasure-candidate.md) |
 | Migrazioni isolate e readback provider di novembre 2026 | [Checkpoint storici](provider-checkpoints.md) |
 
-Queste sezioni conservano contratti e prove tecniche del candidato: leggere quelle pertinenti insieme ai gate di autorizzazione qui sotto. Lo [stato operativo](../../docs/operations/cloudflare-current-state.md) resta il punto d'accesso ai checkpoint più recenti; verificare il provider prima di operare.
+Queste sezioni conservano contratti e prove tecniche del candidato: leggere quelle pertinenti insieme ai gate di autorizzazione qui sotto. Per riprendere il lavoro usare la [guida operativa corrente](../../docs/operations/current-guide.md) e la [#1063](https://github.com/gernotfound/logbook/issues/1063). Il [registro Cloudflare](../../docs/operations/cloudflare-current-state.md) conserva i checkpoint storici, non attesta il runtime corrente; verificare codice e provider prima di operare.
 
 ## One candidate API and trusted per-session logout (CF-03)
 
@@ -74,8 +76,10 @@ their own transactional protocol. Tests here run against synthetic
 SQLite, not the deployed Workers/D1 runtime; CPU, quotas, mobile recovery
 and the actual frontend flow remain release blockers.
 
-## Target Kinde identity proof (not yet an API route)
+## Kinde identity proof — helper interni del percorso OAuth montato
 
-`cloudflare/auth/kinde-token-verifier.mjs` validates signed user access tokens for the configured API. `cloudflare/auth/kinde-login-proof.mjs` additionally verifies the signed ID token, verified email, server-owned OAuth nonce and matching subject before any future trusted session issuance. Kinde uses separate token audiences; pin each per environment after live tenant observation. Neither helper implements OAuth state/PKCE, user provisioning, session creation, or an authenticated route, and neither is deployed. Never issue an app session based on an arbitrary client UID or self-reported email verification. The new Kinde identity flow must remain separate from the existing D1 consent/owner/session fences.
+`cloudflare/auth/kinde-token-verifier.mjs` verifica gli access token firmati, mentre `cloudflare/auth/kinde-login-proof.mjs` verifica anche ID token, email verificata, nonce server e identità del subject. **Questi helper non sono endpoint pubblici autonomi**, né verificano da soli state/PKCE, creano principal o emettono sessioni. Diversamente dal checkpoint iniziale, sono ora **chiamati dal flusso OAuth Kinde collegato**: `kinde-login-proof.mjs` importa il verificatore access token, `kinde-principal-provisioner.mjs` importa il login proof, `kinde-oauth-flow.mjs` usa il provisioner e `kinde-http-worker.mjs` espone l'handler al gateway limitato di `cloudflare/auth-proxy.mjs`. La PWA monta `KindeAccountSessionProvider` in modalità predefinita `identity`, non il fitness account.
+
+La presenza dei chiamanti nel codice e del routing identity-only non dimostra da sola quali versioni siano distribuite o il funzionamento del tenant Kinde: verificarli sul provider competente. Gli audience dei token rimangono distinti. Non emettere sessioni da UID o email verification dichiarati dal client; conservare i fence D1 separati di owner, consenso e revoca. Le route fitness rimangono negate con 404 dal gateway pubblico, indipendentemente da questi helper.
 
 

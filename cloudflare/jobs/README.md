@@ -1,6 +1,6 @@
 # CF-06 — candidato Worker di cancellazione sanitaria
 
-> CF-06 #1404/#1405: moduli candidati account deletion e inattività integrati, con ingresso account application-only candidato, non distribuito/schedulato. Schema applicativo, recovery, Worker e scheduler sono gate distinti; per il ledger osservato consultare il [quadro operativo](../../docs/operations/cloudflare-current-state.md). Il runner account deve provare cleanup owner-scoped (incluso marker attività), floor indipendente e Kinde-last con ACK/readback esatti. Vedere [runbook](../../docs/operations/cloudflare-workers-migration.md).
+> CF-06 #1404/#1405: moduli candidati account deletion e inattività integrati, con ingresso account application-only candidato, non distribuito/schedulato. Schema applicativo, recovery, Worker e scheduler sono gate distinti; per il checkpoint di rilascio documentato consultare la [guida corrente](../../docs/operations/current-guide.md), non il [quadro storico](../../docs/operations/cloudflare-current-state.md); prima di operare riverificare il ledger sul provider. Il runner account deve provare cleanup owner-scoped (incluso marker attività), floor indipendente e Kinde-last con ACK/readback esatti. Vedere [runbook](../../docs/operations/cloudflare-workers-migration.md).
 
 **Stato:** configurazione candidata **non distribuita e non schedulata**.
 Questo manifesto prepara il Worker `health-erasure-worker.mjs` ai test di

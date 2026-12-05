@@ -1,5 +1,7 @@
 # CF-07 — Audit di sicurezza perimetrale, 30 novembre 2026
 
+**Stato:** audit storico in sola lettura sulla baseline del 30/11, non inventario live e non mandato per modifiche edge. La #1061 indicata sotto è il riferimento di filone **alla data dell'audit**; la fonte corrente per lavori, priorità e GO è la [#1063](https://github.com/gernotfound/logbook/issues/1063), da confrontare sempre con il provider e il codice attuali.
+
 **Ambito:** readback GitHub/Cloudflare di TheLogBook, non GO funzionale e non configurazione applicata. Base iniziale `main` `e1225137fa16501a57e3fb8a71babe9272c12a85`, riallineata a `c24cd1d2c663960ef4cfdc68c2843712603942f5` (#1588, #1594, #1591 e #1596: gate di deploy privati, regressioni replay OAuth e documentazione CF-03). Owner operativo: [#1061](https://github.com/gernotfound/logbook/issues/1061); sostenibilità [#1054](https://github.com/gernotfound/logbook/issues/1054). Ogni stato provider va ricontrollato prima del rilascio. Nessuna modifica DNS, WAF, rate limit, IAM, D1, OAuth o deploy è stata applicata durante questo audit.
 
 ## DEF-1 — Superficie effettivamente inventariata
@@ -59,13 +61,13 @@ Senza readback Kinde non sono dimostrati i limiti effettivi di registrazione, em
 
 Fonti ufficiali: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) (100.000 richieste Worker/giorno per account Free, 10 ms di CPU per invocation), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) (5.000.000 righe lette/giorno, 100.000 scritte/giorno, 5 GB complessivi Free), [Workers rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) (limiti approssimati per colo). D1 Free rifiuta le query al superamento delle quote, non offre capacità extra automatica.
 
-Per rendere esplicito il rischio, **simulazione aritmetica** con **100% di utenti attivi quotidianamente**, 10 chiamate applicative dinamiche/utente/giorno, 3 invocazioni Worker per chiamata (gateway + privato + AuthGate), 1.000 righe D1 lette e 50 scritte per utente/giorno, inclusi indici. Non sono misure del prodotto; sono input ipotetici da sostituire con `rows_read`, `rows_written` e CPU osservati per una vertical slice approvata.
+Per rendere esplicito il rischio, **simulazione aritmetica** con **100% di utenti attivi quotidianamente**, 10 richieste HTTP dinamiche **in ingresso** per utente/giorno, una catena *ipotetica* di tre esecuzioni Worker interne per ingresso (gateway + privato + AuthGate), 1.000 righe D1 lette e 50 scritte per utente/giorno, inclusi indici. **Correzione metodologica 04/12/2026:** le esecuzioni chiamate tramite service binding non vanno automaticamente sommate alle richieste fatturabili sul modello Workers **Standard**: secondo il [pricing ufficiale](https://developers.cloudflare.com/workers/platform/pricing/#service-bindings), un ingresso e i suoi service binding contano come una richiesta a pagamento e consumano CPU aggregata. L'esempio delle tre esecuzioni è una stima del **lavoro interno**, non del contatore richieste; attesti pilota e ricontrolli possono modificarla. Se il modello di billing effettivo è legacy o diverso, questa equivalenza non va presunta. La proprietà `usage_model=standard` non dimostra da sola l'abbonamento **Workers Free**. Nessuna cifra sotto è una misura del prodotto: sostituirla con ingressi, CPU, `rows_read` e `rows_written` osservati su una vertical slice approvata.
 
-| Utenti attivi/die | Worker invocations/die (quota 100k) | D1 rows read/die (quota 5M) | D1 rows write/die (quota 100k) |
-| ---: | ---: | ---: | ---: |
-| 100 | 3.000 (3%) | 100.000 (2%) | 5.000 (5%) |
-| 500 | 15.000 (15%) | 500.000 (10%) | 25.000 (25%) |
-| 1.000 | 30.000 (30%) | 1.000.000 (20%) | 50.000 (50%) |
+| Utenti attivi/die | Ingressi HTTP dinamici/die (quota Free 100k **se applicabile**) | Esecuzioni Worker interne ipotetiche (NON quota richieste) | D1 rows read/die (quota Free 5M) | D1 rows write/die (quota Free 100k) |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 1.000 (1%) | 3.000 | 100.000 (2%) | 5.000 (5%) |
+| 500 | 5.000 (5%) | 15.000 | 500.000 (10%) | 25.000 (25%) |
+| 1.000 | 10.000 (10%) | 30.000 | 1.000.000 (20%) | 50.000 (50%) |
 
 Il modello **esclude** traffico ostile, app refresh, retry, password reset Kinde, job, distribuzione di account tra più dispositivi, altri progetti dell'account, storage crescente e margini di picco. Il dato CPU non è convertibile da richieste: un singolo percorso oltre 10 ms può fallire anche molto sotto la quota giornaliera. I dati D1 sono aggregati tra database Free dell'account. Nessun GO per 100/500/1.000 utenti senza misure su percorso rappresentativo, correlazione con #1054 e failure recovery senza ACK inventati. Stress solo locale/CI.
 

@@ -9,7 +9,7 @@
 
 Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/backupSnapshot.ts`, `src/lib/backupDeviceRecovery.ts`, `src/lib/backupWorkoutRecovery.ts`, `src/lib/streamJsonImport.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
 
-**MUST (UX):** nessun backup periodico manuale richiesto: lo storage cifrato e la replica cloud dei dati business autorizzati sono automatici. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
+**MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; la replica automatica dei dati business è il comportamento previsto per un account fitness autorizzato, **non una funzione pubblica già attiva** nel bootstrap Kinde identity-only. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
 
 ## CF-08 — D1 Time Travel e prova di cancellazione indipendente (16/11/2026)
 
@@ -72,6 +72,8 @@ inventario, piano, quiescenza e permesso specifico. Specifica e limiti nel runbo
 
 ## Copertura e limiti dei percorsi
 
+**Ambito della tabella:** la scansione cloud `all` e l'export diritti con ADK descrivono il contratto del percorso account legacy e i requisiti da dimostrare sul candidato Kinde/D1. Non sono disponibili come garanzia della PWA pubblica identity-only; il guest può avere esclusivamente copie locali. L'export di prove o ricevute non dimostra da solo un backup D1 ripristinabile.
+
 | Percorso | Prova di completezza | Cosa non autorizza |
 |---|---|---|
 | Backup JSON ordinario | Scansione cloud `all`, envelope locale riletto, pending riapplicate e copertura dichiarata | Non è uno snapshot atomico fra dispositivi |
@@ -102,7 +104,7 @@ La replica cloud automatica non costituisce un backup indipendente dalla custodi
 **MUST (CRITICAL, backup di recupero con UI bloccata):** quando il consenso è attivo ma una copia device-local di workout non è attribuibile con certezza alla revisione corrente e impedisce la hydration, l'esportazione esplicita dei dati locali deve rimanere accessibile. Il backup è solo device-only, marcato parziale e deve richiedere conferma informata, senza tentare flush, reimport automatico o abilitazione della replica. Deve includere anche i witness immutabili `workout-intent:<id>` e `history-editor-context` validi per nome nello spazio owner-scoped, come prove originali grezze non automaticamente riproducibili. Nessun backup locale sintetico se mancano sia envelope sia record di recupero; se un record esiste ma scompare durante la lettura, rifiutare la copia vuota. La revoca del consenso conserva il boundary separato di esportazione diritti via backend trusted **solo negli stati in cui il job di cancellazione lo consente**: la revoca trusted accoda automaticamente l'erasure e l'export completo non è garantito dopo la conferma. Il backup facoltativo è quindi proposto prima della revoca, senza impedire di revocare. I file JSON di backup sono in chiaro: l'utente deve custodirli in modo riservato.
 
 
-`src/lib/backup.ts` usa il formato corrente `logbook-backup` **Backup Schema 3**, con owner, data di esportazione, copertura, `UserData`, versioni data/sync e recovery locale. `src/lib/db/backupSnapshot.ts` legge il root e tutte le pagine mensili di storico/nutrizione dal server, normalizza i documenti cloud, poi rilegge l'envelope locale più recente e riapplica le pending operation quando presenti. Gli originali cloud e il registro locale sono inclusi nella sezione recovery prevista dal formato corrente.
+`src/lib/backup.ts` usa il formato corrente `logbook-backup` **Backup Schema 3**, con owner, data di esportazione, copertura, `UserData`, versioni data/sync e recovery locale. `src/lib/db/backupSnapshot.ts` gestisce direttamente l'esportazione **device-only** e carica dinamicamente `backupSnapshotLegacy.ts` solo quando viene chiesta la copia cloud: è quest'ultimo lettore **Firestore legacy** a raccogliere root e pagine mensili, validare i documenti cloud, rileggere l'envelope locale e riapplicare le pending operation quando presenti. Gli originali cloud e il registro locale sono inclusi nella sezione recovery prevista dal formato corrente. Questo lettore non è un export D1 di account Kinde pubblicamente attivo.
 
 L'esame in sola lettura delle testimonianze `draft:buffered-intent:*` e `draft:dated-intent:*` del dispositivo è disponibile solo su azione esplicita, con consenso e sessione corrente. Mostra le copie ma non recupera valori nel business state, non ripristina bozze da backup, non elimina gli originali e non sostituisce l'esportazione JSON.
 

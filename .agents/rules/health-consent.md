@@ -6,13 +6,15 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** i checkpoint datati descrivono il candidato e non certificano il runtime pubblico; usare [quadro operativo Cloudflare](../../docs/operations/cloudflare-current-state.md) per l'ultimo readback documentato.
+**Stato:** le sezioni Cloudflare sono candidate; quelle Firebase/Firestore descrivono il trasporto legacy e non concedono un account fitness Kinde. Per il rilascio verificato e le prove recenti usare la [guida operativa](../../docs/operations/current-guide.md); il [quadro Cloudflare](../../docs/operations/cloudflare-current-state.md) è un registro cronologico, non l'inventario live.
 
 ## Percorso Cloudflare candidato
 
 I confini CF-05/06 per consenso Kinde, revoca, rights-only, erasure D1 e recovery sono nel [contratto Cloudflare candidato](health-cloudflare-candidate.md). Leggerlo per ogni modifica a questi boundary; non confondere la sua disponibilità in codice con il GO account pubblico. Qui restano decisioni di prodotto, matrice autorizzazioni e flussi legacy ancora pertinenti.
 
 ## Decisione di prodotto e boundary
+
+**Decisione trasversale:** la revoca sospende il fitness, il consenso guest non si trasferisce all'account e i dati si eliminano soltanto con prove di completamento pertinenti. **Implementazione storica Firebase qui sotto:** riferimenti a Firebase Auth, `health_consent_withdrawals/{uid}`, App Check e job Firestore valgono per il percorso legacy; il contratto target Kinde/D1 e i suoi gate sono in [CF-05/06](health-cloudflare-candidate.md), senza GO pubblico.
 
 La revoca sospende tutte le funzioni fitness; prima della conferma l'utente può esportare facoltativamente i dati. La revoca account confermata sul server **accoda atomicamente** il job di cancellazione dei dati applicativi e della chiave cloud; l'account Firebase Auth resta separato. La revoca guest termina la sessione e purga i dati locali, senza server. La nuova accettazione account è possibile solo dopo completamento trusted e archivio locale ripulito. Nessuna modalità fitness ridotta.
 
@@ -21,6 +23,8 @@ Guest: consenso e revoca sono locali alla generazione del dispositivo; nessun co
 Fonti: `src/lib/healthConsent.ts` (decisioni e stato locale, senza import Firebase runtime), `src/lib/healthConsentLegacyIdentity.ts` (reader autenticato installato solo dal provider legacy), `src/lib/healthConsentTransportContract.ts` (errori e DTO condivisi), `src/lib/healthConsentFirebaseTransport.ts` (trasporto caricato on-demand Firebase/App Check, con verifiche di sessione e risposta), `healthConsentRecovery.ts`, `src/contexts/auth/consentLifecycle.ts`, `src/lib/sync/localConsentReconciliation.ts`, `localConsentJournalRecovery.ts`, `server/healthConsent/`, endpoint `api/health-consent*`/`api/health-data-erasure.ts` e `firestore.rules`. Il trasporto isolato non attiva l'accesso fitness Kinde/D1.
 
 ## Matrice sintetica delle autorizzazioni
+
+**Matrice del percorso storico Firebase/Firestore:** descrive gli invarianti di revoca da preservare; le righe che richiedono Auth/App Check e citano Firebase Auth non sono una procedura da applicare alla sessione Kinde. Verificare per il candidato i guard indipendenti in [CF-05/06](health-cloudflare-candidate.md).
 
 | Stato | Fitness locale | Cloud e diritti |
 |---|---|---|

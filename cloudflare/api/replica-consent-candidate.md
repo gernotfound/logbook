@@ -1,5 +1,13 @@
 # API private — replica cifrata, consenso e chiavi candidate
 
+**Quando leggere:** read cifrato, rights-only, full-schema, consenso iniziale, ADK/KEK, policy e limiti del trasporto D1.
+
+**Non inferire:** test isolati o status 200 non attestano consenso cloud, dati accessibili o GO pubblico.
+
+**Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [Storage candidato](../../.agents/rules/storage-cloudflare-candidate.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
+
+**Stato:** specifica delle API private candidate, non inventario del gateway o autorizzazione Production. I checkpoint e le evidenze di test non rendono pubblici i percorsi fitness: il gateway attuale restituisce 404 per le route `/v1/*` elencate nella policy.
+
 ## T1 CF-05/06 — Rights-only precedence of independent account erasure
 
 The recovery registry records account-erasure decisions independently of the
@@ -12,12 +20,6 @@ supersedes rights-only retrieval even with a still-valid restored app session,
 original acceptance, pending health-erasure job and wrapped ADK. This remains
 a candidate-only private API, not a Public fitness release.
 
-
-**Quando leggere:** read cifrato, rights-only, full-schema, consenso iniziale, ADK/KEK, policy e limiti del trasporto D1.
-
-**Non inferire:** test isolati o status 200 non attestano consenso cloud, dati accessibili o GO pubblico.
-
-**Autorità:** [indice API](README.md), [Storage candidato](../../.agents/rules/storage-cloudflare-candidate.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md) e [quadro operativo](../../docs/operations/cloudflare-current-state.md).
 
 ## CF-05 rights-only encrypted document read (candidate, not publicly deployed)
 
@@ -42,8 +44,7 @@ formats the authenticated checkpoint as a downloadable rights JSON;
 `KindeCandidateRightsPanel` requires an explicit browser gesture to request
 the download. This JSON is not a restorable backup; the candidate panel
 remains unmounted in the public identity-only app. Device-only edits and
-drafts cannot be recovered from the cloud. Public `D1_API` remains unbound;
-E2E/provider/browser release gates still apply.
+drafts cannot be recovered from the cloud. The public frontend already has the private `D1_API` service binding (Cloudflare readback 04/12/2026), but the public gateway still returns 404 for fitness routes; E2E/provider/browser release gates still apply.
 
 ## Candidate CF-03/04: cloud-key precondition and Kinde read boundary
 

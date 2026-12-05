@@ -11,6 +11,8 @@
 
 ## Obiettivo
 
+**Confine di implementazione:** gli esempi di transazione Firestore, Security Rules e `sync_control` sottostanti descrivono l'adapter legacy e le garanzie del core causale. Il candidato Workers/D1 conserva coordinate, generazioni, lease e prove di copertura, ma membership e ricevute sono verificate nei propri boundary SQL/Worker (vedere [Storage Cloudflare candidato](storage-cloudflare-candidate.md)); la sola equivalenza del reducer o i test Firestore non attestano GC né retirement D1 in Production. Non trasformare questo testo in una procedura di pulizia sul backend.
+
 M4 riduce la crescita dei metadati `_sync` senza indebolire le garanzie causali stabilite da M2/M3. La compaction deve essere semantics-preserving per business state e causal state osservabile dopo ricompattazione.
 
 ## Divieti assoluti

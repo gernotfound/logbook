@@ -6,7 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** i checkpoint datati descrivono il candidato e non certificano il runtime pubblico; usare [quadro operativo Cloudflare](../../docs/operations/cloudflare-current-state.md) per l'ultimo readback documentato.
+**Stato:** le integrazioni Cloudflare fitness sono candidate e i trasporti Firebase citati sono legacy. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); il [quadro Cloudflare](../../docs/operations/cloudflare-current-state.md) conserva checkpoint datati e non certifica il provider corrente.
 
 ## Percorsi Cloudflare e replica candidata
 
@@ -34,7 +34,9 @@ Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery
 
 ## Architettura di storage
 
-L'app utilizza quattro livelli di storage con ruoli distinti:
+**Modello di storage locale e trasporto cloud legacy:** i livelli e i namespace della tabella descrivono l'implementazione locale e l'adapter Firestore ancora presente nel codice; non attestano una replica fitness pubblica. Il trasporto Workers/D1 resta candidato nel [contratto dedicato](storage-cloudflare-candidate.md).
+
+L'architettura distingue quattro livelli di storage con ruoli diversi:
 
 | Livello | Tecnologia | Ruolo | Dati principali |
 |---|---|---|---|
@@ -387,6 +389,8 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 **MUST (CRITICAL, controllo del reload PWA):** il callback `onNeedReload` di Workbox non deve avviare autonomamente una navigazione quando il nuovo service worker prende il controllo. Soltanto il percorso esplicito dell'utente può ricaricare, dopo attivazione verificata e seconda barriera di persistenza immediatamente prima della navigazione. Un'attivazione lenta non equivale a fallimento; chiudere l'avviso durante l'attesa deve annullare il reload differito, anche se il worker si attiva successivamente. La presa di controllo in altre schede non autorizza a ricaricarle senza i rispettivi controlli di durabilità.
 
 ## Merge deterministico (Guest → Cloud)
+
+**Ambito del flusso seguente:** questi passaggi descrivono la migrazione **legacy guest→Firebase/Firestore**, con `replicateJournal()` come trasporto. Il candidato **guest→Kinde/D1** richiede invece escrow, importazione account atomica, staging cifrato, receipt D1, ACK locale e readback/completion verificati; non riutilizzare i sette passaggi come una scorciatoia per dichiarare concluso il trasferimento o abilitare il fitness pubblico. Fonti: [Storage Cloudflare candidato](storage-cloudflare-candidate.md), `src/lib/auth/kindeCandidateGuestTransferD1Orchestrator.ts` e `src/lib/auth/kindeCandidateGuestTransferCompletion.ts`.
 
 Al collegamento di un account, se esistono dati guest locali:
 
