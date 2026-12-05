@@ -53,6 +53,15 @@ Questa cronologia riguarda **codice e verifiche GitHub**, non attivazione fitnes
 
 **Distinzione integrazione/attivazione:** le funzioni private di ammissione pilota e i controlli Recovery possono essere presenti in un branch, integrati in `main` e distribuiti automaticamente sui Worker senza che il fitness diventi attivo. L'abilitazione richiede ancora verifica provider dei flag/pin, preflight C0–C5 e GO distinto C6. Lo stato di `main`, dei deployment e dei flag va letto dalle rispettive fonti live: questa guida non certifica nessuna di tali fasi.
 
+**REST-4 — due archivi SQLite veramente a freddo:** prima del
+[controllo offline della coppia](cloudflare-d1-recovery.md#rest-4--verifica-fisica-e-dello-schema-della-coppia-sqlite-a-freddo)
+i file devono essere checkpointed e con i writer chiusi. Un lettore
+read-only può incorporare modifiche ancora presenti in un WAL: il controllo
+ora rifiuta i sidecar `-wal`, `-shm`, `-journal` per **entrambi** i
+database, prima e dopo l'ispezione. È una salvaguardia locale,
+non attesta quiescenza continua, provenienza del backup, storia
+post-bookmark o ripristinabilità Production. Non riaprire SEC-1C.
+
 **CF-08 / SEC-1 — ripristino sintetico, 05/12/2026.** La [prova a freddo](cloudflare-d1-recovery.md#sec-1--registro-custodia-e-recuperabilità-kek-senza-ripetere-prove-già-accettate) riapre due archivi cifrati in un processo separato, verifica firma e generazione, rinnova le sessioni di prova e recupera la stessa ADK, tre documenti e la ricevuta attraverso il filtro pilota. La D1 reale non contiene ancora ADK, documenti o ricevute da usare come campione. Non generare dati sanitari per sbloccare il preflight. **Il PO ha dichiarato già verificata la copia KEK e non va richiesta un'altra prova SEC-1C**; prima di C6 restano le protezioni Recovery, il pin indipendente e le altre condizioni C0–C5 della #1063. Il [campione di capacità](cf00-free-capacity.md#aggiornamento-del-05122026) riguarda il solo traffico identity-only.
 
 **C4 — quota AuthGate nel codice candidato (04/12/2026, ingresso fitness non attivo):** la stessa quota per sessione limita il normale controllo AuthGate e ogni ricontrollo pilota: un trasferimento multi-batch puo' esaurirla anche senza abuso. Il candidato conserva il rifiuto `429` sul ricontrollo prima/dopo commit, primo consenso e rilascio ADK, senza eliminare la ricevuta duratura o trasformare il rifiuto in ACK. La risposta negata dopo un commit già persistito non deve attivare un secondo ricontrollo soltanto per ricostruire lo stesso esito. Su quota esaurita il client deve conservare journal/escrow e riprendere da ricevuta autentica dopo una nuova prova; il limite Workers Free e la sostenibilita' del percorso restano gate pre-GO, senza aumenti del rate limiter Production né abilitazione del fitness.
