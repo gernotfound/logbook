@@ -18,6 +18,8 @@ export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAt
   const controller = new AbortController();
   const timedOut = Symbol('auth-gate-timeout');
   const disconnected = Symbol('auth-gate-disconnected');
+  // The service and stream reader may ignore AbortSignal. Race the caller's
+  // disconnect independently so no abandoned exchange can complete a grant.
   let onDisconnect;
   const disconnectDeadline = new Promise(resolve => {
     onDisconnect = () => { controller.abort(); resolve(disconnected); };
