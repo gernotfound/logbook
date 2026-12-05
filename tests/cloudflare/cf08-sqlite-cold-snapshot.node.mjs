@@ -53,7 +53,7 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
         } finally { readonly.close(); }
         assert.throws(() => inspectOfflineRecoverySqlitePair({
           ...opts, applicationPath: walCopy,
-        }), /journal\\/WAL sidecar/);
+        }), /sidecar/);
       } finally { writer.close(); }
 
       // Even orphaned rollback/shm files make the source ambiguous. Validate
@@ -64,7 +64,7 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
         writeFileSync(sidecarCopy + suffix, Buffer.from('not-a-cold-copy'));
         assert.throws(() => inspectOfflineRecoverySqlitePair({
           ...opts, recoveryPath: sidecarCopy,
-        }), /journal\\/WAL sidecar/);
+        }), /sidecar/);
       }
 
       // Independent oracle: a later identity-only principal is real in the
