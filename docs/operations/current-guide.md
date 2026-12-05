@@ -7,20 +7,18 @@
 
 ## Stato corrente verificato — 05/12/2026 (checkpoint, non GO)
 
-La [PR #1698](https://github.com/gernotfound/logbook/pull/1698) ha integrato su
-[`main d0de333a`](https://github.com/gernotfound/logbook/commit/d0de333afcfcfe2f766b03ebdc3c101d95ff1847)
-la versione **2.934.0**. [CI main #47523736341](https://github.com/gernotfound/logbook/actions/runs/47523736341)
-SUCCESS (Main Release Gate e CodeQL);
-[API/AuthGate #47524048880](https://github.com/gernotfound/logbook/actions/runs/47524048880)
-e [Kinde #47524088532](https://github.com/gernotfound/logbook/actions/runs/47524088532)
-SUCCESS, con deploy privati intenzionalmente saltati perché le versioni erano invariate;
-[Static Assets #47524115310](https://github.com/gernotfound/logbook/actions/runs/47524115310)
-SUCCESS con nuovo deployment e smoke HTTP; [Firestore #47524048956](https://github.com/gernotfound/logbook/actions/runs/47524048956)
-SUCCESS. Nel readback Cloudflare successivo: quattro Worker attivi a versione unica
-100%, D1 applicativa/Recovery con ledger **23/5**, Recovery
-`sealed/generation=1`, KEK presente soltanto come secret e nessuna nuova
-Workers Route pubblica. **Il fitness pubblico rimane chiuso**: nel codice
-`cloudflare/auth-proxy.mjs` le route D1 restituiscono 404.
+La [PR #1700](https://github.com/gernotfound/logbook/pull/1700) è integrata con
+squash su [`main 319e5f45`](https://github.com/gernotfound/logbook/commit/319e5f45ec4fa6f5ffee22bba4eea5c2bfc257db),
+versione **2.936.0**, con controllo offline REST-1/REST-2 e inventario dei
+writer. [CI candidata #47538121489](https://github.com/gernotfound/logbook/actions/runs/47538121489)
+**SUCCESS 20/20** applicabili; [Main Release Gate #47540453173](https://github.com/gernotfound/logbook/actions/runs/47540453173)
+**SUCCESS** sullo SHA integrato. CodeQL, catena di deployment e readback
+runtime restano verifiche **distinte** dal Main Release Gate: gli esiti
+operativi aggiornati sono registrati nella [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
+Le D1 applicativa e Recovery avevano al precedente readback **23/5 migrazioni**,
+Recovery sigillata/generazione 1; nessuna nuova chiave, modifica dati o
+attivazione fitness deriva dal merge. Il proxy pubblico continua a imporre
+hard-404 per tutte le route D1. **Nessun GO sanitario**.
 
 **Audit dei risultati già integrati:** recupero registrazione guest [#1668](https://github.com/gernotfound/logbook/pull/1668),
 ripresa degli import [#1674](https://github.com/gernotfound/logbook/pull/1674),
@@ -38,6 +36,31 @@ solo owner autorizzato), **C1/C2** (prove Kinde e dati cifrati) e **C5**
 Time Travel, export D1, accesso fitness o una nuova verifica SEC-1C della KEK.
 Per gli stati correnti C0–C6 consultare la [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 Questo è un checkpoint datato: riconfermare GitHub e Cloudflare prima di agire.
+
+## C0/C4 — prova di non esposizione fitness a ogni rilascio (candidato, non main)
+
+La CI Static Assets già controlla un sottoinsieme di route fitness (due
+esempi), ma in un rilascio futuro una singola route esposta per errore
+potrebbe non essere intercettata. Il candidato nel branch
+`fix/cf04-all-fitness-routes-release-smoke-20261205` aggiunge
+`scripts/verify-cloudflare-closed-fitness-routes.mjs`: dopo il deployment
+del frontend, sul dominio esatto `https://thelogbook.me` esegue soltanto
+**GET e HEAD anonimi** per tutte le route dell'allowlist
+`PUBLIC_D1_ROUTES` e pretende `404`, `no-store`, assenza di redirect
+e cookie. Non invia credenziali, richieste POST o dati sanitari, e non
+modifica alcuna D1, binding, flag o route. La suite Node comprende
+test di regressione su successo e fallimenti (200/302/405, caching,
+cookie e risposta provider non valida). 
+
+**Significato della prova:** attesta esclusivamente il comportamento
+GET/HEAD senza sessione sul bordo raggiunto dalla CI, non tutte le
+richieste POST/autenticate, edge location o il corretto funzionamento
+sanitario. I test su `auth-proxy.mjs` continuano a presidiare i rifiuti
+POST e gli header client; la verifica C4 completa richiede comunque
+ammissione trusted dello specifico owner, Recovery aperta e pin
+indipendente prima di un futuro GO C6. Questo controllo può essere
+integrato mantenendo il fitness chiuso; **non è un meccanismo
+di attivazione** e la CI verde non equivale a GO pubblico.
 
 ## Preflight Recovery e chiusura dell’ingresso fitness — 05/12/2026
 
