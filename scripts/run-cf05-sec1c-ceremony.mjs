@@ -97,7 +97,7 @@ async function wrangler(args, { detached = false } = {}) {
   const bin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const child = spawn(bin, ['--yes', 'wrangler@4.159.0', ...args], {
     cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
+    windowsHide: true, shell: process.platform === 'win32',
   });
   if (detached) {
     // All output remains local; never forward Worker responses into an agent.
@@ -172,8 +172,8 @@ async function run() {
   let saved;
   try {
     assertValid(verifyLocalMain() === sha, 'main moved before deploy');
-    await wrangler(['deploy', '--config', 'cloudflare/api/wrangler.sec1c.jsonc']);
     providerChanged = true;
+    await wrangler(['deploy', '--config', 'cloudflare/api/wrangler.sec1c.jsonc']);
     assertBindings(await bindings());
     const port = await availablePort();
     child = await wrangler(['dev', '--config', 'cloudflare/sec1c-local-operator.jsonc',
