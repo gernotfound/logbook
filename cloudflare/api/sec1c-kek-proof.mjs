@@ -52,7 +52,7 @@ export async function makeSec1cProof(challenge, env, { nowMs = Date.now(), crypt
     if (env?.CF05_SEC1C_ENABLED !== 'one-off'
       || c.session !== env.CF05_SEC1C_OPERATOR_SESSION
       || typeof env.CF05_SEC1C_SESSION_EXPIRES_AT_MS !== 'string'
-      || !/^\\d{13}$/.test(env.CF05_SEC1C_SESSION_EXPIRES_AT_MS)
+      || !/^\d{13}$/.test(env.CF05_SEC1C_SESSION_EXPIRES_AT_MS)
       || !Number.isSafeInteger(sessionExpiry)
       || !Number.isSafeInteger(nowMs) || sessionExpiry <= nowMs
       || sessionExpiry - nowMs > MAX_SESSION_LIFETIME_MS
