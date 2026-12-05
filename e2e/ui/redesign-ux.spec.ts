@@ -82,7 +82,21 @@ test('Kinde entry scrolls without leaking local registration inputs or overflowi
     await expect(card.getByRole('button', { name: 'Registrati con Kinde' })).toBeVisible();
     await expect(card.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
     await expect(page.locator('#auth-login-box')).toHaveCount(0);
+    const adult = card.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
+    const registration = card.getByRole('button', { name: 'Registrati con Kinde' });
+    await expect(adult).not.toBeChecked();
+    await expect(registration).toBeDisabled();
+    // Exactly one input is allowed: the age declaration, not local credentials or other fields.
+    await expect(card.locator('input')).toHaveCount(1);
+    await adult.check();
+    await expect(registration).toBeEnabled();
+    await adult.uncheck();
+    await expect(registration).toBeDisabled();
+    await card.getByRole('button', { name: 'Accedi', exact: true }).click();
     await expect(card.locator('input')).toHaveCount(0);
+    await card.getByRole('button', { name: 'Registrati', exact: true }).click();
+    await expect(adult).not.toBeChecked();
+    await expect(registration).toBeDisabled();
     expect(await card.evaluate(el => getComputedStyle(el).overflowY)).toBe('visible');
     expect(await overlay.evaluate(el => getComputedStyle(el).overflowY)).toBe('auto');
     expect((await card.boundingBox())!.width).toBeGreaterThan(240);

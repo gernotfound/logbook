@@ -3,9 +3,11 @@
 > **Baseline Firebase legacy al 6 novembre 2026**: revoca integrata con [PR #826](https://github.com/gernotfound/logbook/pull/826) e [PR #829](https://github.com/gernotfound/logbook/pull/829). Questa implementazione non attesta il target Kinde/Workers/D1 né il suo fitness account pubblico. La CI non dimostra collaudi autenticati Production.
 > **Gate pre-utenti esterni: NO-GO.** Restano aperti collaudi multi-dispositivo, configurazioni e contratti dei fornitori, validazione giuridica delle basi e della conservazione residua. Questo documento non è un parere legale né una DPIA.
 
-## Stato e gate attuale — Kinde/Workers/D1 (01/12/2026)
+## Stato e gate attuale — Kinde/Workers/D1
 
 **Stato pubblico: identity-only, nessun GO fitness.** Login e registrazione Kinde disponibili non significano consenso sanitario trusted operativo né cancellazione D1 utilizzabile dall'utente. Il binding frontend verso l'API non è un permesso di esercizio; le due D1 Production (app e Recovery) non sono ambienti di prova. Il vecchio protocollo Firebase descritto più sotto è **storia implementativa**, non il gate del nuovo servizio.
+
+**Correzione gruppo F (05/12, candidata sul branch):** [`KindeAccountEntry`](../../src/components/UI/KindeAccountEntry.tsx) ora richiede una **autodichiarazione 18+ esplicita, inizialmente deselezionata, prima dell'avvio della registrazione hosted**. La dichiarazione si azzera quando si cambia modalità; il login rimane indipendente. Anche il [percorso candidato guest→nuovo account](../../src/components/UI/KindeCandidateGuestTransitionGate.tsx) applica la dichiarazione prima di iniziare l'OAuth, con azzeramento dopo annullamento. Le tre scelte indipendenti del successivo [`KindeInitialConsentForm`](../../src/components/UI/KindeInitialConsentForm.tsx), inclusa la nuova 18+, restano obbligatorie soltanto nel percorso fitness candidato. Il controllo frontend pre-registrazione **non è una prova server-side dell'età**, non impedisce da solo ingressi diretti dal provider e non attesta rilascio o consenso sanitario trusted. Verificare il comportamento Kinde hosted e la corretta trasparenza dell'identità prima degli utenti esterni.
 
 | Area | Condizione necessaria prima del primo utente esterno | Dove ottenere la prova |
 |---|---|---|
@@ -19,10 +21,10 @@
 
 ## Decisioni di prodotto per la beta pubblica (6 novembre 2026)
 
-- La **beta è l'applicazione completa attuale**, non una variante limitata: registrazione libera a qualsiasi maggiorenne, senza inviti e senza introdurre restrizioni artificiali alle funzioni. La dicitura beta non esonera dagli obblighi GDPR o dai requisiti di sicurezza.
-- I partecipanti possono inserire **dati personali reali**, inclusi dati che possono rientrare nell'art. 9 GDPR: il gate legale e i collaudi di Production restano quindi obbligatori **prima** dell'apertura a terzi.
+- La **beta pubblica prevista** dovrà offrire l'applicazione completa, non una variante limitata: registrazione libera a qualsiasi maggiorenne, senza inviti e senza introdurre restrizioni artificiali alle funzioni. **Non coincide con il percorso identity-only attualmente esposto** e richiede prima il GO sanitario e legale. La dicitura beta non esonera dagli obblighi GDPR o dai requisiti di sicurezza.
+- Nella beta pubblica prevista i partecipanti potranno inserire **dati personali reali**, inclusi dati che possono rientrare nell'art. 9 GDPR: il gate legale e i collaudi di Production restano quindi obbligatori **prima** dell'apertura a terzi.
 - Maggiore età: dichiarazione esplicita **18+ separata** dall'accettazione dei termini e dal consenso salute, senza raccogliere data di nascita o documento. È un'autodichiarazione, **non** una verifica anagrafica forte.
-- La **modalità ospite** continua a usare soltanto il vault locale e rimane disponibile. Nessun consenso o dato guest è automaticamente attribuito a un nuovo account.
+- La **modalità ospite** continua a usare soltanto il vault locale e rimane disponibile. Nessun consenso o dato guest è automaticamente attribuito a un nuovo account. La revoca guest avvia la pulizia locale tramite logout protetto; in caso di interruzione il marker blocca le scritture e resta un'azione esplicita di recupero, non una conferma di cancellazione. [UI](../../src/components/SettingsView.tsx) e [E2E guest](../../e2e/health/health-consent-suspended.spec.ts).
 - **Nessun reset alla fine della beta:** tutti i dati creati nella baseline supportata devono rimanere disponibili attraverso le release, salvo cancellazione avviata dall'utente, revoca del consenso o futura policy d'inattività effettivamente implementata e giuridicamente validata.
 - La politica proposta per l'inattività dell'account (12 mesi, attività autenticata online, senza email di preavviso) è analizzata nel [piano di conservazione](retention-schedule.md). Il product owner ha **accettato esplicitamente il rischio per chi utilizza la PWA esclusivamente offline per oltre 12 mesi**. L'accettazione del rischio non sostituisce la revisione legale né autorizza sperimentazioni distruttive in Production. I gate di attivazione restano disabilitati finché il rilascio non è approvato.
 

@@ -22,7 +22,10 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         const register = await screen.findByRole('button', { name: 'Registrati', pressed: false });
         fireEvent.click(register);
         expect(screen.getByRole('button', { name: 'Registrati', pressed: true })).toBeDefined();
-        fireEvent.click(screen.getByRole('button', { name: 'Registrati con Kinde' }));
+        const startRegistration = screen.getByRole('button', { name: 'Registrati con Kinde' });
+        expect(startRegistration.hasAttribute('disabled')).toBe(true);
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' }));
+        fireEvent.click(startRegistration);
         expect(submitKindeHostedSignIn).toHaveBeenCalledWith(document, expect.any(Function), 'register');
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
