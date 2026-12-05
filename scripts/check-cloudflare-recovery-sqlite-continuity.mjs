@@ -87,8 +87,20 @@ function contentsDigest(path) {
       for (const column of columns) {
         add(digest, 'C', column.name);
       }
-      const sql = 'SELECT ' + columns.map(column => identifier(column.name)).join(', ')
-        + ' FROM ' + identifier(table.name);
+      // node:sqlite decodes TEXT as UTF-8 with replacement characters.
+      // Compare its original bytes instead: two distinct malformed TEXT values
+      // must not hash equal after decoding to the same replacement string.
+      const aliases = columns.map((_, index) => '__logbook_cf08_raw_' + index);
+      assert.ok(aliases.every(alias => !columns.some(column => column.name === alias)),
+        'SQLite column name collides with continuity inspector');
+      const rawColumns = columns.map((column, index) => {
+        const col = identifier(column.name);
+        return "CASE WHEN typeof(" + col + ")='text' THEN CAST(" + col
+          + ' AS BLOB) ELSE NULL END AS ' + identifier(aliases[index]);
+      });
+      const sql = 'SELECT ' + [
+        ...columns.map(column => identifier(column.name)), ...rawColumns,
+      ].join(', ') + ' FROM ' + identifier(table.name);
       const statement = db.prepare(sql);
       statement.setReadBigInts(true);
       const hashes = [];
@@ -96,8 +108,15 @@ function contentsDigest(path) {
         assert.ok(++totalRows <= MAX_ROWS, 'offline content comparison row limit exceeded');
         const rowDigest = createHash('sha256');
         add(rowDigest, 'V', 'TheLogBook:CF08:row:v1');
-        for (const column of columns) {
-          totalBytes += addValue(rowDigest, row[column.name]);
+        for (const [index, column] of columns.entries()) {
+          const value = row[column.name];
+          if (typeof value === 'string') {
+            assert.ok(row[aliases[index]] instanceof Uint8Array,
+              'original SQLite TEXT bytes unavailable');
+            totalBytes += add(rowDigest, 'T', row[aliases[index]]);
+          } else {
+            totalBytes += addValue(rowDigest, value);
+          }
           assert.ok(totalBytes <= MAX_BYTES,
             'offline content comparison byte limit exceeded');
         }
