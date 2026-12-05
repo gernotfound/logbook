@@ -36,7 +36,7 @@ I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o
 | Vault device illeggibile o ciphertext alterato | Byte locali esistenti, recuperabilità incerta | Preservare originali; bloccare provisioning, letture e purge non autorizzati |
 | Consenso revocato | Dati cifrati non ancora cancellati | Niente fitness cloud; soltanto rights-only autorizzato per ADK già esistente |
 
-La tabella non dimostra che esistano una copia indipendente della KEK o collaudi di ripristino realmente riusciti.
+La tabella descrive invarianti, non il loro stato di verifica. Per SEC-1, il proprietario ha **confermato il 05/12/2026 la disponibilità riservata di una copia esterna**, mentre il cold-restore software su chiavi sintetiche era già stato verificato. Nessuna delle due evidenze certifica che la copia sia **la stessa KEK Production** o che dati Production siano stati recuperati. Distinguere le quattro prove A–D nel [registro operativo](../../docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia), riutilizzando le evidenze valide anziché ripetere il collaudo sintetico.
 
 **Verifica sintetica cold-restore CF-05 (19/11/2026):** una regressione
 con il Worker/AuthGate e lo schema D1 corrente copia separatamente su

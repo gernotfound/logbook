@@ -18,6 +18,7 @@
     ]
   },
   "include": [
-    "cloudflare/**/*.mjs"
+    "cloudflare/**/*.mjs",
+    "cloudflare/**/*.d.mts"
   ]
 }
