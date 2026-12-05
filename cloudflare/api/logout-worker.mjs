@@ -24,7 +24,7 @@ function json(body, status, clear = false) {
 async function trustedClaims(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return { errorStatus: 503 };
   const result = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL, {
-    method: 'POST',
+    method: 'POST', signal: request.signal,
     headers: {
       origin: env.API_ORIGIN,
       'x-original-method': 'POST',
