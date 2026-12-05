@@ -206,6 +206,12 @@ dalla baseline SQL del progetto. I writer sintetici
 `cloudflare/cf00` sono esclusi soltanto perché il manifesto
 testato li vincola a una D1 locale separata dalla Production.
 
+La scansione dei punti di accesso conta sia chiamate tramite punto
+(`db.prepare(...)`) sia accessi con chiave letterale
+(`db['prepare'](...)`): una query generata in un nuovo modulo non deve
+sfuggire al controllo solo per la forma dell'accesso. Le chiavi calcolate,
+alias e invocazioni indirette rimangono limiti di questa euristica.
+
 **Controllo aggiuntivo della sorgente revisionata:** per ciascuno dei 33
 moduli con chiamate D1 censite, il gate conserva l'identificativo Git blob
 dell'intero file. Anche quando le tabelle e i conteggi delle chiamate

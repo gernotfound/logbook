@@ -150,8 +150,11 @@ export function staticWriterTargets(source) {
 const D1_METHODS = Object.freeze(['prepare', 'exec', 'batch', 'withSession']);
 export function staticD1CallCounts(source) {
   assert.equal(typeof source, 'string', 'D1 source must be readable');
-  return D1_METHODS.map(method =>
-    [...source.matchAll(new RegExp('\\.' + method + '\\s*\\(', 'g'))].length);
+  return D1_METHODS.map(method => {
+    const direct = new RegExp('\\.' + method + '\\s*\\(', 'g');
+    const computed = new RegExp("\\[\\s*(['\\\"])" + method + '\\1\\s*\\]\\s*\\(', 'g');
+    return [...source.matchAll(direct), ...source.matchAll(computed)].length;
+  });
 }
 
 export function inspectReviewedWriterSources(sources) {
