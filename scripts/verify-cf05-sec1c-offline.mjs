@@ -1,7 +1,7 @@
 // Run only on a custodian-controlled, offline machine. Never pass the KEK as
 // argv, environment variable or an uploaded file. Only PASS/FAIL is printed.
 import { readFileSync } from 'node:fs';
-import { verifySec1cProof } from '../cloudflare/api/sec1c-kek-proof.mjs';
+import { verifySec1cWithNode } from './cf05-sec1c-independent-verifier.mjs';
 
 function hiddenKeyPrompt() {
   return new Promise((resolve, reject) => {
@@ -48,7 +48,7 @@ if (process.argv.length !== 4) {
     const challenge = JSON.parse(readFileSync(process.argv[2], 'utf8'));
     const proof = JSON.parse(readFileSync(process.argv[3], 'utf8'));
     secret = await hiddenKeyPrompt();
-    const valid = await verifySec1cProof(challenge, proof, secret);
+    const valid = verifySec1cWithNode(challenge, proof, secret);
     process.stdout.write(valid ? 'PASS: copia corrispondente al campione\n' : 'FAIL: prova non valida\n');
     if (!valid) process.exitCode = 1;
   } catch {
