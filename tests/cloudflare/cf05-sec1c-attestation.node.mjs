@@ -163,7 +163,11 @@ void test('SEC-1C operator session can be provisioned before short-lived challen
 });
 
 void test('SEC-1C named service binding caller only forwards a signed challenge', async () => {
-  const { request, env } = await fixture();
+  const signed = await createLocalSec1cChallenge();
+  const request = signed.request;
+  const env = { CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
+    CF05_SEC1C_OPERATOR_SESSION: request.session,
+    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey };
   const { default: handler } = await import('../../cloudflare/api/sec1c-operator-handler.mjs');
   let calls = 0;
   const binding = {
@@ -184,7 +188,11 @@ void test('SEC-1C named service binding caller only forwards a signed challenge'
 });
 
 void test('SEC-1C private transport fails closed on wrong binding, response or session', async () => {
-  const { request, env } = await fixture();
+  const signed = await createLocalSec1cChallenge();
+  const request = signed.request;
+  const env = { CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
+    CF05_SEC1C_OPERATOR_SESSION: request.session,
+    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey };
   const { default: handler } = await import('../../cloudflare/api/sec1c-operator-handler.mjs');
   const valid = await handler.fetch(new Request(
     'https://sec1c-operator.internal/__internal/sec1c/kek-proof', {
