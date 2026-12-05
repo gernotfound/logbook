@@ -4,9 +4,10 @@ interface PrivacySettingsTabProps {
     onOpenTerms: () => void;
     onOpenPrivacy: () => void;
     onWithdrawHealthConsent?: () => void;
+    isGuest: boolean;
 }
 
-export function PrivacySettingsTab({ onOpenTerms, onOpenPrivacy, onWithdrawHealthConsent }: PrivacySettingsTabProps) {
+export function PrivacySettingsTab({ onOpenTerms, onOpenPrivacy, onWithdrawHealthConsent, isGuest }: PrivacySettingsTabProps) {
     return (
         <section className="settings-detail-stack" aria-label="Privacy">
             <div className="settings-detail-list">
@@ -20,7 +21,9 @@ export function PrivacySettingsTab({ onOpenTerms, onOpenPrivacy, onWithdrawHealt
                     <span className="settings-row-copy"><strong>Termini e condizioni</strong></span>
                     <ChevronRight size={20} aria-hidden="true" />
                 </button>
-                {onWithdrawHealthConsent && <button type="button" className="settings-simple-row" onClick={onWithdrawHealthConsent}><span className="settings-row-copy"><strong>Revoca il consenso per i dati salute</strong><small>Esportazione facoltativa prima della revoca; poi cancellazione automatica dei dati fitness senza eliminare l’account.</small></span><ChevronRight size={20} aria-hidden="true" /></button>}
+                {onWithdrawHealthConsent && <button type="button" className="settings-simple-row" onClick={onWithdrawHealthConsent}><span className="settings-row-copy"><strong>Revoca il consenso per i dati salute</strong><small>{isGuest
+                    ? 'Esportazione facoltativa prima della revoca; poi cancellazione dei dati ospite dal dispositivo.'
+                    : 'Esportazione facoltativa prima della revoca; poi cancellazione automatica dei dati fitness senza eliminare l’account.'}</small></span><ChevronRight size={20} aria-hidden="true" /></button>}
             </div>
         </section>
     );

@@ -205,11 +205,13 @@ const SettingsView = ({ onClose }: SettingsViewProps) => {
 
             {activeSection === 'privacy' && (
                 <>
-                    <PrivacySettingsTab onOpenTerms={() => setShowTerms(true)} onOpenPrivacy={() => setShowPrivacy(true)} onWithdrawHealthConsent={() => setShowWithdrawalOptions(true)} />
+                    <PrivacySettingsTab isGuest={isGuest} onOpenTerms={() => setShowTerms(true)} onOpenPrivacy={() => setShowPrivacy(true)} onWithdrawHealthConsent={() => setShowWithdrawalOptions(true)} />
                     {showWithdrawalOptions && (
                         <section className="settings-detail-card" aria-label="Conferma revoca del consenso">
                             <h2>Revoca del consenso e cancellazione dati</h2>
-                            <p>La revoca sospende subito le funzioni fitness e avvia la cancellazione definitiva di allenamenti, nutrizione, misurazioni, profilo e bozze. Il tuo account di accesso rimane esistente. I dati cancellati non potranno essere ripristinati da TheLogBook.</p>
+                            <p>{isGuest
+                                ? 'La revoca blocca subito le funzioni fitness e avvia la cancellazione dei dati e delle chiavi dell’ospite su questo dispositivo. Non esiste un account cloud da eliminare. Se la pulizia si interrompe, i dati restano bloccati e puoi completare la cancellazione dalla schermata di recupero.'
+                                : 'La revoca sospende subito le funzioni fitness e avvia la cancellazione definitiva di allenamenti, nutrizione, misurazioni, profilo e bozze. Il tuo account di accesso rimane esistente. I dati cancellati non potranno essere ripristinati da TheLogBook.'}</p>
                             <p>Puoi esportare una copia prima di revocare il consenso. L’esportazione è facoltativa, può contenere informazioni sulla salute in chiaro e non impedisce la revoca anche se non riesce.</p>
                             <div className="settings-actions">
                                 <button type="button" className="btn" disabled={withdrawing || exportingData} onClick={() => { if (!withdrawingRef.current) void handleExportBackup(); }}>

@@ -87,6 +87,10 @@ for (const theme of ['light', 'dark'] as const) {
     const withdrawal = page.getByRole('region', { name: 'Conferma revoca del consenso' });
     await expect(withdrawal.getByRole('button', { name: 'Esporta prima i miei dati' })).toBeVisible();
     await expect(withdrawal.getByText(/esportazione è facoltativa/i)).toBeVisible();
+    await expect(withdrawal).toContainText('Non esiste un account cloud da eliminare.');
+    await expect(withdrawal).not.toContainText('Il tuo account di accesso rimane esistente.');
+    await expect(page.getByRole('button', { name: /Revoca il consenso per i dati salute/ }))
+      .toContainText('cancellazione dei dati ospite dal dispositivo');
     await expect(withdrawal.getByRole('button', { name: 'Revoca il consenso e cancella i dati' })).toBeEnabled();
     // Export is intentionally optional: the user can revoke without creating a file.
     await withdrawal.getByRole('button', { name: 'Revoca il consenso e cancella i dati' }).click();
