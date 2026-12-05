@@ -13,6 +13,20 @@ Il [preflight CF-08](cloudflare-d1-recovery.md#fase-b--inventario-production-sig
 
 **SEC-1C — procedura privata opzionale archiviata, NON da eseguire per routine:** la [documentazione tecnica](cloudflare-d1-recovery.md#primo-campione-e-custodia) conserva il bundle alternativo `worker.sec1c.mjs`, il chiamante locale e il verificatore offline per eventuali nuovi fatti che invalidino la custodia; **non sono passaggi residui obbligatori** dopo la dichiarazione del PO. Il Worker API ordinario non espone l'entrypoint SEC-1C e non esistono binding temporanei configurati nel readback Cloudflare. Non proporre nuovamente creazione token o prova crittografica sulla sola base di una vecchia nota **NON ATTESTATA**: essa indicava soltanto la mancanza di evidenza tecnica osservata nella chat. Il GO passato per provare SEC-1C è superato dalla decisione più recente di non ripetere la verifica. Nessun GO fitness discende da questa decisione.
 
+**CF-08 — pin Recovery distinto dalla custodia KEK:** il readback D1
+Production del **05/12/2026** ha confermato il registro Recovery ancora
+`sealed/generation=1`; nessuna apertura, scrittura o modifica alla KEK.
+Il gate di rilascio futuro per fase `armed` deve ricevere un
+`LOGBOOK_RECOVERY_MINIMUM_GENERATION` **separato** dalla generazione
+firmata e dal suo valore atteso, ricavato da un registro monotono custodito
+indipendentemente. Il [runbook di rollout](cf03-recovery-identity-rollout.md)
+documenta limiti, origine e verifica. Senza quel minimo o con una firma
+obsoleta la preparazione si arresta **prima dell'accesso ai provider**;
+la fase attuale `inert` non richiede pin né nuove credenziali.
+Il confronto della copia KEK già dichiarato dal PO **non va ripetuto**.
+L'assenza di prove di backup/restore, pin operativo e anti-resurrection
+non autorizza il fitness pubblico.
+
 ## Infrastruttura Cloudflare — readback del 04/12/2026 (checkpoint, non GO)
 
 **Baseline GitHub osservata:** `main 4e5e165b`, versione `2.924.0`. La [CI su main](https://github.com/gernotfound/logbook/actions/runs/47419096876) e i workflow [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/47419625306), [Kinde](https://github.com/gernotfound/logbook/actions/runs/47419707601) e [Static Assets/smoke](https://github.com/gernotfound/logbook/actions/runs/47419817695) risultano `success` **per questo SHA**, non per i commit successivi. Cloudflare ha restituito un deployment al **100%** per ciascuno dei quattro Worker TheLogBook; CI, versione Worker e smoke non attestano un login completo, il fitness o un restore.
