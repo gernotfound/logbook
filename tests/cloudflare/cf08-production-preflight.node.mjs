@@ -29,6 +29,9 @@ function fixture() {
       + '(SELECT COUNT(*) FROM recovery_account_erasure_denials) AS denials, '
       + '(SELECT COUNT(*) FROM recovery_erasure_cutoffs WHERE finalized=0) AS pendingCutoffs '
       + 'FROM recovery_control';
+    const schema = db => db.prepare(
+      'SELECT type, name, tbl_name AS tableName, sql FROM sqlite_master ORDER BY type, name',
+    ).all().filter(row => !row.name.startsWith('sqlite_'));
     const control = recovery.prepare(sql).all();
     const evidence = {
       appMetadata: metadata(mainDb), recoveryMetadata: metadata(recoveryDb),
@@ -36,7 +39,7 @@ function fixture() {
       appLedger: migrations('../../cloudflare/api/migrations/'),
       recoveryLedger: migrations('../../cloudflare/recovery/migrations/'),
       controlBefore: control,
-      recoverySchema: recovery.prepare("SELECT name,type,sql FROM sqlite_master WHERE name LIKE 'recovery_%'").all(),
+      appSchema: schema(app), recoverySchema: schema(recovery),
       appStats: [{ wrappedKeys: 0, issuances: 0, principals: 1 }],
       controlAfter: structuredClone(control),
     };
@@ -44,7 +47,7 @@ function fixture() {
   } finally { app.close(); recovery.close(); }
 }
 
-void test('sealed Production inventory proves schema only, never key custody or permission to unseal', () => {
+void test('sealed Production inventory attests schema while operational readiness remains open', () => {
   const { evidence } = fixture();
   const result = verifySealedProductionRecoveryInventory(evidence);
   assert.equal(result.result, 'consistent-sealed-inventory-only');
@@ -70,23 +73,21 @@ void test('sealed Production inventory rejects substitution, drift, opening and 
     { controlBefore: [{ ...evidence.controlBefore[0], denials: 1 }] },
     { controlBefore: [{ ...evidence.controlBefore[0], pendingCutoffs: 1 }] },
     { controlAfter: [{ ...evidence.controlBefore[0], cutoffs: 1 }] },
+    { appSchema: evidence.appSchema.slice(1) },
+    { appSchema: evidence.appSchema.map(x =>
+      x.name === 'kinde_guest_registration_bindings' ? { ...x, sql: x.sql + ' ' } : x) },
     { recoverySchema: evidence.recoverySchema.filter(x => x.name !== 'recovery_owner_no_replace') },
     { recoverySchema: [...evidence.recoverySchema, {
-      name: 'recovery_unapproved', type: 'trigger', sql: 'CREATE TRIGGER ...',
+      name: 'sqliteXshadow', type: 'table', tableName: 'sqliteXshadow',
+      sql: 'CREATE TABLE sqliteXshadow (id INTEGER PRIMARY KEY)',
     }] },
     { recoverySchema: evidence.recoverySchema.map(x =>
-      x.name === 'recovery_control_monotone' ? { ...x, sql: 'CREATE TRIGGER NO GUARD' } : x) },
-    { recoverySchema: evidence.recoverySchema.map(x =>
-      x.name === 'recovery_account_erasure_deny_insert' ? { ...x, sql: 'CREATE TRIGGER NO GUARD' } : x) },
-    { recoverySchema: evidence.recoverySchema.map(x =>
-      x.name === 'recovery_control_no_replace'
-        ? { ...x, sql: 'CREATE TRIGGER recovery_control_no_replace BEFORE INSERT ON recovery_control BEGIN SELECT 1; END' } : x) },
+      x.name === 'recovery_control_monotone'
+        ? { ...x, sql: x.sql.replace('NEW.generation <= OLD.generation', 'NEW.generation < OLD.generation') } : x) },
+    // The operator must detect drift even when the previous guard text survives.
     { recoverySchema: evidence.recoverySchema.map(x =>
       x.name === 'recovery_account_erasure_block_fitness'
-        ? { ...x, sql: 'CREATE TRIGGER recovery_account_erasure_block_fitness AFTER INSERT ON recovery_account_erasure_denials BEGIN SELECT 1; END' } : x) },
-    { recoverySchema: evidence.recoverySchema.map(x =>
-      x.name === 'recovery_erasure_cutoff_close_with_terminal_floor'
-        ? { ...x, sql: 'CREATE TRIGGER recovery_erasure_cutoff_close_with_terminal_floor AFTER UPDATE ON recovery_owner_fences BEGIN SELECT 1; END' } : x) },
+        ? { ...x, sql: x.sql.replace('BEGIN', 'WHEN 1\nBEGIN') } : x) },
     { appStats: [{ ...evidence.appStats[0], issuances: -1 }] },
   ];
   for (const change of cases) assert.throws(
@@ -116,7 +117,7 @@ void test('operator Production inspector submits only read-only SELECT queries a
       assert.doesNotMatch(sql, /;|--|\/\*/);
       seen.push(sql);
       let result;
-      if (sql.includes('sqlite_master')) result = evidence.recoverySchema;
+      if (sql.includes('sqlite_schema')) result = app ? evidence.appSchema : evidence.recoverySchema;
       else if (sql.includes('d1_migrations')) result = app ? evidence.appLedger : evidence.recoveryLedger;
       else if (sql.includes('cloud_account_keys')) result = evidence.appStats;
       else { result = controls++ === 0 ? evidence.controlBefore : evidence.controlAfter; }
@@ -131,7 +132,7 @@ void test('operator Production inspector submits only read-only SELECT queries a
   const status = await inspectSealedProductionRecovery(args);
   assert.equal(status.operationalReadiness, 'not-attested');
   assert.equal(controls, 2, 'bracket application reads with both Recovery observations');
-  assert.equal(seen.length, 6);
+  assert.equal(seen.length, 7);
   await assert.rejects(inspectSealedProductionRecovery({ ...args, request: async () =>
     new Response('denied', { status: 403 }) }), /HTTP 403/);
 });

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { D1_SCHEMA_OBJECTS_SQL, loadExpectedD1Schema } from './cloudflare-d1-baseline-schema.mjs';
 
 // Pre-enforcement, read-only inventory. This never approves unseal, key recovery,
 // rollback, or fitness; a D1 bookmark cannot attest an independent custodian.
@@ -9,34 +10,6 @@ const ROOT = new URL('../cloudflare/', import.meta.url);
 // Pin the only Production D1 destinations: manifest file contents must never select an outbound host or database.
 const APP_DATABASE_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
 const RECOVERY_DATABASE_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
-const EXPECTED_OBJECTS = new Map([
-  ['recovery_control', 'table'],
-  ['recovery_owner_fences', 'table'],
-  ['recovery_erasure_cutoffs', 'table'],
-  ['recovery_account_erasure_denials', 'table'],
-  ['recovery_erasure_cutoffs_due', 'index'],
-  ...[
-    'recovery_control_monotone', 'recovery_control_no_delete',
-    'recovery_control_no_replace', 'recovery_owner_initial_pending',
-    'recovery_owner_monotone', 'recovery_owner_no_delete',
-    'recovery_owner_no_replace', 'recovery_erasure_cutoff_insert_fenced',
-    'recovery_erasure_cutoff_no_delete', 'recovery_erasure_cutoff_update_fenced',
-    'recovery_erasure_cutoff_close_with_terminal_floor',
-    'recovery_account_erasure_deny_insert',
-    'recovery_account_erasure_block_fitness',
-    'recovery_account_erasure_no_consent_reactivation',
-    'recovery_account_erasure_deny_no_update',
-    'recovery_account_erasure_deny_no_delete',
-  ].map(name => [name, 'trigger']),
-]);
-const CRITICAL_SQL = new Map([
-  ['recovery_control_monotone', 'NEW.generation <= OLD.generation'],
-  ['recovery_owner_monotone', 'NEW.fence_epoch < OLD.fence_epoch'],
-  ['recovery_account_erasure_deny_insert', "mode = 'open'"],
-  ['recovery_account_erasure_no_consent_reactivation', "NEW.status = 'active'"],
-  ['recovery_account_erasure_deny_no_delete', 'RAISE(ABORT'],
-]);
-
 function manifest() {
   const config = JSON.parse(readFileSync(new URL('api/wrangler.isolated.jsonc', ROOT), 'utf8'));
   assert.equal(config.name, 'thelogbook-api-isolated');
@@ -55,10 +28,8 @@ function manifest() {
     assert.match(item.database_id ?? '', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
     assert.ok(typeof item.database_name === 'string' && item.database_name.includes('-prod-'));
   }
-  const migrations = dir => readdirSync(new URL(dir, ROOT))
-    .filter(name => name.endsWith('.sql')).sort();
-  return { app, recovery, appMigrations: migrations('api/migrations/'),
-    recoveryMigrations: migrations('recovery/migrations/') };
+  return { app, recovery, appBaseline: loadExpectedD1Schema('api/migrations/'),
+    recoveryBaseline: loadExpectedD1Schema('recovery/migrations/') };
 }
 
 function requireDb(metadata, expected) {
@@ -88,42 +59,12 @@ function requireControl(rows) {
   return control;
 }
 
-function requireSchema(rows) {
-  assert.ok(Array.isArray(rows), 'Recovery schema unavailable');
-  const found = new Map();
-  for (const row of rows) {
-    assert.ok(typeof row?.name === 'string' && row.name.startsWith('recovery_'),
-      'unexpected Recovery schema object');
-    assert.ok(!found.has(row.name), 'duplicate Recovery schema object');
-    found.set(row.name, row);
-  }
-  assert.deepEqual([...found.keys()].sort(), [...EXPECTED_OBJECTS.keys()].sort(),
-    'unexpected or missing Recovery schema object');
-  for (const [name, type] of EXPECTED_OBJECTS) {
-    const row = found.get(name);
-    assert.equal(row?.type, type, 'incorrect Recovery schema object type: ' + name);
-    assert.ok(typeof row.sql === 'string' && row.sql.length > 10,
-      'Recovery DDL unavailable: ' + name);
-    if (CRITICAL_SQL.has(name)) {
-      assert.ok(row.sql.includes(CRITICAL_SQL.get(name)), 'Recovery guard drift: ' + name);
-    }
-    const afterTrigger = name === 'recovery_erasure_cutoff_close_with_terminal_floor'
-      || name === 'recovery_account_erasure_block_fitness';
-    if (type === 'trigger' && !afterTrigger) {
-      assert.ok(row.sql.includes('RAISE(ABORT'), 'Recovery trigger missing abort guard: ' + name);
-    }
-    if (name.endsWith('_no_replace')) {
-      assert.ok(row.sql.includes('WHEN EXISTS'), 'Recovery replace guard drift: ' + name);
-    }
-    if (name === 'recovery_erasure_cutoff_close_with_terminal_floor') {
-      assert.ok(row.sql.includes('UPDATE recovery_erasure_cutoffs SET finalized = 1'),
-        'Recovery terminal cutoff must close in the same commit');
-    }
-    if (name === 'recovery_account_erasure_block_fitness') {
-      assert.ok(row.sql.includes("UPDATE recovery_owner_fences SET status = 'blocked'"),
-        'Recovery account denial must block active fitness');
-    }
-  }
+function requireSchema(rows, expected, label) {
+  assert.ok(Array.isArray(rows), label + ' schema unavailable');
+  // sqlite_schema returns the stored DDL. Keep the whole definition so a
+  // trigger with the expected name and text but a different WHEN fails.
+  assert.deepEqual(rows.map(row => ({ ...row })), expected.map(row => ({ ...row })),
+    label + ' schema differs from current migrations');
 }
 
 function requireStats(rows) {
@@ -144,10 +85,11 @@ export function verifySealedProductionRecoveryInventory(input, expected = manife
     'application D1 bookmark unavailable');
   assert.ok(typeof input.recoveryBookmark === 'string' && input.recoveryBookmark.length > 0,
     'Recovery D1 bookmark unavailable');
-  requireLedger(input.appLedger, expected.appMigrations);
-  requireLedger(input.recoveryLedger, expected.recoveryMigrations);
+  requireLedger(input.appLedger, expected.appBaseline.migrations);
+  requireLedger(input.recoveryLedger, expected.recoveryBaseline.migrations);
   requireControl(input.controlBefore);
-  requireSchema(input.recoverySchema);
+  requireSchema(input.appSchema, expected.appBaseline.schema, 'Application D1');
+  requireSchema(input.recoverySchema, expected.recoveryBaseline.schema, 'Recovery D1');
   const stats = requireStats(input.appStats);
   requireControl(input.controlAfter);
   // SQLite rows may have null prototypes; compare exact observed field values.
@@ -157,7 +99,7 @@ export function verifySealedProductionRecoveryInventory(input, expected = manife
   return {
     result: 'consistent-sealed-inventory-only',
     generation: 1,
-    migrations: { app: expected.appMigrations.length, recovery: expected.recoveryMigrations.length },
+    migrations: { app: expected.appBaseline.migrations.length, recovery: expected.recoveryBaseline.migrations.length },
     counts: stats,
     operationalReadiness: 'not-attested',
     limitations: ['KEK-independent-custody', 'KEK-cold-restore',
@@ -206,8 +148,8 @@ export async function inspectSealedProductionRecovery({ account, token, request 
     appBookmark: (await read(a, '/time_travel/bookmark'))?.bookmark,
     appLedger: await read(a, '/query', 'SELECT id,name FROM d1_migrations ORDER BY id'),
     recoveryLedger: await read(r, '/query', 'SELECT id,name FROM d1_migrations ORDER BY id'),
-    recoverySchema: await read(r, '/query',
-      "SELECT name,type,sql FROM sqlite_master WHERE name LIKE 'recovery_%' ORDER BY name"),
+    appSchema: await read(a, '/query', D1_SCHEMA_OBJECTS_SQL),
+    recoverySchema: await read(r, '/query', D1_SCHEMA_OBJECTS_SQL),
     appStats: await read(a, '/query',
       'SELECT (SELECT COUNT(*) FROM cloud_account_keys) AS wrappedKeys, '
       + '(SELECT COUNT(*) FROM cloud_key_issuance) AS issuances, '

@@ -48,8 +48,10 @@ contiene operazioni di mutazione e non legge né stampa segreti, UID o ciphertex
 
 Il risultato `consistent-sealed-inventory-only` attesta **soltanto** l'inventario
 non distruttivo e sigillato: target UUID distinti e previsti nei manifest,
-giurisdizione EU, replica disabilitata, entrambi i ledger completi, trigger
-anti-regressione/anti-replace presenti, `sealed/generation=1`, assenza di floor,
+giurisdizione EU, replica disabilitata, entrambi i ledger completi e confronto
+esatto di nome, tipo, tabella e DDL degli oggetti di entrambe le D1 con il
+risultato delle migrazioni applicate a SQLite in memoria, `sealed/generation=1`,
+assenza di floor,
 cutoff e deny, due letture del controllo Recovery uguali che racchiudono
 l'inventario applicativo. Il conteggio delle chiavi wrapped, issuance e identità
 è un numero aggregato, **non** una prova della loro recuperabilità. Un mismatch,
@@ -71,6 +73,13 @@ la procedura di custodia non delegabile, con GO specifico per qualsiasi
 esercitazione operativa e senza condividere segreti in chat o GitHub.
 
 **Checkpoint successivo — readback Cloudflare del 04/12/2026, solo letture:** D1 applicativa con **23 migrazioni** e ultimo record `0023_guest_registration_recovery.sql`, D1 Recovery ancora **5/5** con `sealed/generation=1`. Le coppie `21/5` e `22/5` sopra sono checkpoint storici, non condizioni per rilanciare SQL. La presenza dei due DB e dei binding non dimostra backup indipendenti, recuperabilità della KEK né alcuna autorizzazione al restore Production.
+
+**Readback del 05/12/2026:** il confronto ha verificato **130 oggetti** nella D1
+applicativa e **21** in Recovery, con ledger **23/5**. Il confronto esclude
+gli oggetti interni SQLite e le tabelle gestite da Cloudflare `_cf_KV` e
+`d1_migrations`. Il contenuto del ledger è verificato separatamente. La lettura
+DDL e i conteggi aggregati non dimostrano l'integrità fisica, la storia
+post-bookmark o la recuperabilità dei dati Production.
 
 ## Preflight delle fasi B/C: coerenza D1 + Worker, non un GO (01/12/2026)
 

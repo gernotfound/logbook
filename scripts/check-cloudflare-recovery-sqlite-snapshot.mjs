@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-
-const BASE = new URL('../cloudflare/', import.meta.url);
-const MIGRATION_NAME = /^[0-9]{4}_[a-z0-9_]+\.sql$/;
+import { D1_SCHEMA_OBJECTS_SQL, loadExpectedD1Schema } from './cloudflare-d1-baseline-schema.mjs';
 
 const PROVIDER_TABLES = [
   {
@@ -40,30 +38,6 @@ function requireStableFile(before) {
   assert.deepEqual(after, before, 'SQLite snapshot file changed during verification');
 }
 
-function schemaObjects(db) {
-  // LIKE treats '_' as a wildcard and would hide valid unexpected names such
-  // as 'sqliteXshadow'. Exclude only SQLite's literal sqlite_ internal prefix.
-  return db.prepare(`SELECT type, name, tbl_name AS tableName, sql
-    FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'
-      AND name NOT IN ('_cf_KV', 'd1_migrations')
-    ORDER BY type, name`).all();
-}
-
-function loadExpectedSchema(path) {
-  const db = new DatabaseSync(':memory:');
-  try {
-    const directory = new URL(path, BASE);
-    const files = readdirSync(fileURLToPath(directory))
-      .filter(name => MIGRATION_NAME.test(name)).sort();
-    assert.ok(files.length >= 5, 'missing local migration manifest');
-    assert.deepEqual(files.map(name => name.slice(0, 4)),
-      Array.from({ length: files.length }, (_, i) => String(i + 1).padStart(4, '0')),
-    'noncontiguous local migration sequence');
-    for (const name of files) db.exec(readFileSync(new URL(name, directory), 'utf8'));
-    return { schema: schemaObjects(db), migrations: files };
-  } finally { db.close(); }
-}
-
 function verifyProviderTables(db, migrations) {
   // D1 creates these two tables outside the application migration directory.
   // Never ignore them indiscriminately: require their observed Production DDL
@@ -86,7 +60,7 @@ function inspectSqlite(path, expectedSchema) {
     assert.equal(integrity?.integrity_check, 'ok', 'SQLite physical integrity check failed');
     assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined,
       'SQLite foreign key integrity check failed');
-    const schema = schemaObjects(db);
+    const schema = db.prepare(D1_SCHEMA_OBJECTS_SQL).all();
     assert.deepEqual(schema, expectedSchema.schema, 'SQLite schema differs from current migrations');
     verifyProviderTables(db, expectedSchema.migrations);
     return { db, schemaCount: schema.length };
@@ -111,8 +85,8 @@ export function inspectOfflineRecoverySqlitePair({
   assert.notEqual(appFile.filename, recoveryFile.filename, 'distinct D1 files required');
   assert.ok(appFile.dev !== recoveryFile.dev || appFile.ino !== recoveryFile.ino,
     'same underlying file cannot represent both D1 databases');
-  const appSchema = loadExpectedSchema('api/migrations/');
-  const recoverySchema = loadExpectedSchema('recovery/migrations/');
+  const appSchema = loadExpectedD1Schema('api/migrations/');
+  const recoverySchema = loadExpectedD1Schema('recovery/migrations/');
   const app = inspectSqlite(appFile.filename, appSchema);
   try {
     const recovery = inspectSqlite(recoveryFile.filename, recoverySchema);
