@@ -252,6 +252,40 @@ void test('CF-07: caller cancellation interrupts a stalled private claims body',
   assert.equal(body.locked, false);
 });
 
+void test('CF-07: private API aborts its AuthGate exchange when the client disconnects', async () => {
+  const disconnect = new AbortController();
+  let enter;
+  const entered = new Promise(resolve => { enter = resolve; });
+  let aborts = 0;
+  let databaseCalls = 0;
+  const env = {
+    API_ORIGIN: ORIGIN,
+    DB: {
+      prepare() { databaseCalls++; throw new Error('D1 must remain untouched'); },
+      batch() { databaseCalls++; throw new Error('D1 must remain untouched'); },
+    },
+    AUTH_GATE: { fetch(request) {
+      request.signal.addEventListener('abort', () => { aborts++; }, { once: true });
+      enter();
+      return new Promise(() => {}); // The private fetch ignores its signal.
+    } },
+  };
+  const pending = apiWorker.fetch(new Request(ORIGIN + '/v1/sync/control', {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: '{}',
+    signal: disconnect.signal,
+  }), env);
+  await entered;
+  const started = Date.now();
+  disconnect.abort();
+  const response = await pending;
+  assert.equal(response.status, 503, 'no successful authorization after disconnect');
+  assert.ok(Date.now() - started < 1500);
+  assert.equal(aborts, 1, 'the original signal reached the nested private fetch');
+  assert.equal(databaseCalls, 0, 'authorization did not reach business D1');
+});
+
 void test('CF-07: oversized AuthGate claims fail closed across public session and private API', async () => {
   const handler = createKindeHttpHandler();
   const gate = { async fetch() {
