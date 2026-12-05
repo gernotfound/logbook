@@ -255,6 +255,34 @@ void test('REST-1: full offline D1 contents reject post-bookmark drift even with
         /Recovery D1 contents differ/);
 
       copyFileSync(checkpointRecoveryPath, currentRecoveryPath);
+      // Invalid UTF-8 TEXT 0x80 and 0x81 both decode to U+FFFD in node:sqlite.
+      // The offline equality check must compare raw SQLite bytes, not JS strings.
+      copyFileSync(checkpointApplicationPath, currentApplicationPath);
+      const invalidBefore = join(dir, 'invalid-text-before.sqlite');
+      const invalidAfter = join(dir, 'invalid-text-after.sqlite');
+      copyFileSync(checkpointApplicationPath, invalidBefore);
+      copyFileSync(checkpointApplicationPath, invalidAfter);
+      for (const path of [invalidBefore, invalidAfter]) {
+        const image = new DatabaseSync(path);
+        try {
+          image.exec("INSERT INTO _cf_KV(key,value) VALUES(CAST(x'80' AS TEXT),x'FF')");
+        } finally { image.close(); }
+      }
+      const invalidCurrent = new DatabaseSync(invalidAfter);
+      try {
+        invalidCurrent.exec("UPDATE _cf_KV SET key=CAST(x'81' AS TEXT)");
+      } finally { invalidCurrent.close(); }
+      const decoded = [invalidBefore, invalidAfter].map(path => {
+        const image = new DatabaseSync(path, { readOnly: true });
+        try { return image.prepare('SELECT key FROM _cf_KV').get().key; }
+        finally { image.close(); }
+      });
+      assert.equal(decoded[0], decoded[1]);
+      assert.throws(() => compareOfflineRecoverySqliteContinuity({
+        ...input, checkpointApplicationPath: invalidBefore,
+        currentApplicationPath: invalidAfter,
+      }), /application D1 contents differ/);
+
       assert.throws(() => compareOfflineRecoverySqliteContinuity({
         ...input, currentApplicationPath: checkpointApplicationPath,
       }), /four distinct offline images/);
