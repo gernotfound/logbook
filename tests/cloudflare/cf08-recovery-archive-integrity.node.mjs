@@ -18,14 +18,16 @@ void test('REST-4: signed archive pathname swap is rejected even when its open d
   const dir = mkdtempSync(join(tmpdir(), 'logbook-archive-rename-'));
   const name = join(dir, 'archive.enc');
   const moved = join(dir, 'opened-original.enc');
+  const replacement = join(dir, 'replacement.enc');
   writeFileSync(name, 'signed-original');
+  writeFileSync(replacement, 'other-file-content');
   try {
     const descriptor = await openFile(name, 'r');
     try {
       await requireOpenArchivePathIdentity(descriptor, name);
       const before = await descriptor.stat({ bigint: true });
       renameSync(name, moved);
-      writeFileSync(name, 'other-file-content');
+      renameSync(replacement, name);
       const after = await descriptor.stat({ bigint: true });
       assert.equal(after.ino, before.ino, 'open descriptor still sees original inode');
       assert.equal(after.mtimeNs, before.mtimeNs, 'original descriptor metadata unchanged');
