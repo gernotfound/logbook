@@ -390,6 +390,8 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 
 ## Merge deterministico (Guest → Cloud)
 
+**Ambito del flusso seguente:** questi passaggi descrivono la migrazione **legacy guest→Firebase/Firestore**, con `replicateJournal()` come trasporto. Il candidato **guest→Kinde/D1** richiede invece escrow, importazione account atomica, staging cifrato, receipt D1, ACK locale e readback/completion verificati; non riutilizzare i sette passaggi come una scorciatoia per dichiarare concluso il trasferimento o abilitare il fitness pubblico. Fonti: [Storage Cloudflare candidato](storage-cloudflare-candidate.md), `src/lib/auth/kindeCandidateGuestTransferD1Orchestrator.ts` e `src/lib/auth/kindeCandidateGuestTransferCompletion.ts`.
+
 Al collegamento di un account, se esistono dati guest locali:
 
 1. viene eseguita una scansione cloud `all`;
