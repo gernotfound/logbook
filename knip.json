@@ -12,6 +12,8 @@
     "tests/cloudflare/*.node.mjs",
     "vendor/picomatch/posix.js",
     "vendor/picomatch/lib/utils.js",
-    "e2e/kinde-pwa-bridge.ts"
+    "e2e/kinde-pwa-bridge.ts",
+    "cloudflare/api/worker.sec1c.mjs",
+    "cloudflare/sec1c-local-operator.mjs"
   ]
 }

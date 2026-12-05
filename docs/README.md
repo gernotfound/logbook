@@ -97,6 +97,7 @@ Le guide [tests/README.md](../tests/README.md), [fuzz](../tests/fuzz/README.md),
 ## Regole per la manutenzione
 
 - Aggiornare i collegamenti quando cambia un percorso documentale e cercare prima tutti i riferimenti da `AGENTS.md`, `.agents/rules/`, README, codice, test e workflow. Preferire **link e indici** a spostamenti non necessari.
+- **Link locali e frammenti Markdown:** il gate `test:repo-hygiene` (`scripts/check-repo-hygiene.mjs` con `scripts/markdown-links-regressions.mjs`) verifica destinazioni e ancore dei Markdown tracciati. Non certifica URL esterni, significato dei riferimenti, completezza dell'indice o assenza di documenti orfani: verificarli con evidenze pertinenti.
 - Ogni nuovo documento deve dichiarare scopo, stato (attivo, storico, proposta o bozza) e limiti delle verifiche. Non confondere evidenze di un commit storico con lo stato corrente del runtime.
 - Aggiornare il relativo contratto specialistico solo se muta davvero una regola. Gli indici facilitano la scoperta, non sono automaticamente caricati dall'AI.
 - Non aggiungere credenziali, dati personali né report task-specific temporanei. Questi ultimi restano normalmente nella cronologia Git/PR.
