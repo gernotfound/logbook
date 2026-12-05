@@ -221,6 +221,9 @@ void test('SEC-1C private transport fails closed on wrong binding, response or s
     fetch: async () => { throw Error('unavailable'); },
   }, request), Sec1cTransportRejected);
   await assert.rejects(requestSec1cOverBinding({
+    fetch: () => new Promise(() => {}),
+  }, request), Sec1cTransportRejected, 'unresponsive private binding must time out');
+  await assert.rejects(requestSec1cOverBinding({
     fetch: async () => response(proof),
   }, { ...request, challenge: 'x'.repeat(1025) }), Sec1cTransportRejected);
 });
