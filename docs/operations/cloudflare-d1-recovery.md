@@ -163,6 +163,52 @@ censimento locale può ricostruire una storia esterna mancante. Anche un
 risultato coerente resta `consistent-for-diagnostics-only`, non GO restore,
 backup completo o prova di RPO nullo.
 
+## REST-1 — writer D1 e continuità dopo il bookmark (audit del 05/12/2026)
+
+**Perimetro verificato sul codice di `main 2c311cf0`:** moduli
+`cloudflare/{auth,api,jobs,recovery}/*.mjs`, migrazioni D1 e test
+`cf08-independent-owner-fence.node.mjs`,
+`cf08-restore-preflight.node.mjs`. L'[inventario tabellare già
+verificato](cloudflare-d1-data-inventory.json) copre classificazione,
+colonne e collegamenti owner; **non è una cronologia delle scritture**.
+Le migrazioni includono trigger che compiono operazioni implicite
+(ad esempio l'emissione del marker ADK e la cancellazione terminale).
+La tabella seguente censisce le famiglie principali di **writer
+applicativi**, non pretende di attestare che non esistano ingressi
+operatori, migrazioni manuali o scritture concorrenti esterne.
+
+| Boundary e sorgenti verificati | Scritture che possono avvenire dopo il bookmark | Perché i floor Recovery non bastano |
+| --- | --- | --- |
+| **Kinde/Auth**: `auth/kinde-oauth-flow.mjs`, `auth/kinde-principal-provisioner.mjs`, `auth/session-issuer.mjs`, `auth/kinde-deletion-attempts.mjs`, `auth/kinde-deletion-webhook.mjs`, `auth/kinde-foreground-activity.mjs`, `api/logout-worker.mjs` | OAuth attempts, principal nuovo (anche guest-only), binding guest, sessioni e revoche, attività, callback di cancellazione | Principal identity-only e sessioni possono nascere/scomparire senza alcuna modifica al floor del consenso. La perdita del cookie non ricostruisce la decisione del provider. |
+| **Salute/chiavi**: `api/consent-worker.mjs`, `api/cloud-key-store.mjs` e trigger `cloud_key_issue_marker` | Consenso, generazioni, richiesta revoca, ADK wrapped e marker immutabile | Un floor può bloccare la resurrezione di un consenso ritirato; non ricostruisce una ADK eliminata né un'ADK emessa dopo lo snapshot. |
+| **Sync/repliche**: `api/d1-document-store.mjs`, `api/replica-maintenance.mjs` | Documenti ciphertext, `sync_state`, ricevute ACK, mutazioni CAS e lease/slot/clock delle repliche | Ripristinare la revisione precedente può perdere una scrittura confermata e rendere riutilizzabile una CAS già consumata, anche per un altro dispositivo/owner. |
+| **Job account/erasure**: `jobs/health-erasure-worker.mjs`, `jobs/kinde-account-erasure-{requests,app-step,provider-step,scheduler}.mjs`, `jobs/kinde-erasure-target-store.mjs`, `jobs/kinde-inactivity-{dry-run,enqueue,enqueue-scheduler}.mjs` | Intenti, target, progressi, ricevute provider, checkpoint, cancellazioni fisiche e stato dei retry | La fonte esterna di deny tutela alcune decisioni terminali, ma non ricostruisce tutte le fasi dei job né un ACK di Kinde perduto con la D1 applicativa. |
+| **Recovery indipendente**: `recovery/independent-owner-fence.mjs`, `recovery/account-erasure-denials.mjs`, `recovery/terminal-erasure-cutoff.mjs` e trigger SQL | Floor owner, deny account, cutoff e generazioni | Le due D1 sono transazioni e domini di guasto distinti: un controllo coerente dei floor non è un journal applicativo completo né uno snapshot atomico cross-D1. |
+
+**Controprove già nel repository:** il test di rollback identity-only
+perde un principal e una sessione introdotti dopo la copia; un secondo
+test perde la sessione dell'altro owner; `replica/cancel` può tornare
+eseguibile dopo rollback della sola D1 app. La regressione REST-2
+aggiunta nel candidato successivo a `main 2c311cf0` attraversa il
+**vero handler di commit cifrato candidato** con receipt e documento
+su SQLite/schema corrente e confronta stato vivo e vecchia immagine:
+anche in tal caso il census dei floor può rimanere
+`consistent-for-diagnostics-only` dopo la perdita della ricevuta.
+Questo esito non è un permesso di restore né un ACK sostitutivo.
+
+**Conclusione tecnica (REST-1 ancora PARZIALE):** serve una fonte
+autenticata indipendente delle **identità, sessioni, chiavi,
+documenti e ricevute** create, mutate o cancellate dopo lo snapshot;
+in alternativa, prova indipendente completa di **nessuna** di tali
+scritture per l'intero intervallo, compresi job e richieste in volo.
+Il semplice bitmap dei floor, un hash delle copie, un bookmark o due
+SELECT uguali non soddisfano la condizione. In assenza di questa
+provenienza e di una barriera cross-D1 verificata, **STOP su Time Travel
+in place**; i dataset correnti non possono essere sostituiti per
+«riparare» un solo owner. Non introdurre un secondo writer sanitario,
+un archivio di token, cron, provider a pagamento o D1 Production test
+per colmare la lacuna senza progetto, threat model, misure e mandato.
+
 ## REST-1/4 — custodia esterna di due archivi e testimone firmato (preparazione)
 
 **Non è stato esportato alcun archivio Production.** Cloudflare espone
