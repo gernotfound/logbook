@@ -61,6 +61,12 @@ La scala tipografica ha come fonte canonica `src/styles/tokens.css`. Per il prim
 - **MUST:** una modifica all'icon pipeline va verificata attraverso build/gate, non solo guardando il file sorgente.
 - **MUST:** il reload/update della PWA rispetta il reload barrier di persistenza prima di applicare una nuova versione.
 
+**Comportamento montato:** `src/sw.ts` precachea gli asset del build e risolve le navigazioni SPA (anche le scorciatoie `/?tab=training` e `/?tab=nutrition`) tramite `/index.html` quando è disponibile la copia offline. Le route HTTP `/api/auth/*`, `/v1/*`, lo spazio `/__/` e le pagine pubbliche autonome (`about`, `privacy`, `terms`, `verifica-accesso`) sono escluse dal fallback SPA: una risposta offline della shell non deve simulare un callback OAuth o un successo API. Il Service Worker non riproduce il journal né garantisce sincronizzazione a PWA sospesa o chiusa.
+
+**Aggiornamento e installazione:** il prompt `ReloadPrompt` richiede un'azione esplicita, verifica l'attivazione del worker e ricontrolla `prepareForReload()` prima della navigazione; un'altra scheda che riceve `controllerchange` non può ricaricarsi automaticamente. Il pulsante di installazione appare soltanto se il browser emette `beforeinstallprompt`; su iPhone/iPad `KindeAccountEntry` e Impostazioni illustrano il percorso manuale Safari «Condividi → Aggiungi alla schermata Home». Il manifest o `display-mode: standalone` non dimostrano l'installazione né la durabilità dei dati.
+
+Per errori, protezioni owner/epoch e seconda barriera di reload il contratto autorevole resta [Storage e sincronizzazione](storage-and-sync.md#pwa-update-barrier).
+
 ## Verifica
 
 - **MUST:** durante i refactor dei token, controllare la sintassi CSS e che ogni custom property utilizzata sia definita o abbia un fallback deliberato.

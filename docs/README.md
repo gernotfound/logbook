@@ -36,6 +36,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | Consenso, diritti e cancellazione soli dati | [Consenso salute](../.agents/rules/health-consent.md) |
 | Gestione errori client e assenza di monitoraggio esterno | [Telemetria e privacy](../.agents/rules/telemetry-and-privacy.md) |
 | CI e collaudi | [Verifica CI](../.agents/rules/ci-verification.md) |
+| UI, temi, installazione e aggiornamento PWA | [Design system](../.agents/rules/design-system.md) e [Storage/reload](../.agents/rules/storage-and-sync.md) |
 
 ## Architettura
 
@@ -58,7 +59,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery (#1063) |
 | [Decisione e prove di recupero D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove, nessun restore autorizzato | Restore sicuro e chiavi (#1063) |
 | [Runbook Cloudflare](operations/cloudflare-workers-migration.md) | Procedure di sicurezza e checkpoint datati, **non** SQL da ripetere; la 0023 risulta già applicata | Workers/D1, Auth, privacy e rollback, solo dopo nuovo preflight |
-| [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida corrente sui limiti delle prove; collaudi live separati | CI sintetica, dispositivi reali e perimetro Production |
+| [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida con matrice G52–G56: test Chromium con due build dello stesso candidato, WebKit simulato; collaudi Safari/iOS fisici separati | UI pubblica/candidata, PWA update, accessibilità, browser e multi-dispositivo |
 | [Fattibilità piani Free](operations/cf00-free-capacity.md) | Modello e quote a checkpoint datato; capacità del fitness da dimostrare | Workers/D1/Kinde Free e gate B1–B5 |
 | [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Piano e condizioni di apertura del registro; non autorizzazione al rilascio | Preflight CF-03/08 e arresto sicuro |
 | [Riconciliazione erasure CF-06](operations/cf06-deletion-receipt-and-reconciliation.md) | Preflight aggiornato al ledger 23/5; nessun GO per cancellazioni live | Ricevute, retry e recupero dopo errori |
