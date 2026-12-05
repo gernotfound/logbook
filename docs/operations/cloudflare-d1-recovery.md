@@ -209,6 +209,39 @@ in place**; i dataset correnti non possono essere sostituiti per
 un archivio di token, cron, provider a pagamento o D1 Production test
 per colmare la lacuna senza progetto, threat model, misure e mandato.
 
+### REST-1 — confronto integrale di due coppie D1 SQLite a freddo (candidato)
+
+`node scripts/check-cloudflare-recovery-sqlite-continuity.mjs
+<app-checkpoint.sqlite> <recovery-checkpoint.sqlite> <app-corrente.sqlite> <recovery-corrente.sqlite>`
+
+Con `LOGBOOK_EXPECTED_RECOVERY_GENERATION` fornita **fuori dalle copie**,
+esamina due coppie locali **distinte** e a freddo (senza sidecar, symlink
+o hardlink) con l'intero schema e ledger D1 corrente, `integrity_check`,
+`foreign_key_check` e Recovery `sealed` alla stessa generazione esterna.
+Confronta *tutte* le tabelle persistite, comprese
+`auth_sessions`, `sync_documents`, `sync_receipts`, `_cf_KV`,
+`d1_migrations`, `sqlite_sequence` e quelle dei job, utilizzando impronte
+SHA-256 di ogni riga con tipi e lunghezze codificati. Le impronte delle
+righe sono ordinate **in RAM**, non i contenuti SQL in file temporanei.
+Schema, duplicati, contenuto, tipo e numero delle righe entrano nel
+confronto; limite difensivo di 128 tabelle, 1.000.000 righe e 512 MiB
+per scansione. Superamento limite, differenza, file cambiato o input
+non integro: **STOP**. Il CLI non stampa record, UID, percorsi o digest.
+I file di input devono rimanere non modificabili durante l'ispezione;
+il controllo dello stato del filesystem resta puntuale.
+
+Il solo esito positivo `offline-two-pair-content-equivalence-only`
+(`operationalReadiness=not-attested`) significa che **queste quattro
+immagini fornite** non mostrano divergenze di contenuto; non dimostra
+che l'immagine chiamata «corrente» sia davvero successiva a tutte le
+scritture, che il backup sia completo/autenticato, che ogni richiesta
+in volo e job sia cessato, né che le due D1 siano state fotografate
+atomicamente. In particolare, presentare quattro copie *dello stesso
+vecchio stato* non garantisce continuità: la provenienza e la barriera
+esterna vanno attestate separatamente. Una differenza rilevata non
+autorizza alcun replay automatico e non prova quale stato sia più
+recente. **Nessun restore Production viene abilitato.**
+
 ## REST-1/4 — custodia esterna di due archivi e testimone firmato (preparazione)
 
 **Non è stato esportato alcun archivio Production.** Cloudflare espone
