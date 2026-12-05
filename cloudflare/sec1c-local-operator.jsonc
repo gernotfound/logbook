@@ -1,0 +1,15 @@
+{
+  "name": "thelogbook-sec1c-local-only",
+  "main": "./sec1c-local-operator.mjs",
+  "compatibility_date": "2026-11-12",
+  "workers_dev": false,
+  "preview_urls": false,
+  "services": [
+    {
+      "binding": "SEC1C_API",
+      "service": "thelogbook-api-isolated",
+      "entrypoint": "Sec1cOperator",
+      "remote": true
+    }
+  ]
+}
