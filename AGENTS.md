@@ -130,7 +130,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 **Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e restore richiedono evidenze indipendenti. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti, verificare i provider e trattare i checkpoint datati del [runbook](docs/operations/cloudflare-workers-migration.md) come evidenze storiche, non come stato live.
 
-**SEC-1C (PO 05/12/2026):** copia KEK già verificata personalmente dal custode. **Non ripetere** per routine, cambio chat o C3 parziale; non richiedere token/challenge. Riaprire solo con rotazione, perdita/compromissione o evidenze contrarie e nuovo GO PO. Dichiarazione del custode ≠ prova live osservata; non equivale a GO fitness. [Registro](docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia).
+**SEC-1C (PO 05/12/2026):** KEK esterna già verificata dal custode. **Non ripetere** per routine/nuove chat/C3 parziale né chiedere token. Riaprire solo per eventi invalidanti e nuovo GO PO. Dichiarazione ≠ prova live/GO fitness. [Registro](docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia).
 
 
 - **MUST:** nessun dato salute in chiaro lato server; nessun ACK inventato, bypass di consenso o downgrade di cifratura. La sessione Kinde e la prova legale non sono sostituite da un risultato SQL o da un token del browser.
