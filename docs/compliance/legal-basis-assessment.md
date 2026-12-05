@@ -10,7 +10,7 @@
 4. **Art. 6(1)(f)**: identificare l'interesse legittimo concreto, verificarne liceità, necessità e bilanciamento rispetto a diritti, aspettative e vulnerabilità, valutando alternative meno invasive. Una LIA non autorizza il trattamento di categorie particolari senza autonoma condizione art. 9. Applicare le [Linee guida EDPB 1/2024, v2 del 10/11/2026](https://www.edpb.europa.eu/documents/guideline/guidelines-12024-on-processing-of-personal-data-based-on-article-61f-gdpr_en).
 5. **Art. 6(1)(a) / art. 9(2)(a)**: se si sceglie il consenso, provare che sia informato, specifico, esplicito ove richiesto, dimostrabile, separato e revocabile, e che il diniego non comporti conseguenze sproporzionate. Non inventare un consenso unico cumulativo per Termini, maggiore età, salute e analytics.
 6. Valutare caso per caso il **guest locale**: non assumere automaticamente che qualsiasi dato conservato su un dispositivo sia trattato sul server o sia soggetto a un'identica finalità del gestore. La visita al sito produce comunque metadati di rete distinti.
-7. Prima di usare contenuti o motivazioni nei testi pubblici, sottoporre la matrice al titolare e a un professionista e coordinare con T1 le versioni Privacy/Termini frontend/Worker e l'effettivo enforcement della scelta.
+7. Prima di usare contenuti o motivazioni nei testi pubblici, sottoporre la matrice al titolare e a un professionista e coordinare con il referente tecnico incaricato le versioni Privacy/Termini frontend/Worker e l'effettivo enforcement della scelta.
 
 ## Matrice delle ipotesi da vagliare — non basi approvate
 
@@ -52,7 +52,7 @@ Per le **prove residue dopo revoca** il revisore deve considerare separatamente 
 - [ ] Titolare e professionista qualificano trattamento guest e ruolo per ogni flusso.
 - [ ] Art. 6 selezionata e motivata per finalità, con riferimento alla singola necessità o norma; LIA firmata per tutte le righe (f).
 - [ ] Condizione art. 9 e libertà del consenso salute verificate, inclusa conservazione residua dopo revoca e nessuna modalità fitness ridotta.
-- [ ] Revisione di informative, Termini e possibilità di esercitare diritti; prove delle versioni e accettazioni tecniche coord. T1.
+- [ ] Revisione di informative, Termini e possibilità di esercitare diritti; prove delle versioni e delle accettazioni tecniche coordinate con il referente tecnico incaricato.
 - [ ] Esito `[DATA, PERSONA, VERSIONE, MOTIVAZIONE]` collegato al [registro Art. 30](processing-record-template.md), alla [DPIA](dpia-risk-assessment-draft.md) e alla [retention](retention-schedule.md).
 
 **Fonti ufficiali:** [GDPR artt. 5–9](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679), [Commissione europea sulle basi giuridiche](https://commission.europa.eu/law/law-topic/data-protection/information-business-and-organisations/legal-grounds-processing-data_en), [EDPB consenso 05/2020](https://www.edpb.europa.eu/documents/guideline/guidelines-052020-on-consent-under-regulation-2016679_it), [EDPB interesse legittimo 1/2024 v2 (10/11/2026)](https://www.edpb.europa.eu/documents/guideline/guidelines-12024-on-processing-of-personal-data-based-on-article-61f-gdpr_en).
