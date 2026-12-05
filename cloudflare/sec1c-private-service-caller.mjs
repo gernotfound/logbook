@@ -57,7 +57,17 @@ export async function requestSec1cOverBinding(binding, signedChallenge) {
     let at = 0;
     for (const part of chunks) { bytes.set(part, at); at += part.byteLength; }
     try {
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      const proof = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      if (!proof || typeof proof !== 'object' || Array.isArray(proof)
+        || Object.keys(proof).sort().join(',') !==
+          'challenge,ciphertext,expiresAtMs,format,iv,session,tag'
+        || proof.format !== 'thelogbook-sec1c-proof-v1'
+        || proof.session !== signedChallenge?.session
+        || proof.challenge !== signedChallenge?.challenge
+        || proof.expiresAtMs !== signedChallenge?.expiresAtMs) {
+        throw new Sec1cTransportRejected();
+      }
+      return proof;
     } finally { bytes.fill(0); }
   } catch { throw new Sec1cTransportRejected(); }
 }
