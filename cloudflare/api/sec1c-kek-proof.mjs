@@ -8,6 +8,7 @@ const SIGNING_CONTEXT = 'thelogbook:SEC1C:operator-request:v1';
 const PROOF_CONTEXT = 'thelogbook:SEC1C:KEK-proof:v1';
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const MAX_LIFETIME_MS = 60_000;
+const MAX_SESSION_LIFETIME_MS = 10 * 60_000;
 
 export class Sec1cRejected extends Error {
   constructor() { super('sec1c-unavailable'); this.name = 'Sec1cRejected'; }
@@ -47,10 +48,16 @@ async function aesKey(secret, cryptoImpl) {
 export async function makeSec1cProof(challenge, env, { nowMs = Date.now(), cryptoImpl = crypto } = {}) {
   try {
     const c = challengeShape(challenge);
+    const sessionExpiry = Number(env?.CF05_SEC1C_SESSION_EXPIRES_AT_MS);
     if (env?.CF05_SEC1C_ENABLED !== 'one-off'
       || c.session !== env.CF05_SEC1C_OPERATOR_SESSION
-      || !Number.isSafeInteger(nowMs)
-      || c.expiresAtMs <= nowMs || c.expiresAtMs - nowMs > MAX_LIFETIME_MS) throw new Sec1cRejected();
+      || typeof env.CF05_SEC1C_SESSION_EXPIRES_AT_MS !== 'string'
+      || !/^\\d{13}$/.test(env.CF05_SEC1C_SESSION_EXPIRES_AT_MS)
+      || !Number.isSafeInteger(sessionExpiry)
+      || !Number.isSafeInteger(nowMs) || sessionExpiry <= nowMs
+      || sessionExpiry - nowMs > MAX_SESSION_LIFETIME_MS
+      || c.expiresAtMs <= nowMs || c.expiresAtMs - nowMs > MAX_LIFETIME_MS
+      || c.expiresAtMs > sessionExpiry) throw new Sec1cRejected();
     const nonce = decode(c.challenge, 32);
     decode(c.session, 32); // Canonical session bytes are part of the signed transcript.
     const signature = decode(c.signature, 64);
