@@ -7,6 +7,8 @@
 
 **Perimetro corrente verificato nel repository (04/12/2026):** `src/main.tsx` monta guest locale e Kinde identity-only, mentre il frontend pubblico è definito in `cloudflare/wrangler.jsonc`. Gli header/CSP degli Static Assets Cloudflare sono nella sorgente `cloudflare/_headers`, copiata in `dist/_headers` da `scripts/build-cloudflare-assets.mjs`. `firebase.json` e il workflow Firebase Hosting conservano soltanto il contratto di **Hosting legacy**, non definiscono gli header distribuiti su `thelogbook.me`. GitHub indica il workflow `Firebase Hosting Production` come `disabled_manually` al readback del 04/12/2026; il workflow Cloudflare Static Assets è attivo. Gli stati del provider e le risposte HTTP richiedono comunque verifiche live separate. **Non riabilitare Hosting Firebase o modificare i provider su queste sole evidenze.**
 
+**Applicabilità verificata nel codice al 05/12/2026:** `src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`, non `AuthProvider` Firebase; quest'ultimo resta nel repository per i percorsi legacy e i test. Il fail-fast delle quattro env sotto descritto avviene **quando viene importato** `src/lib/firebase.ts`: non è un obbligo di login Firebase o di inizializzazione dell'SDK nel normale bootstrap guest/Kinde. `scripts/build-cloudflare-assets.mjs` continua a impostare `VITE_FIREBASE_AUTH_DOMAIN` dall'origin del build per i chunk conservati. Conservare guardrail e test finché referenziati, senza ricreare registrazioni Firebase o migrazioni di utenti pre-lancio. I deploy/provider sono verifiche distinte dal codice.
+
 ## Stato transitorio Hosting — 12/11/2026
 
 Il proprietario ha fornito l'output CLI della **disattivazione del solo sito `thelogbook`** nel progetto `logbook-db-98cc4` e confermato di aver disabilitato il workflow GitHub `Firebase Hosting Production`. Le sezioni sottostanti che descrivono `thelogbook.web.app` come **Production Hosting** rappresentano ora il **contratto precedente mantenuto per diagnosi e test**, non una prova di servizio raggiungibile o un ordine di riattivazione. Il progetto Firebase e il site ID predefinito `logbook-db-98cc4` restano distinti. Il candidato Cloudflare imposta `VITE_FIREBASE_AUTH_DOMAIN` al proprio hostname `workers.dev`; Auth, Google redirect, App Check e helper serviti dall'upstream `firebaseapp.com` richiedono verifiche browser/provider separate. Non cancellare Firebase Auth/Firestore/App Check né ridurre l'allowlist delle 25 API.
@@ -27,18 +29,18 @@ Non trattare tutte le variabili Firebase/App Check/Admin come un unico blocco ob
 
 ### Client Firebase — fail-fast minimo
 
-`src/lib/firebase.ts` controlla all'avvio quattro variabili Firebase Web obbligatorie. Se una manca o è vuota, il client lancia `Error` prima di `initializeApp`.
+`src/lib/firebase.ts` controlla **quando il modulo viene importato** quattro variabili Firebase Web obbligatorie. Se una manca o è vuota, l'import fallisce con `Error` prima di `initializeApp`. Questo non avvia Firebase durante il bootstrap pubblico guest/Kinde, che non importa il provider legacy.
 
 | Variabile | Stato corrente | Note |
 |---|---|---|
 | `VITE_FIREBASE_API_KEY` | MUST | Chiave API pubblica Firebase |
-| `VITE_FIREBASE_AUTH_DOMAIN` | MUST | Il frontend storico Firebase Hosting usava `thelogbook.web.app`; il candidato Cloudflare lo imposta al proprio hostname con `scripts/build-cloudflare-assets.mjs`. Per il futuro dominio pubblico il valore deve essere `thelogbook.me`, con helper OAuth disponibili sul medesimo origin; OAuth/provider e test browser restano prerequisiti |
+| `VITE_FIREBASE_AUTH_DOMAIN` | MUST nel modulo Firebase legacy | Il vecchio Hosting usava `thelogbook.web.app`; `scripts/build-cloudflare-assets.mjs` imposta il valore all'hostname di `CLOUDFLARE_APP_ORIGIN` (per il sito pubblico `thelogbook.me`). Questo serve ai moduli Firebase conservati, **non** abilita un login Firebase nella shell Kinde-first. La disponibilità degli helper OAuth e i permessi provider richiedono verifiche separate |
 | `VITE_FIREBASE_PROJECT_ID` | MUST | Project ID |
 | `VITE_FIREBASE_APP_ID` | MUST | Config Firebase Web |
 
 Realtime Database, Firebase Storage e Cloud Messaging non sono importati dal runtime: `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_STORAGE_BUCKET` e `VITE_FIREBASE_MESSAGING_SENDER_ID` sono ritirati dal contratto client.
 
-`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione pubblica per raggiungere il backend trusted Vercel; non è una credenziale Firebase. Il build Firebase Hosting Production la richiede e ne controlla l'origin atteso. Il client **MUST NOT** ripiegare su un host hardcoded quando è assente: i chiamanti HTTP falliscono prima del fetch se la variabile non è configurata; i flussi che controllano la disponibilità del backend restano inerti.
+`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione pubblica per raggiungere il backend trusted Vercel legacy; non è una credenziale Firebase. **Anche il build Cloudflare Static Assets** nel workflow `.github/workflows/cloudflare-candidate.yml` la richiede tuttora e ne controlla l'origin storico atteso, oltre al build Firebase Hosting Production. `src/lib/backendApi.ts` la valida e i trasporti Firebase legacy la usano per le API trusted. La sua presenza nel bundle o nella build **non prova** chiamate Vercel dal percorso pubblico guest/Kinde. Il client **MUST NOT** ripiegare su un host hardcoded quando è assente: i chiamanti HTTP falliscono prima del fetch se la variabile non è configurata; i flussi che controllano la disponibilità del backend restano inerti.
 
 **MUST:** l'accesso Vite alle env client resta statico (`import.meta.env.VITE_FIREBASE_API_KEY` ecc.). Non sostituirlo con `import.meta.env[key]`.
 
