@@ -108,16 +108,31 @@ export async function verifySec1cProof(challenge, proof, independentSecret,
   }
 }
 
-export async function createLocalSec1cChallenge({ cryptoImpl = crypto, nowMs = Date.now() } = {}) {
-  // Ephemeral signing key is never exported; only its public SPKI is returned.
+// Prepare the operator identity before provisioning the temporary public key
+// and session. The non-exportable signing key remains in this process only.
+export async function prepareLocalSec1cOperator({ cryptoImpl = crypto } = {}) {
   const keys = await cryptoImpl.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' },
     false, ['sign','verify']);
   const session = encode(cryptoImpl.getRandomValues(new Uint8Array(32)));
-  const challenge = encode(cryptoImpl.getRandomValues(new Uint8Array(32)));
-  const unsigned = { format: REQUEST_FORMAT, session, challenge,
-    expiresAtMs: nowMs + MAX_LIFETIME_MS };
-  const signature = encode(new Uint8Array(await cryptoImpl.subtle.sign({ name: 'ECDSA',
-    hash: 'SHA-256' }, keys.privateKey, transcript(unsigned))));
-  const spki = encode(new Uint8Array(await cryptoImpl.subtle.exportKey('spki', keys.publicKey)));
-  return { request: { ...unsigned, signature }, operatorPublicKey: spki };
+  const operatorPublicKey = encode(new Uint8Array(
+    await cryptoImpl.subtle.exportKey('spki', keys.publicKey)));
+  return {
+    session, operatorPublicKey,
+    async signChallenge({ nowMs = Date.now() } = {}) {
+      if (!Number.isSafeInteger(nowMs) || nowMs < 0
+        || nowMs > Number.MAX_SAFE_INTEGER - MAX_LIFETIME_MS) throw new Sec1cRejected();
+      const challenge = encode(cryptoImpl.getRandomValues(new Uint8Array(32)));
+      const unsigned = { format: REQUEST_FORMAT, session, challenge,
+        expiresAtMs: nowMs + MAX_LIFETIME_MS };
+      const signature = encode(new Uint8Array(await cryptoImpl.subtle.sign({ name: 'ECDSA',
+        hash: 'SHA-256' }, keys.privateKey, transcript(unsigned))));
+      return { ...unsigned, signature };
+    },
+  };
+}
+
+export async function createLocalSec1cChallenge({ cryptoImpl = crypto, nowMs = Date.now() } = {}) {
+  const operator = await prepareLocalSec1cOperator({ cryptoImpl });
+  return { request: await operator.signChallenge({ nowMs }),
+    operatorPublicKey: operator.operatorPublicKey };
 }
