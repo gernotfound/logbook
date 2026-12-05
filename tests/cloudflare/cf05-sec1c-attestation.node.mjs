@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { verifySec1cWithNode } from '../../scripts/cf05-sec1c-independent-verifier.mjs';
 import {
   makeSec1cProof, verifySec1cProof, createLocalSec1cChallenge, Sec1cRejected,
 } from '../../cloudflare/api/sec1c-kek-proof.mjs';
@@ -23,6 +24,8 @@ void test('SEC-1C proof: independent copy matches; random IV, no key/account inf
   const first = await call(request, env);
   const second = await call(request, env);
   assert.equal(await verify(request, first), true);
+  assert.equal(verifySec1cWithNode(request, first, secret), true,
+    'independent Node AES-GCM oracle must agree with Worker WebCrypto');
   assert.equal(await verify(request, second), true);
   assert.notEqual(first.iv, second.iv);
   assert.notEqual(first.ciphertext, request.challenge);
@@ -30,6 +33,7 @@ void test('SEC-1C proof: independent copy matches; random IV, no key/account inf
     ['challenge','ciphertext','expiresAtMs','format','iv','session','tag']);
   assert.equal(JSON.stringify(first).includes(secret), false);
   assert.equal(await verify(request, first, randomBytes(32).toString('base64')), false);
+  assert.equal(verifySec1cWithNode(request, first, randomBytes(32).toString('base64')), false);
 });
 
 void test('SEC-1C refuses missing operator flag, public key, wrong session, key and signature', async () => {
@@ -69,9 +73,14 @@ void test('SEC-1C expires and refuses forged ciphertext, GCM tag, metadata or ex
     { ...proof, expiresAtMs: proof.expiresAtMs - 1 },
     { ...proof, plaintext: 'forged' },
     { ...proof, format: 'wrong' },
-  ]) assert.equal(await verify(request, forged), false);
+  ]) {
+    assert.equal(await verify(request, forged), false);
+    assert.equal(verifySec1cWithNode(request, forged, secret), false);
+  }
   assert.equal(await verifySec1cProof(request, proof, secret), true,
     'offline check accepts a valid proof even after its issuance window');
+  assert.equal(verifySec1cWithNode(request, proof, secret), true,
+    'offline Node oracle can verify a stored proof after expiration');
   await assert.rejects(makeSec1cProof(request, env,
     { nowMs: request.expiresAtMs }), Sec1cRejected);
   await assert.rejects(makeSec1cProof(request, env, { nowMs: nowMs - 1 }), Sec1cRejected);
