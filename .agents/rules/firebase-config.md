@@ -29,7 +29,7 @@ Non trattare tutte le variabili Firebase/App Check/Admin come un unico blocco ob
 
 ### Client Firebase — fail-fast minimo
 
-`src/lib/firebase.ts` controlla all'avvio quattro variabili Firebase Web obbligatorie. Se una manca o è vuota, il client lancia `Error` prima di `initializeApp`.
+`src/lib/firebase.ts` controlla **quando il modulo viene importato** quattro variabili Firebase Web obbligatorie. Se una manca o è vuota, l'import fallisce con `Error` prima di `initializeApp`. Questo non avvia Firebase durante il bootstrap pubblico guest/Kinde, che non importa il provider legacy.
 
 | Variabile | Stato corrente | Note |
 |---|---|---|
@@ -40,7 +40,7 @@ Non trattare tutte le variabili Firebase/App Check/Admin come un unico blocco ob
 
 Realtime Database, Firebase Storage e Cloud Messaging non sono importati dal runtime: `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_STORAGE_BUCKET` e `VITE_FIREBASE_MESSAGING_SENDER_ID` sono ritirati dal contratto client.
 
-`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione pubblica per raggiungere il backend trusted Vercel; non è una credenziale Firebase. Il build Firebase Hosting Production la richiede e ne controlla l'origin atteso. Il client **MUST NOT** ripiegare su un host hardcoded quando è assente: i chiamanti HTTP falliscono prima del fetch se la variabile non è configurata; i flussi che controllano la disponibilità del backend restano inerti.
+`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione pubblica per raggiungere il backend trusted Vercel legacy; non è una credenziale Firebase. **Anche il build Cloudflare Static Assets** nel workflow `.github/workflows/cloudflare-candidate.yml` la richiede tuttora e ne controlla l'origin storico atteso, oltre al build Firebase Hosting Production. `src/lib/backendApi.ts` la valida e i trasporti Firebase legacy la usano per le API trusted. La sua presenza nel bundle o nella build **non prova** chiamate Vercel dal percorso pubblico guest/Kinde. Il client **MUST NOT** ripiegare su un host hardcoded quando è assente: i chiamanti HTTP falliscono prima del fetch se la variabile non è configurata; i flussi che controllano la disponibilità del backend restano inerti.
 
 **MUST:** l'accesso Vite alle env client resta statico (`import.meta.env.VITE_FIREBASE_API_KEY` ecc.). Non sostituirlo con `import.meta.env[key]`.
 
