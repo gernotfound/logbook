@@ -3,6 +3,10 @@
 > **Registro di evidenze e decisioni dei fornitori, non inventario live.** I checkpoint rimangono datati; il rilascio/ledger più recente verificato è nella [guida corrente](current-guide.md) e il lavoro residuo nella [#1063](https://github.com/gernotfound/logbook/issues/1063). Una configurazione precedente al fresh start o alla `0023` non va riutilizzata per operare. La provenienza è mantenuta nelle PR/run e nel [registro Cloudflare](cloudflare-current-state.md); non duplicare ogni aggiornamento in tutti e tre i documenti.
 
 
+## CF-05 / CF-08 — custodia della chiave, 05/12/2026
+
+Il proprietario ha riconfermato che la copia riservata indicata il 19/11 è accessibile anche in assenza di Cloudflare. Il controllo del Worker API ha rilevato il binding `secret_text`. Non sono stati acquisiti valori né impronte. La corrispondenza crittografica resta aperta. La D1 applicativa non conteneva ADK, documenti fitness o ricevute. Recovery era sigillata alla generazione 1. [Protocollo e limiti della prova](cloudflare-d1-recovery.md#primo-campione-e-custodia).
+
 **Checkpoint storico CF-09 (03/12/2026):** rilascio documentale [#1657](https://github.com/gernotfound/logbook/pull/1657), frontend Static Assets con smoke e ledger allora **22/5**. Dettagli verificabili nel [checkpoint CF-09 conservato](cloudflare-current-state.md#cf-09--contesto-allineato-e-static-assets-28950-readback-03122026). Superato dal rilascio/ledger descritti nella guida corrente; nessun GO fitness era derivato dal rilascio.
 
 ## CF-03 — schema D1 applicativa Production dopo la 0022 (readback 03/12/2026)

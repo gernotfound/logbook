@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,19 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { withFixture } from './cf02-documents-fixture.mjs';
 import { inspectOfflineRecoverySqlitePair } from '../../scripts/check-cloudflare-recovery-sqlite-snapshot.mjs';
-
-function addRealD1ProviderMetadata(sqlite, migrationDirectory) {
-  // A D1-managed SQLite image has two provider-owned tables in addition to
-  // application migrations. This fixture mirrors read-only provider metadata.
-  sqlite.exec('CREATE TABLE _cf_KV (\n        key TEXT PRIMARY KEY,\n        value BLOB\n      ) WITHOUT ROWID');
-  sqlite.exec('CREATE TABLE "d1_migrations"(\n\t\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tname       TEXT UNIQUE,\n\t\tapplied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\n)');
-  const names = readdirSync(new URL(migrationDirectory, import.meta.url))
-    .filter(name => /^[0-9]{4}_[a-z0-9_]+\.sql$/.test(name)).sort();
-  for (const [index, name] of names.entries()) {
-    sqlite.prepare('INSERT INTO d1_migrations (id, name) VALUES (?, ?)').run(index + 1, name);
-  }
-  return names.length;
-}
+import { addRealD1ProviderMetadata } from './current-d1-schema.mjs';
 
 void test('REST-4: cold SQLite copy checks full schema, data integrity and external sealed generation', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-sqlite-'));
