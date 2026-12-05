@@ -27,7 +27,7 @@ export function markdownTargets(markdown) {
 }
 
 // Match GitHub's heading fragments, including doubled hyphens and repeated titles.
-export function markdownAnchors(markdown) {
+function markdownAnchors(markdown) {
   const anchors = new Set();
   const duplicates = new Map();
   let fence = null;
