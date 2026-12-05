@@ -42,6 +42,7 @@ export function KindeCandidateGuestTransitionGate({
 }) {
     const [reservation, setReservation] = useState<Reservation>(readReservation);
     const [busy, setBusy] = useState(false);
+    const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
     const [error, setError] = useState(false);
     const [observed, setObserved] = useState(false);
     const [transferStep, setTransferStep] = useState<TransferStep>(null);
@@ -118,6 +119,7 @@ export function KindeCandidateGuestTransitionGate({
     };
 
     const begin = () => {
+        if (!confirmedAdultForRegistration) return;
         void run(async current => {
             if (inspectKindeGuestTransferReservation().kind !== 'absent') {
                 throw new Error('Un tentativo è già presente.');
@@ -253,6 +255,7 @@ export function KindeCandidateGuestTransitionGate({
             if (current()) {
                 setObserved(false);
                 setTransferStep(null);
+                setConfirmedAdultForRegistration(false);
             }
         });
     };
@@ -282,7 +285,13 @@ export function KindeCandidateGuestTransitionGate({
                     <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
                         Se Kinde riconosce un account già usato, i progressi ospite
                         non devono essere importati automaticamente.</p>
-                    <button className="btn btn-primary" type="button" disabled={busy}
+                    <label className="auth-registration-adult">
+                        <input type="checkbox" checked={confirmedAdultForRegistration}
+                            onChange={event => setConfirmedAdultForRegistration(event.target.checked)} />
+                        <span>Dichiaro di avere almeno 18 anni.</span>
+                    </label>
+                    <button className="btn btn-primary" type="button"
+                        disabled={busy || !confirmedAdultForRegistration}
                         onClick={begin}>Crea un account</button>
                 </div>
             )}

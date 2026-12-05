@@ -81,6 +81,16 @@ const mount = (issuerOrigin: string | null = ISSUER, onClose = vi.fn(),
     };
 };
 const candidateDialog = () => screen.findByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+const confirmAdultForRegistration = () => {
+    const checkbox = screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
+    const register = screen.getByRole('button', { name: 'Crea un account' });
+    expect(checkbox).toHaveProperty('checked', false);
+    expect(register).toHaveProperty('disabled', true);
+    fireEvent.click(register);
+    expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
+    fireEvent.click(checkbox);
+    expect(register).toHaveProperty('disabled', false);
+};
 
 describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => {
     beforeEach(() => {
@@ -212,6 +222,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(screen.queryByRole('button', { name: /Registrati con Kinde/ })).toBeNull();
         expect(screen.getByText(/Se Kinde riconosce un account già usato/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
+        confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         await waitFor(() => {
             expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
@@ -416,6 +427,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         mount();
         await candidateDialog();
+        confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo corrente' })).toBeTruthy();
@@ -525,7 +537,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             });
             mount();
             await candidateDialog();
-            fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
+            confirmAdultForRegistration();
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
             await waitFor(() => expect(capturedCurrent).not.toBeNull());
             expect(capturedCurrent!()).toBe(true);
             await act(async () => {
@@ -547,6 +560,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         const { onClose } = mount();
         await candidateDialog();
+        confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         await waitFor(() => expect(capturedCurrent).not.toBeNull());
         expect(capturedCurrent!()).toBe(true);
