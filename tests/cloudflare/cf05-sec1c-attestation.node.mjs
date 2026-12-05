@@ -83,3 +83,45 @@ void test('SEC-1C code is not reachable by the deployed API dispatcher or public
   assert.doesNotMatch(api, /sec1c-kek-proof|makeSec1cProof|\/__internal\/sec1c/i);
   assert.doesNotMatch(publicIngress, /sec1c|kek-proof/i);
 });
+
+void test('SEC-1C operator handler stays disabled, private-only, bounded and fail-closed', async () => {
+  const { default: handler } = await import('../../cloudflare/api/sec1c-operator-handler.mjs');
+  const { request, env } = await (async () => {
+    const signed = await createLocalSec1cChallenge();
+    return { request: signed.request, env: {
+      CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
+      CF05_SEC1C_OPERATOR_SESSION: signed.request.session,
+      CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey,
+      get DB() { throw Error('SEC-1C must never access D1'); },
+      get RECOVERY_DB() { throw Error('SEC-1C must never access Recovery'); },
+    } };
+  })();
+  const url = 'https://sec1c-operator.internal/__internal/sec1c/kek-proof';
+  const createRequest = (overrides = {}) => new Request(overrides.url ?? url, {
+    method: overrides.method ?? 'POST',
+    headers: overrides.headers ?? { 'content-type': 'application/json' },
+    ...(overrides.method === 'GET' ? {} : { body: overrides.body ?? JSON.stringify(request) }),
+  });
+  const denied = await handler.fetch(createRequest(), { ...env, CF05_SEC1C_ENABLED: undefined });
+  assert.equal(denied.status, 404);
+  assert.equal(denied.headers.get('cache-control'), 'no-store');
+  const ok = await handler.fetch(createRequest(), env);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('cache-control'), 'no-store');
+  assert.equal(await verifySec1cProof(request, await ok.json(), secret), true);
+  for (const altered of [
+    { url: 'https://thelogbook.me/__internal/sec1c/kek-proof' },
+    { url: url + '?debug=1' },
+    { method: 'GET' },
+    { headers: { 'content-type': 'application/json', origin: 'https://thelogbook.me' } },
+    { headers: { 'content-type': 'application/json', cookie: 'session=fake' } },
+    { headers: { 'content-type': 'application/json', authorization: 'Bearer fake' } },
+    { headers: { 'content-type': 'text/plain' } },
+    { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, challenge: 'AA' }) },
+    { headers: { 'content-type': 'application/json' }, body: 'x'.repeat(1025) },
+  ]) {
+    const response = await handler.fetch(createRequest(altered), env);
+    assert.ok(response.status === 404 || response.status === 403);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+});
