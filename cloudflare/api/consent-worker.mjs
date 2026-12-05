@@ -30,7 +30,7 @@ async function trustedClaims(request, env, route) {
     cookie: request.headers.get('cookie') ?? '',
     'x-csrf-token': request.headers.get('x-csrf-token') ?? '',
   });
-  const result = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL, { method: 'POST', headers }));
+  const result = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL, { method: 'POST', headers, signal: request.signal }));
   if (result.status < 200 || result.status >= 300) return { errorStatus: result.status === 429 ? 429 : result.status === 401 ? 401 : result.status === 403 ? 403 : 503 };
   const claims = result.claims;
   if (!claims || typeof claims !== 'object' || Array.isArray(claims)

@@ -40,7 +40,10 @@ function fixture() {
       recoveryLedger: migrations('../../cloudflare/recovery/migrations/'),
       controlBefore: control,
       appSchema: schema(app), recoverySchema: schema(recovery),
-      appStats: [{ wrappedKeys: 0, issuances: 0, principals: 1 }],
+      appStats: [{ wrappedKeys: 0, issuances: 0, principals: 1,
+        syncDocuments: 0, syncReceipts: 0, syncStateRevisions: 0 }],
+      appStatsAfter: [{ wrappedKeys: 0, issuances: 0, principals: 1,
+        syncDocuments: 0, syncReceipts: 0, syncStateRevisions: 0 }],
       controlAfter: structuredClone(control),
     };
     return { evidence, mainDb, recoveryDb };
@@ -52,7 +55,8 @@ void test('sealed Production inventory attests schema while operational readines
   const result = verifySealedProductionRecoveryInventory(evidence);
   assert.equal(result.result, 'consistent-sealed-inventory-only');
   assert.equal(result.operationalReadiness, 'not-attested');
-  assert.deepEqual(result.counts, { wrappedKeys: 0, issuances: 0, principals: 1 });
+  assert.deepEqual(result.counts, { wrappedKeys: 0, issuances: 0, principals: 1,
+    syncDocuments: 0, syncReceipts: 0, syncStateRevisions: 0 });
   assert.ok(result.limitations.includes('KEK-cold-restore'));
   assert.ok(result.limitations.includes('external-generation-pin'));
 });
@@ -89,6 +93,12 @@ void test('sealed Production inventory rejects substitution, drift, opening and 
       x.name === 'recovery_account_erasure_block_fitness'
         ? { ...x, sql: x.sql.replace('BEGIN', 'WHEN 1\nBEGIN') } : x) },
     { appStats: [{ ...evidence.appStats[0], issuances: -1 }] },
+    { appStatsAfter: [{ ...evidence.appStatsAfter[0], syncDocuments: 1 }] },
+    { appStatsAfter: [{ ...evidence.appStatsAfter[0], syncReceipts: 1 }] },
+    { appStatsAfter: [{ ...evidence.appStatsAfter[0], syncStateRevisions: 1 }] },
+    { appStatsAfter: [{ ...evidence.appStatsAfter[0], syncStateRevisions: -1 }] },
+    { appStatsAfter: [{ ...evidence.appStatsAfter[0], syncStateRevisions: '0' }] },
+    { appStatsAfter: undefined },
   ];
   for (const change of cases) assert.throws(
     () => verifySealedProductionRecoveryInventory({ ...evidence, ...change }),
@@ -100,6 +110,9 @@ void test('operator Production inspector submits only read-only SELECT queries a
   const { evidence, mainDb, recoveryDb } = fixture();
   const seen = [];
   let controls = 0;
+  let appStatsReads = 0;
+  let injectAppWrite = false;
+  let committedDuringSchemaScan = false;
   const request = async (url, options) => {
     const path = new URL(url).pathname;
     assert.ok(path.includes(mainDb.database_id) || path.includes(recoveryDb.database_id),
@@ -117,9 +130,34 @@ void test('operator Production inspector submits only read-only SELECT queries a
       assert.doesNotMatch(sql, /;|--|\/\*/);
       seen.push(sql);
       let result;
-      if (sql.includes('sqlite_schema')) result = app ? evidence.appSchema : evidence.recoverySchema;
+      if (sql.includes('sqlite_schema')) {
+        // A concurrent application commit occurs after the first witness,
+        // during the DDL inventory, with the same number of rows.
+        if (app && injectAppWrite) committedDuringSchemaScan = true;
+        result = app ? evidence.appSchema : evidence.recoverySchema;
+      }
       else if (sql.includes('d1_migrations')) result = app ? evidence.appLedger : evidence.recoveryLedger;
-      else if (sql.includes('cloud_account_keys')) result = evidence.appStats;
+      else if (sql.includes('cloud_account_keys')) {
+        appStatsReads++;
+        if (appStatsReads === 1) {
+          // Execute the actual preflight SELECT against the current migrations,
+          // rather than relying solely on a hand-written mock result.
+          const sqlite = new DatabaseSync(':memory:');
+          try {
+            applyCurrentD1Schema(sqlite);
+            const observed = sqlite.prepare(sql).get();
+            assert.deepEqual(Object.keys(observed).sort(),
+              Object.keys(evidence.appStats[0]).sort());
+            for (const value of Object.values(observed)) {
+              assert.ok(Number.isSafeInteger(value) && value >= 0);
+            }
+          } finally { sqlite.close(); }
+        }
+        // The second read must detect the simulated revision advance.
+        result = committedDuringSchemaScan
+          ? [{ ...evidence.appStats[0], syncStateRevisions: 1 }]
+          : evidence.appStats;
+      }
       else { result = controls++ === 0 ? evidence.controlBefore : evidence.controlAfter; }
       payload = { success: true, result: [{ success: true, results: result }] };
     } else {
@@ -132,7 +170,20 @@ void test('operator Production inspector submits only read-only SELECT queries a
   const status = await inspectSealedProductionRecovery(args);
   assert.equal(status.operationalReadiness, 'not-attested');
   assert.equal(controls, 2, 'bracket application reads with both Recovery observations');
-  assert.equal(seen.length, 7);
+  assert.equal(appStatsReads, 2, 'inspect application writes twice inside Recovery brackets');
+  assert.equal(seen.length, 8);
+  const witnessIndexes = seen.flatMap((sql, index) =>
+    sql.includes('cloud_account_keys') ? [index] : []);
+  assert.equal(witnessIndexes.length, 2);
+  for (const index of seen.flatMap((sql, pos) =>
+    sql.includes('d1_migrations') || sql.includes('sqlite_schema') ? [pos] : [])) {
+    assert.ok(witnessIndexes[0] < index && index < witnessIndexes[1],
+      'both schema and ledger must be bracketed by application witnesses');
+  }
+  injectAppWrite = true;
+  await assert.rejects(inspectSealedProductionRecovery(args),
+    /Application D1 counts\/revisions changed during bounded readback/,
+    'an in-flight application revision with unchanged counts must stop attestation');
   await assert.rejects(inspectSealedProductionRecovery({ ...args, request: async () =>
     new Response('denied', { status: 403 }) }), /HTTP 403/);
 });

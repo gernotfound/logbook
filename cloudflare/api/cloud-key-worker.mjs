@@ -54,7 +54,7 @@ async function authorize(request, env, route) {
   };
   let result;
   try {
-    result = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL, { method: 'POST', headers }));
+    result = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL, { method: 'POST', headers, signal: request.signal }));
   } catch {
     return { status: 503 };
   }
