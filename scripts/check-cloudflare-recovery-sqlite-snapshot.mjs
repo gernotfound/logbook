@@ -23,9 +23,25 @@ function requireGeneration(value) {
   return Number(value);
 }
 
+function requireNoSidecars(filename) {
+  // A read-only SQLite connection still reads WAL content from an active
+  // writer. The main .sqlite file can remain unchanged while those writes
+  // are visible, so a cold single-file snapshot must reject any sidecar.
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    try {
+      lstatSync(filename + suffix);
+    } catch (error) {
+      if (error?.code === 'ENOENT') continue;
+      throw error;
+    }
+    assert.fail('SQLite snapshot has journal/WAL sidecar; checkpoint and close writer first');
+  }
+}
+
 function inspectFile(path) {
   assert.ok(typeof path === 'string' && path.length > 0, 'local SQLite path required');
   const filename = resolve(path);
+  requireNoSidecars(filename);
   const stat = lstatSync(filename, { bigint: true });
   assert.ok(stat.isFile() && stat.size > 0n && stat.nlink === 1n,
     'regular unlinked local SQLite file required');
