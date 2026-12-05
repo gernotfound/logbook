@@ -6,7 +6,7 @@ Questa guida descrive il **trasporto account Firebase/Firestore legacy ancora pr
 
 `local-pending` è uno **stato del client** (`syncHealth`), non il formato del journal e, da solo, **non prova** che un batch sia presente e durevole in IndexedDB. Una barriera preliminare può segnalare `local-pending` prima della lettura dell'envelope; dopo un errore di trasporto, la classificazione richiede invece la prova del batch riproducibile. Non usare un indicatore UI come attestazione di persistenza o consegna.
 
-## Comportamento corrente
+## Comportamento del trasporto Firebase conservato (non pubblico)
 
 Il journal owner-scoped rimane persistito nell'archivio locale cifrato e il client gestisce i tentativi di replica. Il Service Worker non legge credenziali, stato utente o journal e non invia comandi di replay.
 
