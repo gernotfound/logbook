@@ -73,7 +73,7 @@ async function sessionStatus(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return json('unavailable', 503);
   try {
     const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
-      method: 'POST',
+      method: 'POST', signal: request.signal,
       headers: {
         origin: env.APP_ORIGIN,
         'x-original-method': 'POST',
@@ -109,7 +109,7 @@ async function guestTransferStatus(request, env) {
     || !env.DB || typeof env.DB.withSession !== 'function') return json('unavailable', 503);
   try {
     const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
-      method: 'POST', headers: {
+      method: 'POST', signal: request.signal, headers: {
         origin: env.APP_ORIGIN, 'x-original-method': 'POST',
         'x-original-route': '/v1/auth/guest-transfer/status',
         cookie: request.headers.get('cookie') ?? '',

@@ -135,7 +135,7 @@ async function authorize(request, env, route) {
   if (initialPilotRequired) headers.set('x-logbook-private-initial-pilot', 'v1');
   let response;
   try {
-    response = await fetchPrivateAuthGate(env.AUTH_GATE, new Request('https://auth-gate.internal/__internal/authorize', { method: 'POST', headers }));
+    response = await fetchPrivateAuthGate(env.AUTH_GATE, new Request('https://auth-gate.internal/__internal/authorize', { method: 'POST', headers, signal: request.signal }));
   } catch { throw new BadInput('auth-unavailable', 503); }
   if (response.status === 429) throw new BadInput('rate-limited', 429);
   if (response.status === 401 || response.status === 403) throw new BadInput('unauthorized', response.status);

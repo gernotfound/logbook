@@ -193,6 +193,99 @@ void test('CF-07: stalled AuthGate response headers are subject to a total deadl
   assert.equal(aborted, true);
 });
 
+void test('CF-07: AuthGate does not start a private exchange after caller cancellation', async () => {
+  const disconnect = new AbortController();
+  disconnect.abort();
+  let requests = 0;
+  await assert.rejects(
+    fetchPrivateAuthGate({ fetch() {
+      requests++;
+      return Promise.resolve(new Response('{}'));
+    } }, new Request(AUTH_GATE_REQUEST, { method: 'POST', signal: disconnect.signal })),
+    /auth-gate-unavailable/,
+  );
+  assert.equal(requests, 0, 'an abandoned request cannot consume private AuthGate quota');
+});
+
+void test('CF-07: caller cancellation interrupts stalled private AuthGate headers', async () => {
+  const disconnect = new AbortController();
+  let enter;
+  const entered = new Promise(resolve => { enter = resolve; });
+  let aborted = 0;
+  const pending = fetchPrivateAuthGate({ fetch(request) {
+    request.signal.addEventListener('abort', () => { aborted++; }, { once: true });
+    enter();
+    return new Promise(() => {}); // The private binding ignores cancellation.
+  } }, new Request(AUTH_GATE_REQUEST, { method: 'POST', signal: disconnect.signal }));
+  await entered;
+  const started = Date.now();
+  disconnect.abort();
+  await assert.rejects(pending, /auth-gate-unavailable/);
+  assert.ok(Date.now() - started < 1500, 'do not wait for the ten-second AuthGate timeout');
+  assert.equal(aborted, 1, 'abort the underlying service request');
+});
+
+void test('CF-07: caller cancellation interrupts a stalled private claims body', async () => {
+  const disconnect = new AbortController();
+  let notifyPull;
+  let cancellations = 0;
+  const pulling = new Promise(resolve => { notifyPull = resolve; });
+  const body = new ReadableStream({
+    pull() {
+      notifyPull();
+      return new Promise(() => {});
+    },
+    cancel() {
+      cancellations++;
+      return new Promise(() => {});
+    },
+  }, { highWaterMark: 0 });
+  const pending = fetchPrivateAuthGate({ async fetch() {
+    return new Response(body, { status: 200 });
+  } }, new Request(AUTH_GATE_REQUEST, { method: 'POST', signal: disconnect.signal }));
+  await pulling;
+  const started = Date.now();
+  disconnect.abort();
+  await assert.rejects(pending, /auth-gate-read-timeout/);
+  assert.ok(Date.now() - started < 1500, 'do not wait for the idle body deadline');
+  assert.equal(cancellations, 1, 'best-effort cancellation must not block');
+  assert.equal(body.locked, false);
+});
+
+void test('CF-07: private API aborts its AuthGate exchange when the client disconnects', async () => {
+  const disconnect = new AbortController();
+  let enter;
+  const entered = new Promise(resolve => { enter = resolve; });
+  let aborts = 0;
+  let databaseCalls = 0;
+  const env = {
+    API_ORIGIN: ORIGIN,
+    DB: {
+      prepare() { databaseCalls++; throw new Error('D1 must remain untouched'); },
+      batch() { databaseCalls++; throw new Error('D1 must remain untouched'); },
+    },
+    AUTH_GATE: { fetch(request) {
+      request.signal.addEventListener('abort', () => { aborts++; }, { once: true });
+      enter();
+      return new Promise(() => {}); // The private fetch ignores its signal.
+    } },
+  };
+  const pending = apiWorker.fetch(new Request(ORIGIN + '/v1/sync/control', {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: '{}',
+    signal: disconnect.signal,
+  }), env);
+  await entered;
+  const started = Date.now();
+  disconnect.abort();
+  const response = await pending;
+  assert.equal(response.status, 503, 'no successful authorization after disconnect');
+  assert.ok(Date.now() - started < 1500);
+  assert.equal(aborts, 1, 'the original signal reached the nested private fetch');
+  assert.equal(databaseCalls, 0, 'authorization did not reach business D1');
+});
+
 void test('CF-07: oversized AuthGate claims fail closed across public session and private API', async () => {
   const handler = createKindeHttpHandler();
   const gate = { async fetch() {

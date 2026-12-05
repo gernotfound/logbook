@@ -25,7 +25,7 @@ function externalGeneration(env) {
 
 async function verifiedDeletionClaims(request, env) {
   const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
-    method: 'POST', headers: {
+    method: 'POST', signal: request.signal, headers: {
       origin: env.APP_ORIGIN, 'x-original-method': 'POST',
       'x-original-route': '/v1/account/deletion/start',
       cookie: request.headers.get('cookie') ?? '',

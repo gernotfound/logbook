@@ -53,9 +53,13 @@ esatto di nome, tipo, tabella e DDL degli oggetti di entrambe le D1 con il
 risultato delle migrazioni applicate a SQLite in memoria, `sealed/generation=1`,
 assenza di floor,
 cutoff e deny, due letture del controllo Recovery uguali che racchiudono
-l'inventario applicativo. Il conteggio delle chiavi wrapped, issuance e identità
-è un numero aggregato, **non** una prova della loro recuperabilità. Un mismatch,
-drift o errore API fallisce chiuso. Le due letture non creano uno snapshot
+l'inventario applicativo. All'interno di queste letture il verificatore confronta
+**due aggregati applicativi** (chiavi wrapped, issuance, identità, documenti,
+ricevute e somma delle revisioni sync): una scrittura osservabile durante
+l'inventario deve bloccare il preflight. Questi contatori non sono una prova
+di recuperabilità e non rilevano ogni modifica in-place, aggiornamento ABA
+o scrittura fuori dalla finestra di lettura. Un mismatch, drift o errore API
+fallisce chiuso. Le letture non creano uno snapshot
 atomico cross-D1, non escludono un rollback ABA fra controlli e non attestano
 custodia esterna, cold-restore KEK, pin, IAM o readiness di rollout. Se il
 registro è già stato aperto, questo **preflight della sola baseline sigillata**
