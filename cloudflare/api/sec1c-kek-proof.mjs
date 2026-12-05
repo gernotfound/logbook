@@ -74,20 +74,26 @@ export async function makeSec1cProof(challenge, env, { nowMs = Date.now(), crypt
 // The custodian runs this OFFLINE with the independent KEK copy. Never print,
 // upload or log the secret, decrypted plaintext, proof or intermediate buffers.
 export async function verifySec1cProof(challenge, proof, independentSecret,
-  { nowMs = Date.now(), cryptoImpl = crypto } = {}) {
+  { cryptoImpl = crypto } = {}) {
   let plaintext;
+  let iv;
+  let ciphertext;
+  let tag;
+  let expected;
+  let combined;
   try {
     const c = challengeShape(challenge);
     if (!exact(proof, ['format','session','challenge','expiresAtMs','iv','ciphertext','tag'])
       || proof.format !== PROOF_FORMAT
       || c.session !== proof.session || c.challenge !== proof.challenge
-      || c.expiresAtMs !== proof.expiresAtMs || !Number.isSafeInteger(nowMs)
-      || c.expiresAtMs <= nowMs || c.expiresAtMs - nowMs > MAX_LIFETIME_MS) return false;
-    const iv = decode(proof.iv, 12);
-    const ciphertext = decode(proof.ciphertext, 32);
-    const tag = decode(proof.tag, 16);
-    const expected = decode(c.challenge, 32);
-    const combined = new Uint8Array(48);
+      || c.expiresAtMs !== proof.expiresAtMs) return false;
+    // Expiration is enforced when the Worker creates the proof. A custodian
+    // can authenticate the already issued proof later on an offline device.
+    iv = decode(proof.iv, 12);
+    ciphertext = decode(proof.ciphertext, 32);
+    tag = decode(proof.tag, 16);
+    expected = decode(c.challenge, 32);
+    combined = new Uint8Array(48);
     combined.set(ciphertext); combined.set(tag, 32);
     const key = await aesKey(independentSecret, cryptoImpl);
     plaintext = new Uint8Array(await cryptoImpl.subtle.decrypt({
@@ -95,10 +101,11 @@ export async function verifySec1cProof(challenge, proof, independentSecret,
     }, key, combined));
     let diff = plaintext.length ^ expected.length;
     for (let i = 0; i < 32; i++) diff |= (plaintext[i] ?? 0) ^ expected[i];
-    expected.fill(0); combined.fill(0); ciphertext.fill(0); tag.fill(0);
     return diff === 0;
   } catch { return false; }
-  finally { plaintext?.fill(0); }
+  finally {
+    for (const bytes of [plaintext, expected, combined, ciphertext, tag, iv]) bytes?.fill(0);
+  }
 }
 
 export async function createLocalSec1cChallenge({ cryptoImpl = crypto, nowMs = Date.now() } = {}) {
