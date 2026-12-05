@@ -11,6 +11,7 @@ import { inspectRestoredD1Census } from '../../cloudflare/recovery/restore-censu
 import { armIndependentAccountErasureDenial } from '../../cloudflare/recovery/account-erasure-denials.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
+import { attempt, call, owner as fixtureOwner, withFixture } from './cf02-documents-fixture.mjs';
 import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasure-target.mjs';
 import { createKindeErasureTargetWriter } from '../../cloudflare/jobs/kinde-erasure-target-store.mjs';
 import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from '../../cloudflare/jobs/kinde-account-erasure-requests.mjs';
@@ -440,6 +441,59 @@ void test('REST-2: a post-bookmark identity-only principal disappears from resto
     restored?.close();
     app.close();
     ledger.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+void test('REST-2: an acknowledged encrypted commit disappears after a whole-D1 rollback without changing independent owner floors', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-receipt-rollback-'));
+  const snapshotPath = join(dir, 'before-ack.sqlite');
+  try {
+    await withFixture(async (db, _second, fence) => {
+      const current = new D1Sqlite(db.sqlite);
+      const independent = new D1Sqlite(fence.sqlite);
+      addOwner(db.sqlite, 'owner-a');
+      await enrollIndependentOwner(independent, 'owner-a');
+      await recordVerifiedInitialConsent(current, independent, 'owner-a');
+
+      // SQLite's real trigger/receipt contract is exercised by the same
+      // candidate Worker used for normal encrypted commits, not direct inserts.
+      db.sqlite.prepare('VACUUM INTO ?').run(snapshotPath);
+      const batchId = 'batch000000008802';
+      const commit = await call(db, 'commit', attempt(batchId, 1, 0,
+        ['nutrition_months/2026-12']));
+      assert.equal(commit.status, 200);
+      const state = sqlite => sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?')
+        .get(fixtureOwner).revision;
+      const receipt = sqlite => sqlite.prepare('SELECT committed_revision FROM sync_receipts WHERE uid=? AND batch_id=?')
+        .get(fixtureOwner, batchId);
+      const document = sqlite => sqlite.prepare('SELECT envelope_json,revision FROM sync_documents WHERE uid=? AND path=?')
+        .get(fixtureOwner, 'nutrition_months/2026-12');
+      assert.equal(state(db.sqlite), 1);
+      assert.equal(receipt(db.sqlite)?.committed_revision, 1);
+      assert.equal(document(db.sqlite)?.revision, 1);
+
+      fence.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
+      const restored = new DatabaseSync(snapshotPath);
+      try {
+        restored.exec('PRAGMA foreign_keys=ON');
+        assert.equal(state(restored), 0);
+        assert.equal(receipt(restored), undefined);
+        assert.equal(document(restored), undefined);
+        assert.deepEqual(await inspectRestoredD1Census(current, independent), {
+          outcome: 'consistent-for-diagnostics-only',
+        });
+        assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(restored), independent), {
+          outcome: 'consistent-for-diagnostics-only',
+        });
+        assert.equal(state(db.sqlite), 1);
+        assert.equal(receipt(db.sqlite)?.committed_revision, 1);
+        assert.equal(document(db.sqlite)?.revision, 1);
+      } finally {
+        restored.close();
+      }
+    });
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

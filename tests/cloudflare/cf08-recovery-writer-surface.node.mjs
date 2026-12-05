@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  inspectReviewedWriterSources, staticD1CallCounts, staticWriterTargets, verifyCurrentRecoveryWriterSurface,
+} from '../../scripts/check-cloudflare-recovery-writer-surface.mjs';
+
+void test('REST-1 writer inventory covers current candidate code without blessing Production quiescence', () => {
+  const result = verifyCurrentRecoveryWriterSurface();
+  assert.equal(result.outcome, 'static-writer-surface-matches-reviewed-candidate-only');
+  assert.equal(result.operationalReadiness, 'not-attested');
+  assert.ok(result.modules >= result.writerModules);
+  assert.ok(result.writerModules >= 20);
+});
+
+void test('REST-1 writer inventory rejects unknown writer files and newly introduced table targets', () => {
+  const extra = inspectReviewedWriterSources({
+    'api/new-backup-writer.mjs': "await env.DB.prepare('INSERT INTO auth_sessions VALUES (?)').run();",
+  });
+  assert.ok(extra.includes('unreviewed-writer:api/new-backup-writer.mjs'));
+  const addedTable = inspectReviewedWriterSources({
+    'auth/session-issuer.mjs': "INSERT INTO auth_sessions; UPDATE unforeseen_session_log SET x=1",
+  });
+  assert.ok(addedTable.includes('writer-targets-changed:auth/session-issuer.mjs'));
+  const removed = inspectReviewedWriterSources({
+    'auth/session-issuer.mjs': "SELECT uid FROM auth_principals",
+  });
+  assert.ok(removed.includes('writer-targets-changed:auth/session-issuer.mjs'));
+  const dynamic = inspectReviewedWriterSources({
+    'jobs/kinde-account-erasure-app-step.mjs': 'DELETE FROM ' + '$' + '{name}',
+  });
+  assert.ok(dynamic.includes('dynamic-writer-contract-changed:jobs/kinde-account-erasure-app-step.mjs'));
+});
+
+void test('REST-1 writer inventory catches unreviewed dynamic SQL and does not confuse ON CONFLICT with a table', () => {
+  assert.deepEqual(staticWriterTargets(
+    'INSERT INTO auth_sessions (token_hash) VALUES (?) ON CONFLICT DO UPDATE SET value=1',
+  ), ['auth_sessions']);
+  assert.deepEqual(staticWriterTargets('DELETE FROM ' + '$' + '{unsafeDynamicTable}'),
+    ['$' + '{unsafeDynamicTable}']);
+  const changed = inspectReviewedWriterSources({
+    'api/cloud-key-store.mjs': 'INSERT INTO cloud_account_keys; DELETE FROM ' + '$' + '{unsafeDynamicTable}',
+  });
+  assert.ok(changed.includes('writer-targets-changed:api/cloud-key-store.mjs'));
+  const probe = inspectReviewedWriterSources({
+    'cf00/contract.mjs': "INSERT INTO cf00_control VALUES('synthetic')",
+  });
+  assert.ok(!probe.some(item => item === 'unreviewed-writer:cf00/contract.mjs'));
+});
+
+void test('REST-1 dynamic SQL built from pieces still requires an explicit D1 callsite review', () => {
+  const hiddenSql = [
+    "const query = 'INS' + 'ERT INTO audit_history VALUES (?)';",
+    'await env.DB.prepare(query).bind(1).run();',
+  ].join('\\n');
+  assert.deepEqual(staticWriterTargets(hiddenSql), []);
+  assert.deepEqual(staticD1CallCounts(hiddenSql), [1, 0, 0, 0]);
+  const unknown = inspectReviewedWriterSources({ 'api/new-hidden-writer.mjs': hiddenSql });
+  assert.ok(unknown.includes('unreviewed-d1-callsite:api/new-hidden-writer.mjs'));
+
+  const existing = inspectReviewedWriterSources({
+    'auth/session-issuer.mjs': "INSERT INTO auth_sessions; await db.prepare('INSERT INTO auth_sessions').run();"
+      + " const sql = 'INS' + 'ERT INTO audit_history'; await db.prepare(sql).run();",
+  });
+  assert.ok(!existing.includes('writer-targets-changed:auth/session-issuer.mjs'));
+  assert.ok(existing.includes('d1-callsite-count-changed:auth/session-issuer.mjs'));
+
+  const reviewRead = inspectReviewedWriterSources({
+    'recovery/restore-census.mjs': "await restoredDb.prepare('SELECT uid FROM auth_principals').all();",
+  });
+  assert.ok(reviewRead.includes('d1-callsite-count-changed:recovery/restore-census.mjs'));
+  const noSql = inspectReviewedWriterSources({
+    'api/new-helper.mjs': 'export const noop = () => true;',
+  });
+  assert.ok(!noSql.some(item => item === 'unreviewed-d1-callsite:api/new-helper.mjs'));
+});

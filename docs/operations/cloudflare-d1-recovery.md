@@ -163,6 +163,116 @@ censimento locale può ricostruire una storia esterna mancante. Anche un
 risultato coerente resta `consistent-for-diagnostics-only`, non GO restore,
 backup completo o prova di RPO nullo.
 
+## REST-1 — writer D1 e continuità dopo il bookmark (audit del 05/12/2026)
+
+**Perimetro verificato sul codice di `main 2c311cf0`:** moduli
+`cloudflare/{auth,api,jobs,recovery}/*.mjs`, migrazioni D1 e test
+`cf08-independent-owner-fence.node.mjs`,
+`cf08-restore-preflight.node.mjs`. L'[inventario tabellare già
+verificato](cloudflare-d1-data-inventory.json) copre classificazione,
+colonne e collegamenti owner; **non è una cronologia delle scritture**.
+Le migrazioni includono trigger che compiono operazioni implicite
+(ad esempio l'emissione del marker ADK e la cancellazione terminale).
+La tabella seguente censisce le famiglie principali di **writer
+applicativi**, non pretende di attestare che non esistano ingressi
+operatori, migrazioni manuali o scritture concorrenti esterne.
+
+| Boundary e sorgenti verificati | Scritture che possono avvenire dopo il bookmark | Perché i floor Recovery non bastano |
+| --- | --- | --- |
+| **Kinde/Auth**: `auth/kinde-oauth-flow.mjs`, `auth/kinde-principal-provisioner.mjs`, `auth/session-issuer.mjs`, `auth/kinde-deletion-attempts.mjs`, `auth/kinde-deletion-webhook.mjs`, `auth/kinde-foreground-activity.mjs`, `api/logout-worker.mjs` | OAuth attempts, principal nuovo (anche guest-only), binding guest, sessioni e revoche, attività, callback di cancellazione | Principal identity-only e sessioni possono nascere/scomparire senza alcuna modifica al floor del consenso. La perdita del cookie non ricostruisce la decisione del provider. |
+| **Salute/chiavi**: `api/consent-worker.mjs`, `api/cloud-key-store.mjs` e trigger `cloud_key_issue_marker` | Consenso, generazioni, richiesta revoca, ADK wrapped e marker immutabile | Un floor può bloccare la resurrezione di un consenso ritirato; non ricostruisce una ADK eliminata né un'ADK emessa dopo lo snapshot. |
+| **Sync/repliche**: `api/d1-document-store.mjs`, `api/replica-maintenance.mjs` | Documenti ciphertext, `sync_state`, ricevute ACK, mutazioni CAS e lease/slot/clock delle repliche | Ripristinare la revisione precedente può perdere una scrittura confermata e rendere riutilizzabile una CAS già consumata, anche per un altro dispositivo/owner. |
+| **Job account/erasure**: `jobs/health-erasure-worker.mjs`, `jobs/kinde-account-erasure-{requests,app-step,provider-step,scheduler}.mjs`, `jobs/kinde-erasure-target-store.mjs`, `jobs/kinde-inactivity-{dry-run,enqueue,enqueue-scheduler}.mjs` | Intenti, target, progressi, ricevute provider, checkpoint, cancellazioni fisiche e stato dei retry | La fonte esterna di deny tutela alcune decisioni terminali, ma non ricostruisce tutte le fasi dei job né un ACK di Kinde perduto con la D1 applicativa. |
+| **Recovery indipendente**: `recovery/independent-owner-fence.mjs`, `recovery/account-erasure-denials.mjs`, `recovery/terminal-erasure-cutoff.mjs` e trigger SQL | Floor owner, deny account, cutoff e generazioni | Le due D1 sono transazioni e domini di guasto distinti: un controllo coerente dei floor non è un journal applicativo completo né uno snapshot atomico cross-D1. |
+
+**Guardrail automatico sul codice candidato:**
+`node scripts/check-cloudflare-recovery-writer-surface.mjs`
+confronta i moduli mutanti e i target SQL letterali delle superfici
+`cloudflare/api`, `auth`, `jobs` e `recovery` con una
+mappa esplicita. Controlla inoltre il numero dei punti di accesso D1
+(`prepare`, `exec`, `batch`, `withSession`) di tutti i moduli candidati
+che già interrogano D1, inclusi quelli di sola lettura: una nuova query
+costruita concatenando stringhe, non riconoscibile tramite il verbo SQL,
+richiede comunque revisione quando introduce un punto di accesso.
+Non aggiunge una nuova sorgente dati Production.
+I writer dinamici di pulizia account/salute devono mantenere la derivazione
+dalle allowlist già sottoposte a revisione. Il test
+`cf08-recovery-writer-surface.node.mjs` impedisce che una nuova
+tabella o un nuovo modulo writer letterale venga introdotto senza
+aggiornare il perimetro di audit. La prova distinta
+`cf06-d1-data-inventory.node.mjs` presidia schema, FK e
+classificazione delle tabelle; le migrazioni/trigger vengono verificate
+dalla baseline SQL del progetto. I writer sintetici
+`cloudflare/cf00` sono esclusi soltanto perché il manifesto
+testato li vincola a una D1 locale separata dalla Production.
+
+**Limite del guardrail:** il controllo sintattico dei punti di accesso
+non è un parser semantico; una riscrittura dello stesso punto di accesso
+senza variazione del conteggio, alias o SQL interamente generato possono
+sfuggire al test. Il controllo statico non dimostra che un
+provider, un operatore o SQL generato non aggiungano mutazioni; non osserva
+richieste già ammesse o scritture fra D1, né garantisce che una sospensione
+di route impedisca tutti i commit. Un esito verde resta
+`operationalReadiness=not-attested`: non autorizza export,
+Time Travel, apertura Recovery o pubblicazione fitness.
+
+**Controprove già nel repository:** il test di rollback identity-only
+perde un principal e una sessione introdotti dopo la copia; un secondo
+test perde la sessione dell'altro owner; `replica/cancel` può tornare
+eseguibile dopo rollback della sola D1 app. La regressione REST-2
+aggiunta nel candidato successivo a `main 2c311cf0` attraversa il
+**vero handler di commit cifrato candidato** con receipt e documento
+su SQLite/schema corrente e confronta stato vivo e vecchia immagine:
+anche in tal caso il census dei floor può rimanere
+`consistent-for-diagnostics-only` dopo la perdita della ricevuta.
+Questo esito non è un permesso di restore né un ACK sostitutivo.
+
+**Conclusione tecnica (REST-1 ancora PARZIALE):** serve una fonte
+autenticata indipendente delle **identità, sessioni, chiavi,
+documenti e ricevute** create, mutate o cancellate dopo lo snapshot;
+in alternativa, prova indipendente completa di **nessuna** di tali
+scritture per l'intero intervallo, compresi job e richieste in volo.
+Il semplice bitmap dei floor, un hash delle copie, un bookmark o due
+SELECT uguali non soddisfano la condizione. In assenza di questa
+provenienza e di una barriera cross-D1 verificata, **STOP su Time Travel
+in place**; i dataset correnti non possono essere sostituiti per
+«riparare» un solo owner. Non introdurre un secondo writer sanitario,
+un archivio di token, cron, provider a pagamento o D1 Production test
+per colmare la lacuna senza progetto, threat model, misure e mandato.
+
+### REST-1 — confronto integrale di due coppie D1 SQLite a freddo (candidato)
+
+`node scripts/check-cloudflare-recovery-sqlite-continuity.mjs
+<app-checkpoint.sqlite> <recovery-checkpoint.sqlite> <app-corrente.sqlite> <recovery-corrente.sqlite>`
+
+Con `LOGBOOK_EXPECTED_RECOVERY_GENERATION` fornita **fuori dalle copie**,
+esamina due coppie locali **distinte** e a freddo (senza sidecar, symlink
+o hardlink) con l'intero schema e ledger D1 corrente, `integrity_check`,
+`foreign_key_check` e Recovery `sealed` alla stessa generazione esterna.
+Confronta *tutte* le tabelle persistite, comprese
+`auth_sessions`, `sync_documents`, `sync_receipts`, `_cf_KV`,
+`d1_migrations`, `sqlite_sequence` e quelle dei job, utilizzando impronte
+SHA-256 di ogni riga con tipi e lunghezze codificati. Le impronte delle
+righe sono ordinate **in RAM**, non i contenuti SQL in file temporanei.
+Schema, duplicati, contenuto, tipo e numero delle righe entrano nel
+confronto; limite difensivo di 128 tabelle, 1.000.000 righe e 512 MiB
+per scansione. Superamento limite, differenza, file cambiato o input
+non integro: **STOP**. Il CLI non stampa record, UID, percorsi o digest.
+I file di input devono rimanere non modificabili durante l'ispezione;
+il controllo dello stato del filesystem resta puntuale.
+
+Il solo esito positivo `offline-two-pair-content-equivalence-only`
+(`operationalReadiness=not-attested`) significa che **queste quattro
+immagini fornite** non mostrano divergenze di contenuto; non dimostra
+che l'immagine chiamata «corrente» sia davvero successiva a tutte le
+scritture, che il backup sia completo/autenticato, che ogni richiesta
+in volo e job sia cessato, né che le due D1 siano state fotografate
+atomicamente. In particolare, presentare quattro copie *dello stesso
+vecchio stato* non garantisce continuità: la provenienza e la barriera
+esterna vanno attestate separatamente. Una differenza rilevata non
+autorizza alcun replay automatico e non prova quale stato sia più
+recente. **Nessun restore Production viene abilitato.**
+
 ## REST-1/4 — custodia esterna di due archivi e testimone firmato (preparazione)
 
 **Non è stato esportato alcun archivio Production.** Cloudflare espone
