@@ -229,6 +229,7 @@ function signedReleaseEnv(generation = '2') {
   return {
     ...readOnlyEnv,
     LOGBOOK_RECOVERY_RELEASE_GENERATION: generation,
+    LOGBOOK_RECOVERY_MINIMUM_GENERATION: '2',
     LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: releaseKey.publicKey.export({
       type: 'spki', format: 'der',
     }).toString('base64'),
@@ -349,6 +350,11 @@ void test('partial or unauthenticated release evidence stops before any provider
   for (const invalid of [
     { ...standardEnv, CLOUDFLARE_WORKERS_READ_TOKEN: 'synthetic-worker-read' },
     { ...standardEnv, LOGBOOK_RECOVERY_RELEASE_GENERATION: '2' },
+    { ...standardEnv, LOGBOOK_RECOVERY_MINIMUM_GENERATION: '2' },
+    { ...env, LOGBOOK_RECOVERY_MINIMUM_GENERATION: '' },
+    { ...env, LOGBOOK_RECOVERY_MINIMUM_GENERATION: '1' },
+    { ...env, LOGBOOK_RECOVERY_MINIMUM_GENERATION: '02' },
+    { ...env, LOGBOOK_RECOVERY_MINIMUM_GENERATION: '3' },
     { ...env, CLOUDFLARE_WORKERS_READ_TOKEN: env.CLOUDFLARE_API_TOKEN },
     { ...env, CLOUDFLARE_D1_READ_TOKEN: env.CLOUDFLARE_WORKERS_READ_TOKEN },
     { ...env, LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: '' },
@@ -359,6 +365,30 @@ void test('partial or unauthenticated release evidence stops before any provider
     const { request, calls } = releaseProvider();
     await assert.rejects(verifyReleaseRecovery({ target: 'api', env: invalid, request }));
     assert.deepEqual(calls, []);
+  }
+});
+
+void test('release compares a valid signed pin against a separate monotone floor before provider I/O', async () => {
+  const validGeneration3 = signedReleaseEnv('3');
+  const current = releaseProvider({
+    control: { ...opened, generation: 3 }, pin: '3',
+  });
+  assert.deepEqual(await verifyReleaseRecovery({
+    target: 'kinde', env: validGeneration3, request: current.request,
+  }), { phase: 'armed', readback: 'recovery-d1-and-workers' });
+
+  // Even an authentic old signature and matching old Worker/D1 pins must not
+  // authorize a release after the custodian's separately kept floor advances.
+  for (const invalid of [
+    { ...signedReleaseEnv('2'), LOGBOOK_RECOVERY_MINIMUM_GENERATION: '3' },
+    { ...signedReleaseEnv('3'), LOGBOOK_RECOVERY_MINIMUM_GENERATION: '4' },
+    { ...signedReleaseEnv('3'), LOGBOOK_RECOVERY_MINIMUM_GENERATION: undefined },
+  ]) {
+    const { request, calls } = releaseProvider();
+    await assert.rejects(verifyReleaseRecovery({
+      target: 'frontend', env: invalid, request,
+    }));
+    assert.deepEqual(calls, [], 'invalid independent floor must stop before provider access');
   }
 });
 
