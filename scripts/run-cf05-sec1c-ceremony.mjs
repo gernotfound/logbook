@@ -179,7 +179,7 @@ function canonical(value, bytes) {
   return value;
 }
 
-function safeEvidence(request, proof, source, sha) {
+export function safeEvidence(request, proof, source, sha) {
   assertValid(request && typeof request === 'object' && !Array.isArray(request)
     && Object.keys(request).sort().join(',') === 'challenge,expiresAtMs,format,session,signature'
     && request.format === 'thelogbook-sec1c-challenge-v1'
@@ -296,8 +296,10 @@ async function run() {
     + 'Local evidence directory: ' + saved + '\n');
 }
 
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
 run().catch(() => {
   process.stderr.write('SEC-1C: STOP — verification or cleanup incomplete. '
     + 'Check provider bindings; execute --cleanup-only if needed. No KEK was read.\n');
   process.exitCode = 1;
 });
+}
