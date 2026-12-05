@@ -319,7 +319,16 @@ Il comando `node --test --test-name-pattern='REST-4/SEC-1' tests/cloudflare/cf05
 
 ### Primo campione e custodia
 
-Il 05/12/2026 il proprietario ha confermato la disponibilità riservata della copia anche fuori da Cloudflare. Il readback mostrava zero ADK, documenti e ricevute. La conferma copre la disponibilità. Rimangono da provare corrispondenza, custodia sicura del pin, completezza dopo il bookmark e recuperabilità operativa.
+**Registro delle evidenze SEC-1 (05/12/2026; fonte operativa per C3):**
+
+| Prova | Stato e fonte | Condizione per riaprirla |
+| --- | --- | --- |
+| **SEC-1A — recupero software** | **PASS su dati sintetici**, con KEK fittizia, due D1 SQLite isolate, ADK, documenti, ricevute, fallimenti e riapertura a freddo. [PR #1592](https://github.com/gernotfound/logbook/pull/1592), [CI exact-SHA #46490007490](https://github.com/gernotfound/logbook/actions/runs/46490007490); il test `REST-4/SEC-1` documenta il percorso esteso. Non è una prova sul secret live. | Solo per modifiche pertinenti a contratto crittografico, schema, recovery o codice che invalidino questi test; non a ogni PR o deploy. |
+| **SEC-1B — disponibilità della copia esterna** | **CONFERMATA DAL PROPRIETARIO il 05/12/2026**: copia accessibile riservatamente fuori da Cloudflare. È una dichiarazione di disponibilità, **non** una verifica tecnica di identità, autenticità della copia o continuità della custodia. | Solo se la copia diventa indisponibile, cambia custode/procedura o emergono evidenze contrarie; non chiedere ancora la stessa conferma per routine. |
+| **SEC-1C — identità della KEK Production** | **NON ATTESTATA**: il readback del binding `CLOUD_ACCOUNT_KEK_V1` come `secret_text` prova presenza e tipo, non corrispondenza con la copia esterna. Occorre un confronto crittografico privato e autorizzato, senza esporre secret, impronte o materiale agli agenti/log/CI. | Acquisire una prima prova autentica; rivalidarla dopo rotazione/sostituzione o perdita della sua catena di evidenza. |
+| **SEC-1D — ripristino documentale Production** | **NON COLLAUDATO / campione storico assente**: il readback D1 riporta zero ADK wrappate, issuance, documenti e ricevute. La prova sintetica non dimostra recupero di dati Production preesistenti. | Un solo collaudo circoscritto su campione autorizzato quando esiste davvero, senza creare dati sanitari per far passare il preflight. |
+
+**Regola anti-duplicazione:** riutilizzare SEC-1A e la dichiarazione SEC-1B finché restano valide, senza riaprire l'intero SEC-1 perché C3 è ancora parziale. Le prove SEC-1C e SEC-1D sono distinte, e restano separati anche il pin indipendente, il journal post-bookmark, Recovery e il GO fitness. Nessuna voce di questa tabella autorizza modifiche a chiavi, D1 o Worker Production.
 
 Prima di C6, senza ADK storiche, separare la verifica della chiave dalla prova documentale. Per la prima serve un GO specifico su un confronto privato con un campione casuale monouso del solo Worker API, separato dagli account e verificato offline dal custode. Nessuna route pubblica, scrittura D1 o esposizione di valori o impronte. Finché manca un canale privato verificato, fermarsi. Questa prova, anche se positiva, riguarda solo la chiave in uso in quel momento. Per il recupero documentale usare in seguito il protocollo seguente sui soli campioni già autorizzati. Non anticipare la prima scrittura sanitaria per produrre un testimone.
 
@@ -329,9 +338,12 @@ Prima di C6, senza ADK storiche, separare la verifica della chiave dalla prova d
    Production, secret binding `secret_text`, D1 app, D1 Recovery, ledger,
    generazione del registro, versioni Worker e stato delle route pubbliche.
    Il solo nome/tipo del binding attesta presenza, non integrità o recupero.
-2. Un custode umano deve confermare **prima di ogni esercitazione** l'esistenza
-   pregressa di una copia indipendente della medesima KEK, in custodia
-   cifrata, controllata e accessibile anche se Cloudflare è indisponibile.
+2. Riutilizzare la dichiarazione del custode del 05/12/2026 sulla disponibilità
+   di una copia fuori da Cloudflare, senza richiederla nuovamente in assenza
+   di fatti che la invalidino. Prima dell'operazione occorre **comunque**
+   accertare custodia cifrata, autenticità della copia e disponibilità anche
+   in caso di indisponibilità Cloudflare; la dichiarazione da sola non prova
+   tali proprietà né la corrispondenza con il secret Production.
    Non incollare mai materiale, password, fingerprint della chiave o
    screenshot sensibili in issue, chat, runner CI o file Git. Una copia della
    D1 non è una copia della KEK.
