@@ -3,6 +3,12 @@
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
 
+## Preflight Recovery e chiusura dell’ingresso fitness — 05/12/2026
+
+Il [rilascio della baseline 2.925.0](https://github.com/gernotfound/logbook/commit/0105074e93ead02361c5b4d5a8851f62e2f1255f) ha superato [CI main](https://github.com/gernotfound/logbook/actions/runs/47461304108), [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/47461608422), [Kinde](https://github.com/gernotfound/logbook/actions/runs/47461711807) e [Static Assets/smoke](https://github.com/gernotfound/logbook/actions/runs/47461833308). Il readback Cloudflare ha rilevato i quattro Worker al 100%, senza preview, `workers.dev`, cron o flag pilota, con i binding privati attesi. Le 18 route D1 previste dal proxy hanno risposto 404 a GET anonime sul dominio pubblico.
+
+Il [preflight CF-08](cloudflare-d1-recovery.md#fase-b--inventario-production-sigillata-senza-abilitazione-01122026) verifica ora il DDL completo degli oggetti applicativi di entrambe le D1 contro le migrazioni riprodotte in SQLite, oltre a ledger, bookmark e stato Recovery. Sulla lettura Production del 05/12 il confronto ha confermato **130/21 oggetti** e **23/5 migrazioni**, Recovery `sealed/generation=1`, zero ADK avvolte ed emissioni. La configurazione OIDC pubblica Kinde espone gli endpoint dell'issuer atteso e PKCE S256. Restano da verificare la custodia indipendente della stessa KEK, il ripristino a freddo e il pin esterno per C3, oltre alle prove di capacità e al collaudo con identità reale. **Fitness pubblico NO-GO.**
+
 ## Infrastruttura Cloudflare — readback del 04/12/2026 (checkpoint, non GO)
 
 **Baseline GitHub osservata:** `main 4e5e165b`, versione `2.924.0`. La [CI su main](https://github.com/gernotfound/logbook/actions/runs/47419096876) e i workflow [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/47419625306), [Kinde](https://github.com/gernotfound/logbook/actions/runs/47419707601) e [Static Assets/smoke](https://github.com/gernotfound/logbook/actions/runs/47419817695) risultano `success` **per questo SHA**, non per i commit successivi. Cloudflare ha restituito un deployment al **100%** per ciascuno dei quattro Worker TheLogBook; CI, versione Worker e smoke non attestano un login completo, il fitness o un restore.
