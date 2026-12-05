@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  inspectReviewedWriterSources, staticWriterTargets, verifyCurrentRecoveryWriterSurface,
+  inspectReviewedWriterSources, staticD1CallCounts, staticWriterTargets, verifyCurrentRecoveryWriterSurface,
 } from '../../scripts/check-cloudflare-recovery-writer-surface.mjs';
 
 void test('REST-1 writer inventory covers current candidate code without blessing Production quiescence', () => {
@@ -45,4 +45,31 @@ void test('REST-1 writer inventory catches unreviewed dynamic SQL and does not c
     'cf00/contract.mjs': "INSERT INTO cf00_control VALUES('synthetic')",
   });
   assert.ok(!probe.some(item => item === 'unreviewed-writer:cf00/contract.mjs'));
+});
+
+void test('REST-1 dynamic SQL built from pieces still requires an explicit D1 callsite review', () => {
+  const hiddenSql = [
+    "const query = 'INS' + 'ERT INTO audit_history VALUES (?)';",
+    'await env.DB.prepare(query).bind(1).run();',
+  ].join('\\n');
+  assert.deepEqual(staticWriterTargets(hiddenSql), []);
+  assert.deepEqual(staticD1CallCounts(hiddenSql), [1, 0, 0, 0]);
+  const unknown = inspectReviewedWriterSources({ 'api/new-hidden-writer.mjs': hiddenSql });
+  assert.ok(unknown.includes('unreviewed-d1-callsite:api/new-hidden-writer.mjs'));
+
+  const existing = inspectReviewedWriterSources({
+    'auth/session-issuer.mjs': "INSERT INTO auth_sessions; await db.prepare('INSERT INTO auth_sessions').run();"
+      + " const sql = 'INS' + 'ERT INTO audit_history'; await db.prepare(sql).run();",
+  });
+  assert.ok(!existing.includes('writer-targets-changed:auth/session-issuer.mjs'));
+  assert.ok(existing.includes('d1-callsite-count-changed:auth/session-issuer.mjs'));
+
+  const reviewRead = inspectReviewedWriterSources({
+    'recovery/restore-census.mjs': "await restoredDb.prepare('SELECT uid FROM auth_principals').all();",
+  });
+  assert.ok(reviewRead.includes('d1-callsite-count-changed:recovery/restore-census.mjs'));
+  const noSql = inspectReviewedWriterSources({
+    'api/new-helper.mjs': 'export const noop = () => true;',
+  });
+  assert.ok(!noSql.some(item => item === 'unreviewed-d1-callsite:api/new-helper.mjs'));
 });
