@@ -185,6 +185,29 @@ operatori, migrazioni manuali o scritture concorrenti esterne.
 | **Job account/erasure**: `jobs/health-erasure-worker.mjs`, `jobs/kinde-account-erasure-{requests,app-step,provider-step,scheduler}.mjs`, `jobs/kinde-erasure-target-store.mjs`, `jobs/kinde-inactivity-{dry-run,enqueue,enqueue-scheduler}.mjs` | Intenti, target, progressi, ricevute provider, checkpoint, cancellazioni fisiche e stato dei retry | La fonte esterna di deny tutela alcune decisioni terminali, ma non ricostruisce tutte le fasi dei job né un ACK di Kinde perduto con la D1 applicativa. |
 | **Recovery indipendente**: `recovery/independent-owner-fence.mjs`, `recovery/account-erasure-denials.mjs`, `recovery/terminal-erasure-cutoff.mjs` e trigger SQL | Floor owner, deny account, cutoff e generazioni | Le due D1 sono transazioni e domini di guasto distinti: un controllo coerente dei floor non è un journal applicativo completo né uno snapshot atomico cross-D1. |
 
+**Guardrail automatico sul codice candidato:** 
+`node scripts/check-cloudflare-recovery-writer-surface.mjs`
+confronta i moduli mutanti e i target SQL letterali delle superfici
+`cloudflare/api`, `auth`, `jobs` e `recovery` con una
+mappa esplicita, senza aggiungere una nuova sorgente dati Production.
+I writer dinamici di pulizia account/salute devono mantenere la derivazione
+dalle allowlist già sottoposte a revisione. Il test
+`cf08-recovery-writer-surface.node.mjs` impedisce che una nuova
+tabella o un nuovo modulo writer letterale venga introdotto senza
+aggiornare il perimetro di audit. La prova distinta
+`cf06-d1-data-inventory.node.mjs` presidia schema, FK e
+classificazione delle tabelle; le migrazioni/trigger vengono verificate
+dalla baseline SQL del progetto. I writer sintetici
+`cloudflare/cf00` sono esclusi soltanto perché il manifesto
+testato li vincola a una D1 locale separata dalla Production.
+
+**Limite del guardrail:** il controllo statico non dimostra che un
+provider, un operatore o SQL generato non aggiungano mutazioni; non osserva
+richieste già ammesse o scritture fra D1, né garantisce che una sospensione
+di route impedisca tutti i commit. Un esito verde resta
+`operationalReadiness=not-attested`: non autorizza export,
+Time Travel, apertura Recovery o pubblicazione fitness.
+
 **Controprove già nel repository:** il test di rollback identity-only
 perde un principal e una sessione introdotti dopo la copia; un secondo
 test perde la sessione dell'altro owner; `replica/cancel` può tornare
