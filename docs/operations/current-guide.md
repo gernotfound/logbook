@@ -5,9 +5,43 @@
 **Decisione operativa SEC-1 (05/12/2026, conferma successiva del PO):** la copia esterna della KEK è stata **verificata personalmente dal custode** secondo la sua dichiarazione; il proprietario chiede esplicitamente **di non effettuare un'altra attestazione SEC-1C**. Il risultato è **accettato come dichiarazione del custode**, non come test crittografico live osservato dagli agenti. Evitare nuove richieste di token, accesso alla chiave o cerimonie Wrangler. Fonte canonica e condizioni eccezionali di riapertura: [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia). Gli altri gate C3/Recovery e il GO fitness restano separati.
 
 
+## Stato corrente verificato — 05/12/2026 (checkpoint, non GO)
+
+La [PR #1698](https://github.com/gernotfound/logbook/pull/1698) ha integrato su
+[`main d0de333a`](https://github.com/gernotfound/logbook/commit/d0de333afcfcfe2f766b03ebdc3c101d95ff1847)
+la versione **2.934.0**. [CI main #47523736341](https://github.com/gernotfound/logbook/actions/runs/47523736341)
+SUCCESS (Main Release Gate e CodeQL);
+[API/AuthGate #47524048880](https://github.com/gernotfound/logbook/actions/runs/47524048880)
+e [Kinde #47524088532](https://github.com/gernotfound/logbook/actions/runs/47524088532)
+SUCCESS, con deploy privati intenzionalmente saltati perché le versioni erano invariate;
+[Static Assets #47524115310](https://github.com/gernotfound/logbook/actions/runs/47524115310)
+SUCCESS con nuovo deployment e smoke HTTP; [Firestore #47524048956](https://github.com/gernotfound/logbook/actions/runs/47524048956)
+SUCCESS. Nel readback Cloudflare successivo: quattro Worker attivi a versione unica
+100%, D1 applicativa/Recovery con ledger **23/5**, Recovery
+`sealed/generation=1`, KEK presente soltanto come secret e nessuna nuova
+Workers Route pubblica. **Il fitness pubblico rimane chiuso**: nel codice
+`cloudflare/auth-proxy.mjs` le route D1 restituiscono 404.
+
+**Audit dei risultati già integrati:** recupero registrazione guest [#1668](https://github.com/gernotfound/logbook/pull/1668),
+ripresa degli import [#1674](https://github.com/gernotfound/logbook/pull/1674),
+completamento cifrato [#1675](https://github.com/gernotfound/logbook/pull/1675),
+journal dopo trasferimento [#1677](https://github.com/gernotfound/logbook/pull/1677),
+guard AuthGate [#1684](https://github.com/gernotfound/logbook/pull/1684),
+floor esterno del pin Recovery [#1697](https://github.com/gernotfound/logbook/pull/1697)
+e controlli REST-4 sugli archivi [#1698](https://github.com/gernotfound/logbook/pull/1698)
+sono **codice integrato, non collaudo sanitario reale**.
+Non ricreare branch né ripetere queste prove senza nuovi fatti invalidanti.
+Le prossime lacune autonome sono **REST-1/2** (storia affidabile post-bookmark,
+backup e restore senza perdita o resurrezione), **C4** (ammissione trusted del
+solo owner autorizzato), **C1/C2** (prove Kinde e dati cifrati) e **C5**
+(rollback, quote e dispositivi); nessuna di queste lacune autorizza unseal,
+Time Travel, export D1, accesso fitness o una nuova verifica SEC-1C della KEK.
+Per gli stati correnti C0–C6 consultare la [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
+Questo è un checkpoint datato: riconfermare GitHub e Cloudflare prima di agire.
+
 ## Preflight Recovery e chiusura dell’ingresso fitness — 05/12/2026
 
-Il [rilascio della baseline 2.925.0](https://github.com/gernotfound/logbook/commit/0105074e93ead02361c5b4d5a8851f62e2f1255f) ha superato [CI main](https://github.com/gernotfound/logbook/actions/runs/47461304108), [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/47461608422), [Kinde](https://github.com/gernotfound/logbook/actions/runs/47461711807) e [Static Assets/smoke](https://github.com/gernotfound/logbook/actions/runs/47461833308). Il readback Cloudflare ha rilevato i quattro Worker al 100%, senza preview, `workers.dev`, cron o flag pilota, con i binding privati attesi. Le 18 route D1 previste dal proxy hanno risposto 404 a GET anonime sul dominio pubblico.
+Il **checkpoint storico precedente** [rilascio della baseline 2.925.0](https://github.com/gernotfound/logbook/commit/0105074e93ead02361c5b4d5a8851f62e2f1255f) ha superato [CI main](https://github.com/gernotfound/logbook/actions/runs/47461304108), [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/47461608422), [Kinde](https://github.com/gernotfound/logbook/actions/runs/47461711807) e [Static Assets/smoke](https://github.com/gernotfound/logbook/actions/runs/47461833308). Il readback Cloudflare ha rilevato i quattro Worker al 100%, senza preview, `workers.dev`, cron o flag pilota, con i binding privati attesi. Le 18 route D1 previste dal proxy hanno risposto 404 a GET anonime sul dominio pubblico.
 
 Il [preflight CF-08](cloudflare-d1-recovery.md#fase-b--inventario-production-sigillata-senza-abilitazione-01122026) verifica ora il DDL completo degli oggetti applicativi di entrambe le D1 contro le migrazioni riprodotte in SQLite, oltre a ledger, bookmark e stato Recovery. Sulla lettura Production del 05/12 il confronto ha confermato **130/21 oggetti** e **23/5 migrazioni**, Recovery `sealed/generation=1`, zero ADK avvolte ed emissioni. La configurazione OIDC pubblica Kinde espone gli endpoint dell'issuer atteso e PKCE S256. Il [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia) impedisce duplicazioni: **A PASS su dati sintetici** ([CI #46490007490](https://github.com/gernotfound/logbook/actions/runs/46490007490)); **B copia esterna disponibile, confermata dal PO**; **C corrispondenza KEK verificata personalmente e dichiarata dal PO, senza una prova live osservata dagli agenti**; **D ripristino documentale Production NON COLLAUDATO** (nessun campione storico). **Non ripetere A/B/C per routine**. C3 resta parziale per altri gate indipendenti (pin, Recovery/backup/anti-resurrection); D si affronta solo quando esiste un campione reale autorizzato. **Fitness pubblico NO-GO.**
 
