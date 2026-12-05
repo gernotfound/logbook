@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { verifySec1cWithNode } from '../../scripts/cf05-sec1c-independent-verifier.mjs';
+import { requestSec1cOverBinding, Sec1cTransportRejected }
+  from '../../cloudflare/sec1c-private-service-caller.mjs';
 import {
   makeSec1cProof, verifySec1cProof, createLocalSec1cChallenge, prepareLocalSec1cOperator, Sec1cRejected,
 } from '../../cloudflare/api/sec1c-kek-proof.mjs';
@@ -91,6 +93,13 @@ void test('SEC-1C code is not reachable by the deployed API dispatcher or public
   const publicIngress = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(api, /sec1c-kek-proof|makeSec1cProof|\/__internal\/sec1c/i);
   assert.doesNotMatch(publicIngress, /sec1c|kek-proof/i);
+  assert.match(api, /export \{ Sec1cOperator \} from '\.\/sec1c-operator-entrypoint\.mjs'/);
+  const entrypoint = readFileSync(new URL('../../cloudflare/api/sec1c-operator-entrypoint.mjs',
+    import.meta.url), 'utf8');
+  assert.match(entrypoint, /import \{ WorkerEntrypoint \} from 'cloudflare:workers'/);
+  assert.match(entrypoint, /export class Sec1cOperator extends WorkerEntrypoint/);
+  assert.match(entrypoint, /handler\.fetch\(request, this\.env\)/);
+  assert.doesNotMatch(entrypoint, /export default|\broute\b/);
 });
 
 void test('SEC-1C operator handler stays disabled, private-only, bounded and fail-closed', async () => {
@@ -151,4 +160,59 @@ void test('SEC-1C operator session can be provisioned before short-lived challen
     { nowMs: request.expiresAtMs }), Sec1cRejected);
   await assert.rejects(operator.signChallenge({ nowMs: Number.MAX_SAFE_INTEGER }),
     Sec1cRejected);
+});
+
+void test('SEC-1C named service binding caller only forwards a signed challenge', async () => {
+  const { request, env } = await fixture();
+  const { default: handler } = await import('../../cloudflare/api/sec1c-operator-handler.mjs');
+  let calls = 0;
+  const binding = {
+    async fetch(input) {
+      calls++;
+      assert.equal(input.url, 'https://sec1c-operator.internal/__internal/sec1c/kek-proof');
+      assert.equal(input.method, 'POST');
+      assert.equal(input.headers.get('authorization'), null);
+      assert.equal(input.headers.get('cookie'), null);
+      assert.equal(input.headers.get('origin'), null);
+      return handler.fetch(input, env);
+    },
+  };
+  const proof = await requestSec1cOverBinding(binding, request);
+  assert.equal(calls, 1);
+  assert.equal(verifySec1cWithNode(request, proof, secret), true);
+  assert.equal(await verifySec1cProof(request, proof, secret), true);
+});
+
+void test('SEC-1C private transport fails closed on wrong binding, response or session', async () => {
+  const { request, env } = await fixture();
+  const { default: handler } = await import('../../cloudflare/api/sec1c-operator-handler.mjs');
+  const valid = await handler.fetch(new Request(
+    'https://sec1c-operator.internal/__internal/sec1c/kek-proof', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(request),
+    }), env);
+  const proof = await valid.json();
+  const response = (body, options) => Response.json(body, {
+    headers: { 'cache-control': 'no-store', ...options }, status: 200,
+  });
+  const denied = [
+    null, {}, { fetch: async () => new Response(null, { status: 404 }) },
+    { fetch: async () => response(proof, { 'cache-control': 'public' }) },
+    { fetch: async () => response({ ...proof, session: 'wrong' }) },
+    { fetch: async () => response({ ...proof, extra: true }) },
+    { fetch: async () => new Response('x'.repeat(1025), {
+      status: 200, headers: { 'content-type': 'application/json',
+        'cache-control': 'no-store' },
+    }) },
+  ];
+  for (const binding of denied) {
+    await assert.rejects(requestSec1cOverBinding(binding, request),
+      Sec1cTransportRejected);
+  }
+  await assert.rejects(requestSec1cOverBinding({
+    fetch: async () => { throw Error('unavailable'); },
+  }, request), Sec1cTransportRejected);
+  await assert.rejects(requestSec1cOverBinding({
+    fetch: async () => response(proof),
+  }, { ...request, challenge: 'x'.repeat(1025) }), Sec1cTransportRejected);
 });
