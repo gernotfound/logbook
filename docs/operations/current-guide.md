@@ -39,6 +39,31 @@ Time Travel, export D1, accesso fitness o una nuova verifica SEC-1C della KEK.
 Per gli stati correnti C0–C6 consultare la [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 Questo è un checkpoint datato: riconfermare GitHub e Cloudflare prima di agire.
 
+## C0/C4 — prova di non esposizione fitness a ogni rilascio (candidato, non main)
+
+La CI Static Assets già controlla un sottoinsieme di route fitness (due
+esempi), ma in un rilascio futuro una singola route esposta per errore
+potrebbe non essere intercettata. Il candidato nel branch
+`fix/cf04-all-fitness-routes-release-smoke-20261205` aggiunge
+`scripts/verify-cloudflare-closed-fitness-routes.mjs`: dopo il deployment
+del frontend, sul dominio esatto `https://thelogbook.me` esegue soltanto
+**GET e HEAD anonimi** per tutte le route dell'allowlist
+`PUBLIC_D1_ROUTES` e pretende `404`, `no-store`, assenza di redirect
+e cookie. Non invia credenziali, richieste POST o dati sanitari, e non
+modifica alcuna D1, binding, flag o route. La suite Node comprende
+test di regressione su successo e fallimenti (200/302/405, caching,
+cookie e risposta provider non valida). 
+
+**Significato della prova:** attesta esclusivamente il comportamento
+GET/HEAD senza sessione sul bordo raggiunto dalla CI, non tutte le
+richieste POST/autenticate, edge location o il corretto funzionamento
+sanitario. I test su `auth-proxy.mjs` continuano a presidiare i rifiuti
+POST e gli header client; la verifica C4 completa richiede comunque
+ammissione trusted dello specifico owner, Recovery aperta e pin
+indipendente prima di un futuro GO C6. Questo controllo può essere
+integrato mantenendo il fitness chiuso; **non è un meccanismo
+di attivazione** e la CI verde non equivale a GO pubblico.
+
 ## Preflight Recovery e chiusura dell’ingresso fitness — 05/12/2026
 
 Il **checkpoint storico precedente** [rilascio della baseline 2.925.0](https://github.com/gernotfound/logbook/commit/0105074e93ead02361c5b4d5a8851f62e2f1255f) ha superato [CI main](https://github.com/gernotfound/logbook/actions/runs/47461304108), [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/47461608422), [Kinde](https://github.com/gernotfound/logbook/actions/runs/47461711807) e [Static Assets/smoke](https://github.com/gernotfound/logbook/actions/runs/47461833308). Il readback Cloudflare ha rilevato i quattro Worker al 100%, senza preview, `workers.dev`, cron o flag pilota, con i binding privati attesi. Le 18 route D1 previste dal proxy hanno risposto 404 a GET anonime sul dominio pubblico.
