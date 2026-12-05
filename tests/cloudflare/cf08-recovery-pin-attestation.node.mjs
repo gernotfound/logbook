@@ -1,33 +1,16 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { sign } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { signedEvidence } from './recovery-archive-fixture.mjs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  RECOVERY_PIN_DATABASE_ID, RECOVERY_PIN_FORMAT, recoveryPinMessage,
+  RECOVERY_PIN_DATABASE_ID, RECOVERY_PIN_FORMAT,
   verifyRecoveryPinAttestation,
 } from '../../scripts/verify-cloudflare-recovery-pin-attestation.mjs';
 
 const expectedDatabaseId = 'b06447f8-47f2-476e-9772-332af43f1c29';
 const expectedFormat = 'thelogbook-cf08-recovery-pin-v1';
-
-function signedEvidence(generation = '2') {
-  const keys = generateKeyPairSync('ed25519');
-  const publicSpki = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
-  const message = Buffer.from('TheLogBook:CF08:recovery-pin:v1'
-    + String.fromCharCode(10) + expectedDatabaseId
-    + String.fromCharCode(10) + generation + String.fromCharCode(10));
-  assert.deepEqual(recoveryPinMessage(generation), message,
-    'signature canonical bytes must match an independently built oracle');
-  const attestation = {
-    format: expectedFormat, databaseId: expectedDatabaseId,
-    generation, signatureBase64: sign(null, message, keys.privateKey).toString('base64'),
-  };
-  return {
-    keys, attestation, trustedSpkiBase64: publicSpki,
-    expectedGeneration: generation, minimumGeneration: generation,
-  };
-}
 
 void test('signed external Recovery generation matches trusted key and independent floor', () => {
   // A drift in production constants must fail independently of the synthetic signer.

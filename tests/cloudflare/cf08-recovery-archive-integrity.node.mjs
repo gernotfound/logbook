@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { copyFileSync, linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,46 +8,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { withFixture } from './cf02-documents-fixture.mjs';
 import {
-  inspectRecoveryArchive, recoveryArchiveMessage, verifyRecoveryArchiveAttestation,
+  inspectRecoveryArchive, verifyRecoveryArchiveAttestation,
 } from '../../scripts/verify-cloudflare-recovery-archive-integrity.mjs';
-
-const APP_DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
-const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
-function hashBuffer(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-function oracleMessage(archive) {
-  return Buffer.from('TheLogBook:CF08:archive-integrity:v1'
-    + '\n' + APP_DB_ID + '\n' + RECOVERY_DB_ID
-    + '\n' + archive.recoveryGeneration + '\n' + archive.checkpointSequence
-    + '\n' + archive.app.sha256 + '\n' + archive.app.bytes
-    + '\n' + archive.recovery.sha256 + '\n' + archive.recovery.bytes + '\n');
-}
-function makeEvidence(app, recovery, checkpointSequence = '1') {
-  const keys = generateKeyPairSync('ed25519');
-  const appBytes = readFileSync(app);
-  const recBytes = readFileSync(recovery);
-  const archive = {
-    format: 'thelogbook-cf08-archive-integrity-v1',
-    appDatabaseId: APP_DB_ID, recoveryDatabaseId: RECOVERY_DB_ID,
-    recoveryGeneration: '2', checkpointSequence,
-    app: { sha256: hashBuffer(appBytes), bytes: appBytes.byteLength },
-    recovery: { sha256: hashBuffer(recBytes), bytes: recBytes.byteLength },
-  };
-  assert.deepEqual(recoveryArchiveMessage(archive), oracleMessage(archive),
-    'signature canonical bytes must match an independent oracle');
-  return {
-    keys,
-    attestation: { ...archive, signatureBase64:
-      sign(null, oracleMessage(archive), keys.privateKey).toString('base64') },
-    trustedSpkiBase64: keys.publicKey.export({
-      format: 'der', type: 'spki',
-    }).toString('base64'),
-    expectedGeneration: archive.recoveryGeneration,
-    minimumCheckpointSequence: checkpointSequence,
-    appArchivePath: app, recoveryArchivePath: recovery,
-  };
-}
+import { APP_DB_ID, makeEvidence } from './recovery-archive-fixture.mjs';
 
 void test('REST-4: paired synthetic D1 snapshots can be independently verified and cold-opened', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-archive-'));

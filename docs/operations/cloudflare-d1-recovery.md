@@ -305,6 +305,20 @@ creare una nuova issuance; con KEK assente, diversa o corrotta rifiuta ogni
 rilascio e mantiene byte/ledger. Non prova una copia custodita fuori da
 Cloudflare né l'identità della KEK Production.
 
+### Esercitazione riproducibile con sole fixture
+
+Il comando `node --test --test-name-pattern='REST-4/SEC-1' tests/cloudflare/cf05-cloud-key-http.node.mjs` genera chiavi casuali e dati fittizi locali. Non richiede credenziali. Il test usa il codice dei Worker con SQLite, un limiter simulato e sessioni emesse localmente. Il secondo processo riceve due archivi cifrati, le chiavi sintetiche necessarie e testimoni di confronto. Non riceve l'ADK di origine, sessioni in chiaro o chiavi di firma.
+
+1. Verifica firma della coppia, sequenza minima, autenticità degli archivi, DDL, ledger e registro sigillato alla generazione 3. La chiave degli archivi è distinta dalla KEK.
+2. Verifica la firma indipendente del pin 4. **Solo sulle copie temporanee** invalida le sessioni ripristinate, crea sessioni nuove e simula la riapertura. Registro sigillato, pin superato, altro owner e KEK errata devono impedire le rispettive operazioni.
+3. Il gateway pilota, AuthGate e l'API rileggono la chiave esistente e i byte effettivi di root, storico e nutrizione. Il test verifica AEAD e ricevuta contro i testimoni, richiude l'ammissione e confronta righe di chiavi, emissioni, documenti e ricevute. La directory temporanea viene rimossa a fine test.
+
+### Primo campione e custodia
+
+Il 05/12/2026 il proprietario ha confermato la disponibilità riservata della copia anche fuori da Cloudflare. Il readback mostrava zero ADK, documenti e ricevute. La conferma copre la disponibilità. Rimangono da provare corrispondenza, custodia sicura del pin, completezza dopo il bookmark e recuperabilità operativa.
+
+Prima di C6, senza ADK storiche, separare la verifica della chiave dalla prova documentale. Per la prima serve un GO specifico su un confronto privato con un campione casuale monouso del solo Worker API, separato dagli account e verificato offline dal custode. Nessuna route pubblica, scrittura D1 o esposizione di valori o impronte. Finché manca un canale privato verificato, fermarsi. Questa prova, anche se positiva, riguarda solo la chiave in uso in quel momento. Per il recupero documentale usare in seguito il protocollo seguente sui soli campioni già autorizzati. Non anticipare la prima scrittura sanitaria per produrre un testimone.
+
 **Precondizioni per una richiesta di GO separata:**
 
 1. Identificare tramite readback autorizzato, senza valori segreti, Worker API
