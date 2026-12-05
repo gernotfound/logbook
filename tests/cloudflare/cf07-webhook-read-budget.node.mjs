@@ -193,6 +193,65 @@ void test('CF-07: stalled AuthGate response headers are subject to a total deadl
   assert.equal(aborted, true);
 });
 
+void test('CF-07: AuthGate does not start a private exchange after caller cancellation', async () => {
+  const disconnect = new AbortController();
+  disconnect.abort();
+  let requests = 0;
+  await assert.rejects(
+    fetchPrivateAuthGate({ fetch() {
+      requests++;
+      return Promise.resolve(new Response('{}'));
+    } }, new Request(AUTH_GATE_REQUEST, { method: 'POST', signal: disconnect.signal })),
+    /auth-gate-unavailable/,
+  );
+  assert.equal(requests, 0, 'an abandoned request cannot consume private AuthGate quota');
+});
+
+void test('CF-07: caller cancellation interrupts stalled private AuthGate headers', async () => {
+  const disconnect = new AbortController();
+  let enter;
+  const entered = new Promise(resolve => { enter = resolve; });
+  let aborted = 0;
+  const pending = fetchPrivateAuthGate({ fetch(request) {
+    request.signal.addEventListener('abort', () => { aborted++; }, { once: true });
+    enter();
+    return new Promise(() => {}); // The private binding ignores cancellation.
+  } }, new Request(AUTH_GATE_REQUEST, { method: 'POST', signal: disconnect.signal }));
+  await entered;
+  const started = Date.now();
+  disconnect.abort();
+  await assert.rejects(pending, /auth-gate-unavailable/);
+  assert.ok(Date.now() - started < 1500, 'do not wait for the ten-second AuthGate timeout');
+  assert.equal(aborted, 1, 'abort the underlying service request');
+});
+
+void test('CF-07: caller cancellation interrupts a stalled private claims body', async () => {
+  const disconnect = new AbortController();
+  let notifyPull;
+  let cancellations = 0;
+  const pulling = new Promise(resolve => { notifyPull = resolve; });
+  const body = new ReadableStream({
+    pull() {
+      notifyPull();
+      return new Promise(() => {});
+    },
+    cancel() {
+      cancellations++;
+      return new Promise(() => {});
+    },
+  }, { highWaterMark: 0 });
+  const pending = fetchPrivateAuthGate({ async fetch() {
+    return new Response(body, { status: 200 });
+  } }, new Request(AUTH_GATE_REQUEST, { method: 'POST', signal: disconnect.signal }));
+  await pulling;
+  const started = Date.now();
+  disconnect.abort();
+  await assert.rejects(pending, /auth-gate-read-timeout/);
+  assert.ok(Date.now() - started < 1500, 'do not wait for the idle body deadline');
+  assert.equal(cancellations, 1, 'best-effort cancellation must not block');
+  assert.equal(body.locked, false);
+});
+
 void test('CF-07: oversized AuthGate claims fail closed across public session and private API', async () => {
   const handler = createKindeHttpHandler();
   const gate = { async fetch() {
