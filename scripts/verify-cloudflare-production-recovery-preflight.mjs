@@ -10,6 +10,14 @@ const ROOT = new URL('../cloudflare/', import.meta.url);
 // Pin the only Production D1 destinations: manifest file contents must never select an outbound host or database.
 const APP_DATABASE_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
 const RECOVERY_DATABASE_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
+// An aggregate read-only witness detects observable application writes during
+// the two-DB inspection, without reading owner IDs or encrypted document bytes.
+const APP_STATS_SQL = 'SELECT (SELECT COUNT(*) FROM cloud_account_keys) AS wrappedKeys, '
+  + '(SELECT COUNT(*) FROM cloud_key_issuance) AS issuances, '
+  + '(SELECT COUNT(*) FROM auth_principals) AS principals, '
+  + '(SELECT COUNT(*) FROM sync_documents) AS syncDocuments, '
+  + '(SELECT COUNT(*) FROM sync_receipts) AS syncReceipts, '
+  + '(SELECT COALESCE(SUM(revision),0) FROM sync_state) AS syncStateRevisions';
 function manifest() {
   const config = JSON.parse(readFileSync(new URL('api/wrangler.isolated.jsonc', ROOT), 'utf8'));
   assert.equal(config.name, 'thelogbook-api-isolated');
@@ -70,7 +78,8 @@ function requireSchema(rows, expected, label) {
 function requireStats(rows) {
   assert.ok(Array.isArray(rows) && rows.length === 1, 'application inventory unavailable');
   const result = {};
-  for (const key of ['wrappedKeys', 'issuances', 'principals']) {
+  for (const key of ['wrappedKeys', 'issuances', 'principals',
+    'syncDocuments', 'syncReceipts', 'syncStateRevisions']) {
     const value = rows[0]?.[key];
     assert.ok(Number.isSafeInteger(value) && value >= 0, 'invalid D1 inventory: ' + key);
     result[key] = value;
@@ -91,6 +100,9 @@ export function verifySealedProductionRecoveryInventory(input, expected = manife
   requireSchema(input.appSchema, expected.appBaseline.schema, 'Application D1');
   requireSchema(input.recoverySchema, expected.recoveryBaseline.schema, 'Recovery D1');
   const stats = requireStats(input.appStats);
+  const laterStats = requireStats(input.appStatsAfter);
+  assert.deepEqual(laterStats, stats,
+    'Application D1 counts/revisions changed during bounded readback');
   requireControl(input.controlAfter);
   // SQLite rows may have null prototypes; compare exact observed field values.
   assert.deepEqual(input.controlAfter.map(row => ({ ...row })),
@@ -150,10 +162,10 @@ export async function inspectSealedProductionRecovery({ account, token, request 
     recoveryLedger: await read(r, '/query', 'SELECT id,name FROM d1_migrations ORDER BY id'),
     appSchema: await read(a, '/query', D1_SCHEMA_OBJECTS_SQL),
     recoverySchema: await read(r, '/query', D1_SCHEMA_OBJECTS_SQL),
-    appStats: await read(a, '/query',
-      'SELECT (SELECT COUNT(*) FROM cloud_account_keys) AS wrappedKeys, '
-      + '(SELECT COUNT(*) FROM cloud_key_issuance) AS issuances, '
-      + '(SELECT COUNT(*) FROM auth_principals) AS principals'),
+    appStats: await read(a, '/query', APP_STATS_SQL),
+    // A second application witness is required inside the two Recovery
+    // controls: the first count alone can miss writes racing the schema scan.
+    appStatsAfter: await read(a, '/query', APP_STATS_SQL),
     controlAfter: await read(r, '/query', controlSql),
   };
   return verifySealedProductionRecoveryInventory(evidence, expected);
