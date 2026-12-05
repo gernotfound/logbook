@@ -14,8 +14,16 @@ const MAX_CHUNKS = 256;
  * @returns {Promise<{status: number, claims: any}>}
  */
 export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAttestation = false } = {}) {
+  if (request.signal.aborted) throw new Error('auth-gate-unavailable');
   const controller = new AbortController();
   const timedOut = Symbol('auth-gate-timeout');
+  const disconnected = Symbol('auth-gate-disconnected');
+  let onDisconnect;
+  const disconnectDeadline = new Promise(resolve => {
+    onDisconnect = () => { controller.abort(); resolve(disconnected); };
+  });
+  request.signal.addEventListener('abort', onDisconnect, { once: true });
+  if (request.signal.aborted) onDisconnect();
   let totalTimer;
   const totalDeadline = new Promise(resolve => {
     totalTimer = setTimeout(() => {
@@ -27,9 +35,11 @@ export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAt
   let reader;
   let complete = false;
   try {
+    if (request.signal.aborted) throw new Error('auth-gate-unavailable');
     response = await Promise.race([
       service.fetch(new Request(request, { signal: controller.signal })),
       totalDeadline,
+      disconnectDeadline,
     ]);
     if (!(response instanceof Response) || controller.signal.aborted) {
       throw new Error('auth-gate-unavailable');
@@ -71,11 +81,11 @@ export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAt
       });
       let next;
       try {
-        next = await Promise.race([reader.read(), totalDeadline, idleDeadline]);
+        next = await Promise.race([reader.read(), totalDeadline, idleDeadline, disconnectDeadline]);
       } finally {
         clearTimeout(idleTimer);
       }
-      if (!next || typeof next !== 'object' || controller.signal.aborted) {
+      if (!next || typeof next !== 'object' || controller.signal.aborted || request.signal.aborted) {
         throw new Error('auth-gate-read-timeout');
       }
       if (next.done) {
@@ -99,6 +109,7 @@ export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAt
     return { status: response.status, claims };
   } finally {
     clearTimeout(totalTimer);
+    request.signal.removeEventListener('abort', onDisconnect);
     if (reader) {
       if (!complete) void reader.cancel().catch(() => {});
       try { reader.releaseLock(); } catch { /* An interrupted read may still be pending. */ }
