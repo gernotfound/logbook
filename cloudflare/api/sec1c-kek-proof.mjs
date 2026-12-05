@@ -52,7 +52,7 @@ export async function makeSec1cProof(challenge, env, { nowMs = Date.now(), crypt
       || !Number.isSafeInteger(nowMs)
       || c.expiresAtMs <= nowMs || c.expiresAtMs - nowMs > MAX_LIFETIME_MS) throw new Sec1cRejected();
     const nonce = decode(c.challenge, 32);
-    const session = decode(c.session, 32);
+    decode(c.session, 32); // Canonical session bytes are part of the signed transcript.
     const signature = decode(c.signature, 64);
     const publicSpki = decode(env.CF05_SEC1C_OPERATOR_PUBLIC_KEY);
     if (publicSpki.length < 60 || publicSpki.length > 160) throw new Sec1cRejected();
