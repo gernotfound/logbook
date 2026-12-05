@@ -228,7 +228,13 @@ L'esito positivo è soltanto `signed-archive-bytes-match-only` con
 `operationalReadiness=not-attested`: il verificatore tiene aperti entrambi
 i file fino al termine, richiede file regolari senza hardlink (`nlink=1`),
 identità fisiche distinte, contenuti differenti e digest/stato stabili
-durante la lettura. Questo blocca il riuso accidentale dello stesso archivio
+durante la lettura. Il controllo verifica inoltre che il **percorso**
+continui a individuare l'inode aperto: una sostituzione con `rename`
+può lasciare invariato il descrittore mentre il nome punta ad altri
+byte. I test esercitano questa sostituzione con un descrittore reale.
+Il confronto dei due stati rimane puntuale: **non sostituisce la
+quiescenza del filesystem né blocca rinomine concorrenti** fra controlli.
+Questo blocca il riuso accidentale dello stesso archivio
 sotto due nomi, **ma non certifica** che i due file provengano davvero dalle
 rispettive D1 o siano copie indipendenti custodite fuori dal provider.
 Firma e hash non provano che un
