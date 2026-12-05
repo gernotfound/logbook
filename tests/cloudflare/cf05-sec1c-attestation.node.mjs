@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { verifySec1cWithNode } from '../../scripts/cf05-sec1c-independent-verifier.mjs';
 import {
-  makeSec1cProof, verifySec1cProof, createLocalSec1cChallenge, Sec1cRejected,
+  makeSec1cProof, verifySec1cProof, createLocalSec1cChallenge, prepareLocalSec1cOperator, Sec1cRejected,
 } from '../../cloudflare/api/sec1c-kek-proof.mjs';
 
 const nowMs = 1796460000000;
@@ -133,4 +133,22 @@ void test('SEC-1C operator handler stays disabled, private-only, bounded and fai
     assert.ok(response.status === 404 || response.status === 403);
     assert.equal(response.headers.get('cache-control'), 'no-store');
   }
+});
+
+void test('SEC-1C operator session can be provisioned before short-lived challenge issuance', async () => {
+  const operator = await prepareLocalSec1cOperator();
+  assert.deepEqual(Object.keys(operator).sort(), ['operatorPublicKey','session','signChallenge']);
+  const request = await operator.signChallenge({ nowMs: nowMs + 600_000 });
+  assert.equal(request.session, operator.session);
+  const env = {
+    CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
+    CF05_SEC1C_OPERATOR_SESSION: operator.session,
+    CF05_SEC1C_OPERATOR_PUBLIC_KEY: operator.operatorPublicKey,
+  };
+  const proof = await makeSec1cProof(request, env, { nowMs: nowMs + 600_001 });
+  assert.equal(verifySec1cWithNode(request, proof, secret), true);
+  await assert.rejects(makeSec1cProof(request, env,
+    { nowMs: request.expiresAtMs }), Sec1cRejected);
+  await assert.rejects(operator.signChallenge({ nowMs: Number.MAX_SAFE_INTEGER }),
+    Sec1cRejected);
 });
