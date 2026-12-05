@@ -132,6 +132,7 @@ function KindeAccountEntryView({
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+    const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
     // Never mount fitness without the separately authorized consent lifecycle.
     const fitnessLifecycleMissing = candidateEnabled && candidateMode === 'fitness' && !candidateLifecycleEnabled;
@@ -180,16 +181,24 @@ function KindeAccountEntryView({
                 <>
                     <div className="auth-mode-switch" role="group" aria-label="Tipo di accesso">
                         <button type="button" aria-pressed={authMode === 'login'} disabled={busy}
-                            onClick={() => setAuthMode('login')}>Accedi</button>
+                            onClick={() => { setAuthMode('login'); setConfirmedAdultForRegistration(false); }}>Accedi</button>
                         <button type="button" aria-pressed={authMode === 'register'} disabled={busy}
-                            onClick={() => setAuthMode('register')}>Registrati</button>
+                            onClick={() => { setAuthMode('register'); setConfirmedAdultForRegistration(false); }}>Registrati</button>
                     </div>
                     <p>{authMode === 'login'
                         ? 'Accedi con email e password oppure con Google.'
                         : 'Crea un account con email e password oppure con Google.'}
                         {' '}Le credenziali vengono gestite da Kinde, non da TheLogBook.</p>
-                    <button type="button" className="btn btn-primary" disabled={busy}
-                        onClick={() => signIn(authMode)}>
+                    {authMode === 'register' && (
+                        <label className="auth-registration-adult">
+                            <input type="checkbox" checked={confirmedAdultForRegistration}
+                                onChange={event => setConfirmedAdultForRegistration(event.target.checked)} />
+                            <span>Dichiaro di avere almeno 18 anni.</span>
+                        </label>
+                    )}
+                    <button type="button" className="btn btn-primary"
+                        disabled={busy || (authMode === 'register' && !confirmedAdultForRegistration)}
+                        onClick={() => { if (authMode === 'login' || confirmedAdultForRegistration) void signIn(authMode); }}>
                         {authMode === 'login' ? 'Accedi con Kinde' : 'Registrati con Kinde'}
                     </button>
                     {onLocalGuest && <button type="button" className="btn auth-guest-action" disabled={busy}

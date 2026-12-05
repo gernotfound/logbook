@@ -15,6 +15,35 @@ describe('public Kinde identity-only entry boundary', () => {
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
     });
 
+    it('asks for an explicit adult declaration before starting hosted registration, not login', async () => {
+        render(<KindeAccountEntry identityOnly />);
+        expect(screen.queryByRole('checkbox', { name: /almeno 18 anni/ })).toBeNull();
+        const login = await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        expect(login.hasAttribute('disabled')).toBe(false);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Registrati', pressed: false }));
+        const checkbox = screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
+        const register = screen.getByRole('button', { name: 'Registrati con Kinde' });
+        expect(checkbox).toHaveProperty('checked', false);
+        expect(register.hasAttribute('disabled')).toBe(true);
+        fireEvent.click(register);
+        expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
+
+        fireEvent.click(checkbox);
+        expect(register.hasAttribute('disabled')).toBe(false);
+        fireEvent.click(screen.getByRole('button', { name: 'Accedi', pressed: false }));
+        fireEvent.click(screen.getByRole('button', { name: 'Registrati', pressed: false }));
+        expect(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' })).toHaveProperty('checked', false);
+        expect(screen.getByRole('button', { name: 'Registrati con Kinde' }).hasAttribute('disabled')).toBe(true);
+        expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Registrati con Kinde' }));
+        expect(submitKindeHostedSignIn).toHaveBeenCalledWith(document, expect.any(Function), 'register');
+        expect(submitKindeHostedSignIn).toHaveBeenCalledTimes(1);
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+    });
+
     it('does not automatically replay a rate-limited identity check on focus or reconnect', async () => {
         vi.mocked(readKindeCandidateIdentity).mockRejectedValueOnce(new KindeCandidateBoundaryError(429))
             .mockResolvedValue({ kind: 'signed-out' });

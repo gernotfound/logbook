@@ -104,6 +104,24 @@
     border-color: var(--glass-border);
 }
 .auth-mode-switch button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.auth-registration-adult {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    margin: 0.75rem 0;
+    padding: 0.5rem;
+    text-align: start;
+    color: var(--text-main);
+    font-size: var(--font-size-body);
+    cursor: pointer;
+}
+.auth-registration-adult input {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+    accent-color: var(--primary-color);
+}
 .auth-guest-action {
     flex-direction: column;
     gap: 0.25rem;
