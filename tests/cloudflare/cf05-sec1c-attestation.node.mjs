@@ -241,3 +241,55 @@ void test('SEC-1C private transport fails closed on wrong binding, response or s
     fetch: async () => response(proof),
   }, { ...request, challenge: 'x'.repeat(1025) }), Sec1cTransportRejected);
 });
+
+void test('SEC-1C opt-in manifest inherits exact private API config without changing normal release', () => {
+  const root = new URL('../../', import.meta.url);
+  const normal = JSON.parse(readFileSync(new URL('cloudflare/api/wrangler.isolated.jsonc', root)));
+  const optIn = JSON.parse(readFileSync(new URL('cloudflare/api/wrangler.sec1c.jsonc', root)));
+  assert.equal(normal.main, './worker.mjs');
+  assert.equal(optIn.main, './worker.sec1c.mjs');
+  assert.deepEqual({ ...optIn, main: normal.main }, normal);
+  assert.equal(optIn.workers_dev, false);
+  assert.equal(optIn.preview_urls, false);
+  assert.equal(optIn.keep_vars, true);
+  const local = JSON.parse(readFileSync(new URL('cloudflare/sec1c-local-operator.jsonc', root)));
+  assert.equal(local.name, 'thelogbook-sec1c-local-only');
+  assert.equal(local.workers_dev, false);
+  assert.equal(local.preview_urls, false);
+  assert.ok(!('routes' in local) && !('route' in local));
+  assert.ok(!('d1_databases' in local) && !('vars' in local));
+  assert.deepEqual(local.services, [{
+    binding: 'SEC1C_API', service: normal.name, entrypoint: 'Sec1cOperator', remote: true,
+  }]);
+});
+
+void test('SEC-1C local-only caller rejects browsers and invalid bindings', async () => {
+  const { default: worker } = await import('../../cloudflare/sec1c-local-operator.mjs');
+  const signed = await createLocalSec1cChallenge();
+  const request = signed.request;
+  const env = {
+    CLOUD_ACCOUNT_KEK_V1: secret, CF05_SEC1C_ENABLED: 'one-off',
+    CF05_SEC1C_OPERATOR_SESSION: request.session,
+    CF05_SEC1C_OPERATOR_PUBLIC_KEY: signed.operatorPublicKey,
+    CF05_SEC1C_SESSION_EXPIRES_AT_MS: String(Date.now() + 300_000),
+  };
+  const { default: handler } = await import('../../cloudflare/api/sec1c-operator-handler.mjs');
+  const binding = { fetch: input => handler.fetch(input, env) };
+  const endpoint = 'http://127.0.0.1:8788/__internal/sec1c/local-proof';
+  const createRequest = (url = endpoint, headers = { 'content-type': 'application/json' }) =>
+    new Request(url, { method: 'POST', headers, body: JSON.stringify(request) });
+  const result = await worker.fetch(createRequest(), { SEC1C_API: binding });
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  assert.equal(verifySec1cWithNode(request, await result.json(), secret), true);
+  for (const [req, remote] of [
+    [createRequest(endpoint, { 'content-type': 'application/json', origin: 'https://thelogbook.me' }), binding],
+    [createRequest('http://elsewhere.test/__internal/sec1c/local-proof'), binding],
+    [createRequest(endpoint + '?debug=1'), binding],
+    [createRequest(), null],
+  ]) {
+    const reply = await worker.fetch(req, { SEC1C_API: remote });
+    assert.equal(reply.status, 404);
+    assert.equal(reply.headers.get('cache-control'), 'no-store');
+  }
+});
