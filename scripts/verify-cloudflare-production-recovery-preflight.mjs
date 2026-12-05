@@ -156,15 +156,15 @@ export async function inspectSealedProductionRecovery({ account, token, request 
     recoveryMetadata: await read(r),
     recoveryBookmark: (await read(r, '/time_travel/bookmark'))?.bookmark,
     controlBefore: await read(r, '/query', controlSql),
+    // Keep the entire application ledger and schema scan between distinct
+    // application witnesses, while both remain inside Recovery brackets.
+    appStats: await read(a, '/query', APP_STATS_SQL),
     appMetadata: await read(a),
     appBookmark: (await read(a, '/time_travel/bookmark'))?.bookmark,
     appLedger: await read(a, '/query', 'SELECT id,name FROM d1_migrations ORDER BY id'),
     recoveryLedger: await read(r, '/query', 'SELECT id,name FROM d1_migrations ORDER BY id'),
     appSchema: await read(a, '/query', D1_SCHEMA_OBJECTS_SQL),
     recoverySchema: await read(r, '/query', D1_SCHEMA_OBJECTS_SQL),
-    appStats: await read(a, '/query', APP_STATS_SQL),
-    // A second application witness is required inside the two Recovery
-    // controls: the first count alone can miss writes racing the schema scan.
     appStatsAfter: await read(a, '/query', APP_STATS_SQL),
     controlAfter: await read(r, '/query', controlSql),
   };
