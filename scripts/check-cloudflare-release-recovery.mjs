@@ -19,8 +19,10 @@ export async function verifyReleaseRecovery({ target, beforeWorkerDeploy = false
     LOGBOOK_RECOVERY_RELEASE_GENERATION: generation,
     LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: signedPin,
     LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: trustedSpkiBase64,
+    LOGBOOK_RECOVERY_MINIMUM_GENERATION: minimumGeneration,
   } = env;
-  const hasPinConfiguration = Boolean(generation || signedPin || trustedSpkiBase64);
+  const hasPinConfiguration = Boolean(generation || signedPin || trustedSpkiBase64
+    || minimumGeneration);
 
   // The existing sealed deployment path can run before the independent
   // read-only credentials are provisioned. Any configured Recovery input
@@ -41,7 +43,7 @@ export async function verifyReleaseRecovery({ target, beforeWorkerDeploy = false
     && workerToken !== deployToken && d1ReadToken !== deployToken,
   'Recovery release requires distinct Worker and D1 read-only credentials');
   if (hasPinConfiguration) {
-    assert.ok(generation && signedPin && trustedSpkiBase64,
+    assert.ok(generation && signedPin && trustedSpkiBase64 && minimumGeneration,
       'incomplete signed Recovery release pin configuration');
     let attestation;
     try {
@@ -51,7 +53,9 @@ export async function verifyReleaseRecovery({ target, beforeWorkerDeploy = false
     }
     verifyRecoveryPinAttestation({
       attestation, trustedSpkiBase64, expectedGeneration: generation,
-      minimumGeneration: generation,
+      // The independent monotonic floor must never be inferred from the
+      // signed pin or its expected generation: both can be replayed together.
+      minimumGeneration,
     });
   }
 

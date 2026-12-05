@@ -43,15 +43,26 @@ e dal token Wrangler. Finché nessun input Recovery è configurato, conserva
 il percorso inerte con verifica dei binding privati e dell'isolamento.
 
 Per i rilasci ordinari dopo il rollout configurare, da prove esterne approvate,
-`LOGBOOK_RECOVERY_RELEASE_GENERATION` con la generazione esatta e monotona,
-`LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION` con il JSON firmato offline e
-`LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI` con la chiave pubblica autenticata.
+`LOGBOOK_RECOVERY_RELEASE_GENERATION` con la generazione esatta,
+`LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION` con il JSON firmato offline,
+`LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI` con la chiave pubblica autenticata e
+`LOGBOOK_RECOVERY_MINIMUM_GENERATION` con il **minimo monotono custodito
+separatamente**, non ricavato dalla generazione del documento firmato o dalla
+D1. Il precedente controllo di rilascio usava la generazione richiesta anche
+come minimo, consentendo potenzialmente il replay di una vecchia coppia
+`generazione + firma` valida: ora il quarto input è obbligatorio per `armed`
+e il confronto avviene **prima di qualunque I/O provider**. Un solo input
+configurato, un minimo mancante o un pin inferiore al minimo fermano il rilascio;
+la fase `inert` continua senza questi quattro input.
 Custodire fuori da GitHub la chiave privata, il registro monotono originale
-e le evidenze di recupero. Verificare gli accessi a queste variabili e non
-ricavarle da Cloudflare. Da quel momento il gate richiede `armed`, firma
-valida, entrambe le versioni al 100% con pin e flag attesi e D1 Recovery
-`open` alla generazione approvata. Il preflight API può vedere la versione
-legale precedente prevista mantenendo pin, flag e UUID D1 rigorosi.
+e le evidenze di recupero. Una variabile GitHub contenente una **copia** del
+minimo non dimostra da sola provenienza, aggiornamento o persistenza
+anti-rollback del registro originale: la conferma del custode è un gate
+organizzativo separato. Non ricavare i valori da Cloudflare. Da quel momento
+il gate richiede `armed`, firma valida, entrambe le versioni al 100% con pin
+e flag attesi e D1 Recovery `open` alla generazione approvata. Il preflight
+API può vedere la versione legale precedente prevista mantenendo pin, flag e
+UUID D1 rigorosi.
 
 Input parziali, una fase intermedia o uno stato incoerente fermano il rilascio.
 Durante B/C usare i readback dell'operatore con i permessi specifici della

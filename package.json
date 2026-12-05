@@ -1,7 +1,7 @@
 {
   "name": "logbook",
   "private": true,
-  "version": "2.932.0",
+  "version": "2.933.0",
   "type": "module",
   "packageManager": "npm@11.21.0",
   "engines": {

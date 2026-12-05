@@ -111,6 +111,21 @@ custodia/backup siano recuperabili o che un successivo restore sia sicuro.
 Il custode deve attestare questi vincoli separatamente; non archiviare
 materiale privato nel repository, nei runner o in Cloudflare.
 La fase `inert` non richiede questa attestazione.
+
+**Rilascio API/Kinde/frontend dopo l'attivazione:** anche
+`scripts/check-cloudflare-release-recovery.mjs`, invocato dai workflow
+privati, richiede ora `LOGBOOK_RECOVERY_MINIMUM_GENERATION` **separato**
+da `LOGBOOK_RECOVERY_RELEASE_GENERATION`, oltre alla firma e alla chiave
+pubblica autenticata. Il minimo è una copia operativa di un registro monotono
+custodito indipendentemente: non inferirlo dal documento firmato, dalla D1
+o dalla generazione attesa. Una firma valida su una generazione precedente
+non può superare il controllo se il minimo originale è avanzato.
+La semplice presenza della variabile GitHub non prova la custodia
+anti-rollback del registro originale; il gate di rollout resta distinto.
+Input parziali/malformati bloccano prima di leggere o modificare provider;
+la fase sigillata `inert` resta senza input di pin. Nessuna nuova prova della
+KEK è richiesta o autorizzata da questo intervento.
+
 Il controllo usa esclusivamente `SELECT` sulla D1
 Recovery Production canonica, con due letture che racchiudono la verifica
 delle versioni attive di AuthGate e Kinde (inclusi pin e flag).
