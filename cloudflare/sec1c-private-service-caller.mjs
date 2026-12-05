@@ -8,6 +8,17 @@ export class Sec1cTransportRejected extends Error {
   constructor() { super('sec1c-transport-unavailable'); this.name = 'Sec1cTransportRejected'; }
 }
 
+async function untilDeadline(promise, deadline) {
+  const ms = deadline - Date.now();
+  if (ms <= 0) throw new Sec1cTransportRejected();
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Sec1cTransportRejected()), ms);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
 export async function requestSec1cOverBinding(binding, signedChallenge) {
   try {
     if (typeof binding?.fetch !== 'function') throw new Sec1cTransportRejected();
@@ -15,9 +26,10 @@ export async function requestSec1cOverBinding(binding, signedChallenge) {
     if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > 1024) {
       throw new Sec1cTransportRejected();
     }
-    const response = await binding.fetch(new Request(INTERNAL_URL, {
+    const deadline = Date.now() + 2_500;
+    const response = await untilDeadline(binding.fetch(new Request(INTERNAL_URL, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body,
-    }));
+    })), deadline);
     if (response.status !== 200 || response.headers.get('cache-control') !== 'no-store'
       || response.headers.get('content-type')?.split(';')[0] !== 'application/json') {
       throw new Sec1cTransportRejected();
@@ -28,21 +40,12 @@ export async function requestSec1cOverBinding(binding, signedChallenge) {
     }
     if (!response.body) throw new Sec1cTransportRejected();
     const reader = response.body.getReader();
-    const expiry = Date.now() + 2_500;
     let size = 0;
     const chunks = [];
     let complete = false;
     try {
       for (let count = 0; count <= 16; count++) {
-        const ms = expiry - Date.now();
-        if (ms <= 0) throw new Sec1cTransportRejected();
-        let timer;
-        const timeout = new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Sec1cTransportRejected()), ms);
-        });
-        let part;
-        try { part = await Promise.race([reader.read(), timeout]); }
-        finally { clearTimeout(timer); }
+        const part = await untilDeadline(reader.read(), deadline);
         if (part.done) { complete = true; break; }
         size += part.value.byteLength;
         if (count === 16 || size > MAX_PROOF_BYTES) throw new Sec1cTransportRejected();
