@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
-import { invalidateOfflineRestoredCredentials } from '../../scripts/prepare-cloudflare-recovery-credentials.mjs';
+import { invalidateFixtureCredentials } from './cold-credential-fixture.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from '../../cloudflare/auth/kinde-deletion-attempts.mjs';
 import { createKindeOAuthFlow } from '../../cloudflare/auth/kinde-oauth-flow.mjs';
 import { appOrigin, createKindeOAuthFixture as fixture } from './kinde-oauth-flow-fixture.mjs';
@@ -277,11 +277,11 @@ void test('REST-4 offline invalidation discards restored OAuth state and denies 
       verifier: 'A'.repeat(43), nonce: 'B'.repeat(42) + 'A' };
     assert.equal(await saveKindeDeletionAttempt(f.db, attempt), true);
     const principals = f.sqlite.prepare('SELECT * FROM auth_principals').all();
-    assert.throws(() => invalidateOfflineRestoredCredentials(f.sqlite, recovery, 2));
+    assert.throws(() => invalidateFixtureCredentials(f.sqlite, recovery, 2));
     assert.equal(f.sqlite.prepare('SELECT revoked_at_ms FROM auth_sessions').get().revoked_at_ms, null);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 1);
-    const result = invalidateOfflineRestoredCredentials(f.sqlite, recovery, 1);
+    const result = invalidateFixtureCredentials(f.sqlite, recovery, 1);
     assert.deepEqual(result, { result: 'offline-historical-credentials-invalidated-only',
       operationalReadiness: 'not-attested', sessions: 1, loginAttempts: 1, deletionAttempts: 1 });
     const after = f.sqlite.prepare('SELECT * FROM auth_sessions').get();
@@ -291,7 +291,7 @@ void test('REST-4 offline invalidation discards restored OAuth state and denies 
     assert.equal((await f.oauth.complete(f.db, f.callback(live, 'restored-old-state'))).status, 400);
     assert.equal(await consumeKindeDeletionAttempt(f.db, attempt), null);
     assert.equal(f.calls(), 1, 'no token exchange from historical login state');
-    assert.equal(invalidateOfflineRestoredCredentials(f.sqlite, recovery, 1).sessions, 0);
+    assert.equal(invalidateFixtureCredentials(f.sqlite, recovery, 1).sessions, 0);
     const fresh = await f.start();
     assert.equal((await f.oauth.complete(f.db, f.callback(fresh, 'fresh-after-restore'))).status, 303);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NULL').get().n, 1);
@@ -306,12 +306,12 @@ void test('REST-4 offline credential invalidation rejects unexpected schema and 
     applyCurrentD1RecoverySchema(recovery);
     await f.start();
     recovery.exec("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1");
-    assert.throws(() => invalidateOfflineRestoredCredentials(f.sqlite, recovery, 2));
+    assert.throws(() => invalidateFixtureCredentials(f.sqlite, recovery, 2));
     recovery.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
     f.sqlite.exec("CREATE TRIGGER unexpected_oauth_delete BEFORE DELETE ON auth_oauth_attempts BEGIN SELECT RAISE(ABORT,'unexpected'); END");
-    assert.throws(() => invalidateOfflineRestoredCredentials(f.sqlite, recovery, 3));
+    assert.throws(() => invalidateFixtureCredentials(f.sqlite, recovery, 3));
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
     f.sqlite.exec('DROP TRIGGER unexpected_oauth_delete');
-    assert.equal(invalidateOfflineRestoredCredentials(f.sqlite, recovery, 3).loginAttempts, 1);
+    assert.equal(invalidateFixtureCredentials(f.sqlite, recovery, 3).loginAttempts, 1);
   } finally { recovery.close(); f.close(); }
 });

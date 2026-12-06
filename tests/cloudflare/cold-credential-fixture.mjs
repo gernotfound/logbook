@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { D1_SCHEMA_OBJECTS_SQL, loadExpectedD1Schema } from './cloudflare-d1-baseline-schema.mjs';
+import { D1_SCHEMA_OBJECTS_SQL, loadExpectedD1Schema } from '../../scripts/cloudflare-d1-baseline-schema.mjs';
 
-// Offline only: the caller owns authenticated, quiescent, disposable copies.
-// No provider API, CLI entrypoint or authority to reopen Recovery.
-export function invalidateOfflineRestoredCredentials(app, recovery, expectedGeneration) {
+// Synthetic fixture only: prepare disposable databases for a fresh login.
+// This is not a supported database recovery procedure.
+export function invalidateFixtureCredentials(app, recovery, expectedGeneration) {
   assert.ok(app instanceof DatabaseSync && recovery instanceof DatabaseSync && app !== recovery,
     'distinct local SQLite connections required');
   assert.ok(Number.isSafeInteger(expectedGeneration) && expectedGeneration >= 1,

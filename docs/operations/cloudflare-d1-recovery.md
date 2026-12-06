@@ -1,21 +1,19 @@
-# CF-08 — Recupero D1: scelta del metodo e prove richieste
+# CF-08 — Continuità, sicurezza e recuperabilità essenziale
 
 **Perimetro corrente (PO 06/12/2026):** consultare la decisione in [AGENTS.md](../../AGENTS.md). Il rollback storico D1 completo/selettivo è ritirato; le diagnostiche rimaste nel codice non costituiscono un piano di implementazione. Il registro Recovery resta una risorsa di sicurezza, non un database di backup. Continuità essenziale, custodia chiavi e valutazione del rischio rimangono obbligatorie.
 
-**Stato: guida operativa di sicurezza, non procedura autorizzata di restore.**
+**Stato: guida operativa di sicurezza; rollback storico D1 non supportato.**
 Perimetro: backend Workers/D1 candidato, registro di revoca indipendente e
 chiavi cloud. Fonte degli invarianti: `AGENTS.md`,
 `.agents/rules/backup-and-portability.md`,
 `.agents/rules/secure-storage.md` e [Recovery (#1063)](https://github.com/gernotfound/logbook/issues/1063).
-Un esito `consistent-for-diagnostics-only` **non** è un via libera.
 
 **Programma Production (30/11/2026):** la D1 applicativa e la D1 Recovery
 indipendente sono entrambe Production, non ambienti di prova. Le esercitazioni
 di perdita, restore, crash e owner concorrenti avvengono in SQLite/Worker
 locali o CI con dati sintetici. Su Cloudflare sono consentiti soltanto
 inventari e verifiche non distruttive; nessuna nuova D1 test/staging.
-Un restore reale, anche per collaudo, richiede inventario, sicurezza
-dimostrata e **GO specifico**, non derivabile da questa guida o da #1063.
+Nessun ripristino storico D1 è previsto; le prove locali di immagini obsolete sono regressioni negative, non una procedura da attivare.
 
 **Manifesto legacy da non distribuire:** `cloudflare/recovery/wrangler.isolated.jsonc`
 continua a descrivere la D1 isolata del **16/11/2026**, non la D1 Recovery
@@ -326,7 +324,7 @@ Cloudflare né l'identità della KEK Production.
 Il comando `node --test --test-name-pattern='REST-4/SEC-1' tests/cloudflare/cf05-cloud-key-http.node.mjs` genera chiavi casuali e dati fittizi locali. Non richiede credenziali. Il test usa il codice dei Worker con SQLite, un limiter simulato e sessioni emesse localmente. Il secondo processo riceve due archivi cifrati, le chiavi sintetiche necessarie e testimoni di confronto. Non riceve l'ADK di origine, sessioni in chiaro o chiavi di firma.
 
 1. Verifica firma della coppia, sequenza minima, autenticità degli archivi, DDL, ledger e registro sigillato alla generazione 3. La chiave degli archivi è distinta dalla KEK.
-2. Verifica la firma indipendente del pin 4. **Solo sulle copie temporanee** usa il preparatore SQLite per revocare tutte le sessioni storiche e rimuovere i tentativi OAuth login e riautenticazione non più utilizzabili, crea sessioni nuove e simula la riapertura. Registro sigillato, pin superato, altro owner e KEK errata devono impedire le rispettive operazioni.
+2. Verifica la firma indipendente del pin 4. **Solo sulle copie sintetiche temporanee** la fixture invalida le credenziali precedenti, crea sessioni nuove e simula la riapertura. Registro sigillato, pin superato, altro owner e KEK errata devono impedire le rispettive operazioni.
 3. Il gateway pilota, AuthGate e l'API rileggono la chiave esistente e i byte effettivi di root, storico e nutrizione. Il test verifica AEAD e ricevuta contro i testimoni, richiude l'ammissione e confronta righe di chiavi, emissioni, documenti e ricevute. La directory temporanea viene rimossa a fine test.
 
 ### Primo campione e custodia
@@ -424,13 +422,7 @@ dei key version prima del retirement. Non dismettere v1 prima della prova
 che **nessun** envelope ancora recuperabile ne dipende. Nessuna di queste
 operazioni è implementata o autorizzata dalla presente sezione.
 
-Il test `diagnostic census cannot prove that a whole-D1 rollback preserved another owner session`
-usa lo schema SQL reale e una sessione emessa dal boundary trusted: dopo uno
-snapshot, la sessione dell'owner B è presente nella D1 attuale ma manca nello
-snapshot precedente. Entrambi gli stati possono superare il censimento dei
-*floor* di consenso: quel censimento non confronta sessioni, revisioni sync,
-documenti cifrati o ogni altra mutazione di business. Il test è **solo SQLite
-locale**, non prova un restore Cloudflare né la conservazione degli ACK.
+Il test `an obsolete database image loses a second owner session despite unchanged independent health floors` dimostra su SQLite e sessioni reali del boundary trusted che una copia obsoleta può perdere la sessione dell'owner B senza alterare i floor sanitari. Il censimento storico è stato ritirato; la regressione negativa conserva l'evidenza del rischio.
 
 ## REST-2 — prove negative da conservare (rollback storico non supportato)
 
@@ -469,11 +461,11 @@ Anche il consenso iniziale conserva la stessa generazione da enrollment indipend
 
 Questo fence conserva valore per pausa, errore, revoca e cambio generazione, senza costituire una transazione atomica cross-D1. Il progetto di barriera globale e replay per rollback storico è ritirato. REST-1/2 riformulati per continuità essenziale, RPO/RTO e sicurezza restano aperti; nessun export, restore, R2, Workflows, apertura fitness o modifica provider autorizzati. SEC-1C non va ripetuto.
 
-### REST-4 — invalidazione locale delle credenziali storiche (candidato)
+### REST-4 — isolamento delle credenziali nelle fixture sintetiche
 
-`prepare-cloudflare-recovery-credentials.mjs` riusa SQLite nativo: due connessioni locali distinte, schema corrente esatto, Recovery sigillata alla generazione attesa, transazione applicativa unica. Revoca ogni sessione non ancora revocata (anche se scaduta o con data futura), conserva hash, guest witness e revoche pregresse, elimina soltanto i tentativi OAuth temporanei di login e riautenticazione per cancellazione. Non elimina decisioni o ricevute di cancellazione, principal, consensi, ADK, documenti o ricevute sync. La verifica di assenza di credenziali attive precede il commit. Nessun CLI distruttivo o percorso Worker: l'esercitazione usa copie sintetiche. Un nuovo login deve essere verificato dal provider; nessuna riattivazione della sessione guest storica. L'eventuale trasferimento guest rimasto interrotto resta bloccato dai contratti di ammissione esistenti, senza bypass.
+La sola fixture `tests/cloudflare/cold-credential-fixture.mjs` riusa SQLite nativo: due connessioni locali distinte, schema corrente esatto, Recovery sigillata alla generazione attesa, transazione applicativa unica. Revoca ogni sessione non ancora revocata (anche se scaduta o con data futura), conserva hash, guest witness e revoche pregresse, elimina soltanto i tentativi OAuth temporanei di login e riautenticazione per cancellazione. Non elimina decisioni o ricevute di cancellazione, principal, consensi, ADK, documenti o ricevute sync. La verifica di assenza di credenziali attive precede il commit. Nessun CLI distruttivo o percorso Worker: l'esercitazione usa copie sintetiche. Un nuovo login deve essere verificato dal provider; nessuna riattivazione della sessione guest storica. L'eventuale trasferimento guest rimasto interrotto resta bloccato dai contratti di ammissione esistenti, senza bypass.
 
-La firma/pin e la provenienza delle copie sono prerequisiti del chiamante, non prove ottenute dal preparatore. È una salvaguardia dell'esercitazione locale di recuperabilità, non un percorso di rollback supportato. Nessun unseal o restore Production autorizzato. C3/C5 restano aperti.
+La firma/pin e la provenienza delle copie sono prerequisiti della fixture, non prove ottenute dall'invalidazione. Non esiste uno script operativo per preparare un rollback D1. Nessun unseal o restore Production autorizzato. C3/C5 restano aperti.
 
 ### CF-08 — tentativi OAuth e generazione indipendente (candidato)
 
