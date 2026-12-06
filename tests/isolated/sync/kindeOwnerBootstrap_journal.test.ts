@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { bootstrapMocks, uid, owner, principal, cookie, firstPartySession, server, start } from './kindeOwnerBootstrapFixture';
 import { get } from 'idb-keyval';
+import type { UserData } from '../../../src/types';
+import { UserDataSchema } from '../../../src/lib/schema';
+import { commitLocal } from '../../../src/lib/sync/localRepository';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
@@ -145,6 +148,62 @@ describe('Kinde synthetic owner: journal durability and lost-ACK recovery', () =
             expect((await readLocal(owner))?.cloudflareDelivery).toBeUndefined();
             expect((await readLocal(owner))?.pending).toEqual([]);
             expect((await readLocal(owner))?.baseline.profile?.height).toBe('183');
+        } finally {
+            fixture.close();
+        }
+    });
+
+    it('drains an existing nine-month journal across two D1 receipts without losing offline data', async () => {
+        const realClaim = await vi.importActual<typeof import('../../../src/lib/sync/kindeCandidateReplicaClaimBridge')>(
+            '../../../src/lib/sync/kindeCandidateReplicaClaimBridge',
+        );
+        claimSource.claim.mockImplementation(realClaim.claimKindeCandidateReplica);
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            let commits = 0;
+            const session = firstPartySession(fixture, (path, _init, response) => {
+                if (path === '/v1/sync/commit') {
+                    expect(response.status).toBe(200);
+                    commits += 1;
+                }
+                return response;
+            });
+            await expect(prepareKindeCandidateOwner({ ...session, expected: principal }))
+                .resolves.toMatchObject({ replicaOutcome: 'adopted' });
+            const baseline = (await readLocal(owner))!.data;
+            const days = Object.fromEntries(Array.from({ length: 9 }, (_, index) => {
+                const date = `2026-${String(index + 1).padStart(2, '0')}-13`;
+                return [date, { date, weight: 70 + index }];
+            }));
+            const updated = UserDataSchema.parse({ ...baseline, nutrition: days }) as unknown as UserData;
+            await commitLocal(owner, updated, baseline);
+            const staged = (await readLocal(owner))!;
+            expect(new Set(staged.pending.map(operation => operation.docPath)).size).toBe(9);
+            expect(new Set(staged.pending.map(operation => operation.seq)).size).toBe(2);
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+
+            lockAllVaults();
+            await expect(prepareKindeCandidateOwner({
+                ...session, expected: principal, drainPendingJournal: true, retainDeviceVault: false,
+            })).resolves.toMatchObject({
+                kind: 'candidate-observed', journalOutcome: 'acknowledged', journalDrained: true,
+            });
+            expect(isVaultUnlocked(owner)).toBe(false);
+            expect(commits).toBe(2);
+            expect(fixture.count('sync_receipts', uid)).toBe(2);
+            await unlockVaultForOwner(owner);
+            const persisted = await readLocal(owner);
+            expect(persisted?.pending).toEqual([]);
+            expect(persisted?.cloudflareDelivery).toBeUndefined();
+            for (let index = 0; index < 9; index += 1) {
+                const date = `2026-${String(index + 1).padStart(2, '0')}-13`;
+                expect(persisted?.data.nutrition?.[date]?.weight).toBe(70 + index);
+                expect(persisted?.baseline.nutrition?.[date]?.weight).toBe(70 + index);
+            }
+            const ciphertext = await get<string>('logbook:v2:' + owner);
+            expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
+            expect(ciphertext).not.toContain('"weight":78');
         } finally {
             fixture.close();
         }

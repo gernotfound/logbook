@@ -128,35 +128,67 @@ export async function prepareKindeCandidateOwner({
         const replicaReady = checkpointRevision !== null
             && (replicaOutcome === 'adopted' || replicaOutcome === 'already-active');
         if (drainPendingJournal && replicaReady) {
-            // Only a verified checkpoint and active replica may drain a local
-            // edit. Keep this bootstrap's vault grant until the same session
-            // has reconciled the receipt and returned from the journal bridge.
-            const journalOutcome = await deliverKindeCandidateJournal(pinnedRequest);
-            if (!scoped()) throw new KindeCandidateBoundaryError();
-            if (journalOutcome === 'retry-staged' || journalOutcome === 'reconciliation-required') {
-                return { kind: 'delivery-pending', deliveryOutcome: journalOutcome };
-            }
-            // An ACK covers only the submitted causal batch, not edits that
-            // arrived while the response was in flight. Read IndexedDB again
-            // under the same vault/session grant before reporting completion.
-            const afterDelivery = await readLocal(owner);
-            if (!scoped() || !afterDelivery
-                || afterDelivery.consentRevision !== principal.healthConsentRevision
-                || !equal(afterDelivery.data.legalConsent, first.legalConsent)
-                || afterDelivery.cloudIntegrityFence || afterDelivery.cloudflareReplicaClaim
-                || afterDelivery.cloudflareReplicaRetirement) {
+            const initialJournal = await readLocal(owner);
+            if (!scoped() || !initialJournal || initialJournal.consentRevision !== principal.healthConsentRevision
+                || !equal(initialJournal.data.legalConsent, first.legalConsent)
+                || initialJournal.cloudIntegrityFence || initialJournal.cloudflareReplicaClaim
+                || initialJournal.cloudflareReplicaRetirement || !initialJournal.replica) {
                 throw new KindeCandidateBoundaryError();
             }
-            if (afterDelivery.cloudflareDelivery || afterDelivery.pending.length > 0) {
-                return {
-                    kind: 'journal-pending', checkpointRevision, replicaOutcome,
-                    journalOutcome, pendingCount: afterDelivery.pending.length,
-                };
+            // One D1 commit covers at most eight documents. Drain only the
+            // pre-existing causal suffix in a bounded foreground pass; a new
+            // edit after a receipt belongs to a later, fresh readiness check.
+            const initialPending = initialJournal.pending;
+            const initialActorSeq = initialJournal.actorSeq;
+            let pendingCount = initialPending.length;
+            let journalOutcome: 'idle' | 'acknowledged' = 'idle';
+            const maxBatches = 16;
+            for (let batch = 0; batch < maxBatches; batch += 1) {
+                const outcome = await deliverKindeCandidateJournal(pinnedRequest);
+                if (!scoped()) throw new KindeCandidateBoundaryError();
+                if (outcome === 'retry-staged' || outcome === 'reconciliation-required') {
+                    return { kind: 'delivery-pending', deliveryOutcome: outcome };
+                }
+                journalOutcome = outcome;
+                // Receipt ACK, hydration and a concurrent tab may all update
+                // the vault. Re-read it after every batch, never trust the
+                // number of successful HTTP responses as proof of completion.
+                const afterDelivery = await readLocal(owner);
+                if (!scoped() || !afterDelivery
+                    || afterDelivery.consentRevision !== principal.healthConsentRevision
+                    || !equal(afterDelivery.data.legalConsent, first.legalConsent)
+                    || afterDelivery.cloudIntegrityFence || afterDelivery.cloudflareReplicaClaim
+                    || afterDelivery.cloudflareReplicaRetirement) {
+                    throw new KindeCandidateBoundaryError();
+                }
+                if (!afterDelivery.cloudflareDelivery && afterDelivery.pending.length === 0) {
+                    ready = true;
+                    return {
+                        kind: 'candidate-observed', checkpointRevision, replicaOutcome,
+                        journalOutcome, journalDrained: true,
+                    };
+                }
+                const remaining = afterDelivery.pending.length;
+                // A failed/ambiguous delivery, an identity change or a new
+                // local write must not trigger an unbounded replay loop.
+                if (afterDelivery.cloudflareDelivery || outcome === 'idle'
+                    || remaining >= pendingCount || afterDelivery.actorSeq !== initialActorSeq
+                    || !equal(afterDelivery.replica, initialJournal.replica)
+                    || !equal(afterDelivery.pending, initialPending.slice(initialPending.length - remaining))) {
+                    return {
+                        kind: 'journal-pending', checkpointRevision, replicaOutcome,
+                        journalOutcome, pendingCount: remaining,
+                    };
+                }
+                pendingCount = remaining;
             }
-            ready = true;
+            const remaining = await readLocal(owner);
+            if (!scoped() || !remaining || remaining.consentRevision !== principal.healthConsentRevision) {
+                throw new KindeCandidateBoundaryError();
+            }
             return {
-                kind: 'candidate-observed', checkpointRevision, replicaOutcome,
-                journalOutcome, journalDrained: true,
+                kind: 'journal-pending', checkpointRevision, replicaOutcome,
+                journalOutcome, pendingCount: remaining.pending.length,
             };
         }
         ready = replicaReady;
