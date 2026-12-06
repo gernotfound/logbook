@@ -131,7 +131,7 @@
     "oxlint": "^1.95.0",
     "oxlint-tsgolint": "^7.0.2007",
     "picomatch": "file:vendor/picomatch",
-    "rollup-plugin-visualizer": "^7.1.2",
+    "rollup-plugin-visualizer": "^7.3.0",
     "sharp": "^0.35.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
