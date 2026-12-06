@@ -1302,7 +1302,11 @@ tra owner restano aperte.
 `selectKindeGuestAccountModeCandidate` ripete il preflight e, entro il
 guest Web Lock, rilegge l'originale AEAD, l'escrow account, il witness
 Kinde e l'intento `register`, con blocco se c'è già un envelope
-business account locale; cambia soltanto il flag guest a `false`,
+business account locale; ricontrolla prenotazione e snapshot RAM dopo
+l'ultima attesa asincrona IDB/AEAD, senza altre attese prima del pivot.
+Un edit o intento cambiato durante tale attesa blocca il passaggio senza
+resettare lo store. Questo non prova atomicità con schede obsolete.
+Cambia soltanto il flag guest a `false`,
 preservando archivio originale, DEK e prenotazione. Il risultato
 `reloadRequired:true` obbliga il successivo bootstrap a ristabilire
 identity/owner e account escrow, non rappresenta D1 ACK.
@@ -1313,8 +1317,12 @@ preparare in sola lettura un ritorno **offline** all'originaria
 generazione guest se marker AEAD, intento e chiave originali sono
 autentici e non revocati; mai nuova generazione, mai annullamento
 implicito della prenotazione, recovery di Stato UI solo dopo reload.
-Su fallimento prima della verifica torna a `guest=false`, conservando
-i ciphertext. Il pannello account candidato mostra questa sola
+Su fallimento prima della verifica, inclusa una lettura storage fallita
+durante la cattura della sessione subito dopo il pivot, tenta di tornare
+a `guest=false`, conservando i ciphertext; un fallimento anche del
+rollback resta un errore esplicito, non un recupero riuscito. Il ritorno offline ricontrolla modalità, intento, generazione,
+revoche e cancellazioni dopo le attese; prima di azzerare lo store esige
+ancora RAM vuota, senza scartare dati sopraggiunti durante l'autenticazione. Il pannello account candidato mostra questa sola
 ripresa quando non è attivo il flusso D1 account e impone un reload
 al termine; non riapre editor guest. Il gate D1 account blocca anche
 ciphertext guest orfano quando mancano sia prenotazione sia escrow.

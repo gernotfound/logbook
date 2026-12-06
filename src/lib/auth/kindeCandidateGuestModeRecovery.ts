@@ -38,10 +38,17 @@ export async function reopenOriginalKindeGuestViewCandidate({
     intentId: string;
 }>> {
     return withGuestLifecycleLock(async () => {
-        if (!stillCurrent() || readBrowserValueStrict('logbook_is_guest') !== 'false'
-            || readBrowserValueStrict(GUEST_REVOCATION_KEY) !== null
-            || !isGuestKindeTransferHealthConsentClear()
-            || findPendingAccountDeletion() !== null) {
+        const accountModeCurrent = () => stillCurrent()
+            && readBrowserValueStrict('logbook_is_guest') === 'false'
+            && readBrowserValueStrict(GUEST_REVOCATION_KEY) === null
+            && isGuestKindeTransferHealthConsentClear()
+            && findPendingAccountDeletion() === null;
+        const ramIsEmpty = () => {
+            const state = useAppStore.getState();
+            return state.userData === null && state.localWorkout === null
+                && !state.localPersistenceBlocked && !state.syncing;
+        };
+        if (!accountModeCurrent()) {
             throw new Error('Ripresa ospite non verificabile: archivi preservati.');
         }
         const generation = readBrowserValueStrict(GUEST_SESSION_KEY);
@@ -54,12 +61,12 @@ export async function reopenOriginalKindeGuestViewCandidate({
             throw new Error('Prenotazione originale non verificabile: archivi preservati.');
         }
         const raw = await get<unknown>(GUEST);
-        const state = useAppStore.getState();
-        if (!stillCurrent() || !generation || !/^[0-9a-f]{32}$/.test(generation)
+        if (!accountModeCurrent() || !generation || !/^[0-9a-f]{32}$/.test(generation)
+            || readBrowserValueStrict(GUEST_SESSION_KEY) !== generation
+            || !equal(readKindeGuestTransferIntentForModeRecovery(), intent)
             || typeof raw !== 'string' || !raw.startsWith(SEALED_LOCAL_PREFIX)
             || raw.length > MAX_GUEST_CIPHERTEXT_LENGTH
-            || state.userData !== null || state.localWorkout !== null
-            || state.localPersistenceBlocked || state.syncing) {
+            || !ramIsEmpty()) {
             throw new Error('Archivio o sessione ospite non verificabili: nessun ripristino.');
         }
 
@@ -68,15 +75,18 @@ export async function reopenOriginalKindeGuestViewCandidate({
         // data; no new generation is created. If verification fails here,
         // restore the previous mode without touching either ciphertext.
         writeBrowserValue('logbook_is_guest', 'true');
-        activateGuestSession(generation);
-        const session = captureSession();
-        const current = () => stillCurrent() && session.owner === 'guest'
-            && session.guestSessionId === generation
-            && isCurrentSession(session) && isActiveGuestSession()
-            && isGuestKindeTransferHealthConsentClear()
-            && equal(readKindeGuestTransferIntentForModeRecovery(), intent);
         let grant: Awaited<ReturnType<typeof createAndMigrateVault>> | null = null;
         try {
+            // Session capture reads browser storage and can fail after the
+            // mode write. It must be covered by the same rollback boundary.
+            activateGuestSession(generation);
+            const session = captureSession();
+            const current = () => stillCurrent() && session.owner === 'guest'
+                && session.guestSessionId === generation
+                && isCurrentSession(session) && isActiveGuestSession()
+                && isGuestKindeTransferHealthConsentClear()
+                && findPendingAccountDeletion() === null
+                && equal(readKindeGuestTransferIntentForModeRecovery(), intent);
             if (!current()) throw new Error('Generazione ospite non più attiva.');
             grant = await createAndMigrateVault('guest', current);
             if (!current() || !grant.isCurrent()) {
@@ -105,7 +115,10 @@ export async function reopenOriginalKindeGuestViewCandidate({
             if (!current() || !grant.isCurrent() || digest !== marker.sourceDigest
                 || !equal(last, local) || finalRaw !== raw
                 || !equal(control, readVaultControl('guest'))
-                || !equal(readKindeGuestTransferIntentForModeRecovery(), intent)) {
+                || !equal(readKindeGuestTransferIntentForModeRecovery(), intent)
+                // Never clear data loaded or edited while the async vault
+                // checks were in flight, even if both ciphertexts survived.
+                || !ramIsEmpty()) {
                 throw new Error('Dati ospite cambiati durante il recupero.');
             }
             useAppStore.getState().resetStore({ force: true });
