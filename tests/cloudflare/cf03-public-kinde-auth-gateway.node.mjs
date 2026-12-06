@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { privilegedStaticDeploymentUsesSupportedNode } from '../../scripts/check-cloudflare-config.mjs';
 import frontend from '../../cloudflare/auth-proxy.mjs';
 import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
@@ -346,4 +347,28 @@ void test('Cloudflare main release reuses bounded exact-SHA Main Gate and CodeQL
   const verification = workflow.indexOf('node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release');
   const build = workflow.indexOf('node scripts/build-cloudflare-assets.mjs');
   assert.ok(lease >= 0 && verification > lease && build > verification);
+});
+
+void test('privileged Static Assets deploy pins supported Node before Wrangler, not only before smoke', () => {
+  const workflow = readFileSync(
+    new URL('../../.github/workflows/cloudflare-candidate.yml', import.meta.url), 'utf8',
+  );
+  assert.equal(privilegedStaticDeploymentUsesSupportedNode(workflow), true);
+  const oldSetup = `      - name: Setup Node.js for privileged deploy and smoke
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+`;
+  assert.ok(workflow.includes(oldSetup));
+  const tooLate = workflow.replace(oldSetup, '').replace(
+    '      - name: Non-destructive smoke of thelogbook.me\n',
+    oldSetup + '      - name: Non-destructive smoke of thelogbook.me\n',
+  );
+  assert.equal(privilegedStaticDeploymentUsesSupportedNode(tooLate), false,
+    'a Node 24 setup only after the provider write must be rejected');
+  const unsupported = workflow.replace(oldSetup,
+    oldSetup.replace("node-version: '24'", "node-version: '22'"));
+  assert.equal(privilegedStaticDeploymentUsesSupportedNode(unsupported), false);
+  assert.equal(privilegedStaticDeploymentUsesSupportedNode(''), false);
 });
