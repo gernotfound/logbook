@@ -21,6 +21,8 @@ import { restoreKindeCandidateBackup } from '../../../src/lib/auth/kindeCandidat
 import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
 import { deliverKindeCandidateJournal } from '../../../src/lib/sync/kindeCandidateJournalBridge';
 import { commitDomainOperations } from '../../../src/lib/sync/localDomainCommit';
+import * as domainCommit from '../../../src/lib/sync/localDomainCommit';
+import { markCloudIntegrityBlocked, markReplicaCheckpointRequired } from '../../../src/lib/sync/localCloudIntegrity';
 import { submitKindeCandidateDomainIntent } from '../../../src/lib/auth/kindeCandidateDomainIntent';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { lockAllVaults, readVaultControl, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
@@ -256,6 +258,67 @@ describe('CF-05 synthetic Kinde consent, ciphertext, second device and portable 
         } finally {
             fixture.close();
         }
+    });
+
+    it.each([
+        ['integrity', markCloudIntegrityBlocked],
+        ['expired checkpoint', markReplicaCheckpointRequired],
+    ] as const)('rejects an ordinary save when %s is persisted after readiness but before the journal transaction', async (_label, fence) => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture, uid);
+            const commit = domainCommit.commitDomainOperations;
+            let fencedBytes: unknown;
+            vi.spyOn(domainCommit, 'commitDomainOperations').mockImplementationOnce(async (...args) => {
+                await fence(owner);
+                fencedBytes = await get('logbook:v2:' + owner);
+                return commit(...args);
+            });
+            await expect(submitKindeCandidateDomainIntent({
+                ...client, expected,
+                operation: { type: 'profile.patch', patch: { height: '192' } },
+            })).rejects.toThrow('Commit locale invalidato');
+            expect(fencedBytes).toMatch(/^tlb-sealed:v1:/);
+            expect(await get('logbook:v2:' + owner)).toBe(fencedBytes);
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const local = (await readLocal(owner))!;
+                expect(local.pending).toEqual([]);
+                expect(local.data.profile?.height).not.toBe('192');
+                expect(local.replica?.leaseUntilMs).toBe(1);
+            } finally { grant.release(); }
+        } finally { fixture.close(); }
+    });
+
+    it('still merges an independent ordinary edit on the same incarnation before the journal transaction', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture, uid);
+            const commit = domainCommit.commitDomainOperations;
+            let intervened = false;
+            vi.spyOn(domainCommit, 'commitDomainOperations').mockImplementationOnce(async (...args) => {
+                const local = (await readLocal(owner))!;
+                const edit = await commit(owner, { type: 'profile.patch', patch: { waist: '940' } }, local.data);
+                expect(edit.operations.length).toBeGreaterThan(0);
+                intervened = true;
+                return commit(...args);
+            });
+            await expect(submitKindeCandidateDomainIntent({
+                ...client, expected,
+                operation: { type: 'profile.patch', patch: { height: '192' } },
+            })).resolves.toMatchObject({ kind: 'cloud-acknowledged' });
+            expect(intervened).toBe(true);
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const local = (await readLocal(owner))!;
+                expect(local.data.profile).toMatchObject({ height: '192', waist: '940' });
+                expect(local.pending).toEqual([]);
+            } finally { grant.release(); }
+        } finally { fixture.close(); }
     });
 
     it('keeps the encrypted intent after an outage before D1 commit and replays it once', async () => {

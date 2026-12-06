@@ -171,10 +171,7 @@ export async function openKindeCandidateFitnessRealm({
         if (offline()) throw new KindeCandidateBoundaryError();
         const { snapshot, journal, permit } = await withKindeCandidateLocalReadiness(request, async ready => {
             if (!ready.isCurrent() || ready.owner !== owner) throw new KindeCandidateBoundaryError();
-            const local = await readLocal(owner);
-            if (!ready.isCurrent() || !local || local.owner !== owner
-                || local.consentRevision !== principal.healthConsentRevision
-                || !local.data.legalConsent) throw new KindeCandidateBoundaryError();
+            const local = ready.local;
             const permit = ready.access.sessionDeadline;
             if (!permit || !isKindeSessionDeadlineCurrent(permit)) throw new KindeCandidateBoundaryError();
             return {

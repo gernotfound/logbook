@@ -722,6 +722,13 @@ interamente riconciliato con un nuovo controllo del consenso trusted D1.
 Dopo tale controllo rilegge l'envelope autenticato e confronta lo snapshot
 originale, incluso journal e replica, con lease ancora valido: un writer
 concorrente durante la rete non eredita la prova di readiness.
+Realm e submit consumano lo snapshot attestato, non una seconda lettura
+non verificata. Il writer ordinario ricontrolla nella callback IndexedDB
+l'incarnazione replica, il lease, consenso e fence: un'altra modifica
+business compatibile sul medesimo writer può essere integrata dal reducer,
+un cambio di replica o una barriera no. La classificazione dopo rete
+verifica ancora owner, consenso, incarnazione e journal/ACK, senza
+trasformare la scadenza successiva al commit in un ACK fittizio.
 Riapre un vault device soltanto durante una callback isolata e lo richiude
 nel `finally`, anche per cambio cookie CSRF, sessione obsoleta, revoca
 locale, errore del chiamante o dati incoerenti. Non installa

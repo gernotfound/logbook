@@ -14,7 +14,7 @@ Il lavoro di semplificazione Recovery riusa il fence e la generazione della D1 i
 
 ## CF-04 — controllo finale readiness e diagnostica journal (candidato)
 
-Il gate locale rilegge l'envelope cifrato dopo l'ultimo accesso trusted Kinde e verifica snapshot invariato e lease ancora valido prima della callback. La diagnostica read-only della replica offline confronta il journal dopo l'ultimo accesso, anche quando era vuoto. Tre regressioni su edit concorrente durante la risposta di consenso: journal originario vuoto o non vuoto, nessuna ricevuta inventata, nessuna sovrascrittura della modifica concorrente. Le osservazioni non sono lock cross-tab né permessi per un futuro writer; rimangono i gate CAS e receipt.
+Il gate locale rilegge l'envelope cifrato dopo l'ultimo accesso trusted Kinde e verifica snapshot invariato e lease ancora valido prima della callback. La diagnostica read-only della replica offline confronta il journal dopo l'ultimo accesso, anche quando era vuoto. Tre regressioni su edit concorrente durante la risposta di consenso: journal originario vuoto o non vuoto, nessuna ricevuta inventata, nessuna sovrascrittura della modifica concorrente. Realm e submit consumano lo snapshot attestato; il guard del commit ordinario verifica la stessa incarnazione, lease, consenso e assenza di barriere dentro IndexedDB, preservando il merge di edit compatibili sul medesimo writer. Tre regressioni ulteriori su fence integrità, checkpoint scaduto e modifica indipendente concorrente. Le osservazioni non sono lock cross-tab né permessi per un futuro writer; rimangono i gate CAS e receipt.
 
 ## CF-04 — ripresa del journal cifrato in più batch (06/12/2026)
 

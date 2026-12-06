@@ -3,6 +3,7 @@ import type { DomainOperationBatch } from '../sync/domainOperations';
 import { normalizeDomainOperationBatch } from '../sync/domainOperations';
 import { commitDomainOperations, type LocalWriteGuard } from '../sync/localDomainCommit';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { coversVectorClock, type SemanticOperation } from '../sync/semanticProjection';
 import { deliverKindeCandidateJournal } from '../sync/kindeCandidateJournalBridge';
 import { CloudReplicaTransportError } from '../sync/cloudReplicaTransport';
@@ -51,26 +52,34 @@ export async function submitKindeCandidateDomainIntent({
 
     return withKindeCandidateLocalReadiness(
         { expected, stillCurrent, send, browserCookies },
-        async ({ owner, isCurrent }) => {
+        async ({ owner, access, local: initial, isCurrent }) => {
             const assertCurrent = () => { if (!isCurrent()) throw new KindeCandidateBoundaryError(); };
             assertCurrent();
-            const initial = await readLocal(owner);
-            assertCurrent();
-            if (!initial || initial.consentRevision !== expected.healthConsentRevision
-                || !initial.data.legalConsent) throw new KindeCandidateBoundaryError();
+            const replica = initial.replica;
+            if (!replica) throw new KindeCandidateBoundaryError();
+            const sameWriter = (record: LocalEnvelope | undefined): record is LocalEnvelope => Boolean(
+                record && record.owner === owner
+                && record.consentRevision === access.principal.healthConsentRevision
+                && equal(record.data.legalConsent, access.legalConsent)
+                && record.replica && record.actorId === replica.slot
+                && record.replica.slot === replica.slot
+                && record.replica.replicaId === replica.replicaId
+                && record.replica.generation === replica.generation
+                && !record.cloudIntegrityFence && !record.cloudflareReplicaRetirement
+                && !record.cloudflareReplicaClaim && !record.archivedConsentJournals?.length
+                && !(record.guestKindeImport && !record.guestKindeCompletion));
 
-            // commitDomainOperations checks the pinned guard inside the same
-            // IndexedDB update that persists both business data and journal.
+            // Domain intents can merge over other ordinary edits on the same
+            // incarnation (including a sealed prefix). A changed writer or
+            // integrity/management fence must instead stop the atomic commit.
             const committed = await commitDomainOperations(owner, intents, initial.data,
-                record => isCurrent() && (!beforeCommit || beforeCommit(record)));
+                record => isCurrent() && sameWriter(record)
+                    && Boolean(record.replica && record.replica.leaseUntilMs > Date.now())
+                    && (!beforeCommit || beforeCommit(record)));
             assertCurrent();
             const durable = await readLocal(owner);
             assertCurrent();
-            if (!durable || durable.owner !== owner
-                || durable.consentRevision !== expected.healthConsentRevision
-                || !equal(durable.data.legalConsent, initial.data.legalConsent)
-                || durable.cloudIntegrityFence || durable.cloudflareReplicaRetirement
-                || durable.cloudflareReplicaClaim) throw new KindeCandidateBoundaryError();
+            if (!sameWriter(durable)) throw new KindeCandidateBoundaryError();
 
             const allPending = (ops: readonly SemanticOperation[], pending: readonly SemanticOperation[]) =>
                 ops.every(op => pending.some(candidate => sameOperation(candidate, op)));
@@ -99,7 +108,7 @@ export async function submitKindeCandidateDomainIntent({
                 // exists; otherwise preserve the error for a fresh readback.
                 const recovered = await readLocal(owner);
                 assertCurrent();
-                if (!recovered || recovered.consentRevision !== expected.healthConsentRevision
+                if (!sameWriter(recovered)
                     || !allPending(committed.operations, recovered.pending)) throw error;
                 return { kind: 'local-pending', pendingCount: recovered.pending.length };
             }
@@ -107,10 +116,7 @@ export async function submitKindeCandidateDomainIntent({
             assertCurrent();
             const final = await readLocal(owner);
             assertCurrent();
-            if (!final || final.consentRevision !== expected.healthConsentRevision
-                || !equal(final.data.legalConsent, initial.data.legalConsent)
-                || final.cloudIntegrityFence || final.cloudflareReplicaRetirement
-                || final.cloudflareReplicaClaim) throw new KindeCandidateBoundaryError();
+            if (!sameWriter(final)) throw new KindeCandidateBoundaryError();
 
             const covered = (op: SemanticOperation) => {
                 const meta = final.syncMetaByDocument[op.docPath];
