@@ -719,6 +719,9 @@ aggirare questi gate.
 Il percorso candidato `withKindeCandidateLocalReadiness()` compone
 bootstrap con consenso verificato, hydration AEAD, claim replica e journal
 interamente riconciliato con un nuovo controllo del consenso trusted D1.
+Dopo tale controllo rilegge l'envelope autenticato e confronta lo snapshot
+originale, incluso journal e replica, con lease ancora valido: un writer
+concorrente durante la rete non eredita la prova di readiness.
 Riapre un vault device soltanto durante una callback isolata e lo richiude
 nel `finally`, anche per cambio cookie CSRF, sessione obsoleta, revoca
 locale, errore del chiamante o dati incoerenti. Non installa

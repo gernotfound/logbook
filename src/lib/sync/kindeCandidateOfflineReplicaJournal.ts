@@ -117,11 +117,11 @@ export async function inspectKindeCandidateOfflineReplicaJournal({
                 : { kind: 'active-pending', pendingOperations: count, slot, generation };
         }
 
-        const latest = await readLocal(owner);
-        if (!scoped() || !latest || !equal(local, latest)) throw new KindeCandidateBoundaryError();
         const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         if (!scoped()) throw new KindeCandidateBoundaryError();
         checkAccess(last, first.legalConsent);
+        const latest = await readLocal(owner);
+        if (!scoped() || !latest || !equal(local, latest)) throw new KindeCandidateBoundaryError();
         if (result.kind === 'active-pending' && observedActiveMembership
             && !isReplicaMembershipEligible(observedActiveMembership)) {
             return { ...result, kind: 'retired-pending', reason: 'expired' };

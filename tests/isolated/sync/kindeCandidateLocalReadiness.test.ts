@@ -16,6 +16,8 @@ import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { withKindeCandidateLocalReadiness } from '../../../src/lib/auth/kindeCandidateLocalReadiness';
 import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
+import * as ownerBootstrap from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
+import { commitDomainOperations } from '../../../src/lib/sync/localDomainCommit';
 import { hydrateKindeCandidateArchive } from '../../../src/lib/sync/kindeCandidateArchiveHydration';
 import { hydrateLocal } from '../../../src/lib/sync/localCloudHydration';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
@@ -109,6 +111,47 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
         } finally {
             fixture.close();
         }
+    });
+
+    it('does not publish readiness if another writer appends a journal during the final trusted access', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const prepare = ownerBootstrap.prepareKindeCandidateOwner;
+            let prepared = false;
+            vi.spyOn(ownerBootstrap, 'prepareKindeCandidateOwner').mockImplementation(async options => {
+                const result = await prepare(options);
+                prepared = true;
+                return result;
+            });
+            let interveningBytes: unknown;
+            const send: typeof fetch = async (input, init) => {
+                const result = await client.send(input, init);
+                if (prepared && String(input) === '/v1/consent/status' && interveningBytes === undefined) {
+                    const local = (await readLocal(owner))!;
+                    const edit = await commitDomainOperations(owner,
+                        { type: 'profile.patch', patch: { height: '191' } }, local.data);
+                    expect(edit.operations.length).toBeGreaterThan(0);
+                    interveningBytes = await get('logbook:v2:' + owner);
+                }
+                return result;
+            };
+            const visit = vi.fn();
+            await expect(withKindeCandidateLocalReadiness({ ...client, send, expected }, visit))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(interveningBytes).toMatch(/^tlb-sealed:v1:/);
+            expect(visit).not.toHaveBeenCalled();
+            expect(await get('logbook:v2:' + owner)).toBe(interveningBytes);
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(isVaultUnlocked(owner)).toBe(false);
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const local = (await readLocal(owner))!;
+                expect(local.data.profile?.height).toBe('191');
+                expect(local.pending.length).toBeGreaterThan(0);
+            } finally { grant.release(); }
+        } finally { fixture.close(); }
     });
 
     it('rejects revoked local fitness without network activity or vault provisioning', async () => {

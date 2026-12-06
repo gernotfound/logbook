@@ -82,6 +82,14 @@ export async function withKindeCandidateLocalReadiness<T>(
             || !equal(access.legalConsent, local.data.legalConsent)) {
             throw new KindeCandidateBoundaryError();
         }
+        // A second tab may append a journal or change replica membership
+        // while the trusted access request is in flight. Its newer archive
+        // cannot inherit the readiness proven for the original snapshot.
+        const latest = await readLocal(owner);
+        if (!scoped() || !latest || !equal(latest, local)
+            || local.replica.leaseUntilMs <= Date.now()) {
+            throw new KindeCandidateBoundaryError();
+        }
         const value = await visit({ owner, access, isCurrent: scoped });
         if (!scoped()) throw new KindeCandidateBoundaryError();
         return value;

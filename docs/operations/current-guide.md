@@ -12,6 +12,10 @@ Preflight, staging, mittente receipt-first e readback D1 rileggono le prove loca
 
 Il lavoro di semplificazione Recovery riusa il fence e la generazione della D1 indipendente; le richieste sync, chiavi e diritti mantengono la stessa prova durante le operazioni asincrone. Il nuovo controllo pre-scrittura riduce la finestra di race, senza costituire una barriera atomica cross-D1. Vedere [Recovery CF-08](cloudflare-d1-recovery.md#cf-08--continuità-della-generazione-durante-una-richiesta-candidato) e #1063. La fixture locale della prova a freddo invalida sessioni e tentativi OAuth transitori prima della riapertura sintetica, senza modificare le prove di erasure. Non è uno strumento operativo. Non attesta ripristino operativo, chiusura C3 o GO fitness.
 
+## CF-04 — controllo finale readiness e diagnostica journal (candidato)
+
+Il gate locale rilegge l'envelope cifrato dopo l'ultimo accesso trusted Kinde e verifica snapshot invariato e lease ancora valido prima della callback. La diagnostica read-only della replica offline confronta il journal dopo l'ultimo accesso, anche quando era vuoto. Tre regressioni su edit concorrente durante la risposta di consenso: journal originario vuoto o non vuoto, nessuna ricevuta inventata, nessuna sovrascrittura della modifica concorrente. Le osservazioni non sono lock cross-tab né permessi per un futuro writer; rimangono i gate CAS e receipt.
+
 ## CF-04 — ripresa del journal cifrato in più batch (06/12/2026)
 
 La [PR #1706](https://github.com/gernotfound/logbook/pull/1706) introduce nel percorso candidato Kinde la ripresa, entro un budget limitato, di più batch D1 consecutivi da un journal cifrato **già durevole**. Ogni batch mantiene la ricevuta server e l'ACK IndexedDB atomico; nuovi edit concorrenti, errori, cambio sessione/consenso/replica o mancato progresso lasciano le modifiche in attesa, senza cancellazioni. Regressione sintetica su nove mesi di nutrizione in due batch, oltre alla prova preesistente per edit concorrenti.
