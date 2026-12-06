@@ -565,3 +565,64 @@ void test('pilot turned off between initial proof and sync read cannot disclose 
     assert.equal((await f.call(uid, '/v1/sync/control', { body: {} })).response.status, 200);
   } finally { f.close(); }
 });
+
+void test('pilot attestation aborts private AuthGate proof after disconnect even if service ignores abort', async () => {
+  const disconnect = new AbortController();
+  let resolveEntered;
+  const entered = new Promise(resolve => { resolveEntered = resolve; });
+  let calls = 0;
+  let privateSignal;
+  const env = {
+    API_ORIGIN: ORIGIN,
+    AUTH_GATE: {
+      fetch: async request => {
+        calls++;
+        privateSignal = request.signal;
+        resolveEntered();
+        return new Promise(() => {}); // Deliberately ignores abort.
+      },
+    },
+  };
+  const makeProbe = signal => new Request(ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'x-original-route': '/v1/sync/control' },
+    signal,
+  });
+  const start = Date.now();
+  const pending = api.fetch(makeProbe(disconnect.signal), env);
+  await entered;
+  disconnect.abort();
+  const response = await pending;
+  assert.equal(response.status, 503, 'abandoned pilot request cannot grant 204');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(privateSignal.aborted, true, 'the private AuthGate request must inherit cancellation');
+  assert.ok(Date.now() - start < 3_000, 'must stop before the 10-second AuthGate timeout');
+  assert.equal(calls, 1);
+
+  const alreadyAborted = new AbortController();
+  alreadyAborted.abort();
+  const rejected = await api.fetch(makeProbe(alreadyAborted.signal), env);
+  assert.equal(rejected.status, 503);
+  assert.equal(calls, 1, 'pre-aborted requests do not start private authorization');
+});
+
+void test('pilot preflight cannot return 204 when client aborts during successful AuthGate response', async () => {
+  const disconnect = new AbortController();
+  let calls = 0;
+  const response = await api.fetch(new Request(ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'x-original-route': '/v1/sync/control' },
+    signal: disconnect.signal,
+  }), {
+    API_ORIGIN: ORIGIN,
+    AUTH_GATE: {
+      fetch: async () => {
+        calls++;
+        disconnect.abort();
+        return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+      },
+    },
+  });
+  assert.equal(response.status, 503, 'disconnect and a 204 response are not a lasting grant');
+  assert.equal(calls, 1);
+});

@@ -82,6 +82,7 @@ export async function attestCandidatePilot(request, env) {
   const target = request.headers.get('x-original-route');
   if (!requiresCandidatePilotAdmission(target)) return denied(404);
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return denied(503);
+  if (request.signal.aborted) return denied(503);
 
   // The trusted ingress sets x-original-route from its reviewed policy; never
   // forward browser-authored metadata, bearer credentials or arbitrary headers.
@@ -89,9 +90,12 @@ export async function attestCandidatePilot(request, env) {
   let result;
   try {
     result = await fetchPrivateAuthGate(env.AUTH_GATE,
-      new Request(AUTH_GATE, { method: 'POST', headers }),
+      new Request(AUTH_GATE, { method: 'POST', headers, signal: request.signal }),
       { allowEmptyPilotAttestation: true });
   } catch { return denied(503); }
+  // A cancelled preflight must not become a 204 even when AuthGate completes
+  // at the same instant as a browser disconnect.
+  if (request.signal.aborted) return denied(503);
   if (result.status === 204) {
     return new Response(null, { status: 204, headers: {
       'Cache-Control': 'no-store',
