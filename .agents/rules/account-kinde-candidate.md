@@ -1081,6 +1081,11 @@ writer, anche con replica storica ritirata. Soltanto se la receipt è assente
 può inviare gli **stessi** bytes AEAD, dopo fingerprint guest, ledger D1
 primario ancora pristine, lease replica, account journal invariato e secondo
 controllo trusted; un 409 o risposta incerta non generano un batch nuovo.
+Il fingerprint e il journal locale vengono riletti anche dopo l'ultima
+attesa Kinde. Il consenso guest è ricontrollato nel boundary sincrono di
+nuovo invio e nella callback IndexedDB di staging; il recupero receipt-only
+resta distinto e può registrare la prova di un commit già avvenuto senza
+ritrasmettere il guest revocato. Non è una barriera atomica fra browser e D1.
 
 Un edit guest che corre durante HTTP può lasciare D1 e guest divergenti:
 l'account può essere ACKed, ma il risultato distingue esplicitamente la
@@ -1102,8 +1107,11 @@ ciphertext leggibile. Esegue un controllo D1 primario prima e dopo una nuova
 scansione completa aperta con ADK `recovery-inspect` già emessa. Confronta
 l'esatto insieme dei path, business normalizzato dall'escrow guest, baseline
 account e metadati causali AEAD (incluso writer/seq/revisione), con la revisione
-della ricevuta. La copia guest e l'archivio account sono riletti dopo le
-attese; un cambiamento rende il risultato `reconciliation-required`.
+della ricevuta. La copia guest e l'archivio account sono riletti dopo
+l'ultimo controllo trusted di rete, e il marker guest dopo l'ultima lettura
+locale; un cambiamento account rende il risultato `reconciliation-required`.
+Il preflight e lo staging rileggono analogamente le prove locali dopo
+l'ultima attesa Kinde prima di predisporre un batch.
 Il fingerprint guest divergente è distinto dal readback account riuscito;
 nessun archivio o chiave viene modificato/eliminato. Offline, scansioni
 incomplete, UID/epoch diversi o errori AEAD non equivalgono a prova.

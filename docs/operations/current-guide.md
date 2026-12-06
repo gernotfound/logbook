@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-03 — revalidazione sorgente guest dopo l'ultimo controllo Kinde (candidato)
+
+Preflight, staging, mittente receipt-first e readback D1 rileggono le prove locali dopo l'ultimo controllo di rete. Il marker di revoca guest viene ricontrollato nel CAS di staging e subito prima di un nuovo invio: una revoca tardiva non autorizza il batch, ma una ricevuta D1 già esistente può ancora provare l'ACK originale senza ritrasmissione. Il readback distingue guest divergente e account cambiato. Regressioni sintetiche sulla revoca/ciphertext durante l'ultima risposta Kinde, prefisso/completo, staging e receipt-only. Nessun purge, cutover, nuovo writer o GO; una revoca simultanea a un HTTP già inviato rimane distinta dalla protezione pre-invio.
+
 ## CF-08 — protezione delle richieste in corso (candidato)
 
 Il lavoro di semplificazione Recovery riusa il fence e la generazione della D1 indipendente; le richieste sync, chiavi e diritti mantengono la stessa prova durante le operazioni asincrone. Il nuovo controllo pre-scrittura riduce la finestra di race, senza costituire una barriera atomica cross-D1. Vedere [Recovery CF-08](cloudflare-d1-recovery.md#cf-08--continuità-della-generazione-durante-una-richiesta-candidato) e #1063. La fixture locale della prova a freddo invalida sessioni e tentativi OAuth transitori prima della riapertura sintetica, senza modificare le prove di erasure. Non è uno strumento operativo. Non attesta ripristino operativo, chiusura C3 o GO fitness.

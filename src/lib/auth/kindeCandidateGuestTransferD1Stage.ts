@@ -6,7 +6,9 @@ import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateChec
 import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
-import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
+import {
+    assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear,
+} from '../sync/guestKindeSourceCiphertext';
 import { sameGuestKindeImport, importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { stageCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
@@ -149,10 +151,10 @@ export async function stageKindeGuestImportD1Batch({
             return { kind: 'reconciliation-required' };
         }
         const again = await transport.control();
-        const latest = await readLocal(owner);
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         const after = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         requireScoped();
+        const latest = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         if (after.kind !== 'consent-confirmed' || !equal(after.principal, expected)
             || !equal(after.legalConsent, first.legalConsent)
             || !equal(control, again) || !equal(initial, latest)) {
@@ -167,17 +169,18 @@ export async function stageKindeGuestImportD1Batch({
             csrfToken: () => fence.csrfToken, send,
         });
         requireScoped();
-        const checked = await readLocal(owner);
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         const final = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         requireScoped();
+        const checked = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         if (final.kind !== 'consent-confirmed' || !equal(final.principal, expected)
             || !equal(final.legalConsent, first.legalConsent) || !equal(checked, initial)) {
             return { kind: 'reconciliation-required' };
         }
         const batchId = crypto.randomUUID();
         const assertReady = (saved: NonNullable<typeof initial>) => {
-            if (!scoped() || !equal(saved, initial)
+            if (!scoped() || !isGuestKindeTransferHealthConsentClear()
+                || !equal(saved, initial)
                 || !saved.guestKindeImport
                 || !sameGuestKindeImport(saved.guestKindeImport, initial.guestKindeImport!)
                 || !saved.replica || !equal(saved.replica, replica)) {
@@ -308,10 +311,10 @@ export async function stageNextKindeGuestImportD1Batch({
             return { kind: 'reconciliation-required' };
         }
         const again = await transport.control();
-        const latest = await readLocal(owner);
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         const after = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         requireScoped();
+        const latest = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         if (after.kind !== 'consent-confirmed' || !equal(after.principal, expected)
             || !equal(after.legalConsent, first.legalConsent)
             || !equal(control, again) || !equal(initial, latest)) {
@@ -324,10 +327,10 @@ export async function stageNextKindeGuestImportD1Batch({
             csrfToken: () => fence.csrfToken, send,
         });
         requireScoped();
-        const checked = await readLocal(owner);
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         requireScoped();
+        const checked = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         if (last.kind !== 'consent-confirmed' || !equal(last.principal, expected)
             || !equal(last.legalConsent, first.legalConsent) || !equal(initial, checked)) {
             return { kind: 'reconciliation-required' };
@@ -335,7 +338,8 @@ export async function stageNextKindeGuestImportD1Batch({
         const batchId = crypto.randomUUID();
         await stageCloudflareDelivery(owner, operations, snapshot,
             control, replica, batchId, accountKey, scoped, saved => {
-                if (!scoped() || !equal(saved, initial)
+                if (!scoped() || !isGuestKindeTransferHealthConsentClear()
+                    || !equal(saved, initial)
                     || !saved.guestKindeD1Acknowledgement
                     || !equal(saved.guestKindeD1Acknowledgement, ack)) {
                     throw new KindeCandidateBoundaryError();
