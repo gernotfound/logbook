@@ -6,7 +6,7 @@
 
 - La [PR #1605](https://github.com/gernotfound/logbook/pull/1605) ha distribuito il binding `RECOVERY_DB` inerte su Kinde HTTP e AuthGate, verso la stessa D1 Recovery indipendente dell'API privata. Verificare sempre lo SHA effettivo e la configurazione live.
 - Nel readback del 01/12/2026 la D1 Recovery EU era `sealed` a generazione `1`. I manifest di Kinde HTTP e AuthGate omettono il pin `CF06_RECOVERY_GENERATION` e la flag `CF08_IDENTITY_RECOVERY_FENCE`. Il frontend pubblico serve l'ingresso account identity-only.
-- Prima della fase B servono prove di custodia e recupero indipendente del registro e della stessa KEK. Su una Recovery sigillata l'opt-in rifiuta avvio login, callback e session status.
+- Prima della fase B servono prove di custodia e recupero indipendente del registro e della stessa KEK. Su una Recovery sigillata l'opt-in rifiuta avvio login, callback e session status. Il candidato CF-08 lega il digest dello state OAuth alla generazione esterna verificata; il callback controlla il registro prima di consumare lo state e prima dello scambio del code. Gli state inert o di una generazione precedente non si riutilizzano dopo l'arming/riapertura: occorre ripartire con un nuovo login. Nessuna modifica allo schema e nessuna attivazione implicita.
 - L'account preesistente, identificato dal product owner come account di prova, può restare com'è nel rollout identity-only. L'enrollment necessario alla futura cancellazione CF-06 ha criteri propri.
 
 ## Sicurezza dei successivi deployment Wrangler (fase B, senza abilitazione)

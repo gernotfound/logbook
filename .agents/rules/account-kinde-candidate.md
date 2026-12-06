@@ -88,6 +88,8 @@ Nel callback guest nuova registrazione, il solo UID derivato dalla nuova verific
 
 ## CF-03/08 — Preflight OAuth sul registro Recovery (T1, candidato 01/12/2026)
 
+Nel candidato CF-08 successivo, lo stesso pin verificato entra nel digest dello state OAuth (dominio versionato), senza nuove colonne. Il callback ricontrolla Recovery prima del consumo dello state e prima dello scambio del code: un tentativo inert o di una generazione precedente non è utilizzabile con il pin attuale. Se il registro è sigillato, il callback si ferma prima della mutazione e della rete; una transizione durante il consumo non restituisce credenziali. Il percorso identity-only senza opt-in conserva il digest originale. Il deny dell'owner OIDC e le prove prima/dopo emissione della sessione restano obbligatori; non è una barriera cross-D1.
+
 La guardia identity-only resta **opt-in**, non abilitata nei manifest
 Production: `CF08_IDENTITY_RECOVERY_FENCE=enabled` richiede in entrambi i
 Worker privati Kinde/AuthGate `DB`, `RECOVERY_DB` indipendente e
