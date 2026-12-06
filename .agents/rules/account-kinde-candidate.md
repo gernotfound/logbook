@@ -131,7 +131,7 @@ con la generazione aperta della D1 indipendente. Il [runbook Recovery](../../doc
 distingue binding inerte, pin presente e attivazione coordinata. Senza opt-in
 il controllo addizionale resta spento. Una D1 aperta
 con due letture non fornisce transazione atomica cross-D1: replay,
-restore/seal e sessioni post-bookmark restano controlli obbligatori.
+seal/reopen, sessioni correnti e prove obsolete restano controlli obbligatori. Il rollback storico D1 non è più supportato (PO 06/12/2026); non progettare replay post-bookmark. Conservare deny/floor, pin e fail-closed.
 
 
 **Quando leggere:** accesso e composizione React Kinde, editor fitness candidato, journal cloud, guest boundary, UI diritti e backup.

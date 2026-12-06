@@ -272,12 +272,12 @@ la generazione recovery aperta una sola volta; prenotazione e cutoff la
 verificano nella SQL e nel readback, la fence owner, i passi applicativi e
 la prova terminale la mantengono fino all'esito. Un cambio globale non è
 un errore isolabile per owner; un effetto già committato resta recuperabile
-senza ACK. La quiescenza prima del restore resta indispensabile. L'enrollment e l'attestazione
+senza ACK. Il rollback storico D1 è ritirato (PO 06/12/2026); in caso di incidente conservare le prove e riparare in avanti. L'enrollment e l'attestazione
 iniziale runtime (`requireOpen`) e la pubblicazione del floor terminale
 vincolano la scrittura e la rilettura alla stessa generazione aperta del
 registro indipendente. Seal/reopen durante la prova invalida l'esito;
 un commit già avvenuto resta monotono. Non è una transazione cross-D1:
-prima di restore servono arresto e quiescenza verificati dei writer.
+la pausa non annulla effetti in corso e non costituisce una prova di recuperabilità.
 
 ## Contratto Workers/D1 per erasure e recovery
 
