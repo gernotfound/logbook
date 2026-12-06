@@ -5,7 +5,6 @@ const failures = [];
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const firebase = JSON.parse(readFileSync('firebase.json', 'utf8'));
-const hostingWorkflow = readFileSync('.github/workflows/firebase-hosting-production.yml', 'utf8');
 const firestoreWorkflow = readFileSync('.github/workflows/firebase-firestore-production.yml', 'utf8');
 const firestoreVerifier = readFileSync('scripts/verify-firestore-production.mjs', 'utf8');
 const firestoreProductionState = readFileSync('scripts/firestore-production-state.mjs', 'utf8');
@@ -95,7 +94,7 @@ if (vercelBackendBuild.includes('npm run build') || vercelBackendBuild.includes(
 if (vercel.fluid !== true) failures.push('Vercel Fluid compute must be explicitly enabled to preserve the 300s Hobby function ceiling');
 
 // This deployment hosts only trusted APIs. Never forward its root to the
-// retired Firebase Hosting site; the new frontend domain has not cut over yet.
+// retired Firebase Hosting site; Cloudflare is the public frontend.
 if (vercel.redirects?.some(item => item.source === '/' || item.destination?.includes('thelogbook.web.app'))) {
   failures.push('Backend-only Vercel must not redirect to the retired Firebase frontend');
 }
@@ -130,72 +129,13 @@ if (!accountClient.includes('context.cancelPendingSyncs()') || !accountClient.in
   failures.push('account deletion infrastructure must receive application lifecycle callbacks through its context');
 }
 if (!cronApi.includes('CRON_SECRET')) failures.push('cron endpoint must require CRON_SECRET');
-const hostingSecurityHeaders = firebase.hosting?.headers?.find(item => item.source === '/**')?.headers ?? [];
-const csp = hostingSecurityHeaders.find(item => item.key === 'Content-Security-Policy')?.value ?? '';
-for (const source of ['/', '/index.html', '/manifest.webmanifest', '/sw.js']) {
-  const rule = firebase.hosting?.headers?.find(item => item.source === source)?.headers ?? [];
-  const cacheControl = rule.find(item => item.key === 'Cache-Control')?.value ?? '';
-  if (!cacheControl.includes('no-cache') || !cacheControl.includes('no-store') || !cacheControl.includes('must-revalidate')) {
-    failures.push(`Firebase Hosting ${source} must explicitly disable caching/revalidate to prevent a stale app shell`);
-  }
-}
-const requiredCspOrigins = [
-  'https://apis.google.com',
-  'https://lh3.googleusercontent.com',
-];
-for (const origin of requiredCspOrigins) {
-  if (!csp.includes(origin)) failures.push(`Firebase Hosting CSP missing required Auth/UI origin: ${origin}`);
-}
-const requiredConnectOrigins = [
-  'https://firestore.googleapis.com',
-  'https://identitytoolkit.googleapis.com',
-  'https://securetoken.googleapis.com',
-  'https://www.googleapis.com',
-  'https://content-firebaseappcheck.googleapis.com',
-  'https://firebaseappcheck.googleapis.com',
-  'https://firebaseinstallations.googleapis.com',
-  'https://firebase.googleapis.com',
-  'https://apis.google.com',
-  'https://logbook-gnf.vercel.app',
-];
-for (const analyticsOrigin of ['google-analytics.com', 'googletagmanager.com']) {
-  if (csp.includes(analyticsOrigin)) failures.push(`Retired Analytics origin must not remain in Hosting CSP: ${analyticsOrigin}`);
-}
-if (csp.includes('*.googleapis.com')) failures.push('Firebase Hosting CSP must not use a broad googleapis wildcard');
-for (const origin of requiredConnectOrigins) {
-  if (!csp.includes(origin)) failures.push(`Firebase Hosting CSP missing required connect origin: ${origin}`);
-}
-if (!hostingWorkflow.includes('      - Firebase Firestore Production') || !hostingWorkflow.includes("github.event.workflow_run.event == 'workflow_run'") || !hostingWorkflow.includes("github.event.workflow_run.head_branch == 'main'")) {
-  failures.push('Firebase Hosting workflow must activate only after the exact-main Firestore production reconciliation');
-}
-if (!hostingWorkflow.includes('git ls-remote --exit-code origin refs/heads/main') ||
-    !hostingWorkflow.includes('Recheck exact main SHA before Hosting deployment') ||
-    !hostingWorkflow.includes('firebase-tools@15.30.2 deploy --only hosting')) {
-  failures.push('Firebase Hosting workflow must re-check current main immediately before deploying Hosting with the pinned CLI');
-}
-if (!hostingWorkflow.includes('      contents: read\n      id-token: write') ||
-    !hostingWorkflow.includes('      - name: Download same-run verified frontend') ||
-    !hostingWorkflow.includes('      - name: Upload verified main frontend') ||
-    !hostingWorkflow.includes('      - name: Authenticate to Google Cloud with Workload Identity Federation')) {
-  failures.push('Firebase Hosting workflow must preserve isolated build/artifact/deploy and privileged WIF');
-}
-if (!hostingWorkflow.includes('thelogbook-index-headers.txt') || !hostingWorkflow.includes("^cache-control: .*no-cache.*no-store.*must-revalidate")) {
-  failures.push('Firebase Hosting post-deploy smoke must verify app-shell cache revalidation');
-}
-const requiredHostingActionPins = [
+if (Object.hasOwn(firebase, 'hosting')) failures.push('Retired Firebase Hosting configuration must not be reintroduced');
+if (existsSync('.github/workflows/firebase-hosting-production.yml')) failures.push('Retired Firebase Hosting workflow must not be reintroduced');
+const requiredFirestoreActionPins = [
   'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7',
   'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7',
   'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3',
 ];
-for (const actionPin of requiredHostingActionPins) {
-  if (!hostingWorkflow.includes(actionPin)) failures.push(`Firebase Hosting production workflow must pin privileged action: ${actionPin}`);
-}
-if (!hostingWorkflow.includes('GCP_WORKLOAD_IDENTITY_PROVIDER')) {
-  failures.push('Firebase Hosting workflow must use Workload Identity Federation');
-}
-if (!hostingWorkflow.includes('VITE_FIREBASE_AUTH_DOMAIN') || !hostingWorkflow.includes('thelogbook.web.app')) {
-  failures.push('Firebase Hosting production workflow must enforce the Firebase Hosting origin as authDomain');
-}
 
 if (!firestoreWorkflow.includes('    branches:\n      - main') || !firestoreWorkflow.includes("github.event.workflow_run.event == 'push'") || !firestoreWorkflow.includes("github.event.workflow_run.head_branch == 'main'")) {
   failures.push('Firestore Production workflow must only activate after the canonical push-to-main verification run');
@@ -218,7 +158,7 @@ if (!firestoreWorkflow.includes('firebase-tools@15.30.2 deploy') || !firestoreWo
 if (firestoreWorkflow.includes('--force')) {
   failures.push('Firestore Production workflow must never force-delete unmanaged indexes');
 }
-for (const actionPin of requiredHostingActionPins) {
+for (const actionPin of requiredFirestoreActionPins) {
   if (!firestoreWorkflow.includes(actionPin)) failures.push(`Firestore Production workflow must pin privileged action: ${actionPin}`);
 }
 if (!firestoreWorkflow.includes('scripts/verify-firestore-production.mjs status') || !firestoreWorkflow.includes('scripts/verify-firestore-production.mjs verify')) {
@@ -360,9 +300,9 @@ if (existsSync('dist/manifest.webmanifest')) {
 }
 
 if (failures.length) {
-  console.error('M7 hybrid Firebase Hosting/Vercel backend contract failed:');
+  console.error('M7 PWA and retained legacy backend contract failed:');
   for (const failure of failures) console.error(`- ${failure}`);
   process.exit(1);
 }
 
-console.log('M7 hybrid Firebase Hosting/Vercel backend contract OK: mobile standalone manifest, Firebase-only production frontend build, SW precache, icons/scope, disabled Vercel Git deployment, retained legacy API inventory and recovery contract.');
+console.log('M7 PWA and retained legacy backend contract OK: mobile standalone manifest, SW precache, icons/scope, retired Hosting, disabled Vercel Git deployment, retained legacy API inventory and recovery contract.');

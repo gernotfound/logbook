@@ -34,7 +34,7 @@
 | Analytics di utilizzo | GA4/Firebase Analytics, Vercel Analytics e Speed Insights dismessi; nessun monitoraggio esterno degli errori client | Codice aggiornato; configurazioni provider da verificare |
 | Account deletion | Workflow server-mediated, idempotente, Auth cancellata per ultima | Implementato/testato |
 | Segreti | Firebase Admin, cron e `CLOUD_ACCOUNT_KEK_V1` server-only, esclusi dal bundle; KEK preservata e ruotata solo con processo versionato di rewrap | Contratto repository |
-| HTTP | CSP, frame denial, referrer/permissions policies e cache policy app-shell/SW | `firebase.json` descrive Hosting legacy ora dichiarato disabilitato; il checkpoint Workers aggiornato è nella sezione precedente, senza attestare browser e runtime autenticato. |
+| HTTP | CSP, frame denial, referrer/permissions policies e cache policy app-shell/SW | `cloudflare/_headers` descrive la policy HTTP pubblica; il manifest Hosting legacy è ritirato; il checkpoint Workers aggiornato è nella sezione precedente, senza attestare browser e runtime autenticato. |
 | CI | Exact-SHA Canonical Verification + M8 | GitHub Actions |
 | Deploy | Riconciliazione Firestore separata; Firebase Hosting dichiarato disabilitato; backend Vercel legacy sospeso e Git auto-deploy disabilitato su tutti i branch in `vercel.json` | Questo inventario legacy non documenta rilasci Workers: usare il checkpoint precedente e i gate Cloudflare del [runbook](../operations/cloudflare-workers-migration.md). |
 | PWA update | Reload barrier prima dell'update | Implementato/testato |

@@ -7,7 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { matchesServedCloudflareAsset } from '../../scripts/verify-cloudflare-served-asset.mjs';
-import { hasNoStoreInFinalResponse } from '../../scripts/verify-cloudflare-cache-control.mjs';
+import { hasNoStoreInFinalResponse, hasImmutableCacheInFinalResponse } from '../../scripts/verify-cloudflare-cache-control.mjs';
 
 const expected = Buffer.from('User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.me/sitemap.xml\n');
 const managed = [
@@ -112,7 +112,9 @@ async function runChunkSmoke(responses, extension = '.js') {
       request.socket.destroy();
       return;
     }
-    response.writeHead(chosen.status, { 'Content-Type': chosen.mime });
+    const headers = { 'Content-Type': chosen.mime };
+    if (chosen.cacheControl !== null) headers['Cache-Control'] = chosen.cacheControl ?? 'public, max-age=31536000, immutable';
+    response.writeHead(chosen.status, headers);
     response.end(chosen.body);
   });
   try {
@@ -140,6 +142,23 @@ async function runChunkSmoke(responses, extension = '.js') {
     rmSync(directory, { recursive: true, force: true });
   }
 }
+
+void test('chunk smoke requires immutable one-year cache on the same verified response', async () => {
+  const result = await runChunkSmoke([
+    { status: 200, mime: 'text/javascript', body: 'synthetic-bundle-bytes', cacheControl: 'public, max-age=60' },
+    { status: 200, mime: 'text/javascript', body: 'synthetic-bundle-bytes', cacheControl: 'public, max-age=31536000, immutable' },
+  ]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.urls.length, 2);
+  assert.match(result.stdout, /attempt 2\/8/);
+  const header = value => 'HTTP/2 200\r\nCache-Control: ' + value + '\r\n\r\n';
+  assert.equal(hasImmutableCacheInFinalResponse(header('public, max-age=31536000, immutable')), true);
+  for (const value of ['public, max-age=31536000', 'public, max-age=31536000, immutable, no-store',
+    'public, max-age=31536000, immutable, max-age=0', 'public, max-age=31536000, immutable-fake']) {
+    assert.equal(hasImmutableCacheInFinalResponse(header(value)), false);
+  }
+  assert.equal(hasImmutableCacheInFinalResponse(header('public, max-age=31536000, immutable') + header('no-store')), false);
+});
 
 void test('chunk smoke tolerates a transient 404 only after checking exact JS bytes and MIME', async () => {
   const result = await runChunkSmoke([
@@ -228,7 +247,7 @@ const releaseWorkflow = readFileSync(new URL('../../.github/workflows/cloudflare
 function releaseShellSmoke(shortcut, targetPath = '/') {
   const beginning = shortcut
     ? '          shortcut_verified=false'
-    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js; do';
+    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js "${workbox_paths[@]}"; do';
   const ending = shortcut ? '\n          # Missing static resources' : '\n          done';
   const start = releaseWorkflow.indexOf(beginning);
   assert.notEqual(start, -1, 'release smoke entry point must exist');
@@ -389,6 +408,14 @@ void test('release bootstrap JavaScript tolerates transient 404 only with exact 
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(result.urls, ['/appearance.js', '/appearance.js']);
   assert.deepEqual(result.sleepCalls, ['3']);
+});
+
+void test('release checks optional Workbox runtime bytes, MIME and no-store', async () => {
+  const result = await runReleaseShellSmoke([
+    { status: 200, mime: 'text/javascript', body: 'synthetic-icon-bytes', cacheControl: null },
+  ], false, '/workbox-synthetic.js');
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/workbox-synthetic.js/);
 });
 
 void test('release bootstrap CSS fails closed on wrong MIME even if all bytes match', async () => {

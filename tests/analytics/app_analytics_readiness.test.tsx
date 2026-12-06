@@ -7,7 +7,7 @@ describe('Retired usage analytics boundary', () => {
     const firebase = readFileSync('src/lib/firebase.ts', 'utf8');
     const settings = readFileSync('src/components/SettingsView.tsx', 'utf8');
     const privacyTab = readFileSync('src/components/Settings/PrivacySettingsTab.tsx', 'utf8');
-    const workflow = readFileSync('.github/workflows/firebase-hosting-production.yml', 'utf8');
+    const workflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
     const env = readFileSync('.env.example', 'utf8');
     const app = readFileSync('src/App.tsx', 'utf8');
 
@@ -38,10 +38,10 @@ describe('Retired usage analytics boundary', () => {
     expect(rights).toMatch(/non cancellare l'identità come effetto implicito/i);
   });
 
-  it('restricts the Hosting CSP from contacting retired Analytics endpoints', () => {
-    const config = JSON.parse(readFileSync('firebase.json', 'utf8'));
-    const headers = config.hosting.headers.find((item: {source: string}) => item.source === '/**').headers;
-    const csp = headers.find((header: {key: string}) => header.key === 'Content-Security-Policy').value as string;
+  it('restricts the Cloudflare CSP from contacting retired Analytics endpoints', () => {
+    const headers = readFileSync('cloudflare/_headers', 'utf8');
+    const csp = headers.match(/^  Content-Security-Policy: (.+)$/m)?.[1];
+    expect(csp).toBeDefined();
     expect(csp).not.toContain('googletagmanager.com');
     expect(csp).not.toContain('google-analytics.com');
     // Keep Firebase Auth and App Check operational.
