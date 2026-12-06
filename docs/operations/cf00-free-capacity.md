@@ -1,6 +1,6 @@
 # CF-00 — fattibilità e capacità dei piani gratuiti
 
-**Ultima lettura delle metriche documentata qui:** 5 dicembre 2026, relativa ai giorni UTC 2–4 dicembre; la rettifica topologica più recente riportata nel documento risale al 4 dicembre. Il modello sintetico e il primo inventario risalgono al 1° dicembre, con codice su main fdf8dcf833c4ffd4ed6e633240b483800c3aeab7 (v2.849.0). Questi checkpoint non certificano la configurazione live successiva né il piano economico Workers dell'account. Il giudizio fitness resta NO-GO. L'unica checklist normativa B1–B5 resta nella [fattibilità Free (#1063)](https://github.com/gernotfound/logbook/issues/1063).
+**Ultima lettura delle metriche documentata qui:** 5 dicembre 2026, relativa ai giorni UTC 2–4 dicembre; l'inventario topologico più recente è il readback del 6 dicembre, senza nuova lettura delle metriche di consumo. Il modello sintetico e il primo inventario risalgono al 1° dicembre, con codice su main fdf8dcf833c4ffd4ed6e633240b483800c3aeab7 (v2.849.0). Questi checkpoint non certificano la configurazione live successiva né il piano economico Workers dell'account. Il giudizio fitness resta NO-GO. L'unica checklist normativa B1–B5 resta nella [fattibilità Free (#1063)](https://github.com/gernotfound/logbook/issues/1063).
 
 ## Readback Cloudflare del 06/12/2026 — inventario, non piano economico
 
