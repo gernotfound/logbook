@@ -8,7 +8,10 @@ import { applyRemoteDocuments, type DocumentData } from '../sync/documentProject
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import { commitLocal } from '../sync/localSnapshotCommit';
 import { assertDurableProjection } from '../sync/localJournalProjectionIntegrity';
-import { readGuestKindeSourceCiphertextDigest, assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
+import {
+    readGuestKindeSourceCiphertextDigest, assertGuestKindeSourceCiphertextUnchanged,
+    isGuestKindeTransferHealthConsentClear,
+} from '../sync/guestKindeSourceCiphertext';
 import { removeUndefinedValuesForFirestore } from '../utils/object';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { inspectKindeGuestTransferCollision } from './kindeCandidateGuestTransferCollision';
@@ -369,6 +372,13 @@ export async function stageKindeGuestAccountBusinessImport({
             }
             const confirmed = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
             verifyAccess(confirmed, expected, first.legalConsent);
+            const latestEscrow = await readGuestKindeAccountEscrow(owner);
+            const latest = await readLocal(owner);
+            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+            if (!scoped() || !equal(latestEscrow, escrow) || !latest?.guestKindeImport
+                || !sameGuestKindeImport(latest.guestKindeImport, record)) {
+                throw new KindeCandidateBoundaryError();
+            }
             return 'already-staged';
         }
         const observed = await inspectKindeCandidateCloudCheckpoint({
@@ -407,8 +417,9 @@ export async function stageKindeGuestAccountBusinessImport({
             },
             data: escrow.data,
         };
+        const importCurrent = () => scoped() && isGuestKindeTransferHealthConsentClear();
         const assertDestination = (account: LocalEnvelope) => {
-            if (!scoped() || !equal(account.baseline, baseline)
+            if (!importCurrent() || !equal(account.baseline, baseline)
                 || inspectKindeGuestTransferCollision({
                     source, account, access: first,
                 }).kind !== 'empty-account-observed'
@@ -440,7 +451,9 @@ export async function stageKindeGuestAccountBusinessImport({
                 throw new Error('Escrow Kinde ritirato o sostituito: importazione non salvata.');
             }
             await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-            await commitLocal(owner, data, initial.data, scoped, initial.revision,
+            // The guard is checked inside the actual IndexedDB callback,
+            // including the idempotent no-op path after another tab imported.
+            await commitLocal(owner, data, initial.data, importCurrent, initial.revision,
                 undefined, { record, assertReady: assertDestination });
             const saved = await readLocal(owner);
             await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);

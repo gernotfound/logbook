@@ -228,6 +228,32 @@ describe('Kinde candidate: read-only retired replica journal inspection', () => 
         grant.release();
     });
 
+    it.each([false, true])('rejects a stale journal diagnosis after the final consent response (previously pending=%s)', async wasPending => {
+        if (wasPending) await withOldPending();
+        const trusted = network();
+        let consentReads = 0;
+        let interveningBytes: unknown;
+        const send: typeof fetch = async (input, init) => {
+            const response = await trusted(input, init);
+            if (String(input) === '/v1/consent/status'
+                && ++consentReads === (wasPending ? 3 : 2)) {
+                await commitLocal(owner, data(172), data(wasPending ? 171 : 170));
+                interveningBytes = await get(storage);
+            }
+            return response;
+        };
+        await expect(inspect(send)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(interveningBytes).toMatch(/^tlb-sealed:v1:/);
+        expect(await get(storage)).toBe(interveningBytes);
+        expect(trusted.mock.calls.every(([path]) => !/claim|commit|scan|cloud-key/.test(String(path)))).toBe(true);
+        const grant = await unlockVaultForOwner(owner);
+        try {
+            const local = (await readLocal(owner))!;
+            expect(local.data.profile?.height).toBe('172');
+            expect(local.pending.length).toBeGreaterThan(0);
+        } finally { grant.release(); }
+    });
+
     it('does not open a vault or D1 after guest marker, revoked consent, or session invalidation', async () => {
         await withOldPending();
         for (const setup of [

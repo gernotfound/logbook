@@ -41,8 +41,12 @@ assenza di pending e journal non riconciliati. Sotto il Web Lock di lifecycle
 guest registra atomicamente nell'envelope cifrato **account** il record
 `guestKindeCompletion`, legato a UID, intento, sorgente e ultimo ACK D1.
 Una modifica account concorrente fra readback e transazione invalida il
-commit; una risposta perduta può essere ripresa rileggendo lo stesso marker
-autenticato. Nessun campo business, generazione, consenso, ciphertext guest,
+commit; la callback IndexedDB ricontrolla anche il consenso guest.
+Una risposta perduta può essere ripresa rileggendo lo stesso marker
+autenticato. Dopo la verifica asincrona del digest guest, anche la
+riapertura storica e il risultato di finalizzazione ricontrollano escrow,
+marker, consenso guest e fence di integrità account; non richiedono che
+l'intero business account sia ancora immutato dopo l'import. Nessun campo business, generazione, consenso, ciphertext guest,
 escrow, journal o D1 viene cancellato/riscritto dalla finalizzazione.
 
 Il gate UI del solo fitness **candidato** concede l'apertura degli editor
@@ -715,6 +719,16 @@ aggirare questi gate.
 Il percorso candidato `withKindeCandidateLocalReadiness()` compone
 bootstrap con consenso verificato, hydration AEAD, claim replica e journal
 interamente riconciliato con un nuovo controllo del consenso trusted D1.
+Dopo tale controllo rilegge l'envelope autenticato e confronta lo snapshot
+originale, incluso journal e replica, con lease ancora valido: un writer
+concorrente durante la rete non eredita la prova di readiness.
+Realm e submit consumano lo snapshot attestato, non una seconda lettura
+non verificata. Il writer ordinario ricontrolla nella callback IndexedDB
+l'incarnazione replica, il lease, consenso e fence: un'altra modifica
+business compatibile sul medesimo writer può essere integrata dal reducer,
+un cambio di replica o una barriera no. La classificazione dopo rete
+verifica ancora owner, consenso, incarnazione e journal/ACK, senza
+trasformare la scadenza successiva al commit in un ACK fittizio.
 Riapre un vault device soltanto durante una callback isolata e lo richiude
 nel `finally`, anche per cambio cookie CSRF, sessione obsoleta, revoca
 locale, errore del chiamante o dati incoerenti. Non installa
@@ -1009,8 +1023,13 @@ confrontato dopo l'import e nei retry. L'osservazione da account non apre
 la DEK guest: confronta soltanto i byte cifrati IndexedDB. Una sorgente
 mancante, corrotta, risigillata oppure modificata dopo lo staging produce
 `changed-requires-new-choice` e impedisce **un nuovo import locale**;
-nessuna copia viene cancellata. Il fingerprint non è una freeze
-transazionale cross-tab, non prova un ACK D1 e non autorizza il cleanup.
+nessuna copia viene cancellata. Il digest rilegge gli stessi byte dopo
+l'attesa WebCrypto e fallisce se l'archivio è cambiato durante il calcolo.
+Il primo commit business+journal ricontrolla il consenso guest dentro
+IndexedDB, anche sul no-op idempotente; un retry già staged rilegge
+marker, escrow e fingerprint dopo l'ultimo accesso Kinde.
+Il fingerprint non è una freeze transazionale cross-tab, non prova un ACK
+D1 e non autorizza il cleanup.
 Il formato 1 dell'escrow non è mai stato rilasciato sul frontend pubblico
 e il candidato non ne effettua un upgrade che perderebbe la provenienza.
 
@@ -1081,6 +1100,11 @@ writer, anche con replica storica ritirata. Soltanto se la receipt è assente
 può inviare gli **stessi** bytes AEAD, dopo fingerprint guest, ledger D1
 primario ancora pristine, lease replica, account journal invariato e secondo
 controllo trusted; un 409 o risposta incerta non generano un batch nuovo.
+Il fingerprint e il journal locale vengono riletti anche dopo l'ultima
+attesa Kinde. Il consenso guest è ricontrollato nel boundary sincrono di
+nuovo invio e nella callback IndexedDB di staging; il recupero receipt-only
+resta distinto e può registrare la prova di un commit già avvenuto senza
+ritrasmettere il guest revocato. Non è una barriera atomica fra browser e D1.
 
 Un edit guest che corre durante HTTP può lasciare D1 e guest divergenti:
 l'account può essere ACKed, ma il risultato distingue esplicitamente la
@@ -1102,8 +1126,11 @@ ciphertext leggibile. Esegue un controllo D1 primario prima e dopo una nuova
 scansione completa aperta con ADK `recovery-inspect` già emessa. Confronta
 l'esatto insieme dei path, business normalizzato dall'escrow guest, baseline
 account e metadati causali AEAD (incluso writer/seq/revisione), con la revisione
-della ricevuta. La copia guest e l'archivio account sono riletti dopo le
-attese; un cambiamento rende il risultato `reconciliation-required`.
+della ricevuta. La copia guest e l'archivio account sono riletti dopo
+l'ultimo controllo trusted di rete, e il marker guest dopo l'ultima lettura
+locale; un cambiamento account rende il risultato `reconciliation-required`.
+Il preflight e lo staging rileggono analogamente le prove locali dopo
+l'ultima attesa Kinde prima di predisporre un batch.
 Il fingerprint guest divergente è distinto dal readback account riuscito;
 nessun archivio o chiave viene modificato/eliminato. Offline, scansioni
 incomplete, UID/epoch diversi o errori AEAD non equivalgono a prova.

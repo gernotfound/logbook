@@ -7,6 +7,7 @@ import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessF
 import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { prepareKindeCandidateOwner } from '../sync/kindeCandidateOwnerBootstrap';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { userOwner } from '../sync/owner';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
 
@@ -30,7 +31,8 @@ type Options = {
  */
 export async function withKindeCandidateLocalReadiness<T>(
     { expected, stillCurrent, send = fetch, browserCookies = () => document.cookie }: Options,
-    visit: (ready: { owner: string; access: ActiveAccess; isCurrent: () => boolean }) => Promise<T>,
+    visit: (ready: { owner: string; access: ActiveAccess; local: LocalEnvelope;
+        isCurrent: () => boolean }) => Promise<T>,
 ): Promise<T> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -82,7 +84,15 @@ export async function withKindeCandidateLocalReadiness<T>(
             || !equal(access.legalConsent, local.data.legalConsent)) {
             throw new KindeCandidateBoundaryError();
         }
-        const value = await visit({ owner, access, isCurrent: scoped });
+        // A second tab may append a journal or change replica membership
+        // while the trusted access request is in flight. Its newer archive
+        // cannot inherit the readiness proven for the original snapshot.
+        const latest = await readLocal(owner);
+        if (!scoped() || !latest || !equal(latest, local)
+            || local.replica.leaseUntilMs <= Date.now()) {
+            throw new KindeCandidateBoundaryError();
+        }
+        const value = await visit({ owner, access, local: latest, isCurrent: scoped });
         if (!scoped()) throw new KindeCandidateBoundaryError();
         return value;
     } finally {

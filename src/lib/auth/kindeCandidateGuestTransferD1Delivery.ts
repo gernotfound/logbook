@@ -5,7 +5,9 @@ import { getCachedCatalog } from '../catalog/catalogService';
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
-import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
+import {
+    assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear,
+} from '../sync/guestKindeSourceCiphertext';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
@@ -174,11 +176,11 @@ export async function deliverKindeGuestImportD1Batch({
                     throw new Error('Prefisso D1 guest non verificabile prima del successivo commit.');
                 }
             }
-            const latest = await readLocal(owner);
-            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
             const access = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
             requireScoped();
             verify(access, first);
+            const latest = await readLocal(owner);
+            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
             if (!equal(latest, initial)) {
                 throw new Error('Account cambiato prima del commit D1 guest: journal preservato.');
             }
@@ -186,8 +188,20 @@ export async function deliverKindeGuestImportD1Batch({
         // The shared delivery engine authenticates the ciphertext, asks for
         // the exact SHA-bound receipt FIRST, and admits the local ACK only
         // after that receipt. Any ambiguous write leaves its ciphertext intact.
+        const submissionTransport = {
+            ...transport,
+            // Fence only a NEW submission, not the recovery of an existing
+            // receipt. A guest withdrawal cannot erase proof of a prior commit.
+            commit: (batch: CloudReplicaBatch, csrf: string) => {
+                requireScoped();
+                if (!isGuestKindeTransferHealthConsentClear()) {
+                    throw new Error('Consenso salute ospite revocato o non leggibile: trasferimento bloccato.');
+                }
+                return transport.commit(batch, csrf);
+            },
+        };
         const result = await resumeCloudflareDelivery(
-            owner, accountKey, transport, fence.csrfToken, scoped,
+            owner, accountKey, submissionTransport, fence.csrfToken, scoped,
             first.legalConsent, { expectedFenceEpoch: expected.fenceEpoch, beforeCommit },
         );
         requireScoped();

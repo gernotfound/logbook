@@ -5,7 +5,7 @@ import {
 } from '../sync/guestKindeAccountCompletionRecord';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import {
-    assertGuestKindeSourceCiphertextUnchanged,
+    assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear,
 } from '../sync/guestKindeSourceCiphertext';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
@@ -56,6 +56,28 @@ function assertSavedCompletion(
     return completion;
 }
 
+/** Re-attest the saved marker after the asynchronous guest digest check.
+ * A historical proof may coexist with ordinary subsequent account edits,
+ * but not with a missing escrow, revoked source or current integrity fence. */
+async function assertCurrentSavedCompletion(
+    owner: string,
+    expected: Readonly<Principal>,
+    escrow: NonNullable<Awaited<ReturnType<typeof readGuestKindeAccountEscrow>>>,
+    marker: GuestKindeAccountCompletion,
+    scoped: () => boolean,
+): Promise<void> {
+    const latestEscrow = await readGuestKindeAccountEscrow(owner);
+    const latest = await readLocal(owner);
+    if (!scoped() || !isGuestKindeTransferHealthConsentClear()
+        || !latestEscrow || !equal(latestEscrow, escrow)) {
+        throw new KindeCandidateBoundaryError();
+    }
+    assertCompletionSource(latest, latestEscrow, expected);
+    if (!equal(assertSavedCompletion(latest, latestEscrow, expected), marker)) {
+        throw new KindeCandidateBoundaryError();
+    }
+}
+
 /**
  * Owner-local recovery of a previously finalized import. This reads the
  * encrypted record rather than a UI success hint. Caller must pin an already
@@ -82,8 +104,9 @@ export async function inspectKindeGuestImportCompletionLocal({
         assertCompletionSource(local, escrow, expected);
         if (!scoped() || !escrow) throw new KindeCandidateBoundaryError();
         const marker = assertSavedCompletion(local, escrow, expected);
+        if (!marker) throw new KindeCandidateBoundaryError();
         await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-        if (!scoped()) throw new KindeCandidateBoundaryError();
+        await assertCurrentSavedCompletion(owner, expected, escrow, marker, scoped);
         return marker;
     } finally {
         grant.release();
@@ -137,10 +160,13 @@ export async function finalizeKindeGuestImportCandidate({
                 observedEscrow.guestCiphertextDigest, firstScoped,
             );
             const prior = assertSavedCompletion(observed, observedEscrow, expected);
-            if (prior) return {
-                kind: 'account-import-finalized-guest-preserved',
-                documentCount: prior.documentCount,
-            };
+            if (prior) {
+                await assertCurrentSavedCompletion(owner, expected, observedEscrow, prior, firstScoped);
+                return {
+                    kind: 'account-import-finalized-guest-preserved',
+                    documentCount: prior.documentCount,
+                };
+            }
             if (!observed.guestKindeD1Acknowledgement || observed.pending.length !== 0
                 || observed.cloudflareDelivery || observed.cloudIntegrityFence
                 || observed.cloudflareReplicaClaim || observed.cloudflareReplicaRetirement
@@ -191,20 +217,18 @@ export async function finalizeKindeGuestImportCandidate({
                 documentCount: readback.documentCount,
             });
             await updateArchiveRecord<LocalEnvelope>(owner, raw => {
-                if (!scoped() || !equal(validateLocalEnvelope(raw, owner), before)
+                if (!scoped() || !isGuestKindeTransferHealthConsentClear()
+                    || !equal(validateLocalEnvelope(raw, owner), before)
                     || !Number.isSafeInteger(before.revision + 1)) {
                     throw new KindeCandidateBoundaryError();
                 }
                 return { ...before, guestKindeCompletion: completion,
                     revision: before.revision + 1 };
             });
-            const saved = await readLocal(owner);
             await assertGuestKindeSourceCiphertextUnchanged(
                 escrow.guestCiphertextDigest, scoped,
             );
-            if (!scoped() || !saved || !equal(saved.guestKindeCompletion, completion)) {
-                throw new KindeCandidateBoundaryError();
-            }
+            await assertCurrentSavedCompletion(owner, expected, escrow, completion, scoped);
             return { kind: 'account-import-finalized-guest-preserved',
                 documentCount: completion.documentCount };
         } finally {

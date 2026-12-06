@@ -133,10 +133,10 @@ export async function inspectKindeGuestImportD1Preflight({
             return { kind: 'reconciliation-required' };
         }
         const again = await transport.control();
-        const latest = await readLocal(owner);
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         const after = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         requireScoped();
+        const latest = await readLocal(owner);
+        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
         if (after.kind !== 'consent-confirmed'
             || !equal(after.principal, expected)
             || !equal(after.legalConsent, first.legalConsent)

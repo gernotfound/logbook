@@ -57,6 +57,7 @@ import { importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
 import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
+import * as archiveRepository from '../sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { useAppStore } from '../../store/useAppStore';
 import { inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
@@ -197,8 +198,8 @@ const escrowRequest = () => ({
 });
 
 async function preparedGuestD1Batch({
-    extraGuestMonths = 0, skipBatchStage = false,
-}: { extraGuestMonths?: number; skipBatchStage?: boolean } = {}) {
+    extraGuestMonths = 0, skipBatchStage = false, skipBusinessImport = false,
+}: { extraGuestMonths?: number; skipBatchStage?: boolean; skipBusinessImport?: boolean } = {}) {
     if (extraGuestMonths) {
         const current = (await readLocal('guest'))!;
         // Synthetic months must be chronological: the production journal
@@ -283,11 +284,13 @@ async function preparedGuestD1Batch({
             control: controlRead, read: remoteRead, commit, receipt });
     vi.spyOn(cloudKeyModule, 'acquireCloudflareAccountKeyCandidate')
         .mockImplementation(async () => new Uint8Array(32).fill(37));
-    expect(await stageKindeGuestAccountBusinessImport({
-        expected: principal, stillCurrent: () => true,
-        browserCookies: cookie, send: mockedAccess(false, 2),
-    })).toBe('staged-locally');
-    if (!skipBatchStage) {
+    if (!skipBusinessImport) {
+        expect(await stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toBe('staged-locally');
+    }
+    if (!skipBatchStage && !skipBusinessImport) {
         expect(await stageKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 5),
@@ -1290,6 +1293,52 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         } finally { grant.release(); }
     });
 
+    it('blocks the initial account journal if guest consent is withdrawn at the actual IndexedDB commit', async () => {
+        const f = await preparedGuestD1Batch({ skipBusinessImport: true });
+        const escrowBytes = await get(ESCROW_KEY);
+        const update = archiveRepository.updateArchiveRecord;
+        let injected = false;
+        vi.spyOn(archiveRepository, 'updateArchiveRecord').mockImplementation(
+            (owner, transform, options) => update(owner, raw => {
+                if (owner === OWNER) {
+                    injected = true;
+                    localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+                }
+                return transform(raw);
+            }, options),
+        );
+        await expect(stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(injected).toBe(true);
+        expect(await get('logbook:v2:' + OWNER)).toBe(f.ciphertext);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).not.toHaveBeenCalled();
+    });
+
+    it('rejects a previously staged journal when guest consent changes during final trusted access', async () => {
+        const f = await preparedGuestD1Batch({ skipBatchStage: true });
+        const escrowBytes = await get(ESCROW_KEY);
+        const trusted = mockedAccess(false, 2);
+        const send: typeof fetch = async (route, init) => {
+            const response = await trusted(route, init);
+            if (trusted.mock.calls.length === 6) {
+                localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            }
+            return response;
+        };
+        await expect(stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow(/Consenso salute ospite revocato/);
+        expect(trusted).toHaveBeenCalledTimes(6);
+        expect(await get('logbook:v2:' + OWNER)).toBe(f.ciphertext);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).not.toHaveBeenCalled();
+    });
+
     it('rejects escrow removed while reading D1, without importing a stale copy', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
@@ -1542,6 +1591,26 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         } finally { grant.release(); }
     });
 
+    it('blocks first batch staging when guest consent is withdrawn during final trusted access', async () => {
+        const f = await preparedGuestD1Batch({ skipBatchStage: true });
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const trusted = mockedAccess(false, 5);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            const response = await trusted(route, init);
+            if (trusted.mock.calls.length === 15) {
+                localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            }
+            return response;
+        });
+        await expect(stageKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow(/Consenso salute ospite revocato/);
+        expect(send).toHaveBeenCalledTimes(15);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(f.commit).not.toHaveBeenCalled();
+    });
+
     it('seals one owner-scoped D1 import batch after full preflight without HTTP commit or guest purge', async () => {
         await stageGuestMarker();
         const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
@@ -1778,6 +1847,58 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
     });
 
+    it.each(['consent', 'ciphertext'] as const)('blocks a new D1 commit when guest %s changes during final trusted access', async (change) => {
+        const f = await preparedGuestD1Batch();
+        const escrowBytes = await get(ESCROW_KEY);
+        const trusted = mockedAccess(false, 4);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            const response = await trusted(route, init);
+            if (trusted.mock.calls.length === 9) {
+                if (change === 'consent') {
+                    localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+                } else {
+                    await set(guestKey, 'tlb-sealed:v1:guest-resealed-during-final-access');
+                }
+            }
+            return response;
+        });
+        await expect(deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow(change === 'consent' ? /Consenso salute ospite revocato/ : /Sorgente guest cambiata/);
+        expect(send).toHaveBeenCalledTimes(9);
+        expect(f.commit).not.toHaveBeenCalled();
+        expect(f.server.committed).toBeNull();
+        expect(f.receipt).toHaveBeenCalledTimes(2);
+        expect(await get('logbook:v2:' + OWNER)).toBe(f.ciphertext);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(await get(guestKey)).toBe(change === 'consent'
+            ? f.guestCopy : 'tlb-sealed:v1:guest-resealed-during-final-access');
+    });
+
+    it('recovers the exact existing receipt even after guest consent withdrawal without resending', async () => {
+        const f = await preparedGuestD1Batch();
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            f.server.committed = structuredClone(local.cloudflareDelivery!.batch);
+        } finally { grant.release(); }
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        expect(await deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 3),
+        })).toBe('account-acknowledged-guest-diverged');
+        expect(f.commit).not.toHaveBeenCalled();
+        expect(f.receipt).toHaveBeenCalledOnce();
+        const after = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeD1Acknowledgement?.batchId).toBe(f.server.committed!.batchId);
+            expect(local.pending).toEqual([]);
+            expect(local.cloudflareDelivery).toBeUndefined();
+        } finally { after.release(); }
+        expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
     it('distinguishes an edit of guest during remote commit from a completed owner transfer', async () => {
         const { commit, guestCopy } = await preparedGuestD1Batch();
         const originalCommit = commit.getMockImplementation()!;
@@ -1913,6 +2034,52 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
         expect(await get(guestKey)).toBe(guestCopy);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+    });
+
+    it.each([false, true])('reports late guest consent withdrawal during final readback access (partial=%s)', async (partial) => {
+        const f = partial ? await preparedGuestPartialD1Readback() : await preparedGuestD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        const trusted = mockedAccess(false, 2);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            const response = await trusted(route, init);
+            if (trusted.mock.calls.length === 6) {
+                localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            }
+            return response;
+        });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
+        })).toMatchObject({
+            kind: partial ? 'account-prefix-confirmed-guest-diverged' : 'account-readback-confirmed-guest-diverged',
+            revision: f.committed.expectedRevision + 1,
+        });
+        expect(send).toHaveBeenCalledTimes(6);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report a stable account readback if its local revision changes during final trusted access', async () => {
+        const f = await preparedGuestD1Readback();
+        const trusted = mockedAccess(false, 2);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            const response = await trusted(route, init);
+            if (trusted.mock.calls.length === 6) {
+                await updateArchiveRecord<LocalEnvelope>(OWNER, raw => {
+                    if (!raw) throw new Error('Missing local archive');
+                    return { ...raw, revision: raw.revision + 1 };
+                });
+            }
+            return response;
+        });
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
+        })).toEqual({ kind: 'reconciliation-required' });
+        expect(send).toHaveBeenCalledTimes(6);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(f.commit).toHaveBeenCalledTimes(1);
     });
 
     it('rejects a D1 scan missing one imported month while preserving both owners', async () => {
@@ -3268,6 +3435,60 @@ async function readCompletionFixture() {
         expect(((await readCompletionFixture()).local)?.guestKindeCompletion).toBeUndefined();
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
         expect(f.commit).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not persist completion when guest consent is withdrawn inside the final account transaction', async () => {
+        const f = await preparedGuestD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        const update = archiveRepository.updateArchiveRecord;
+        let injected = false;
+        vi.spyOn(archiveRepository, 'updateArchiveRecord').mockImplementation(
+            (owner, transform, options) => update(owner, raw => {
+                if (owner === OWNER) {
+                    injected = true;
+                    localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+                }
+                return transform(raw);
+            }, options),
+        );
+        await expect(finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 4),
+        })).rejects.toThrow();
+        expect(injected).toBe(true);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(f.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['inspect', 'finalize'] as const)('rejects stale historical completion if escrow disappears during guest proof (%s)', async mode => {
+        const f = await preparedGuestD1Readback();
+        expect(await finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 4),
+        })).toMatchObject({ kind: 'account-import-finalized-guest-preserved' });
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const verify = guestSource.assertGuestKindeSourceCiphertextUnchanged;
+        let injected = false;
+        vi.spyOn(guestSource, 'assertGuestKindeSourceCiphertextUnchanged')
+            .mockImplementationOnce(async (...args) => {
+                await verify(...args);
+                await del(ESCROW_KEY);
+                injected = true;
+            });
+        const request = { expected: principal, stillCurrent: () => true };
+        await expect(mode === 'inspect'
+            ? inspectKindeGuestImportCompletionLocal(request)
+            : finalizeKindeGuestImportCandidate({
+                ...request, browserCookies: cookie, send: mockedAccess(false, 1),
+            })).rejects.toThrow();
+        expect(injected).toBe(true);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(f.commit).toHaveBeenCalledTimes(1);
     });
 
     it('does not re-open an owner completion after source consent withdrawal', async () => {

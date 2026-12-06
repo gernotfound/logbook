@@ -226,15 +226,18 @@ export async function inspectKindeGuestImportD1Readback({
             throw new KindeCandidateBoundaryError();
         }
         const again = await transport.control();
-        const afterLocal = await readLocal(owner);
-        const guestDigestAfter = await readGuestKindeSourceCiphertextDigest();
-        const guestConsentClearAfter = isGuestKindeTransferHealthConsentClear();
         const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
         requireScoped();
         if (last.kind !== 'consent-confirmed' || !equal(last.principal, expected)
             || !equal(last.legalConsent, first.legalConsent)) {
             throw new KindeCandidateBoundaryError();
         }
+        // Observe local witnesses after the final network wait, not before it.
+        // This is still a snapshot, not an atomic lock across D1 and the device.
+        const guestDigestAfter = await readGuestKindeSourceCiphertextDigest();
+        const afterLocal = await readLocal(owner);
+        requireScoped();
+        const guestConsentClearAfter = isGuestKindeTransferHealthConsentClear();
         if (!equal(control, again) || !equal(local, afterLocal)) {
             return { kind: 'reconciliation-required' };
         }
