@@ -127,7 +127,7 @@
     "@vitest/ui": "^5.0.5",
     "fake-indexeddb": "6.2.8",
     "jsdom": "^31.0.1",
-    "knip": "^6.46.1",
+    "knip": "^6.51.0",
     "oxlint": "^1.95.0",
     "oxlint-tsgolint": "^7.0.2007",
     "picomatch": "file:vendor/picomatch",
