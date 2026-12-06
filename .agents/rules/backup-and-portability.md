@@ -11,72 +11,13 @@ Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `sr
 
 **MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; la replica automatica dei dati business è il comportamento previsto per un account fitness autorizzato, **non una funzione pubblica già attiva** nel bootstrap Kinde identity-only. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
 
-## CF-08 — D1 Time Travel e prova di cancellazione indipendente (16/11/2026)
+## CF-08 — continuità, sicurezza e recuperabilità essenziale
 
-L'incremento v2.497.0 collega il candidato `cloudflare/recovery/runtime-sync-fence.mjs`
-alle route `/v1/sync/*` del Worker API privato: readback sessione/consenso
-sulla D1 primaria e controllo esterno su `RECOVERY_DB` prima dell'operazione
-e prima di un ACK positivo. Questo non protegge ancora le rotte indipendenti
-di consenso, chiavi e cancellazione: lasciare il registro `sealed` e le
-API dati non pubbliche fino al loro collegamento e collaudo. Il backend deve
-mantenere il journal locale ritentabile quando una scrittura è stata committata
-ma la prova esterna non è più disponibile al momento della risposta.
+**Decisione PO 06/12/2026 — niente ripristino storico D1.** TheLogBook non supporta rollback storico dell'intero database né recupero storico selettivo per owner. Ritirare dal backlog replay post-bookmark, barriera globale dedicata al rollback e scalabilità del census storico; non implementare nuovamente senza decisione esplicita. Time Travel rimane una capacità/retention del provider, non un'operazione supportata o autorizzata. Restano obbligatori resilienza e disaster recovery essenziale adeguati al rischio, recuperabilità delle chiavi, registro indipendente deny/floor/cutoff e pin, revoca/cancellazione, integrità, journal/offline e portabilità volontaria. In caso di perdita o corruzione bloccare accessi/scritture non attestabili, preservare originali ed evidenze, riparare in avanti; non ricreare dati, chiavi, consensi, sessioni o ACK presunti. Prima del GO pubblico definire e verificare misure proporzionate di disponibilità e recupero (art. 32 GDPR, RPO/RTO e rischio residuo); nessuna promessa di recupero non dimostrato. Il rollback di codice compatibile non implica rollback dati. Nessuna cancellazione D1, dismissione Recovery, modifica provider o apertura fitness autorizzata.
 
+Il registro indipendente `RECOVERY_DB` non è una copia dei dati sanitari. Il candidato runtime verifica sessione, owner, consenso, generazione, floor/deny/cutoff sulle primarie, prima degli effetti sensibili e prima del successo. Il deny indipendente precede le transizioni che devono bloccare l'accesso secondo il contratto di erasure. Registro assente, sigillato, incoerente o non disponibile: fail-closed; mantenere il journal ritentabile, senza ACK fittizi. Nessuna riaccettazione automatica da immagini storiche. Il pin esterno e la continuità della generazione non danno atomicità cross-D1.
 
-Il registro candidato `cloudflare/recovery/independent-owner-fence.mjs` e la sua
-migration in `cloudflare/recovery/migrations/` sono **isolati, non collegati
-ai gate live**. La D1 EU separata esiste ma non dimostra ancora sicurezza
-del restore. Il deny esterno deve precedere la revoca nella D1 originale;
-il gate globale è inizialmente `sealed`, quindi qualunque uso senza
-provisioning, copertura e collaudo completo deve fallire chiuso. Il ritorno
-positivo di una lettura esterna non sostituisce il recheck della sessione e
-dell'owner sul database autorevole; vietata riaccettazione implicitamente
-basata su uno snapshot precedente.
-
-
-Un `restore` D1 Time Travel riporta indietro **anche** `health_erasure_finalizations`,
-`sync_subjects.erased_before_revision`, sessioni, consensi e ADK wrapped
-della stessa D1: il trigger SQL `0010` non dimostra anti-resurrection fuori
-dallo snapshot ripristinato. `cloudflare/recovery/restore-preflight.mjs`
-è un diagnostico non collegato al runtime, e soltanto se gli viene fornito
-un floor da una risorsa *indipendente*; `consistent-for-diagnostics-only`
-non è approvazione a riaprire l'accesso. La [PR #1702](https://github.com/gernotfound/logbook/pull/1702),
-introduce il seguente controllo diagnostico (non un permesso operativo):
-`inspectRestoredOwnerFence` richiede la **corrispondenza esatta** tra
-stato account, revisione consenso, epoch e `erasedBeforeRevision` nelle
-due fonti; valori applicativi più avanzati o stati diversi non diventano
-`consistent-for-diagnostics-only` per sola monotonia numerica. Gli
-stati indipendenti `pending`, `blocked` e `deleted` senza consenso
-sono evidenze di **rifiuto**, non autorizzazioni.
-Anche il controllo diagnostico multi-owner `inspectRestoredOwnerCoverage` verifica solo la corrispondenza fra due elenchi forniti: **non** autentica la fonte esterna e non dimostra che siano stati censiti tutti gli owner. I test `cf08-restore-preflight.node.mjs`
-riproducono un rollback sintetico con schema corrente e AuthGate reale.
-Il censimento operatore `cloudflare/recovery/restore-census.mjs` legge
-direttamente entrambe le tabelle complete dalle rispettive D1 primarie,
-esclusivamente con controllo indipendente `sealed`. Limita il numero
-di owner, confronta doppie letture e contatori (incluso `change_seq` per
-distinguere cronologie indipendenti con gli stessi campi), e rifiuta omissioni e
-cambiamenti rilevati durante il controllo; **non** crea uno snapshot atomico
-cross-D1, non verifica l'isolamento IAM e non autorizza restore o riapertura
-degli accessi. Il risultato positivo resta soltanto diagnostico. Il censimento include anche gli intenti account, le richieste accettate, lo stato del principal, le ricevute terminali e i deny account indipendenti (anche per identità senza consenso salute). Per ciascuna delle due letture confronta il numero degli intenti e dei deny elencati con conteggi separati nelle rispettive primarie. I conteggi si fermano alla prima riga oltre il limite del censimento. La prima e l’ultima lettura avvengono sul registro indipendente. Ciascuna osserva nella stessa istruzione SQL modalità, generazione, cutoff pendenti e conteggi limitati. Il digest degli intenti e l’ultimo conteggio applicativo precedono il controllo conclusivo, così una riapertura anche temporanea del registro durante queste operazioni blocca il censimento. Un intento pending o un disallineamento impedisce un risultato coerente. Una decisione presente solo nella D1 applicativa prima del deny può sparire da entrambe le fonti dopo un rollback: prima di qualunque restore reale serve un censimento affidabile anche delle decisioni pendenti della sorgente sigillata. Il diagnostico non riconcilia scritture e non prova tale copertura storica.
-
-Il censimento non attesta la conservazione delle sessioni, delle revisioni
-sync o del contenuto cifrato di altri proprietari: possono cambiare dopo
-un bookmark senza modificare alcun floor indipendente. Un Time Travel D1
-completo può quindi perdere scritture altrui pur con esito diagnostico
-coerente. Metodo, esercitazioni e blocchi nella
-[guida di recupero D1](../../docs/operations/cloudflare-d1-recovery.md).
-
-**MUST prima di GO restore:** prova monotona indipendente e completa per
-tutti gli owner, protocollo di scritture cross-resource che fallisce chiuso,
-fence applicato ad Auth/consenso/chiavi/sync/diritti anche durante il
-ripristino, regressioni di restore con fixture SQLite locali/CI e readback
-non distruttivo della coppia D1 app + Recovery **Production**. Non creare
-un provider D1 test separato, né eseguire Time Travel distruttivo su Production
-come collaudo ordinario. Un backup JSON locale o una seconda copia della stessa
-D1 non è l'autorità richiesta. L'assenza di prova di sicurezza significa
-**NO-GO**: la simulazione SQLite non autorizza un restore live, che richiede
-inventario, piano, quiescenza e permesso specifico. Specifica e limiti nel runbook
-`docs/operations/cloudflare-workers-migration.md`.
+Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro owner o riattivare dati cancellati anche con un census apparentemente coerente: le regressioni sintetiche rimangono prove negative di sicurezza, non una funzionalità da completare. Le diagnostiche storiche ancora presenti nel codice non sono gate per progettare un rollback. Il [runbook CF-08](../../docs/operations/cloudflare-d1-recovery.md) distingue inventario, custodia, recupero chiavi e gestione incidenti. Non utilizzare Time Travel o immagini storiche per riaprire accessi; un eventuale nuovo metodo richiede una decisione distinta del PO e prove di sicurezza. Non eliminare le protezioni runtime o i test di non-resurrection con il solo ritiro del rollback.
 
 ## Copertura e limiti dei percorsi
 

@@ -1,5 +1,7 @@
 # Cloudflare/Kinde — guida operativa
 
+**Decisione PO 06/12/2026 — rollback storico D1 ritirato.** Applicare [AGENTS.md](../../AGENTS.md) e [CF-08](cloudflare-d1-recovery.md): non riprendere replay post-bookmark, barriera di rollback o scalabilità del census storico. Restano vertical slice guest→account, sicurezza runtime/erasure, Recovery indipendente e pin, accesso pilota limitato e recuperabilità essenziale. I checkpoint datati non sono un backlog.
+
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
 ## CF-08 — protezione delle richieste in corso (candidato)
@@ -43,8 +45,7 @@ post-bookmark: un restore reale resta **NO-GO**.
 è l'unico tracker aperto, con le issue CF precedenti archiviate senza
 attribuire loro il GO. C3/Recovery resta PARZIALE, C4 NON PRONTO,
 C1/C2/C5 PARZIALI, C6 NON AUTORIZZATO e fitness pubblico **NO-GO**.
-Rimangono fonte autenticata delle modifiche post-bookmark e arresto
-coordinato, quote Free effettive, collaudi Kinde e dispositivi fisici.
+Al checkpoint erano aperti fonte post-bookmark e arresto coordinato per rollback: questi due lavori sono ritirati per decisione PO 06/12. Restano pin, protezioni runtime, continuità essenziale, quote Free e collaudi Kinde/dispositivi.
 La SEC-1C dichiarata dal custode non va ripetuta per routine.
 
 ## Checkpoint di integrazione — 05/12/2026 (storico, non GO)
@@ -71,10 +72,9 @@ floor esterno del pin Recovery [#1697](https://github.com/gernotfound/logbook/pu
 e controlli REST-4 sugli archivi [#1698](https://github.com/gernotfound/logbook/pull/1698)
 sono **codice integrato, non collaudo sanitario reale**.
 Non ricreare branch né ripetere queste prove senza nuovi fatti invalidanti.
-Le prossime lacune autonome sono **REST-1/2** (storia affidabile post-bookmark,
-backup e restore senza perdita o resurrezione), **C4** (ammissione trusted del
+Le lacune attive dopo la decisione PO sono **REST-1/2/4** (continuità essenziale e protezioni fail-closed, non rollback storico), **C4** (ammissione trusted del
 solo owner autorizzato), **C1/C2** (prove Kinde e dati cifrati) e **C5**
-(rollback, quote e dispositivi); nessuna di queste lacune autorizza unseal,
+(continuità essenziale, rollback del solo codice compatibile, quote e dispositivi); nessuna di queste lacune autorizza unseal,
 Time Travel, export D1, accesso fitness o una nuova verifica SEC-1C della KEK.
 Per gli stati correnti C0–C6 consultare la [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 Questo è un checkpoint datato: riconfermare GitHub e Cloudflare prima di agire.
@@ -120,7 +120,7 @@ documenta limiti, origine e verifica. Senza quel minimo o con una firma
 obsoleta la preparazione si arresta **prima dell'accesso ai provider**;
 la fase attuale `inert` non richiede pin né nuove credenziali.
 Il confronto della copia KEK già dichiarato dal PO **non va ripetuto**.
-L'assenza di prove di backup/restore, pin operativo e anti-resurrection
+L'assenza di prove di recuperabilità essenziale, pin operativo e anti-resurrection
 non autorizza il fitness pubblico.
 
 ## Infrastruttura Cloudflare — readback del 04/12/2026 (checkpoint, non GO)
