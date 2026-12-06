@@ -2,6 +2,12 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-00 — quote condivise e fattibilità Free, candidato 06/12/2026 (non GO)
+
+Nel [candidato #1705](https://github.com/gernotfound/logbook/pull/1705) il [modello CF-00](cf00-free-capacity.md#simulazione-parametrica-non-misura) distingue il carico sintetico di TheLogBook da quello di eventuali altri progetti che utilizzano le stesse quote giornaliere Workers e D1. Non è una misura dei consumi reali né una conferma del piano economico.
+
+**Readback Cloudflare in sola lettura (06/12):** quattro Worker e due D1 TheLogBook convivono nell'account con un Worker e una D1 Piantee. Il campo `usage_model=standard` non attesta un piano Workers Free. Il metering aggregato di tutti i progetti, la quota economica effettivamente assegnata e il percorso fitness autenticato restano da verificare. **C5 e B3/B4 PARZIALI; fitness pubblico NO-GO.** Nessun deploy o cambiamento del provider è implicato da questo aggiornamento.
+
 **Decisione operativa SEC-1 (05/12/2026, conferma successiva del PO):** la copia esterna della KEK è stata **verificata personalmente dal custode** secondo la sua dichiarazione; il proprietario chiede esplicitamente **di non effettuare un'altra attestazione SEC-1C**. Il risultato è **accettato come dichiarazione del custode**, non come test crittografico live osservato dagli agenti. Evitare nuove richieste di token, accesso alla chiave o cerimonie Wrangler. Fonte canonica e condizioni eccezionali di riapertura: [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia). Gli altri gate C3/Recovery e il GO fitness restano separati.
 
 
