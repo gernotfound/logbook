@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { invalidateOfflineRestoredCredentials } from '../../scripts/prepare-cloudflare-recovery-credentials.mjs';
 import { verifyRecoveryPinAttestation } from '../../scripts/verify-cloudflare-recovery-pin-attestation.mjs';
 import api from '../../cloudflare/api/worker.mjs';
 import gate from '../../cloudflare/auth/session-gate.mjs';
@@ -109,9 +110,14 @@ async function checkPilot(app, recovery, kek, witness, generation) {
 
   // Invalidate restored credentials on the disposable copy. The session
   // issuer models a fresh verified login without invoking a live identity provider.
-  const revoked = app.prepare('UPDATE auth_sessions SET revoked_at_ms=? WHERE revoked_at_ms IS NULL')
-    .run(Date.now());
-  assert.equal(revoked.changes, 2);
+  const revoked = invalidateOfflineRestoredCredentials(app, recovery, generation - 1);
+  assert.equal(revoked.sessions, 2);
+  assert.equal(revoked.operationalReadiness, 'not-attested');
+  assert.deepEqual(invalidateOfflineRestoredCredentials(app, recovery, generation - 1), {
+    result: 'offline-historical-credentials-invalidated-only', operationalReadiness: 'not-attested',
+    sessions: 0, loginAttempts: 0, deletionAttempts: 0,
+  });
+  assert.deepEqual(records(), before);
   async function client(uid) {
     const { setCookies } = await issueVerifiedSession(gateEnv.DB, uid);
     const cookie = setCookies.map(value => value.split(';')[0]).join('; ');
