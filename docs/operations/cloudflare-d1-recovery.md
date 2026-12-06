@@ -155,37 +155,9 @@ Le diagnostiche di census/preflight storico e confronto integrale di due coppie 
 
 ## REST-1/4 — integrità e custodia di eventuali copie per incidenti (non rollback)
 
-**Non è stato esportato alcun archivio Production.** I controlli sottostanti sono disponibili per verificare eventuali copie indipendenti nella strategia di continuità da approvare; non prescrivono un sistema di backup storico, replay, ripristino o doppio writer. Cloudflare espone
-`POST /accounts/{account_id}/d1/database/{database_id}/export` per l'export
-SQL: il provider avverte che durante l'operazione la D1 può non servire query
-e che l'export richiede polling fino a completamento, pena cancellazione.
-È un'operazione su Production da autorizzare separatamente dopo finestra,
-piano di quiescenza e valutazione dei writer. Non usare il connettore
-interattivo per caricare backup o valori sensibili in chat.
+**Nessun export Production eseguito o autorizzato.** Le verifiche qui mantenute sono diagnostiche di integrità, utili soltanto se la strategia di continuità essenziale approvata richiederà copie indipendenti. Non prescrivono un ciclo di export, snapshot storici, replay, doppio writer o ripristino. L'export SQL D1 è un'operazione provider con possibili interruzioni delle query: se necessario, valutare separatamente impatto, permessi, provenienza e consistenza dei dati, senza trasformarlo in un lavoro di rollback.
 
-**Custodia, fuori da Cloudflare e GitHub:**
-- Custode distinto dal servizio applicativo, con credenziali minime e
-  controllo degli accessi; niente chiave privata Ed25519, KEK, dump SQL,
-  ciphertext o dati degli account nei repository, nelle issue, nei runner CI
-  o nei log dell'assistente.
-- Esportare D1 applicativa e Recovery **nella stessa finestra di scritture
-  verificate ferme** su tutti gli ingressi (AuthGate, Kinde, API, job, cron,
-  login/sessioni/consenso/erasure). La D1 non fornisce transazione atomica
-  fra database: senza barriera completa, documentabile e mantenuta sino
-  al termine dei due export, la coppia non è uno snapshot coerente.
-- Custodire almeno due copie cifrate in domini di guasto separati e
-  autenticati, con procedura di decrittazione accessibile anche senza
-  Cloudflare. Definire retention, revoca accessi, audit e prova periodica di
-  recupero, senza duplicare la KEK nel pacchetto di backup.
-- Il custode registra **fuori dalla timeline D1** una sequenza strettamente
-  crescente di checkpoint (`checkpointSequence`, non la sola generazione),
-  e un minimo monotono non retrocedibile. Ogni nuova coppia firmata deve
-  avanzare tale minimo solo dopo persistenza, verifica e prova indipendente.
-  Non estrarre il minimo dall'archivio sottoposto a controllo.
-- Preservare separatamente bookmark, versione schema, SHA della release,
-  stato di quiescenza, esito di recupero di chiavi e ADK, e prova della
-  provenienza **completa** di entrambe le immagini. Il formato firmato
-  sottostante NON attesta questi fatti.
+Per eventuali copie autorizzate: custodia cifrata e autenticata, credenziali minime, retention e distruzione controllata, recuperabilità delle chiavi indipendente dal provider. Non duplicare la KEK nel pacchetto di backup; nessun segreto, dump o dato utente in GitHub, CI, chat o log. Se si usa il formato firmato esistente, il minimo `checkpointSequence` e la chiave pubblica trusted devono provenire da una fonte indipendente; non dedurli dagli archivi. Firma e hash non attestano completezza, coerenza cross-D1, disponibilità delle chiavi o recuperabilità operativa.
 
 `node scripts/verify-cloudflare-recovery-archive-integrity.mjs
 <attestazione.json> <app-archivio-cifrato> <recovery-archivio-cifrato>`
@@ -227,10 +199,7 @@ quiescenza del filesystem né blocca rinomine concorrenti** fra controlli.
 Questo blocca il riuso accidentale dello stesso archivio
 sotto due nomi, **ma non certifica** che i due file provengano davvero dalle
 rispettive D1 o siano copie indipendenti custodite fuori dal provider.
-Firma e hash non provano che un
-archivio sia completo, decrittabile o semanticamente restaurabile, che
-i due snapshot siano atomici, che esistano copie offsite, o che
-sessioni/identità/revisioni post-bookmark siano state registrate.
+Firma e hash non provano completezza, decrittabilità, consistenza cross-D1 o custodia esterna. Non costituiscono un percorso di rollback.
 La prova con copie **sintetiche** in
 `cf08-recovery-archive-integrity.node.mjs` attraversa schema SQLite
 corrente, apertura a freddo, checksum e replay, senza toccare Production.

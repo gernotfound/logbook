@@ -17,36 +17,9 @@ La [PR #1706](https://github.com/gernotfound/logbook/pull/1706) introduce nel pe
 **Decisione operativa SEC-1 (05/12/2026, conferma successiva del PO):** la copia esterna della KEK è stata **verificata personalmente dal custode** secondo la sua dichiarazione; il proprietario chiede esplicitamente **di non effettuare un'altra attestazione SEC-1C**. Il risultato è **accettato come dichiarazione del custode**, non come test crittografico live osservato dagli agenti. Evitare nuove richieste di token, accesso alla chiave o cerimonie Wrangler. Fonte canonica e condizioni eccezionali di riapertura: [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia). Gli altri gate C3/Recovery e il GO fitness restano separati.
 
 
-## Checkpoint di preparazione REST-1/2 — 06/12/2026 (storico, non GO)
+## Evidenza storica REST-1/2 — 06/12/2026 (requisito ritirato)
 
-**GitHub, baseline prima della PR #1702:** la
-[PR #1703](https://github.com/gernotfound/logbook/pull/1703) CF-07 è stata
-integrata con squash sul commit [`034b2a44`](https://github.com/gernotfound/logbook/commit/034b2a44b25c22f091b228865934dbcdce216a4f),
-versione **2.938.0**. Il [Main Release Gate #47591106703](https://github.com/gernotfound/logbook/actions/runs/47591106703)
-ha superato il controllo del tree del merge; verificare separatamente
-CodeQL, la catena automatica Cloudflare e il readback del provider per la
-distribuzione effettiva di tale versione. Il cambiamento del Worker D1
-privato gestisce l'annullamento del preflight CF-07; il frontend pubblico
-continua a rispondere **hard-404** sulle 18 route fitness.
-La verifica già integrata con [#1701](https://github.com/gernotfound/logbook/pull/1701)
-copre GET/HEAD anonimi, non il percorso sanitario autenticato.
-
-**Candidato successivo:** la [PR #1702](https://github.com/gernotfound/logbook/pull/1702)
-è stata riallineata a quella baseline con versione **2.939.0**. Introduce
-il controllo di modifica per tutti i 33 moduli D1 revisionati e il
-confronto REST-2 tra stato applicativo ripristinato e Recovery. Per
-conoscere se il candidato è già stato integrato consultare sempre
-la PR, il SHA e la CI exact-SHA: **questo checkpoint datato non prova
-merge, deploy o comportamento runtime**. Il confronto non costituisce
-quiescenza multi-Worker né cronologia autenticata delle scritture
-post-bookmark: un restore reale resta **NO-GO**.
-
-**Triage:** [#1063](https://github.com/gernotfound/logbook/issues/1063)
-è l'unico tracker aperto, con le issue CF precedenti archiviate senza
-attribuire loro il GO. C3/Recovery resta PARZIALE, C4 NON PRONTO,
-C1/C2/C5 PARZIALI, C6 NON AUTORIZZATO e fitness pubblico **NO-GO**.
-Al checkpoint erano aperti fonte post-bookmark e arresto coordinato per rollback: questi due lavori sono ritirati per decisione PO 06/12. Restano pin, protezioni runtime, continuità essenziale, quote Free e collaudi Kinde/dispositivi.
-La SEC-1C dichiarata dal custode non va ripetuta per routine.
+Le PR [#1700](https://github.com/gernotfound/logbook/pull/1700) e [#1702](https://github.com/gernotfound/logbook/pull/1702) hanno verificato i limiti delle diagnostiche storiche e il controllo dei writer; [#1703](https://github.com/gernotfound/logbook/pull/1703) ha corretto il preflight CF-07 (gate [#47591106703](https://github.com/gernotfound/logbook/actions/runs/47591106703)). Il rollback D1, il confronto storico e la ricostruzione delle scritture sono ritirati; le prove originali restano nelle PR, non nel backlog. Il gate writer rimane valido per le mutazioni ordinarie. Nessun GO sanitario; stati C0–C6 e lavori attivi nella #1063, SEC-1C non ripetere.
 
 ## Checkpoint di integrazione — 05/12/2026 (storico, non GO)
 
