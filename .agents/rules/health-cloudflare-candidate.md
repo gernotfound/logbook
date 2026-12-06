@@ -202,7 +202,12 @@ Una risposta SQL persa/409/503 si riconcilia tramite la prova remota, **non**
 con replay del POST o ottimismo UI. Il Worker candidato registra prima il floor
 indipendente `pending`, poi l'accettazione immutabile nel D1 applicativo.
 Prima di restituire `active` conferma entrambe le primarie con la stessa
-generazione. Se la promozione del floor rimane indietro, la lettura autenticata
+generazione Recovery catturata prima dell'enrollment, inclusi ricontrolli
+prima del batch, promozione e risposta dopo il gate pilota. La lettura
+attiva conserva la generazione anche nel percorso di riconciliazione;
+la prova terminale la ricontrolla dopo la rilettura primaria. Una
+chiusura/riapertura non rinnova una richiesta precedente. Nessuna di
+queste verifiche prova quiescenza atomica cross-D1. Se la promozione del floor rimane indietro, la lettura autenticata
 del consenso può riconciliare la prova già scritta solo con CSRF, email verificata,
 versioni legali correnti e floor `pending` esistente. Una copia ripristinata
 senza floor non può registrarsi da sola. Il guest può esprimere il primo consenso

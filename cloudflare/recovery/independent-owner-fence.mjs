@@ -140,9 +140,9 @@ function matches(row, expected) {
 // Called only after verified provider authentication, before provisioning the
 // application health subject. An ambiguous write is reconciled by primary
 // readback; it never creates an active/consented owner.
-export async function enrollIndependentOwner(fenceDb, uid, epoch = 1, { requireOpen = false } = {}) {
+export async function enrollIndependentOwner(fenceDb, uid, epoch = 1, { requireOpen = false, expectedRecoveryGeneration = null } = {}) {
   try {
-    if (!validUid(uid) || epoch !== 1) {
+    if (!validUid(uid) || epoch !== 1 || (expectedRecoveryGeneration !== null && !requireOpen)) {
       throw new IndependentFenceUnavailableError();
     }
     const expected = {
@@ -153,7 +153,7 @@ export async function enrollIndependentOwner(fenceDb, uid, epoch = 1, { requireO
       || (requireOpen && existing.mode !== 'open')) {
       throw new IndependentFenceUnavailableError();
     }
-    const generation = requireOpen ? requireOpenGeneration(existing) : null;
+    const generation = requireOpen ? requireOpenGeneration(existing, expectedRecoveryGeneration) : null;
     if (existing.owner && !matches(existing.owner, expected)) {
       throw new IndependentFenceUnavailableError();
     }
@@ -182,10 +182,10 @@ export async function enrollIndependentOwner(fenceDb, uid, epoch = 1, { requireO
 
 // Call ONLY after an authoritative primary SQL read of first accepted consent.
 // A D1 commit can precede this registry advancement; that gap is denied access.
-export async function recordVerifiedInitialConsent(appDb, fenceDb, uid, { requireOpen = false } = {}) {
+export async function recordVerifiedInitialConsent(appDb, fenceDb, uid, { requireOpen = false, expectedRecoveryGeneration = null } = {}) {
   try {
-    if (!validUid(uid)) throw new IndependentFenceUnavailableError();
-    const generation = requireOpen ? requireOpenGeneration(await readRegistry(fenceDb, uid)) : null;
+    if (!validUid(uid) || (expectedRecoveryGeneration !== null && !requireOpen)) throw new IndependentFenceUnavailableError();
+    const generation = requireOpen ? requireOpenGeneration(await readRegistry(fenceDb, uid), expectedRecoveryGeneration) : null;
     const verified = await primary(appDb).prepare(`SELECT s.uid, s.status,
       s.consent_revision, s.fence_epoch, s.erased_before_revision
       FROM sync_subjects s JOIN health_consent_acceptances c ON c.uid = s.uid

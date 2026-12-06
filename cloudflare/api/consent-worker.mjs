@@ -7,7 +7,7 @@ import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 import { PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
 import {
   armIndependentHealthWithdrawal, enrollIndependentOwner,
-  recordVerifiedHealthWithdrawal, recordVerifiedInitialConsent, requireIndependentOwnerFence,
+  recordVerifiedHealthWithdrawal, recordVerifiedInitialConsent, requireIndependentOwnerFence, readOpenRecoveryGeneration,
 } from '../recovery/independent-owner-fence.mjs';
 
 const INTERNAL = 'https://auth-gate.internal/__internal/authorize';
@@ -145,16 +145,19 @@ function activeSubject(result) {
   };
 }
 
-async function confirmActiveConsent(env, claims, result, includeSessionExpiry = false) {
+async function confirmActiveConsent(env, claims, result, includeSessionExpiry = false, expectedRecoveryGeneration = null) {
   const recovery = independentDb(env);
   const subject = activeSubject(result);
+  // Reconciliation may promote a pending floor, but never under a different
+  // Recovery generation from the one first observed by this request.
+  const generation = expectedRecoveryGeneration ?? await readOpenRecoveryGeneration(recovery);
   try {
-    await requireIndependentOwnerFence(recovery, subject, 'fitness');
+    await requireIndependentOwnerFence(recovery, subject, 'fitness', generation);
   } catch (error) {
     // Only a current, verified request with CSRF can reconcile the existing
     // acceptance. Never enroll a missing floor from an application snapshot.
     if (!claims.emailVerified || !claims.csrfVerified || !sameLegalVersions(result, env)) throw error;
-    await recordVerifiedInitialConsent(env.DB, recovery, result.uid, { requireOpen: true });
+    await recordVerifiedInitialConsent(env.DB, recovery, result.uid, { requireOpen: true, expectedRecoveryGeneration: generation });
   }
   const readback = await readConsent(env.DB, claims, { includeSessionExpiry });
   if (readback.status !== 'active' || readback.revision !== result.revision
@@ -162,7 +165,7 @@ async function confirmActiveConsent(env, claims, result, includeSessionExpiry = 
     || readback.privacyVersion !== result.privacyVersion || readback.termsVersion !== result.termsVersion) {
     throw new Error('ambiguous-consent');
   }
-  await requireIndependentOwnerFence(recovery, subject, 'fitness');
+  await requireIndependentOwnerFence(recovery, subject, 'fitness', generation);
   return readback;
 }
 
@@ -290,7 +293,7 @@ function validAcceptance(body, env) {
   return true;
 }
 
-async function acceptInitial(db, claims, env) {
+async function acceptInitial(db, claims, env, generation) {
   // The first INSERT is conditional on the still-active hashed session and
   // principal epoch, so a revocation between AuthGate and SQL cannot grant
   // first consent. Later statements fail if this INSERT inserted zero rows:
@@ -325,7 +328,7 @@ async function acceptInitial(db, claims, env) {
     || !sameLegalVersions(result, env)) {
     throw new Error('ambiguous-consent');
   }
-  return await confirmActiveConsent(env, claims, result);
+  return await confirmActiveConsent(env, claims, result, false, generation);
 }
 
 export default {
@@ -375,13 +378,14 @@ export default {
       if (statusRoute) {
         const result = await readConsent(env.DB, claims);
         if (result.status === 'withdrawn' && result.revision > 1) {
-          await requireIndependentOwnerFence(independentDb(env), {
-            uid: result.uid, status: result.status, consentRevision: result.revision,
-            fenceEpoch: result.fenceEpoch, erasedBeforeRevision: result.revision,
-          }, 'terminal');
+          const recovery = independentDb(env);
+          const subject = { uid: result.uid, status: result.status, consentRevision: result.revision,
+            fenceEpoch: result.fenceEpoch, erasedBeforeRevision: result.revision };
+          const generation = await requireIndependentOwnerFence(recovery, subject, 'terminal');
           const current = await readConsent(env.DB, claims);
           if (current.status !== result.status || current.revision !== result.revision
             || current.fenceEpoch !== result.fenceEpoch) throw new Error('unproven-terminal-status');
+          await requireIndependentOwnerFence(recovery, subject, 'terminal', generation);
         }
         if (result.status !== 'active') return json(result);
         const includeSessionExpiry = claims.emailVerified && claims.csrfVerified
@@ -418,12 +422,16 @@ export default {
       await requireCandidatePilotOperation(request, env, url.pathname);
       const current = await readConsent(env.DB, claims);
       if (current.status !== 'unregistered') return json({ error: 'consent-conflict' }, 409);
-      await enrollIndependentOwner(independentDb(env), claims.uid, claims.fenceEpoch, { requireOpen: true });
+      const recovery = independentDb(env);
+      const generation = await readOpenRecoveryGeneration(recovery);
+      await enrollIndependentOwner(recovery, claims.uid, claims.fenceEpoch, { requireOpen: true, expectedRecoveryGeneration: generation });
       await requireCandidatePilotOperation(request, env, url.pathname);
-      const result = await acceptInitial(env.DB, claims, env);
+      await readOpenRecoveryGeneration(recovery, generation);
+      const result = await acceptInitial(env.DB, claims, env, generation);
       // A revoked pilot may leave an already persisted consent. Do not send
       // a fictitious success; subsequent retry must read the real D1 outcome.
       await requireCandidatePilotOperation(request, env, url.pathname);
+      await requireIndependentOwnerFence(recovery, activeSubject(result), 'fitness', generation);
       return json(result);
     } catch (error) {
       if (error instanceof PilotAdmissionRateLimitedError) return json({ error: 'rate-limited' }, 429);

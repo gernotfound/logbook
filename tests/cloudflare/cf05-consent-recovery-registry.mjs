@@ -67,3 +67,84 @@ void test('withdrawal denies a stranded first consent without ever promoting it 
     assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 409);
   } finally { f.close(); }
 });
+
+function reopenRegistry(f) {
+  f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+  f.registry.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+}
+
+void test('CF-08 reopening Recovery between independent enrollment and first consent SQL blocks the old grant', async () => {
+  const f = await fixture();
+  try {
+    let reopened = false;
+    f.env.RECOVERY_DB = {
+      withSession(mode) {
+        const session = f.recoveryDb.withSession(mode);
+        return {
+          prepare(sql) {
+            if (!reopened && sql === 'SELECT mode, generation FROM recovery_control WHERE singleton = 1'
+              && count(f.registry, 'recovery_owner_fences') === 1) {
+              reopenRegistry(f);
+              reopened = true;
+            }
+            return session.prepare(sql);
+          },
+        };
+      },
+    };
+    const denied = await call(f, '/v1/consent/initial', { body: acceptance });
+    assert.equal(reopened, true);
+    assert.equal(denied.status, 503);
+    assert.equal(count(f.sqlite, 'health_consent_acceptances'), 0);
+    assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'pending');
+    f.env.RECOVERY_DB = f.recoveryDb;
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+  } finally { f.close(); }
+});
+
+void test('CF-08 reopening after a committed initial consent preserves the proof without promoting it in the old request', async () => {
+  const f = await fixture();
+  try {
+    const batch = f.db.batch.bind(f.db);
+    let reopened = false;
+    f.db.batch = async statements => {
+      const result = await batch(statements);
+      if (!reopened) {
+        reopenRegistry(f);
+        reopened = true;
+      }
+      return result;
+    };
+    const denied = await call(f, '/v1/consent/initial', { body: acceptance });
+    assert.equal(reopened, true);
+    assert.equal(denied.status, 503);
+    assert.equal(count(f.sqlite, 'health_consent_acceptances'), 1);
+    assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'pending');
+    assert.equal((await call(f, '/v1/consent/status')).body.status, 'active');
+    assert.equal(count(f.sqlite, 'health_consent_acceptances'), 1);
+  } finally { f.close(); }
+});
+
+void test('CF-08 active status cannot publish an old consent proof across Recovery generations', async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+    let proofs = 0;
+    f.env.RECOVERY_DB = {
+      withSession(mode) {
+        const session = f.recoveryDb.withSession(mode);
+        return {
+          prepare(sql) {
+            if (sql.includes('LEFT JOIN recovery_owner_fences') && ++proofs === 2) reopenRegistry(f);
+            return session.prepare(sql);
+          },
+        };
+      },
+    };
+    const denied = await call(f, '/v1/consent/status');
+    assert.equal(proofs, 2);
+    assert.equal(denied.status, 503);
+    assert.equal('acceptedAt' in denied.body, false);
+    assert.equal(count(f.sqlite, 'health_consent_acceptances'), 1);
+  } finally { f.close(); }
+});
