@@ -2,6 +2,12 @@
 
 **Ultima lettura delle metriche documentata qui:** 5 dicembre 2026, relativa ai giorni UTC 2–4 dicembre; la rettifica topologica più recente riportata nel documento risale al 4 dicembre. Il modello sintetico e il primo inventario risalgono al 1° dicembre, con codice su main fdf8dcf833c4ffd4ed6e633240b483800c3aeab7 (v2.849.0). Questi checkpoint non certificano la configurazione live successiva né il piano economico Workers dell'account. Il giudizio fitness resta NO-GO. L'unica checklist normativa B1–B5 resta nella [fattibilità Free (#1063)](https://github.com/gernotfound/logbook/issues/1063).
 
+## Readback Cloudflare del 06/12/2026 — inventario, non piano economico
+
+Letture GET del provider, senza accesso a record personali né modifiche: l'account espone **cinque Worker**, quattro TheLogBook (frontend, API, AuthGate, Kinde HTTP) e uno Piantee. `usage_model=standard` per gli script e `default_usage_model=standard` per l'account **non attestano** un abbonamento Workers Free. Sono presenti **tre D1** (applicativa TheLogBook, Recovery TheLogBook, Piantee), tutte con `jurisdiction=eu`; i rispettivi `file_size` metadata sono **397.312**, **61.440** e **163.840 byte**. Non sono letture di fatturazione, metering D1, disponibilità Recovery o capacità sanitaria misurata.
+
+**Conseguenza:** le quote giornaliere Workers/D1 vanno valutate sull'intero account. La presenza di Piantee non ne quantifica il consumo: in assenza di metering completo e verifica del contratto economico Workers, **B3/B4 e C5 restano PARZIALI**. Nessun GO fitness.
+
 ## Limiti Free verificati su documentazione ufficiale
 
 | Risorsa | Piano Free | Condizione rilevante |
@@ -69,6 +75,8 @@ Il 4 dicembre la somma giornaliera delle due D1 ha raggiunto 6.501 righe lette e
 Il [nuovo listino ufficiale Cloudflare Observability](https://developers.cloudflare.com/observability/pricing/) è in vigore dal **01/12/2026**: sul piano Free è pubblicata una quota condivisa di **0,5 GB di ingestione giornaliera** con **7 giorni di conservazione inclusi**; la vecchia tabella Workers Logs di 200.000 eventi/giorno e 3 giorni è indicata come **storica fino al 30/11/2026** ([Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)). Il readback dei quattro script TheLogBook il 01/12 mostrava `observability=null` e `logpush=false`; ciò non dimostra l'assenza di log infrastrutturali o una quota effettiva non utilizzata. Non abilitare tracing/logging dettagliato per misurare il fitness senza un progetto privacy e senza budget verificato, soprattutto su autenticazione e dati sanitari. La metrica di 0,5 GB riguarda l'**account condiviso**, non la singola PWA; i limiti Cloudflare di retention e le impostazioni del tenant reale richiedono readback per una dichiarazione di conformità.
 
 ## Simulazione parametrica, non misura
+
+**Quote condivise, sensibilità sintetica:** `calculateCapacity` accetta `sharedAccountDailyUsage` con tre valori opzionali, interi non negativi: `workerRequestsPerDay`, `d1RowsReadPerDay`, `d1RowsWrittenPerDay`. Il simulatore aggiunge il carico degli altri progetti ai tre consumi giornalieri per confrontare l'aggregato con limite Free e riserva, ma conserva `used` riferito alla sola PWA; `sharedAccountUsed` e `totalAccountUsed` sono espliciti. Per esempio `calculateCapacity(1000, 'typical', { sharedAccountDailyUsage: { d1RowsWrittenPerDay: 26000 } })` porta le scritture **ipotetiche** a **81.000/giorno**, oltre la riserva di 80.000 ma sotto il limite Free di 100.000. **26.000 non è una misura di Piantee.** Spazio per singolo database e MAU del tenant Kinde non vengono sommati fra progetti. Il modello non misura CPU, errori quota o contratto commerciale.
 
 **Comando riproducibile:** node scripts/cf00-capacity-model.mjs. Gli input rappresentano **100% utenti attivi ogni giorno** (DAU; gli stessi utenti contano come MAU ai fini della soglia Kinde); non sono statistiche degli utenti reali. Lo script non effettua richieste esterne, non apre D1, non usa dati personali e non prova CPU/latenza.
 

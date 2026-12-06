@@ -235,6 +235,44 @@ void test('CF-00 isolates Kinde M2M erasure tokens from auth mail and identifies
   assert.throws(() => estimateMonthlyAccountFlows(100, { providerAttemptsPerErasure: 0 }), RangeError);
 });
 
+void test('CF-00 shares daily Workers/D1 quotas with other apps, not database size or Kinde MAU', () => {
+  const withOtherApps = calculateCapacity(1000, 'typical', {
+    sharedAccountDailyUsage: { workerRequestsPerDay: 40_000, d1RowsWrittenPerDay: 26_000 },
+  });
+  assert.equal(withOtherApps.quotas.workerRequestsPerDay.used, 30_000);
+  assert.equal(withOtherApps.quotas.workerRequestsPerDay.totalAccountUsed, 70_000);
+  assert.equal(withOtherApps.quotas.d1RowsWrittenPerDay.used, 55_000);
+  assert.equal(withOtherApps.quotas.d1RowsWrittenPerDay.sharedAccountUsed, 26_000);
+  assert.equal(withOtherApps.quotas.d1RowsWrittenPerDay.totalAccountUsed, 81_000);
+  assert.equal(withOtherApps.quotas.d1RowsWrittenPerDay.remainingBudget, -1_000);
+  assert.equal(withOtherApps.quotas.d1RowsWrittenPerDay.state, 'BUFFER_EXCEEDED');
+  assert.equal(withOtherApps.quotas.d1BytesPerDatabase.totalAccountUsed, 353_894_400);
+  assert.equal(withOtherApps.quotas.d1BytesPerDatabase.sharedAccountUsed, 0);
+  assert.equal(withOtherApps.quotas.kindeMonthlyActiveUsers.totalAccountUsed, 1_000);
+  const hardLimit = calculateCapacity(1000, 'typical', {
+    sharedAccountDailyUsage: { d1RowsWrittenPerDay: 46_000 },
+  });
+  assert.equal(hardLimit.quotas.d1RowsWrittenPerDay.state, 'EXCEEDS_FREE');
+  assert.equal(hardLimit.quotas.d1RowsWrittenPerDay.remainingLimit, -1_000);
+  assert.equal(calculateCapacity(0, 'light', {
+    sharedAccountDailyUsage: { workerRequestsPerDay: 100_001 },
+  }).quotas.workerRequestsPerDay.state, 'EXCEEDS_FREE');
+  assert.throws(() => calculateCapacity(100, 'typical', { sharedAccountDailyUsage: null }), RangeError);
+  assert.throws(() => calculateCapacity(100, 'typical', { sharedAccountDailyUsage: [] }), RangeError);
+  assert.throws(() => calculateCapacity(100, 'typical', {
+    sharedAccountDailyUsage: { d1BytesPerDatabase: 1 },
+  }), RangeError);
+  assert.throws(() => calculateCapacity(100, 'typical', {
+    sharedAccountDailyUsage: { d1RowsWrittenPerDay: -1 },
+  }), RangeError);
+  assert.throws(() => calculateCapacity(100, 'typical', {
+    sharedAccountDailyUsage: { d1RowsReadPerDay: 1.5 },
+  }), RangeError);
+  assert.throws(() => calculateCapacity(1, 'light', {
+    sharedAccountDailyUsage: { workerRequestsPerDay: Number.MAX_SAFE_INTEGER },
+  }), RangeError);
+});
+
 void test('CF-00 multi-year monthly shard scans account for 8-document pages and up to 5 devices', () => {
   const normal = estimateFullScanSensitivity(1000);
   assert.deepEqual([normal.documentsPerOwner, normal.pagesPerFullScan,

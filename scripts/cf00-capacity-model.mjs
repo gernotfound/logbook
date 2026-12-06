@@ -88,12 +88,23 @@ export function estimateFullScanSensitivity(users, {
 }
 
 // The 20% reserve and the SQLite/index multiplier are assumptions, not measured allocations.
-export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, storageMultiplier = 1.35, years = 1 } = {}) {
+export function calculateCapacity(users, profile = 'typical', {
+  reserve = 0.2, storageMultiplier = 1.35, years = 1, sharedAccountDailyUsage = {},
+} = {}) {
   if (!Number.isSafeInteger(users) || users < 0) throw new RangeError('invalid user count');
   if (!Object.hasOwn(PROFILES, profile)) throw new RangeError('unknown profile');
   if (!Number.isFinite(reserve) || reserve < 0 || reserve >= 1) throw new RangeError('invalid reserve');
   if (!Number.isFinite(storageMultiplier) || storageMultiplier < 1) throw new RangeError('invalid storage multiplier');
   if (!Number.isSafeInteger(years) || years < 1 || years > 30) throw new RangeError('invalid retention years');
+  // Workers and D1 daily quotas are shared with other apps in the Cloudflare
+  // account. Database size and Kinde MAU are scoped differently.
+  const sharedKeys = new Set(['workerRequestsPerDay', 'd1RowsReadPerDay', 'd1RowsWrittenPerDay']);
+  if (!sharedAccountDailyUsage || typeof sharedAccountDailyUsage !== 'object'
+    || Array.isArray(sharedAccountDailyUsage)
+    || Object.entries(sharedAccountDailyUsage).some(([key, value]) =>
+      !sharedKeys.has(key) || !Number.isSafeInteger(value) || value < 0)) {
+    throw new RangeError('invalid shared account usage');
+  }
   const p = PROFILES[profile];
   const baseKiB = users * (p.storedKiBPerUser + (years - 1) * p.annualGrowthKiBPerUser);
   const baseBytes = baseKiB * 1024;
@@ -116,8 +127,15 @@ export function calculateCapacity(users, profile = 'typical', { reserve = 0.2, s
   const quotas = Object.fromEntries(Object.entries(metrics).map(([k, used]) => {
     const limit = FREE_LIMITS_2026_12_01[k];
     const budget = k === 'kindeMonthlyActiveUsers' || k === 'd1BytesPerDatabase' ? limit : Math.floor(limit * (1 - reserve));
-    return [k, { used, limit, planningBudget: budget, remainingLimit: limit - used, remainingBudget: budget - used,
-      state: used > limit ? 'EXCEEDS_FREE' : used > budget ? 'BUFFER_EXCEEDED' : 'WITHIN_PLANNING_BUDGET' }];
+    const sharedAccountUsed = Object.hasOwn(sharedAccountDailyUsage, k) ? sharedAccountDailyUsage[k] : 0;
+    const totalAccountUsed = used + sharedAccountUsed;
+    if (!Number.isSafeInteger(used) || !Number.isSafeInteger(totalAccountUsed)) {
+      throw new RangeError('daily usage exceeds exact integer precision');
+    }
+    return [k, { used, sharedAccountUsed, totalAccountUsed, limit, planningBudget: budget,
+      remainingLimit: limit - totalAccountUsed, remainingBudget: budget - totalAccountUsed,
+      state: totalAccountUsed > limit ? 'EXCEEDS_FREE'
+        : totalAccountUsed > budget ? 'BUFFER_EXCEEDED' : 'WITHIN_PLANNING_BUDGET' }];
   }));
   return {
     users, profile, years, reserve, storageMultiplier, quotas,
