@@ -1318,7 +1318,9 @@ generazione guest se marker AEAD, intento e chiave originali sono
 autentici e non revocati; mai nuova generazione, mai annullamento
 implicito della prenotazione, recovery di Stato UI solo dopo reload.
 Su fallimento prima della verifica torna a `guest=false`, conservando
-i ciphertext. Il pannello account candidato mostra questa sola
+i ciphertext. Il ritorno offline ricontrolla modalità, intento, generazione,
+revoche e cancellazioni dopo le attese; prima di azzerare lo store esige
+ancora RAM vuota, senza scartare dati sopraggiunti durante l'autenticazione. Il pannello account candidato mostra questa sola
 ripresa quando non è attivo il flusso D1 account e impone un reload
 al termine; non riapre editor guest. Il gate D1 account blocca anche
 ciphertext guest orfano quando mancano sia prenotazione sia escrow.

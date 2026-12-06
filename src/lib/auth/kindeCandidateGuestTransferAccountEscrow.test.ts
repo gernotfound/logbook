@@ -63,6 +63,7 @@ import { reserveKindeGuestTransferIntent } from './kindeCandidateGuestTransferIn
 import {
     stageKindeGuestTransferHandoff, retireStagedKindeGuestHandoffExplicitly,
 } from './kindeCandidateGuestTransferHandoff';
+import * as guestHandoff from './kindeCandidateGuestTransferHandoff';
 import {
     inspectKindeGuestAccountEscrow, stageKindeGuestAccountEscrow,
     retireKindeGuestAccountEscrowExplicitly, stageKindeGuestAccountBusinessImport,
@@ -767,6 +768,37 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                     profile: { ...current.data.profile, height: '188' } } } : current,
             )).rejects.toBeInstanceOf(GuestKindeTransferFrozenError);
         } finally { grant.release(); }
+    });
+
+    it('preserves RAM and the account mode when data appears during offline guest authentication', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
+        await selectKindeGuestAccountModeCandidate({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedGuestModeHandoffAccess(),
+        });
+        lockAllVaults();
+        invalidateSession();
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get(ESCROW_KEY);
+        const data = UserDataSchema.parse({ profile: { height: '196' } }) as UserData;
+        const digest = guestHandoff.computeKindeGuestHandoffSourceDigest;
+        const proof = vi.spyOn(guestHandoff, 'computeKindeGuestHandoffSourceDigest')
+            .mockImplementation(async (...args) => {
+                const result = await digest(...args);
+                useAppStore.setState({ userData: data, dataOwner: OWNER });
+                return result;
+            });
+
+        await expect(reopenOriginalKindeGuestViewCandidate()).rejects.toThrow();
+        expect(proof).toHaveBeenCalled();
+        expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+        expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe(generation);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(accountBytes);
+        expect(useAppStore.getState().userData).toEqual(data);
+        expect(useAppStore.getState().dataOwner).toBe(OWNER);
     });
 
     it('does not reopen an editable guest when the source reservation was lost', async () => {
