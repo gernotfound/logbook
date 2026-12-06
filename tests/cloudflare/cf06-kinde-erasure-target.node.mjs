@@ -353,7 +353,7 @@ void test('the independent denial survives application failure while the primary
   for (const uid of [identity.uid, otherUid]) { enroll.run(uid); activate.run(uid); }
   const originalScope = { uid: identity.uid, status: 'active', consentRevision: 1, fenceEpoch: 1, erasedBeforeRevision: 0 };
   await requireIndependentAccountAccess(registryDb, identity.uid);
-  assert.equal(await requireIndependentOwnerFence(registryDb, originalScope), true);
+  assert.equal(await requireIndependentOwnerFence(registryDb, originalScope), 2);
   sqlite.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(identity.uid);
   sqlite.exec(`CREATE TRIGGER pause_application_acceptance BEFORE UPDATE ON auth_principals
     WHEN NEW.status = 'disabled' BEGIN SELECT RAISE(ABORT, 'synthetic application outage'); END`);

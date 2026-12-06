@@ -708,3 +708,10 @@ custodia della stessa KEK con procedure autorizzate. RPO/RTO reali restano
 da misurare prima di promettere un recupero operativo. Un vero restore
 Production richiede un'autorizzazione distinta da CI/documentazione e non è
 prerequisito per iniziare lo sviluppo della normale PWA.
+
+
+## CF-08 — continuità della generazione durante una richiesta (candidato)
+
+Il guard indipendente restituisce la generazione del registro osservata nella stessa lettura primaria del floor. Il Worker privato mantiene tale valore dalla prima prova fino all'ultima risposta: letture, ricevute, replay, ADK e diritti non possono riusare una prova precedente dopo chiusura e riapertura di Recovery. Prima di un nuovo CAS sync/replica o dell'emissione ADK HTTP si ricontrolla la generazione (una lettura primaria Recovery aggiuntiva sul percorso di scrittura). Una scrittura già committata prima del cambio resta durevole, ma il vecchio chiamante non ottiene ACK o chiave. Le regressioni sintetiche simulano sealed→open con generazione avanzata, senza modificare D1 reali.
+
+Questo è un fence delle operazioni in corso, non una barriera atomica fra le due D1, non invalida da solo tutte le sessioni storiche dopo un restore e non prova l'assenza di scritture successive al bookmark. REST-1/2, RPO/RTO, inventario degli altri writer, quiescenza provider, custodia indipendente e autorizzazioni operative rimangono aperti. Time Travel rimane la funzione nativa di ripristino; nessun export, restore, R2, Workflows, apertura fitness o modifica dei provider è autorizzato da questo incremento. SEC-1C non va ripetuto.

@@ -89,7 +89,7 @@ void test('independent monotone fence blocks old consent after a physical applic
     // An independent registry starts SEALED, even for a valid app consent.
     await rejected(requireIndependentOwnerFence(fenceDb, subject(app, 'owner-a')));
     ledger.prepare("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1").run();
-    assert.equal(await requireIndependentOwnerFence(fenceDb, subject(app, 'owner-a')), true);
+    assert.equal(await requireIndependentOwnerFence(fenceDb, subject(app, 'owner-a')), 2);
     app.close();
     app = undefined;
     copyFileSync(dbFile, oldFile);
@@ -109,7 +109,7 @@ void test('independent monotone fence blocks old consent after a physical applic
     assert.equal(subject(app, 'owner-a').status, 'withdrawn');
     await rejected(requireIndependentOwnerFence(fenceDb, subject(app, 'owner-a'), 'rights'));
     assert.equal((await recordVerifiedHealthWithdrawal(currentApp, fenceDb, 'owner-a')).status, 'withdrawn');
-    assert.equal(await requireIndependentOwnerFence(fenceDb, subject(app, 'owner-a'), 'rights'), true);
+    assert.equal(await requireIndependentOwnerFence(fenceDb, subject(app, 'owner-a'), 'rights'), 2);
     assert.equal((await runOneHealthErasureStep(currentApp)).outcome, 'awaiting-keys');
     app.prepare(`UPDATE health_erasure_jobs SET lease_until_ms = ?
       WHERE uid = ? AND status = 'processing'`).run(Date.now() - 1000, 'owner-a');
@@ -129,7 +129,7 @@ void test('independent monotone fence blocks old consent after a physical applic
     assert.equal(subject(app, 'owner-a').status, 'active');
     assert.equal(subject(app, 'owner-a').consentRevision, 1);
     await rejected(requireIndependentOwnerFence(fenceDb, subject(app, 'owner-a')));
-    assert.equal(await requireIndependentOwnerFence(fenceDb, subject(app, 'owner-b')), true);
+    assert.equal(await requireIndependentOwnerFence(fenceDb, subject(app, 'owner-b')), 2);
     await rejected(recordVerifiedTerminalErasure(new D1Sqlite(app), fenceDb, 'owner-a'));
     assert.equal(fence(ledger, 'owner-a').erased_before_revision, 2);
     ledger.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
