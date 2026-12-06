@@ -132,7 +132,7 @@
     "oxlint-tsgolint": "^7.0.2007",
     "picomatch": "file:vendor/picomatch",
     "rollup-plugin-visualizer": "^7.1.2",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.0.5"
