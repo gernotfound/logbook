@@ -139,6 +139,16 @@ export async function prepareKindeCandidateOwner({
             // pre-existing causal suffix in a bounded foreground pass; a new
             // edit after a receipt belongs to a later, fresh readiness check.
             const initialPending = initialJournal.pending;
+            // The final trusted access and this validated IndexedDB read already
+            // prove an empty journal. Another Kinde roundtrip cannot attest an
+            // absent delivery and can deny a clean owner on quota/network error.
+            if (initialPending.length === 0 && !initialJournal.cloudflareDelivery) {
+                ready = true;
+                return {
+                    kind: 'candidate-observed', checkpointRevision, replicaOutcome,
+                    journalOutcome: 'idle', journalDrained: true,
+                };
+            }
             const initialActorSeq = initialJournal.actorSeq;
             let pendingCount = initialPending.length;
             let journalOutcome: 'idle' | 'acknowledged' = 'idle';

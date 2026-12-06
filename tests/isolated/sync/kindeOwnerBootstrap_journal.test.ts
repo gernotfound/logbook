@@ -218,7 +218,9 @@ describe('Kinde synthetic owner: journal durability and lost-ACK recovery', () =
         try {
             await fixture.consent(uid);
             let commits = 0;
+            let sessionReads = 0;
             const session = firstPartySession(fixture, (path, _init, response) => {
+                if (path === '/api/auth/session') sessionReads += 1;
                 if (path === '/v1/sync/commit') {
                     expect(response.status).toBe(200);
                     commits += 1;
@@ -252,13 +254,25 @@ describe('Kinde synthetic owner: journal durability and lost-ACK recovery', () =
             expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
             expect(ciphertext).not.toContain('"height":"184"');
 
+            // Once the journal is clean, an explicit drain must not issue an
+            // additional Kinde session request merely to discover no work.
             lockAllVaults();
+            const beforeObservation = sessionReads;
+            await expect(prepareKindeCandidateOwner({
+                ...session, expected: principal,
+            })).resolves.toMatchObject({ kind: 'candidate-observed', replicaOutcome: 'already-active' });
+            const observationReads = sessionReads - beforeObservation;
+            expect(observationReads).toBeGreaterThan(0);
+
+            lockAllVaults();
+            const beforeIdle = sessionReads;
             await expect(prepareKindeCandidateOwner({
                 ...session, expected: principal, drainPendingJournal: true,
             })).resolves.toMatchObject({
                 kind: 'candidate-observed', replicaOutcome: 'already-active',
-                journalOutcome: 'idle',
+                journalOutcome: 'idle', journalDrained: true,
             });
+            expect(sessionReads - beforeIdle).toBe(observationReads);
             expect(commits).toBe(1);
             expect(fixture.count('sync_receipts', uid)).toBe(1);
         } finally {
