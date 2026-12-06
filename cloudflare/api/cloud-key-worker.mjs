@@ -94,22 +94,23 @@ export default {
     const purpose = pathname === SYNC ? 'sync'
       : pathname === RECOVERY_INSPECT ? 'recovery-inspect' : 'rights-export';
     let adk;
+    let recoveryGeneration = null;
     try {
       // An application D1 restore can resurrect an old consent. Require the
       // independent fitness fence before provisioning and again before release.
       if (fitness) {
         await requireCandidatePilotOperation(request, env, pathname);
-        await requireCurrentIndependentSyncFence(env, granted.claims);
+        recoveryGeneration = await requireCurrentIndependentSyncFence(env, granted.claims);
       }
       // The store checks current SQL on either side of crypto and checks
       // the independent withdrawal before unwrapping a rights-only key.
-      adk = await releaseCloudAccountDataKey(env.DB, env, granted.claims, purpose);
+      adk = await releaseCloudAccountDataKey(env.DB, env, granted.claims, purpose, recoveryGeneration);
       if (!(adk instanceof Uint8Array) || adk.length !== 32) {
         return reply({ error: 'unavailable' }, 503);
       }
       if (fitness) {
         await requireCandidatePilotOperation(request, env, pathname);
-        await requireCurrentIndependentSyncFence(env, granted.claims);
+        await requireCurrentIndependentSyncFence(env, granted.claims, recoveryGeneration);
       }
       const key = btoa(String.fromCharCode(...adk));
       return reply({

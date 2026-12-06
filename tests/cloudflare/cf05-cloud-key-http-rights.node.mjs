@@ -249,3 +249,27 @@ void test('a lost terminal registry update blocks a physical application restore
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+void test('CF-08 rights key proof cannot be renewed by reopening the registry', async () => {
+  const f = await fixture();
+  try {
+    await f.consent('owner-a');
+    assert.equal((await f.call('owner-a', SYNC)).response.status, 200);
+    await f.withdraw('owner-a');
+    let reads = 0;
+    const recovery = {
+      withSession(mode) {
+        if (++reads === 2) {
+          f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+          f.registry.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+        }
+        return f.recoveryDb.withSession(mode);
+      },
+    };
+    const result = await f.call('owner-a', RIGHTS, { env: { ...f.env, RECOVERY_DB: recovery } });
+    assert.equal(reads, 2);
+    assert.equal(result.response.status, 503);
+    assert.deepEqual(result.body, { error: 'unavailable' });
+    assert.equal(f.count('cloud_account_keys', 'owner-a'), 1);
+  } finally { f.close(); }
+});

@@ -3,7 +3,7 @@ import {
 } from './cloud-key-crypto.mjs';
 
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
-import { requireIndependentOwnerFence } from '../recovery/independent-owner-fence.mjs';
+import { requireIndependentOwnerFence, readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
 
 const HASH = /^[a-f0-9]{64}$/;
 const LEGAL = /^[A-Za-z0-9._-]{1,32}$/;
@@ -87,7 +87,7 @@ function keyEnvelope(row, uid, revision) {
 function sameKey(left, right) {
   return !!left && !!right && Object.keys(left).every(key => left[key] === right[key]);
 }
-async function readAuthorized(primary, args, purpose, recoveryDb) {
+async function readAuthorized(primary, args, purpose, recoveryDb, expectedRecoveryGeneration) {
   if (!primary || typeof primary.prepare !== 'function') throw new CloudKeyUnavailableError();
   const sql = activePurpose(purpose) ? KEY_COLUMNS + IDENTITY_SQL + ACTIVE_SQL
     : KEY_COLUMNS + ', s.uid, s.status, s.consent_revision, s.fence_epoch, s.erased_before_revision'
@@ -95,16 +95,17 @@ async function readAuthorized(primary, args, purpose, recoveryDb) {
   const row = await primary.prepare(sql).bind(...args).first();
   if (!row) throw new CloudKeyUnavailableError();
   const wrapped = keyEnvelope(row, args[0], args[3]);
+  let recoveryGeneration = expectedRecoveryGeneration;
   if (wrapped && purpose === 'rights-export') {
     // The healthcare subject epoch may predate a renewed Auth session.
     // Compare the independently recorded withdrawal to the SQL subject,
     // not to the Auth epoch echoed in the response.
-    await requireIndependentOwnerFence(recoveryDb, {
+    recoveryGeneration = await requireIndependentOwnerFence(recoveryDb, {
       uid: row.uid, status: row.status, consentRevision: row.consent_revision,
       fenceEpoch: row.fence_epoch, erasedBeforeRevision: row.erased_before_revision,
-    }, 'rights');
+    }, 'rights', expectedRecoveryGeneration);
   }
-  return wrapped;
+  return { wrapped, recoveryGeneration };
 }
 
 // No caller-supplied ADK, username or journal bytes are accepted. Every
@@ -154,7 +155,7 @@ const PROVISION_SQL = `
  * authorize an existing key only with primary erasure-job proof and a
  * matching independent withdrawal. Recheck after asynchronous AES-GCM open.
  */
-export async function releaseCloudAccountDataKey(db, env, claims, purpose = 'sync') {
+export async function releaseCloudAccountDataKey(db, env, claims, purpose = 'sync', expectedRecoveryGeneration = null) {
   let candidate;
   try {
     const args = trustedClaims(claims, env, purpose);
@@ -165,12 +166,15 @@ export async function releaseCloudAccountDataKey(db, env, claims, purpose = 'syn
     }
     const primary = db.withSession('first-primary');
 
-    let wrapped = await readAuthorized(primary, args, purpose, recovery);
+    let { wrapped, recoveryGeneration } = await readAuthorized(primary, args, purpose, recovery, expectedRecoveryGeneration);
     if (!wrapped && purpose === 'sync') {
       candidate = crypto.getRandomValues(new Uint8Array(32));
       const envelope = await wrapCloudAccountDataKey(claims.uid, candidate, env.CLOUD_ACCOUNT_KEK_V1);
       candidate.fill(0);
       candidate = undefined;
+
+      // Recheck the HTTP caller's independent proof after asynchronous crypto.
+      if (recoveryGeneration !== null) await readOpenRecoveryGeneration(recovery, recoveryGeneration);
 
       // A lost/ambiguous D1 reply cannot establish a new key. Re-read from
       // the primary and unwrap ONLY the stored winner, never the candidate.
@@ -183,14 +187,14 @@ export async function releaseCloudAccountDataKey(db, env, claims, purpose = 'syn
       } catch {
         // The primary readback below may reconcile a committed insert.
       }
-      wrapped = await readAuthorized(primary, args, purpose, recovery);
+      ({ wrapped, recoveryGeneration } = await readAuthorized(primary, args, purpose, recovery, recoveryGeneration));
     }
     if (!wrapped) throw new CloudKeyUnavailableError();
 
     const adk = await unwrapCloudAccountDataKey(claims.uid, wrapped, env.CLOUD_ACCOUNT_KEK_V1);
     try {
-      const latest = await readAuthorized(db.withSession('first-primary'), args, purpose, recovery);
-      if (!sameKey(wrapped, latest)) throw new CloudKeyUnavailableError();
+      const latest = await readAuthorized(db.withSession('first-primary'), args, purpose, recovery, recoveryGeneration);
+      if (!sameKey(wrapped, latest.wrapped)) throw new CloudKeyUnavailableError();
       return adk;
     } catch {
       adk.fill(0);

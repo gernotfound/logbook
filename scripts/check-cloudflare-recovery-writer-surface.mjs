@@ -89,7 +89,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
 // These IDs are change detectors, not Production provenance or a restore proof.
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
-  'api/cloud-key-store.mjs': [1000838733, 2095204013, 2440055135, 1668158333, 3989746262],
+  'api/cloud-key-store.mjs': [1716309452, 2124299501, 509634687, 2177081405, 578205677],
   'api/consent-worker.mjs': [352015636, 3915878303, 3789419643, 875409274, 43605664],
   'api/d1-document-store.mjs': [4103704490, 1420064964, 2554729451, 2976636237, 3559564750],
   'api/logout-worker.mjs': [2417383785, 2893395673, 646379592, 628387361, 4125965675],

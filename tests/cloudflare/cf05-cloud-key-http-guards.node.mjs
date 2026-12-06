@@ -133,7 +133,7 @@ void test('fitness key is withheld when independent withdrawal is armed during i
     let registryReads = 0;
     const racingRegistry = {
       withSession(mode) {
-        if (++registryReads === 2) {
+        if (++registryReads === 3) {
           f.registry.exec(`UPDATE recovery_owner_fences SET status='blocked',
             change_seq=change_seq+1 WHERE uid='owner-a'`);
         }
@@ -146,7 +146,7 @@ void test('fitness key is withheld when independent withdrawal is armed during i
     assert.equal(refused.response.status, 503);
     assert.deepEqual(refused.body, { error: 'unavailable' });
     assert.equal(refused.response.headers.get('Cache-Control'), 'no-store');
-    assert.equal(registryReads, 2);
+    assert.equal(registryReads, 3);
     assert.equal(f.count('cloud_account_keys', 'owner-a'), 1);
     assert.equal(f.count('cloud_key_issuance', 'owner-a'), 1);
     assert.equal(f.sqlite.prepare("SELECT status FROM sync_subjects WHERE uid='owner-a'").get().status, 'active');
@@ -310,4 +310,29 @@ void test('reviewed cloud-key routes use only a private Worker service binding',
     binding: 'D1_API', service: 'thelogbook-api-isolated',
   }]);
   assert.equal(config.services.find(item => item.binding === 'D1_API')?.service, 'thelogbook-api-isolated');
+});
+
+void test('CF-08 a Recovery generation change stops new key issuance and withholds a completed issuance', async () => {
+  for (const changeAt of [2, 3]) {
+    const f = await fixture(['owner-a']);
+    try {
+      await f.consent('owner-a');
+      let reads = 0;
+      const recovery = {
+        withSession(mode) {
+          if (++reads === changeAt) {
+            f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+            f.registry.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+          }
+          return f.recoveryDb.withSession(mode);
+        },
+      };
+      const refused = await f.call('owner-a', SYNC, { env: { ...f.env, RECOVERY_DB: recovery } });
+      assert.equal(reads, changeAt);
+      assert.equal(refused.response.status, 503);
+      assert.deepEqual(refused.body, { error: 'unavailable' });
+      assert.equal(f.count('cloud_account_keys', 'owner-a'), changeAt === 2 ? 0 : 1);
+      assert.equal(f.count('cloud_key_issuance', 'owner-a'), changeAt === 2 ? 0 : 1);
+    } finally { f.close(); }
+  }
 });
