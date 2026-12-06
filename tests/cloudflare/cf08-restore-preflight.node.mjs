@@ -189,6 +189,46 @@ void test('restore preflight fails closed for unknown, mismatched, stale and del
   }
 });
 
+void test('REST-2: a restored owner ahead of the independent floor is not a safe match', () => {
+  const active = { uid: 'owner-a', status: 'active', consentRevision: 1,
+    fenceEpoch: 1, erasedBeforeRevision: 0 };
+  const b = { ...active, uid: 'owner-b' };
+  const blocked = reason => ({ outcome: 'blocked', reason });
+  assert.deepEqual(inspectRestoredOwnerFence(active, active),
+    { outcome: 'consistent-for-diagnostics-only' });
+
+  // Rows accepted by the application's sync_subjects CHECK constraint but
+  // never matched by a verified Recovery floor must not appear consistent.
+  for (const restored of [
+    { ...active, status: 'withdrawn' },
+    { ...active, status: 'deleting' },
+    { ...active, status: 'deleted' },
+  ]) assert.deepEqual(inspectRestoredOwnerFence(restored, active),
+    blocked('owner-status-mismatch'));
+
+  for (const restored of [
+    { ...active, consentRevision: 2 },
+    { ...active, fenceEpoch: 2 },
+    { ...active, consentRevision: 2, erasedBeforeRevision: 1 },
+  ]) assert.deepEqual(inspectRestoredOwnerFence(restored, active),
+    blocked('restored-state-unattested-by-independent-floor'));
+
+  // Recovery legitimately has pending/blocked rows absent from app D1.
+  // They are valid denial evidence, never a successful restore witness.
+  assert.deepEqual(inspectRestoredOwnerFence(active, {
+    ...active, status: 'pending', consentRevision: 0,
+  }), blocked('owner-status-mismatch'));
+  assert.deepEqual(inspectRestoredOwnerFence(active, {
+    ...active, status: 'blocked',
+  }), blocked('withdrawn-owner-resurrected'));
+  assert.deepEqual(inspectRestoredOwnerFence(active, {
+    ...active, status: 'deleted', consentRevision: 0,
+  }), blocked('deleted-owner-resurrected'));
+
+  assert.deepEqual(inspectRestoredOwnerCoverage([active, { ...b, status: 'deleted' }],
+    [active, b]), blocked('owner-status-mismatch'));
+});
+
 void test('multi-owner diagnostic rejects absent, duplicate or untrusted coverage without treating a match as restore approval', () => {
   const a = {
     uid: 'owner-a', status: 'withdrawn',

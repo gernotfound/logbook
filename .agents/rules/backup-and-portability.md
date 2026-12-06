@@ -40,7 +40,15 @@ della stessa D1: il trigger SQL `0010` non dimostra anti-resurrection fuori
 dallo snapshot ripristinato. `cloudflare/recovery/restore-preflight.mjs`
 è un diagnostico non collegato al runtime, e soltanto se gli viene fornito
 un floor da una risorsa *indipendente*; `consistent-for-diagnostics-only`
-non è approvazione a riaprire l'accesso. Anche il controllo diagnostico multi-owner `inspectRestoredOwnerCoverage` verifica solo la corrispondenza fra due elenchi forniti: **non** autentica la fonte esterna e non dimostra che siano stati censiti tutti gli owner. I test `cf08-restore-preflight.node.mjs`
+non è approvazione a riaprire l'accesso. La [PR #1702](https://github.com/gernotfound/logbook/pull/1702),
+introduce il seguente controllo diagnostico (non un permesso operativo):
+`inspectRestoredOwnerFence` richiede la **corrispondenza esatta** tra
+stato account, revisione consenso, epoch e `erasedBeforeRevision` nelle
+due fonti; valori applicativi più avanzati o stati diversi non diventano
+`consistent-for-diagnostics-only` per sola monotonia numerica. Gli
+stati indipendenti `pending`, `blocked` e `deleted` senza consenso
+sono evidenze di **rifiuto**, non autorizzazioni.
+Anche il controllo diagnostico multi-owner `inspectRestoredOwnerCoverage` verifica solo la corrispondenza fra due elenchi forniti: **non** autentica la fonte esterna e non dimostra che siano stati censiti tutti gli owner. I test `cf08-restore-preflight.node.mjs`
 riproducono un rollback sintetico con schema corrente e AuthGate reale.
 Il censimento operatore `cloudflare/recovery/restore-census.mjs` legge
 direttamente entrambe le tabelle complete dalle rispettive D1 primarie,

@@ -5,7 +5,39 @@
 **Decisione operativa SEC-1 (05/12/2026, conferma successiva del PO):** la copia esterna della KEK è stata **verificata personalmente dal custode** secondo la sua dichiarazione; il proprietario chiede esplicitamente **di non effettuare un'altra attestazione SEC-1C**. Il risultato è **accettato come dichiarazione del custode**, non come test crittografico live osservato dagli agenti. Evitare nuove richieste di token, accesso alla chiave o cerimonie Wrangler. Fonte canonica e condizioni eccezionali di riapertura: [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia). Gli altri gate C3/Recovery e il GO fitness restano separati.
 
 
-## Stato corrente verificato — 05/12/2026 (checkpoint, non GO)
+## Checkpoint di preparazione REST-1/2 — 06/12/2026 (storico, non GO)
+
+**GitHub, baseline prima della PR #1702:** la
+[PR #1703](https://github.com/gernotfound/logbook/pull/1703) CF-07 è stata
+integrata con squash sul commit [`034b2a44`](https://github.com/gernotfound/logbook/commit/034b2a44b25c22f091b228865934dbcdce216a4f),
+versione **2.938.0**. Il [Main Release Gate #47591106703](https://github.com/gernotfound/logbook/actions/runs/47591106703)
+ha superato il controllo del tree del merge; verificare separatamente
+CodeQL, la catena automatica Cloudflare e il readback del provider per la
+distribuzione effettiva di tale versione. Il cambiamento del Worker D1
+privato gestisce l'annullamento del preflight CF-07; il frontend pubblico
+continua a rispondere **hard-404** sulle 18 route fitness.
+La verifica già integrata con [#1701](https://github.com/gernotfound/logbook/pull/1701)
+copre GET/HEAD anonimi, non il percorso sanitario autenticato.
+
+**Candidato successivo:** la [PR #1702](https://github.com/gernotfound/logbook/pull/1702)
+è stata riallineata a quella baseline con versione **2.939.0**. Introduce
+il controllo di modifica per tutti i 33 moduli D1 revisionati e il
+confronto REST-2 tra stato applicativo ripristinato e Recovery. Per
+conoscere se il candidato è già stato integrato consultare sempre
+la PR, il SHA e la CI exact-SHA: **questo checkpoint datato non prova
+merge, deploy o comportamento runtime**. Il confronto non costituisce
+quiescenza multi-Worker né cronologia autenticata delle scritture
+post-bookmark: un restore reale resta **NO-GO**.
+
+**Triage:** [#1063](https://github.com/gernotfound/logbook/issues/1063)
+è l'unico tracker aperto, con le issue CF precedenti archiviate senza
+attribuire loro il GO. C3/Recovery resta PARZIALE, C4 NON PRONTO,
+C1/C2/C5 PARZIALI, C6 NON AUTORIZZATO e fitness pubblico **NO-GO**.
+Rimangono fonte autenticata delle modifiche post-bookmark e arresto
+coordinato, quote Free effettive, collaudi Kinde e dispositivi fisici.
+La SEC-1C dichiarata dal custode non va ripetuta per routine.
+
+## Checkpoint di integrazione — 05/12/2026 (storico, non GO)
 
 La [PR #1700](https://github.com/gernotfound/logbook/pull/1700) è integrata con
 squash su [`main 319e5f45`](https://github.com/gernotfound/logbook/commit/319e5f45ec4fa6f5ffee22bba4eea5c2bfc257db),
@@ -37,14 +69,12 @@ Time Travel, export D1, accesso fitness o una nuova verifica SEC-1C della KEK.
 Per gli stati correnti C0–C6 consultare la [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 Questo è un checkpoint datato: riconfermare GitHub e Cloudflare prima di agire.
 
-## C0/C4 — prova di non esposizione fitness a ogni rilascio (candidato, non main)
+## C0/C4 — prova di non esposizione fitness a ogni rilascio (integrata, solo anonima)
 
-La CI Static Assets già controlla un sottoinsieme di route fitness (due
-esempi), ma in un rilascio futuro una singola route esposta per errore
-potrebbe non essere intercettata. Il candidato nel branch
-`fix/cf04-all-fitness-routes-release-smoke-20261205` aggiunge
-`scripts/verify-cloudflare-closed-fitness-routes.mjs`: dopo il deployment
-del frontend, sul dominio esatto `https://thelogbook.me` esegue soltanto
+La [PR #1701](https://github.com/gernotfound/logbook/pull/1701) è
+integrata in `main` (versione 2.937.0); la CI Static Assets usa
+`scripts/verify-cloudflare-closed-fitness-routes.mjs` dopo il deploy
+del frontend. Sul dominio `https://thelogbook.me` esegue soltanto
 **GET e HEAD anonimi** per tutte le route dell'allowlist
 `PUBLIC_D1_ROUTES` e pretende `404`, `no-store`, assenza di redirect
 e cookie. Non invia credenziali, richieste POST o dati sanitari, e non
@@ -58,8 +88,7 @@ richieste POST/autenticate, edge location o il corretto funzionamento
 sanitario. I test su `auth-proxy.mjs` continuano a presidiare i rifiuti
 POST e gli header client; la verifica C4 completa richiede comunque
 ammissione trusted dello specifico owner, Recovery aperta e pin
-indipendente prima di un futuro GO C6. Questo controllo può essere
-integrato mantenendo il fitness chiuso; **non è un meccanismo
+indipendente prima di un futuro GO C6. Il controllo è già integrato e il fitness resta chiuso; **non è un meccanismo
 di attivazione** e la CI verde non equivale a GO pubblico.
 
 ## Preflight Recovery e chiusura dell’ingresso fitness — 05/12/2026

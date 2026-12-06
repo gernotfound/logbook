@@ -1,18 +1,23 @@
 // CF-08 operator-only preflight primitive. Caller must obtain the authoritative
 // floor from an independently retained, authenticated resource outside the
 // database being restored. A copy from that same D1 is not independent proof.
-const STATUSES = new Set(['active', 'withdrawn', 'deleting', 'deleted']);
+const RESTORED_STATUSES = new Set(['active', 'withdrawn', 'deleting', 'deleted']);
+const INDEPENDENT_STATUSES = new Set(['pending', 'active', 'blocked', 'withdrawn', 'deleted']);
 
-function valid(row) {
+function valid(row, statuses) {
   return row && typeof row === 'object' && !Array.isArray(row)
     && typeof row.uid === 'string' && row.uid.length > 0
-    && row.uid.length <= 128 && !row.uid.includes('/')
-    && Number.isSafeInteger(row.consentRevision) && row.consentRevision >= 1
+    && row.uid.length <= 128 && row.uid.trim() === row.uid && !row.uid.includes('/')
+    && Number.isSafeInteger(row.consentRevision)
+    && row.consentRevision >= (statuses === RESTORED_STATUSES ? 1 : 0)
+    && (row.status !== 'pending' || (row.consentRevision === 0 && row.erasedBeforeRevision === 0))
+    && (statuses === RESTORED_STATUSES || row.status === 'pending'
+      || row.status === 'deleted' || row.consentRevision >= 1)
     && Number.isSafeInteger(row.fenceEpoch) && row.fenceEpoch >= 1
     && Number.isSafeInteger(row.erasedBeforeRevision)
     && row.erasedBeforeRevision >= 0
     && row.erasedBeforeRevision <= row.consentRevision
-    && STATUSES.has(row.status);
+    && statuses.has(row.status);
 }
 
 /**
@@ -23,8 +28,8 @@ function valid(row) {
  */
 export function inspectRestoredOwnerFence(restored, independentFloor) {
   const blocked = reason => ({ outcome: 'blocked', reason });
-  if (!valid(independentFloor)) return blocked('independent-proof-missing-or-invalid');
-  if (!valid(restored)) return blocked('restored-owner-missing-or-invalid');
+  if (!valid(independentFloor, INDEPENDENT_STATUSES)) return blocked('independent-proof-missing-or-invalid');
+  if (!valid(restored, RESTORED_STATUSES)) return blocked('restored-owner-missing-or-invalid');
   if (restored.uid !== independentFloor.uid) return blocked('owner-mismatch');
   if (restored.consentRevision < independentFloor.consentRevision
     || restored.fenceEpoch < independentFloor.fenceEpoch
@@ -34,8 +39,18 @@ export function inspectRestoredOwnerFence(restored, independentFloor) {
   if (independentFloor.status === 'deleted' && restored.status !== 'deleted') {
     return blocked('deleted-owner-resurrected');
   }
-  if (independentFloor.status !== 'active' && restored.status === 'active') {
+  if (['withdrawn', 'blocked'].includes(independentFloor.status)
+    && restored.status === 'active') {
     return blocked('withdrawn-owner-resurrected');
+  }
+  // An application row ahead of the independent registry is not evidence
+  // of an independently recorded consent, deletion, or ACK. Compare exact
+  // states for diagnostics; a floor is not a history of forward transitions.
+  if (restored.status !== independentFloor.status) return blocked('owner-status-mismatch');
+  if (restored.consentRevision !== independentFloor.consentRevision
+    || restored.fenceEpoch !== independentFloor.fenceEpoch
+    || restored.erasedBeforeRevision !== independentFloor.erasedBeforeRevision) {
+    return blocked('restored-state-unattested-by-independent-floor');
   }
   return { outcome: 'consistent-for-diagnostics-only' };
 }
@@ -50,10 +65,10 @@ export function inspectRestoredOwnerFence(restored, independentFloor) {
 export function inspectRestoredOwnerCoverage(restoredOwners, independentFloors) {
   const blocked = reason => ({ outcome: 'blocked', reason });
   if (!Array.isArray(independentFloors) || independentFloors.length === 0
-    || independentFloors.some(row => !valid(row))) {
+    || independentFloors.some(row => !valid(row, INDEPENDENT_STATUSES))) {
     return blocked('independent-coverage-missing-or-invalid');
   }
-  if (!Array.isArray(restoredOwners) || restoredOwners.some(row => !valid(row))) {
+  if (!Array.isArray(restoredOwners) || restoredOwners.some(row => !valid(row, RESTORED_STATUSES))) {
     return blocked('restored-coverage-missing-or-invalid');
   }
   const floors = new Map();

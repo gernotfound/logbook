@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  inspectReviewedWriterSources, staticD1CallCounts, staticWriterTargets, verifyCurrentRecoveryWriterSurface,
+  inspectReviewedD1SourceChanges, inspectReviewedWriterSources,
+  staticD1CallCounts, staticWriterTargets, verifyCurrentRecoveryWriterSurface,
 } from '../../scripts/check-cloudflare-recovery-writer-surface.mjs';
 
 void test('REST-1 writer inventory covers current candidate code without blessing Production quiescence', () => {
@@ -72,4 +74,32 @@ void test('REST-1 dynamic SQL built from pieces still requires an explicit D1 ca
     'api/new-helper.mjs': 'export const noop = () => true;',
   });
   assert.ok(!noSql.some(item => item === 'unreviewed-d1-callsite:api/new-helper.mjs'));
+});
+
+void test('REST-1 catches computed D1 methods in new modules with generated SQL', () => {
+  const constructed = [
+    "const query = 'INS' + 'ERT INTO audit_history VALUES (?)';",
+    "await env.DB['prepare'](query).bind(1).run();",
+  ].join('\n');
+  assert.deepEqual(staticWriterTargets(constructed), []);
+  assert.deepEqual(staticD1CallCounts(constructed), [1, 0, 0, 0]);
+  assert.ok(inspectReviewedWriterSources({ 'api/computed-writer.mjs': constructed })
+    .includes('unreviewed-d1-callsite:api/computed-writer.mjs'));
+
+  const other = 'await db?.["exec"]("SELECT 1"); await db[\'batch\']([]);'
+    + ' await db["withSession"]("primary");';
+  assert.deepEqual(staticD1CallCounts(other), [0, 1, 1, 1]);
+  assert.deepEqual(staticD1CallCounts('await db.prepare("SELECT 1");'), [1, 0, 0, 0]);
+});
+
+void test('REST-1 rejects SQL rewrites with the same writer tables and D1 callsite counts', () => {
+  const source = readFileSync(new URL('../../cloudflare/auth/session-issuer.mjs', import.meta.url), 'utf8');
+  const altered = source.replace('AND p.verified_at_ms > 0', 'AND p.verified_at_ms >= 0');
+  assert.notEqual(altered, source);
+  assert.deepEqual(staticD1CallCounts(altered), staticD1CallCounts(source));
+  assert.deepEqual(staticWriterTargets(altered), staticWriterTargets(source));
+  assert.deepEqual(inspectReviewedD1SourceChanges({ 'auth/session-issuer.mjs': source }), []);
+  assert.deepEqual(inspectReviewedD1SourceChanges({ 'auth/session-issuer.mjs': altered }), [
+    'reviewed-d1-source-changed:auth/session-issuer.mjs',
+  ]);
 });
