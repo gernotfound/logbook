@@ -35,7 +35,7 @@ Le SCC, il Data Privacy Framework e le decisioni di adeguatezza **non** sono sin
 
 **Kinde:** disponibilità di DPA per il piano Free e identificazione delle parti; subprocessor list filtrata su Ireland + default email; categoria dati e paese AWS email; strumento art. 46/adeguatezza; eventuale TIA; log e backup dopo cancellazione; account deletion API/tempi/receipt; incident notification e contatto security. Non inviare UID, email degli utenti o segreti per ottenere chiarimenti generali.
 
-**Cloudflare:** identificazione dei termini applicabili al conto Free e ai servizi Workers/Static Assets/D1; ruoli per dati dei visitatori, sicurezza, edge e supporto; subprocessori e trasferimenti; conservazione log e backup D1, garanzia di erasure e accesso a Time Travel, coerenza con Recovery separata; dati trattati fuori UE nonostante jurisdiction D1; IAM e incident notification.
+**Cloudflare:** identificazione dei termini applicabili al conto Free e ai servizi Workers/Static Assets/D1; ruoli per dati dei visitatori, sicurezza, edge e supporto; subprocessori e trasferimenti; conservazione log e backup D1, garanzia di erasure, retention Time Travel e gestione accessi privilegiati (rollback storico non supportato), coerenza con Recovery separata; dati trattati fuori UE nonostante jurisdiction D1; IAM e incident notification.
 
 **Google / Gmail consumer:** chiarire con il revisore giuridico la qualificazione della casella e i doveri del gestore, verifica delle condizioni e misure organizzative realmente possibili. **La mancanza di un DPA consumer non viene risolta semplicemente inventando una firma**; eventuale sostituzione del canale è una decisione separata di prodotto/organizzazione.
 
