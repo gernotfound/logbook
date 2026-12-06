@@ -153,7 +153,7 @@ che effettua inventario esteso di metadati, schema e migrazioni.
 
 ## REST-1 — ritiro degli strumenti di rollback storico
 
-Le diagnostiche di census/preflight storico, confronto integrale di due coppie di SQLite e inventario dei writer con hash di interi moduli erano destinate alla costruzione di un protocollo di rollback mai attivato. Sono ritirate dal candidato #1707. Le prove storiche nelle PR #1700/#1702 mostrano perché un rollback può perdere scritture confermate e decisioni indipendenti; mantenere i test negativi sui guard effettivi. Le verifiche di schema/ledger, integrità delle singole copie, inventario delle tabelle di erasure e guard runtime non dipendono da quei diagnostici.
+Le diagnostiche di census/preflight storico e confronto integrale di due coppie SQLite erano destinate a un protocollo di rollback mai attivato e sono ritirate dal candidato #1707. Il controllo statico dei writer e dei moduli D1 rimane un gate di revisione delle mutazioni: non è una barriera di rollback, non attesta quiescenza, e conserva la verifica obbligatoria di `verify:m8` senza eccezioni. Rimossi dal suo inventario esclusivamente il census e i relativi riferimenti. Le prove storiche nelle PR #1700/#1702 mostrano perché un rollback può perdere scritture confermate e decisioni indipendenti; mantenere i test negativi sui guard effettivi. Le verifiche di schema/ledger, integrità delle singole copie, inventario delle tabelle di erasure e guard runtime non dipendono da quei diagnostici.
 
 ## REST-1/4 — integrità e custodia di eventuali copie per incidenti (non rollback)
 
