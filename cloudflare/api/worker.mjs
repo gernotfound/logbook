@@ -11,7 +11,7 @@ import consentWorker from './consent-worker.mjs';
 import logoutWorker from './logout-worker.mjs';
 import cloudKeyWorker from './cloud-key-worker.mjs';
 import { commitEncryptedBatch, readAccessState, readCloudKeyPrecondition, readCommitOutcome, readDocumentPage, readReceipt, readReplicaControl, readRightsAccessState, readRightsDocumentPage, readSnapshot } from './d1-document-store.mjs';
-import { requireIndependentOwnerFence } from '../recovery/independent-owner-fence.mjs';
+import { requireIndependentOwnerFence, readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
 import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
 import { recordKindeForegroundActivity } from '../auth/kinde-foreground-activity.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
@@ -206,15 +206,22 @@ async function handler(request, env) {
   const recheckPilot = () => requireCandidatePilotOperation(request, env, route);
   // This private API is not operational without an independent D1. The
   // AuthGate's main-D1 proof is necessary but cannot survive its own restore.
+  let recoveryGeneration = null;
   if (route !== '/v1/rights/scan') {
     // Only the first pilot check is folded into authorization.
     // Pre-CAS and pre-ACK rechecks below remain independently mandatory.
     if (!initialPilotAttested) await recheckPilot();
-    await requireCurrentIndependentSyncFence(env, claims);
+    recoveryGeneration = await requireCurrentIndependentSyncFence(env, claims);
   }
+  // Reopening Recovery cannot renew an in-flight operation's first proof.
+  // This is a pre-write check, not a cross-D1 lock.
+  const recheckMutation = async () => {
+    await recheckPilot();
+    await readOpenRecoveryGeneration(env.RECOVERY_DB, recoveryGeneration);
+  };
   const guardedReply = async (body, status = 200) => {
     await recheckPilot();
-    await requireCurrentIndependentSyncFence(env, claims);
+    await requireCurrentIndependentSyncFence(env, claims, recoveryGeneration);
     return reply(body, status);
   };
   if (route === '/v1/sync/receipt') {
@@ -238,6 +245,7 @@ async function handler(request, env) {
     if (!parsed.success || !env.RECOVERY_DB || env.RECOVERY_DB === env.DB) {
       throw new BadInput('rights-unavailable', parsed.success ? 503 : 400);
     }
+    const rightsGeneration = await readOpenRecoveryGeneration(env.RECOVERY_DB);
     const page = await readRightsDocumentPage(env.DB, uid, consentRevision, fenceEpoch,
       parsed.data.after, parsed.data.expectedRevision, claims.sessionHash);
     if (page.kind === 'access-revoked') throw new BadInput('access-revoked', 403);
@@ -247,7 +255,7 @@ async function handler(request, env) {
       consentRevision: subject.consent_revision,
       fenceEpoch: subject.fence_epoch,
       erasedBeforeRevision: subject.erased_before_revision,
-    }, 'rights');
+    }, 'rights', rightsGeneration);
     await prove(page.subject);
     // A finalizer or logout can win after the SQL page was collected. The
     // same original session, still-pending job and external cutoff must
@@ -317,7 +325,7 @@ async function handler(request, env) {
       && row.current_revision === input.expectedRevision) {
       // A cancellation is a control revision fence, not a receipt or a data
       // mutation. The CAS and absent receipt are rechecked in the SQL write.
-      await recheckPilot();
+      await recheckMutation();
       await fenceUncommittedReplicaMutation(env.DB, uid, consentRevision, fenceEpoch, input, claims.sessionHash);
       row = await readReplicaMutationOutcome(env.DB, uid, consentRevision, fenceEpoch, input.mutationId, claims.sessionHash);
       if (!row) throw new BadInput('access-revoked', 403);
@@ -379,9 +387,9 @@ async function handler(request, env) {
       expectedRevision: input.expectedRevision, fenceEpoch, consentRevision,
       sessionHash: claims.sessionHash,
     };
+    await recheckMutation();
     let stored;
     try {
-      await recheckPilot();
       stored = await writeReplicaMutation(env.DB, uid, mutation);
     } catch (error) {
       if (error instanceof PilotAdmissionRateLimitedError) throw error;
@@ -440,9 +448,9 @@ async function handler(request, env) {
     if (existing.request_hash !== hash) throw new BadInput('batch-id-conflict', 409);
     return guardedReply({ batchId: input.batchId, revision: existing.committed_revision, lastSeq: existing.last_seq, replayed: true });
   }
+  await recheckMutation();
   let committed;
   try {
-    await recheckPilot();
     committed = await commitEncryptedBatch(env.DB, uid, fenceEpoch, input, hash, claims.sessionHash);
   } catch (error) {
     if (error instanceof PilotAdmissionRateLimitedError) throw error;

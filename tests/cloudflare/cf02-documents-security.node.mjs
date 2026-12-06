@@ -318,3 +318,59 @@ void test('lost cancellation response after SQL write is recoverable only by pri
   assert.equal((await call(db, 'replica/claim', input)).status, 409);
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations').get().n, 0);
 }));
+
+void test('CF-08 reopening Recovery does not renew an in-flight sync write', () => withFixture(async (db, _second, fence) => {
+  let reads = 0;
+  const recovery = {
+    withSession(mode) {
+      if (++reads === 2) {
+        fence.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+        fence.sqlite.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+      }
+      return fence.withSession(mode);
+    },
+  };
+  const result = await call(db, 'commit', attempt('batch000000009801'), { env: { ...makeEnv(db), RECOVERY_DB: recovery } });
+  assert.equal(reads, 2);
+  assert.deepEqual(result, { status: 503, body: { error: 'cloud-unavailable' } });
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_receipts').get().n, 0);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_documents').get().n, 0);
+  assert.equal(db.sqlite.prepare('SELECT revision FROM sync_state').get().revision, 0);
+}));
+
+void test('CF-08 reopening after a durable sync write withholds its ACK', () => withFixture(async (db, _second, fence) => {
+  let committed = false;
+  const raced = Object.assign(Object.create(db), {
+    async batch(statements) {
+      const result = await db.batch(statements);
+      if (!committed && statements.some(s => s.sql.includes('INSERT INTO sync_receipts'))) {
+        committed = true;
+        fence.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+        fence.sqlite.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+      }
+      return result;
+    },
+  });
+  const result = await call(db, 'commit', attempt('batch000000009802'), { env: { ...makeEnv(db), DB: raced } });
+  assert.equal(committed, true);
+  assert.deepEqual(result, { status: 503, body: { error: 'cloud-unavailable' } });
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_receipts').get().n, 1);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_documents').get().n, 1);
+  assert.equal(db.sqlite.prepare('SELECT revision FROM sync_state').get().revision, 1);
+}));
+
+void test('CF-08 a read cannot disclose its result across Recovery generations', () => withFixture(async (db, _second, fence) => {
+  let reads = 0;
+  const recovery = {
+    withSession(mode) {
+      if (++reads === 2) {
+        fence.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+        fence.sqlite.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+      }
+      return fence.withSession(mode);
+    },
+  };
+  const result = await call(db, 'control', {}, { env: { ...makeEnv(db), RECOVERY_DB: recovery } });
+  assert.equal(reads, 2);
+  assert.deepEqual(result, { status: 503, body: { error: 'cloud-unavailable' } });
+}));

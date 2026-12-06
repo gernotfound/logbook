@@ -63,6 +63,7 @@ async function readRegistry(db, uid, checkRights = false) {
  * session in the application's primary D1 and recheck after async effects.
  * This function cannot grant access if the independent DB is sealed,
  * unavailable, lacks the owner, or differs from current main D1 evidence.
+ * Returns the generation from the same primary proof, not a later read.
  */
 export async function requireIndependentOwnerFence(fenceDb, subject, purpose = 'fitness', expectedRecoveryGeneration = null) {
   try {
@@ -73,8 +74,8 @@ export async function requireIndependentOwnerFence(fenceDb, subject, purpose = '
     const floor = current?.owner;
     const expected = purpose === 'erasure' && floor?.status === 'blocked'
       ? { ...subject, status: 'blocked' } : subject;
-    if (expectedRecoveryGeneration !== null) requireOpenGeneration(current, expectedRecoveryGeneration);
-    if (current?.mode !== 'open' || !matches(floor, expected)) {
+    const generation = requireOpenGeneration(current, expectedRecoveryGeneration);
+    if (!matches(floor, expected)) {
       throw new IndependentFenceUnavailableError();
     }
     if (purpose === 'fitness' ? subject.status !== 'active'
@@ -86,7 +87,7 @@ export async function requireIndependentOwnerFence(fenceDb, subject, purpose = '
           && (subject.consentRevision < 2 || subject.erasedBeforeRevision !== subject.consentRevision))) {
       throw new IndependentFenceUnavailableError();
     }
-    return true;
+    return generation;
   } catch {
     throw new IndependentFenceUnavailableError();
   }
