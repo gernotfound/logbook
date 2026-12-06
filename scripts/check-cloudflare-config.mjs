@@ -110,8 +110,19 @@ if (!productionWorkflow.includes('"${CLOUDFLARE_APP_ORIGIN}/?tab=training"') ||
     !productionWorkflow.includes('test "${miss_status}" = 404')) {
   failures.push('Cloudflare smoke must cover the real PWA shortcut and strict 404 for absent JS, CSS and pathnames');
 }
-if (!productionWorkflow.includes("node-version: '24'\n          package-manager-cache: false")) {
-  failures.push('Cloudflare deploy Node setup must disable package-manager cache in privileged job');
+export function privilegedStaticDeploymentUsesSupportedNode(workflow) {
+  if (typeof workflow !== 'string') return false;
+  const deploy = workflow.split('\n  deploy:\n')[1];
+  if (!deploy) return false;
+  const setup = deploy.indexOf('      - name: Setup Node.js for privileged deploy and smoke\n');
+  const lease = deploy.indexOf('      - name: Confirm exact-main lease immediately before publishing\n');
+  const publish = deploy.indexOf('      - name: Deploy Workers Static Assets on thelogbook.me\n');
+  return setup >= 0 && lease > setup && publish > lease
+    && deploy.slice(setup, lease).includes("node-version: '24'\n          package-manager-cache: false");
+}
+
+if (!privilegedStaticDeploymentUsesSupportedNode(productionWorkflow)) {
+  failures.push('Cloudflare privileged Static Assets deployment must pin Node 24/npm 11 before Wrangler and preserve the final main lease');
 }
 const mismatchDiagnostics = readFileSync('scripts/cloudflare-asset-mismatch-diagnostics.sh', 'utf8');
 const verifiedAsset = readFileSync('scripts/verify-cloudflare-served-asset.mjs', 'utf8');
