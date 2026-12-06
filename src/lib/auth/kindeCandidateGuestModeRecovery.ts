@@ -75,16 +75,18 @@ export async function reopenOriginalKindeGuestViewCandidate({
         // data; no new generation is created. If verification fails here,
         // restore the previous mode without touching either ciphertext.
         writeBrowserValue('logbook_is_guest', 'true');
-        activateGuestSession(generation);
-        const session = captureSession();
-        const current = () => stillCurrent() && session.owner === 'guest'
-            && session.guestSessionId === generation
-            && isCurrentSession(session) && isActiveGuestSession()
-            && isGuestKindeTransferHealthConsentClear()
-            && findPendingAccountDeletion() === null
-            && equal(readKindeGuestTransferIntentForModeRecovery(), intent);
         let grant: Awaited<ReturnType<typeof createAndMigrateVault>> | null = null;
         try {
+            // Session capture reads browser storage and can fail after the
+            // mode write. It must be covered by the same rollback boundary.
+            activateGuestSession(generation);
+            const session = captureSession();
+            const current = () => stillCurrent() && session.owner === 'guest'
+                && session.guestSessionId === generation
+                && isCurrentSession(session) && isActiveGuestSession()
+                && isGuestKindeTransferHealthConsentClear()
+                && findPendingAccountDeletion() === null
+                && equal(readKindeGuestTransferIntentForModeRecovery(), intent);
             if (!current()) throw new Error('Generazione ospite non più attiva.');
             grant = await createAndMigrateVault('guest', current);
             if (!current() || !grant.isCurrent()) {

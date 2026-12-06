@@ -34,6 +34,7 @@ import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import * as guestSource from '../sync/guestKindeSourceCiphertext';
+import * as browserStorage from '../sync/browserStorage';
 import { stageKindeGuestImportD1Batch, stageNextKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { planGuestKindeImportBatches } from '../sync/guestKindeImportBatchSchedule';
@@ -799,6 +800,45 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toBe(accountBytes);
         expect(useAppStore.getState().userData).toEqual(data);
         expect(useAppStore.getState().dataOwner).toBe(OWNER);
+    });
+
+    it('rolls back the guest mode if session capture fails immediately after the pivot', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
+        await selectKindeGuestAccountModeCandidate({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedGuestModeHandoffAccess(),
+        });
+        lockAllVaults();
+        invalidateSession();
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get(ESCROW_KEY);
+        const reservation = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent');
+        const read = browserStorage.readBrowserValueStrict;
+        let injected = false;
+        vi.spyOn(browserStorage, 'readBrowserValueStrict').mockImplementation(key => {
+            const value = read(key);
+            if (key === 'logbook_is_guest' && value === 'true' && !injected) {
+                injected = true;
+                throw new browserStorage.BrowserStorageError(
+                    'read', key, new Error('Synthetic session capture failure'),
+                );
+            }
+            return value;
+        });
+
+        await expect(reopenOriginalKindeGuestViewCandidate()).rejects.toBeInstanceOf(
+            browserStorage.BrowserStorageError,
+        );
+        expect(injected).toBe(true);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+        expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe(generation);
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(reservation);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(accountBytes);
+        expect(useAppStore.getState().userData).toBeNull();
+        expect(isActiveGuestSession()).toBe(false);
     });
 
     it('does not reopen an editable guest when the source reservation was lost', async () => {
