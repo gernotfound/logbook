@@ -206,10 +206,26 @@ dalla baseline SQL del progetto. I writer sintetici
 `cloudflare/cf00` sono esclusi soltanto perché il manifesto
 testato li vincola a una D1 locale separata dalla Production.
 
-**Limite del guardrail:** il controllo sintattico dei punti di accesso
-non è un parser semantico; una riscrittura dello stesso punto di accesso
-senza variazione del conteggio, alias o SQL interamente generato possono
-sfuggire al test. Il controllo statico non dimostra che un
+La scansione dei punti di accesso conta sia chiamate tramite punto
+(`db.prepare(...)`) sia accessi con chiave letterale
+(`db['prepare'](...)`): una query generata in un nuovo modulo non deve
+sfuggire al controllo solo per la forma dell'accesso. Le chiavi calcolate,
+alias e invocazioni indirette rimangono limiti di questa euristica.
+
+**Controllo aggiuntivo della sorgente revisionata:** per ciascuno dei 33
+moduli con chiamate D1 censite, il gate conserva l'identificativo Git blob
+dell'intero file. Anche quando le tabelle e i conteggi delle chiamate
+rimangono uguali, una riscrittura SQL o delle verifiche di autorizzazione
+ferma il gate finché il modulo non è riesaminato e la baseline aggiornata
+esplicitamente (l'identificativo si ricava con `git hash-object` sul file).
+La regressione cambia un predicato della sessione senza modificare i
+conteggi, e richiede il rifiuto. Il controllo è volutamente conservativo:
+anche modifiche non SQL in questi moduli comportano revisione.
+
+**Limite del guardrail:** non è un parser semantico né una garanzia che
+un modulo privo di chiamate D1 sintatticamente riconosciute sia innocuo:
+alias, chiamate indirette, SQL generato fuori dal perimetro e operatori
+possono sfuggire all'inventario iniziale. Il controllo statico non dimostra che un
 provider, un operatore o SQL generato non aggiungano mutazioni; non osserva
 richieste già ammesse o scritture fra D1, né garantisce che una sospensione
 di route impedisca tutti i commit. Un esito verde resta
@@ -272,6 +288,19 @@ vecchio stato* non garantisce continuità: la provenienza e la barriera
 esterna vanno attestate separatamente. Una differenza rilevata non
 autorizza alcun replay automatico e non prova quale stato sia più
 recente. **Nessun restore Production viene abilitato.**
+
+**REST-2 — confronto diagnostico con floor indipendente ([PR #1702](https://github.com/gernotfound/logbook/pull/1702), checkpoint 06/12/2026; integrazione verificabile su GitHub):**
+`inspectRestoredOwnerFence` / `inspectRestoredOwnerCoverage` non
+considerano più `consistent-for-diagnostics-only` uno stato applicativo
+*avanzato* ma non attestato dalla D1 Recovery: stato account diverso,
+revisione consenso, epoch o cutoff superiori sono un **blocco** anche
+quando la monotonia numerica è rispettata. I veri stati del registro
+`pending` e `blocked` vengono riconosciuti come prove di rifiuto,
+non scartati come righe malformate; `deleted` senza precedente consenso
+rimane rappresentabile soltanto nel registro indipendente. La regressione
+copre mutazioni sintetiche e due owner. Il confronto esatto non autentica
+la fonte, non dimostra l'assenza di scritture post-bookmark o una
+quiescenza multi-Worker; è solo diagnostica fail-closed, **non** GO restore.
 
 ## REST-1/4 — custodia esterna di due archivi e testimone firmato (preparazione)
 
