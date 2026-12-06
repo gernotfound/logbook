@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -289,6 +289,35 @@ void test('REST-1: full offline D1 contents reject post-bookmark drift even with
       assert.throws(() => compareOfflineRecoverySqliteContinuity({
         ...input, expectedGeneration: '2',
       }), /generation/);
+
+      // Both inspectors must reject identical unsafe file inputs, before
+      // trusting schema or content equality.
+      const physicalInput = { applicationPath: currentApplicationPath,
+        recoveryPath: currentRecoveryPath, expectedGeneration: '3' };
+      for (const suffix of ['-wal', '-shm', '-journal']) {
+        const sidecar = currentApplicationPath + suffix;
+        writeFileSync(sidecar, Buffer.from('synthetic-sidecar'));
+        try {
+          assert.throws(() => inspectOfflineRecoverySqlitePair(physicalInput), /sidecar/);
+          assert.throws(() => compareOfflineRecoverySqliteContinuity(input), /sidecar/);
+        } finally { rmSync(sidecar, { force: true }); }
+      }
+      const alias = join(dir, 'aliased-application.sqlite');
+      linkSync(currentApplicationPath, alias);
+      try {
+        assert.throws(() => inspectOfflineRecoverySqlitePair(physicalInput), /regular unlinked/);
+        assert.throws(() => compareOfflineRecoverySqliteContinuity(input), /regular unlinked/);
+      } finally { rmSync(alias, { force: true }); }
+      symlinkSync(currentApplicationPath, alias);
+      try {
+        assert.throws(() => inspectOfflineRecoverySqlitePair({
+          ...physicalInput, applicationPath: alias,
+        }), /regular unlinked/);
+        assert.throws(() => compareOfflineRecoverySqliteContinuity({
+          ...input, currentApplicationPath: alias,
+        }), /regular unlinked/);
+      } finally { rmSync(alias, { force: true }); }
+      assert.equal(compareOfflineRecoverySqliteContinuity(input).operationalReadiness, 'not-attested');
 
       const cli = fileURLToPath(new URL(
         '../../scripts/check-cloudflare-recovery-sqlite-continuity.mjs', import.meta.url,

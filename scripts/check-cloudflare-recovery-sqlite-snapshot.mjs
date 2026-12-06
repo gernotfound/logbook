@@ -38,7 +38,9 @@ function requireNoSidecars(filename) {
   }
 }
 
-function inspectFile(path) {
+// Shared by the physical inspection and the full-content comparison. The
+// witnesses detect observable changes, not concurrent filesystem quiescence.
+export function readColdSqliteFileWitness(path) {
   assert.ok(typeof path === 'string' && path.length > 0, 'local SQLite path required');
   const filename = resolve(path);
   requireNoSidecars(filename);
@@ -46,11 +48,11 @@ function inspectFile(path) {
   assert.ok(stat.isFile() && stat.size > 0n && stat.nlink === 1n,
     'regular unlinked local SQLite file required');
   return { filename, size: stat.size, mtimeNs: stat.mtimeNs,
-    ctimeNs: stat.ctimeNs, dev: stat.dev, ino: stat.ino };
+    ctimeNs: stat.ctimeNs, dev: stat.dev, ino: stat.ino, mode: stat.mode };
 }
 
 function requireStableFile(before) {
-  const after = inspectFile(before.filename);
+  const after = readColdSqliteFileWitness(before.filename);
   assert.deepEqual(after, before, 'SQLite snapshot file changed during verification');
 }
 
@@ -96,8 +98,8 @@ export function inspectOfflineRecoverySqlitePair({
   applicationPath, recoveryPath, expectedGeneration,
 }) {
   const generation = requireGeneration(expectedGeneration);
-  const appFile = inspectFile(applicationPath);
-  const recoveryFile = inspectFile(recoveryPath);
+  const appFile = readColdSqliteFileWitness(applicationPath);
+  const recoveryFile = readColdSqliteFileWitness(recoveryPath);
   assert.notEqual(appFile.filename, recoveryFile.filename, 'distinct D1 files required');
   assert.ok(appFile.dev !== recoveryFile.dev || appFile.ino !== recoveryFile.ino,
     'same underlying file cannot represent both D1 databases');

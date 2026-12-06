@@ -1,34 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { inspectOfflineRecoverySqlitePair } from './check-cloudflare-recovery-sqlite-snapshot.mjs';
+import { inspectOfflineRecoverySqlitePair, readColdSqliteFileWitness } from './check-cloudflare-recovery-sqlite-snapshot.mjs';
 
 const MAX_TABLES = 128;
 const MAX_ROWS = 1_000_000;
 const MAX_BYTES = 512 * 1024 * 1024;
-
-function fileWitness(path) {
-  assert.ok(typeof path === 'string' && path.length > 0, 'offline SQLite path required');
-  const filename = resolve(path);
-  const stat = lstatSync(filename, { bigint: true });
-  assert.ok(stat.isFile() && stat.nlink === 1n && stat.size > 0n,
-    'an unaliased regular SQLite file is required');
-  for (const suffix of ['-wal', '-shm', '-journal']) {
-    try {
-      lstatSync(filename + suffix);
-      assert.fail('offline SQLite image must not have a journal sidecar');
-    } catch (error) {
-      if (error?.code !== 'ENOENT') throw error;
-    }
-  }
-  return {
-    filename, dev: stat.dev, ino: stat.ino, size: stat.size,
-    mode: stat.mode, mtimeNs: stat.mtimeNs, ctimeNs: stat.ctimeNs,
-  };
-}
 
 function add(hash, type, value) {
   const bytes = value instanceof Uint8Array
@@ -146,7 +125,7 @@ export function compareOfflineRecoverySqliteContinuity({
 }) {
   const paths = [checkpointApplicationPath, checkpointRecoveryPath,
     currentApplicationPath, currentRecoveryPath];
-  const before = paths.map(fileWitness);
+  const before = paths.map(readColdSqliteFileWitness);
   assert.equal(new Set(before.map(file => file.filename)).size, 4,
     'four distinct offline images are required');
   assert.equal(new Set(before.map(file => String(file.dev) + ':' + String(file.ino))).size, 4,
@@ -164,7 +143,7 @@ export function compareOfflineRecoverySqliteContinuity({
     'application D1 contents differ between checkpoint and purported current image');
   assert.equal(fingerprints[1], fingerprints[3],
     'Recovery D1 contents differ between checkpoint and purported current image');
-  assert.deepEqual(paths.map(fileWitness), before,
+  assert.deepEqual(paths.map(readColdSqliteFileWitness), before,
     'offline SQLite input changed or was replaced during verification');
   return {
     result: 'offline-two-pair-content-equivalence-only',
