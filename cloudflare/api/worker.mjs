@@ -387,9 +387,9 @@ async function handler(request, env) {
       expectedRevision: input.expectedRevision, fenceEpoch, consentRevision,
       sessionHash: claims.sessionHash,
     };
-    await recheckMutation();
     let stored;
     try {
+      await recheckMutation();
       stored = await writeReplicaMutation(env.DB, uid, mutation);
     } catch (error) {
       if (error instanceof PilotAdmissionRateLimitedError) throw error;
@@ -448,9 +448,9 @@ async function handler(request, env) {
     if (existing.request_hash !== hash) throw new BadInput('batch-id-conflict', 409);
     return guardedReply({ batchId: input.batchId, revision: existing.committed_revision, lastSeq: existing.last_seq, replayed: true });
   }
-  await recheckMutation();
   let committed;
   try {
+    await recheckMutation();
     committed = await commitEncryptedBatch(env.DB, uid, fenceEpoch, input, hash, claims.sessionHash);
   } catch (error) {
     if (error instanceof PilotAdmissionRateLimitedError) throw error;
