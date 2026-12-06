@@ -7,8 +7,7 @@ import { test } from 'node:test';
 import { RECOVERY_MIGRATIONS, verifyLocalRecoveryTarget, verifyRecoveryDenialUpgradeSql, verifyRecoveryLedger, verifyRecoverySnapshot } from '../../scripts/verify-cloudflare-recovery-d1-schema.mjs';
 import { applyCurrentD1RecoverySchema, applyCurrentD1Schema } from './current-d1-schema.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
-import { inspectRestoredD1Census } from '../../cloudflare/recovery/restore-census.mjs';
-import { armIndependentAccountErasureDenial } from '../../cloudflare/recovery/account-erasure-denials.mjs';
+import { armIndependentAccountErasureDenial, requireIndependentAccountAccess, requireIndependentAccountErasureDenial } from '../../cloudflare/recovery/account-erasure-denials.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { attempt, call, owner as fixtureOwner, withFixture } from './cf02-documents-fixture.mjs';
@@ -133,9 +132,8 @@ void test('independent monotone fence blocks old consent after a physical applic
     await rejected(recordVerifiedTerminalErasure(new D1Sqlite(app), fenceDb, 'owner-a'));
     assert.equal(fence(ledger, 'owner-a').erased_before_revision, 2);
     ledger.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
-    assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(app), fenceDb), {
-      outcome: 'blocked', reason: 'restored-generation-older-than-independent-floor',
-    });
+    await rejected(requireIndependentOwnerFence(fenceDb, subject(app, 'owner-a')));
+    await rejected(requireIndependentOwnerFence(fenceDb, subject(app, 'owner-b')));
   } finally {
     app?.close();
     ledger?.close();
@@ -321,78 +319,7 @@ void test('isolated migration manifest cannot route traffic or bind the primary 
   });
 });
 
-void test('operator census scans both full D1 tables while sealed, not caller-selected owner lists', async () => {
-  const app = new DatabaseSync(':memory:');
-  const ledger = new DatabaseSync(':memory:');
-  try {
-    app.exec('PRAGMA foreign_keys=ON');
-    applyCurrentD1Schema(app);
-    applyCurrentD1RecoverySchema(ledger);
-    const appDb = new D1Sqlite(app);
-    const fenceDb = new D1Sqlite(ledger);
-    assert.deepEqual(await inspectRestoredD1Census(appDb, fenceDb), {
-      outcome: 'blocked', reason: 'independent-coverage-empty',
-    });
-    for (const uid of ['owner-a', 'owner-b']) {
-      addOwner(app, uid);
-      await enrollIndependentOwner(fenceDb, uid);
-      await recordVerifiedInitialConsent(appDb, fenceDb, uid);
-    }
-    assert.deepEqual(await inspectRestoredD1Census(appDb, fenceDb), {
-      outcome: 'consistent-for-diagnostics-only',
-    });
-    assert.deepEqual(await inspectRestoredD1Census(appDb, appDb), {
-      outcome: 'blocked', reason: 'independent-database-required',
-    });
-    assert.deepEqual(await inspectRestoredD1Census(null, fenceDb), {
-      outcome: 'blocked', reason: 'independent-database-required',
-    });
-
-    ledger.prepare("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1").run();
-    assert.deepEqual(await inspectRestoredD1Census(appDb, fenceDb), {
-      outcome: 'blocked', reason: 'independent-authority-not-sealed',
-    });
-    ledger.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
-    addOwner(app, 'owner-c');
-    assert.deepEqual(await inspectRestoredD1Census(appDb, fenceDb), {
-      outcome: 'blocked', reason: 'owner-coverage-mismatch',
-    });
-  } finally {
-    app.close();
-    ledger.close();
-  }
-});
-
-void test('operator census blocks an unconsented Kinde identity and its live session without independent coverage', async () => {
-  const app = new DatabaseSync(':memory:');
-  const ledger = new DatabaseSync(':memory:');
-  try {
-    app.exec('PRAGMA foreign_keys=ON');
-    applyCurrentD1Schema(app);
-    applyCurrentD1RecoverySchema(ledger);
-    const db = new D1Sqlite(app);
-    const registry = new D1Sqlite(ledger);
-    addOwner(app, 'owner-a');
-    await enrollIndependentOwner(registry, 'owner-a');
-    await recordVerifiedInitialConsent(db, registry, 'owner-a');
-    assert.deepEqual(await inspectRestoredD1Census(db, registry),
-      { outcome: 'consistent-for-diagnostics-only' });
-
-    const uid = 'k_' + 'z'.repeat(43);
-    const now = Date.now() - 1000;
-    app.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)")
-      .run(uid, now);
-    assert.deepEqual(await inspectRestoredD1Census(db, registry),
-      { outcome: 'blocked', reason: 'identity-only-principal-uncovered' });
-
-    app.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
-      .run('a'.repeat(64), uid, 'b'.repeat(64), now, now + 60_000, now + 120_000);
-    assert.deepEqual(await inspectRestoredD1Census(db, registry),
-      { outcome: 'blocked', reason: 'identity-only-principal-uncovered' });
-  } finally { app.close(); ledger.close(); }
-});
-
-void test('REST-2: a post-bookmark identity-only principal disappears from restored census', async () => {
+void test('REST-2: an obsolete database image loses a newer principal and session', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-new-principal-'));
   const snapshotPath = join(dir, 'before-identity-only.sqlite');
   const app = new DatabaseSync(':memory:');
@@ -407,9 +334,6 @@ void test('REST-2: a post-bookmark identity-only principal disappears from resto
     addOwner(app, 'owner-a');
     await enrollIndependentOwner(recovery, 'owner-a');
     await recordVerifiedInitialConsent(primary, recovery, 'owner-a');
-    assert.deepEqual(await inspectRestoredD1Census(primary, recovery), {
-      outcome: 'consistent-for-diagnostics-only',
-    });
     app.prepare('VACUUM INTO ?').run(snapshotPath);
 
     const newUid = 'k_' + 'q'.repeat(43);
@@ -422,19 +346,14 @@ void test('REST-2: a post-bookmark identity-only principal disappears from resto
       .get(newUid).n;
     assert.equal(principalCount(app), 1);
     assert.equal(sessionCount(app), 1);
-    assert.deepEqual(await inspectRestoredD1Census(primary, recovery), {
-      outcome: 'blocked', reason: 'identity-only-principal-uncovered',
-    });
 
     restored = new DatabaseSync(snapshotPath);
     restored.exec('PRAGMA foreign_keys=ON');
     assert.equal(principalCount(restored), 0);
     assert.equal(sessionCount(restored), 0);
-    // No independent record of this identity exists. The same census cannot
-    // reconstruct its existence after app-D1 rollback; this is NOT restore GO.
-    assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(restored), recovery), {
-      outcome: 'consistent-for-diagnostics-only',
-    });
+    // The independent ledger contains no evidence of the newer identity.
+    // An obsolete image cannot be used to reconstruct it.
+    assert.equal(fence(ledger, newUid), undefined);
     assert.equal(principalCount(app), 1);
     assert.equal(sessionCount(app), 1);
   } finally {
@@ -480,12 +399,7 @@ void test('REST-2: an acknowledged encrypted commit disappears after a whole-D1 
         assert.equal(state(restored), 0);
         assert.equal(receipt(restored), undefined);
         assert.equal(document(restored), undefined);
-        assert.deepEqual(await inspectRestoredD1Census(current, independent), {
-          outcome: 'consistent-for-diagnostics-only',
-        });
-        assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(restored), independent), {
-          outcome: 'consistent-for-diagnostics-only',
-        });
+        assert.deepEqual(subject(restored, fixtureOwner), subject(db.sqlite, fixtureOwner));
         assert.equal(state(db.sqlite), 1);
         assert.equal(receipt(db.sqlite)?.committed_revision, 1);
         assert.equal(document(db.sqlite)?.revision, 1);
@@ -498,7 +412,7 @@ void test('REST-2: an acknowledged encrypted commit disappears after a whole-D1 
   }
 });
 
-void test('diagnostic census cannot prove that a whole-D1 rollback preserved another owner session', async () => {
+void test('an obsolete database image loses another owner's session despite unchanged independent health floors', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-cross-owner-'));
   const snapshotPath = join(dir, 'old-application.sqlite');
   const app = new DatabaseSync(':memory:');
@@ -526,9 +440,8 @@ void test('diagnostic census cannot prove that a whole-D1 rollback preserved ano
     restored = new DatabaseSync(snapshotPath);
     restored.exec('PRAGMA foreign_keys=ON');
     assert.equal(sessions(restored), 0);
-    assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(restored), recovery), {
-      outcome: 'consistent-for-diagnostics-only',
-    });
+    assert.deepEqual(subject(restored, 'owner-b'), subject(app, 'owner-b'));
+    assert.equal(fence(ledger, 'owner-b').status, 'active');
     assert.equal(sessions(app), 1);
   } finally {
     restored?.close();
@@ -538,7 +451,7 @@ void test('diagnostic census cannot prove that a whole-D1 rollback preserved ano
   }
 });
 
-void test('operator census detects rollback of an identity-only account decision even with matching health floors', async (t) => {
+void test('independent runtime deny survives an obsolete identity-only account image and provider erasure', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-account-'));
   const app = new DatabaseSync(':memory:');
   const ledger = new DatabaseSync(':memory:');
@@ -582,47 +495,30 @@ void test('operator census detects rollback of an identity-only account decision
   });
   assert.ok(intent);
   ledger.exec("UPDATE recovery_control SET mode='sealed', generation=3");
-  assert.deepEqual(await inspectRestoredD1Census(db, recovery),
-    { outcome: 'blocked', reason: 'account-erasure-intent-pending' });
+  await rejected(requireIndependentAccountAccess(recovery, uid));
 
   ledger.exec("UPDATE recovery_control SET mode='open', generation=4");
   assert.equal(await acceptKindeAccountErasure(db, recovery, intent), true);
   ledger.exec("UPDATE recovery_control SET mode='sealed', generation=5");
   assert.equal(app.prepare('SELECT status FROM auth_principals WHERE uid=?').get(uid).status, 'disabled');
   assert.equal(app.prepare('SELECT uid FROM sync_subjects WHERE uid=?').get(uid), undefined);
-  assert.deepEqual(await inspectRestoredD1Census(db, recovery), { outcome: 'consistent-for-diagnostics-only' });
+  await rejected(requireIndependentAccountAccess(recovery, uid));
 
   restored = new DatabaseSync(snapshot);
   assert.equal(restored.prepare('SELECT status FROM auth_principals WHERE uid=?').get(uid).status, 'active');
-  assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(restored), recovery),
-    { outcome: 'blocked', reason: 'account-erasure-coverage-mismatch' });
-
-  // The old application snapshot has zero decisions. A truncated successful
-  // listing from the independent registry must not make it look consistent.
-  class MissingDenialListing extends D1Sqlite {
-    prepare(sql) {
-      const statement = super.prepare(sql);
-      if (!sql.includes('SELECT d.uid, d.intent_digest')) return statement;
-      return { bind: (...args) => ({
-        all: async () => {
-          const reply = await statement.bind(...args).all();
-          return { ...reply, results: reply.results.slice(1) };
-        },
-      }) };
-    }
-  }
+  // The old application image has no accepted decision; the independent
+  // denial must still block this principal after reopening the registry.
   assert.equal(ledger.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 1);
-  assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(restored), new MissingDenialListing(ledger)),
-    { outcome: 'blocked', reason: 'account-erasure-coverage-mismatch' });
+  ledger.exec("UPDATE recovery_control SET mode='open', generation=6");
+  await rejected(requireIndependentAccountAccess(recovery, uid, 6));
+  assert.equal(await requireIndependentAccountErasureDenial(recovery, intent, 6), true);
 
   await armIndependentAccountErasureDenial(wrong, { ...intent, receiptHash: '8'.repeat(64) });
-  wrongLedger.exec("UPDATE recovery_control SET mode='sealed', generation=3");
-  assert.deepEqual(await inspectRestoredD1Census(db, wrong),
-    { outcome: 'blocked', reason: 'account-erasure-denial-mismatch' });
+  await rejected(requireIndependentAccountErasureDenial(wrong, intent));
+  await rejected(requireIndependentAccountAccess(wrong, uid));
 
   // Complete the identity-only path through the real provider step with a
   // synthetic provider. Its terminal receipt and independent deny remain.
-  ledger.exec("UPDATE recovery_control SET mode='open', generation=6");
   let present = true;
   const calls = [];
   const dependencies = {
@@ -641,348 +537,11 @@ void test('operator census detects rollback of an identity-only account decision
   assert.equal((await runKindeAccountErasureProviderStep(db, recovery, intent, dependencies)).outcome, 'provider-acknowledged');
   assert.equal((await runKindeAccountErasureProviderStep(db, recovery, intent, dependencies)).outcome, 'complete');
   assert.deepEqual(calls, ['GET', 'DELETE', 'GET']);
-  ledger.exec("UPDATE recovery_control SET mode='sealed', generation=7");
-  assert.deepEqual(await inspectRestoredD1Census(db, recovery), { outcome: 'consistent-for-diagnostics-only' });
-  assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(restored), recovery),
-    { outcome: 'blocked', reason: 'account-erasure-coverage-mismatch' });
-
-  for (const transition of ['unseal', 'unseal-and-reseal']) {
-    if (transition === 'unseal-and-reseal') {
-      ledger.exec("UPDATE recovery_control SET mode='sealed', generation=generation+1");
-    }
-    await t.test(`operator census rechecks seal after async digest: ${transition}`, async () => {
-      const subtle = crypto.subtle;
-      const originalDigest = subtle.digest;
-      let changedDuringDigest = false;
-      // Fault injection wraps the real hash; the registry changes only after
-      // the production SHA-256 completes, not during the SQL snapshot reads.
-      subtle.digest = async function (...args) {
-        const digest = await originalDigest.apply(this, args);
-        if (!changedDuringDigest) {
-          ledger.exec("UPDATE recovery_control SET mode='open', generation=generation+1");
-          if (transition === 'unseal-and-reseal') {
-            ledger.exec("UPDATE recovery_control SET mode='sealed', generation=generation+1");
-          }
-          changedDuringDigest = true;
-        }
-        return digest;
-      };
-      try {
-        assert.deepEqual(await inspectRestoredD1Census(db, recovery), {
-          outcome: 'blocked', reason: transition === 'unseal'
-            ? 'independent-authority-not-sealed' : 'coverage-changed-during-scan',
-        });
-        assert.equal(changedDuringDigest, true);
-      } finally {
-        delete subtle.digest;
-      }
-    });
-  }
+  assert.equal(await requireIndependentAccountErasureDenial(recovery, intent, 6), true);
+  await rejected(requireIndependentAccountAccess(recovery, uid, 6));
+  assert.equal(restored.prepare('SELECT status FROM auth_principals WHERE uid=?').get(uid).status, 'active');
+  assert.equal(ledger.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 1);
 });
-
-void test('operator census rejects switching between registry histories with matching withdrawal fields', async () => {
-  const app = new DatabaseSync(':memory:');
-  const first = new DatabaseSync(':memory:');
-  const second = new DatabaseSync(':memory:');
-  try {
-    app.exec('PRAGMA foreign_keys=ON');
-    applyCurrentD1Schema(app);
-    addOwner(app, 'owner-a');
-    const appDb = new D1Sqlite(app);
-    for (const ledger of [first, second]) {
-      applyCurrentD1RecoverySchema(ledger);
-      const db = new D1Sqlite(ledger);
-      await enrollIndependentOwner(db, 'owner-a');
-      if (ledger === second) await recordVerifiedInitialConsent(appDb, db, 'owner-a');
-      await armIndependentHealthWithdrawal(db, subject(app, 'owner-a'));
-    }
-    app.prepare(`INSERT INTO health_erasure_jobs
-      (uid,consent_revision,fence_epoch,requested_at_ms) VALUES (?,1,1,?)`)
-      .run('owner-a', Date.now());
-    for (const ledger of [first, second]) {
-      const db = new D1Sqlite(ledger);
-      await recordVerifiedHealthWithdrawal(appDb, db, 'owner-a');
-      assert.deepEqual(await inspectRestoredD1Census(appDb, db), {
-        outcome: 'consistent-for-diagnostics-only',
-      });
-    }
-    assert.equal(fence(first, 'owner-a').change_seq, 3);
-    assert.equal(fence(second, 'owner-a').change_seq, 4);
-
-    // Simulate the authority changing snapshot between the two full reads.
-    let scans = 0;
-    const changingAuthority = {
-      withSession(mode) {
-        assert.equal(mode, 'first-primary');
-        return {
-          prepare(sql) {
-            if (sql.includes('FROM recovery_owner_fences') && sql.includes('ORDER BY uid')) scans += 1;
-            return new Statement(scans < 2 ? first : second, sql);
-          },
-        };
-      },
-    };
-    assert.deepEqual(await inspectRestoredD1Census(appDb, changingAuthority), {
-      outcome: 'blocked', reason: 'coverage-changed-during-scan',
-    });
-    assert.equal(scans, 2);
-  } finally {
-    app.close();
-    first.close();
-    second.close();
-  }
-});
-
-
-void test('operator census blocks session revocation racing its two application readbacks', async () => {
-  const app = new DatabaseSync(':memory:');
-  const ledger = new DatabaseSync(':memory:');
-  try {
-    app.exec('PRAGMA foreign_keys=ON');
-    applyCurrentD1Schema(app);
-    applyCurrentD1RecoverySchema(ledger);
-    const primary = new D1Sqlite(app);
-    const recovery = new D1Sqlite(ledger);
-    addOwner(app, 'owner-a');
-    await enrollIndependentOwner(recovery, 'owner-a');
-    await recordVerifiedInitialConsent(primary, recovery, 'owner-a');
-    await issueVerifiedSession(primary, 'owner-a');
-    assert.deepEqual(await inspectRestoredD1Census(primary, recovery),
-      { outcome: 'consistent-for-diagnostics-only' });
-    let revoked = false;
-    class RacingRevocation extends D1Sqlite {
-      prepare(sql) {
-        const original = super.prepare(sql);
-        if (!sql.includes('FROM auth_sessions ORDER BY token_hash')) return original;
-        return { bind(...args) {
-          const bound = original.bind(...args);
-          return { async all() {
-            const snapshot = await bound.all();
-            if (!revoked) {
-              revoked = true;
-              app.prepare('UPDATE auth_sessions SET revoked_at_ms=issued_at_ms WHERE uid=?')
-                .run('owner-a');
-            }
-            return snapshot;
-          } };
-        } };
-      }
-    }
-    assert.deepEqual(await inspectRestoredD1Census(new RacingRevocation(app), recovery),
-      { outcome: 'blocked', reason: 'coverage-changed-during-scan' });
-    assert.equal(revoked, true);
-    assert.deepEqual(await inspectRestoredD1Census(primary, recovery),
-      { outcome: 'consistent-for-diagnostics-only' },
-      'a stable revoked session is not proof of missing post-bookmark writes');
-  } finally { app.close(); ledger.close(); }
-});
-
-void test('operator census blocks a new session inserted between two bounded write witnesses', async () => {
-  const app = new DatabaseSync(':memory:');
-  const ledger = new DatabaseSync(':memory:');
-  try {
-    app.exec('PRAGMA foreign_keys=ON');
-    applyCurrentD1Schema(app);
-    applyCurrentD1RecoverySchema(ledger);
-    const primary = new D1Sqlite(app);
-    const recovery = new D1Sqlite(ledger);
-    addOwner(app, 'owner-a');
-    await enrollIndependentOwner(recovery, 'owner-a');
-    await recordVerifiedInitialConsent(primary, recovery, 'owner-a');
-    let inserted = false;
-    class RacingIssue extends D1Sqlite {
-      prepare(sql) {
-        const original = super.prepare(sql);
-        if (!sql.includes('FROM auth_sessions ORDER BY token_hash')) return original;
-        return { bind(...args) {
-          const bound = original.bind(...args);
-          return { async all() {
-            const snapshot = await bound.all();
-            if (!inserted) {
-              inserted = true;
-              await issueVerifiedSession(primary, 'owner-a');
-            }
-            return snapshot;
-          } };
-        } };
-      }
-    }
-    assert.deepEqual(await inspectRestoredD1Census(new RacingIssue(app), recovery),
-      { outcome: 'blocked', reason: 'application-write-count-changed-during-scan' });
-    assert.equal(inserted, true);
-    assert.equal(app.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
-  } finally { app.close(); ledger.close(); }
-});
-
-void test('operator census checks the registry seal after the last application count', async t => {
-  for (const reseal of [false, true]) {
-    await t.test(reseal ? 'changed generation' : 'open registry', async () => {
-      const app = new DatabaseSync(':memory:');
-      const ledger = new DatabaseSync(':memory:');
-      try {
-        applyCurrentD1Schema(app);
-        applyCurrentD1RecoverySchema(ledger);
-        addOwner(app, 'owner-a');
-        const recovery = new D1Sqlite(ledger);
-        await enrollIndependentOwner(recovery, 'owner-a');
-        await recordVerifiedInitialConsent(new D1Sqlite(app), recovery, 'owner-a');
-
-        let counts = 0;
-        class RacingApplication extends D1Sqlite {
-          prepare(sql) {
-            const statement = super.prepare(sql);
-            if (!sql.includes('COUNT(*)') || !sql.includes('FROM sync_subjects')) return statement;
-            return { first: async () => {
-              const result = await statement.first();
-              if (++counts === 2) {
-                ledger.exec("UPDATE recovery_control SET mode='open', generation=generation+1");
-                if (reseal) ledger.exec("UPDATE recovery_control SET mode='sealed', generation=generation+1");
-              }
-              return result;
-            } };
-          }
-        }
-        const result = await inspectRestoredD1Census(new RacingApplication(app), recovery);
-        assert.equal(counts, 2);
-        assert.deepEqual(result, { outcome: 'blocked', reason: reseal
-          ? 'coverage-changed-during-scan' : 'independent-authority-not-sealed' });
-      } finally {
-        app.close();
-        ledger.close();
-      }
-    });
-  }
-});
-
-void test('operator census detects a registry write racing two primary reads', async () => {
-  const app = new DatabaseSync(':memory:');
-  const ledger = new DatabaseSync(':memory:');
-  try {
-    app.exec('PRAGMA foreign_keys=ON');
-    applyCurrentD1Schema(app);
-    applyCurrentD1RecoverySchema(ledger);
-    const appDb = new D1Sqlite(app);
-    const fenceDb = new D1Sqlite(ledger);
-    addOwner(app, 'owner-a');
-    await enrollIndependentOwner(fenceDb, 'owner-a');
-    await recordVerifiedInitialConsent(appDb, fenceDb, 'owner-a');
-    let changed = false;
-    class RacingD1 extends D1Sqlite {
-      prepare(sql) {
-        const original = super.prepare(sql);
-        if (!sql.includes('FROM recovery_owner_fences') || !sql.includes('ORDER BY uid')) {
-          return original;
-        }
-        return {
-          bind(...args) {
-            const bound = original.bind(...args);
-            return {
-              async all() {
-                const reply = await bound.all();
-                if (!changed) {
-                  changed = true;
-                  ledger.prepare(`UPDATE recovery_owner_fences
-                    SET status='blocked', change_seq=change_seq+1 WHERE uid='owner-a'`).run();
-                }
-                return reply;
-              },
-            };
-          },
-        };
-      }
-    }
-    assert.deepEqual(await inspectRestoredD1Census(appDb, new RacingD1(ledger)), {
-      outcome: 'blocked', reason: 'coverage-changed-during-scan',
-    });
-    assert.equal(changed, true);
-    assert.equal(fence(ledger, 'owner-a').status, 'blocked');
-  } finally {
-    app.close();
-    ledger.close();
-  }
-});
-
-void test('operator census rejects failed D1 reads and malformed independent row sequences', async () => {
-  const app = new DatabaseSync(':memory:');
-  const ledger = new DatabaseSync(':memory:');
-  try {
-    app.exec('PRAGMA foreign_keys=ON');
-    applyCurrentD1Schema(app);
-    applyCurrentD1RecoverySchema(ledger);
-    const appDb = new D1Sqlite(app);
-    addOwner(app, 'owner-a');
-    const fenceDb = new D1Sqlite(ledger);
-    await enrollIndependentOwner(fenceDb, 'owner-a');
-    await recordVerifiedInitialConsent(appDb, fenceDb, 'owner-a');
-    const unavailable = {
-      withSession(mode) {
-        assert.equal(mode, 'first-primary');
-        throw new Error('synthetic D1 read quota exceeded');
-      },
-    };
-    assert.deepEqual(await inspectRestoredD1Census(appDb, unavailable), {
-      outcome: 'blocked', reason: 'scan-unavailable',
-    });
-    class MissingSequenceD1 extends D1Sqlite {
-      prepare(sql) {
-        const statement = super.prepare(sql);
-        if (!sql.includes('FROM recovery_owner_fences') || !sql.includes('ORDER BY uid')) {
-          return statement;
-        }
-        return {
-          bind(...args) {
-            const bound = statement.bind(...args);
-            return {
-              async all() {
-                const reply = await bound.all();
-                return { ...reply, results: reply.results.map(row => ({ ...row, change_seq: null })) };
-              },
-            };
-          },
-        };
-      }
-    }
-    assert.deepEqual(await inspectRestoredD1Census(appDb, new MissingSequenceD1(ledger)), {
-      outcome: 'blocked', reason: 'independent-row-sequence-invalid',
-    });
-  } finally {
-    app.close();
-    ledger.close();
-  }
-});
-
-void test('operator census accepts 512 covered owners and rejects the 513th', async () => {
-  const app = new DatabaseSync(':memory:');
-  const ledger = new DatabaseSync(':memory:');
-  try {
-    app.exec('PRAGMA foreign_keys=ON');
-    applyCurrentD1Schema(app);
-    applyCurrentD1RecoverySchema(ledger);
-    const appDb = new D1Sqlite(app);
-    const fenceDb = new D1Sqlite(ledger);
-    for (let i = 0; i < 513; i++) {
-      if (i === 512) {
-        assert.deepEqual(await inspectRestoredD1Census(appDb, fenceDb), { outcome: 'consistent-for-diagnostics-only' });
-      }
-      const uid = 'owner-' + String(i).padStart(4, '0');
-      addOwner(app, uid);
-      ledger.prepare(`INSERT INTO recovery_owner_fences
-        (uid,status,consent_revision,fence_epoch,erased_before_revision,change_seq)
-        VALUES (?,'pending',0,1,0,1)`).run(uid);
-      ledger.prepare(`UPDATE recovery_owner_fences SET status='active',
-        consent_revision=1,change_seq=2 WHERE uid=?`).run(uid);
-    }
-    assert.deepEqual(await inspectRestoredD1Census(new D1Sqlite(app), new D1Sqlite(ledger)), {
-      outcome: 'blocked', reason: 'coverage-limit-exceeded',
-    });
-    assert.equal(app.prepare('SELECT COUNT(*) AS n FROM sync_subjects').get().n, 513);
-    assert.equal(ledger.prepare('SELECT COUNT(*) AS n FROM recovery_owner_fences').get().n, 513);
-  } finally {
-    app.close();
-    ledger.close();
-  }
-});
-
 
 void test('recovery operator pins isolation and additive migration set', () => {
   const config = JSON.parse(readFileSync(

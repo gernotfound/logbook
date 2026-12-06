@@ -38,9 +38,8 @@ function requireNoSidecars(filename) {
   }
 }
 
-// Shared by the physical inspection and the full-content comparison. The
-// witnesses detect observable changes, not concurrent filesystem quiescence.
-export function readColdSqliteFileWitness(path) {
+// Detect observable file changes; this is not proof of filesystem quiescence.
+function readColdSqliteFileWitness(path) {
   assert.ok(typeof path === 'string' && path.length > 0, 'local SQLite path required');
   const filename = resolve(path);
   requireNoSidecars(filename);

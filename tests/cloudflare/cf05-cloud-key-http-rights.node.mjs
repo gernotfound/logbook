@@ -6,7 +6,6 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import gate from '../../cloudflare/auth/session-gate.mjs';
 import erasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
-import { inspectRestoredD1Census } from '../../cloudflare/recovery/restore-census.mjs';
 import { SYNC, RIGHTS, ACCEPT, createCloudKeyHttpFixture as fixture,
   renewSessionWithoutEmail } from './cloud-key-http-fixture.mjs';
 
@@ -232,8 +231,8 @@ void test('a lost terminal registry update blocks a physical application restore
     assert.deepEqual((await f.call('owner-a', RIGHTS, { env: restoredEnv })).body, { error: 'unavailable' });
     assert.equal((await f.call('owner-a', '/v1/consent/status')).response.status, 503);
     f.registry.exec("UPDATE recovery_control SET mode='sealed', generation=3 WHERE singleton=1");
-    assert.deepEqual(await inspectRestoredD1Census(restoredDb, f.recoveryDb),
-      { outcome: 'blocked', reason: 'terminal-erasure-cutoff-pending' });
+    assert.equal((await f.call('owner-a', RIGHTS, { env: restoredEnv })).response.status, 503);
+    assert.equal(f.registry.prepare('SELECT finalized FROM recovery_erasure_cutoffs').get().finalized, 0);
     f.registry.exec("UPDATE recovery_control SET mode='open', generation=4 WHERE singleton=1");
     f.registry.exec('DROP TRIGGER terminal_unavailable');
     await assert.rejects(erasureWorker.scheduled({}, { ...f.env, CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2' }),

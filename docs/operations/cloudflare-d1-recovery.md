@@ -151,23 +151,9 @@ continua a richiedere
 `scripts/verify-cloudflare-production-recovery-preflight.mjs`,
 che effettua inventario esteso di metadati, schema e migrazioni.
 
-**Censimento read-only della D1 applicativa (`restore-census.mjs`, solo diagnostico):**
-oltre a proprietari, consenso e cancellazioni, il doppio inventario confronta
-metadati delle sessioni (hash token, epoch, scadenze e revoca), revisioni di
-`sync_state`, ricevute hash-bound e percorso/revisione/dimensione dei documenti
-cifrati. **Massimo 512 record per categoria**; record eccedenti, conteggi che
-cambiano, risposte D1 incomplete o differenze fra letture determinano STOP.
-Nessuna ADK e nessun dato sanitario in chiaro viene letto o restituito.
-Queste verifiche intercettano solo scritture **osservabili durante la
-scansione**. Una sessione, ricevuta o modifica nata dopo il bookmark, ma
-scomparsa nel database riportato indietro, resta invisibile: nessun
-censimento locale può ricostruire una storia esterna mancante. Anche un
-risultato coerente resta `consistent-for-diagnostics-only`, non GO restore,
-backup completo o prova di RPO nullo.
+## REST-1 — ritiro degli strumenti di rollback storico
 
-## REST-1 — writer D1 e continuità dopo il bookmark (storico, requisito ritirato)
-
-Le PR [#1700](https://github.com/gernotfound/logbook/pull/1700) e [#1702](https://github.com/gernotfound/logbook/pull/1702) hanno introdotto diagnostiche offline e censimento dei writer. La prova acquisita è negativa: né doppia lettura, né hash dei moduli SQL, né uguaglianza di due copie SQLite attestano l'intera storia dopo un bookmark o la quiescenza multi-Worker. Un'immagine storica può perdere scritture confermate e decisioni indipendenti. **Non sviluppare replay post-bookmark, barriera globale di rollback o census di rollback scalabile.** Il codice diagnostico preesistente non è rimosso da questo riallineamento documentale; il suo eventuale ritiro richiede controllo dei chiamanti/test e degli usi di sicurezza ancora validi. Conservare la prova negativa nelle PR e nella cronologia Git, non come backlog.
+Le diagnostiche di census/preflight storico, confronto integrale di due coppie di SQLite e inventario dei writer con hash di interi moduli erano destinate alla costruzione di un protocollo di rollback mai attivato. Sono ritirate dal candidato #1707. Le prove storiche nelle PR #1700/#1702 mostrano perché un rollback può perdere scritture confermate e decisioni indipendenti; mantenere i test negativi sui guard effettivi. Le verifiche di schema/ledger, integrità delle singole copie, inventario delle tabelle di erasure e guard runtime non dipendono da quei diagnostici.
 
 ## REST-1/4 — integrità e custodia di eventuali copie per incidenti (non rollback)
 
@@ -306,9 +292,9 @@ degli archivi cifrati, non la sostituisce. Il test CI
 che una coppia SQLite **integra** puo' comunque avere perso un nuovo
 principal identity-only creato dopo il bookmark, senza che
 `integrity_check` o schema lo rivelino. Restano necessari:
-provenienza e completezza SQL, finestra di quiescenza, prova delle
-scritture post-snapshot, custodia e recupero chiavi, consistenza
-cross-D1, revoche e sessioni, RPO/RTO e autorizzazione distinta.
+provenienza e integrità del dato corrente, custodia e recupero chiavi,
+consistenza cross-D1, revoche e sessioni, RPO/RTO e autorizzazione distinta.
+Il replay delle scritture post-snapshot non è un requisito attivo.
 Il file SQLite ricostruito e' in chiaro: non conservarlo come backup
 definitivo; proteggere lo spazio di lavoro e la sua cancellazione
 secondo il piano del custode ancora da approvare.
@@ -493,4 +479,4 @@ La firma/pin e la provenienza delle copie sono prerequisiti del chiamante, non p
 
 Con l'opt-in identità, il digest dello state di login/registrazione Kinde è separato per generazione Recovery. Il callback verifica il pin prima del consumo SQL e nuovamente prima dello scambio del code. Una chiusura/riapertura rende inutilizzabili anche gli state storici ancora presenti, senza migrazione; l'ingresso inert non cambia. Le verifiche sul principal e sul cookie continuano a usare il deny e il pin esterni. Le regressioni sul Worker privato coprono state inert, seal prima del callback, cambio generazione dopo il consumo e login fresco. L'invalidazione offline nella prova sintetica include anche la riautenticazione di cancellazione; non è un procedimento di rollback Production. Questo non ferma un commit D1 già in volo e non prova quiescenza remota.
 
-**Consolidamento dei controlli SQLite (candidato):** la verifica fisica e il confronto integrale delle copie riusano lo stesso testimone locale di file regolare, link, sidecar WAL/journal, inode, dimensione, modalità e tempi di modifica. Restano distinti il controllo di schema/ledger e l'uguaglianza semantica dei contenuti; entrambi mantengono gli esiti esclusivamente diagnostici. Le regressioni verificano sidecar, hardlink e symlink su entrambi i percorsi. Nessuna prova di quiescenza remota deriva da questi controlli.
+**Integrità delle copie SQLite (candidato):** rimane la verifica fisica e dello schema/ledger della singola coppia, con controlli su file regolare, link, sidecar WAL/journal, inode, dimensione, modalità e tempi di modifica. Le regressioni conservano i casi hardlink/symlink per entrambi i database. Il confronto integrale di coppie storiche è stato ritirato; nessuna prova di disponibilità o recuperabilità operativa deriva dalla sola integrità.
