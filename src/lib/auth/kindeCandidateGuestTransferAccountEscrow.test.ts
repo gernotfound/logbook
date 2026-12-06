@@ -198,8 +198,8 @@ const escrowRequest = () => ({
 });
 
 async function preparedGuestD1Batch({
-    extraGuestMonths = 0, skipBatchStage = false,
-}: { extraGuestMonths?: number; skipBatchStage?: boolean } = {}) {
+    extraGuestMonths = 0, skipBatchStage = false, skipBusinessImport = false,
+}: { extraGuestMonths?: number; skipBatchStage?: boolean; skipBusinessImport?: boolean } = {}) {
     if (extraGuestMonths) {
         const current = (await readLocal('guest'))!;
         // Synthetic months must be chronological: the production journal
@@ -284,11 +284,13 @@ async function preparedGuestD1Batch({
             control: controlRead, read: remoteRead, commit, receipt });
     vi.spyOn(cloudKeyModule, 'acquireCloudflareAccountKeyCandidate')
         .mockImplementation(async () => new Uint8Array(32).fill(37));
-    expect(await stageKindeGuestAccountBusinessImport({
-        expected: principal, stillCurrent: () => true,
-        browserCookies: cookie, send: mockedAccess(false, 2),
-    })).toBe('staged-locally');
-    if (!skipBatchStage) {
+    if (!skipBusinessImport) {
+        expect(await stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).toBe('staged-locally');
+    }
+    if (!skipBatchStage && !skipBusinessImport) {
         expect(await stageKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 5),
@@ -1289,6 +1291,52 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             expect(await get('logbook:v2:' + OWNER)).toBe(ciphertext);
             expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
         } finally { grant.release(); }
+    });
+
+    it('blocks the initial account journal if guest consent is withdrawn at the actual IndexedDB commit', async () => {
+        const f = await preparedGuestD1Batch({ skipBusinessImport: true });
+        const escrowBytes = await get(ESCROW_KEY);
+        const update = archiveRepository.updateArchiveRecord;
+        let injected = false;
+        vi.spyOn(archiveRepository, 'updateArchiveRecord').mockImplementation(
+            (owner, transform, options) => update(owner, raw => {
+                if (owner === OWNER) {
+                    injected = true;
+                    localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+                }
+                return transform(raw);
+            }, options),
+        );
+        await expect(stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(injected).toBe(true);
+        expect(await get('logbook:v2:' + OWNER)).toBe(f.ciphertext);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).not.toHaveBeenCalled();
+    });
+
+    it('rejects a previously staged journal when guest consent changes during final trusted access', async () => {
+        const f = await preparedGuestD1Batch({ skipBatchStage: true });
+        const escrowBytes = await get(ESCROW_KEY);
+        const trusted = mockedAccess(false, 2);
+        const send: typeof fetch = async (route, init) => {
+            const response = await trusted(route, init);
+            if (trusted.mock.calls.length === 6) {
+                localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            }
+            return response;
+        };
+        await expect(stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow(/Consenso salute ospite revocato/);
+        expect(trusted).toHaveBeenCalledTimes(6);
+        expect(await get('logbook:v2:' + OWNER)).toBe(f.ciphertext);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).not.toHaveBeenCalled();
     });
 
     it('rejects escrow removed while reading D1, without importing a stale copy', async () => {

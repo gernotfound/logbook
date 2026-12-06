@@ -1101,6 +1101,26 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         expect(await get(guestKey)).toBe(ciphertext);
     });
 
+    it('rejects a guest ciphertext replaced while its real SHA-256 is in flight', async () => {
+        const original = await get<string>(guestKey);
+        const guest = (await readLocal('guest'))!;
+        const replacement = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey, {
+            ...guest, revision: guest.revision + 1,
+            data: { ...guest.data, profile: { ...guest.data.profile, height: '190' } },
+        });
+        expect(replacement).not.toBe(original);
+        const digest = crypto.subtle.digest.bind(crypto.subtle);
+        const proof = vi.spyOn(crypto.subtle, 'digest').mockImplementationOnce(async (algorithm, bytes) => {
+            const result = await digest(algorithm, bytes);
+            await set(guestKey, replacement);
+            return result;
+        });
+        await expect(readGuestKindeSourceCiphertextDigest()).rejects.toThrow(/Sorgente guest cambiata/);
+        expect(proof).toHaveBeenCalledOnce();
+        expect(await get(guestKey)).toBe(replacement);
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('190');
+    });
+
     it('refuses late legacy-tab device bytes even when the sealed IDB handoff is unchanged', async () => {
         const { record } = await stage();
         const original = await get(guestKey);

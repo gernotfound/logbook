@@ -26,6 +26,11 @@ export async function readGuestKindeSourceCiphertextDigest(): Promise<string> {
     const hash = new Uint8Array(await crypto.subtle.digest(
         'SHA-256', new TextEncoder().encode(raw),
     ));
+    // WebCrypto yields to other tabs. Do not attest a hash of ciphertext
+    // that was replaced while hashing; a stable read is not a write lock.
+    if (await get<unknown>(GUEST_ARCHIVE) !== raw) {
+        throw new Error('Sorgente guest cambiata durante la verifica: copie cifrate preservate.');
+    }
     assertNoGuestDeviceRecoveryCopies();
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
 }

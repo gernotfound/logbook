@@ -1013,8 +1013,13 @@ confrontato dopo l'import e nei retry. L'osservazione da account non apre
 la DEK guest: confronta soltanto i byte cifrati IndexedDB. Una sorgente
 mancante, corrotta, risigillata oppure modificata dopo lo staging produce
 `changed-requires-new-choice` e impedisce **un nuovo import locale**;
-nessuna copia viene cancellata. Il fingerprint non è una freeze
-transazionale cross-tab, non prova un ACK D1 e non autorizza il cleanup.
+nessuna copia viene cancellata. Il digest rilegge gli stessi byte dopo
+l'attesa WebCrypto e fallisce se l'archivio è cambiato durante il calcolo.
+Il primo commit business+journal ricontrolla il consenso guest dentro
+IndexedDB, anche sul no-op idempotente; un retry già staged rilegge
+marker, escrow e fingerprint dopo l'ultimo accesso Kinde.
+Il fingerprint non è una freeze transazionale cross-tab, non prova un ACK
+D1 e non autorizza il cleanup.
 Il formato 1 dell'escrow non è mai stato rilasciato sul frontend pubblico
 e il candidato non ne effettua un upgrade che perderebbe la provenienza.
 
