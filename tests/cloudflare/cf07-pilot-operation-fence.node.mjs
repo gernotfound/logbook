@@ -324,7 +324,7 @@ void test('pilot AuthGate budget counts success, replay, and read paths without 
     };
 
     const input = commitBody('batch000000001997');
-    const fresh = await sample('fresh-commit', '/v1/sync/commit', input, 3, 8);
+    const fresh = await sample('fresh-commit', '/v1/sync/commit', input, 3, 9);
     assert.equal(fresh.body.replayed, false);
     assert.equal(f.count('sync_receipts', uid), 1);
 
@@ -385,7 +385,7 @@ void test('future pilot gateway budget includes its own admission before private
       return response.json();
     };
     const input = commitBody('batch000000001998');
-    const fresh = await sample('gateway-fresh-commit', '/v1/sync/commit', input, 4, 10);
+    const fresh = await sample('gateway-fresh-commit', '/v1/sync/commit', input, 4, 11);
     assert.equal(fresh.replayed, false);
     assert.equal(f.count('sync_receipts', uid), 1);
     const replay = await sample('gateway-idempotent-replay', '/v1/sync/commit', input, 3, 8);

@@ -4,9 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// Reviewed SQL writer sources. This is a conservative change detector, NOT an
-// exhaustive proof of quiescence. DB triggers, generated SQL, operator writes
-// and provider in-flight operations still require independent evidence.
+// Reviewed SQL writer sources. This conservative change detector requires
+// explicit review of D1 mutations; it is not an exhaustive security proof.
+// Generated SQL, triggers and runtime authorization remain separate checks.
 const REVIEWED = Object.freeze({
   'api/cloud-key-store.mjs': ['cloud_account_keys'],
   'api/consent-worker.mjs': [
@@ -79,18 +79,17 @@ const REVIEWED_D1_CALLS = Object.freeze({
   'jobs/kinde-inactivity-enqueue.mjs': [2, 0, 0, 2],
   'recovery/account-erasure-denials.mjs': [5, 0, 0, 5],
   'recovery/independent-owner-fence.mjs': [7, 0, 0, 1],
-  'recovery/restore-census.mjs': [4, 0, 0, 1],
   'recovery/runtime-sync-fence.mjs': [1, 0, 0, 1],
   'recovery/terminal-erasure-cutoff.mjs': [4, 0, 0, 4],
 });
 
 // Git blob IDs pin the full reviewed source, not only SQL verbs/call counts.
 // A changed module needs an explicit D1 writer review before updating its ID.
-// These IDs are change detectors, not Production provenance or a restore proof.
+// These IDs are change detectors, not proof of runtime authorization.
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
-  'api/cloud-key-store.mjs': [1000838733, 2095204013, 2440055135, 1668158333, 3989746262],
-  'api/consent-worker.mjs': [352015636, 3915878303, 3789419643, 875409274, 43605664],
+  'api/cloud-key-store.mjs': [1716309452, 2124299501, 509634687, 2177081405, 578205677],
+  'api/consent-worker.mjs': [4190892668, 2514405377, 4207038267, 3116791719, 3475657293],
   'api/d1-document-store.mjs': [4103704490, 1420064964, 2554729451, 2976636237, 3559564750],
   'api/logout-worker.mjs': [2417383785, 2893395673, 646379592, 628387361, 4125965675],
   'api/replica-maintenance.mjs': [3610756023, 2075434088, 1768733144, 2977447152, 2974641144],
@@ -100,7 +99,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'auth/kinde-foreground-activity.mjs': [1074459013, 78816982, 1552587946, 75055883, 671934170],
   'auth/kinde-http-worker.mjs': [293281243, 3453635800, 723675401, 3228358916, 2217615649],
   'auth/kinde-manual-deletion-http.mjs': [3908945620, 4167564381, 3799660254, 1626450839, 2783489990],
-  'auth/kinde-oauth-flow.mjs': [244608532, 2395725728, 1857134386, 2671897656, 256808543],
+  'auth/kinde-oauth-flow.mjs': [3737078443, 3761197526, 476533328, 3816644804, 1902436321],
   'auth/kinde-principal-provisioner.mjs': [3497539294, 214431286, 2560170179, 3775271031, 4131412798],
   'auth/session-gate.mjs': [3484638362, 3801658876, 2906692499, 1878197727, 1350209089],
   'auth/session-issuer.mjs': [1857020676, 3233373666, 1016039623, 2739683448, 865078948],
@@ -117,10 +116,9 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'jobs/kinde-inactivity-enqueue-scan.mjs': [3247222246, 3287450029, 3107617708, 1158493552, 571507583],
   'jobs/kinde-inactivity-enqueue-scheduler.mjs': [3608495967, 3668388300, 3748840061, 1066959328, 2921767624],
   'jobs/kinde-inactivity-enqueue.mjs': [3520604112, 3551329455, 2581245728, 3856013532, 3097494097],
-  'recovery/account-erasure-denials.mjs': [2265442178, 1878913441, 2623311434, 2824106745, 2290916704],
-  'recovery/independent-owner-fence.mjs': [2644348409, 3521316161, 1127833217, 1332733528, 3147340742],
-  'recovery/restore-census.mjs': [3531140476, 666930309, 1639524070, 3799632922, 1766100568],
-  'recovery/runtime-sync-fence.mjs': [622215234, 2922410569, 2965263387, 3591810377, 2319766612],
+  'recovery/account-erasure-denials.mjs': [1440689189, 1343883292, 321457535, 232550618, 7125852],
+  'recovery/independent-owner-fence.mjs': [4056692775, 2190203961, 1053406040, 136729015, 3324770266],
+  'recovery/runtime-sync-fence.mjs': [3044497407, 1346759169, 4252398593, 285659434, 1231462139],
   'recovery/terminal-erasure-cutoff.mjs': [896059329, 2293893703, 30828955, 3685355061, 3097573905],
 });
 
@@ -256,7 +254,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     console.log(JSON.stringify(verifyCurrentRecoveryWriterSurface()));
   } catch {
-    console.error('Cloudflare D1 SQL writer inventory mismatch: STOP; review before restore');
+    console.error('Cloudflare D1 SQL writer inventory mismatch: STOP; review D1 changes');
     process.exitCode = 1;
   }
 }

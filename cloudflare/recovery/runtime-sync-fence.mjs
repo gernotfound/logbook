@@ -41,7 +41,7 @@ function validClaims(claims, env) {
  * proofs. Coordinating withdrawal MUST arm the independent deny before
  * mutating the main D1, and all clients must preserve durable local journals.
  */
-export async function requireCurrentIndependentSyncFence(env, claims) {
+export async function requireCurrentIndependentSyncFence(env, claims, expectedRecoveryGeneration = null) {
   if (!validClaims(claims, env)
     || !env.DB || !env.RECOVERY_DB || env.DB === env.RECOVERY_DB
     || typeof env.DB.withSession !== 'function'
@@ -81,13 +81,12 @@ export async function requireCurrentIndependentSyncFence(env, claims) {
   }
   if (!row) throw new RuntimeSyncAccessRevokedError();
   try {
-    await requireIndependentOwnerFence(env.RECOVERY_DB, {
+    return await requireIndependentOwnerFence(env.RECOVERY_DB, {
       uid: row.uid, status: row.status,
       consentRevision: row.consent_revision, fenceEpoch: row.fence_epoch,
       erasedBeforeRevision: row.erased_before_revision,
-    }, 'fitness');
+    }, 'fitness', expectedRecoveryGeneration);
   } catch {
     throw new RuntimeSyncFenceUnavailableError();
   }
-  return true;
 }

@@ -60,12 +60,12 @@ function pinnedIdentityRecovery(env) {
   return { db: env.RECOVERY_DB, generation: Number(pin) };
 }
 
-/** Before a new hosted OAuth redirect, reject a sealed or stale Recovery
- * deployment without creating reusable browser state. The subject is not
+/** Before OAuth state writes or consumption, reject a sealed or stale Recovery
+ * deployment; return the pinned generation for the state digest. The subject is not
  * authenticated yet, so the owner-denial check still belongs to callback. */
 export async function requirePinnedIdentityRecoveryReady(env) {
   const pinned = pinnedIdentityRecovery(env);
-  if (pinned) await readOpenRecoveryGeneration(pinned.db, pinned.generation);
+  return pinned ? await readOpenRecoveryGeneration(pinned.db, pinned.generation) : null;
 }
 
 /** @param {any} env
@@ -81,7 +81,7 @@ export async function requirePinnedIdentityRecoveryAccess(env, uid) {
 }
 
 /** @param {import('../jobs/kinde-erasure-intent.mjs').ErasureIntent} intent */
-export async function digestForIntent(intent) {
+async function digestForIntent(intent) {
   const { uid, authEpoch, receiptHash, authenticatedAtMs, confirmedAtMs } = intent;
   if (!validErasureIntent(intent)) throw new IndependentFenceUnavailableError();
   const fields = intent.inactivity

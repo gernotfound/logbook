@@ -283,7 +283,7 @@ function exchangeCode(fetchImpl, config, code, verifier, signal) {
  * keySet?: (header: import('jose').JWSHeaderParameters, token: import('jose').FlattenedJWSInput) => Promise<CryptoKey | Uint8Array>,
  * ensureErasureTarget?: (db: any, owner: {uid: string, subject: string, authEpoch: number}) => Promise<void>,
  * requireAccountAccess?: (uid: string) => Promise<void>,
- * requireRecoveryReady?: () => Promise<void> }} [dependencies]
+ * requireRecoveryReady?: () => Promise<number | null> }} [dependencies]
  */
 export function createKindeOAuthFlow(configuration, {
   rateLimit, fetchImpl = fetch, keySet, ensureErasureTarget = null, requireAccountAccess = null,
@@ -298,6 +298,20 @@ export function createKindeOAuthFlow(configuration, {
   const provision = createKindePrincipalProvisioner(
     config, keySet, ensureErasureTarget, requireAccountAccess,
   );
+
+  async function recoveryGeneration() {
+    const generation = requireRecoveryReady === null ? null : await requireRecoveryReady();
+    if (generation !== null && (!Number.isSafeInteger(generation) || generation < 1)) {
+      throw new KindeOAuthError();
+    }
+    return generation;
+  }
+
+  function stateDigest(state, generation) {
+    // Bind outstanding attempts to the independent generation without storing
+    // another column. An inert identity-only attempt cannot enter armed mode.
+    return digestHex(generation === null ? state : 'TheLogBook:CF08:oauth-state:v1:' + generation + ':' + state);
+  }
 
   async function start(db, request) {
     const url = requestUrl(request, config.appOrigin, START_PATH, 'POST')
@@ -314,7 +328,7 @@ export function createKindeOAuthFlow(configuration, {
       if (await rateLimit(request) !== true) return denied(429);
       // The registry must be usable before sending someone to Kinde. The
       // callback will separately verify the signed owner and its denial.
-      if (requireRecoveryReady !== null) await requireRecoveryReady();
+      const generation = await recoveryGeneration();
       const now = Date.now();
       if (!Number.isSafeInteger(now) || now < 1 || now > Number.MAX_SAFE_INTEGER - STATE_LIFETIME_MS) {
         throw new KindeOAuthError();
@@ -325,7 +339,7 @@ export function createKindeOAuthFlow(configuration, {
       // Reusing this host-only cookie allows concurrent tabs to finish separate
       // attempts without overwriting each other's browser binding.
       const browser = browserCookie(request.headers.get('cookie')) ?? randomSecret();
-      const stateHash = await digestHex(state);
+      const stateHash = await stateDigest(state, generation);
       const browserHash = await digestHex(browser);
       const guestTransferHash = transferId === null ? null
         : await digestHex(GUEST_REGISTRATION_HASH_CONTEXT + transferId);
@@ -344,7 +358,7 @@ export function createKindeOAuthFlow(configuration, {
       if (inserted?.success !== true || inserted.meta?.changes !== 1) throw new KindeOAuthError();
       // A seal between the first proof and the persisted attempt must never
       // yield a redirect. The unreturned PKCE attempt expires normally.
-      if (requireRecoveryReady !== null) await requireRecoveryReady();
+      if (await recoveryGeneration() !== generation) throw new KindeOAuthError();
 
       const authorize = authorizeUrl(config, { state, nonce, codeChallenge },
         url.pathname === REGISTER_PATH ? 'create' : null);
@@ -375,7 +389,8 @@ export function createKindeOAuthFlow(configuration, {
       // Random-state floods with an existing browser binding must be
       // throttled before they consume D1 queries or remote token requests.
       if (await rateLimit(request) !== true) return denied(429);
-      const stateHash = await digestHex(input.state);
+      const generation = await recoveryGeneration();
+      const stateHash = await stateDigest(input.state, generation);
       const browserHash = await digestHex(browser);
       // DELETE ... RETURNING is the sole consume operation. Only one
       // concurrent callback can receive a verifier; ambiguous results never
@@ -389,6 +404,9 @@ export function createKindeOAuthFlow(configuration, {
         return denied(400);
       }
       if (input.error !== null) return denied(401);
+      // A stale callback must not consume a provider code after a Recovery
+      // transition, even if its application state was already consumed.
+      if (await recoveryGeneration() !== generation) throw new KindeOAuthError();
       // No automatic retry of an ambiguous code exchange: consumed state
       // requires a fresh login, not a second attempt with the same code.
       phase = 'token-transport';

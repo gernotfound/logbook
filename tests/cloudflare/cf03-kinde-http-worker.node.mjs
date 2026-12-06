@@ -580,7 +580,15 @@ void test('sealed Recovery rejects Kinde before a new account is written to appl
     assert.equal(blocked.headers.getSetCookie().length, 0);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 0);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
-    assert.equal((await f.handler(callback, f.env)).status, 400);
+    assert.equal(f.calls(), 0, 'sealed Recovery rejects before exchanging a provider code');
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
+    assert.equal((await f.handler(callback, f.env)).status, 503);
+    f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='open',generation=4");
+    f.env.CF06_RECOVERY_GENERATION = '4';
+    assert.equal((await f.handler(callback, f.env)).status, 400, 'old generation state cannot be redeemed');
+    assert.equal(f.calls(), 0);
+    await f.login();
+    assert.equal(f.calls(), 1);
   } finally { f.close(); }
 });
 
@@ -800,6 +808,10 @@ void test('a Recovery seal during OAuth issuance cannot return a successful cook
     assert.equal(completed.headers.getSetCookie().length, 0);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1,
       'unreturned random session token is not an authenticated user receipt');
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
+    assert.equal((await f.handler(callback, f.env)).status, 503);
+    recovery.sqlite.exec("UPDATE recovery_control SET mode='open',generation=4");
+    f.env.CF06_RECOVERY_GENERATION = '4';
     assert.equal((await f.handler(callback, f.env)).status, 400);
   } finally { f.close(); }
 });
@@ -1079,5 +1091,71 @@ void test('login abuse limiter rejects before OAuth state creation or token exch
     assert.equal((await f.handler(f.post(START), f.env)).status, 429);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
     assert.equal(f.calls(), 0);
+  } finally { f.close(); }
+});
+
+void test('CF-08 callback cannot exchange a provider code after Recovery changes during state consumption', async () => {
+  const f = await fixture();
+  try {
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const started = await f.handler(f.post(START), f.env);
+    assert.equal(started.status, 303);
+    const url = new URL(started.headers.get('Location'));
+    const browser = started.headers.getSetCookie()[0].split(';')[0];
+    f.setNonce(url.searchParams.get('nonce'));
+    const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-generation-race&state='
+      + url.searchParams.get('state'), { headers: { cookie: browser } });
+    const recovery = f.env.RECOVERY_DB;
+    let reads = 0;
+    f.env.RECOVERY_DB = {
+      withSession(mode) {
+        const db = recovery.withSession(mode);
+        return { prepare(sql) {
+          const stmt = db.prepare(sql);
+          if (!sql.includes('SELECT mode, generation FROM recovery_control')) return stmt;
+          return { async first() {
+            if (++reads === 2) {
+              assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
+              recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
+              recovery.sqlite.exec("UPDATE recovery_control SET mode='open',generation=4");
+            }
+            return stmt.first();
+          } };
+        } };
+      },
+    };
+    const denied = await f.handler(callback, f.env);
+    assert.equal(reads, 2);
+    assert.equal(denied.status, 503);
+    assert.equal(denied.headers.getSetCookie().length, 0);
+    assert.equal(f.calls(), 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
+    f.env.RECOVERY_DB = recovery;
+    f.env.CF06_RECOVERY_GENERATION = '4';
+    assert.equal((await f.handler(callback, f.env)).status, 400);
+    await f.login();
+    assert.equal(f.calls(), 1);
+  } finally { f.close(); }
+});
+
+void test('CF-08 arming identity Recovery does not redeem OAuth state created in inert mode', async () => {
+  const f = await fixture();
+  try {
+    const started = await f.handler(f.post(START), f.env);
+    assert.equal(started.status, 303);
+    const url = new URL(started.headers.get('Location'));
+    const browser = started.headers.getSetCookie()[0].split(';')[0];
+    f.setNonce(url.searchParams.get('nonce'));
+    f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+    f.env.CF06_RECOVERY_GENERATION = '2';
+    const callback = new Request(ORIGIN + CALLBACK + '?code=synthetic-inert-state&state='
+      + url.searchParams.get('state'), { headers: { cookie: browser } });
+    assert.equal((await f.handler(callback, f.env)).status, 400);
+    assert.equal(f.calls(), 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
+    await f.login();
+    assert.equal(f.calls(), 1);
   } finally { f.close(); }
 });

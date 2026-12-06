@@ -1,6 +1,12 @@
 # Cloudflare/Kinde — guida operativa
 
+**Decisione PO 06/12/2026 — rollback storico D1 ritirato.** Applicare [AGENTS.md](../../AGENTS.md) e [CF-08](cloudflare-d1-recovery.md): non riprendere replay post-bookmark, barriera di rollback o scalabilità del census storico. Restano vertical slice guest→account, sicurezza runtime/erasure, Recovery indipendente e pin, accesso pilota limitato e recuperabilità essenziale. I checkpoint datati non sono un backlog.
+
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
+
+## CF-08 — protezione delle richieste in corso (candidato)
+
+Il lavoro di semplificazione Recovery riusa il fence e la generazione della D1 indipendente; le richieste sync, chiavi e diritti mantengono la stessa prova durante le operazioni asincrone. Il nuovo controllo pre-scrittura riduce la finestra di race, senza costituire una barriera atomica cross-D1. Vedere [Recovery CF-08](cloudflare-d1-recovery.md#cf-08--continuità-della-generazione-durante-una-richiesta-candidato) e #1063. La fixture locale della prova a freddo invalida sessioni e tentativi OAuth transitori prima della riapertura sintetica, senza modificare le prove di erasure. Non è uno strumento operativo. Non attesta ripristino operativo, chiusura C3 o GO fitness.
 
 ## CF-04 — ripresa del journal cifrato in più batch (06/12/2026)
 
@@ -11,37 +17,9 @@ La [PR #1706](https://github.com/gernotfound/logbook/pull/1706) introduce nel pe
 **Decisione operativa SEC-1 (05/12/2026, conferma successiva del PO):** la copia esterna della KEK è stata **verificata personalmente dal custode** secondo la sua dichiarazione; il proprietario chiede esplicitamente **di non effettuare un'altra attestazione SEC-1C**. Il risultato è **accettato come dichiarazione del custode**, non come test crittografico live osservato dagli agenti. Evitare nuove richieste di token, accesso alla chiave o cerimonie Wrangler. Fonte canonica e condizioni eccezionali di riapertura: [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia). Gli altri gate C3/Recovery e il GO fitness restano separati.
 
 
-## Checkpoint di preparazione REST-1/2 — 06/12/2026 (storico, non GO)
+## Evidenza storica REST-1/2 — 06/12/2026 (requisito ritirato)
 
-**GitHub, baseline prima della PR #1702:** la
-[PR #1703](https://github.com/gernotfound/logbook/pull/1703) CF-07 è stata
-integrata con squash sul commit [`034b2a44`](https://github.com/gernotfound/logbook/commit/034b2a44b25c22f091b228865934dbcdce216a4f),
-versione **2.938.0**. Il [Main Release Gate #47591106703](https://github.com/gernotfound/logbook/actions/runs/47591106703)
-ha superato il controllo del tree del merge; verificare separatamente
-CodeQL, la catena automatica Cloudflare e il readback del provider per la
-distribuzione effettiva di tale versione. Il cambiamento del Worker D1
-privato gestisce l'annullamento del preflight CF-07; il frontend pubblico
-continua a rispondere **hard-404** sulle 18 route fitness.
-La verifica già integrata con [#1701](https://github.com/gernotfound/logbook/pull/1701)
-copre GET/HEAD anonimi, non il percorso sanitario autenticato.
-
-**Candidato successivo:** la [PR #1702](https://github.com/gernotfound/logbook/pull/1702)
-è stata riallineata a quella baseline con versione **2.939.0**. Introduce
-il controllo di modifica per tutti i 33 moduli D1 revisionati e il
-confronto REST-2 tra stato applicativo ripristinato e Recovery. Per
-conoscere se il candidato è già stato integrato consultare sempre
-la PR, il SHA e la CI exact-SHA: **questo checkpoint datato non prova
-merge, deploy o comportamento runtime**. Il confronto non costituisce
-quiescenza multi-Worker né cronologia autenticata delle scritture
-post-bookmark: un restore reale resta **NO-GO**.
-
-**Triage:** [#1063](https://github.com/gernotfound/logbook/issues/1063)
-è l'unico tracker aperto, con le issue CF precedenti archiviate senza
-attribuire loro il GO. C3/Recovery resta PARZIALE, C4 NON PRONTO,
-C1/C2/C5 PARZIALI, C6 NON AUTORIZZATO e fitness pubblico **NO-GO**.
-Rimangono fonte autenticata delle modifiche post-bookmark e arresto
-coordinato, quote Free effettive, collaudi Kinde e dispositivi fisici.
-La SEC-1C dichiarata dal custode non va ripetuta per routine.
+Le PR [#1700](https://github.com/gernotfound/logbook/pull/1700) e [#1702](https://github.com/gernotfound/logbook/pull/1702) hanno verificato i limiti delle diagnostiche storiche e il controllo dei writer; [#1703](https://github.com/gernotfound/logbook/pull/1703) ha corretto il preflight CF-07 (gate [#47591106703](https://github.com/gernotfound/logbook/actions/runs/47591106703)). Il rollback D1, il confronto storico e la ricostruzione delle scritture sono ritirati; le prove originali restano nelle PR, non nel backlog. Il gate writer rimane valido per le mutazioni ordinarie. Nessun GO sanitario; stati C0–C6 e lavori attivi nella #1063, SEC-1C non ripetere.
 
 ## Checkpoint di integrazione — 05/12/2026 (storico, non GO)
 
@@ -67,10 +45,9 @@ floor esterno del pin Recovery [#1697](https://github.com/gernotfound/logbook/pu
 e controlli REST-4 sugli archivi [#1698](https://github.com/gernotfound/logbook/pull/1698)
 sono **codice integrato, non collaudo sanitario reale**.
 Non ricreare branch né ripetere queste prove senza nuovi fatti invalidanti.
-Le prossime lacune autonome sono **REST-1/2** (storia affidabile post-bookmark,
-backup e restore senza perdita o resurrezione), **C4** (ammissione trusted del
+Le lacune attive dopo la decisione PO sono **REST-1/2/4** (continuità essenziale e protezioni fail-closed, non rollback storico), **C4** (ammissione trusted del
 solo owner autorizzato), **C1/C2** (prove Kinde e dati cifrati) e **C5**
-(rollback, quote e dispositivi); nessuna di queste lacune autorizza unseal,
+(continuità essenziale, rollback del solo codice compatibile, quote e dispositivi); nessuna di queste lacune autorizza unseal,
 Time Travel, export D1, accesso fitness o una nuova verifica SEC-1C della KEK.
 Per gli stati correnti C0–C6 consultare la [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 Questo è un checkpoint datato: riconfermare GitHub e Cloudflare prima di agire.
@@ -116,7 +93,7 @@ documenta limiti, origine e verifica. Senza quel minimo o con una firma
 obsoleta la preparazione si arresta **prima dell'accesso ai provider**;
 la fase attuale `inert` non richiede pin né nuove credenziali.
 Il confronto della copia KEK già dichiarato dal PO **non va ripetuto**.
-L'assenza di prove di backup/restore, pin operativo e anti-resurrection
+L'assenza di prove di recuperabilità essenziale, pin operativo e anti-resurrection
 non autorizza il fitness pubblico.
 
 ## Infrastruttura Cloudflare — readback del 04/12/2026 (checkpoint, non GO)

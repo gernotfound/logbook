@@ -6,7 +6,6 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import gate from '../../cloudflare/auth/session-gate.mjs';
 import erasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
-import { inspectRestoredD1Census } from '../../cloudflare/recovery/restore-census.mjs';
 import { SYNC, RIGHTS, ACCEPT, createCloudKeyHttpFixture as fixture,
   renewSessionWithoutEmail } from './cloud-key-http-fixture.mjs';
 
@@ -232,8 +231,8 @@ void test('a lost terminal registry update blocks a physical application restore
     assert.deepEqual((await f.call('owner-a', RIGHTS, { env: restoredEnv })).body, { error: 'unavailable' });
     assert.equal((await f.call('owner-a', '/v1/consent/status')).response.status, 503);
     f.registry.exec("UPDATE recovery_control SET mode='sealed', generation=3 WHERE singleton=1");
-    assert.deepEqual(await inspectRestoredD1Census(restoredDb, f.recoveryDb),
-      { outcome: 'blocked', reason: 'terminal-erasure-cutoff-pending' });
+    assert.equal((await f.call('owner-a', RIGHTS, { env: restoredEnv })).response.status, 503);
+    assert.equal(f.registry.prepare('SELECT finalized FROM recovery_erasure_cutoffs').get().finalized, 0);
     f.registry.exec("UPDATE recovery_control SET mode='open', generation=4 WHERE singleton=1");
     f.registry.exec('DROP TRIGGER terminal_unavailable');
     await assert.rejects(erasureWorker.scheduled({}, { ...f.env, CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2' }),
@@ -248,4 +247,28 @@ void test('a lost terminal registry update blocks a physical application restore
     f.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+void test('CF-08 rights key proof cannot be renewed by reopening the registry', async () => {
+  const f = await fixture();
+  try {
+    await f.consent('owner-a');
+    assert.equal((await f.call('owner-a', SYNC)).response.status, 200);
+    await f.withdraw('owner-a');
+    let reads = 0;
+    const recovery = {
+      withSession(mode) {
+        if (++reads === 2) {
+          f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+          f.registry.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+        }
+        return f.recoveryDb.withSession(mode);
+      },
+    };
+    const result = await f.call('owner-a', RIGHTS, { env: { ...f.env, RECOVERY_DB: recovery } });
+    assert.equal(reads, 2);
+    assert.equal(result.response.status, 503);
+    assert.deepEqual(result.body, { error: 'unavailable' });
+    assert.equal(f.count('cloud_account_keys', 'owner-a'), 1);
+  } finally { f.close(); }
 });

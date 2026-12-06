@@ -88,6 +88,8 @@ Nel callback guest nuova registrazione, il solo UID derivato dalla nuova verific
 
 ## CF-03/08 — Preflight OAuth sul registro Recovery (T1, candidato 01/12/2026)
 
+Nel candidato CF-08 successivo, lo stesso pin verificato entra nel digest dello state OAuth (dominio versionato), senza nuove colonne. Il callback ricontrolla Recovery prima del consumo dello state e prima dello scambio del code: un tentativo inert o di una generazione precedente non è utilizzabile con il pin attuale. Se il registro è sigillato, il callback si ferma prima della mutazione e della rete; una transizione durante il consumo non restituisce credenziali. Il percorso identity-only senza opt-in conserva il digest originale. Il deny dell'owner OIDC e le prove prima/dopo emissione della sessione restano obbligatori; non è una barriera cross-D1.
+
 La guardia identity-only resta **opt-in**, non abilitata nei manifest
 Production: `CF08_IDENTITY_RECOVERY_FENCE=enabled` richiede in entrambi i
 Worker privati Kinde/AuthGate `DB`, `RECOVERY_DB` indipendente e
@@ -129,7 +131,7 @@ con la generazione aperta della D1 indipendente. Il [runbook Recovery](../../doc
 distingue binding inerte, pin presente e attivazione coordinata. Senza opt-in
 il controllo addizionale resta spento. Una D1 aperta
 con due letture non fornisce transazione atomica cross-D1: replay,
-restore/seal e sessioni post-bookmark restano controlli obbligatori.
+seal/reopen, sessioni correnti e prove obsolete restano controlli obbligatori. Il rollback storico D1 non è più supportato (PO 06/12/2026); non progettare replay post-bookmark. Conservare deny/floor, pin e fail-closed.
 
 
 **Quando leggere:** accesso e composizione React Kinde, editor fitness candidato, journal cloud, guest boundary, UI diritti e backup.

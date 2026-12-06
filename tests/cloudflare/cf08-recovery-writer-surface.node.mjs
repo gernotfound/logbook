@@ -6,7 +6,7 @@ import {
   staticD1CallCounts, staticWriterTargets, verifyCurrentRecoveryWriterSurface,
 } from '../../scripts/check-cloudflare-recovery-writer-surface.mjs';
 
-void test('REST-1 writer inventory covers current candidate code without blessing Production quiescence', () => {
+void test('D1 writer inventory covers candidate code without certifying runtime authorization', () => {
   const result = verifyCurrentRecoveryWriterSurface();
   assert.equal(result.outcome, 'static-writer-surface-matches-reviewed-candidate-only');
   assert.equal(result.operationalReadiness, 'not-attested');
@@ -14,7 +14,7 @@ void test('REST-1 writer inventory covers current candidate code without blessin
   assert.ok(result.writerModules >= 20);
 });
 
-void test('REST-1 writer inventory rejects unknown writer files and newly introduced table targets', () => {
+void test('D1 writer inventory rejects unknown writer files and newly introduced table targets', () => {
   const extra = inspectReviewedWriterSources({
     'api/new-backup-writer.mjs': "await env.DB.prepare('INSERT INTO auth_sessions VALUES (?)').run();",
   });
@@ -33,7 +33,7 @@ void test('REST-1 writer inventory rejects unknown writer files and newly introd
   assert.ok(dynamic.includes('dynamic-writer-contract-changed:jobs/kinde-account-erasure-app-step.mjs'));
 });
 
-void test('REST-1 writer inventory catches unreviewed dynamic SQL and does not confuse ON CONFLICT with a table', () => {
+void test('D1 writer inventory catches unreviewed dynamic SQL and does not confuse ON CONFLICT with a table', () => {
   assert.deepEqual(staticWriterTargets(
     'INSERT INTO auth_sessions (token_hash) VALUES (?) ON CONFLICT DO UPDATE SET value=1',
   ), ['auth_sessions']);
@@ -49,7 +49,7 @@ void test('REST-1 writer inventory catches unreviewed dynamic SQL and does not c
   assert.ok(!probe.some(item => item === 'unreviewed-writer:cf00/contract.mjs'));
 });
 
-void test('REST-1 dynamic SQL built from pieces still requires an explicit D1 callsite review', () => {
+void test('D1 dynamic SQL built from pieces still requires an explicit D1 callsite review', () => {
   const hiddenSql = [
     "const query = 'INS' + 'ERT INTO audit_history VALUES (?)';",
     'await env.DB.prepare(query).bind(1).run();',
@@ -67,16 +67,16 @@ void test('REST-1 dynamic SQL built from pieces still requires an explicit D1 ca
   assert.ok(existing.includes('d1-callsite-count-changed:auth/session-issuer.mjs'));
 
   const reviewRead = inspectReviewedWriterSources({
-    'recovery/restore-census.mjs': "await restoredDb.prepare('SELECT uid FROM auth_principals').all();",
+    'recovery/runtime-sync-fence.mjs': "await db.prepare('SELECT uid FROM auth_principals').all();",
   });
-  assert.ok(reviewRead.includes('d1-callsite-count-changed:recovery/restore-census.mjs'));
+  assert.ok(reviewRead.includes('d1-callsite-count-changed:recovery/runtime-sync-fence.mjs'));
   const noSql = inspectReviewedWriterSources({
     'api/new-helper.mjs': 'export const noop = () => true;',
   });
   assert.ok(!noSql.some(item => item === 'unreviewed-d1-callsite:api/new-helper.mjs'));
 });
 
-void test('REST-1 catches computed D1 methods in new modules with generated SQL', () => {
+void test('D1 catches computed D1 methods in new modules with generated SQL', () => {
   const constructed = [
     "const query = 'INS' + 'ERT INTO audit_history VALUES (?)';",
     "await env.DB['prepare'](query).bind(1).run();",
@@ -92,7 +92,7 @@ void test('REST-1 catches computed D1 methods in new modules with generated SQL'
   assert.deepEqual(staticD1CallCounts('await db.prepare("SELECT 1");'), [1, 0, 0, 0]);
 });
 
-void test('REST-1 rejects SQL rewrites with the same writer tables and D1 callsite counts', () => {
+void test('D1 rejects SQL rewrites with the same writer tables and D1 callsite counts', () => {
   const source = readFileSync(new URL('../../cloudflare/auth/session-issuer.mjs', import.meta.url), 'utf8');
   const altered = source.replace('AND p.verified_at_ms > 0', 'AND p.verified_at_ms >= 0');
   assert.notEqual(altered, source);

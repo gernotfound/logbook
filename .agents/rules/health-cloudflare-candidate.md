@@ -202,7 +202,12 @@ Una risposta SQL persa/409/503 si riconcilia tramite la prova remota, **non**
 con replay del POST o ottimismo UI. Il Worker candidato registra prima il floor
 indipendente `pending`, poi l'accettazione immutabile nel D1 applicativo.
 Prima di restituire `active` conferma entrambe le primarie con la stessa
-generazione. Se la promozione del floor rimane indietro, la lettura autenticata
+generazione Recovery catturata prima dell'enrollment, inclusi ricontrolli
+prima del batch, promozione e risposta dopo il gate pilota. La lettura
+attiva conserva la generazione anche nel percorso di riconciliazione;
+la prova terminale la ricontrolla dopo la rilettura primaria. Una
+chiusura/riapertura non rinnova una richiesta precedente. Nessuna di
+queste verifiche prova quiescenza atomica cross-D1. Se la promozione del floor rimane indietro, la lettura autenticata
 del consenso può riconciliare la prova già scritta solo con CSRF, email verificata,
 versioni legali correnti e floor `pending` esistente. Una copia ripristinata
 senza floor non può registrarsi da sola. Il guest può esprimere il primo consenso
@@ -267,12 +272,12 @@ la generazione recovery aperta una sola volta; prenotazione e cutoff la
 verificano nella SQL e nel readback, la fence owner, i passi applicativi e
 la prova terminale la mantengono fino all'esito. Un cambio globale non è
 un errore isolabile per owner; un effetto già committato resta recuperabile
-senza ACK. La quiescenza prima del restore resta indispensabile. L'enrollment e l'attestazione
+senza ACK. Il rollback storico D1 è ritirato (PO 06/12/2026); in caso di incidente conservare le prove e riparare in avanti. L'enrollment e l'attestazione
 iniziale runtime (`requireOpen`) e la pubblicazione del floor terminale
 vincolano la scrittura e la rilettura alla stessa generazione aperta del
 registro indipendente. Seal/reopen durante la prova invalida l'esito;
 un commit già avvenuto resta monotono. Non è una transazione cross-D1:
-prima di restore servono arresto e quiescenza verificati dei writer.
+la pausa non annulla effetti in corso e non costituisce una prova di recuperabilità.
 
 ## Contratto Workers/D1 per erasure e recovery
 
@@ -292,5 +297,5 @@ riconciliazione in una singola transazione del registro.
 
 **MUST (ordine dei job):** il runner ordinario seleziona la richiesta eleggibile più vecchia fra `data` e `awaiting-keys`, senza priorità fissa alla fase dati. Nuove richieste non possono rimandare indefinitamente una finalizzazione precedente. La selezione non attribuisce il lease: il CAS successivo ricontrolla fase, owner, generazione ed epoch; un lease non scaduto resta escluso. Il helper dedicato alle sole chiavi conserva il filtro esplicito.
 
-**VERIFY:** presenza dello schema D1 e codice del runner non provano l'esecuzione dei job. Per le migrazioni effettivamente applicate consultare il [runbook corrente](../../docs/operations/cloudflare-workers-migration.md) e rileggere il provider. Cron, OAuth rights-only, account deletion, retention e restore anti-resurrection restano gate separati. I contratti Firestore/Vercel sopra descrivono ancora il vecchio codice applicativo e non provano la migrazione del runtime.
+**VERIFY:** presenza dello schema D1 e codice del runner non provano l'esecuzione dei job. Per le migrazioni effettivamente applicate consultare il [runbook corrente](../../docs/operations/cloudflare-workers-migration.md) e rileggere il provider. Cron, OAuth rights-only, account deletion, retention, continuità essenziale e anti-resurrection restano gate separati; nessun rollback storico D1 supportato. I contratti Firestore/Vercel sopra descrivono ancora il vecchio codice applicativo e non provano la migrazione del runtime.
 

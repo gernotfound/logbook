@@ -6,7 +6,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
 import { call, claim, D1SqliteAdapter, independentDatabases, owner, withFixture } from './cf02-documents-fixture.mjs';
-import { inspectRestoredOwnerCoverage, inspectRestoredOwnerFence } from '../../cloudflare/recovery/restore-preflight.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import sessionGate from '../../cloudflare/auth/session-gate.mjs';
@@ -59,15 +58,13 @@ function gateEnv(sqlite) {
     API_RATE_LIMITER: { limit: async () => ({ success: true }) } };
 }
 
-void test('SQLite snapshot rollback resurrects old consent; independent external floor detects it', async () => {
+void test('an obsolete application image resurrects consent if the independent guard is absent', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-'));
   const sourcePath = join(dir, 'source.sqlite');
   const oldPath = join(dir, 'before-erasure.sqlite');
   const restoredPath = join(dir, 'restored.sqlite');
-  const ledgerPath = join(dir, 'independent-ledger.sqlite');
   let sqlite;
   let restored;
-  let ledger;
   try {
     sqlite = new DatabaseSync(sourcePath);
     sqlite.exec('PRAGMA foreign_keys=ON');
@@ -98,17 +95,6 @@ void test('SQLite snapshot rollback resurrects old consent; independent external
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM health_erasure_finalizations').get().n, 1);
     assert.equal((await sessionGate.fetch(gateRequest(cookie), gateEnv(sqlite))).status, 401);
 
-    // This fixture represents independently retained evidence, not a
-    // deployed trustworthy ledger. It must survive a restore of sourcePath.
-    ledger = new DatabaseSync(ledgerPath);
-    ledger.exec(`CREATE TABLE recovery_floors (
-      uid TEXT PRIMARY KEY, status TEXT NOT NULL, consent_revision INTEGER NOT NULL,
-      fence_epoch INTEGER NOT NULL, erased_before_revision INTEGER NOT NULL)`);
-    for (const uid of ['owner-a', 'owner-b']) {
-      const row = subject(sqlite, uid);
-      ledger.prepare('INSERT INTO recovery_floors VALUES (?,?,?,?,?)')
-        .run(uid, row.status, row.consentRevision, row.fenceEpoch, row.erasedBeforeRevision);
-    }
     sqlite.close();
     sqlite = undefined;
 
@@ -123,147 +109,11 @@ void test('SQLite snapshot rollback resurrects old consent; independent external
     // The same old valid session and consent now pass the actual gate.
     assert.equal((await sessionGate.fetch(gateRequest(cookie), gateEnv(restored))).status, 200);
 
-    const evidence = uid => {
-      const row = ledger.prepare('SELECT * FROM recovery_floors WHERE uid=?').get(uid);
-      return row && { uid: row.uid, status: row.status,
-        consentRevision: row.consent_revision, fenceEpoch: row.fence_epoch,
-        erasedBeforeRevision: row.erased_before_revision };
-    };
-    assert.deepEqual(inspectRestoredOwnerFence(subject(restored, 'owner-a'), evidence('owner-a')), {
-      outcome: 'blocked', reason: 'restored-generation-older-than-independent-floor',
-    });
-    assert.deepEqual(inspectRestoredOwnerFence(subject(restored, 'owner-b'), evidence('owner-b')), {
-      outcome: 'consistent-for-diagnostics-only',
-    });
-    assert.deepEqual(inspectRestoredOwnerFence(subject(restored, 'owner-a'), null), {
-      outcome: 'blocked', reason: 'independent-proof-missing-or-invalid',
-    });
-    const restoredSubjects = ['owner-a', 'owner-b'].map(uid => subject(restored, uid));
-    const independentFloors = ['owner-a', 'owner-b'].map(evidence);
-    assert.deepEqual(inspectRestoredOwnerCoverage(restoredSubjects, independentFloors), {
-      outcome: 'blocked', reason: 'restored-generation-older-than-independent-floor',
-    });
-    assert.deepEqual(inspectRestoredOwnerCoverage([restoredSubjects[1]], independentFloors), {
-      outcome: 'blocked', reason: 'owner-coverage-mismatch',
-    });
-    assert.deepEqual(inspectRestoredOwnerCoverage(restoredSubjects, [independentFloors[1]]), {
-      outcome: 'blocked', reason: 'owner-coverage-mismatch',
-    });
   } finally {
     restored?.close();
-    ledger?.close();
     sqlite?.close();
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-void test('restore preflight fails closed for unknown, mismatched, stale and deleted identities', () => {
-  const floor = {
-    uid: 'owner-a', status: 'withdrawn',
-    consentRevision: 2, fenceEpoch: 2, erasedBeforeRevision: 2,
-  };
-  const current = { ...floor };
-  assert.deepEqual(inspectRestoredOwnerFence(current, floor),
-    { outcome: 'consistent-for-diagnostics-only' });
-  assert.deepEqual(inspectRestoredOwnerFence(current, { ...floor, uid: 'owner-b' }), {
-    outcome: 'blocked', reason: 'owner-mismatch',
-  });
-  assert.deepEqual(inspectRestoredOwnerFence({ ...current, status: 'active' }, floor), {
-    outcome: 'blocked', reason: 'withdrawn-owner-resurrected',
-  });
-  assert.deepEqual(inspectRestoredOwnerFence({ ...current, status: 'active' },
-    { ...floor, status: 'deleted' }), {
-    outcome: 'blocked', reason: 'deleted-owner-resurrected',
-  });
-  for (const row of [
-    null, { ...current, consentRevision: 1, erasedBeforeRevision: 1 },
-    { ...current, fenceEpoch: 1 }, { ...current, erasedBeforeRevision: 1 },
-  ]) {
-    assert.equal(inspectRestoredOwnerFence(row, floor).outcome, 'blocked');
-  }
-  for (const invalid of [null, {}, { ...floor, erasedBeforeRevision: -1 },
-    { ...floor, fenceEpoch: 0 }, { ...floor, status: 'unknown' }]) {
-    assert.deepEqual(inspectRestoredOwnerFence(current, invalid), {
-      outcome: 'blocked', reason: 'independent-proof-missing-or-invalid',
-    });
-  }
-});
-
-void test('REST-2: a restored owner ahead of the independent floor is not a safe match', () => {
-  const active = { uid: 'owner-a', status: 'active', consentRevision: 1,
-    fenceEpoch: 1, erasedBeforeRevision: 0 };
-  const b = { ...active, uid: 'owner-b' };
-  const blocked = reason => ({ outcome: 'blocked', reason });
-  assert.deepEqual(inspectRestoredOwnerFence(active, active),
-    { outcome: 'consistent-for-diagnostics-only' });
-
-  // Rows accepted by the application's sync_subjects CHECK constraint but
-  // never matched by a verified Recovery floor must not appear consistent.
-  for (const restored of [
-    { ...active, status: 'withdrawn' },
-    { ...active, status: 'deleting' },
-    { ...active, status: 'deleted' },
-  ]) assert.deepEqual(inspectRestoredOwnerFence(restored, active),
-    blocked('owner-status-mismatch'));
-
-  for (const restored of [
-    { ...active, consentRevision: 2 },
-    { ...active, fenceEpoch: 2 },
-    { ...active, consentRevision: 2, erasedBeforeRevision: 1 },
-  ]) assert.deepEqual(inspectRestoredOwnerFence(restored, active),
-    blocked('restored-state-unattested-by-independent-floor'));
-
-  // Recovery legitimately has pending/blocked rows absent from app D1.
-  // They are valid denial evidence, never a successful restore witness.
-  assert.deepEqual(inspectRestoredOwnerFence(active, {
-    ...active, status: 'pending', consentRevision: 0,
-  }), blocked('owner-status-mismatch'));
-  assert.deepEqual(inspectRestoredOwnerFence(active, {
-    ...active, status: 'blocked',
-  }), blocked('withdrawn-owner-resurrected'));
-  assert.deepEqual(inspectRestoredOwnerFence(active, {
-    ...active, status: 'deleted', consentRevision: 0,
-  }), blocked('deleted-owner-resurrected'));
-
-  assert.deepEqual(inspectRestoredOwnerCoverage([active, { ...b, status: 'deleted' }],
-    [active, b]), blocked('owner-status-mismatch'));
-});
-
-void test('multi-owner diagnostic rejects absent, duplicate or untrusted coverage without treating a match as restore approval', () => {
-  const a = {
-    uid: 'owner-a', status: 'withdrawn',
-    consentRevision: 2, fenceEpoch: 2, erasedBeforeRevision: 2,
-  };
-  const b = {
-    uid: 'owner-b', status: 'active',
-    consentRevision: 1, fenceEpoch: 1, erasedBeforeRevision: 0,
-  };
-  const consistent = { outcome: 'consistent-for-diagnostics-only' };
-  assert.deepEqual(inspectRestoredOwnerCoverage([b, a], [a, b]), consistent);
-  for (const floors of [null, [], [a, null]]) {
-    assert.deepEqual(inspectRestoredOwnerCoverage([a, b], floors), {
-      outcome: 'blocked', reason: 'independent-coverage-missing-or-invalid',
-    });
-  }
-  for (const restored of [null, [a, null]]) {
-    assert.deepEqual(inspectRestoredOwnerCoverage(restored, [a, b]), {
-      outcome: 'blocked', reason: 'restored-coverage-missing-or-invalid',
-    });
-  }
-  assert.deepEqual(inspectRestoredOwnerCoverage([a, b], [a, { ...a }]), {
-    outcome: 'blocked', reason: 'independent-owner-duplicate',
-  });
-  assert.deepEqual(inspectRestoredOwnerCoverage([a, { ...a }], [a, b]), {
-    outcome: 'blocked', reason: 'restored-owner-duplicate',
-  });
-  for (const restored of [[a], [a, { ...b, uid: 'owner-c' }], []]) {
-    assert.deepEqual(inspectRestoredOwnerCoverage(restored, [a, b]), {
-      outcome: 'blocked', reason: 'owner-coverage-mismatch',
-    });
-  }
-  assert.deepEqual(inspectRestoredOwnerCoverage([{ ...a, status: 'active' }, b], [a, b]), {
-    outcome: 'blocked', reason: 'withdrawn-owner-resurrected',
-  });
 });
 
 void test('REST-2: a cancelled CAS becomes executable after physical app-D1 rollback without a renewed independent generation', () =>
@@ -290,8 +140,8 @@ void test('REST-2: a cancelled CAS becomes executable after physical app-D1 roll
         status: 200, body: { outcome: 'inconclusive', currentRevision: 0 },
       });
       // With the external owner floor still active and the generation unchanged,
-      // the original CAS can commit again. Therefore these preflight checks
-      // are diagnostic only: a Production restore must remain NO-GO.
+      // the original CAS can commit again. Historical D1 rollback is therefore
+      // unsupported; the runtime floor is not evidence of full data continuity.
       const late = await call(restored, 'replica/claim', original);
       assert.equal(late.status, 200);
       assert.equal(late.body.replayed, false);

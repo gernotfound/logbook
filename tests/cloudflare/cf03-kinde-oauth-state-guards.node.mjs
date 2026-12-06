@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
+import { invalidateFixtureCredentials } from './cold-credential-fixture.mjs';
+import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from '../../cloudflare/auth/kinde-deletion-attempts.mjs';
 import { createKindeOAuthFlow } from '../../cloudflare/auth/kinde-oauth-flow.mjs';
 import { appOrigin, createKindeOAuthFixture as fixture } from './kinde-oauth-flow-fixture.mjs';
 
@@ -257,4 +261,57 @@ void test('guest OAuth malformed ID and foreign guest intent fail closed with no
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
     assert.equal(f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash, initialHash);
   } finally { f.close(); }
+});
+
+void test('REST-4 offline invalidation discards restored OAuth state and denies old sessions without touching identity or durable witnesses', async () => {
+  const f = await fixture();
+  const recovery = new DatabaseSync(':memory:');
+  try {
+    applyCurrentD1RecoverySchema(recovery);
+    const first = await f.start();
+    assert.equal((await f.oauth.complete(f.db, f.callback(first, 'before-restore'))).status, 303);
+    const live = await f.start();
+    const session = f.sqlite.prepare('SELECT * FROM auth_sessions').get();
+    const attempt = { uid: session.uid, authEpoch: session.auth_epoch, sessionHash: session.token_hash,
+      stateHash: 'a'.repeat(64), browserHash: 'b'.repeat(64),
+      verifier: 'A'.repeat(43), nonce: 'B'.repeat(42) + 'A' };
+    assert.equal(await saveKindeDeletionAttempt(f.db, attempt), true);
+    const principals = f.sqlite.prepare('SELECT * FROM auth_principals').all();
+    assert.throws(() => invalidateFixtureCredentials(f.sqlite, recovery, 2));
+    assert.equal(f.sqlite.prepare('SELECT revoked_at_ms FROM auth_sessions').get().revoked_at_ms, null);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 1);
+    const result = invalidateFixtureCredentials(f.sqlite, recovery, 1);
+    assert.deepEqual(result, { result: 'offline-historical-credentials-invalidated-only',
+      operationalReadiness: 'not-attested', sessions: 1, loginAttempts: 1, deletionAttempts: 1 });
+    const after = f.sqlite.prepare('SELECT * FROM auth_sessions').get();
+    assert.ok(after.revoked_at_ms >= after.issued_at_ms);
+    assert.deepEqual({ ...after, revoked_at_ms: null }, { ...session });
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM auth_principals').all(), principals);
+    assert.equal((await f.oauth.complete(f.db, f.callback(live, 'restored-old-state'))).status, 400);
+    assert.equal(await consumeKindeDeletionAttempt(f.db, attempt), null);
+    assert.equal(f.calls(), 1, 'no token exchange from historical login state');
+    assert.equal(invalidateFixtureCredentials(f.sqlite, recovery, 1).sessions, 0);
+    const fresh = await f.start();
+    assert.equal((await f.oauth.complete(f.db, f.callback(fresh, 'fresh-after-restore'))).status, 303);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NULL').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT revoked_at_ms FROM auth_sessions WHERE token_hash=?').get(session.token_hash).revoked_at_ms, after.revoked_at_ms);
+  } finally { recovery.close(); f.close(); }
+});
+
+void test('REST-4 offline credential invalidation rejects unexpected schema and open registry before mutation', async () => {
+  const f = await fixture();
+  const recovery = new DatabaseSync(':memory:');
+  try {
+    applyCurrentD1RecoverySchema(recovery);
+    await f.start();
+    recovery.exec("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1");
+    assert.throws(() => invalidateFixtureCredentials(f.sqlite, recovery, 2));
+    recovery.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+    f.sqlite.exec("CREATE TRIGGER unexpected_oauth_delete BEFORE DELETE ON auth_oauth_attempts BEGIN SELECT RAISE(ABORT,'unexpected'); END");
+    assert.throws(() => invalidateFixtureCredentials(f.sqlite, recovery, 3));
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
+    f.sqlite.exec('DROP TRIGGER unexpected_oauth_delete');
+    assert.equal(invalidateFixtureCredentials(f.sqlite, recovery, 3).loginAttempts, 1);
+  } finally { recovery.close(); f.close(); }
 });
