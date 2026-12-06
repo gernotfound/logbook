@@ -8,15 +8,9 @@
 
 **Stato:** contratto candidato delle repliche cifrate Kinde/Workers/D1; nessuna route fitness pubblica deriva da questo file. Per il checkpoint recente vedere la [guida corrente](../../docs/operations/current-guide.md), non il [registro storico Cloudflare](../../docs/operations/cloudflare-current-state.md).
 
-### CF-08 — censimento identity-only prima del restore (invariante del candidato)
+### CF-08 — identità e continuità indipendenti
 
-**CF-08 / census identity-only (T1):** un preflight di restore che conta
-solo `sync_subjects` può omettere i principal Kinde creati prima del primo
-consenso. L'operatore deve contare e leggere anche i principal bounded e
-bloccare una identità priva sia di subject sia di intento di erasure
-attestato dal deny indipendente. Due letture stabili restano diagnosi,
-non snapshot distribuito né autorizzazione al ripristino. Le sessioni
-emesse dopo il bookmark non sono ricostruite dal solo censimento.
+Il principal Kinde può esistere prima del primo consenso: `sync_subjects` non è una lista completa degli account. Non inferire assenza di identità, sessioni o decisioni di erasure dalla sola zona salute. Il pin esterno e il deny indipendente proteggono le richieste correnti; nessun census storico o rollback D1 è supportato (PO 06/12/2026). Vedere [CF-08](backup-and-portability.md).
 
 Il Worker identifica il proprietario autenticato in ogni risposta di
 `/v1/sync/control`. Il client richiede questo campo e lo confronta con
