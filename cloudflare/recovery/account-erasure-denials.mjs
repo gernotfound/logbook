@@ -81,7 +81,7 @@ export async function requirePinnedIdentityRecoveryAccess(env, uid) {
 }
 
 /** @param {import('../jobs/kinde-erasure-intent.mjs').ErasureIntent} intent */
-export async function digestForIntent(intent) {
+async function digestForIntent(intent) {
   const { uid, authEpoch, receiptHash, authenticatedAtMs, confirmedAtMs } = intent;
   if (!validErasureIntent(intent)) throw new IndependentFenceUnavailableError();
   const fields = intent.inactivity
