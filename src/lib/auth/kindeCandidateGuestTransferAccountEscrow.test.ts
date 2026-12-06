@@ -57,6 +57,7 @@ import { importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
 import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
+import * as archiveRepository from '../sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { useAppStore } from '../../store/useAppStore';
 import { inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
@@ -3386,6 +3387,60 @@ async function readCompletionFixture() {
         expect(((await readCompletionFixture()).local)?.guestKindeCompletion).toBeUndefined();
         expect(await get(ESCROW_KEY)).toMatch(/^tlb-sealed:v1:/);
         expect(f.commit).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not persist completion when guest consent is withdrawn inside the final account transaction', async () => {
+        const f = await preparedGuestD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        const update = archiveRepository.updateArchiveRecord;
+        let injected = false;
+        vi.spyOn(archiveRepository, 'updateArchiveRecord').mockImplementation(
+            (owner, transform, options) => update(owner, raw => {
+                if (owner === OWNER) {
+                    injected = true;
+                    localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+                }
+                return transform(raw);
+            }, options),
+        );
+        await expect(finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 4),
+        })).rejects.toThrow();
+        expect(injected).toBe(true);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(f.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['inspect', 'finalize'] as const)('rejects stale historical completion if escrow disappears during guest proof (%s)', async mode => {
+        const f = await preparedGuestD1Readback();
+        expect(await finalizeKindeGuestImportCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 4),
+        })).toMatchObject({ kind: 'account-import-finalized-guest-preserved' });
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const verify = guestSource.assertGuestKindeSourceCiphertextUnchanged;
+        let injected = false;
+        vi.spyOn(guestSource, 'assertGuestKindeSourceCiphertextUnchanged')
+            .mockImplementationOnce(async (...args) => {
+                await verify(...args);
+                await del(ESCROW_KEY);
+                injected = true;
+            });
+        const request = { expected: principal, stillCurrent: () => true };
+        await expect(mode === 'inspect'
+            ? inspectKindeGuestImportCompletionLocal(request)
+            : finalizeKindeGuestImportCandidate({
+                ...request, browserCookies: cookie, send: mockedAccess(false, 1),
+            })).rejects.toThrow();
+        expect(injected).toBe(true);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(f.commit).toHaveBeenCalledTimes(1);
     });
 
     it('does not re-open an owner completion after source consent withdrawal', async () => {

@@ -41,8 +41,12 @@ assenza di pending e journal non riconciliati. Sotto il Web Lock di lifecycle
 guest registra atomicamente nell'envelope cifrato **account** il record
 `guestKindeCompletion`, legato a UID, intento, sorgente e ultimo ACK D1.
 Una modifica account concorrente fra readback e transazione invalida il
-commit; una risposta perduta può essere ripresa rileggendo lo stesso marker
-autenticato. Nessun campo business, generazione, consenso, ciphertext guest,
+commit; la callback IndexedDB ricontrolla anche il consenso guest.
+Una risposta perduta può essere ripresa rileggendo lo stesso marker
+autenticato. Dopo la verifica asincrona del digest guest, anche la
+riapertura storica e il risultato di finalizzazione ricontrollano escrow,
+marker, consenso guest e fence di integrità account; non richiedono che
+l'intero business account sia ancora immutato dopo l'import. Nessun campo business, generazione, consenso, ciphertext guest,
 escrow, journal o D1 viene cancellato/riscritto dalla finalizzazione.
 
 Il gate UI del solo fitness **candidato** concede l'apertura degli editor
