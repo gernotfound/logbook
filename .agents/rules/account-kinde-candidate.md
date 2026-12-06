@@ -1302,7 +1302,11 @@ tra owner restano aperte.
 `selectKindeGuestAccountModeCandidate` ripete il preflight e, entro il
 guest Web Lock, rilegge l'originale AEAD, l'escrow account, il witness
 Kinde e l'intento `register`, con blocco se c'è già un envelope
-business account locale; cambia soltanto il flag guest a `false`,
+business account locale; ricontrolla prenotazione e snapshot RAM dopo
+l'ultima attesa asincrona IDB/AEAD, senza altre attese prima del pivot.
+Un edit o intento cambiato durante tale attesa blocca il passaggio senza
+resettare lo store. Questo non prova atomicità con schede obsolete.
+Cambia soltanto il flag guest a `false`,
 preservando archivio originale, DEK e prenotazione. Il risultato
 `reloadRequired:true` obbliga il successivo bootstrap a ristabilire
 identity/owner e account escrow, non rappresenta D1 ACK.

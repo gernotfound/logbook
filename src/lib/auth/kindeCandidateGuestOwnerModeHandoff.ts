@@ -126,25 +126,30 @@ export async function selectKindeGuestAccountModeCandidate({
             const last = await readKindeCandidateAccess({
                 stillCurrent: scoped, send, browserCookies,
             });
-            const latest = inspectKindeGuestTransferReservation();
-            const inMemory = useAppStore.getState();
-            const tab = readTabSnapshotState(session);
             if (!scoped() || last.kind !== 'consent-confirmed'
                 || !equal(last.principal, first.principal)
                 || !equal(last.legalConsent, first.legalConsent)
-                || latest.kind !== 'own-tab' || latest.expired
-                || !equal(latest.intent, reservation.intent)
-                || inMemory.localPersistenceBlocked || inMemory.syncing
-                || inMemory.dataOwner !== 'guest' || !inMemory.userData
-                || inMemory.localWorkout !== null
-                || !tab || tab.dirty || !equal(tab.base, inMemory.userData)
                 || (await get<unknown>('logbook:v2:' + owner)) !== undefined) {
                 throw new KindeCandidateBoundaryError();
             }
             await assertGuestKindeSourceCiphertextUnchanged(
                 escrow.guestCiphertextDigest, scoped,
             );
-            if (!scoped()) throw new KindeCandidateBoundaryError();
+
+            // Keep the reservation and RAM witnesses after the last await:
+            // a queued edit or storage event may run during the IDB/hash
+            // checks. No asynchronous work may separate this check and pivot.
+            const latest = inspectKindeGuestTransferReservation();
+            const inMemory = useAppStore.getState();
+            const tab = readTabSnapshotState(session);
+            if (!scoped() || latest.kind !== 'own-tab' || latest.expired
+                || !equal(latest.intent, reservation.intent)
+                || inMemory.localPersistenceBlocked || inMemory.syncing
+                || inMemory.dataOwner !== 'guest' || !inMemory.userData
+                || inMemory.localWorkout !== null
+                || !tab || tab.dirty || !equal(tab.base, inMemory.userData)) {
+                throw new KindeCandidateBoundaryError();
+            }
 
             // The guest archive, handoff, escrow, local journal and device
             // keys are intentionally untouched. Browser mode changes once;

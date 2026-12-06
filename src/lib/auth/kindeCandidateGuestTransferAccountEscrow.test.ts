@@ -33,6 +33,7 @@ import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
 import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
+import * as guestSource from '../sync/guestKindeSourceCiphertext';
 import { stageKindeGuestImportD1Batch, stageNextKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { inspectKindeGuestImportD1Preflight } from './kindeCandidateGuestTransferD1Preflight';
 import { planGuestKindeImportBatches } from '../sync/guestKindeImportBatchSchedule';
@@ -866,6 +867,49 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         expect(useAppStore.getState().userData?.profile?.height).toBe('183');
+    });
+
+    it.each(['ram', 'reservation'] as const)('rejects a late %s change during final ciphertext verification without switching or discarding data', async (change) => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        const send = mockedGuestModeHandoffAccess();
+        const verify = guestSource.assertGuestKindeSourceCiphertextUnchanged;
+        let injected = false;
+        vi.spyOn(guestSource, 'assertGuestKindeSourceCiphertextUnchanged')
+            .mockImplementation(async (...args) => {
+                await verify(...args);
+                // The final proof runs after all 14 real-contract mocked
+                // access/witness calls. Preserve the actual ciphertext check.
+                if (send.mock.calls.length !== 14) return;
+                injected = true;
+                if (change === 'ram') {
+                    const state = useAppStore.getState();
+                    useAppStore.setState({
+                        userData: { ...state.userData!,
+                            profile: { ...state.userData!.profile, height: '197' } },
+                    });
+                } else {
+                    localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'tampered-reservation');
+                }
+            });
+        await expect(selectKindeGuestAccountModeCandidate({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(injected).toBe(true);
+        expect(send).toHaveBeenCalledTimes(14);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+        expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe(generation);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+        expect(useAppStore.getState().userData?.profile?.height)
+            .toBe(change === 'ram' ? '197' : '183');
+        if (change === 'reservation') {
+            expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe('tampered-reservation');
+        }
     });
 
     it('does not interpret an absent clean-tab witness as authorization to transfer', async () => {
