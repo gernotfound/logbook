@@ -122,7 +122,7 @@
     "@unplugin-pwa/core": "0.0.8",
     "@unplugin-pwa/vite": "0.0.8",
     "@vite-pwa/workbox-swkit": "8.0.15",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/ui": "^5.0.5",
     "fake-indexeddb": "6.2.8",
