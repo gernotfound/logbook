@@ -412,7 +412,7 @@ void test('REST-2: an acknowledged encrypted commit disappears after a whole-D1 
   }
 });
 
-void test('an obsolete database image loses another owner's session despite unchanged independent health floors', async () => {
+void test('an obsolete database image loses a second owner session despite unchanged independent health floors', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-cross-owner-'));
   const snapshotPath = join(dir, 'old-application.sqlite');
   const app = new DatabaseSync(':memory:');
