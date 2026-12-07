@@ -63,6 +63,7 @@ it('accepts provider-free public application and third-party modules', () => {
     '/work/node_modules/other/src/lib/db.ts',
     sourceAtRepoRoot('src/lib/auth/kindeCandidateClient.ts'),
     sourceAtRepoRoot('src/contexts/AuthContextDef.ts'),
+    sourceAtRepoRoot('src/lib/healthConsentLegacyIdentity.ts'),
     '/work/src/lib/api/client.ts',
     '/work/src/lib/serverClient.ts',
   ])).not.toThrow();
@@ -82,7 +83,6 @@ it.each([
   sourceAtRepoRoot('src/lib/_dbBase.ts'),
   sourceAtRepoRoot('src/lib/cloudPayloadLegacy.ts'),
   sourceAtRepoRoot('src/lib/healthConsentRecovery.ts'),
-  sourceAtRepoRoot('src/lib/healthConsentLegacyIdentity.ts'),
   sourceAtRepoRoot('src/lib/db/backupSnapshot.ts'),
   sourceAtRepoRoot('src/lib/db/backupSnapshotLegacy.ts'),
   sourceAtRepoRoot('src/lib/sync/transactionWriter.ts'),
@@ -183,5 +183,14 @@ it('allows the mounted guest React context while rejecting the Firebase AuthProv
   ])).not.toThrow();
   expect(() => assertNoRetiredPublicProviders([
     sourceAtRepoRoot('src/contexts/AuthContext.tsx'),
+  ])).toThrow(/Firebase\/Vercel module forbidden/);
+});
+
+it('allows inert guest consent identity injection but not the Firebase transport', () => {
+  expect(() => assertNoRetiredPublicProviders([
+    sourceAtRepoRoot('src/lib/healthConsentLegacyIdentity.ts'),
+  ])).not.toThrow();
+  expect(() => assertNoRetiredPublicProviders([
+    sourceAtRepoRoot('src/lib/healthConsentFirebaseTransport.ts'),
   ])).toThrow(/Firebase\/Vercel module forbidden/);
 });
