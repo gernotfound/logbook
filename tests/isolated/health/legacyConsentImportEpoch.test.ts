@@ -26,7 +26,8 @@ describe('Legacy transport lazy-load session fence', () => {
     const actor = { uid: 'legacy-account' } as User;
     const other = { uid: 'another-account' } as User;
     let current: User | null = actor;
-    const dispose = installLegacyHealthConsentIdentity(() => current);
+    const dispose = installLegacyHealthConsentIdentity(() => current, async () =>
+      (await import('../../../src/lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent);
     let entered!: () => void;
     let release!: () => void;
     const loading = new Promise<void>(resolve => { entered = resolve; });

@@ -45,7 +45,8 @@ it('removes an authenticated fitness view on another tab withdrawal before the t
   const actor = auth.currentUser!;
   // resetModules creates a fresh source with no active provider.
   const releaseIdentity = authenticatedIdentitySource.install(() => auth.currentUser);
-  const releaseConsentIdentity = installLegacyHealthConsentIdentity(() => auth.currentUser);
+  const releaseConsentIdentity = installLegacyHealthConsentIdentity(() => auth.currentUser, async () =>
+    (await import('../../../src/lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent);
   const owner = 'user:' + actor.uid;
   await prepareUnlockedTestArchive(owner);
   const base = UserDataSchema.parse({

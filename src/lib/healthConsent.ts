@@ -6,7 +6,7 @@ import {
 } from './healthConsentTransportContract';
 import type { UserData } from '../types';
 import { LEGAL_VERSIONS } from './legalVersions';
-import { legacyHealthConsentUserStamp, readLegacyHealthConsentUser } from './healthConsentLegacyIdentity';
+import { legacyHealthConsentUserStamp, loadLegacyHealthConsentTransport, readLegacyHealthConsentUser } from './healthConsentLegacyIdentity';
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from './sync/browserStorage';
 import { captureSessionForOwner, isActiveGuestSession, userOwner } from './sync/session';
 import { assertAuthenticatedOwner } from './sync/owner';
@@ -16,7 +16,7 @@ async function serverRequest(user: User, method: 'GET' | 'POST', body?: unknown)
   const owner = userOwner(user.uid);
   const startingEpoch = captureSessionForOwner(owner).epoch;
   if (readLegacyHealthConsentUser() !== user) throw new Error('Sessione cambiata.');
-  const { requestFirebaseHealthConsent } = await import('./healthConsentFirebaseTransport');
+  const requestFirebaseHealthConsent = await loadLegacyHealthConsentTransport();
   // Dynamic import is itself an async boundary. A→B→A before the transport
   // starts must not make a stale consent mutation current again.
   if (readLegacyHealthConsentUser() !== user || captureSessionForOwner(owner).epoch !== startingEpoch) {

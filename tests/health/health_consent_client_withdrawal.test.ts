@@ -6,7 +6,7 @@ import { initializeLocal, readLocal } from '../../src/lib/sync/localRepository';
 import { createAndMigrateVault } from '../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../src/lib/sync/secureArchiveSession';
 import { activateGuestSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY } from '../../src/lib/sync/session';
-import { user, key, accepted, trustedConsentResponse } from './healthConsentClientFixture';
+import { user, key, accepted, trustedConsentResponse, loadLegacyConsentTransport } from './healthConsentClientFixture';
 import { installLegacyHealthConsentIdentity } from '../../src/lib/healthConsentLegacyIdentity';
 
 // Exercise the actual consent policy while isolating only external Firebase/App Check adapters.
@@ -26,7 +26,7 @@ function actingAs(uid: string) {
   (auth as { currentUser: unknown }).currentUser = account;
   return account;
 }
-beforeEach(() => { lockAllVaults(); localStorage.clear(); vi.unstubAllGlobals(); (auth as { currentUser: unknown }).currentUser = null; testAccounts.clear(); disposeIdentity = installLegacyHealthConsentIdentity(() => auth.currentUser); });
+beforeEach(() => { lockAllVaults(); localStorage.clear(); vi.unstubAllGlobals(); (auth as { currentUser: unknown }).currentUser = null; testAccounts.clear(); disposeIdentity = installLegacyHealthConsentIdentity(() => auth.currentUser, loadLegacyConsentTransport); });
 afterEach(() => { disposeIdentity(); lockAllVaults(); });
 
 describe('durable health-consent client barrier', () => {

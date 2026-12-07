@@ -39,6 +39,8 @@ import { readGuestMigrationSyncRecovery, markGuestMigrationSyncRecovery, clearGu
 
 // The legacy provider is test-only in the Kinde-first application. Importing
 // Firebase from a guest component must never install a Firebase UID as owner.
+const loadLegacyConsentTransport = async () =>
+    (await import('../lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent;
 
 function isStoredGuest(): boolean {
     return readBrowserValueStrict(GUEST_KEY) === 'true' && readBrowserValueStrict(GUEST_REVOCATION_KEY) === null && isActiveGuestSession();
@@ -70,7 +72,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const setSaveError = useAppStore(state => state.setSaveError);
 
     useEffect(() => authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity, readGuestMigrationSyncRecovery), []);
-    useEffect(() => installLegacyHealthConsentIdentity(readLegacyAuthenticatedIdentity), []);
+    useEffect(() => installLegacyHealthConsentIdentity(readLegacyAuthenticatedIdentity, loadLegacyConsentTransport), []);
 
     useEffect(() => {
         const reconcileGuestSession = () => {
