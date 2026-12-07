@@ -207,6 +207,23 @@ describe('public guest static import closure', () => {
             .not.toContain('watchAuthenticatedAccountActivity');
     });
 
+    it('keeps shared guest/auth and consent types independent of Firebase User', () => {
+        for (const path of [
+            'src/contexts/AuthContextDef.ts',
+            'src/lib/healthConsent.ts',
+            'src/lib/healthConsentLegacyIdentity.ts',
+        ]) {
+            expect(readFileSync(path, 'utf8'), path).not.toMatch(/from ['"]firebase\\/auth['"]/);
+        }
+        // A legacy provider must still supply an identity and fresh-token
+        // capability; UID alone must not satisfy the trusted consent seam.
+        const principal = readFileSync('src/lib/auth/legacyAuthenticatedPrincipal.ts', 'utf8');
+        expect(principal).toContain('readonly uid: string');
+        expect(principal).toContain('getIdToken: (forceRefresh?: boolean) => Promise<string>');
+        expect(readFileSync('src/lib/healthConsentFirebaseTransport.ts', 'utf8'))
+            .toContain('user.getIdToken()');
+    });
+
     it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {
         expect(inspectStaticGraph(['src/lib/firebase.ts']).violations.some(path => path.includes('firebase/app'))).toBe(true);
         expect(inspectStaticGraph(['src/lib/db/accountDeletionTransport.ts']).violations.some(path =>
