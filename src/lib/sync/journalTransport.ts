@@ -1,9 +1,9 @@
-import type { SyncResult } from '../../types';
+import type { SyncResult, UserData } from '../../types';
 import { captureSession, isCurrentSession } from './session';
 import { evaluateGuestJournal } from './guestJournalStatus';
 import { classifySyncFailure } from './syncFailure';
 
-type LegacyWriter = (data: Record<string, unknown>, revision?: number) => Promise<SyncResult>;
+type LegacyWriter = (data: UserData, revision?: number) => Promise<SyncResult>;
 let legacyWriter: LegacyWriter | null = null;
 let leases = 0;
 let epoch = 0;
@@ -32,7 +32,7 @@ export function installLegacyJournalWriter(next: LegacyWriter): () => void {
     };
 }
 
-export async function saveOwnerJournal(data: Record<string, unknown>, revision?: number): Promise<SyncResult> {
+export async function saveOwnerJournal(data: UserData, revision?: number): Promise<SyncResult> {
     try {
         const session = captureSession();
         if (session.owner === 'guest') return evaluateGuestJournal(session);

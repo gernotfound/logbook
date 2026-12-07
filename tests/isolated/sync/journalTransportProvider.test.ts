@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UserData } from '../../../src/types';
 
 const sessionState = vi.hoisted(() => ({ owner: 'user:account-a', epoch: 1 }));
 const guestStatus = vi.hoisted(() => ({ calls: 0 }));
@@ -16,9 +17,9 @@ vi.mock('../../../src/lib/sync/guestJournalStatus', () => ({
 
 import { installLegacyJournalWriter, saveOwnerJournal } from '../../../src/lib/sync/journalTransport';
 
-const data = { profile: { height: '175' } };
+const data = { profile: { height: '175' } } as UserData;
 const acknowledged = { ok: true as const, status: 'synced' as const };
-const mount = (writer: (state: Record<string, unknown>, revision?: number) => Promise<typeof acknowledged>) =>
+const mount = (writer: (state: UserData, revision?: number) => Promise<typeof acknowledged>) =>
     installLegacyJournalWriter(writer);
 
 beforeEach(() => {
