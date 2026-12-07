@@ -21,11 +21,7 @@ export function checkProductionBuildSecrets(cloudflare, firestore) {
         issues.push('Cloudflare: ' + jobName + ' must require the exact trusted main trigger');
       }
     }
-    const publicVars = new Set([
-      'VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_APP_ID',
-      'VITE_ACCOUNT_DELETION_API_ORIGIN', 'VITE_ACCOUNT_INACTIVITY_TRACKING',
-      'VITE_RECAPTCHA_ENTERPRISE_SITE_KEY',
-    ]);
+    const publicVars = new Set();
     const deployVars = new Set([
       'CLOUDFLARE_ACCOUNT_ID', 'LOGBOOK_RECOVERY_RELEASE_GENERATION',
       'LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION', 'LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI',
@@ -48,6 +44,9 @@ export function checkProductionBuildSecrets(cloudflare, firestore) {
       if (!/^    permissions:\r?\n      contents: read\r?\n      actions: read\r?\n    env:/m.test(section)) {
         issues.push('Cloudflare: ' + jobName + ' must use only reviewed read permissions');
       }
+    }
+    if (/\bVITE_(?:FIREBASE_[A-Z_]+|RECAPTCHA_ENTERPRISE_SITE_KEY|ACCOUNT_(?:DELETION_API_ORIGIN|INACTIVITY_TRACKING))\b/.test(cloudflare)) {
+      issues.push('Cloudflare: retired Firebase/Vercel configuration must not enter the release workflow');
     }
     if (/\bsecrets\b|\bid-token:\s*write\b|\bCLOUDFLARE_API_TOKEN\b|\bCLOUDFLARE_(?:WORKERS|D1)_READ_TOKEN\b/.test(build)) {
       issues.push('Cloudflare: build can access cloud identity instead of remaining unprivileged');

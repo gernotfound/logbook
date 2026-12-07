@@ -28,7 +28,7 @@ import { projectDocuments, applyRemoteDocuments } from '../sync/documentProjecti
 import { diffDocuments } from '../sync/semanticProjection';
 import { enforceMonthlyEntityTombstones } from '../sync/monthlyEntityTombstones';
 import { sequenceOperationsForBoundedTransactions } from '../sync/syncBatching';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import { findLossyNormalization } from '../sync/businessNormalizationIntegrity';
 import { defaultUserDataFallback } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
@@ -2385,8 +2385,8 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
             ]));
             const diagnostic = {
                 sourceDataExact: equal(
-                    removeUndefinedValuesForFirestore(local.data),
-                    removeUndefinedValuesForFirestore(source),
+                    sanitizeDocumentValues(local.data),
+                    sanitizeDocumentValues(source),
                 ),
                 sourceProjectionExact: equal(
                     [...projectDocuments(local.data, catalog)],
@@ -2399,9 +2399,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
                     local.pending,
                 ),
                 expectedBaselineExact: equal(
-                    removeUndefinedValuesForFirestore(
+                    sanitizeDocumentValues(
                         applyRemoteDocuments(empty, expectedCloud, catalog)),
-                    removeUndefinedValuesForFirestore(local.baseline),
+                    sanitizeDocumentValues(local.baseline),
                 ),
                 cloudMetadataExact: [...f.documents].every(([path, value]) =>
                     equal(parseSyncMeta(value.sync), local.syncMetaByDocument[path])),

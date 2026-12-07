@@ -63,6 +63,45 @@ describe('provider-neutral authenticated identity source', () => {
         expect(() => source.readUid()).toThrow('provider-unavailable');
     });
 
+    it('keeps retired Firebase handoff scoped to an explicit legacy identity lease', () => {
+        const source = createAuthenticatedIdentitySource();
+        let uid = 'account-a';
+        const read = () => ({ uid });
+        const legacyMarker = vi.fn((expected: string) => expected === 'account-a');
+        const release = source.install(read, legacyMarker);
+        const second = source.install(read, legacyMarker);
+        expect(source.hasRetiredGuestRecovery('account-a')).toBe(true);
+        expect(legacyMarker).toHaveBeenCalledWith('account-a');
+        expect(source.hasRetiredGuestRecovery('account-b')).toBe(false);
+        expect(legacyMarker).toHaveBeenCalledTimes(1);
+        expect(() => source.install(read)).toThrow('Provider di identità già associato');
+        uid = 'account-b';
+        expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
+        release();
+        expect(source.hasReader()).toBe(true);
+        expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
+        second();
+        expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
+        expect(source.hasReader()).toBe(false);
+
+        // A new Kinde reader must not inherit the previous Firebase capability.
+        const newRelease = source.install(() => ({ uid: 'account-a' }));
+        expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
+        expect(legacyMarker).toHaveBeenCalledTimes(1);
+        newRelease();
+    });
+
+    it('propagates a corrupt legacy recovery marker instead of treating it as absent', () => {
+        const source = createAuthenticatedIdentitySource();
+        const release = source.install(
+            () => ({ uid: 'account-a' }),
+            () => { throw new Error('Prova di recupero migrazione account non valida.'); },
+        );
+        expect(() => source.hasRetiredGuestRecovery('account-a')).toThrow('Prova di recupero');
+        release();
+        expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
+    });
+
     it('does not infer identity from a stale last-known provider object', () => {
         const source = createAuthenticatedIdentitySource();
         let identity: { uid: string } | null = { uid: 'account-a' };

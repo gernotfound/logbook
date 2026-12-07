@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { deletionMocks, disk, response, completeHealthProof } from './accountDeletionFixture';
 import { get } from 'idb-keyval';
-import { purgeAllLocalUserData, purgeCompletedAccountLocalData, purgeCompletedHealthDataLocal, resumeInterruptedLocalPurge } from '../../../src/lib/db/db_account';
+import { purgeAllLocalUserData, purgeCompletedAccountLocalData, purgeCompletedHealthDataLocal } from '../../../src/lib/db/db_account';
+import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
 import { beginLocalPurge, isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 
 const boundary = deletionMocks.boundary;

@@ -26,10 +26,11 @@ export function setOwnDataProperty<T>(target: Record<string, T>, key: string, va
 }
 
 /**
- * Cleans a Firestore-bound payload and rejects cycles before the SDK sees it.
- * Shared but acyclic objects reuse their sanitized clone.
+ * Omits undefined object fields and maps undefined array slots to null.
+ * Rejects cycles; shared acyclic objects reuse their sanitized clone.
+ * Non-plain values are left to the destination boundary to validate.
  */
-export function removeUndefinedValuesForFirestore<T>(value: T): T {
+export function sanitizeDocumentValues<T>(value: T): T {
     const active = new WeakSet<object>();
     const copies = new WeakMap<object, unknown>();
 
@@ -38,7 +39,7 @@ export function removeUndefinedValuesForFirestore<T>(value: T): T {
         if (!Array.isArray(current) && !isPlainObject(current)) return current;
 
         if (active.has(current)) {
-            throw new Error('Riferimento circolare nel payload Firestore');
+            throw new Error('Riferimento circolare nel documento');
         }
         const previous = copies.get(current);
         if (previous) return previous;

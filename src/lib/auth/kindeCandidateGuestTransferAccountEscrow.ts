@@ -12,7 +12,7 @@ import {
     readGuestKindeSourceCiphertextDigest, assertGuestKindeSourceCiphertextUnchanged,
     isGuestKindeTransferHealthConsentClear,
 } from '../sync/guestKindeSourceCiphertext';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { inspectKindeGuestTransferCollision } from './kindeCandidateGuestTransferCollision';
 import { readBrowserValueStrict } from '../sync/browserStorage';
@@ -459,8 +459,8 @@ export async function stageKindeGuestAccountBusinessImport({
             await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
             if (!scoped() || !saved?.guestKindeImport
                 || !sameGuestKindeImport(saved.guestKindeImport, record)
-                || !equal(removeUndefinedValuesForFirestore(saved.data),
-                    removeUndefinedValuesForFirestore(data))) {
+                || !equal(sanitizeDocumentValues(saved.data),
+                    sanitizeDocumentValues(data))) {
                 throw new KindeCandidateBoundaryError();
             }
             return 'staged-locally';

@@ -1,4 +1,4 @@
-import type { User } from 'firebase/auth';
+import type { LegacyAuthenticatedPrincipal } from './auth/legacyAuthenticatedPrincipal';
 import { trustedBackendUrl } from './backendApi';
 import { auth, ensureAppCheck } from './firebase';
 import { getLimitedUseAppCheckToken } from './appCheck';
@@ -11,7 +11,7 @@ class ConsentRevisionConflictError extends Error {
   constructor() { super('Una decisione sul consenso più recente richiede un nuovo controllo.'); }
 }
 
-export async function requestFirebaseHealthConsent(user: User, method: 'GET' | 'POST', body?: unknown): Promise<ServerStatus> {
+export async function requestFirebaseHealthConsent(user: LegacyAuthenticatedPrincipal, method: 'GET' | 'POST', body?: unknown): Promise<ServerStatus> {
   // Credential acquisition may outlive the Firebase account that initiated it.
   // An old token must not submit a consent transition after a new login.
   const startingUid = auth.currentUser?.uid ?? null;

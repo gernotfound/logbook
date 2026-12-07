@@ -466,6 +466,7 @@ describe('candidate first-party Kinde client boundary', () => {
             [reply({ status: 'signed-out' }), reply({ error: 'unavailable' }, 503)],
             [reply({ status: 'signed-out' }), reply({ error: 'unknown' }, 401)],
             [reply({ status: 'pending' })],
+            [reply({ status: 'revoked' })],
             [reply({ status: 'signed-out', uid: A })],
             [reply({ error: 'unauthorized' }, 403)],
             [reply({ error: 'unavailable' }, 503)],

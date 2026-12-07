@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { removeUndefinedValuesForFirestore, isPlainObject } from '../../src/lib/utils/object';
+import { sanitizeDocumentValues, isPlainObject } from '../../src/lib/utils/object';
 import { rootDocument } from '../../src/lib/sync/documentProjection';
 import type { UserData } from '../../src/types';
 
-describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', () => {
+describe('R3: Object Sanitization & sanitizeDocumentValues Suite', () => {
     describe('isPlainObject', () => {
         it('returns true for literal object {} and Object.create(null)', () => {
             expect(isPlainObject({})).toBe(true);
@@ -36,17 +36,17 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
 
     describe('Primitives & Falsy Values', () => {
         it('returns primitives and falsy values as-is', () => {
-            expect(removeUndefinedValuesForFirestore(null)).toBe(null);
-            expect(removeUndefinedValuesForFirestore(undefined)).toBe(undefined);
-            expect(removeUndefinedValuesForFirestore(0)).toBe(0);
-            expect(removeUndefinedValuesForFirestore(-0)).toBe(-0);
-            expect(removeUndefinedValuesForFirestore(NaN)).toBeNaN();
-            expect(removeUndefinedValuesForFirestore(Infinity)).toBe(Infinity);
-            expect(removeUndefinedValuesForFirestore('')).toBe('');
-            expect(removeUndefinedValuesForFirestore(false)).toBe(false);
-            expect(removeUndefinedValuesForFirestore(true)).toBe(true);
-            expect(removeUndefinedValuesForFirestore('valid string')).toBe('valid string');
-            expect(removeUndefinedValuesForFirestore(12345)).toBe(12345);
+            expect(sanitizeDocumentValues(null)).toBe(null);
+            expect(sanitizeDocumentValues(undefined)).toBe(undefined);
+            expect(sanitizeDocumentValues(0)).toBe(0);
+            expect(sanitizeDocumentValues(-0)).toBe(-0);
+            expect(sanitizeDocumentValues(NaN)).toBeNaN();
+            expect(sanitizeDocumentValues(Infinity)).toBe(Infinity);
+            expect(sanitizeDocumentValues('')).toBe('');
+            expect(sanitizeDocumentValues(false)).toBe(false);
+            expect(sanitizeDocumentValues(true)).toBe(true);
+            expect(sanitizeDocumentValues('valid string')).toBe('valid string');
+            expect(sanitizeDocumentValues(12345)).toBe(12345);
         });
     });
 
@@ -62,7 +62,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
                 dropAnotherUndefined: undefined
             };
 
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result).toEqual({
                 keepNumber: 0,
@@ -91,7 +91,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
                 }
             };
 
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result).toEqual({
                 level1: {
@@ -115,7 +115,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
             dict.notes = undefined;
             dict.weight = 80;
 
-            const result = removeUndefinedValuesForFirestore(dict);
+            const result = sanitizeDocumentValues(dict);
 
             expect(result.name).toBe('bench press');
             expect(result.weight).toBe(80);
@@ -126,14 +126,14 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
     describe('Arrays Sanitization', () => {
         it('preserves array of primitives without undefined values', () => {
             const input = [1, 'two', null, false, 0, ''];
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result).toEqual([1, 'two', null, false, 0, '']);
         });
 
-        it('converts undefined array items to null to preserve index positions for Firestore', () => {
+        it('converts undefined array items to null to preserve document index positions', () => {
             const input = [1, undefined, 'three', undefined, null];
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result).toEqual([1, null, 'three', null, null]);
         });
@@ -144,7 +144,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
                 { id: '2', name: 'Deadlift', notes: 'heavy', rpe: undefined }
             ];
 
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result).toEqual([
                 { id: '1', name: 'Squat', sets: 4 },
@@ -160,7 +160,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
                 [{ key: 'val', bad: undefined }, undefined]
             ];
 
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result).toEqual([
                 [1, null, 2],
@@ -178,7 +178,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
                 dropMe: undefined
             };
 
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result.timestamp).toBeInstanceOf(Date);
             expect(result.timestamp.getTime()).toBe(date.getTime());
@@ -199,7 +199,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
                 missing: undefined
             };
 
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result.updatedAt).toBe(mockTimestamp);
             expect(result.meta.field).toBe(mockTimestamp);
@@ -219,7 +219,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
                 bad: undefined
             };
 
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result.reg).toBe(reg);
             expect(result.uint).toBe(uint);
@@ -233,19 +233,19 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
             const cyclicObj: any = { name: 'cyclic', omit: undefined };
             cyclicObj.self = cyclicObj;
 
-            expect(() => removeUndefinedValuesForFirestore(cyclicObj)).toThrow('Riferimento circolare');
+            expect(() => sanitizeDocumentValues(cyclicObj)).toThrow('Riferimento circolare');
             expect(cyclicObj.self).toBe(cyclicObj);
         });
 
-        it('rejects circular arrays before they reach Firestore', () => {
+        it('rejects circular arrays before persistence', () => {
             const cyclicArr: any = [1, undefined];
             cyclicArr.push(cyclicArr);
 
-            expect(() => removeUndefinedValuesForFirestore(cyclicArr)).toThrow('Riferimento circolare');
+            expect(() => sanitizeDocumentValues(cyclicArr)).toThrow('Riferimento circolare');
             expect(cyclicArr[1]).toBeUndefined();
         });
 
-        it('rejects cyclic user profile fields at the actual root Firestore projection', () => {
+        it('rejects cyclic user profile fields at the actual root document projection', () => {
             const profile: any = { height: '180', omit: undefined };
             profile.loop = profile;
             const userData = { profile } as unknown as UserData;
@@ -256,7 +256,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
 
         it('sanitizes shared references consistently without mutating either branch', () => {
             const shared = { id: 'same', omit: undefined, nested: [undefined, { hidden: undefined, saved: 1 }] };
-            const result = removeUndefinedValuesForFirestore({ first: shared, second: shared });
+            const result = sanitizeDocumentValues({ first: shared, second: shared });
             expect(result.first).toBe(result.second);
             expect(result).toEqual({
                 first: { id: 'same', nested: [null, { saved: 1 }] },
@@ -268,7 +268,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
 
         it('preserves own __proto__ keys as data without prototype pollution', () => {
             const input = JSON.parse('{"__proto__":{"keep":1,"drop":null},"missing":null}');
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
             expect(Object.hasOwn(result, '__proto__')).toBe(true);
             expect((result as any).__proto__).toEqual({ keep: 1, drop: null });
             expect(({} as any).keep).toBeUndefined();
@@ -351,7 +351,7 @@ describe('R3: Object Sanitization & removeUndefinedValuesForFirestore Suite', ()
                 }
             };
 
-            const sanitized = removeUndefinedValuesForFirestore(fullUserData);
+            const sanitized = sanitizeDocumentValues(fullUserData);
 
             // Assertions for deep undefined removal
             expect('bodyFat' in sanitized.profile).toBe(false);

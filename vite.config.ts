@@ -4,17 +4,19 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from '@unplugin-pwa/vite'
 import { visualizer } from 'rollup-plugin-visualizer'
 
-// Cloudflare serves the public development frontend on thelogbook.me.
-// Firebase account/data/App Check SDKs remain until their replacements are verified.
+// The public PWA is deployed through Cloudflare. Legacy Firebase/Vercel modules
+// remain only for isolated contract tests until their replacements are verified.
 
 const appVersion = process.env.npm_package_version || '0.0.0-dev'
-const buildSha = process.env.LOGBOOK_BUILD_SHA || process.env.EXPECTED_SHA || process.env.GITHUB_SHA || process.env.VERCEL_GIT_COMMIT_SHA || 'dev'
+export function resolvePublicBuildSha(env: Record<string, string | undefined>): string {
+  return env.LOGBOOK_BUILD_SHA || env.EXPECTED_SHA || env.GITHUB_SHA || 'dev';
+}
+const buildSha = resolvePublicBuildSha(process.env)
 const buildHash = buildSha.slice(0, 7)
 const buildTime = new Date().toISOString()
 
-// Only Firebase's account/data/App Check SDKs belong in the client. Reject
-// Firebase analytics/monitoring (including compat entry points) and OpenTelemetry
-// instrumentation/exporters in every emitted chunk, including lazy-loaded ones.
+// Legacy SDKs remain available for isolated tests, not for the public Cloudflare PWA.
+// Every emitted chunk, including lazy-loaded chunks, must reject diagnostics.
 const forbiddenDiagnosticModule = /(?:^|\/)node_modules\/(?:(?:@firebase\/|firebase\/(?:compat\/)?)(?:analytics|crashlytics|performance)(?:-compat)?(?:\/|$)|@opentelemetry\/(?!api(?:\/|$))[^/]+(?:\/|$))/i;
 
 export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): void {
@@ -22,6 +24,26 @@ export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): v
     const normalized = id.replaceAll('\\', '/');
     if (forbiddenDiagnosticModule.test(normalized)) {
       throw new Error(`External client error monitoring module forbidden in production bundle: ${normalized}`);
+    }
+  }
+}
+
+// Check Rollup's actual module IDs, not generated filenames: a lazy module can
+// enter an asset upload even when the guest never navigates to it.
+const retiredPublicProviderPackage = /(?:^|\/)node_modules\/(?:@firebase|firebase|firebase-admin|@vercel)(?:\/|$)/i;
+const retiredPublicProviderSource = /^src\/(?:(?:contexts\/(?:AuthContext\.tsx|auth\/(?:legacyIdentityReader|legacyJournalWriter|migrateGuestAccount)\.ts))|lib\/(?:_dbBase|db|cloudPayloadLegacy|firebase|appCheck|backendApi|healthConsentFirebaseTransport|healthConsentRecovery|healthDataErasureTransport)\.ts|lib\/db\/(?:db_account|accountDeletionTransport|backupSnapshotLegacy|backupSnapshot)\.ts|lib\/catalog\/firestoreCatalogAdapter\.ts|lib\/sync\/(?:firebaseReplicaProtocol|transactionWriter|replicateJournal|cloudAccountKeyAccess)\.ts)(?:\?|$)/i;
+const projectRoot = process.cwd().replaceAll('\\', '/').replace(/\/$/, '');
+const retiredVercelServerSource = /^(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
+
+export function assertNoRetiredPublicProviders(moduleIds: Iterable<string>): void {
+  for (const id of moduleIds) {
+    const normalized = id.replaceAll('\\', '/');
+    const sourcePath = normalized.startsWith(projectRoot + '/')
+      ? normalized.slice(projectRoot.length + 1) : normalized;
+    if (retiredPublicProviderPackage.test(normalized) ||
+        retiredPublicProviderSource.test(sourcePath) ||
+        retiredVercelServerSource.test(sourcePath)) {
+      throw new Error(`Firebase/Vercel module forbidden in public Cloudflare bundle: ${normalized}`);
     }
   }
 }
@@ -45,6 +67,8 @@ export default defineConfig({
   },
 
   base: basePath,
+  // Public Cloudflare builds must not load a developer's .env into Vite.
+  envDir: cloudflareOrigin ? false : undefined,
   plugins: [
     react(),
     // Update canonical metadata before the Service Worker hashes index.html.
@@ -61,6 +85,7 @@ export default defineConfig({
           entry.type === 'chunk' ? Object.keys(entry.modules) : [],
         );
         assertNoBundledClientDiagnostics(modules);
+        assertNoRetiredPublicProviders(modules);
       },
     },
     VitePWA({
@@ -77,10 +102,9 @@ export default defineConfig({
         swSrc: 'src/sw.ts',
         // The web manifest is added separately by the PWA plugin.
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        // The public guest/Kinde shell does not import these legacy SDK
-        // chunks. Keep them available online without installing them in
-        // every offline guest PWA cache.
-        globIgnores: ['social-share.png', '**/assets/firebase-*.js'],
+        // SDK Firebase/Vercel modules are rejected in every public build, not
+        // merely excluded from the offline cache.
+        globIgnores: ['social-share.png'],
       },
       manifest: {
         id: basePath,
@@ -150,9 +174,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/firebase/auth')) return 'firebase-auth';
-          if (id.includes('node_modules/firebase/firestore')) return 'firebase-firestore';
-          if (id.includes('node_modules/firebase')) return 'firebase-core';
           if (id.includes('chart.js') || id.includes('react-chartjs-2')) return 'chartjs';
           if (id.includes('node_modules/zod')) return 'vendor-zod';
           if (id.includes('node_modules/date-fns')) return 'vendor-dates';

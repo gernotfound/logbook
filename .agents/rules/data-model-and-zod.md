@@ -116,9 +116,9 @@ Il controllo è condiviso con `transactionWriter.ts`, che lo applica prima delle
 - **MUST:** un `activeWorkout` cloud non nullo ma privo di identità valida è un errore di integrità, mai un'autorizzazione a cancellare la sessione corrente.
 - **Versioni future:** fail-closed / `update-required` secondo `storage-and-sync.md`.
 
-## Valori opzionali Firestore — policy `undefined` vs `null`
+## Valori opzionali dei documenti — policy `undefined` vs `null`
 
-**MUST:** nessun `undefined` nei payload Firestore.
+**MUST:** nessun `undefined` nei documenti persistiti o replicati (IndexedDB, D1 e Firestore legacy).
 
 Ogni boundary di projection deve produrre una rappresentazione coerente:
 
@@ -126,7 +126,7 @@ Ogni boundary di projection deve produrre una rappresentazione coerente:
 - chiave omessa dove il contratto lo prevede;
 - mai affidarsi a `undefined` perché Firebase SDK lo rifiuta.
 
-`documentProjection.ts` applica `removeUndefinedValuesForFirestore()` prima delle write; anche `transactionWriter.ts` lo usa prima di inviare i documenti normalizzati. Il boundary rifiuta riferimenti circolari, preserva i riferimenti condivisi aciclici e le chiavi proprie speciali come `__proto__`, senza mutare gli originali. Non costituisce da solo una validazione completa dei tipi accettati da Firestore. Anche la hydration normalizza con questo helper il risultato Zod prima del confronto con l'archivio JSON: la sola presenza di chiavi oggetto `undefined`, omesse dalla persistenza, non deve creare revisioni locali.
+`documentProjection.ts` e `cloudMergeEngine.ts` applicano `sanitizeDocumentValues()` ai documenti; anche commit/hydration locali e import/restore Kinde usano lo stesso helper. Non è un adapter Firebase. Il boundary rifiuta riferimenti circolari, preserva i riferimenti condivisi aciclici e le chiavi proprie speciali come `__proto__`, senza mutare gli originali. Non costituisce da solo una validazione completa dei tipi accettati dal destinatario. Anche la hydration normalizza con questo helper il risultato Zod prima del confronto con l'archivio JSON: la sola presenza di chiavi oggetto `undefined`, omesse dalla persistenza, non deve creare revisioni locali.
 
 ## Invariante di modifica — nuova chiave cloud-root
 

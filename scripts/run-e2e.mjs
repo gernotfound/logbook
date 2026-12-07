@@ -52,8 +52,8 @@ try {
   await generateIcons();
   await build({ envDir: false, ...(pwaWithKindeBridge ? { build: pwaWithKindeBridge } : {}) });
   // Two genuine production bundles generate distinct precache manifests.
-  // Only the release label changes; both use this candidate's code and dummy
-  // Firebase configuration. The alternate bundle never replaces dist/.
+  // Only the release label changes; both use this candidate's code and the
+  // inert public Firebase/Vercel configuration. The alternate bundle never replaces dist/.
   if (needsUpgradeBundle) {
     await build({
       envDir: false,

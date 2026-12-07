@@ -10,8 +10,24 @@ const ROOTS = [
     'src/components/Nutrition/NutritionView.tsx',
     'src/components/Data/DataView.tsx',
     'src/components/SettingsView.tsx',
-    'src/components/UI/HealthConsentSuspended.tsx',
+    'src/components/UI/GuestHealthConsentSuspended.tsx',
+    'src/components/UI/ConsentOverlay.tsx',
 ] as const;
+
+const RETIRED_UI_MODULES = new Set([
+    'src/contexts/AuthContext.tsx',
+    'src/hooks/useSettings.ts',
+    'src/hooks/useSettingsAccountActions.ts',
+    'src/hooks/useSettingsHealthDataDeletion.ts',
+    'src/hooks/useSettingsTransfers.ts',
+    'src/components/UI/HealthConsentSuspended.tsx',
+    'src/lib/db/backupSnapshot.ts',
+    'src/lib/db/backupSnapshotLegacy.ts',
+    'src/lib/backendApi.ts',
+    'src/lib/db/accountDeletionTransport.ts',
+    'src/lib/healthConsentFirebaseTransport.ts',
+    'src/lib/auth/revokeSessions.ts',
+]);
 
 const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js'];
 
@@ -29,8 +45,18 @@ function resolveSource(importer: string, specifier: string): string | null {
     return null;
 }
 
-function imports(text: string): string[] {
-    const program = parse(text, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] }).program;
+function imports(text: string, followDynamic = false, filename = 'snippet.ts'): string[] {
+    // .ts generics may begin with <T>; parsing every module in TSX mode
+    // misclassifies them as JSX even though the source compiles normally.
+    const plugins = /\.[jt]sx$/.test(filename)
+        ? (['typescript', 'jsx'] as const)
+        : (['typescript'] as const);
+    let program: ReturnType<typeof parse>['program'];
+    try {
+        program = parse(text, { sourceType: 'unambiguous', plugins: [...plugins] }).program;
+    } catch (error) {
+        throw new Error(`Impossibile analizzare il modulo ${filename}`, { cause: error });
+    }
     const result: string[] = [];
     for (const node of program.body) {
         if (node.type === 'ImportDeclaration') {
@@ -43,10 +69,43 @@ function imports(text: string): string[] {
             result.push(node.source.value);
         }
     }
+    if (followDynamic) {
+        // A literal import() emits a chunk even when an individual scenario
+        // does not execute the surrounding branch.
+        const visit = (value: unknown): void => {
+            if (!value || typeof value !== 'object') return;
+            if (Array.isArray(value)) {
+                for (const item of value) visit(item);
+                return;
+            }
+            const node = value as Record<string, unknown>;
+            const source = node.type === 'ImportExpression'
+                ? node.source
+                : node.type === 'CallExpression'
+                    && (node.callee as { type?: string } | undefined)?.type === 'Import'
+                    ? (node.arguments as unknown[] | undefined)?.[0]
+                    : null;
+            if (source !== null) {
+                if (source && typeof source === 'object'
+                    && (source as { type?: string }).type === 'StringLiteral'
+                    && typeof (source as { value?: unknown }).value === 'string') {
+                    result.push((source as { value: string }).value);
+                } else {
+                    result.push('<dynamic-import-without-literal>');
+                }
+            }
+            for (const [key, child] of Object.entries(node)) {
+                if (key !== 'loc' && key !== 'extra' && key !== 'comments'
+                    && key !== 'leadingComments' && key !== 'trailingComments'
+                    && key !== 'innerComments') visit(child);
+            }
+        };
+        visit(program.body);
+    }
     return result;
 }
 
-function inspectStaticGraph(roots: readonly string[]): { modules: number; violations: string[] } {
+function inspectStaticGraph(roots: readonly string[], followDynamic = false): { modules: number; violations: string[] } {
     const checked = new Set<string>();
     const pending = roots.map(path => ({ path: resolve(path), trace: [path] }));
     const violations: string[] = [];
@@ -54,15 +113,16 @@ function inspectStaticGraph(roots: readonly string[]): { modules: number; violat
         const current = pending.pop()!;
         if (checked.has(current.path)) continue;
         checked.add(current.path);
-        for (const specifier of imports(readFileSync(current.path, 'utf8'))) {
-            if (/^(?:firebase(?:\/|$)|@firebase\/|firebase-admin(?:\/|$))/.test(specifier)) {
+        for (const specifier of imports(readFileSync(current.path, 'utf8'), followDynamic, current.path)) {
+            if (specifier === '<dynamic-import-without-literal>'
+                || /^(?:firebase(?:\/|$)|@firebase\/|firebase-admin(?:\/|$))/.test(specifier)) {
                 violations.push([...current.trace, specifier].join(' -> '));
                 continue;
             }
             const dependency = resolveSource(current.path, specifier);
             if (!dependency) continue;
             const relativePath = relative(process.cwd(), dependency).replaceAll('\\', '/');
-            if (relativePath === 'src/lib/firebase.ts' || relativePath === 'src/lib/appCheck.ts') {
+            if (relativePath === 'src/lib/firebase.ts' || relativePath === 'src/lib/appCheck.ts' || RETIRED_UI_MODULES.has(relativePath)) {
                 violations.push([...current.trace, relativePath].join(' -> '));
                 continue;
             }
@@ -74,6 +134,31 @@ function inspectStaticGraph(roots: readonly string[]): { modules: number; violat
     return { modules: checked.size, violations };
 }
 
+const CLOUDFLARE_ACCOUNT_ROOTS = [
+    'src/contexts/auth/useKindeAccountSession.ts',
+    'src/lib/auth/kindeCandidateAccountDeletion.ts',
+    'src/lib/auth/kindeCandidateWithdrawal.ts',
+    'src/lib/auth/kindeCandidatePortableBackup.ts',
+    'src/lib/auth/kindeCandidateFitnessRealm.ts',
+] as const;
+
+describe('Kinde/Cloudflare candidate provider boundary', () => {
+    it('follows static and dynamically emitted chunks without reaching Firebase or Vercel', () => {
+        const result = inspectStaticGraph(CLOUDFLARE_ACCOUNT_ROOTS, true);
+        expect(result.modules).toBeGreaterThan(35);
+        expect(result.violations).toEqual([]);
+    });
+
+    it('treats a dynamic Firebase import as a real chunk edge, but not a type-only reference', () => {
+        expect(imports("async function open() { return import('firebase/auth'); }", true))
+            .toContain('firebase/auth');
+        expect(imports("type AuthType = import('firebase/auth').User;", true))
+            .not.toContain('firebase/auth');
+        expect(imports("async function open(name: string) { return import(name); }", true))
+            .toContain('<dynamic-import-without-literal>');
+    });
+});
+
 describe('public guest static import closure', () => {
     it('never initializes Firebase or App Check through any eagerly loaded guest entrypoint', () => {
         const result = inspectStaticGraph(ROOTS);
@@ -81,7 +166,68 @@ describe('public guest static import closure', () => {
         expect(result.violations).toEqual([]);
     });
 
+    it('tracks public lazy chunks as runtime dependencies rather than exempting deferred code', () => {
+        // React.lazy and guarded import() both cause browser-loadable chunks.
+        // The build can precache these even if a particular guest session never
+        // enters the conditional branch.
+        const result = inspectStaticGraph(ROOTS, true);
+        expect(result.modules).toBeGreaterThan(100);
+        expect(result.violations).toEqual([]);
+    });
+
+    it('keeps the mounted lazy settings and consent entries explicit', () => {
+        const app = readFileSync('src/App.tsx', 'utf8');
+        expect(app).toContain("import('./components/UI/GuestHealthConsentSuspended')");
+        expect(app).not.toContain("import('./components/UI/HealthConsentSuspended')");
+        expect(existsSync('src/components/UI/HealthConsentSuspended.tsx')).toBe(false);
+        // A lazy import from App still ships a public chunk and can enter the
+        // service worker precache. Only the retired provider may import this UI.
+        expect(app).not.toContain('LegacyGuestMigrationFailureGate');
+        expect(readFileSync('src/lib/healthConsent.ts', 'utf8'))
+            .not.toContain("import('./healthConsentFirebaseTransport')");
+        expect(readFileSync('src/store/slices/createSyncSlice.ts', 'utf8'))
+            .not.toContain("from '../../lib/db'");
+        expect(readFileSync('src/lib/sync/session.ts', 'utf8'))
+            .not.toContain("from '../auth/guestMigrationSyncRecovery'");
+        expect(app).not.toContain("import('./components/UI/LegacyGuestMigrationFailureGate')");
+        expect(readFileSync('src/contexts/AuthContext.tsx', 'utf8'))
+            .toContain("import { LegacyGuestMigrationFailureGate }");
+        // The test-only Firebase settings composition was retired rather than
+        // left as a dormant public entry that still compiles Vercel chunks.
+        for (const path of [
+            'src/hooks/useSettings.ts',
+            'src/hooks/useSettingsAccountActions.ts',
+            'src/hooks/useSettingsHealthDataDeletion.ts',
+            'src/hooks/useSettingsTransfers.ts',
+            'src/lib/accountActivity.ts',
+            'src/lib/auth/revokeSessions.ts',
+            'src/lib/auth/revokeSessions.test.ts',
+        ]) expect(existsSync(path), path).toBe(false);
+        expect(readFileSync('src/contexts/AuthContext.tsx', 'utf8'))
+            .not.toContain('watchAuthenticatedAccountActivity');
+    });
+
+    it('keeps shared guest/auth and consent types independent of Firebase User', () => {
+        for (const path of [
+            'src/contexts/AuthContextDef.ts',
+            'src/lib/healthConsent.ts',
+            'src/lib/healthConsentLegacyIdentity.ts',
+        ]) {
+            expect(readFileSync(path, 'utf8'), path).not.toMatch(/from ['"]firebase\/auth['"]/);
+        }
+        // A legacy provider must still supply an identity and fresh-token
+        // capability; UID alone must not satisfy the trusted consent seam.
+        const principal = readFileSync('src/lib/auth/legacyAuthenticatedPrincipal.ts', 'utf8');
+        expect(principal).toContain('readonly uid: string');
+        expect(principal).toContain('readonly email?: string | null');
+        expect(principal).toContain('getIdToken: (forceRefresh?: boolean) => Promise<string>');
+        expect(readFileSync('src/lib/healthConsentFirebaseTransport.ts', 'utf8'))
+            .toContain('user.getIdToken()');
+    });
+
     it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {
         expect(inspectStaticGraph(['src/lib/firebase.ts']).violations.some(path => path.includes('firebase/app'))).toBe(true);
+        expect(inspectStaticGraph(['src/lib/db/accountDeletionTransport.ts']).violations.some(path =>
+            path.includes('src/lib/firebase.ts'))).toBe(true);
     });
 });

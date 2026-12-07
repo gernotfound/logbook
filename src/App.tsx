@@ -6,7 +6,7 @@ import { requiredUpdateHardReload } from './lib/sync/safeReload';
 import { scheduleSequentialIdlePreload } from './lib/backgroundPreload';
 import { useAppNavigation } from './hooks/useAppNavigation';
 import { GuestBanner, GuestKindeTransitionGate } from './components/UI/AppGuestAccess';
-import { RequiredUpdateGate, GuestMigrationFailureGate } from './components/UI/AppOperationalGates';
+import { RequiredUpdateGate } from './components/UI/AppOperationalGates';
 
 import ErrorBoundary from './components/UI/ErrorBoundary';
 import BrandLoadingScreen from './components/UI/BrandLoadingScreen';
@@ -29,7 +29,7 @@ const TrainingView = lazy(loadTrainingView);
 const NutritionView = lazy(loadNutritionView);
 const DataView = lazy(loadDataView);
 const SettingsView = lazy(loadSettingsView);
-const HealthConsentSuspended = lazy(() => import('./components/UI/HealthConsentSuspended').then(module => ({ default: module.HealthConsentSuspended })));
+const GuestHealthConsentSuspended = lazy(() => import('./components/UI/GuestHealthConsentSuspended').then(module => ({ default: module.GuestHealthConsentSuspended })));
 
 const BACKGROUND_VIEW_PRELOAD_ORDER = [
   ['home', loadHomeView],
@@ -79,7 +79,7 @@ function App() {
 }
 
 function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
-  const { currentUser, loading, isGuest, guestMigrationStatus, retryGuestMigration, emailVerificationRequired, loginAsGuest } = useAuth();
+  const { currentUser, loading, isGuest, guestMigrationStatus, retryGuestMigration, legacyGuestMigrationRecovery, emailVerificationRequired, loginAsGuest } = useAuth();
   const kindeFitnessCandidate = useSharedKindeAccountSession()?.mode === 'fitness';
   const healthConsentStatus = useSyncExternalStore(subscribeHealthConsent, () => currentUser ? currentHealthConsentStatus(currentUser.uid) : isGuest ? getGuestHealthConsentStatus() : currentHealthConsentStatus(undefined), () => 'checking' as const);
   useEffect(() => {
@@ -304,11 +304,16 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
   }
 
   if (guestLoginMigrationFailed) {
-    return <GuestMigrationFailureGate isGuest={isGuest} retryGuestMigration={retryGuestMigration} />;
+    // Recovery actions are available only in the retired Firebase provider's
+    // isolated test boundary, never from a guest/Kinde identity observation.
+    const LegacyRecovery = legacyGuestMigrationRecovery;
+    return LegacyRecovery
+      ? <LegacyRecovery isGuest={isGuest} retryGuestMigration={retryGuestMigration} />
+      : <BrandLoadingScreen label="Account non disponibile: trasferimento locale da verificare" />;
   }
 
   if (isGuest && healthConsentStatus !== 'active') {
-    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><HealthConsentSuspended key="guest" status={healthConsentStatus} user={null} /></Suspense></>;
+    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><GuestHealthConsentSuspended key="guest" status={healthConsentStatus} /></Suspense></>;
   }
   if (currentUser && healthConsentStatus !== 'active') {
     // The public provider never mounts account fitness. No legacy Firebase

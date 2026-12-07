@@ -4,6 +4,11 @@ import {
 
 const KINDE_ISSUER = 'https://thelogbook.kinde.com';
 const RECEIPT_REFERENCE = /^[a-f0-9]{16}$/;
+const OAUTH_PROOF = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+const DELETION_OAUTH_FIELDS = [
+    'response_type', 'client_id', 'redirect_uri', 'scope', 'audience',
+    'state', 'nonce', 'code_challenge', 'code_challenge_method', 'prompt', 'max_age',
+] as const;
 
 export type KindeDeletionReceipt =
     | { state: 'not-found' }
@@ -31,15 +36,31 @@ export async function requestKindeCandidateAccountDeletion({
     if (response.status !== 200 || response.redirected) throw new KindeCandidateBoundaryError(response.status);
     const fields = objectFields(await readKindeCandidateJson(response, signal));
     if (!fence.stillCurrent() || signal.aborted || Object.keys(fields).length !== 1
-        || typeof fields.authorizationUrl !== 'string') throw new KindeCandidateBoundaryError();
+        || typeof fields.authorizationUrl !== 'string' || fields.authorizationUrl.length > 4096) {
+        throw new KindeCandidateBoundaryError();
+    }
 
-    const url = new URL(fields.authorizationUrl);
+    let url: URL;
+    try { url = new URL(fields.authorizationUrl); }
+    catch { throw new KindeCandidateBoundaryError(); }
     const query = url.searchParams;
-    if (new Set(query.keys()).size !== [...query.keys()].length) throw new KindeCandidateBoundaryError();
-    if (url.origin !== KINDE_ISSUER || url.pathname !== '/oauth2/auth' || url.username || url.password || url.hash
+    // The trusted Worker issues exactly these fields after saving a one-use
+    // deletion attempt. A link lacking state, nonce or PKCE is not that proof.
+    if (url.origin !== KINDE_ISSUER || url.pathname !== '/oauth2/auth' || url.port
+        || url.username || url.password || url.hash
+        || [...query.keys()].length !== DELETION_OAUTH_FIELDS.length
+        || DELETION_OAUTH_FIELDS.some(field => query.getAll(field).length !== 1)
         || query.get('response_type') !== 'code' || query.get('prompt') !== 'login'
         || query.get('max_age') !== '0' || query.get('code_challenge_method') !== 'S256'
-        || query.get('redirect_uri') !== new URL('/api/auth/kinde/deletion/callback', window.location.origin).href) {
+        || query.get('redirect_uri') !== new URL('/api/auth/kinde/deletion/callback', window.location.origin).href
+        || query.get('scope') !== 'openid email profile'
+        || !OAUTH_PROOF.test(query.get('state') ?? '')
+        || !OAUTH_PROOF.test(query.get('nonce') ?? '')
+        || !OAUTH_PROOF.test(query.get('code_challenge') ?? '')
+        || !query.get('client_id') || query.get('client_id')!.length < 8
+        || query.get('client_id')!.length > 256 || /\s/.test(query.get('client_id')!)
+        || !query.get('audience') || query.get('audience')!.length > 512
+        || /\s/.test(query.get('audience')!)) {
         throw new KindeCandidateBoundaryError();
     }
     return url.href;

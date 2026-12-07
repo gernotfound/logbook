@@ -7,7 +7,7 @@ import { initializeLocal, readLocal } from '../../src/lib/sync/localRepository';
 import { invalidateSession } from '../../src/lib/sync/session';
 import { createAndMigrateVault } from '../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../src/lib/sync/secureArchiveSession';
-import { user, key, accepted, trustedConsentResponse } from './healthConsentClientFixture';
+import { user, key, accepted, trustedConsentResponse, loadLegacyConsentTransport } from './healthConsentClientFixture';
 import { installLegacyHealthConsentIdentity } from '../../src/lib/healthConsentLegacyIdentity';
 
 // Exercise the actual consent policy while isolating only external Firebase/App Check adapters.
@@ -18,7 +18,7 @@ vi.mock('../../src/lib/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(asy
 import { beginHealthConsentVerification, currentHealthConsentStatus, isVerifiedHealthWithdrawal, isHealthConsentWritable, isHealthConsentCloudWritable, getServerConfirmedLegalConsent, getVerifiedHealthConsentRevision, refreshHealthConsent, registerInitialHealthConsent, retainNewerHealthConsent } from '../../src/lib/healthConsent';
 
 let disposeIdentity: () => void;
-beforeEach(() => { lockAllVaults(); localStorage.clear(); vi.unstubAllGlobals(); (auth as { currentUser: unknown }).currentUser = null; disposeIdentity = installLegacyHealthConsentIdentity(() => auth.currentUser); });
+beforeEach(() => { lockAllVaults(); localStorage.clear(); vi.unstubAllGlobals(); (auth as { currentUser: unknown }).currentUser = null; disposeIdentity = installLegacyHealthConsentIdentity(() => auth.currentUser, loadLegacyConsentTransport); });
 afterEach(() => { disposeIdentity(); lockAllVaults(); });
 
 describe('bounded cold-start consent verification', () => {

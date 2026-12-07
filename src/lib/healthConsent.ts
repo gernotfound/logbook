@@ -1,4 +1,4 @@
-import type { User } from 'firebase/auth';
+import type { LegacyAuthenticatedPrincipal } from './auth/legacyAuthenticatedPrincipal';
 import {
   ConsentTransportUnavailableError,
   isRetryableConsentTransportError,
@@ -6,17 +6,17 @@ import {
 } from './healthConsentTransportContract';
 import type { UserData } from '../types';
 import { LEGAL_VERSIONS } from './legalVersions';
-import { legacyHealthConsentUserStamp, readLegacyHealthConsentUser } from './healthConsentLegacyIdentity';
+import { legacyHealthConsentUserStamp, loadLegacyHealthConsentTransport, readLegacyHealthConsentUser } from './healthConsentLegacyIdentity';
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from './sync/browserStorage';
 import { captureSessionForOwner, isActiveGuestSession, userOwner } from './sync/session';
 import { assertAuthenticatedOwner } from './sync/owner';
 import { getGuestHealthConsentStatus as readGuestHealthConsentStatus, markGuestHealthConsentWithdrawn } from './guestHealthConsent';
 
-async function serverRequest(user: User, method: 'GET' | 'POST', body?: unknown): Promise<ServerStatus> {
+async function serverRequest(user: LegacyAuthenticatedPrincipal, method: 'GET' | 'POST', body?: unknown): Promise<ServerStatus> {
   const owner = userOwner(user.uid);
   const startingEpoch = captureSessionForOwner(owner).epoch;
   if (readLegacyHealthConsentUser() !== user) throw new Error('Sessione cambiata.');
-  const { requestFirebaseHealthConsent } = await import('./healthConsentFirebaseTransport');
+  const requestFirebaseHealthConsent = await loadLegacyHealthConsentTransport();
   // Dynamic import is itself an async boundary. A→B→A before the transport
   // starts must not make a stale consent mutation current again.
   if (readLegacyHealthConsentUser() !== user || captureSessionForOwner(owner).epoch !== startingEpoch) {
@@ -202,7 +202,7 @@ export function requireHealthConsentWritable(owner: string): void {
  * is granted by the POST response alone. Bootstrap must revalidate consent
  * and the local causal journal before resuming.
  */
-export async function registerInitialHealthConsent(user: User, acceptance: {
+export async function registerInitialHealthConsent(user: LegacyAuthenticatedPrincipal, acceptance: {
   acceptedTerms: true; acceptedHealthData: true; privacyVersion: string; termsVersion: string;
 }): Promise<string> {
   if (readLegacyHealthConsentUser() !== user || currentHealthConsentStatus(user.uid) !== 'unregistered') {
@@ -218,12 +218,12 @@ export async function registerInitialHealthConsent(user: User, acceptance: {
 
 /** Export is permitted in suspended mode, but the Admin-only transport is
  * permitted only when the server is actually withdrawn. */
-export async function readHealthConsentServerStatus(user: User): Promise<ServerStatus['status']> {
+export async function readHealthConsentServerStatus(user: LegacyAuthenticatedPrincipal): Promise<ServerStatus['status']> {
   return (await serverRequest(user, 'GET')).status;
 }
 
 /** Read the live generation for a separate, user-confirmed pending-data recovery. */
-export async function readActiveHealthConsentRevision(user: User): Promise<{ revision: number; erasedBeforeRevision?: number }> {
+export async function readActiveHealthConsentRevision(user: LegacyAuthenticatedPrincipal): Promise<{ revision: number; erasedBeforeRevision?: number }> {
   const state = await serverRequest(user, 'GET');
   if (state.status !== 'active' || state.revision < 2) throw new Error('Un nuovo consenso attivo non è stato verificato.');
   return {
@@ -235,7 +235,7 @@ export async function readActiveHealthConsentRevision(user: User): Promise<{ rev
 // Bound only read-only checks: a consent-changing POST must never be raced
 // against a client-side timeout because the server might have committed.
 const CONSENT_READ_TIMEOUT_MS = 15_000;
-async function boundedConsentRead(user: User): Promise<ServerStatus> {
+async function boundedConsentRead(user: LegacyAuthenticatedPrincipal): Promise<ServerStatus> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -249,7 +249,7 @@ async function boundedConsentRead(user: User): Promise<ServerStatus> {
   }
 }
 
-export async function refreshHealthConsent(user: User): Promise<HealthConsentStatus> {
+export async function refreshHealthConsent(user: LegacyAuthenticatedPrincipal): Promise<HealthConsentStatus> {
   const uid = user.uid;
   if (readLegacyHealthConsentUser() !== user) return currentHealthConsentStatus(uid);
   // A different login to the SAME UID is still a different authorization
@@ -423,7 +423,7 @@ export async function refreshHealthConsent(user: User): Promise<HealthConsentSta
   }
 }
 
-export async function withdrawHealthConsent(user: User, freezeWriters?: () => void): Promise<void> {
+export async function withdrawHealthConsent(user: LegacyAuthenticatedPrincipal, freezeWriters?: () => void): Promise<void> {
   const uid = user.uid;
   // A stale settings callback must not leave a durable withdrawal that the
   // next login could replay as a newly confirmed destructive choice.
@@ -459,7 +459,7 @@ export async function withdrawHealthConsent(user: User, freezeWriters?: () => vo
  * device. The user may explicitly KEEP that newer acceptance instead. Never
  * use this path to discard a pending local journal.
  */
-export async function retainNewerHealthConsent(user: User): Promise<HealthConsentStatus> {
+export async function retainNewerHealthConsent(user: LegacyAuthenticatedPrincipal): Promise<HealthConsentStatus> {
   const uid = user.uid;
   if (readLegacyHealthConsentUser() !== user) throw new Error('Sessione cambiata.');
   if (currentHealthConsentStatus(uid) !== 'stale-request') throw new Error('Nessuna scelta recente da confermare.');
@@ -515,7 +515,7 @@ export async function retainNewerHealthConsent(user: User): Promise<HealthConsen
   return 'active';
 }
 
-export async function reconfirmStaleHealthWithdrawal(user: User): Promise<void> {
+export async function reconfirmStaleHealthWithdrawal(user: LegacyAuthenticatedPrincipal): Promise<void> {
   const uid = user.uid;
   if (currentHealthConsentStatus(uid) !== 'stale-request') throw new Error('Nessuna revoca precedente da riconfermare.');
   const originalMarker = readMarker(uid);
@@ -548,7 +548,7 @@ export async function reconfirmStaleHealthWithdrawal(user: User): Promise<void> 
   }
 }
 
-export async function reacceptHealthConsent(user: User, acceptance: {
+export async function reacceptHealthConsent(user: LegacyAuthenticatedPrincipal, acceptance: {
   acceptedTerms: true; acceptedHealthData: true; privacyVersion: string; termsVersion: string;
 }): Promise<string> {
   const uid = user.uid;

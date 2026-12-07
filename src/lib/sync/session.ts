@@ -3,7 +3,6 @@ import { GUEST_SESSION_KEY } from './sessionKeys';
 import { readBrowserValueStrict, writeBrowserValue } from './browserStorage';
 import { userOwner } from './owner';
 import { readAuthenticatedOwnerHint } from './authOwnerHint';
-import { readGuestMigrationSyncRecovery } from '../auth/guestMigrationSyncRecovery';
 
 export { userOwner } from './owner';
 
@@ -49,7 +48,7 @@ export function storageOwner(): string {
     // Once the authenticated envelope is durable, the recovery marker is the
     // authoritative owner handoff. This prevents store hydration during crash
     // recovery from persisting authenticated data back into the guest archive.
-    if (uid && readGuestMigrationSyncRecovery(uid)) return userOwner(uid);
+    if (uid && authenticatedIdentitySource.hasRetiredGuestRecovery(uid)) return userOwner(uid);
     if (guest) return 'guest';
     if (uid) return userOwner(uid);
     // During authenticated cold boot the active provider may still be refreshing over the

@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import type { useAuth } from './useAuth';
+import type { UserData } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
-import { collectBackupSnapshot, hasDeviceRecoveryBackupSource } from '../lib/db/backupSnapshot';
 import { readLocal } from '../lib/sync/localRepository';
 import { UserDataSchema } from '../lib/schema';
 import { currentHealthConsentStatus } from '../lib/healthConsent';
-import type { ImportMode } from '../lib/backup';
+import type { BackupCoverage, ImportMode } from '../lib/backup';
 
-type TransferAuth = Pick<ReturnType<typeof useAuth>, 'currentUser' | 'isGuest'>;
+type ArchiveSnapshot = {
+    data: UserData;
+    coverage: BackupCoverage;
+    recovery: { device: Record<string, string> };
+};
 
-export function useSettingsTransfers({ currentUser, isGuest }: TransferAuth) {
+export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, hasDeviceRecoveryBackupSource, enabled = true }: {
+    currentUser: { uid: string } | null;
+    isGuest: boolean;
+    enabled?: boolean;
+    collectSnapshot: (fallback: UserData, includeCloud: boolean) => Promise<ArchiveSnapshot>;
+    hasDeviceRecoveryBackupSource: (owner: string) => boolean;
+}) {
     // Bulk import is the sole snapshot-save boundary in the settings UI.
     const saveUserData = useAppStore(state => state.saveUserData);
     const showAlert = useDialogStore(state => state.showAlert);
@@ -32,7 +41,9 @@ export function useSettingsTransfers({ currentUser, isGuest }: TransferAuth) {
         setPreparedBackupUrl(null);
     };
     const handleExportCSV = async () => {
+        if (!enabled) return;
         const session = captureSession();
+        if (isGuest && currentUser === null && session.owner !== 'guest') return;
         const state = useAppStore.getState();
         const userData = state.userData;
         if (!userData || state.dataOwner !== session.owner) return;
@@ -47,7 +58,9 @@ export function useSettingsTransfers({ currentUser, isGuest }: TransferAuth) {
     };
 
     const handleExportShare = async (options?: { exportLibrary?: boolean | string[], exportRoutines?: boolean | string[], exportTrainingCycles?: boolean | string[] }) => {
+        if (!enabled) return;
         const session = captureSession();
+        if (isGuest && currentUser === null && session.owner !== 'guest') return;
         const state = useAppStore.getState();
         const userData = state.userData;
         if (!userData || state.dataOwner !== session.owner) return;
@@ -66,7 +79,9 @@ export function useSettingsTransfers({ currentUser, isGuest }: TransferAuth) {
 
     const performBackupExport = async (prepareDownload: boolean) => {
         if (exportBusy.current) return;
+        if (!enabled) return;
         const session = captureSession();
+        if (isGuest && currentUser === null && session.owner !== 'guest') return;
         const state = useAppStore.getState();
         if (state.userData !== null && state.dataOwner !== session.owner) {
             await showAlert('Esportazione bloccata: i dati in memoria appartengono a una sessione diversa.');
@@ -107,19 +122,19 @@ export function useSettingsTransfers({ currentUser, isGuest }: TransferAuth) {
             if (!isCurrentSession(session)) throw new Error('Sessione cambiata.');
             let snapshot;
             try {
-                snapshot = await collectBackupSnapshot(userData, !isGuest && !protectedDeviceBackup);
+                snapshot = await collectSnapshot(userData, session.owner !== 'guest' && !isGuest && !protectedDeviceBackup);
                 if (protectedDeviceBackup && !stateData && !envelope
                     && !Object.keys(snapshot.recovery.device).length) {
                     throw new Error('Dati di recupero locali cambiati durante il backup: nessuna copia vuota esportata.');
                 }
             } catch (error) {
-                if (!isCurrentSession(session) || protectedDeviceBackup) throw error;
+                if (session.owner === 'guest' || isGuest || !isCurrentSession(session) || protectedDeviceBackup) throw error;
                 if (!hasDeviceBackupSource) {
                     throw new Error('Backup locale non disponibile: nessun archivio leggibile su questo dispositivo. Il backup cloud non è riuscito; riprova senza sostituire eventuali copie precedenti.');
                 }
                 if (!(await showConfirm('Il backup completo del cloud non è disponibile. Vuoi esportare solo i dati presenti su questo dispositivo? La copia sarà indicata come parziale.'))) return;
                 if (!isCurrentSession(session)) throw new Error('Sessione cambiata.');
-                snapshot = await collectBackupSnapshot(userData, false);
+                snapshot = await collectSnapshot(userData, false);
             }
             if (!isCurrentSession(session)) throw new Error('Sessione cambiata.');
             const { Exporter } = await import('../lib/export');
@@ -154,7 +169,9 @@ export function useSettingsTransfers({ currentUser, isGuest }: TransferAuth) {
     const handleImportFile = async (e: ChangeEvent<HTMLInputElement>, mode: ImportMode = 'merge') => {
         const file = e.target.files?.[0];
         if (!file || importBusy.current) return;
+        if (!enabled) return;
         const session = captureSession();
+        if (isGuest && currentUser === null && session.owner !== 'guest') return;
         importBusy.current = true;
         setImportingData(true);
         try {

@@ -234,7 +234,7 @@ await test('Playwright discovery identity ignores unstable source locations with
 await test('critical coverage selection is invariant under functional test folder moves', () => {
   for (const name of [
     'auth_checkpoint_drain.test.ts',
-    'account_deletion_reauth_ui.test.tsx',
+    'account_deletion_recovery_lifecycle.test.tsx',
     'account_deletion_device_registration_registration.test.ts',
     'account_deletion_device_registration_remote.test.ts',
     'account_deletion_device_registration_timeouts.test.ts',

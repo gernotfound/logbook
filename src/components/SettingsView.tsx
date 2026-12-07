@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, CircleUserRound, DatabaseBackup, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
-import { useSettings } from '../hooks/useSettings';
+import { useGuestSettings } from '../hooks/useGuestSettings';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useAuth } from '../hooks/useAuth';
-import { withdrawGuestHealthConsent, withdrawHealthConsent } from '../lib/healthConsent';
+import { withdrawGuestHealthConsent } from '../lib/healthConsent';
+import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { useDialogStore } from '../store/useDialogStore';
-import BrandLoadingScreen from './UI/BrandLoadingScreen';
 import { PrivacyPolicy } from '../pages/PrivacyPolicy';
 import { TermsAndConditions } from '../pages/TermsAndConditions';
 import type { ExportSelection } from './ExportSelector';
@@ -31,11 +31,10 @@ interface SettingsViewProps { onClose?: () => void; }
 
 const SettingsView = ({ onClose }: SettingsViewProps) => {
     const {
-        currentUser, deletingAccount, deletionPhase, pendingAccountDeletion,
         handleExportCSV, handleExportShare, handleExportBackup, handleImportFile, importingData, exportingData,
         handleDeleteAccount
-    } = useSettings();
-    const { isGuest, logout } = useAuth();
+    } = useGuestSettings();
+    const { isGuest, currentUser, logout } = useAuth();
     const { isInstallable, isIOSInstallable, promptInstall } = usePWAInstall();
     const [isOffline, setIsOffline] = useState(!navigator.onLine);
     const [showPrivacy, setShowPrivacy] = useState(false);
@@ -100,26 +99,24 @@ const SettingsView = ({ onClose }: SettingsViewProps) => {
 
     const handleWithdrawHealthConsent = async () => {
         if (withdrawingRef.current) return;
-        const user = currentUser;
-        if (!isGuest && !user) return;
+        if (!isGuest || currentUser) return;
         withdrawingRef.current = true;
         setWithdrawing(true);
+        let revoked = false;
         try {
-            if (isGuest) {
-                withdrawGuestHealthConsent();
-                useAppStore.getState().cancelPendingSyncs();
-                // Guest mode has no cloud archive: the existing forced logout
-                // removes only its own device-scoped data and keys.
-                await logout({ mode: 'force', skipConfirm: true });
-            } else if (user) {
-                await withdrawHealthConsent(user, () => useAppStore.getState().cancelPendingSyncs());
-            }
+            const session = captureSession();
+            if (session.owner !== 'guest' || !isCurrentSession(session)) return;
+            withdrawGuestHealthConsent();
+            revoked = true;
+            useAppStore.getState().cancelPendingSyncs();
+            // The guest logout lifecycle owns the cross-tab purge fence.
+            await logout({ mode: 'force', skipConfirm: true });
             setShowWithdrawalOptions(false);
         } catch {
             await useDialogStore.getState().showAlert(
-                isGuest
+                revoked
                     ? 'Il consenso è stato revocato localmente, ma la pulizia del dispositivo non è stata completata. Riprova la cancellazione dal pannello sospeso.'
-                    : 'Le funzioni fitness sono state bloccate. La revoca o la cancellazione cloud non sono ancora confermate; il server riprenderà l’operazione se già registrata. Verifica lo stato quando torni online.',
+                    : 'Non è stato possibile verificare o registrare la revoca locale. Riprova senza modificare i dati.',
             );
         } finally {
             withdrawingRef.current = false;
@@ -140,25 +137,6 @@ const SettingsView = ({ onClose }: SettingsViewProps) => {
     };
 
     const headerTitle = activeSection ? SECTION_TITLES[activeSection] : 'Impostazioni';
-
-    if (deletingAccount && deletionPhase !== 'idle') {
-        return (
-            <div className="settings-account-deletion-progress" role="status" aria-live="polite" aria-busy="true">
-                <BrandLoadingScreen
-                    variant="content"
-                    label={deletionPhase === 'verifying' ? 'Verifica identità in corso' : 'Eliminazione account in corso'}
-                />
-                <div className="settings-account-deletion-progress__copy">
-                    <h1>{deletionPhase === 'verifying' ? 'Verifica identità…' : 'Eliminazione account…'}</h1>
-                    <p>
-                        {deletionPhase === 'verifying'
-                            ? 'Stiamo completando la verifica di sicurezza.'
-                            : 'Stiamo eliminando il tuo account e i dati associati. Attendi qualche secondo e non chiudere TheLogBook.'}
-                    </p>
-                </div>
-            </div>
-        );
-    }
 
     return (
         <div id="view-settings" className="view-section active settings-view">
@@ -200,18 +178,16 @@ const SettingsView = ({ onClose }: SettingsViewProps) => {
             )}
 
             {activeSection === 'account' && (
-                <AccountSettingsTab pendingAccountDeletion={pendingAccountDeletion} deletingAccount={deletingAccount} onDeleteAccount={handleDeleteAccount} />
+                <AccountSettingsTab onDeleteAccount={handleDeleteAccount} />
             )}
 
             {activeSection === 'privacy' && (
                 <>
-                    <PrivacySettingsTab isGuest={isGuest} onOpenTerms={() => setShowTerms(true)} onOpenPrivacy={() => setShowPrivacy(true)} onWithdrawHealthConsent={() => setShowWithdrawalOptions(true)} />
+                    <PrivacySettingsTab isGuest={true} onOpenTerms={() => setShowTerms(true)} onOpenPrivacy={() => setShowPrivacy(true)} onWithdrawHealthConsent={() => setShowWithdrawalOptions(true)} />
                     {showWithdrawalOptions && (
                         <section className="settings-detail-card" aria-label="Conferma revoca del consenso">
                             <h2>Revoca del consenso e cancellazione dati</h2>
-                            <p>{isGuest
-                                ? 'La revoca blocca subito le funzioni fitness e avvia la cancellazione dei dati e delle chiavi dell’ospite su questo dispositivo. Non esiste un account cloud da eliminare. Se la pulizia si interrompe, i dati restano bloccati e puoi completare la cancellazione dalla schermata di recupero.'
-                                : 'La revoca sospende subito le funzioni fitness e avvia la cancellazione definitiva di allenamenti, nutrizione, misurazioni, profilo e bozze. Il tuo account di accesso rimane esistente. I dati cancellati non potranno essere ripristinati da TheLogBook.'}</p>
+                            <p>La revoca blocca subito le funzioni fitness e avvia la cancellazione dei dati e delle chiavi dell’ospite su questo dispositivo. Non esiste un account cloud da eliminare. Se la pulizia si interrompe, i dati restano bloccati e puoi completare la cancellazione dalla schermata di recupero.</p>
                             <p>Puoi esportare una copia prima di revocare il consenso. L’esportazione è facoltativa, può contenere informazioni sulla salute in chiaro e non impedisce la revoca anche se non riesce.</p>
                             <div className="settings-actions">
                                 <button type="button" className="btn" disabled={withdrawing || exportingData} onClick={() => { if (!withdrawingRef.current) void handleExportBackup(); }}>
@@ -233,7 +209,7 @@ const SettingsView = ({ onClose }: SettingsViewProps) => {
                     exportLibrary={exportLibrary} exportRoutines={exportRoutines} exportTrainingCycles={exportTrainingCycles}
                     onLibrarySelectionChange={setExportLibrary} onRoutinesSelectionChange={setExportRoutines} onTrainingCyclesSelectionChange={setExportTrainingCycles}
                     onExportShare={handleExportShare} onExportBackup={handleExportBackup} onExportCSV={handleExportCSV} onImportFile={handleImportFile}
-                    importingData={importingData} exportingData={exportingData} isGuest={isGuest}
+                    importingData={importingData} exportingData={exportingData} isGuest={true}
                 />
             )}
 
@@ -246,7 +222,7 @@ const SettingsView = ({ onClose }: SettingsViewProps) => {
                     isIOSInstallable={isIOSInstallable}
                     onInstall={promptInstall}
                     isOffline={isOffline}
-                    isGuest={isGuest}
+                    isGuest={true}
                     checkingForUpdate={checkingForUpdate}
                     onCheckUpdate={handleCheckUpdate}
                 />

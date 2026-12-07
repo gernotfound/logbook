@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 const profile = vi.hoisted(() => ({
     setDob: vi.fn(),
@@ -8,12 +9,8 @@ const profile = vi.hoisted(() => ({
     save: vi.fn(),
 }));
 
-// Account actions, import/export and deletion are not part of the biometric
-// form's render lifecycle. An accidental return to useSettings fails this test.
-vi.mock('../../../src/hooks/useSettings', () => ({
-    useSettings: () => { throw new Error('Biometry must not mount account/transfer settings hooks.'); },
-}));
-
+// The biometric view must use only its owner-scoped profile adapter.
+// The deleted Firebase account settings hook cannot be mocked as a live module.
 vi.mock('../../../src/hooks/useSettingsProfile', () => ({
     useSettingsProfile: () => ({
         dob: '2000-01-01',
@@ -37,6 +34,9 @@ describe('biometric profile dependency boundary', () => {
     });
 
     it('renders and edits through the owner-fenced profile adapter only', () => {
+        const source = readFileSync('src/components/Data/DataBiometryView.tsx', 'utf8');
+        expect(source).toContain("from '../../hooks/useSettingsProfile'");
+        expect(source).not.toMatch(/from\s+['"][^'"]*\/useSettings['"]/);
         render(<DataBiometryView />);
         expect((screen.getByLabelText('Data di nascita') as HTMLInputElement).value).toBe('2000-01-01');
         expect((screen.getByLabelText(/^Altezza/) as HTMLInputElement).value).toBe('180');

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { purgeGuestLocalData } from '../../../src/lib/db/guestLocalPurge';
+import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
 import { purgeOwnerLocalData } from '../../../src/lib/db/ownerLocalPurge';
 
 vi.mock('../../../src/lib/db/ownerLocalPurge', () => ({ purgeOwnerLocalData: vi.fn() }));
@@ -22,6 +23,30 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Guest-only purge without account identity SDK', () => {
+    it('never replays a completed purge or acquires its destructive lifecycle lock', async () => {
+        localStorage.setItem(GUEST_FENCE, 'purge-complete:v1');
+        await expect(resumeInterruptedLocalPurge('guest')).resolves.toBeUndefined();
+        expect(purgeOwnerLocalData).not.toHaveBeenCalled();
+    });
+
+    it('rechecks the incomplete purge under the guest lifecycle lock', async () => {
+        localStorage.setItem(GUEST_FENCE, 'purge-in-progress:v1');
+        const request = vi.fn(async (_name: string, _options: unknown, action: () => Promise<void>) => {
+            localStorage.removeItem(GUEST_FENCE); // a previous lock holder completed recovery
+            await action();
+        });
+        const original = Object.getOwnPropertyDescriptor(navigator, 'locks');
+        Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
+        try {
+            await expect(resumeInterruptedLocalPurge('guest')).resolves.toBeUndefined();
+            expect(request).toHaveBeenCalledWith('thelogbook:guest-lifecycle', { mode: 'exclusive' }, expect.any(Function));
+            expect(purgeOwnerLocalData).not.toHaveBeenCalled();
+        } finally {
+            if (original) Object.defineProperty(navigator, 'locks', original);
+            else Reflect.deleteProperty(navigator, 'locks');
+        }
+    });
+
     it('uses owner-scoped physical purge with all normal preflight and post-lock guards', async () => {
         localStorage.setItem('logbook_is_guest', 'true');
         await expect(purgeGuestLocalData()).resolves.toBeUndefined();

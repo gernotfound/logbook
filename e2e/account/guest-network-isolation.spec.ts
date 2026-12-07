@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '../fixtures';
 
 // The guest archive is strictly local. Static files from this preview origin
@@ -29,8 +30,22 @@ test('guest network observer detects private routes and unlisted external hosts'
   expect(forbiddenGuestRequest(origin + '/', origin)).toBe(false);
 });
 
-test('guest fitness persists across an online reload and an offline restart without Auth or health API traffic', async ({ page, context }) => {
-  await page.goto('/');
+test('guest fitness persists across an online reload and an offline restart without Auth or health API traffic', async ({ page, context, baseURL }) => {
+  if (!baseURL) throw new Error('Isolated preview origin is required');
+  const appUrl = new URL('/', baseURL).href;
+  const productionPolicy = readFileSync(new URL('../../cloudflare/_headers', import.meta.url), 'utf8')
+    .match(/^  Content-Security-Policy: (.+)$/m)?.[1];
+  if (!productionPolicy?.endsWith(' upgrade-insecure-requests;')) throw new Error('Public HTTPS CSP is missing');
+  // The isolated preview is HTTP loopback; WebKit upgrades even its own JS/CSS
+  // to an unavailable TLS port. Preserve every source restriction in this
+  // browser test; production HTTPS and the live exact-policy smoke stay intact.
+  const policy = productionPolicy.slice(0, -' upgrade-insecure-requests;'.length);
+  await page.route(appUrl, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
+  }, { times: 1 });
+  const navigation = await page.goto('/');
+  expect(navigation?.headers()['content-security-policy']).toBe(policy);
   // The signed-out Kinde entry may check its session before guest activation.
   // Observe from the user's guest choice onward, including consent/provisioning.
   await expect(page.getByRole('button', { name: 'Continua senza account' })).toBeVisible();

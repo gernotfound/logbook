@@ -6,6 +6,9 @@ import { isAccountDeletionPending } from '../lib/sync/accountGate';
 import { useAppStore } from '../store/useAppStore';
 import { UserData } from '../types';
 import { AuthContext } from './AuthContextDef';
+import { LegacyGuestMigrationFailureGate } from '../components/UI/LegacyGuestMigrationFailureGate';
+import { installLegacyJournalWriter } from '../lib/sync/journalTransport';
+import { legacyJournalWriter } from './auth/legacyJournalWriter';
 import { useDialogStore } from '../store/useDialogStore';
 import { useEmailAuthActions } from './auth/useEmailAuthActions';
 import { useGoogleAuthActions } from './auth/useGoogleAuthActions';
@@ -27,7 +30,6 @@ import { useUnverifiedLocalContinuation } from './auth/useUnverifiedLocalContinu
 import { bootstrapAuthenticatedSession } from './auth/bootstrapAuthenticatedSession';
 import { watchDeletionRecoveryDeviceRegistration } from '../lib/deletionDeviceRecovery';
 import { RecoveryDiagnosticTracker } from '../lib/deletionRecoveryDiagnostics';
-import { watchAuthenticatedAccountActivity } from '../lib/accountActivity';
 import { clearAuthenticatedOwnerHint } from '../lib/sync/authOwnerHint';
 import { cancelLocalVaultReadiness } from '../lib/sync/secureArchiveUnlockFlow';
 import { lockVault } from '../lib/sync/secureArchiveSession';
@@ -38,6 +40,8 @@ import { readGuestMigrationSyncRecovery, markGuestMigrationSyncRecovery, clearGu
 
 // The legacy provider is test-only in the Kinde-first application. Importing
 // Firebase from a guest component must never install a Firebase UID as owner.
+const loadLegacyConsentTransport = async () =>
+    (await import('../lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent;
 
 function isStoredGuest(): boolean {
     return readBrowserValueStrict(GUEST_KEY) === 'true' && readBrowserValueStrict(GUEST_REVOCATION_KEY) === null && isActiveGuestSession();
@@ -68,8 +72,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const setSyncing = useAppStore(state => state.setSyncing);
     const setSaveError = useAppStore(state => state.setSaveError);
 
-    useEffect(() => authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity), []);
-    useEffect(() => installLegacyHealthConsentIdentity(readLegacyAuthenticatedIdentity), []);
+    useEffect(() => authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity, readGuestMigrationSyncRecovery), []);
+    useEffect(() => installLegacyHealthConsentIdentity(readLegacyAuthenticatedIdentity, loadLegacyConsentTransport), []);
+    useEffect(() => installLegacyJournalWriter(legacyJournalWriter), []);
 
     useEffect(() => {
         const reconcileGuestSession = () => {
@@ -137,11 +142,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         isGuestActive: () => isGuestActiveStrict(),
         setSyncing, setSaveError,
     }), [isGuestActiveStrict, setSyncing, setSaveError]);
-
-    useEffect(() => {
-        if (!currentUser || isGuest || guestMigrationStatus !== 'idle') return;
-        return watchAuthenticatedAccountActivity(currentUser);
-    }, [currentUser, isGuest, guestMigrationStatus]);
 
     useEffect(() => {
         if (!currentUser || emailVerificationRequired) return;
@@ -426,6 +426,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }, [isGuestActiveStrict, setSyncing]);
 
     const value = useMemo(() => ({
+        legacyGuestMigrationRecovery: LegacyGuestMigrationFailureGate,
         currentUser,
         loading,
         isGuest,

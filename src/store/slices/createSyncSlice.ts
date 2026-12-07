@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand';
-import { DB } from '../../lib/db';
+import { saveOwnerJournal } from '../../lib/sync/journalTransport';
 import { isHealthConsentWritable, requireHealthConsentWritable } from '../../lib/healthConsent';
 import type { UserData, SyncResult } from '../../types';
 import { DEBOUNCE_DELAY_GLOBAL } from '../../constants';
@@ -218,7 +218,7 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                 if (!current()) throw new Error('Sessione cambiata durante il salvataggio');
                 if (!envelope) throw new Error('Copia locale non disponibile');
                 if (get().localPersistenceBlocked) throw localPersistenceFailure();
-                const result = await DB.saveUserData(envelope.data, envelope.revision);
+                const result = await saveOwnerJournal(envelope.data, envelope.revision);
                 if (get().localPersistenceBlocked) throw localPersistenceFailure();
                 if (!current()) throw new Error('Sessione cambiata durante la sincronizzazione');
                 if (result.ok) {

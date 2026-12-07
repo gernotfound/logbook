@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { removeUndefinedValuesForFirestore } from '../../../src/lib/utils/object';
+import { sanitizeDocumentValues } from '../../../src/lib/utils/object';
 import { assertNoUndefined } from './firestoreSanitizationOracle';
 
-describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Serialization Adversarial Stress Suite', () => {
+describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization Adversarial Stress Suite', () => {
 
     describe('4. Non-Plain Objects & Firestore Mock Types', () => {
         it('preserves Date, RegExp, Error, Map, Set, Uint8Array and custom class instances', () => {
@@ -31,7 +31,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 dropRoot: undefined
             };
 
-            const result = removeUndefinedValuesForFirestore(payload);
+            const result = sanitizeDocumentValues(payload);
 
             expect(result.d).toBe(d);
             expect(result.d.getTime()).toBe(d.getTime());
@@ -91,7 +91,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 dropTop: undefined
             };
 
-            const result = removeUndefinedValuesForFirestore(payload);
+            const result = sanitizeDocumentValues(payload);
 
             expect(result.serverTs).toBe(serverTs);
             expect(result.arrayUnion).toBe(arrayUnion);
@@ -124,7 +124,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
             rootDict.arr[0].itemKey = 'itemVal';
             rootDict.arr[0].itemDrop = undefined;
 
-            const result = removeUndefinedValuesForFirestore(rootDict);
+            const result = sanitizeDocumentValues(rootDict);
 
             expect(result.name).toBe('Null Proto Root');
             expect(result.child.title).toBe('Null Proto Child');
@@ -156,7 +156,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 }
             };
 
-            const result = removeUndefinedValuesForFirestore(obj);
+            const result = sanitizeDocumentValues(obj);
 
             expect(result.fullName).toBe('Mario Rossi');
             expect(result.numberGetter).toBe(42);
@@ -175,7 +175,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 enumerable: false
             });
 
-            const result = removeUndefinedValuesForFirestore(obj);
+            const result = sanitizeDocumentValues(obj);
             expect(result.regularProp).toBe('visible');
             expect('hiddenProp' in result).toBe(false);
             expect('hiddenUndefined' in result).toBe(false);
@@ -189,7 +189,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
             };
             obj[sym] = 'symbol value';
 
-            const result = removeUndefinedValuesForFirestore(obj);
+            const result = sanitizeDocumentValues(obj);
             expect(result.title).toBe('Symbol test');
             expect('omit' in result).toBe(false);
         });
@@ -208,7 +208,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
             b.c = c;
             c.a = a;
 
-            expect(() => removeUndefinedValuesForFirestore(a)).toThrow('Riferimento circolare');
+            expect(() => sanitizeDocumentValues(a)).toThrow('Riferimento circolare');
             expect(a.b.c.a).toBe(a);
             expect(Object.hasOwn(a, 'dropA')).toBe(true);
             expect(Object.hasOwn(b, 'dropB')).toBe(true);
@@ -220,7 +220,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
             const childArr: any = [parentObj, undefined];
             parentObj.children = childArr;
 
-            expect(() => removeUndefinedValuesForFirestore(parentObj)).toThrow('Riferimento circolare');
+            expect(() => sanitizeDocumentValues(parentObj)).toThrow('Riferimento circolare');
             expect(parentObj.children).toBe(childArr);
             expect(childArr[0]).toBe(parentObj);
             expect(childArr[1]).toBeUndefined();

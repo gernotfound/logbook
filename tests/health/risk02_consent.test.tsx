@@ -132,8 +132,8 @@ import { useDialogStore } from '../../src/store/useDialogStore';
 vi.mock('../../src/hooks/useAuth', () => ({
     useAuth: () => ({ isGuest: false })
 }));
-vi.mock('../../src/hooks/useSettings', () => ({
-    useSettings: () => ({ handleExportCSV: vi.fn(), handleDeleteAccount: vi.fn() })
+vi.mock('../../src/hooks/useGuestSettings', () => ({
+    useGuestSettings: () => ({ handleExportCSV: vi.fn(), handleDeleteAccount: vi.fn() })
 }));
 vi.mock('../../src/hooks/useScrollLock', () => ({
     useScrollLock: vi.fn()

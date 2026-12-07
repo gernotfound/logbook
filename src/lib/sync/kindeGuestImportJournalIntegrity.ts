@@ -2,7 +2,7 @@ import equal from 'fast-deep-equal';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import { projectDocuments, applyRemoteDocuments } from './documentProjection';
 import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
 import { diffDocuments, applySemanticOperations } from './semanticProjection';
@@ -10,7 +10,7 @@ import { sequenceOperationsForBoundedTransactions } from './syncBatching';
 import type { LocalEnvelope } from './localEnvelopeValidation';
 
 const normalize = (data: UserData) =>
-    removeUndefinedValuesForFirestore(UserDataSchema.parse(data) as UserData);
+    sanitizeDocumentValues(UserDataSchema.parse(data) as UserData);
 
 /**
  * The first guest import is the *first causal change* on an empty D1 replica.

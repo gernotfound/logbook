@@ -8,6 +8,7 @@ const headers = readFileSync('cloudflare/_headers', 'utf8');
 const vite = readFileSync('vite.config.ts', 'utf8');
 const sw = readFileSync('src/sw.ts', 'utf8');
 const productionWorkflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
+const assetBuild = readFileSync('scripts/build-cloudflare-assets.mjs', 'utf8');
 
 const authorizedWorkerFirst = [
   '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
@@ -71,6 +72,13 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
   failures.push('Cloudflare release must publish exact verified current main to thelogbook.me');
 }
 
+if (/\bVITE_(?:FIREBASE_[A-Z_]+|RECAPTCHA_ENTERPRISE_SITE_KEY|ACCOUNT_(?:DELETION_API_ORIGIN|INACTIVITY_TRACKING))\b/.test(productionWorkflow) ||
+    !assetBuild.includes('env: withoutLegacyBackend(process.env)') ||
+    !productionWorkflow.includes('test -n "${expected_csp}"') ||
+    !productionWorkflow.includes('test "${served_csp}" = "${expected_csp}"')) {
+  failures.push('Cloudflare build must exclude retired providers and smoke must compare the exact live CSP');
+}
+
 // The reviewed public policy is independent of the retired Hosting manifest.
 // Keep an explicit oracle so missing or weakened headers fail closed.
 const requiredSecurityHeaders = [
@@ -92,7 +100,7 @@ const requiredSecurityHeaders = [
   ],
   [
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://content-firebaseappcheck.googleapis.com https://firebaseappcheck.googleapis.com https://firebaseinstallations.googleapis.com https://firebase.googleapis.com https://apis.google.com https://www.google.com https://logbook-gnf.vercel.app; img-src 'self' data: blob: https://lh3.googleusercontent.com; frame-src 'self' https://logbook-db-98cc4.firebaseapp.com https://www.google.com https://accounts.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://thelogbook.kinde.com; object-src 'none'; worker-src 'self'; upgrade-insecure-requests;"
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://thelogbook.kinde.com; object-src 'none'; worker-src 'self'; upgrade-insecure-requests;"
   ]
 ];
 const globalHeaders = headers.split(/\r?\n\s*\r?\n/, 1)[0].split(/\r?\n/);
@@ -115,6 +123,10 @@ if (/Access-Control-Allow-Origin:\s*\*/i.test(headers)) failures.push('Wildcard 
 if (!sw.includes('denylist:') || !sw.includes('__')) failures.push('SW must exclude Firebase helper namespace');
 if (!vite.includes('CLOUDFLARE_APP_ORIGIN') || !vite.includes('transformIndexHtml')) {
   failures.push('Canonical HTML must be transformed before PWA precache generation');
+}
+if (!vite.includes('envDir: cloudflareOrigin ? false : undefined') ||
+    !assetBuild.includes('env: withoutLegacyBackend(process.env)')) {
+  failures.push('Cloudflare static build must disable dotenv and scrub inherited Firebase/Vercel env');
 }
 // The current app routes by root query parameters, not pathname. Absent
 // assets and unsupported deep links must fail on the static edge without

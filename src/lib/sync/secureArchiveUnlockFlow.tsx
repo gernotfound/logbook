@@ -3,12 +3,12 @@ import { SecureVaultPrompt } from './SecureVaultPrompt';
 import { isVaultUnlocked, lockVault } from './secureArchiveSession';
 import { createAndMigrateVault } from './secureArchiveMigration';
 import { normalizeStorageOwner } from './owner';
-import { isLocalPurgePending } from './localPurgeFence';
+import { isLocalPurgeIncomplete } from './localPurgeFence';
 
 type PendingReadiness = { promise: Promise<void>; cancel: () => void };
 const active = new Map<string, PendingReadiness>();
 /**
- * Called only after the guest generation or Firebase UID has been established.
+ * Called only after the guest generation or authenticated owner has been established.
  * No extra user credential is required. The DEK is unwrapped with the local
  * non-extractable Web Crypto device key after ownership has been checked.
  */
@@ -49,9 +49,12 @@ export function ensureLocalVaultReady(requestedOwner: string): Promise<void> {
         if (finished || busy) return;
         busy = true;
         try {
-            if (isLocalPurgePending(owner)) {
-                const { resumeInterruptedLocalPurge } = await import('../db/db_account');
+            // A completed purge is a provisioning fence, not pending deletion.
+            if (isLocalPurgeIncomplete(owner)) {
+                const { resumeInterruptedLocalPurge } = await import('../db/localPurgeRecovery');
+                if (finished) return;
                 await resumeInterruptedLocalPurge(owner);
+                if (finished) return;
             }
             // Always reconcile the mirrored control under the vault Web Lock
             // before considering a missing primary to be an empty archive.

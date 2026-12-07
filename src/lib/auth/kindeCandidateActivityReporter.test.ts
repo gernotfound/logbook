@@ -86,6 +86,24 @@ describe('candidate activity reporter (explicit foreground only)', () => {
         expect(send).toHaveBeenCalledTimes(2);
     });
 
+    it('does not acknowledge in-flight activity after a Kinde session replacement', async () => {
+        let finish!: (response: Response) => void;
+        const send = vi.fn<typeof fetch>().mockImplementationOnce(() =>
+            new Promise(resolve => { finish = resolve; })).mockImplementation(async () => reply());
+        const old = make(send);
+        const pending = old(() => true);
+        expect(send).toHaveBeenCalledTimes(1);
+
+        csrf = B;
+        finish(reply());
+        await expect(pending).resolves.toBe('unavailable');
+        await expect(old(() => true)).resolves.toBe('skipped');
+
+        const replacement = make(send, B);
+        await expect(replacement(() => true)).resolves.toBe('recorded');
+        expect(send).toHaveBeenCalledTimes(2);
+    });
+
     it('does not publish a receipt to a stale caller even when the request succeeded', async () => {
         let current = true;
         const send = vi.fn<typeof fetch>().mockImplementationOnce(async () => {

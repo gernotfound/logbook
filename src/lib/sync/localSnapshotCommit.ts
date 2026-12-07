@@ -4,7 +4,7 @@ import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { generateId } from '../utils/date';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import equal from 'fast-deep-equal';
 import { type SemanticOperation, diffDocuments, applySemanticOperations } from './semanticProjection';
 import { projectDocuments, applyRemoteDocuments } from './documentProjection';
@@ -78,7 +78,7 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
         const currentData = structuredClone(parse(current?.data ?? callerBase));
         const pendingConflicts = localMetadata === undefined
             ? currentData.pendingConflicts
-            : removeUndefinedValuesForFirestore(desired.pendingConflicts);
+            : sanitizeDocumentValues(desired.pendingConflicts);
         const baseDocs = projectDocuments(callerBase, catalog);
         const desiredDocs = projectDocuments(desired, catalog);
         const actorId = current?.replica?.slot ?? current?.actorId ?? generateId('actor');
@@ -94,7 +94,7 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
             }
             // A no-op must not reseal or rewrite a validated durable journal.
             if (current) {
-                if (localMetadata === undefined || equal(removeUndefinedValuesForFirestore(currentData.pendingConflicts), pendingConflicts)) return raw;
+                if (localMetadata === undefined || equal(sanitizeDocumentValues(currentData.pendingConflicts), pendingConflicts)) return raw;
                 // A local-only merge changes the preview token, never the cloud dot.
                 return { ...current, data: parse({ ...currentData, pendingConflicts }), revision: current.revision + 1 };
             }

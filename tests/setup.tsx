@@ -160,6 +160,9 @@ import { readLegacyAuthenticatedIdentity } from '../src/contexts/auth/legacyIden
 import { AuthContext, defaultAuthContext } from '../src/contexts/AuthContextDef';
 import { auth } from '../src/lib/firebase';
 import { authenticatedIdentitySource } from '../src/lib/sync/authenticatedIdentitySource';
+import { installLegacyJournalWriter } from '../src/lib/sync/journalTransport';
+import { legacyJournalWriter } from '../src/contexts/auth/legacyJournalWriter';
+import { readGuestMigrationSyncRecovery } from '../src/lib/auth/guestMigrationSyncRecovery';
 import { useAppStore } from '../src/store/useAppStore';
 import type { UserData } from '../src/types';
 
@@ -167,13 +170,17 @@ import type { UserData } from '../src/types';
 // Production Firebase imports never install a reader. Tests that exercise
 // Kinde-first with NO legacy provider explicitly opt out of this fixture.
 let releaseLegacyFixture: (() => void) | null = null;
+let releaseLegacyWriter: (() => void) | null = null;
 export function releaseLegacyTestIdentityReader(): void {
+  releaseLegacyWriter?.();
+  releaseLegacyWriter = null;
   releaseLegacyFixture?.();
   releaseLegacyFixture = null;
 }
 beforeEach(() => {
   releaseLegacyTestIdentityReader();
-  releaseLegacyFixture = authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity);
+  releaseLegacyFixture = authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity, readGuestMigrationSyncRecovery);
+  releaseLegacyWriter = installLegacyJournalWriter(legacyJournalWriter);
 });
 afterEach(() => releaseLegacyTestIdentityReader());
 

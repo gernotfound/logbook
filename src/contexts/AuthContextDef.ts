@@ -1,5 +1,5 @@
-import { createContext } from 'react';
-import type { User } from 'firebase/auth';
+import { createContext, type ComponentType } from 'react';
+import type { LegacyAuthenticatedPrincipal } from '../lib/auth/legacyAuthenticatedPrincipal';
 
 type LogoutOptions = { mode: 'normal' | 'force'; skipConfirm?: boolean };
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
@@ -8,10 +8,14 @@ export type EmailVerificationRefreshResult = 'verified' | 'pending' | 'stale';
 export type EmailVerificationSendResult = 'sent' | 'already-verified' | 'stale';
 
 export interface AuthContextType {
-    currentUser: User | null;
+    currentUser: LegacyAuthenticatedPrincipal | null;
     loading: boolean;
     isGuest: boolean;
     guestMigrationStatus: GuestMigrationStatus;
+    legacyGuestMigrationRecovery: ComponentType<{
+        isGuest: boolean;
+        retryGuestMigration: (policy?: GuestMigrationPolicy) => Promise<void>;
+    }> | null;
     emailVerificationRequired: boolean;
     login: (guestPolicy?: GuestMigrationPolicy) => Promise<void>;
     loginAsGuest: (stillCurrent?: () => boolean) => Promise<void>;
@@ -30,6 +34,7 @@ export const defaultAuthContext: AuthContextType = {
     loading: false,
     isGuest: false,
     guestMigrationStatus: 'idle',
+    legacyGuestMigrationRecovery: null,
     emailVerificationRequired: false,
     login: async () => {},
     loginAsGuest: async () => {},
