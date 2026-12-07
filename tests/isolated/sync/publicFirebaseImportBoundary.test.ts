@@ -219,6 +219,7 @@ describe('public guest static import closure', () => {
         // capability; UID alone must not satisfy the trusted consent seam.
         const principal = readFileSync('src/lib/auth/legacyAuthenticatedPrincipal.ts', 'utf8');
         expect(principal).toContain('readonly uid: string');
+        expect(principal).toContain('readonly email?: string | null');
         expect(principal).toContain('getIdToken: (forceRefresh?: boolean) => Promise<string>');
         expect(readFileSync('src/lib/healthConsentFirebaseTransport.ts', 'utf8'))
             .toContain('user.getIdToken()');
