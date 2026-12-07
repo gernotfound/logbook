@@ -6,6 +6,7 @@ import { isAccountDeletionPending } from '../lib/sync/accountGate';
 import { useAppStore } from '../store/useAppStore';
 import { UserData } from '../types';
 import { AuthContext } from './AuthContextDef';
+import { LegacyGuestMigrationFailureGate } from '../components/UI/LegacyGuestMigrationFailureGate';
 import { useDialogStore } from '../store/useDialogStore';
 import { useEmailAuthActions } from './auth/useEmailAuthActions';
 import { useGoogleAuthActions } from './auth/useGoogleAuthActions';
@@ -426,7 +427,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }, [isGuestActiveStrict, setSyncing]);
 
     const value = useMemo(() => ({
-        legacyGuestMigrationRecovery: true,
+        legacyGuestMigrationRecovery: LegacyGuestMigrationFailureGate,
         currentUser,
         loading,
         isGuest,

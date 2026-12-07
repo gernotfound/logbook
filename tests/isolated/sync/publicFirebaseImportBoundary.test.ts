@@ -117,8 +117,12 @@ describe('public guest static import closure', () => {
         const app = readFileSync('src/App.tsx', 'utf8');
         expect(app).toContain("import('./components/UI/GuestHealthConsentSuspended')");
         expect(app).not.toContain("import('./components/UI/HealthConsentSuspended')");
-        expect(app).toContain("import('./components/UI/LegacyGuestMigrationFailureGate')");
-        expect(app).not.toContain("import { LegacyGuestMigrationFailureGate }");
+        // A lazy import from App still ships a public chunk and can enter the
+        // service worker precache. Only the retired provider may import this UI.
+        expect(app).not.toContain('LegacyGuestMigrationFailureGate');
+        expect(app).not.toContain("import('./components/UI/LegacyGuestMigrationFailureGate')");
+        expect(readFileSync('src/contexts/AuthContext.tsx', 'utf8'))
+            .toContain("import { LegacyGuestMigrationFailureGate }");
         expect(inspectStaticGraph(['src/hooks/useSettings.ts']).violations.some(trace =>
             trace.includes('src/hooks/useSettingsAccountActions.ts'))).toBe(true);
     });
