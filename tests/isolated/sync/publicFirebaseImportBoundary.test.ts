@@ -45,8 +45,18 @@ function resolveSource(importer: string, specifier: string): string | null {
     return null;
 }
 
-function imports(text: string, followDynamic = false): string[] {
-    const program = parse(text, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] }).program;
+function imports(text: string, followDynamic = false, filename = 'snippet.ts'): string[] {
+    // .ts generics may begin with <T>; parsing every module in TSX mode
+    // misclassifies them as JSX even though the source compiles normally.
+    const plugins = /\\.[jt]sx$/.test(filename)
+        ? (['typescript', 'jsx'] as const)
+        : (['typescript'] as const);
+    let program: ReturnType<typeof parse>['program'];
+    try {
+        program = parse(text, { sourceType: 'unambiguous', plugins: [...plugins] }).program;
+    } catch (error) {
+        throw new Error(`Impossibile analizzare il modulo ${filename}`, { cause: error });
+    }
     const result: string[] = [];
     for (const node of program.body) {
         if (node.type === 'ImportDeclaration') {
@@ -103,7 +113,7 @@ function inspectStaticGraph(roots: readonly string[], followDynamic = false): { 
         const current = pending.pop()!;
         if (checked.has(current.path)) continue;
         checked.add(current.path);
-        for (const specifier of imports(readFileSync(current.path, 'utf8'), followDynamic)) {
+        for (const specifier of imports(readFileSync(current.path, 'utf8'), followDynamic, current.path)) {
             if (specifier === '<dynamic-import-without-literal>'
                 || /^(?:firebase(?:\/|$)|@firebase\/|firebase-admin(?:\/|$))/.test(specifier)) {
                 violations.push([...current.trace, specifier].join(' -> '));
