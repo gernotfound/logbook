@@ -12,9 +12,8 @@ const buildSha = process.env.LOGBOOK_BUILD_SHA || process.env.EXPECTED_SHA || pr
 const buildHash = buildSha.slice(0, 7)
 const buildTime = new Date().toISOString()
 
-// Only Firebase's account/data/App Check SDKs belong in the client. Reject
-// Firebase analytics/monitoring (including compat entry points) and OpenTelemetry
-// instrumentation/exporters in every emitted chunk, including lazy-loaded ones.
+// Legacy SDKs remain available for isolated tests, not for the public Cloudflare PWA.
+// Every emitted chunk, including lazy-loaded chunks, must reject diagnostics.
 const forbiddenDiagnosticModule = /(?:^|\/)node_modules\/(?:(?:@firebase\/|firebase\/(?:compat\/)?)(?:analytics|crashlytics|performance)(?:-compat)?(?:\/|$)|@opentelemetry\/(?!api(?:\/|$))[^/]+(?:\/|$))/i;
 
 export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): void {
@@ -22,6 +21,23 @@ export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): v
     const normalized = id.replaceAll('\\', '/');
     if (forbiddenDiagnosticModule.test(normalized)) {
       throw new Error(`External client error monitoring module forbidden in production bundle: ${normalized}`);
+    }
+  }
+}
+
+// Check Rollup's actual module IDs, not generated filenames: a lazy module can
+// enter an asset upload even when the guest never navigates to it.
+const retiredPublicProviderPackage = /(?:^|\/)node_modules\/(?:@firebase|firebase|firebase-admin)(?:\/|$)/i;
+const retiredPublicProviderSource = /(?:^|\/)src\/(?:contexts\/AuthContext\.tsx|lib\/(?:firebase\.ts|appCheck\.ts|backendApi\.ts|healthConsentFirebaseTransport\.ts|healthDataErasureTransport\.ts|db\/(?:db_account\.ts|accountDeletionTransport\.ts)|catalog\/firestoreCatalogAdapter\.ts|sync\/firebaseReplicaProtocol\.ts))(?:\?|$)/i;
+const retiredVercelServerSource = /(?:^|\/)(?:api\/[^/]+|server\/accountDeletion\/[^/]+)\.[cm]?[jt]s(?:\?|$)/i;
+
+export function assertNoRetiredPublicProviders(moduleIds: Iterable<string>): void {
+  for (const id of moduleIds) {
+    const normalized = id.replaceAll('\\', '/');
+    if (retiredPublicProviderPackage.test(normalized) ||
+        retiredPublicProviderSource.test(normalized) ||
+        retiredVercelServerSource.test(normalized)) {
+      throw new Error(`Firebase/Vercel module forbidden in public Cloudflare bundle: ${normalized}`);
     }
   }
 }
@@ -61,6 +77,7 @@ export default defineConfig({
           entry.type === 'chunk' ? Object.keys(entry.modules) : [],
         );
         assertNoBundledClientDiagnostics(modules);
+        if (cloudflareOrigin) assertNoRetiredPublicProviders(modules);
       },
     },
     VitePWA({
@@ -77,10 +94,10 @@ export default defineConfig({
         swSrc: 'src/sw.ts',
         // The web manifest is added separately by the PWA plugin.
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        // The public guest/Kinde shell does not import these legacy SDK
-        // chunks. Keep them available online without installing them in
-        // every offline guest PWA cache.
-        globIgnores: ['social-share.png', '**/assets/firebase-*.js'],
+        // Non-Cloudflare builds still exercise the legacy adapter in isolated
+        // tests; never precache its SDK chunks on those runs.
+        // Cloudflare builds reject those modules before asset publication.
+        globIgnores: ['social-share.png', ...(!cloudflareOrigin ? ['**/assets/firebase-*.js'] : [])],
       },
       manifest: {
         id: basePath,
@@ -150,9 +167,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/firebase/auth')) return 'firebase-auth';
-          if (id.includes('node_modules/firebase/firestore')) return 'firebase-firestore';
-          if (id.includes('node_modules/firebase')) return 'firebase-core';
+          if (!cloudflareOrigin) {
+            if (id.includes('node_modules/firebase/auth')) return 'firebase-auth';
+            if (id.includes('node_modules/firebase/firestore')) return 'firebase-firestore';
+            if (id.includes('node_modules/firebase')) return 'firebase-core';
+          }
           if (id.includes('chart.js') || id.includes('react-chartjs-2')) return 'chartjs';
           if (id.includes('node_modules/zod')) return 'vendor-zod';
           if (id.includes('node_modules/date-fns')) return 'vendor-dates';
