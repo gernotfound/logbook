@@ -48,7 +48,7 @@ function resolveSource(importer: string, specifier: string): string | null {
 function imports(text: string, followDynamic = false, filename = 'snippet.ts'): string[] {
     // .ts generics may begin with <T>; parsing every module in TSX mode
     // misclassifies them as JSX even though the source compiles normally.
-    const plugins = /\\.[jt]sx$/.test(filename)
+    const plugins = /\.[jt]sx$/.test(filename)
         ? (['typescript', 'jsx'] as const)
         : (['typescript'] as const);
     let program: ReturnType<typeof parse>['program'];
