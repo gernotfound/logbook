@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import viteConfig, { assertNoBundledClientDiagnostics, assertNoRetiredPublicProviders } from '../../vite.config';
+import viteConfig, { assertNoBundledClientDiagnostics, assertNoRetiredPublicProviders, resolvePublicBuildSha } from '../../vite.config';
 
 it('allows only the ordinary Firebase client SDK and inert OpenTelemetry API', () => {
   expect(() => assertNoBundledClientDiagnostics([
@@ -68,6 +68,20 @@ it.each([
   '/work/node_modules/firebase-admin/app/index.js',
   '/work/node_modules/nested/node_modules/@firebase/firestore/dist/index.js',
   'C:\\work\\node_modules\\firebase\\firestore\\dist\\index.js',
+  '/work/src/lib/db.ts',
+  '/work/src/lib/_dbBase.ts',
+  '/work/src/lib/cloudPayloadLegacy.ts',
+  '/work/src/lib/healthConsentRecovery.ts',
+  '/work/src/lib/healthConsentLegacyIdentity.ts',
+  '/work/src/lib/db/backupSnapshot.ts',
+  '/work/src/lib/db/backupSnapshotLegacy.ts',
+  '/work/src/lib/sync/transactionWriter.ts',
+  '/work/src/lib/sync/replicateJournal.ts',
+  '/work/src/lib/sync/cloudAccountKeyAccess.ts',
+  '/work/src/contexts/AuthContextDef.ts',
+  '/work/src/contexts/auth/legacyIdentityReader.ts',
+  '/work/src/contexts/auth/legacyJournalWriter.ts',
+  '/work/src/contexts/auth/migrateGuestAccount.ts',
   '/work/src/lib/firebase.ts',
   '/work/src/lib/appCheck.ts',
   '/work/src/lib/backendApi.ts',
@@ -80,6 +94,9 @@ it.each([
   '/work/src/contexts/AuthContext.tsx',
   '/work/api/account-deletion.ts',
   '/work/server/accountDeletion/runner.ts',
+  '/work/server/accountDeletion/nested/cleanup.mjs',
+  '/work/api/deletion/legacy.ts',
+  '/work/src/lib/db.ts?rollup-module',
 ])('rejects retired provider module in a public emitted chunk: %s', id => {
   expect(() => assertNoRetiredPublicProviders([id]))
     .toThrow(/Firebase\/Vercel module forbidden in public Cloudflare bundle/);
@@ -119,4 +136,18 @@ it('wires the public provider guard into the actual Rollup generateBundle hook',
   };
   expect(() => guard!.generateBundle({}, injectedLazyBundle))
     .toThrow(/Firebase\/Vercel module forbidden in public Cloudflare bundle/);
+});
+
+it('uses only GitHub or explicitly supplied Cloudflare release revisions, never a Vercel SHA', () => {
+  expect(resolvePublicBuildSha({ VERCEL_GIT_COMMIT_SHA: 'retired-deploy' })).toBe('dev');
+  expect(resolvePublicBuildSha({ VERCEL_GIT_COMMIT_SHA: 'retired-deploy', GITHUB_SHA: 'github-commit' }))
+    .toBe('github-commit');
+  expect(resolvePublicBuildSha({
+    LOGBOOK_BUILD_SHA: 'verified-main',
+    EXPECTED_SHA: 'candidate',
+    GITHUB_SHA: 'github-commit',
+    VERCEL_GIT_COMMIT_SHA: 'retired-deploy',
+  })).toBe('verified-main');
+  expect(resolvePublicBuildSha({ EXPECTED_SHA: 'exact-candidate', GITHUB_SHA: 'github-commit' }))
+    .toBe('exact-candidate');
 });
