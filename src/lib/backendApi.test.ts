@@ -59,8 +59,8 @@ describe('trusted backend API origin', () => {
     vi.stubEnv('VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://backend.example.test/');
     const { BACKEND_API_ORIGIN, trustedBackendUrl } = await import('./backendApi');
     expect(BACKEND_API_ORIGIN).toBe('https://backend.example.test');
-    expect(trustedBackendUrl('/api/health-consent-export?collection=checkpoint'))
-      .toBe('https://backend.example.test/api/health-consent-export?collection=checkpoint');
+    expect(trustedBackendUrl('/api/health-consent'))
+      .toBe('https://backend.example.test/api/health-consent');
   });
 
   it.each([

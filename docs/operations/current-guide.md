@@ -4,6 +4,12 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro dell'export post-revoca Firebase/Vercel (PR #1725, candidato)
+
+Il vecchio `api/health-consent-export.ts` e l'unico reader server `server/healthConsent/export.ts` leggevano in pagine ciphertext Firestore per l'esportazione dopo revoca. Unico client: `withdrawnBackupTransport.ts` dal vecchio `backupSnapshotLegacy.ts`, non montato nella PWA guest/Kinde. Il candidato ritira endpoint, helper, trasporto browser e suite specifica; `vercel.json` e il checker M7 impediscono di ripristinare accidentalmente questa Function. Il lettore backup Firebase **conservato per i test storici** ora fallisce chiuso se il consenso trusted non è attivo: non ripiega su Firestore quando è `withdrawn`, `unregistered` o in errore. Nessuna lettura privilegiata, nuova ADK o ACK fittizio. Le prove negative sono in `health_consent_backup_routing.test.ts`.
+
+La baseline Kinde non riceve gli UID Firebase. Il backup **completo prima della revoca** è un percorso distinto (`kindeCandidatePortableBackup.ts`, Backup Schema 3), mentre dopo revoca `kindeCandidateRightsExport.ts` può restituire **solo** documenti ancora disponibili in D1, marcati `not-proven-after-withdrawal` e non ripristinabili. Restano valide le suite Kinde di accesso per diritti, AEAD, sessione, cancellazione e integrità del backup. Questa non è una promessa di equivalenza di completezza *dopo* revoca, né un GO fitness. Il job Firestore di revoca/erasure resta operativo nel repository: nessuna chiave, dato di test o record storico viene modificato dalla rimozione dell'endpoint. La dismissione dell'eventuale Function distribuita richiede un controllo e permesso provider separati.
+
 ## CF-09 — ritiro emissione ADK Firebase/Vercel (PR #1725, candidato)
 
 Il trasporto `src/lib/sync/cloudAccountKeyAccess.ts` resta soltanto nel ramo account **legacy, non montato**: usa Firebase Auth e App Check e non è un adapter Kinde. Il suo unico servizio di emissione chiavi era `api/cloud-key.ts` → `server/cloudKeys/accountDataKey.ts` → `accountKeyEnvelope.ts`. Dopo verifica dei chiamanti il candidato ritira questi tre file, la Function Vercel, il test dell'endpoint e quello dell'envelope (con i tre moduli di casi associati). Il checker M7 ne vieta il ritorno. Il codice non crea né migra utenti, consensi, ADK o chiavi cifrate dal vecchio sistema.

@@ -42,7 +42,6 @@ const expectedFunctionDurations = {
   'api/account-deletion-cron.ts': 300,
   'api/account-deletion-device.ts': 30,
   'api/account-deletion.ts': 300,
-  'api/health-consent-export.ts': 30,
   'api/health-consent.ts': 30,
   'api/health-data-erasure.ts': 300,
 };
@@ -60,6 +59,12 @@ for (const [path, maxDuration] of Object.entries(expectedFunctionDurations)) {
   if (vercel.functions?.[path]?.maxDuration !== maxDuration) {
     failures.push(`${path} must have maxDuration ${maxDuration}`);
   }
+}
+if (existsSync('api/health-consent-export.ts')
+  || vercel.functions?.['api/health-consent-export.ts']
+  || existsSync('server/healthConsent/export.ts')
+  || existsSync('src/lib/db/withdrawnBackupTransport.ts')) {
+  failures.push('retired Firebase withdrawn-health export transport must not reappear');
 }
 if (existsSync('api/cloud-key.ts')
   || vercel.functions?.['api/cloud-key.ts']
