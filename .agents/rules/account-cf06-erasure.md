@@ -32,6 +32,8 @@ L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recove
 
 La UI fitness candidata avvia la cancellazione account con conferma esplicita, CSRF e sessione fissata, poi verifica l’archivio prima di navigare alla riautenticazione Kinde. La ricevuta è leggibile anche dopo la fine della sessione su richiesta del browser. Un esito privo di prova non autorizza alcun purge locale. Il bootstrap pubblico resta identity-only e il flag Worker per la cancellazione manuale è separato.
 
+**Guard browser candidato 07/12/2026 — verifica di parità con il Worker:** `requestKindeCandidateAccountDeletion` accetta il link di riautenticazione solo se contiene gli **11 parametri OAuth esatti** emessi da `authorizeUrl` nel Worker: `state`, `nonce` e `code_challenge` monouso nel formato canonico da 32 byte; `response_type=code`, `client_id`, `audience`, `scope=openid email profile`, `redirect_uri` di cancellazione first-party, `code_challenge_method=S256`, `prompt=login`, `max_age=0`. Rifiuta assenze, duplicati, parametri aggiuntivi, issuer/porta/callback estranei e prove malformate; anche dopo la risposta ricontrolla cookie CSRF e sessione catturata. Il Worker rimane l'unica fonte della prova persistita e dell'`auth_time` firmato: la validazione della URL è un confine sintattico client, **non** una prova di riautenticazione o autorizzazione alla cancellazione. Test positivi e negativi sul client e prove OAuth/SQL Worker rimangono separati; non abilita flag, cron, DELETE provider o cleanup locale.
+
 **Enrollment del riferimento Kinde (candidato 30/11/2026):** il callback
 OAuth verificato può ora chiamare `createKindeErasureTargetWriter` prima di
 emettere la sessione, recuperando UID/epoch dalla lettura primaria del
