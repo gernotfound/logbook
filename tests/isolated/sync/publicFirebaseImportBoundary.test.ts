@@ -213,7 +213,7 @@ describe('public guest static import closure', () => {
             'src/lib/healthConsent.ts',
             'src/lib/healthConsentLegacyIdentity.ts',
         ]) {
-            expect(readFileSync(path, 'utf8'), path).not.toMatch(/from ['"]firebase\\/auth['"]/);
+            expect(readFileSync(path, 'utf8'), path).not.toMatch(/from ['"]firebase\/auth['"]/);
         }
         // A legacy provider must still supply an identity and fresh-token
         // capability; UID alone must not satisfy the trusted consent seam.
