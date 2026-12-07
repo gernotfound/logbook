@@ -214,14 +214,7 @@ export async function logoutAndPurgeAccount(
     });
 }
 
-export async function resumeInterruptedLocalPurge(owner: string): Promise<void> {
-    if (!isLocalPurgeIncomplete(owner)) return;
-    await purgeOwnerLocalData(owner, true, {
-        preflight: async () => {},
-        afterFence: async () => { assertPurgeIdentitySafe(owner, true); },
-        assertStillSafe: () => assertPurgeIdentitySafe(owner, true),
-    });
-}
+
 
 const ACCOUNT_DELETION_INITIAL_OBSERVE_MS = 7500;
 

@@ -44,8 +44,9 @@ describe('Retired usage analytics boundary', () => {
     expect(csp).toBeDefined();
     expect(csp).not.toContain('googletagmanager.com');
     expect(csp).not.toContain('google-analytics.com');
-    // Keep Firebase Auth and App Check operational.
-    expect(csp).toContain('identitytoolkit.googleapis.com');
-    expect(csp).toContain('firebaseappcheck.googleapis.com');
+    // The guest/Kinde frontend has no external Firebase identity transport.
+    expect(csp).not.toContain('identitytoolkit.googleapis.com');
+    expect(csp).not.toContain('firebaseappcheck.googleapis.com');
+    expect(csp).toMatch(/(?:^|; )connect-src 'self';/);
   });
 });
