@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { User } from 'firebase/auth';
 import type { UserData } from '../../src/types';
 
 const fixture = vi.hoisted(() => ({
@@ -29,7 +28,6 @@ vi.mock('../../src/lib/sync/session', () => ({
 // when regular authenticated hydration has not populated the Zustand view.
 vi.mock('../../src/lib/healthConsent', () => ({ currentHealthConsentStatus: () => fixture.consent }));
 vi.mock('../../src/lib/sync/localRepository', () => ({ readLocal: fixture.readLocal }));
-vi.mock('../../src/lib/db/backupSnapshot', () => ({ collectBackupSnapshot: fixture.collectSnapshot, hasDeviceRecoveryBackupSource: fixture.hasRecoverySource }));
 vi.mock('../../src/store/useAppStore', () => {
     const useAppStore = Object.assign(
         (selector: (state: unknown) => unknown) => selector(fixture.state),
@@ -45,12 +43,18 @@ vi.mock('../../src/lib/export', () => ({
     },
 }));
 
-import { useSettingsTransfers } from '../../src/hooks/useSettingsTransfers';
+import { useArchiveTransfers } from '../../src/hooks/useArchiveTransfers';
 import { useDialogStore } from '../../src/store/useDialogStore';
 import { UserDataSchema } from '../../src/lib/schema';
 
 const empty = () => UserDataSchema.parse({}) as UserData;
-const owner = { uid: 'backup-uid' } as User;
+const owner = { uid: 'backup-uid' };
+const useTransfersUnderTest = () => useArchiveTransfers({
+    currentUser: owner,
+    isGuest: false,
+    collectSnapshot: fixture.collectSnapshot,
+    hasDeviceRecoveryBackupSource: fixture.hasRecoverySource,
+});
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -77,7 +81,7 @@ describe('owner-scoped asynchronous share export feedback', () => {
                     ? resolve({ cyclesCount: 1, routinesCount: 2, libraryCount: 3 })
                     : reject(new Error('old account export failed'));
             }));
-            const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+            const { result } = renderHook(() => useTransfersUnderTest());
             let exporting!: Promise<void>;
             act(() => { exporting = result.current.handleExportShare(); });
             await vi.waitFor(() => expect(fixture.exportShare).toHaveBeenCalledOnce());
@@ -100,7 +104,7 @@ describe('quarantined workout device backup', () => {
             owner: fixture.owner, data: empty(), coverage: { scope: 'device', months: [] },
             recovery: { device: recovered },
         });
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
 
         expect(useDialogStore.getState().showConfirm)
@@ -117,7 +121,7 @@ describe('quarantined workout device backup', () => {
 
     it('refuses an empty backup when no durable archive or device workout exists', async () => {
         fixture.state.localPersistenceBlocked = true;
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
         expect(useDialogStore.getState().showAlert)
             .toHaveBeenCalledWith(expect.stringContaining('nessun archivio o dato di recupero leggibile'));
@@ -131,7 +135,7 @@ describe('quarantined workout device backup', () => {
         const data = empty();
         fixture.readLocal.mockResolvedValue({ owner: fixture.owner, data, pending: [] });
         vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValueOnce(false);
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
         expect(fixture.collectSnapshot).not.toHaveBeenCalled();
         expect(fixture.exportBackup).not.toHaveBeenCalled();
@@ -145,7 +149,7 @@ describe('quarantined workout device backup', () => {
             fixture.current = false;
             return true;
         });
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
         expect(fixture.collectSnapshot).not.toHaveBeenCalled();
         expect(fixture.exportBackup).not.toHaveBeenCalled();
@@ -159,7 +163,7 @@ describe('quarantined workout device backup', () => {
             owner: fixture.owner, data: empty(), coverage: { scope: 'device', months: [] },
             recovery: { device: privateWitness },
         });
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
         expect(fixture.exportBackup).toHaveBeenCalledWith(
             expect.anything(), { uid: 'backup-uid' },
@@ -175,7 +179,7 @@ describe('quarantined workout device backup', () => {
             owner: fixture.owner, data: empty(), coverage: { scope: 'device', months: [] },
             recovery: { device: {} },
         });
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
         expect(fixture.exportBackup).not.toHaveBeenCalled();
         expect(useDialogStore.getState().showAlert)
@@ -185,7 +189,7 @@ describe('quarantined workout device backup', () => {
     it('does not silently skip an unreadable encrypted workout', async () => {
         fixture.state.localPersistenceBlocked = true;
         fixture.hasRecoverySource.mockImplementationOnce(() => { throw new Error('Ciphertext non leggibile'); });
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
         expect(fixture.collectSnapshot).not.toHaveBeenCalled();
         expect(fixture.exportBackup).not.toHaveBeenCalled();
@@ -197,7 +201,7 @@ describe('quarantined workout device backup', () => {
 describe('backup rights export with no local archive', () => {
     it('never offers or creates a synthetic empty device backup after a cloud error', async () => {
         fixture.collectSnapshot.mockRejectedValueOnce(new Error('Cloud non disponibile'));
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
 
         expect(fixture.collectSnapshot).toHaveBeenCalledTimes(1);
@@ -214,7 +218,7 @@ describe('backup rights export with no local archive', () => {
             owner: fixture.owner, data: empty(), coverage: { scope: 'cloud-and-device', months: [] },
             recovery: { cloudDocuments: {} },
         });
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
 
         expect(fixture.collectSnapshot).toHaveBeenCalledTimes(1);
@@ -231,7 +235,7 @@ describe('backup rights export with no local archive', () => {
         fixture.collectSnapshot
             .mockRejectedValueOnce(new Error('Cloud non disponibile'))
             .mockResolvedValueOnce({ owner: fixture.owner, data, coverage: { scope: 'device', months: [] }, recovery: {} });
-        const { result } = renderHook(() => useSettingsTransfers({ currentUser: owner, isGuest: false }));
+        const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
 
         expect(useDialogStore.getState().showConfirm).toHaveBeenCalledWith(expect.stringContaining('solo i dati presenti'));
