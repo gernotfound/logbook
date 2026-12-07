@@ -4,6 +4,14 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro emissione ADK Firebase/Vercel (PR #1725, candidato)
+
+Il trasporto `src/lib/sync/cloudAccountKeyAccess.ts` resta soltanto nel ramo account **legacy, non montato**: usa Firebase Auth e App Check e non è un adapter Kinde. Il suo unico servizio di emissione chiavi era `api/cloud-key.ts` → `server/cloudKeys/accountDataKey.ts` → `accountKeyEnvelope.ts`. Dopo verifica dei chiamanti il candidato ritira questi tre file, la Function Vercel, il test dell'endpoint e quello dell'envelope (con i tre moduli di casi associati). Il checker M7 ne vieta il ritorno. Il codice non crea né migra utenti, consensi, ADK o chiavi cifrate dal vecchio sistema.
+
+Il percorso di custodia **sostitutivo candidato** è `cloudflare/api/cloud-key-worker.mjs` + `cloud-key-store.mjs` + `cloud-key-crypto.mjs`, chiamato da `cloudflareAccountKeyCandidate.ts`: AuthGate/CSRF, owner/consenso/epoch e registro Recovery indipendente, una sola ADK per owner, rifiuto di ciphertext senza chiave, lost-ACK e recheck post-decrypt. Le suite `cf05-cloud-key-custody.node.mjs`, `cf05-cloud-key-http*.node.mjs`, `cf05-cloud-key-http-rights.node.mjs` e i test di recupero cold D1 rimangono nel gate Kinde/Workers. **Non** è un trasferimento delle chiavi Firebase, né un GO al fitness.
+
+`server/accountDeletion/jobStore.ts` e `server/healthConsent/erasure.ts` conservano la rimozione/attestazione dei record `user_data_keys/{uid}` esistenti: l'eliminazione dell'emittente non autorizza a trattare chiavi residue come assenti. Restano anche Rules Firestore, cancellazione e revoca consensi legacy; il contratto account Firebase non diventa utilizzabile per il solo fatto che il vecchio client compili nei test. Il repository non può attestare la dismissione della Function eventualmente già distribuita su Vercel. Il segreto `CLOUD_ACCOUNT_KEK_V1` **non è stato modificato**: in Cloudflare è un binding distinto dalla precedente KEK Vercel e richiede le proprie prove e la custodia già prescritta.
+
 ## CF-09 — ritiro della revoca globale Firebase non più raggiungibile (PR #1725, candidato)
 
 Il vecchio comando browser `src/lib/auth/revokeSessions.ts` era già stato ritirato nella PR #1724. L'unico consumer di `server/accountDeletion/sessionRevocation.ts` era la Function Vercel `api/account-sessions.ts`, non più chiamata dall'app pubblica. Il nuovo taglio rimuove endpoint e helper, le due suite specifiche e la registrazione Function; un controllo M7 ne vieta la reintroduzione. Rimangono deliberatamente le Rules Firestore su `session_revocations`, la verifica/pulizia dei marcatori nel job legacy e le loro regressioni: eventuali record già presenti non vengono ignorati o cancellati dalla sola pulizia del codice.

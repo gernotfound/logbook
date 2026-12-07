@@ -42,7 +42,6 @@ const expectedFunctionDurations = {
   'api/account-deletion-cron.ts': 300,
   'api/account-deletion-device.ts': 30,
   'api/account-deletion.ts': 300,
-  'api/cloud-key.ts': 30,
   'api/health-consent-export.ts': 30,
   'api/health-consent.ts': 30,
   'api/health-data-erasure.ts': 300,
@@ -61,6 +60,12 @@ for (const [path, maxDuration] of Object.entries(expectedFunctionDurations)) {
   if (vercel.functions?.[path]?.maxDuration !== maxDuration) {
     failures.push(`${path} must have maxDuration ${maxDuration}`);
   }
+}
+if (existsSync('api/cloud-key.ts')
+  || vercel.functions?.['api/cloud-key.ts']
+  || existsSync('server/cloudKeys/accountDataKey.ts')
+  || existsSync('server/cloudKeys/accountKeyEnvelope.ts')) {
+  failures.push('retired Firebase/Vercel ADK issuance and wrapping boundary must not reappear');
 }
 if (existsSync('api/account-sessions.ts') || vercel.functions?.['api/account-sessions.ts']
   || existsSync('server/accountDeletion/sessionRevocation.ts')) {

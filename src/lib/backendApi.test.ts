@@ -20,7 +20,7 @@ describe('trusted backend API origin', () => {
     vi.stubEnv('VITE_ACCOUNT_DELETION_API_ORIGIN', '   ');
     const { BACKEND_API_ORIGIN, trustedBackendUrl } = await import('./backendApi');
     expect(BACKEND_API_ORIGIN).toBe('');
-    expect(() => trustedBackendUrl('/api/cloud-key')).toThrow('Backend trusted non configurato.');
+    expect(() => trustedBackendUrl('/api/account-deletion')).toThrow('Backend trusted non configurato.');
   });
 
   it('does not send health-erasure HTTP requests when backend configuration is missing', async () => {
