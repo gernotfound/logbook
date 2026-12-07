@@ -60,7 +60,11 @@ test('suspended guest consent is usable without requesting Firebase chunks or cl
   await expect(page.getByRole('region', { name: 'Cancellazione dei dati locali dopo la revoca' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Elimina dati di questo dispositivo' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Prepara backup JSON' })).toBeVisible();
-  await expect(page.getByRole('button', { name: "Esci dall'account" })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Esci dalla modalità locale' })).toBeVisible();
+  await page.getByRole('button', { name: 'Prepara backup JSON' }).click();
+  await expect(page.getByRole('link', { name: 'Scarica backup JSON' })).toHaveAttribute('href', /^blob:/);
+  await page.getByRole('button', { name: 'Elimina il download preparato' }).click();
+  await expect(page.getByRole('link', { name: 'Scarica backup JSON' })).toHaveCount(0);
   await expect(page.getByRole('checkbox')).toHaveCount(0);
   expect(legacyRequests).toEqual([]);
 });

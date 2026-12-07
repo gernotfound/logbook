@@ -28,7 +28,7 @@ vi.mock('../../../src/lib/db/backupSnapshotLegacy', () => { throw new Error('Pub
 import { useGuestSettings } from '../../../src/hooks/useGuestSettings';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { AccountCard } from '../../../src/components/UI/AccountCard';
-import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
+import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -83,8 +83,13 @@ describe('Settings guest boundary', () => {
     it('rejects stale guest controls after the local owner changes to an account', async () => {
         const { result } = renderHook(() => useGuestSettings());
         localStorage.removeItem('logbook_is_guest');
-        const release = authenticatedIdentitySource.install(() => ({ uid: 'other-owner' }));
+        // The general jsdom runner already leases a test identity reader.
+        // The isolated runner does not; neither may replace another reader.
+        const release = authenticatedIdentitySource.hasReader()
+            ? () => {}
+            : authenticatedIdentitySource.install(() => ({ uid: 'other-owner' }));
         try {
+            expect(captureSession().owner).toMatch(/^user:/);
             await act(async () => {
                 await result.current.handleDeleteAccount();
                 await result.current.handleLogout();
