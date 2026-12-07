@@ -67,6 +67,8 @@ export default defineConfig({
   },
 
   base: basePath,
+  // Public Cloudflare builds must not load a developer's .env into Vite.
+  envDir: cloudflareOrigin ? false : undefined,
   plugins: [
     react(),
     // Update canonical metadata before the Service Worker hashes index.html.
