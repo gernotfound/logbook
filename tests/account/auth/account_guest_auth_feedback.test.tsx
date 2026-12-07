@@ -15,8 +15,8 @@ vi.mock('../../../src/hooks/useAuth', () => ({
     registerWithEmail: actions.registerWithEmail,
   }),
 }));
-vi.mock('../../../src/hooks/useSettings', () => ({
-  useSettings: () => ({
+vi.mock('../../../src/hooks/useGuestSettings', () => ({
+  useGuestAccountActions: () => ({
     handleLogout: actions.logout, handleLogoutEverywhere: vi.fn(),
     revokingSessions: false,
   }),

@@ -29,7 +29,7 @@ const TrainingView = lazy(loadTrainingView);
 const NutritionView = lazy(loadNutritionView);
 const DataView = lazy(loadDataView);
 const SettingsView = lazy(loadSettingsView);
-const HealthConsentSuspended = lazy(() => import('./components/UI/HealthConsentSuspended').then(module => ({ default: module.HealthConsentSuspended })));
+const GuestHealthConsentSuspended = lazy(() => import('./components/UI/GuestHealthConsentSuspended').then(module => ({ default: module.GuestHealthConsentSuspended })));
 
 const BACKGROUND_VIEW_PRELOAD_ORDER = [
   ['home', loadHomeView],
@@ -308,7 +308,7 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
   }
 
   if (isGuest && healthConsentStatus !== 'active') {
-    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><HealthConsentSuspended key="guest" status={healthConsentStatus} user={null} /></Suspense></>;
+    return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><GuestHealthConsentSuspended key="guest" status={healthConsentStatus} /></Suspense></>;
   }
   if (currentUser && healthConsentStatus !== 'active') {
     // The public provider never mounts account fitness. No legacy Firebase

@@ -18,7 +18,7 @@ import {
   isHealthConsentWritable, withdrawGuestHealthConsent,
 } from '../../../src/lib/healthConsent';
 import { installLegacyHealthConsentIdentity, readLegacyHealthConsentUser } from '../../../src/lib/healthConsentLegacyIdentity';
-import { HealthConsentSuspended } from '../../../src/components/UI/HealthConsentSuspended';
+import { GuestHealthConsentSuspended } from '../../../src/components/UI/GuestHealthConsentSuspended';
 import { writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { activateGuestSession, GUEST_SESSION_KEY, revokeGuestSession } from '../../../src/lib/sync/session';
 
@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe('Consent policy in the guest-only runtime', () => {
   it('can import the real suspended-consent UI with Firebase and account deletion transports forbidden', () => {
-    expect(typeof HealthConsentSuspended).toBe('function');
+    expect(typeof GuestHealthConsentSuspended).toBe('function');
   });
 
   it('checks and revokes local consent without importing a Firebase provider', () => {

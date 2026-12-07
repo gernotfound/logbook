@@ -15,9 +15,10 @@ type ArchiveSnapshot = {
     recovery: { device: Record<string, string> };
 };
 
-export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, hasDeviceRecoveryBackupSource }: {
+export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, hasDeviceRecoveryBackupSource, enabled = true }: {
     currentUser: { uid: string } | null;
     isGuest: boolean;
+    enabled?: boolean;
     collectSnapshot: (fallback: UserData, includeCloud: boolean) => Promise<ArchiveSnapshot>;
     hasDeviceRecoveryBackupSource: (owner: string) => boolean;
 }) {
@@ -41,6 +42,7 @@ export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, has
         setPreparedBackupUrl(null);
     };
     const handleExportCSV = async () => {
+        if (!enabled) return;
         const session = captureSession();
         if (isGuest && currentUser === null && session.owner !== 'guest') return;
         const state = useAppStore.getState();
@@ -57,6 +59,7 @@ export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, has
     };
 
     const handleExportShare = async (options?: { exportLibrary?: boolean | string[], exportRoutines?: boolean | string[], exportTrainingCycles?: boolean | string[] }) => {
+        if (!enabled) return;
         const session = captureSession();
         if (isGuest && currentUser === null && session.owner !== 'guest') return;
         const state = useAppStore.getState();
@@ -77,6 +80,7 @@ export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, has
 
     const performBackupExport = async (prepareDownload: boolean) => {
         if (exportBusy.current) return;
+        if (!enabled) return;
         const session = captureSession();
         if (isGuest && currentUser === null && session.owner !== 'guest') return;
         const state = useAppStore.getState();
@@ -166,6 +170,7 @@ export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, has
     const handleImportFile = async (e: ChangeEvent<HTMLInputElement>, mode: ImportMode = 'merge') => {
         const file = e.target.files?.[0];
         if (!file || importBusy.current) return;
+        if (!enabled) return;
         const session = captureSession();
         if (isGuest && currentUser === null && session.owner !== 'guest') return;
         importBusy.current = true;

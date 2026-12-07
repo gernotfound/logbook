@@ -1,7 +1,10 @@
 import { Trash2 } from 'lucide-react';
 import { AccountCard } from '../UI/AccountCard';
+import { useAuth } from '../../hooks/useAuth';
 
 export function AccountSettingsTab({ onDeleteAccount }: { onDeleteAccount: () => void | Promise<void> }) {
+    const { isGuest, currentUser } = useAuth();
+    if (!isGuest || currentUser) return null;
     return (
         <section className="settings-detail-stack" aria-label="Account e accesso">
             <AccountCard />

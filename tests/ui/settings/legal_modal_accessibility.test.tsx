@@ -9,8 +9,8 @@ import { useDialogStore } from '../../../src/store/useDialogStore';
 vi.unmock('../../../src/store/useDialogStore');
 vi.mock('../../../src/hooks/useScrollLock', () => ({ useScrollLock: vi.fn() }));
 vi.mock('../../../src/hooks/useAuth', () => ({ useAuth: () => ({ isGuest: false }) }));
-vi.mock('../../../src/hooks/useSettings', () => ({
-  useSettings: () => ({
+vi.mock('../../../src/hooks/useGuestSettings', () => ({
+  useGuestSettings: () => ({
     handleExportBackup: vi.fn(),
     handleDeleteAccount: vi.fn(),
     exportingData: false,

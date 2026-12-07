@@ -74,6 +74,10 @@ Questa tabella classifica **uso nel repository**, non stato live dei fornitori. 
 
 **Soglia di eliminazione:** un residuo è rimuovibile solo dopo controllo di import statici/dinamici, script npm, workflow, configurazioni, consumatori e test; per funzioni di dominio, cifratura, consenso, formati e recovery serve prova di equivalenza sul nuovo boundary. Un test legacy attivo non rende Firebase obbligatorio per il futuro prodotto; ma cancellare il test senza sostituzione può far sparire un'invariante ancora necessaria. Non eliminare formati nuovi supportati né introdurre fallback legacy permanenti.
 
+## Confine impostazioni pubbliche
+
+Le impostazioni e il consenso sospeso guest montano `useGuestSettings` e `GuestHealthConsentSuspended`, non il vecchio hook account o la schermata Firebase. Il trasferimento dei file usa il medesimo `useArchiveTransfers` con lettore esplicito: guest ha solo `collectDeviceBackupSnapshot`; il wrapper `useSettingsTransfers` conserva la lettura Firestore per le suite legacy. Una richiesta cloud guest è rifiutata prima dell'import. Il controllo statico delle entry pubbliche e le regressioni runtime verificano il confine; i percorsi legacy ancora necessari alle prove restano separati. La sanificazione condivisa `sanitizeDocumentValues` non cambia schema, cifratura o causalità. Questo ritiro non prova l'assenza dell'SDK dal bundle né equivale al GO account fitness.
+
 ## Struttura approvata, minima e incrementale
 
 1. **Dominio e formato**: mantenere una sola implementazione per `domainOperations`, proiezione dati, schema business, clock causali, AEAD e parsing stretti. Questi moduli non devono importare Firebase, Kinde, Workers o API di rete. Dove emerge un import concreto, estrarre una funzione pura con test comportamentali **prima** di spostare file.

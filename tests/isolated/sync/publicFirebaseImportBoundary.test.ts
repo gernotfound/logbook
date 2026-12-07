@@ -10,8 +10,20 @@ const ROOTS = [
     'src/components/Nutrition/NutritionView.tsx',
     'src/components/Data/DataView.tsx',
     'src/components/SettingsView.tsx',
-    'src/components/UI/HealthConsentSuspended.tsx',
+    'src/components/UI/GuestHealthConsentSuspended.tsx',
+    'src/components/UI/ConsentOverlay.tsx',
 ] as const;
+
+const RETIRED_UI_MODULES = new Set([
+    'src/contexts/AuthContext.tsx',
+    'src/hooks/useSettings.ts',
+    'src/hooks/useSettingsAccountActions.ts',
+    'src/hooks/useSettingsHealthDataDeletion.ts',
+    'src/hooks/useSettingsTransfers.ts',
+    'src/components/UI/HealthConsentSuspended.tsx',
+    'src/lib/db/backupSnapshot.ts',
+    'src/lib/db/backupSnapshotLegacy.ts',
+]);
 
 const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js'];
 
@@ -62,7 +74,7 @@ function inspectStaticGraph(roots: readonly string[]): { modules: number; violat
             const dependency = resolveSource(current.path, specifier);
             if (!dependency) continue;
             const relativePath = relative(process.cwd(), dependency).replaceAll('\\', '/');
-            if (relativePath === 'src/lib/firebase.ts' || relativePath === 'src/lib/appCheck.ts') {
+            if (relativePath === 'src/lib/firebase.ts' || relativePath === 'src/lib/appCheck.ts' || RETIRED_UI_MODULES.has(relativePath)) {
                 violations.push([...current.trace, relativePath].join(' -> '));
                 continue;
             }
@@ -79,6 +91,14 @@ describe('public guest static import closure', () => {
         const result = inspectStaticGraph(ROOTS);
         expect(result.modules).toBeGreaterThan(50);
         expect(result.violations).toEqual([]);
+    });
+
+    it('keeps the mounted lazy settings and consent entries explicit', () => {
+        const app = readFileSync('src/App.tsx', 'utf8');
+        expect(app).toContain("import('./components/UI/GuestHealthConsentSuspended')");
+        expect(app).not.toContain("import('./components/UI/HealthConsentSuspended')");
+        expect(inspectStaticGraph(['src/hooks/useSettings.ts']).violations.some(trace =>
+            trace.includes('src/hooks/useSettingsAccountActions.ts'))).toBe(true);
     });
 
     it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {

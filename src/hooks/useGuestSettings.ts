@@ -20,19 +20,25 @@ export function useGuestAccountActions() {
     const deleting = useRef(false);
     const handleLogout = async () => {
         if (!isGuest || currentUser) return;
-        const session = captureSession();
-        if (session.owner === 'guest' && isCurrentSession(session)) await logout({ mode: 'normal' });
+        let session: ReturnType<typeof captureSession> | undefined;
+        try {
+            session = captureSession();
+            if (session.owner === 'guest' && isCurrentSession(session)) await logout({ mode: 'normal' });
+        } catch (error) {
+            if (!session || isCurrentSession(session)) await showAlert(error instanceof Error ? error.message : 'Uscita non riuscita.');
+        }
     };
     const handleDeleteAccount = async () => {
         if (!isGuest || currentUser || deleting.current) return;
-        const session = captureSession();
-        if (session.owner !== 'guest' || !isCurrentSession(session)) return;
+        let session: ReturnType<typeof captureSession> | undefined;
         deleting.current = true;
         try {
+            session = captureSession();
+            if (session.owner !== 'guest' || !isCurrentSession(session)) return;
             if (!(await showConfirm('Eliminare permanentemente i dati ospite di questo dispositivo?'))) return;
             if (isCurrentSession(session)) await logout({ mode: 'force' });
         } catch (error) {
-            if (isCurrentSession(session)) await showAlert(error instanceof Error ? error.message : 'Cancellazione non riuscita.');
+            if (!session || isCurrentSession(session)) await showAlert(error instanceof Error ? error.message : 'Cancellazione non riuscita.');
         } finally {
             deleting.current = false;
         }
@@ -41,9 +47,10 @@ export function useGuestAccountActions() {
 }
 
 export function useGuestSettings() {
+    const { isGuest, currentUser } = useAuth();
     const account = useGuestAccountActions();
     const transfers = useArchiveTransfers({
-        currentUser: null, isGuest: true,
+        currentUser: null, isGuest: true, enabled: isGuest && !currentUser,
         collectSnapshot: collectGuestSnapshot, hasDeviceRecoveryBackupSource,
     });
     return { ...account, ...transfers };

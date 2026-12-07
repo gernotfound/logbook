@@ -32,6 +32,17 @@ vi.mock('../../src/hooks/useSettings', () => ({
   }),
 }));
 
+vi.mock('../../src/hooks/useGuestSettings', () => ({
+  useGuestSettings: () => ({
+    handlePrepareBackup: backupUi.prepare,
+    preparedBackupUrl: backupUi.url,
+    releasePreparedBackup: backupUi.release,
+    handleDeleteAccount: backupUi.deleteAccount,
+    handleLogout: vi.fn(),
+    exportingData: false,
+  }),
+}));
+
 const automaticPurge = vi.hoisted(() => ({
   progress: vi.fn(async () => ({ status: 'complete', complete: true } as const)),
   verifyServerCompletion: vi.fn(async (_uid: string) => {}),

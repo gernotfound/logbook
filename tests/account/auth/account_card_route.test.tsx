@@ -11,8 +11,8 @@ const state = vi.hoisted(() => ({
 vi.mock('../../../src/hooks/useAuth', () => ({
     useAuth: () => ({ currentUser: state.user, isGuest: state.guest }),
 }));
-vi.mock('../../../src/hooks/useSettings', () => ({
-    useSettings: () => ({ handleLogout: state.logout }),
+vi.mock('../../../src/hooks/useGuestSettings', () => ({
+    useGuestAccountActions: () => ({ handleLogout: state.logout }),
 }));
 
 import { AccountCard } from '../../../src/components/UI/AccountCard';

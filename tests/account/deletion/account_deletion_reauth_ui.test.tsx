@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authState = vi.hoisted(() => ({
@@ -59,22 +59,19 @@ describe('account deletion recent authentication', () => {
     dialog.showAlert.mockResolvedValue(undefined);
   });
 
-  it('labels destructive action as account deletion when Firebase is authenticated but local owner is guest', () => {
+  it('public guest settings hide destructive actions for a legacy account-shaped identity', () => {
     authState.isGuest = true;
     const onDeleteAccount = vi.fn();
-    render(<AccountSettingsTab pendingAccountDeletion={false} deletingAccount={false} onDeleteAccount={onDeleteAccount} />);
-
-    const button = screen.getByRole('button', { name: 'Elimina account e dati' });
-    expect(screen.getByText('Elimina permanentemente il tuo account e tutti i dati associati. Questa azione è irreversibile.')).toBeTruthy();
-    fireEvent.click(button);
-    expect(onDeleteAccount).toHaveBeenCalledOnce();
-    expect(screen.queryByText('Elimina dati locali')).toBeNull();
+    render(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
+    expect(screen.queryByRole('button', { name: 'Elimina account e dati' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Elimina dati locali' })).toBeNull();
+    expect(onDeleteAccount).not.toHaveBeenCalled();
   });
 
   it('retains guest-only deletion wording when no authenticated account exists', () => {
     authState.isGuest = true;
     authState.user = null;
-    render(<AccountSettingsTab pendingAccountDeletion={false} deletingAccount={false} onDeleteAccount={vi.fn()} />);
+    render(<AccountSettingsTab onDeleteAccount={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Elimina dati locali' })).toBeTruthy();
     expect(screen.getByText('Elimina permanentemente tutti i dati salvati su questo dispositivo. Questa azione è irreversibile.')).toBeTruthy();
@@ -90,9 +87,9 @@ describe('account deletion recent authentication', () => {
     const { result } = renderHook(() => useSettings());
     expect(result.current.pendingAccountDeletion).toBe(true);
 
-    render(<AccountSettingsTab pendingAccountDeletion={result.current.pendingAccountDeletion}
-      deletingAccount={false} onDeleteAccount={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Riprendi cancellazione account' })).toBeTruthy();
+    render(<AccountSettingsTab onDeleteAccount={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Riprendi cancellazione account' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Elimina dati locali' })).toBeNull();
   });
 
 

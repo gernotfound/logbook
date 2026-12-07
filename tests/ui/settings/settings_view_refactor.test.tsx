@@ -2,12 +2,18 @@ import React from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import SettingsView from '../../../src/components/SettingsView';
-import { renderWithProviders } from '../../setup';
+import { render } from '@testing-library/react';
+import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
+
+// Presentation fixture: settings belong to the guest realm, not Firebase Auth.
+function renderGuestSettings(view: React.ReactElement) {
+    return render(<AuthContext.Provider value={{ ...defaultAuthContext, isGuest: true }}>{view}</AuthContext.Provider>);
+}
 
 describe('SettingsView hierarchical navigation', () => {
     it('opens the settings areas and preserves privacy/data content', () => {
         const onClose = vi.fn();
-        renderWithProviders(<SettingsView onClose={onClose} />);
+        renderGuestSettings(<SettingsView onClose={onClose} />);
 
         expect(screen.getByRole('heading', { name: 'Impostazioni' })).toBeDefined();
         expect(screen.getByRole('button', { name: /Account e accesso/i })).toBeDefined();
@@ -32,12 +38,12 @@ describe('SettingsView hierarchical navigation', () => {
     });
 
     it('explains irreversible deletion and offers an optional export before consent withdrawal', () => {
-        renderWithProviders(<SettingsView />);
+        renderGuestSettings(<SettingsView />);
         fireEvent.click(screen.getByRole('button', { name: /^Privacy/i }));
         fireEvent.click(screen.getByRole('button', { name: /Revoca il consenso per i dati salute/ }));
         const section = screen.getByRole('region', { name: 'Conferma revoca del consenso' });
-        expect(section.textContent).toMatch(/cancellazione definitiva/i);
-        expect(section.textContent).toMatch(/account di accesso rimane esistente/i);
+        expect(section.textContent).toMatch(/cancellazione dei dati e delle chiavi dell’ospite/i);
+        expect(section.textContent).toMatch(/Non esiste un account cloud da eliminare/i);
         expect(section.textContent).toMatch(/esportazione è facoltativa/i);
         expect(section.textContent).toMatch(/informazioni sulla salute in chiaro/i);
         expect(screen.getByRole('button', { name: 'Esporta prima i miei dati' })).toBeDefined();
@@ -51,7 +57,7 @@ describe('SettingsView hierarchical navigation', () => {
         ['Termini e condizioni', 'Chiudi termini'],
     ])('opens and dismisses the %s dialog without leaving settings', (label, closeLabel) => {
         const onClose = vi.fn();
-        renderWithProviders(<SettingsView onClose={onClose} />);
+        renderGuestSettings(<SettingsView onClose={onClose} />);
         fireEvent.click(screen.getByRole('button', { name: /^Privacy/i }));
 
         fireEvent.click(screen.getByRole('button', { name: label }));
@@ -66,7 +72,7 @@ describe('SettingsView hierarchical navigation', () => {
     });
 
     it('groups theme, updates and storage diagnostics under Aspetto e applicazione', () => {
-        renderWithProviders(<SettingsView />);
+        renderGuestSettings(<SettingsView />);
         fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/i }));
 
         expect(screen.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeDefined();
@@ -80,7 +86,7 @@ describe('SettingsView hierarchical navigation', () => {
     });
 
     it('updates the offline notice on connectivity events without leaving application settings', () => {
-        renderWithProviders(<SettingsView />);
+        renderGuestSettings(<SettingsView />);
         fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/i }));
 
         fireEvent(window, new Event('offline'));
@@ -95,7 +101,7 @@ describe('SettingsView hierarchical navigation', () => {
 
     it('returns to Home from the settings landing', () => {
         const onClose = vi.fn();
-        renderWithProviders(<SettingsView onClose={onClose} />);
+        renderGuestSettings(<SettingsView onClose={onClose} />);
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
         expect(onClose).toHaveBeenCalledTimes(1);
     });

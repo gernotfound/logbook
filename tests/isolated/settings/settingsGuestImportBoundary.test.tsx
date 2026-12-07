@@ -20,7 +20,13 @@ vi.mock('../../../src/lib/auth/revokeSessions', () => { throw new Error('Guest s
 vi.mock('../../../src/lib/healthDataErasure', () => { throw new Error('Guest settings loaded cloud erasure'); });
 vi.mock('../../../src/lib/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
-import { useSettings } from '../../../src/hooks/useSettings';
+vi.mock('../../../src/hooks/useSettings', () => { throw new Error('Public guest settings loaded the legacy hook'); });
+vi.mock('../../../src/hooks/useSettingsAccountActions', () => { throw new Error('Public guest settings loaded legacy account actions'); });
+vi.mock('../../../src/lib/db/backupSnapshot', () => { throw new Error('Public guest settings loaded the cloud backup facade'); });
+vi.mock('../../../src/lib/db/backupSnapshotLegacy', () => { throw new Error('Public guest settings loaded Firestore backup'); });
+
+import { useGuestSettings } from '../../../src/hooks/useGuestSettings';
+import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { AccountCard } from '../../../src/components/UI/AccountCard';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 
@@ -49,15 +55,16 @@ describe('Settings guest boundary', () => {
         expect(typeof App).toBe('function');
     });
 
-    it('renders account/profile/transfer hooks without loading any Firebase-only module', () => {
-        const { result } = renderHook(() => useSettings());
-        expect(result.current.currentUser).toBeNull();
-        expect(result.current.pendingAccountDeletion).toBe(false);
-        expect(result.current.erasingHealthData).toBe(false);
+    it('exposes local actions without mounting the legacy settings or cloud backup facade', () => {
+        const { result } = renderHook(() => useGuestSettings());
+        expect(typeof result.current.handleDeleteAccount).toBe('function');
+        expect(typeof result.current.handleExportBackup).toBe('function');
+        expect(result.current).not.toHaveProperty('handleDeleteHealthData');
+        expect(result.current).not.toHaveProperty('handleLogoutEverywhere');
     });
 
     it('delegates confirmed guest-data deletion only to the guest logout lifecycle', async () => {
-        const { result } = renderHook(() => useSettings());
+        const { result } = renderHook(() => useGuestSettings());
         await act(async () => result.current.handleDeleteAccount());
         expect(ui.showConfirm).toHaveBeenCalledOnce();
         expect(ui.logout).toHaveBeenCalledWith({ mode: 'force' });
@@ -68,15 +75,24 @@ describe('Settings guest boundary', () => {
             invalidateSession();
             return true;
         });
-        const { result } = renderHook(() => useSettings());
+        const { result } = renderHook(() => useGuestSettings());
         await act(async () => result.current.handleDeleteAccount());
         expect(ui.logout).not.toHaveBeenCalled();
     });
 
-    it('does not initiate a cloud deletion from a guest-only session', async () => {
-        const { result } = renderHook(() => useSettings());
-        await act(async () => result.current.handleDeleteHealthData());
-        expect(ui.showConfirm).not.toHaveBeenCalled();
-        expect(ui.showAlert).toHaveBeenCalledWith('La cancellazione cloud richiede un account autenticato.', 'Cancellazione da verificare');
+    it('rejects stale guest controls after the local owner changes to an account', async () => {
+        const { result } = renderHook(() => useGuestSettings());
+        localStorage.removeItem('logbook_is_guest');
+        const release = authenticatedIdentitySource.install(() => ({ uid: 'other-owner' }));
+        try {
+            await act(async () => {
+                await result.current.handleDeleteAccount();
+                await result.current.handleLogout();
+                await result.current.handleExportBackup();
+            });
+            expect(ui.showConfirm).not.toHaveBeenCalled();
+            expect(ui.logout).not.toHaveBeenCalled();
+            expect(ui.showAlert).not.toHaveBeenCalled();
+        } finally { release(); }
     });
 });

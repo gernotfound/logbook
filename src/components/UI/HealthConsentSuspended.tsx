@@ -6,7 +6,8 @@ import { useDialogStore } from '../../store/useDialogStore';
 import { LEGAL_VERSIONS } from '../../lib/legalVersions';
 import { finishHealthConsentReacceptance, registerInitialHealthConsent, reacceptHealthConsent, reconfirmStaleHealthWithdrawal, retainNewerHealthConsent, refreshHealthConsent, subscribeHealthConsent, isVerifiedHealthWithdrawal, type HealthConsentStatus } from '../../lib/healthConsent';
 import { safeHardReload } from '../../lib/sync/safeReload';
-import { UnverifiedTabSnapshotError } from '../../lib/sync/reloadBarrier';
+import { reloadSuspendedConsent } from '../../lib/sync/reloadSuspendedConsent';
+import { GuestHealthConsentSuspended } from './GuestHealthConsentSuspended';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
 import { TermsAndConditions } from '../../pages/TermsAndConditions';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
@@ -48,7 +49,15 @@ function ReacceptanceForm({ enabled, busy, onReaccept, firstAcceptance = false }
   </>;
 }
 
+// Retained for the isolated legacy account lifecycle tests. The public entry
+// mounts GuestHealthConsentSuspended directly and cannot load this module.
 export function HealthConsentSuspended({ status, user }: { status: HealthConsentStatus; user: User | null }) {
+  return user === null
+    ? <GuestHealthConsentSuspended status={status} />
+    : <LegacyAccountHealthConsentSuspended status={status} user={user} />;
+}
+
+function LegacyAccountHealthConsentSuspended({ status, user }: { status: HealthConsentStatus; user: User }) {
   const { handlePrepareBackup, preparedBackupUrl, releasePreparedBackup, handleDeleteAccount, erasingHealthData, handleLogout, exportingData } = useSettings();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -228,23 +237,8 @@ export function HealthConsentSuspended({ status, user }: { status: HealthConsent
   const reloadPage = async () => {
     if (busy || recoveryBusy || exportingData) return;
     setError(null);
-    try {
-      await safeHardReload();
-    } catch (error) {
-      if (!(error instanceof UnverifiedTabSnapshotError)) {
-        setError(error instanceof Error ? error.message : 'Impossibile ricaricare in sicurezza.');
-        return;
-      }
-      const confirmed = await useDialogStore.getState().showConfirm(
-        'Alcuni dati presenti solo in memoria non corrispondono all’archivio salvato. Non possiamo verificare che tutte le modifiche siano state conservate.\n\nSe continui, questi dati in memoria potrebbero andare persi; l’archivio salvato sul dispositivo e le modifiche ancora pendenti non verranno cancellati.\n\nVuoi ricaricare comunque?'
-      );
-      if (!confirmed) return;
-      try {
-        await safeHardReload(undefined, { discardUnverifiedInMemoryData: true });
-      } catch (retryError) {
-        setError(retryError instanceof Error ? retryError.message : 'Impossibile ricaricare in sicurezza.');
-      }
-    }
+    try { await reloadSuspendedConsent(); }
+    catch (error) { setError(error instanceof Error ? error.message : 'Impossibile ricaricare in sicurezza.'); }
   };
 
   return <main id="auth-overlay" role="main">
@@ -257,7 +251,6 @@ export function HealthConsentSuspended({ status, user }: { status: HealthConsent
         : status === 'erasure-required'
           ? 'Il nuovo consenso è attivo, ma questo dispositivo conserva un archivio di una generazione che è stata cancellata dal cloud. La vecchia copia non può essere riattivata o sincronizzata.'
           : initialAcceptance ? 'Il tuo account non ha ancora un primo consenso registrato sul server. L’accesso fitness e la sincronizzazione restano sospesi fino all’accettazione esplicita.' : 'Allenamenti, nutrizione e diario sono sospesi. Per riattivarli serve un nuovo consenso esplicito dopo la conferma della revoca.'}</p>
-      {user === null && <p>Modalità locale: i dati sono salvati solo su questo dispositivo. Non è necessario contattare il server per la revoca.</p>}
       {status === 'checking' && <p role="status">Verifica dello stato sul server in corso…</p>}
       {status === 'error' && <>
         <p role="alert">La verifica non è riuscita entro il tempo previsto oppure il servizio non è disponibile. I dati restano conservati e l’accesso cloud non è autorizzato.</p>
@@ -291,13 +284,6 @@ export function HealthConsentSuspended({ status, user }: { status: HealthConsent
             {checkingErasure ? 'Verifica in corso…' : 'Verifica stato cancellazione'}
           </button>
           {offline && <p role="status">Riconnettiti per verificare i dati cloud e completare la pulizia locale.</p>}
-        </section>
-      )}
-      {user === null && status === 'withdrawn' && (
-        <section aria-label="Cancellazione dei dati locali dopo la revoca">
-          <p>Puoi eliminare i dati ospite salvati su questo dispositivo. Non è necessaria una connessione.</p>
-          <button type="button" className="btn" disabled={busy || recoveryBusy || exportingData || erasingHealthData}
-            onClick={() => { void handleDeleteAccount(); }}>Elimina dati di questo dispositivo</button>
         </section>
       )}
       {status === 'stale-request' && <section aria-label="Revoca da riconfermare">
