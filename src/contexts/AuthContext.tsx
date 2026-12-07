@@ -69,7 +69,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const setSyncing = useAppStore(state => state.setSyncing);
     const setSaveError = useAppStore(state => state.setSaveError);
 
-    useEffect(() => authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity), []);
+    useEffect(() => authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity, readGuestMigrationSyncRecovery), []);
     useEffect(() => installLegacyHealthConsentIdentity(readLegacyAuthenticatedIdentity), []);
 
     useEffect(() => {

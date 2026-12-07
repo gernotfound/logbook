@@ -9,13 +9,20 @@ export type AuthenticatedIdentityReader = () => { readonly uid: unknown } | null
 
 export function createAuthenticatedIdentitySource() {
     let reader: AuthenticatedIdentityReader | null = null;
+    let legacyRecoveryReader: ((uid: string) => boolean) | null = null;
     let leases = 0;
 
-    const install = (next: AuthenticatedIdentityReader): (() => void) => {
-        if (typeof next !== 'function' || (reader !== null && reader !== next)) {
+    const install = (
+        next: AuthenticatedIdentityReader,
+        retiredGuestRecovery?: (uid: string) => boolean,
+    ): (() => void) => {
+        const recovery = retiredGuestRecovery ?? null;
+        if (typeof next !== 'function' || (recovery !== null && typeof recovery !== 'function')
+            || (reader !== null && (reader !== next || legacyRecoveryReader !== recovery))) {
             throw new Error('Provider di identità già associato alla sessione corrente');
         }
         reader = next;
+        legacyRecoveryReader = recovery;
         leases += 1;
         let disposed = false;
         return () => {
@@ -26,7 +33,10 @@ export function createAuthenticatedIdentitySource() {
             // active reader; a stale disposer cannot remove a replacement.
             if (reader !== next) return;
             leases -= 1;
-            if (leases === 0) reader = null;
+            if (leases === 0) {
+                reader = null;
+                legacyRecoveryReader = null;
+            }
         };
     };
 
@@ -45,7 +55,13 @@ export function createAuthenticatedIdentitySource() {
     // only when an explicit provider has accepted responsibility for Auth.
     const hasReader = (): boolean => reader !== null;
 
-    return { install, readUid, hasReader };
+    // The historic guest-to-Firebase handoff is not an identity source.
+    // Only the mounted legacy provider may supply its strict recovery reader.
+    // Kinde and guest must never adopt that marker as an account owner.
+    const hasRetiredGuestRecovery = (uid: string): boolean =>
+        legacyRecoveryReader !== null && readUid() === uid && legacyRecoveryReader(uid);
+
+    return { install, readUid, hasReader, hasRetiredGuestRecovery };
 }
 
 export const authenticatedIdentitySource = createAuthenticatedIdentitySource();

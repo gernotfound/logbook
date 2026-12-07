@@ -160,6 +160,7 @@ import { readLegacyAuthenticatedIdentity } from '../src/contexts/auth/legacyIden
 import { AuthContext, defaultAuthContext } from '../src/contexts/AuthContextDef';
 import { auth } from '../src/lib/firebase';
 import { authenticatedIdentitySource } from '../src/lib/sync/authenticatedIdentitySource';
+import { readGuestMigrationSyncRecovery } from '../src/lib/auth/guestMigrationSyncRecovery';
 import { useAppStore } from '../src/store/useAppStore';
 import type { UserData } from '../src/types';
 
@@ -173,7 +174,7 @@ export function releaseLegacyTestIdentityReader(): void {
 }
 beforeEach(() => {
   releaseLegacyTestIdentityReader();
-  releaseLegacyFixture = authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity);
+  releaseLegacyFixture = authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity, readGuestMigrationSyncRecovery);
 });
 afterEach(() => releaseLegacyTestIdentityReader());
 
