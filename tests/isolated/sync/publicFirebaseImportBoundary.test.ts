@@ -166,6 +166,15 @@ describe('public guest static import closure', () => {
         expect(result.violations).toEqual([]);
     });
 
+    it('tracks public lazy chunks as runtime dependencies rather than exempting deferred code', () => {
+        // React.lazy and guarded import() both cause browser-loadable chunks.
+        // The build can precache these even if a particular guest session never
+        // enters the conditional branch.
+        const result = inspectStaticGraph(ROOTS, true);
+        expect(result.modules).toBeGreaterThan(100);
+        expect(result.violations).toEqual([]);
+    });
+
     it('keeps the mounted lazy settings and consent entries explicit', () => {
         const app = readFileSync('src/App.tsx', 'utf8');
         expect(app).toContain("import('./components/UI/GuestHealthConsentSuspended')");
