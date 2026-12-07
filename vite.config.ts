@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from '@unplugin-pwa/vite'
 import { visualizer } from 'rollup-plugin-visualizer'
 
-// Cloudflare serves the public development frontend on thelogbook.me.
-// Firebase account/data/App Check SDKs remain until their replacements are verified.
+// The public PWA is deployed through Cloudflare. Legacy Firebase/Vercel modules
+// remain only for isolated contract tests until their replacements are verified.
 
 const appVersion = process.env.npm_package_version || '0.0.0-dev'
 export function resolvePublicBuildSha(env: Record<string, string | undefined>): string {
@@ -30,7 +30,7 @@ export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): v
 
 // Check Rollup's actual module IDs, not generated filenames: a lazy module can
 // enter an asset upload even when the guest never navigates to it.
-const retiredPublicProviderPackage = /(?:^|\/)node_modules\/(?:@firebase|firebase|firebase-admin)(?:\/|$)/i;
+const retiredPublicProviderPackage = /(?:^|\/)node_modules\/(?:@firebase|firebase|firebase-admin|@vercel)(?:\/|$)/i;
 const retiredPublicProviderSource = /(?:^|\/)src\/(?:(?:contexts\/(?:AuthContext(?:Def)?\.tsx?|auth\/(?:legacyIdentityReader|legacyJournalWriter|migrateGuestAccount)\.ts))|lib\/(?:_dbBase|db|cloudPayloadLegacy|firebase|appCheck|backendApi|healthConsentFirebaseTransport|healthConsentLegacyIdentity|healthConsentRecovery|healthDataErasureTransport)\.ts|lib\/db\/(?:db_account|accountDeletionTransport|backupSnapshotLegacy|backupSnapshot)\.ts|lib\/catalog\/firestoreCatalogAdapter\.ts|lib\/sync\/(?:firebaseReplicaProtocol|transactionWriter|replicateJournal|cloudAccountKeyAccess)\.ts)(?:\?|$)/i;
 const retiredVercelServerSource = /(?:^|\/)(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
 
