@@ -7,6 +7,8 @@ import { useAppStore } from '../store/useAppStore';
 import { UserData } from '../types';
 import { AuthContext } from './AuthContextDef';
 import { LegacyGuestMigrationFailureGate } from '../components/UI/LegacyGuestMigrationFailureGate';
+import { installLegacyJournalWriter } from '../lib/sync/journalTransport';
+import { legacyJournalWriter } from './auth/legacyJournalWriter';
 import { useDialogStore } from '../store/useDialogStore';
 import { useEmailAuthActions } from './auth/useEmailAuthActions';
 import { useGoogleAuthActions } from './auth/useGoogleAuthActions';
@@ -73,6 +75,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     useEffect(() => authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity, readGuestMigrationSyncRecovery), []);
     useEffect(() => installLegacyHealthConsentIdentity(readLegacyAuthenticatedIdentity, loadLegacyConsentTransport), []);
+    useEffect(() => installLegacyJournalWriter(legacyJournalWriter), []);
 
     useEffect(() => {
         const reconcileGuestSession = () => {
