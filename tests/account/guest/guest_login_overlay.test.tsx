@@ -209,7 +209,7 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBe('true');
     });
 
-    it('keeps the overlay blocking after a migration failure and retries explicitly', async () => {
+    it('keeps unexpected Firebase migration states blocked without legacy merge/skip actions', () => {
         render(<App />);
         fireEvent.click(screen.getByRole('button', { name: 'Accedi' }));
 
@@ -223,16 +223,11 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
             useAppStore.getState().setSyncing(false);
         });
 
-        expect(screen.getByText('Accesso non completato')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Account non disponibile: trasferimento locale da verificare' })).toBeTruthy();
         expect(screen.queryByTestId('bottom-nav')).toBeNull();
-        expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBe('true');
-
-        fireEvent.click(screen.getByRole('button', { name: 'Trasferisci i progressi nell’account' }));
-        await waitFor(() => expect(authState.retryGuestMigration).toHaveBeenCalledWith('merge'));
-
-        fireEvent.click(screen.getByRole('button', { name: 'Non trasferire i progressi' }));
-        await waitFor(() => expect(authState.retryGuestMigration).toHaveBeenCalledWith('skip'));
-
+        expect(screen.queryByRole('button', { name: 'Trasferisci i progressi nell’account' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Non trasferire i progressi' })).toBeNull();
+        expect(authState.retryGuestMigration).not.toHaveBeenCalled();
         expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBe('true');
     });
 });

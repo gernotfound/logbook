@@ -6,7 +6,7 @@ import { requiredUpdateHardReload } from './lib/sync/safeReload';
 import { scheduleSequentialIdlePreload } from './lib/backgroundPreload';
 import { useAppNavigation } from './hooks/useAppNavigation';
 import { GuestBanner, GuestKindeTransitionGate } from './components/UI/AppGuestAccess';
-import { RequiredUpdateGate, GuestMigrationFailureGate } from './components/UI/AppOperationalGates';
+import { RequiredUpdateGate } from './components/UI/AppOperationalGates';
 
 import ErrorBoundary from './components/UI/ErrorBoundary';
 import BrandLoadingScreen from './components/UI/BrandLoadingScreen';
@@ -79,7 +79,7 @@ function App() {
 }
 
 function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
-  const { currentUser, loading, isGuest, guestMigrationStatus, retryGuestMigration, emailVerificationRequired, loginAsGuest } = useAuth();
+  const { currentUser, loading, isGuest, guestMigrationStatus, emailVerificationRequired, loginAsGuest } = useAuth();
   const kindeFitnessCandidate = useSharedKindeAccountSession()?.mode === 'fitness';
   const healthConsentStatus = useSyncExternalStore(subscribeHealthConsent, () => currentUser ? currentHealthConsentStatus(currentUser.uid) : isGuest ? getGuestHealthConsentStatus() : currentHealthConsentStatus(undefined), () => 'checking' as const);
   useEffect(() => {
@@ -304,7 +304,7 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
   }
 
   if (guestLoginMigrationFailed) {
-    return <GuestMigrationFailureGate isGuest={isGuest} retryGuestMigration={retryGuestMigration} />;
+    return <BrandLoadingScreen label="Account non disponibile: trasferimento locale da verificare" />;
   }
 
   if (isGuest && healthConsentStatus !== 'active') {
