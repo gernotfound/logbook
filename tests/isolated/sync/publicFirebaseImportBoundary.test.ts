@@ -45,7 +45,7 @@ function resolveSource(importer: string, specifier: string): string | null {
     return null;
 }
 
-function imports(text: string): string[] {
+function imports(text: string, followDynamic = false): string[] {
     const program = parse(text, { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] }).program;
     const result: string[] = [];
     for (const node of program.body) {
@@ -59,10 +59,43 @@ function imports(text: string): string[] {
             result.push(node.source.value);
         }
     }
+    if (followDynamic) {
+        // A literal import() emits a chunk even when an individual scenario
+        // does not execute the surrounding branch.
+        const visit = (value: unknown): void => {
+            if (!value || typeof value !== 'object') return;
+            if (Array.isArray(value)) {
+                for (const item of value) visit(item);
+                return;
+            }
+            const node = value as Record<string, unknown>;
+            const source = node.type === 'ImportExpression'
+                ? node.source
+                : node.type === 'CallExpression'
+                    && (node.callee as { type?: string } | undefined)?.type === 'Import'
+                    ? (node.arguments as unknown[] | undefined)?.[0]
+                    : null;
+            if (source !== null) {
+                if (source && typeof source === 'object'
+                    && (source as { type?: string }).type === 'StringLiteral'
+                    && typeof (source as { value?: unknown }).value === 'string') {
+                    result.push((source as { value: string }).value);
+                } else {
+                    result.push('<dynamic-import-without-literal>');
+                }
+            }
+            for (const [key, child] of Object.entries(node)) {
+                if (key !== 'loc' && key !== 'extra' && key !== 'comments'
+                    && key !== 'leadingComments' && key !== 'trailingComments'
+                    && key !== 'innerComments') visit(child);
+            }
+        };
+        visit(program.body);
+    }
     return result;
 }
 
-function inspectStaticGraph(roots: readonly string[]): { modules: number; violations: string[] } {
+function inspectStaticGraph(roots: readonly string[], followDynamic = false): { modules: number; violations: string[] } {
     const checked = new Set<string>();
     const pending = roots.map(path => ({ path: resolve(path), trace: [path] }));
     const violations: string[] = [];
@@ -70,8 +103,9 @@ function inspectStaticGraph(roots: readonly string[]): { modules: number; violat
         const current = pending.pop()!;
         if (checked.has(current.path)) continue;
         checked.add(current.path);
-        for (const specifier of imports(readFileSync(current.path, 'utf8'))) {
-            if (/^(?:firebase(?:\/|$)|@firebase\/|firebase-admin(?:\/|$))/.test(specifier)) {
+        for (const specifier of imports(readFileSync(current.path, 'utf8'), followDynamic)) {
+            if (specifier === '<dynamic-import-without-literal>'
+                || /^(?:firebase(?:\/|$)|@firebase\/|firebase-admin(?:\/|$))/.test(specifier)) {
                 violations.push([...current.trace, specifier].join(' -> '));
                 continue;
             }
@@ -99,10 +133,19 @@ const CLOUDFLARE_ACCOUNT_ROOTS = [
 ] as const;
 
 describe('Kinde/Cloudflare candidate provider boundary', () => {
-    it('does not import Firebase SDK, Vercel transport or legacy account UI in its static closure', () => {
-        const result = inspectStaticGraph(CLOUDFLARE_ACCOUNT_ROOTS);
+    it('follows static and dynamically emitted chunks without reaching Firebase or Vercel', () => {
+        const result = inspectStaticGraph(CLOUDFLARE_ACCOUNT_ROOTS, true);
         expect(result.modules).toBeGreaterThan(35);
         expect(result.violations).toEqual([]);
+    });
+
+    it('treats a dynamic Firebase import as a real chunk edge, but not a type-only reference', () => {
+        expect(imports("async function open() { return import('firebase/auth'); }", true))
+            .toContain('firebase/auth');
+        expect(imports("type AuthType = import('firebase/auth').User;", true))
+            .not.toContain('firebase/auth');
+        expect(imports("async function open(name: string) { return import(name); }", true))
+            .toContain('<dynamic-import-without-literal>');
     });
 });
 
