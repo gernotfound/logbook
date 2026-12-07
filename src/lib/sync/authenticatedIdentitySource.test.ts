@@ -78,7 +78,8 @@ describe('provider-neutral authenticated identity source', () => {
         uid = 'account-b';
         expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
         release();
-        expect(source.hasRetiredGuestRecovery('account-b')).toBe(false);
+        expect(source.hasReader()).toBe(true);
+        expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
         second();
         expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
         expect(source.hasReader()).toBe(false);
