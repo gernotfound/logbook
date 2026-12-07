@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { CronRecoveryTestContext } from './m7_account_deletion_cron.test';
 
 export function registerCronHealthCases({
-  GET, request, healthErasure, runner, retention, inactivity, store,
+  GET, request, healthErasure, runner, retention, store,
 }: CronRecoveryTestContext): void {
   it('resumes bounded health-data erasures without blocking independent account-deletion recovery', async () => {
     process.env.CRON_SECRET = 'test-secret';
@@ -122,13 +122,12 @@ export function registerCronHealthCases({
       expect(healthErasure.processHealthDataErasure).toHaveBeenCalledWith('health-one', 1_010_000);
       expect(store.listRecoverableDeletionJobs).toHaveBeenCalledWith(25);
       expect(runner.processAccountDeletion).not.toHaveBeenCalled();
-      expect(inactivity.queueInactiveAccountDeletions).not.toHaveBeenCalled();
       expect(retention.purgeExpiredCompletedDeletionJobs).not.toHaveBeenCalled();
       expect(healthErasure.purgeExpiredCompletedHealthErasures).not.toHaveBeenCalled();
       expect(await response.json()).toMatchObject({
         scanned: 2, processed: 0, accountCompleted: 0,
         erasureScanned: 2, erasureProcessed: 1, erasurePending: 1,
-        inactiveQueued: 0, purged: 0, erasureReceiptsPurged: 0,
+        purged: 0, erasureReceiptsPurged: 0,
       });
     } finally {
       clock.mockRestore();

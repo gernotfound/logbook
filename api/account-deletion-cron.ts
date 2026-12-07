@@ -4,7 +4,6 @@ import {
   purgeExpiredCompletedDeletionJobs,
 } from '../server/accountDeletion/retention.js';
 import { processAccountDeletion } from '../server/accountDeletion/runner.js';
-import { queueInactiveAccountDeletions } from '../server/accountInactivity.js';
 import { listRecoverableHealthErasures, processHealthDataErasure, purgeExpiredCompletedHealthErasures } from '../server/healthConsent/erasure.js';
 
 export const maxDuration = 300;
@@ -45,9 +44,6 @@ export async function GET(request: Request): Promise<Response> {
   let erasureFailed = 0;
   let erasureErrors = 0;
   let erasureReceiptsPurged = 0;
-  let inactiveScanned = 0;
-  let inactiveQueued = 0;
-  let inactivityErrors = 0;
 
   // Prioritize a bounded slice of requested health-data erasures without
   // starving account deletion recovery.
@@ -114,26 +110,6 @@ export async function GET(request: Request): Promise<Response> {
     });
   }
 
-  // Do not schedule irreversible account deletion until the legal rollout is enabled.
-  if (process.env.ACCOUNT_INACTIVITY_TRACKING_ENABLED === 'true'
-    && process.env.ACCOUNT_INACTIVITY_DELETION_ENABLED === 'true'
-    && Date.now() + SAFETY_BUFFER_MS < deletionDeadlineMs) {
-    try {
-      // Stop starting new inactivity transactions before the cron safety margin;
-      // the scanner may still persist its last verified cursor.
-      const outcome = await queueInactiveAccountDeletions(
-        undefined, undefined, deletionDeadlineMs - SAFETY_BUFFER_MS,
-      );
-      inactiveScanned = outcome.scanned;
-      inactiveQueued = outcome.queued;
-    } catch (error) {
-      inactivityErrors++;
-      console.error('[account-deletion-cron] inactivity scheduling failed', {
-        kind: error instanceof Error ? error.name : typeof error,
-      });
-    }
-  }
-
   // Do not let a large account-receipt backlog consume the whole cron window:
   // the independent health-erasure receipt sweep needs its own opportunity.
   // The retention worker itself stops starting work near this deadline,
@@ -193,9 +169,6 @@ export async function GET(request: Request): Promise<Response> {
     erasureFailed,
     erasureErrors,
     erasureReceiptsPurged,
-    inactiveScanned,
-    inactiveQueued,
-    inactivityErrors,
     recoveryErrors,
     retentionErrors,
     purged,

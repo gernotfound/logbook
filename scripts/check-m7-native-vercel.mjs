@@ -66,6 +66,10 @@ for (const [path, maxDuration] of Object.entries(expectedFunctionDurations)) {
 if (existsSync('api/account-activity.ts') || vercel.functions?.['api/account-activity.ts']) {
   failures.push('retired Firebase account activity endpoint must not reappear in Vercel Functions');
 }
+if (existsSync('server/accountInactivity.ts')
+  || /accountInactivity|ACCOUNT_INACTIVITY_(?:TRACKING|DELETION)_ENABLED|queueInactiveAccountDeletions/.test(cronApi)) {
+  failures.push('retired Firebase inactivity writer or scheduler must not reappear in the Vercel cron');
+}
 if (existsSync('api/legacy-service-worker.ts')) failures.push('pre-launch Vercel service-worker retirement endpoint must stay removed');
 if (vercel.functions?.['api/legacy-service-worker.ts']) failures.push('Vercel must not deploy the retired worker endpoint');
 if (vercel.git?.deploymentEnabled !== false) failures.push('Vercel Git automatic deployments must remain disabled for every branch while the legacy project is paused');
