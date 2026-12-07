@@ -4,9 +4,6 @@
     "deploymentEnabled": false
   },
   "functions": {
-    "api/account-activity.ts": {
-      "maxDuration": 30
-    },
     "api/account-deletion-cron.ts": {
       "maxDuration": 300
     },

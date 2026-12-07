@@ -39,7 +39,6 @@ if (packageJson.devDependencies?.['firebase-admin']) failures.push('firebase-adm
 // projects, vercel.json is authoritative; a source-level maxDuration export alone
 // is not evidence of the deployed function configuration.
 const expectedFunctionDurations = {
-  'api/account-activity.ts': 30,
   'api/account-deletion-cron.ts': 300,
   'api/account-deletion-device.ts': 30,
   'api/account-deletion.ts': 300,
@@ -63,6 +62,9 @@ for (const [path, maxDuration] of Object.entries(expectedFunctionDurations)) {
   if (vercel.functions?.[path]?.maxDuration !== maxDuration) {
     failures.push(`${path} must have maxDuration ${maxDuration}`);
   }
+}
+if (existsSync('api/account-activity.ts') || vercel.functions?.['api/account-activity.ts']) {
+  failures.push('retired Firebase account activity endpoint must not reappear in Vercel Functions');
 }
 if (existsSync('api/legacy-service-worker.ts')) failures.push('pre-launch Vercel service-worker retirement endpoint must stay removed');
 if (vercel.functions?.['api/legacy-service-worker.ts']) failures.push('Vercel must not deploy the retired worker endpoint');
