@@ -200,6 +200,8 @@ describe('public guest static import closure', () => {
             'src/hooks/useSettingsHealthDataDeletion.ts',
             'src/hooks/useSettingsTransfers.ts',
             'src/lib/accountActivity.ts',
+            'src/lib/auth/revokeSessions.ts',
+            'src/lib/auth/revokeSessions.test.ts',
         ]) expect(existsSync(path), path).toBe(false);
         expect(readFileSync('src/contexts/AuthContext.tsx', 'utf8'))
             .not.toContain('watchAuthenticatedAccountActivity');
