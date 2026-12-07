@@ -9,6 +9,7 @@ type LegacyConsentLoader = () => Promise<LegacyConsentRequest>;
 // Only the mounted legacy AuthProvider may supply this reader.
 let reader: (() => User | null) | null = null;
 let transportLoader: LegacyConsentLoader | null = null;
+let transportEpoch = 0;
 let leases = 0;
 const stamps = new WeakMap<User, number>();
 let nextStamp = 0;
@@ -20,6 +21,7 @@ export function installLegacyHealthConsentIdentity(
   if (reader !== null && (reader !== next || transportLoader !== loader)) {
     throw new Error('Sessione consenso legacy già associata.');
   }
+  if (reader === null) transportEpoch += 1;
   reader = next;
   transportLoader = loader;
   leases += 1;
@@ -32,6 +34,7 @@ export function installLegacyHealthConsentIdentity(
     if (leases === 0) {
       reader = null;
       transportLoader = null;
+      transportEpoch += 1;
     }
   };
 }
@@ -40,9 +43,10 @@ export function installLegacyHealthConsentIdentity(
 // import in the shared guest/Kinde consent policy.
 export async function loadLegacyHealthConsentTransport(): Promise<LegacyConsentRequest> {
   const loader = transportLoader;
+  const epoch = transportEpoch;
   if (!loader) throw new Error('Trasporto consenso legacy non disponibile.');
   const request = await loader();
-  if (transportLoader !== loader || typeof request !== 'function') {
+  if (transportLoader !== loader || transportEpoch !== epoch || typeof request !== 'function') {
     throw new Error('Sessione consenso legacy cambiata.');
   }
   return request;

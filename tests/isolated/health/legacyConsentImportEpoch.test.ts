@@ -22,6 +22,23 @@ import { installLegacyHealthConsentIdentity } from '../../../src/lib/healthConse
 import { invalidateSession } from '../../../src/lib/sync/session';
 
 describe('Legacy transport lazy-load session fence', () => {
+  it('rejects a stale transport capability after provider unmount and remount', async () => {
+    const { loadLegacyHealthConsentTransport } = await import('../../../src/lib/healthConsentLegacyIdentity');
+    const user = { uid: 'legacy-account' } as User;
+    const reader = () => user;
+    let finish!: (request: () => Promise<{ status: 'withdrawn'; revision: 2 }>) => void;
+    const load = () => new Promise<() => Promise<{ status: 'withdrawn'; revision: 2 }>>(resolve => { finish = resolve; });
+    const first = installLegacyHealthConsentIdentity(reader, load);
+    const pending = loadLegacyHealthConsentTransport();
+    first();
+    const second = installLegacyHealthConsentIdentity(reader, load);
+    try {
+      finish(async () => ({ status: 'withdrawn', revision: 2 }));
+      await expect(pending).rejects.toThrow('Sessione consenso legacy cambiata');
+    } finally { first(); second(); }
+  });
+
+
   it('does not send a stale request after account A→B→A during module loading', async () => {
     const actor = { uid: 'legacy-account' } as User;
     const other = { uid: 'another-account' } as User;
