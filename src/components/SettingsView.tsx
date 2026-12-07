@@ -100,19 +100,23 @@ const SettingsView = ({ onClose }: SettingsViewProps) => {
     const handleWithdrawHealthConsent = async () => {
         if (withdrawingRef.current) return;
         if (!isGuest || currentUser) return;
-        const session = captureSession();
-        if (session.owner !== 'guest' || !isCurrentSession(session)) return;
         withdrawingRef.current = true;
         setWithdrawing(true);
+        let revoked = false;
         try {
+            const session = captureSession();
+            if (session.owner !== 'guest' || !isCurrentSession(session)) return;
             withdrawGuestHealthConsent();
+            revoked = true;
             useAppStore.getState().cancelPendingSyncs();
             // The guest logout lifecycle owns the cross-tab purge fence.
             await logout({ mode: 'force', skipConfirm: true });
             setShowWithdrawalOptions(false);
         } catch {
             await useDialogStore.getState().showAlert(
-                'Il consenso è stato revocato localmente, ma la pulizia del dispositivo non è stata completata. Riprova la cancellazione dal pannello sospeso.',
+                revoked
+                    ? 'Il consenso è stato revocato localmente, ma la pulizia del dispositivo non è stata completata. Riprova la cancellazione dal pannello sospeso.'
+                    : 'Non è stato possibile verificare o registrare la revoca locale. Riprova senza modificare i dati.',
             );
         } finally {
             withdrawingRef.current = false;

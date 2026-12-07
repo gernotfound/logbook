@@ -3,7 +3,6 @@ import type { UserData } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
-
 import { readLocal } from '../lib/sync/localRepository';
 import { UserDataSchema } from '../lib/schema';
 import { currentHealthConsentStatus } from '../lib/healthConsent';
@@ -129,7 +128,7 @@ export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, has
                     throw new Error('Dati di recupero locali cambiati durante il backup: nessuna copia vuota esportata.');
                 }
             } catch (error) {
-                if (!isCurrentSession(session) || protectedDeviceBackup) throw error;
+                if (session.owner === 'guest' || isGuest || !isCurrentSession(session) || protectedDeviceBackup) throw error;
                 if (!hasDeviceBackupSource) {
                     throw new Error('Backup locale non disponibile: nessun archivio leggibile su questo dispositivo. Il backup cloud non è riuscito; riprova senza sostituire eventuali copie precedenti.');
                 }
