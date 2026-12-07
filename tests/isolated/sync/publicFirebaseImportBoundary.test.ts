@@ -199,7 +199,10 @@ describe('public guest static import closure', () => {
             'src/hooks/useSettingsAccountActions.ts',
             'src/hooks/useSettingsHealthDataDeletion.ts',
             'src/hooks/useSettingsTransfers.ts',
+            'src/lib/accountActivity.ts',
         ]) expect(existsSync(path), path).toBe(false);
+        expect(readFileSync('src/contexts/AuthContext.tsx', 'utf8'))
+            .not.toContain('watchAuthenticatedAccountActivity');
     });
 
     it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {
