@@ -90,6 +90,22 @@ function inspectStaticGraph(roots: readonly string[]): { modules: number; violat
     return { modules: checked.size, violations };
 }
 
+const CLOUDFLARE_ACCOUNT_ROOTS = [
+    'src/contexts/auth/useKindeAccountSession.ts',
+    'src/lib/auth/kindeCandidateAccountDeletion.ts',
+    'src/lib/auth/kindeCandidateWithdrawal.ts',
+    'src/lib/auth/kindeCandidatePortableBackup.ts',
+    'src/lib/auth/kindeCandidateFitnessRealm.ts',
+] as const;
+
+describe('Kinde/Cloudflare candidate provider boundary', () => {
+    it('does not import Firebase SDK, Vercel transport or legacy account UI in its static closure', () => {
+        const result = inspectStaticGraph(CLOUDFLARE_ACCOUNT_ROOTS);
+        expect(result.modules).toBeGreaterThan(35);
+        expect(result.violations).toEqual([]);
+    });
+});
+
 describe('public guest static import closure', () => {
     it('never initializes Firebase or App Check through any eagerly loaded guest entrypoint', () => {
         const result = inspectStaticGraph(ROOTS);
