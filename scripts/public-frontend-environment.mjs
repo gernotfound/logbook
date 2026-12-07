@@ -1,8 +1,14 @@
-// Explicit values override .env as well as inherited shell settings in Vite.
-// The public guest/Kinde build must never acquire a Firebase/Vercel transport.
+// Only public guest/Kinde configuration may enter a Cloudflare asset build.
+// Strip inherited legacy env first; the explicit sentinels also prevent a
+// future import from falling back to Firebase or Vercel credentials.
+const legacyEnvironment = /^(?:VITE_(?:FIREBASE_|RECAPTCHA_|VERCEL_|ACCOUNT_(?:DELETION_|INACTIVITY_))|FIREBASE_ADMIN_|VERCEL_|CRON_SECRET$|PUBLIC_(?:APP_ORIGIN|CANDIDATE_APP_ORIGIN)$|GOOGLE_APPLICATION_CREDENTIALS$|FIREBASE_CONFIG$)/;
+
 export function withoutLegacyBackend(source) {
+  const clean = Object.fromEntries(
+    Object.entries(source).filter(([key]) => !legacyEnvironment.test(key)),
+  );
   return {
-    ...source,
+    ...clean,
     VITE_FIREBASE_API_KEY: '',
     VITE_FIREBASE_AUTH_DOMAIN: '',
     VITE_FIREBASE_PROJECT_ID: '',
