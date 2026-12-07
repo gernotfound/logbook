@@ -23,6 +23,10 @@ const RETIRED_UI_MODULES = new Set([
     'src/components/UI/HealthConsentSuspended.tsx',
     'src/lib/db/backupSnapshot.ts',
     'src/lib/db/backupSnapshotLegacy.ts',
+    'src/lib/backendApi.ts',
+    'src/lib/db/accountDeletionTransport.ts',
+    'src/lib/healthConsentFirebaseTransport.ts',
+    'src/lib/auth/revokeSessions.ts',
 ]);
 
 const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js'];
@@ -97,11 +101,15 @@ describe('public guest static import closure', () => {
         const app = readFileSync('src/App.tsx', 'utf8');
         expect(app).toContain("import('./components/UI/GuestHealthConsentSuspended')");
         expect(app).not.toContain("import('./components/UI/HealthConsentSuspended')");
+        expect(app).toContain("import('./components/UI/LegacyGuestMigrationFailureGate')");
+        expect(app).not.toContain("import { LegacyGuestMigrationFailureGate }");
         expect(inspectStaticGraph(['src/hooks/useSettings.ts']).violations.some(trace =>
             trace.includes('src/hooks/useSettingsAccountActions.ts'))).toBe(true);
     });
 
     it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {
         expect(inspectStaticGraph(['src/lib/firebase.ts']).violations.some(path => path.includes('firebase/app'))).toBe(true);
+        expect(inspectStaticGraph(['src/lib/db/accountDeletionTransport.ts']).violations.some(path =>
+            path.includes('src/lib/firebase.ts'))).toBe(true);
     });
 });

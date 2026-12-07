@@ -426,6 +426,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }, [isGuestActiveStrict, setSyncing]);
 
     const value = useMemo(() => ({
+        legacyGuestMigrationRecovery: true,
         currentUser,
         loading,
         isGuest,
