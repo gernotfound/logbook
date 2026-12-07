@@ -1,7 +1,7 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { useDialogStore } from '../../store/useDialogStore';
 import { GlobalDialog } from './GlobalDialog';
-import { DB } from '../../lib/db';
+import { purgeGuestLocalData } from '../../lib/db/guestLocalPurge';
 import { safeHardReload } from '../../lib/sync/safeReload';
 import { captureSession, captureSessionForOwner, isActiveGuestSession, isCurrentSession, revokeGuestSession } from '../../lib/sync/session';
 import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
@@ -9,6 +9,9 @@ import { isAccountDeletionPending } from '../../lib/sync/accountGate';
 
 interface Props {
   children?: ReactNode;
+  // Only a mounted legacy account context can supply this destructive adapter.
+  // The Kinde-first public boundary never inherits Firebase account access.
+  purgeAuthenticatedLocalData?: (owner: string) => Promise<void>;
 }
 
 interface State {
@@ -90,10 +93,13 @@ class ErrorBoundary extends Component<Props, State> {
           // other tab before removing IndexedDB and never race a new login.
           revokeGuestSession();
           revokedGuestEpoch = captureSessionForOwner('guest').epoch;
-          await DB.purgeAllLocalUserData('guest');
+          await purgeGuestLocalData();
         });
       } else {
-        await DB.purgeAllLocalUserData(owner);
+        if (!owner.startsWith('user:') || !this.props.purgeAuthenticatedLocalData) {
+          throw new Error('Pulizia account non disponibile in questa sessione. I dati sono stati conservati.');
+        }
+        await this.props.purgeAuthenticatedLocalData(owner);
       }
       // Guest reset intentionally revokes its session; for account recovery,
       // do not reload a newer session after the awaited owner-scoped purge.

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import ErrorBoundary from '../../../src/components/UI/ErrorBoundary';
+import PublicErrorBoundary from '../../../src/components/UI/ErrorBoundary';
+import type { ComponentProps } from 'react';
+import * as guestPurge from '../../../src/lib/db/guestLocalPurge';
 import * as safeReloadModule from '../../../src/lib/sync/safeReload';
 import { DB } from '../../../src/lib/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
@@ -8,6 +10,13 @@ import { idbStore, localStorageMock } from '../../setup';
 import { activateGuestSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, storageOwner, isActiveGuestSession, invalidateSession } from '../../../src/lib/sync/session';
 import { markAccountDeletion } from '../../../src/lib/sync/accountGate';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
+
+// Legacy account-only fixtures explicitly provide the provider's recovery
+// adapter; this capability is never installed by the public Kinde-first app.
+function ErrorBoundary(props: ComponentProps<typeof PublicErrorBoundary>) {
+    return <PublicErrorBoundary {...props}
+        purgeAuthenticatedLocalData={owner => DB.purgeAllLocalUserData(owner)} />;
+}
 
 const ProblemChild = ({ shouldThrow, message = 'Test error boundary explosion' }: { shouldThrow: boolean; message?: string }) => {
     if (shouldThrow) {
@@ -266,7 +275,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem(GUEST_SESSION_KEY, 'error-recovery-guest');
         activateGuestSession('error-recovery-guest');
-        vi.spyOn(DB, 'purgeAllLocalUserData').mockRejectedValueOnce(new Error('simulated partial IndexedDB failure'));
+        vi.spyOn(guestPurge, 'purgeGuestLocalData').mockRejectedValueOnce(new Error('simulated partial IndexedDB failure'));
 
         render(<ErrorBoundary><ProblemChild shouldThrow={true} /></ErrorBoundary>);
         await act(async () => { fireEvent.click(screen.getByText(/Azzera dati locali/i)); });
@@ -336,6 +345,35 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
         await act(async () => { failPurge(new Error('obsolete IndexedDB cleanup error')); });
         expect(window.location.reload).not.toHaveBeenCalled();
         expect(alert).not.toHaveBeenCalled();
+        log.mockRestore();
+    });
+
+    it('public error recovery never imports the Firebase account purge without an explicit adapter', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
+        render(<PublicErrorBoundary><ProblemChild shouldThrow={true} /></PublicErrorBoundary>);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i })); });
+        expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
+        expect(window.location.reload).not.toHaveBeenCalled();
+        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
+            'Pulizia locale non completata. I dati rimasti sul dispositivo non sono stati dichiarati eliminati. Riprova o ricarica la pagina.'
+        );
+        log.mockRestore();
+    });
+
+    it('routes a guest reset to its owner-scoped local purge, without the account adapter', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
+        localStorage.setItem('logbook_is_guest', 'true');
+        localStorage.setItem(GUEST_SESSION_KEY, 'error-boundary-direct-guest');
+        activateGuestSession('error-boundary-direct-guest');
+        const purge = vi.spyOn(guestPurge, 'purgeGuestLocalData').mockResolvedValueOnce(undefined);
+        render(<PublicErrorBoundary><ProblemChild shouldThrow={true} /></PublicErrorBoundary>);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i })); });
+        expect(purge).toHaveBeenCalledOnce();
+        expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
+        expect(isActiveGuestSession()).toBe(false);
+        expect(window.location.reload).toHaveBeenCalledOnce();
         log.mockRestore();
     });
 
