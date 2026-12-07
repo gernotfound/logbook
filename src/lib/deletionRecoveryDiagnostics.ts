@@ -1,8 +1,8 @@
 import { DeletionDeadlineExceededError } from './deletionDeadline';
 
 export type RecoveryOperation = 'pending-deletion' | 'local-finalization';
-export type RecoveryPhase = 'storage' | 'local-finalization' | 'unknown';
-export type RecoveryKind = 'timeout' | 'integrity' | 'unknown';
+type RecoveryPhase = 'storage' | 'local-finalization' | 'unknown';
+type RecoveryKind = 'timeout' | 'integrity' | 'unknown';
 
 export type RecoveryFailure = {
     operation: RecoveryOperation;
