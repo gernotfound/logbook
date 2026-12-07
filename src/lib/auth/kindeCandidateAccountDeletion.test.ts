@@ -9,8 +9,12 @@ const json = (body: Record<string, unknown>, status = 200) =>
 function authorization() {
     const url = new URL('https://thelogbook.kinde.com/oauth2/auth');
     url.search = new URLSearchParams({
-        response_type: 'code', prompt: 'login', max_age: '0',
-        code_challenge_method: 'S256', redirect_uri: 'https://thelogbook.me/api/auth/kinde/deletion/callback',
+        response_type: 'code', client_id: 'synthetic-client-id',
+        redirect_uri: 'https://thelogbook.me/api/auth/kinde/deletion/callback',
+        scope: 'openid email profile', audience: 'https://thelogbook.kinde.com/api',
+        state: 'A'.repeat(43), nonce: 'Q'.repeat(42) + 'A',
+        code_challenge: 'Y'.repeat(42) + 'A', code_challenge_method: 'S256',
+        prompt: 'login', max_age: '0',
     }).toString();
     return url;
 }
@@ -48,6 +52,52 @@ describe('Kinde account deletion browser boundary', () => {
         for (const url of [foreign, altered, duplicate]) {
             await expect(request(async () => json({ authorizationUrl: url.href }))).rejects.toThrow();
         }
+    });
+
+    it('rejects missing, duplicate, extra and corrupted reauthentication proofs before navigation', async () => {
+        vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
+        const own = authorization();
+        const invalid: URL[] = [];
+        for (const field of [
+            'client_id', 'scope', 'audience', 'state', 'nonce',
+            'code_challenge', 'code_challenge_method', 'prompt', 'max_age',
+        ]) {
+            const missing = new URL(own.href);
+            missing.searchParams.delete(field);
+            invalid.push(missing);
+        }
+        for (const field of ['state', 'nonce', 'code_challenge', 'client_id', 'audience']) {
+            const duplicated = new URL(own.href);
+            duplicated.searchParams.append(field, duplicated.searchParams.get(field)!);
+            invalid.push(duplicated);
+        }
+        const extra = new URL(own.href);
+        extra.searchParams.set('login_hint', 'other@invalid.example');
+        invalid.push(extra);
+        for (const [field, value] of [
+            ['state', 'B'.repeat(43)],
+            ['nonce', 'abc'],
+            ['code_challenge', 'A'.repeat(44)],
+            ['scope', 'openid email'],
+            ['client_id', 'short'],
+            ['audience', ''],
+            ['prompt', 'none'],
+            ['code_challenge_method', 'plain'],
+            ['max_age', '600'],
+        ]) {
+            const mutated = new URL(own.href);
+            mutated.searchParams.set(field, value);
+            invalid.push(mutated);
+        }
+        const port = new URL(own.href);
+        port.port = '8443';
+        invalid.push(port);
+        for (const url of invalid) {
+            await expect(request(async () => json({ authorizationUrl: url.href }))).rejects.toThrow();
+        }
+        await expect(request(async () => json({ authorizationUrl: '/oauth2/auth' }))).rejects.toThrow();
+        await expect(request(async () => json({ authorizationUrl: 'https://thelogbook.kinde.com/' + 'a'.repeat(4096) })))
+            .rejects.toThrow();
     });
 
     it('discards an authorization response if the browser leaves the observed session', async () => {
