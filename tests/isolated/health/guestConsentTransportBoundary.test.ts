@@ -62,7 +62,7 @@ describe('Consent policy in the guest-only runtime', () => {
   });
 
   it('drops the legacy session reader only after the last provider lease', () => {
-    const account = { uid: 'legacy', getIdToken: async () => 'test' } as never;
+    const account = { uid: 'legacy', getIdToken: async () => 'test' };
     const read = () => account;
     const first = installLegacyHealthConsentIdentity(read);
     const second = installLegacyHealthConsentIdentity(read);
