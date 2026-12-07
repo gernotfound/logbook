@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import SettingsView from '../../../src/components/SettingsView';
+import { GuestHealthConsentSuspended } from '../../../src/components/UI/GuestHealthConsentSuspended';
 import { render } from '@testing-library/react';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
 
@@ -11,6 +12,16 @@ function renderGuestSettings(view: React.ReactElement) {
 }
 
 describe('SettingsView hierarchical navigation', () => {
+    it('suspended guest rights remain local and voluntary without Firebase account controls', () => {
+        renderGuestSettings(<GuestHealthConsentSuspended status="withdrawn" />);
+        expect(screen.getByRole('button', { name: 'Elimina dati di questo dispositivo' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Prepara backup JSON' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Esci dalla modalità locale' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Presta un nuovo consenso/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Elimina.*account/ })).toBeNull();
+        expect(screen.queryByRole('link', { name: 'Scarica backup JSON' })).toBeNull();
+    });
+
     it('opens the settings areas and preserves privacy/data content', () => {
         const onClose = vi.fn();
         renderGuestSettings(<SettingsView onClose={onClose} />);
