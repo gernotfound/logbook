@@ -62,6 +62,7 @@ it('accepts provider-free public application and third-party modules', () => {
     '/work/vendor/firebase-not-sdk.js',
     '/work/node_modules/other/src/lib/db.ts',
     sourceAtRepoRoot('src/lib/auth/kindeCandidateClient.ts'),
+    sourceAtRepoRoot('src/contexts/AuthContextDef.ts'),
     '/work/src/lib/api/client.ts',
     '/work/src/lib/serverClient.ts',
   ])).not.toThrow();
@@ -87,7 +88,6 @@ it.each([
   sourceAtRepoRoot('src/lib/sync/transactionWriter.ts'),
   sourceAtRepoRoot('src/lib/sync/replicateJournal.ts'),
   sourceAtRepoRoot('src/lib/sync/cloudAccountKeyAccess.ts'),
-  sourceAtRepoRoot('src/contexts/AuthContextDef.ts'),
   sourceAtRepoRoot('src/contexts/auth/legacyIdentityReader.ts'),
   sourceAtRepoRoot('src/contexts/auth/legacyJournalWriter.ts'),
   sourceAtRepoRoot('src/contexts/auth/migrateGuestAccount.ts'),
@@ -174,5 +174,14 @@ it('does not mistake similarly named nested modules for root-level Vercel functi
   ])).not.toThrow();
   expect(() => assertNoRetiredPublicProviders([
     sourceAtRepoRoot('api/deletion/legacy.ts'),
+  ])).toThrow(/Firebase\/Vercel module forbidden/);
+});
+
+it('allows the mounted guest React context while rejecting the Firebase AuthProvider itself', () => {
+  expect(() => assertNoRetiredPublicProviders([
+    sourceAtRepoRoot('src/contexts/AuthContextDef.ts'),
+  ])).not.toThrow();
+  expect(() => assertNoRetiredPublicProviders([
+    sourceAtRepoRoot('src/contexts/AuthContext.tsx'),
   ])).toThrow(/Firebase\/Vercel module forbidden/);
 });
