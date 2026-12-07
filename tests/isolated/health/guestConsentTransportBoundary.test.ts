@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { createElement } from 'react';
 
 vi.mock('../../../src/lib/firebase', () => {
   throw new Error('Guest consent imported Firebase');
@@ -32,6 +34,17 @@ beforeEach(() => {
 describe('Consent policy in the guest-only runtime', () => {
   it('can import the real suspended-consent UI with Firebase and account deletion transports forbidden', () => {
     expect(typeof GuestHealthConsentSuspended).toBe('function');
+  });
+
+  it('offers guest-only rights without legacy account reacceptance or cloud erasure', () => {
+    const view = render(createElement(GuestHealthConsentSuspended, { status: 'withdrawn' }));
+    expect(screen.getByRole('button', { name: 'Elimina dati di questo dispositivo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Prepara backup JSON' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Esci dalla modalità locale' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Presta un nuovo consenso/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Elimina.*account/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Scarica backup JSON' })).toBeNull();
+    view.unmount();
   });
 
   it('checks and revokes local consent without importing a Firebase provider', () => {
