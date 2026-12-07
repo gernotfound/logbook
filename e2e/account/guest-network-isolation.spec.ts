@@ -33,11 +33,13 @@ test('guest network observer detects private routes and unlisted external hosts'
 test('guest fitness persists across an online reload and an offline restart without Auth or health API traffic', async ({ page, context, baseURL }) => {
   if (!baseURL) throw new Error('Isolated preview origin is required');
   const appUrl = new URL('/', baseURL).href;
-  const policy = readFileSync(new URL('../../cloudflare/_headers', import.meta.url), 'utf8')
+  const productionPolicy = readFileSync(new URL('../../cloudflare/_headers', import.meta.url), 'utf8')
     .match(/^  Content-Security-Policy: (.+)$/m)?.[1];
-  if (!policy) throw new Error('Public CSP is missing');
-  // Vite preview does not apply Workers Static Assets headers. Exercise the
-  // actual reviewed policy on the first cold document before guest activation.
+  if (!productionPolicy?.endsWith(' upgrade-insecure-requests;')) throw new Error('Public HTTPS CSP is missing');
+  // The isolated preview is HTTP loopback; WebKit upgrades even its own JS/CSS
+  // to an unavailable TLS port. Preserve every source restriction in this
+  // browser test; production HTTPS and the live exact-policy smoke stay intact.
+  const policy = productionPolicy.slice(0, -' upgrade-insecure-requests;'.length);
   await page.route(appUrl, async route => {
     const response = await route.fetch();
     await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
