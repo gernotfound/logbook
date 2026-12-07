@@ -56,6 +56,7 @@ it('accepts provider-free public application and third-party modules', () => {
     '/work/node_modules/@opentelemetry/api/build/esm/index.js',
     '/work/node_modules/@noble/ciphers/aes.js',
     '/work/node_modules/@firebaseish/not-a-provider/index.js',
+    '/work/node_modules/@vercelish/not-a-provider/index.js',
     '/work/vendor/firebase-not-sdk.js',
   ])).not.toThrow();
 });
@@ -66,6 +67,8 @@ it.each([
   '/work/node_modules/@firebase/auth/dist/esm/index.esm.js',
   '/work/node_modules/@firebase/app-check/dist/index.js',
   '/work/node_modules/firebase-admin/app/index.js',
+  '/work/node_modules/@vercel/analytics/dist/index.js',
+  '/work/node_modules/deep/node_modules/@vercel/edge-config/dist/index.mjs',
   '/work/node_modules/nested/node_modules/@firebase/firestore/dist/index.js',
   'C:\\work\\node_modules\\firebase\\firestore\\dist\\index.js',
   '/work/src/lib/db.ts',
