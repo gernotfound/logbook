@@ -15,7 +15,7 @@
 - `src/lib/sync/syncFailure.ts` classifica gli esiti sync; i consumer di `dispatchDurableOperation` non trasformano una rejection in conferma di salvataggio attraverso messaggi o codici dell'errore.
 - I fallback Zod mantengono la logica di validazione e recupero prevista dagli schemi, senza callback o emissioni diagnostiche.
 
-**MUST:** `firebase.json` non autorizza endpoint esterni di monitoraggio degli errori in `connect-src`; il workflow Firebase Hosting non richiede DSN, token, organization/project o upload di source map. `scripts/check-production-build-secrets.mjs` impedisce la reintroduzione accidentale di variabili di monitoraggio nel workflow.
+**MUST:** `cloudflare/_headers` non autorizza endpoint esterni di monitoraggio degli errori in `connect-src`; il workflow Cloudflare non richiede DSN, token, organization/project o upload di source map diagnostiche. `scripts/check-production-build-secrets.mjs` impedisce la reintroduzione di variabili o segreti non approvati nel workflow.
 
 ## Cloudflare Web Analytics Free — autorizzazione di prodotto, implementazione futura
 

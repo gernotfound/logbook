@@ -157,7 +157,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Firebase/App Check legacy
 
-La presenza di codice e workflow Firebase non ne prova l'uso live. Il proprietario ha dichiarato disabilitati Hosting `thelogbook` e il relativo workflow: non riattivarli.
+Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilitato dal PO; workflow/config ritirati, non reintrodurli. Dismissione provider distinta.
 
 - **MUST:** preservare gli enforcement App Check/Rules necessari fino a equivalenza Workers verificata. Dismissioni solo con inventario di chiamanti, dati, provider e GO specifico; niente billing. [Servizi esterni](.agents/rules/external-services.md) · [#1036](https://github.com/gernotfound/logbook/issues/1036).
 

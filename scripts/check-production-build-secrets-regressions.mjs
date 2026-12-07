@@ -1,43 +1,49 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkProductionBuildSecrets } from './check-production-build-secrets.mjs';
 
-const hosting = readFileSync('.github/workflows/firebase-hosting-production.yml', 'utf8');
+const cloudflare = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
 const firestore = readFileSync('.github/workflows/firebase-firestore-production.yml', 'utf8');
 
-void test('hosting and firestore use independent WIF identities with no external error monitoring', () => {
-  assert.deepEqual(checkProductionBuildSecrets(hosting, firestore), []);
+void test('Cloudflare frontend and independent Firestore reconciliation preserve reviewed production boundaries', () => {
+  assert.deepEqual(checkProductionBuildSecrets(cloudflare, firestore), []);
+});
+
+void test('retired Firebase Hosting has no executable workflow or deploy manifest', () => {
+  assert.equal(existsSync('.github/workflows/firebase-hosting-production.yml'), false);
+  assert.equal(Object.hasOwn(JSON.parse(readFileSync('firebase.json', 'utf8')), 'hosting'), false);
+  for (const name of readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name))) {
+    assert.doesNotMatch(readFileSync('.github/workflows/' + name, 'utf8'),
+      /\b(?:firebase\s+hosting:enable|deploy[^\n]*--only\s+hosting)\b/, 'Hosting deployment reintroduced in ' + name);
+  }
 });
 
 void test('rejects an unreviewed diagnostic credential in the production build', () => {
-  const altered = hosting.replace('      FIREBASE_HOSTING_DEPLOY:',
-    '      ERROR_MONITOR_AUTH_TOKEN: ${{ secrets.ERROR_MONITOR_AUTH_TOKEN }}\n      FIREBASE_HOSTING_DEPLOY:');
-  assert.notEqual(altered, hosting);
+  const altered = cloudflare.replace('      LOGBOOK_BUILD_SHA:',
+    '      ERROR_MONITOR_AUTH_TOKEN: ${{ secrets.ERROR_MONITOR_AUTH_TOKEN }}\n      LOGBOOK_BUILD_SHA:');
+  assert.notEqual(altered, cloudflare);
   assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /unreviewed job-level env binding/);
 });
 
 void test('rejects an unreviewed browser diagnostic DSN', () => {
-  const altered = hosting.replace('      FIREBASE_HOSTING_DEPLOY:',
-    '      VITE_DIAGNOSTIC_DSN: ${{ vars.VITE_DIAGNOSTIC_DSN }}\n      FIREBASE_HOSTING_DEPLOY:');
-  assert.notEqual(altered, hosting);
+  const altered = cloudflare.replace('      LOGBOOK_BUILD_SHA:',
+    '      VITE_DIAGNOSTIC_DSN: ${{ vars.VITE_DIAGNOSTIC_DSN }}\n      LOGBOOK_BUILD_SHA:');
+  assert.notEqual(altered, cloudflare);
   assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /unreviewed job-level env binding/);
 });
 
 void test('rejects diagnostic secrets introduced in an action step outside the job env', () => {
-  const altered = hosting.replace('      - name: Build exact production frontend',
-    '      - name: Build exact production frontend\n        env:\n          ERROR_MONITOR_KEY: ${{ secrets.ERROR_MONITOR_KEY }}');
-  assert.notEqual(altered, hosting);
+  const altered = cloudflare.replace('      - name: Build origin-specific Static Assets',
+    '      - name: Build origin-specific Static Assets\n        env:\n          ERROR_MONITOR_KEY: ${{ secrets.ERROR_MONITOR_KEY }}');
+  assert.notEqual(altered, cloudflare);
   assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /unreviewed GitHub variable or secret binding/);
 });
 
-void test('rejects an unexpected Firebase deploy identity in either workflow', () => {
-  const altered = hosting.replace('service_account: ${{ env.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}', 'service_account: ${{ env.GCP_FIRESTORE_DEPLOY_SERVICE_ACCOUNT }}');
-  assert.notEqual(altered, hosting);
-  assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /Hosting: unexpected WIF/);
-  const other = firestore.replace('service_account: ${{ env.GCP_FIRESTORE_DEPLOY_SERVICE_ACCOUNT }}', 'service_account: ${{ env.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}');
-  assert.notEqual(other, firestore);
-  assert.match(checkProductionBuildSecrets(hosting, other).join('; '), /Firestore: unexpected WIF/);
+void test('rejects the retired Firebase Hosting identity in Firestore', () => {
+  const altered = firestore.replace('service_account: ${{ env.GCP_FIRESTORE_DEPLOY_SERVICE_ACCOUNT }}', 'service_account: ${{ env.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}');
+  assert.notEqual(altered, firestore);
+  assert.match(checkProductionBuildSecrets(cloudflare, altered).join('; '), /Firestore: unexpected WIF/);
 });
 
 void test('rejects missing Firestore production project pin before provider authentication', () => {
@@ -46,7 +52,7 @@ void test('rejects missing Firestore production project pin before provider auth
     'if [ "${FIREBASE_PROJECT_ID}" != "another-project" ]; then',
   );
   assert.notEqual(changed, firestore);
-  assert.match(checkProductionBuildSecrets(hosting, changed).join('; '), /production project/);
+  assert.match(checkProductionBuildSecrets(cloudflare, changed).join('; '), /production project/);
 });
 
 void test('rejects a stale-main guard removed from either Firestore mutation step', () => {
@@ -62,7 +68,7 @@ void test('rejects a stale-main guard removed from either Firestore mutation ste
     const damaged = section.replace('git ls-remote --exit-code origin refs/heads/main', 'echo unverified-main');
     assert.notEqual(section, damaged);
     const changed = firestore.slice(0, start) + damaged + firestore.slice(end);
-    assert.match(checkProductionBuildSecrets(hosting, changed).join('; '), /recheck exact main SHA/);
+    assert.match(checkProductionBuildSecrets(cloudflare, changed).join('; '), /recheck exact main SHA/);
   }
 });
 
@@ -109,112 +115,59 @@ void test('mutation tooling remains exactly pinned, dev-only and lockfile-matche
 });
 
 
-void test('hosting revalidates live main after the build and immediately before deploy', () => {
-  const build = hosting.indexOf('      - name: Build exact production frontend');
-  const fence = hosting.indexOf('      - name: Recheck exact main SHA before Hosting deployment');
-  const deploy = hosting.indexOf('      - name: Deploy Firebase Hosting only');
-  assert.ok(build >= 0 && fence > build && deploy > fence, 'Expected post-build SHA fence immediately before deploy');
-  const preDeploy = hosting.slice(fence, deploy);
-  assert.match(preDeploy, /git ls-remote --exit-code origin refs\/heads\/main/);
-  assert.match(preDeploy, /git rev-parse HEAD/);
-  assert.ok(preDeploy.includes('[ "${current_main}" != "${EXPECTED_SHA}" ]'), 'Must compare freshly read main with exact expected SHA');
-  assert.match(preDeploy, /exit 1/);
-});
-
-void test('hosting post-deploy asset probes avoid find|head SIGPIPE under pipefail', () => {
-  const smoke = hosting.slice(hosting.indexOf('      - name: Verify public Hosting PWA cache policy'));
-  assert.doesNotMatch(smoke, /\|\s*head\s+-n\s+1/);
-  assert.match(smoke, /workbox_file="\$\(find dist[^\n]*-quit\)"/);
-  assert.match(smoke, /build_assets=\(dist\/assets\/\*\*\/\*\.\{js,css\}\)/);
-  assert.match(smoke, /if \[ "\$\{#build_assets\[@\]\}" -eq 0 \]/);
-});
-
-
-void test('rejects an unreviewed artifact downloader version in the privileged deploy job', () => {
-  const altered = hosting.replace(
-    'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
-    'actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131',
-  );
-  assert.notEqual(altered, hosting);
-  assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /artifact handoff/);
-});
-
-void test('Hosting build remains unprivileged and hands an exact SHA artifact to its deploy job', () => {
-  assert.deepEqual(checkProductionBuildSecrets(hosting, firestore), []);
-  for (const [replacement, finding] of [
-    [hosting.replace('    name: Build verified main frontend', '    name: Build verified main frontend\n    permissions:\n      id-token: write'),
-      /build can access cloud identity/],
-    [hosting.replace('    needs: build', '    needs: none'), /artifact handoff/],
-    [hosting.replace('      - name: Download same-run verified frontend', '      - name: Download discarded frontend'), /credentials or exact main SHA guard out of order/],
+void test('Cloudflare release rejects missing or weakened exact-main lease and artifact handoff', () => {
+  for (const [altered, finding] of [
+    [cloudflare.replace('      - name: Confirm exact-main lease immediately before publishing', '      - name: Unverified lease'), /exact main SHA guard/],
+    [cloudflare.replace('    needs: build', '    needs: none'), /artifact handoff/],
+    [cloudflare.replace('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
+      'actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131'), /artifact handoff/],
+    [cloudflare.replace('      - name: Download same-run assets', '      - name: Download discarded assets'), /exact main SHA guard/],
   ]) {
-    assert.notEqual(replacement, hosting);
-    assert.match(checkProductionBuildSecrets(replacement, firestore).join('; '), finding);
+    assert.notEqual(altered, cloudflare);
+    assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), finding);
   }
 });
 
-void test('Hosting rejects additional privileged or unreviewed workflow jobs', () => {
-  const thirdJob = hosting + [
-    '  diagnostic-deploy:',
-    '    runs-on: ubuntu-24.04',
-    '    permissions:',
-    '      id-token: write',
-    '    steps:',
-    '      - run: echo bypass',
-    '',
-  ].join('\n');
-  assert.match(checkProductionBuildSecrets(thirdJob, firestore).join('; '),
-    /unexpected job outside the reviewed build\/deploy boundary/);
+void test('Cloudflare build cannot obtain provider tokens or privileged permissions', () => {
+  const buildSecret = cloudflare.replace('      LOGBOOK_BUILD_SHA:',
+    '      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n      LOGBOOK_BUILD_SHA:');
+  const privileged = cloudflare.replace('      actions: read\n    env:', '      actions: read\n      id-token: write\n    env:');
+  for (const altered of [buildSecret, privileged]) {
+    assert.notEqual(altered, cloudflare);
+    assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /build.*(?:cloud identity|read permissions|unreviewed)/);
+  }
 });
 
-void test('Hosting independently requires the exact successful-main upstream gate on both jobs', () => {
-  assert.deepEqual(checkProductionBuildSecrets(hosting, firestore), []);
-  const deployOffset = hosting.indexOf('\n  deploy:\n');
+void test('Cloudflare rejects additional privileged or unreviewed workflow jobs', () => {
+  const thirdJob = cloudflare + '\n  diagnostic-deploy:\n    runs-on: ubuntu-24.04\n    permissions:\n      id-token: write\n    steps:\n      - run: echo bypass\n';
+  assert.match(checkProductionBuildSecrets(thirdJob, firestore).join('; '), /unexpected job outside the reviewed build\/deploy boundary/);
+});
+
+void test('Cloudflare independently requires the exact trusted main trigger on both jobs', () => {
+  const deployOffset = cloudflare.indexOf('\n  deploy:\n');
   assert.ok(deployOffset > 0);
-  const build = hosting.slice(0, deployOffset);
-  const deploy = hosting.slice(deployOffset);
-  const originalCondition = "github.event.workflow_run.head_branch == 'main'";
+  const build = cloudflare.slice(0, deployOffset);
+  const deploy = cloudflare.slice(deployOffset);
+  const condition = "github.event.workflow_run.head_branch == 'main'";
   for (const [jobName, altered] of [
-    ['build', build.replace(originalCondition, "github.event.workflow_run.head_branch == 'release'") + deploy],
-    ['deploy', build + deploy.replace(originalCondition, "github.event.workflow_run.head_branch == 'release'")],
-    ['deploy', build + deploy.replace(originalCondition, originalCondition + ' || true')],
+    ['build', build.replace(condition, "github.event.workflow_run.head_branch == 'release'") + deploy],
+    ['deploy', build + deploy.replace(condition, condition + ' || true')],
+    ['deploy', build + deploy.replace("github.ref == 'refs/heads/main'", "github.ref == 'refs/heads/release'")],
   ]) {
-    assert.notEqual(altered, hosting);
-    assert.match(checkProductionBuildSecrets(altered, firestore).join('; '),
-      new RegExp('Hosting: ' + jobName + ' must require a successful upstream'));
+    assert.notEqual(altered, cloudflare);
+    assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), new RegExp('Cloudflare: ' + jobName + ' must require the exact trusted main trigger'));
   }
 });
 
-void test('Hosting rejects unreviewed environment bindings in either job', () => {
-  const rogueDeployEnv = hosting.replace('      GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}',
-    '      GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}\n      UNREVIEWED_DEPLOY_FLAG: 1');
-  assert.notEqual(rogueDeployEnv, hosting);
-  assert.match(checkProductionBuildSecrets(rogueDeployEnv, firestore).join('; '), /deploy contains an unreviewed/);
-
-  const rogueBuildEnv = hosting.replace('      FIREBASE_HOSTING_DEPLOY: production',
-    '      FIREBASE_HOSTING_DEPLOY: production\n      UNREVIEWED_BUILD_FLAG: 1');
-  assert.notEqual(rogueBuildEnv, hosting);
-  assert.match(checkProductionBuildSecrets(rogueBuildEnv, firestore).join('; '), /build contains an unreviewed/);
-});
-
-void test('Hosting smoke verifies served bytes and browser MIME for critical PWA resources', () => {
-  const smoke = hosting.slice(hosting.indexOf('      - name: Verify public Hosting PWA cache policy'));
-  assert.ok(smoke.includes('assert_served_bytes "/" "dist/index.html" html'));
-  assert.ok(smoke.includes('assert_served_bytes "/sw.js" "dist/sw.js" js'));
-  assert.ok(smoke.includes('assert_served_bytes "/manifest.webmanifest" "dist/manifest.webmanifest" json'));
-  assert.ok(smoke.includes('assert_served_bytes "/appearance.js" "dist/appearance.js" js'));
-  assert.ok(smoke.includes('assert_served_bytes "/appearance.css" "dist/appearance.css" css'));
-  assert.ok(smoke.includes('assert_served_bytes "/$workbox_file" "dist/$workbox_file" js'));
-  assert.ok(smoke.includes('for asset in "${build_assets[@]}"; do'));
-  assert.ok(smoke.includes('relative_path="${asset#dist/}"'));
-  assert.ok(smoke.includes('assert_served_bytes "/${relative_path}" "${asset}" "${asset##*.}"'));
-  assert.ok(smoke.includes('fetch_headers "/${relative_path}" /tmp/thelogbook-asset-headers.txt'));
-  assert.match(smoke, /cache-control: .*max-age=31536000.*immutable/);
-  assert.match(smoke, /x-content-type-options: nosniff/);
-  assert.match(smoke, /content-security-policy:/);
-  assert.match(smoke, /cmp -s/);
-  assert.match(smoke, /Accept-Encoding: identity/);
-  assert.match(smoke, /content_type/);
-  assert.ok(smoke.includes('if [ "${attempt}" -lt 5 ]; then sleep 2; fi'));
+void test('Cloudflare rejects unreviewed environment bindings in either job', () => {
+  const deployOffset = cloudflare.indexOf('\n  deploy:\n');
+  const altered = cloudflare.slice(0, deployOffset) + cloudflare.slice(deployOffset)
+    .replace('      CLOUDFLARE_APP_ORIGIN:', '      UNREVIEWED_DEPLOY_FLAG: 1\n      CLOUDFLARE_APP_ORIGIN:');
+  assert.notEqual(altered, cloudflare);
+  assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /deploy contains an unreviewed/);
+  const build = cloudflare.replace('      LOGBOOK_BUILD_SHA:', '      UNREVIEWED_BUILD_FLAG: 1\n      LOGBOOK_BUILD_SHA:');
+  assert.notEqual(build, cloudflare);
+  assert.match(checkProductionBuildSecrets(build, firestore).join('; '), /build contains an unreviewed/);
 });
 
 function* clientSources(directory) {
@@ -245,6 +198,6 @@ void test('client and production CSP do not contain diagnostic transport markers
   assert.doesNotMatch(readFileSync('public/appearance.js', 'utf8'),
     /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\s*\(/,
     'The standalone appearance bootstrap must remain network-free');
-  assert.doesNotMatch(readFileSync('firebase.json', 'utf8'), forbidden,
-    'Firebase Hosting CSP must not allow external diagnostic ingestion');
+  assert.doesNotMatch(readFileSync('cloudflare/_headers', 'utf8'), forbidden,
+    'Cloudflare CSP must not allow external diagnostic ingestion');
 });

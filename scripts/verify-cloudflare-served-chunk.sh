@@ -29,6 +29,7 @@ body="$(mktemp)"
 headers="$(mktemp)"
 trap 'rm -f "$body" "$headers"' EXIT
 last_http='unavailable'
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 
 # A Worker deployment may briefly serve different asset manifests on
 # different edges. Preserve a bounded convergence window long enough for
@@ -42,7 +43,7 @@ for attempt in 1 2 3 4 5 6 7 8; do
     --write-out '%{http_code} %{content_type}' "$origin$path")"; then
     case "$file:$last_http" in
       *.js:200\ text/javascript*|*.js:200\ application/javascript*|*.css:200\ text/css*)
-        if cmp -s "$file" "$body"; then
+        if cmp -s "$file" "$body" && node "$script_dir/verify-cloudflare-cache-control.mjs" "$headers" --immutable; then
           echo "Cloudflare chunk verified on attempt $attempt/8: $path"
           exit 0
         fi
@@ -57,6 +58,5 @@ for attempt in 1 2 3 4 5 6 7 8; do
 done
 
 # Diagnostic reads cannot turn an unverified deployment into success.
-script_dir="$(cd "$(dirname "$0")" && pwd)"
 bash "$script_dir/cloudflare-asset-mismatch-diagnostics.sh" \
   "$file" "$body" "$headers" "$origin$path" "$expected_sha" "$last_http"

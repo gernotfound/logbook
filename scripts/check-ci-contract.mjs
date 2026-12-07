@@ -12,9 +12,9 @@ if (!existsSync(workflowPath)) {
 }
 
 const workflow = readFileSync(workflowPath, 'utf8');
-const hostingWorkflow = readFileSync('.github/workflows/firebase-hosting-production.yml', 'utf8');
+const cloudflareWorkflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
 const firestoreWorkflow = readFileSync('.github/workflows/firebase-firestore-production.yml', 'utf8');
-failures.push(...checkProductionBuildSecrets(hostingWorkflow, firestoreWorkflow));
+failures.push(...checkProductionBuildSecrets(cloudflareWorkflow, firestoreWorkflow));
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const packageLock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
 const lockedPlaywrightVersion = packageLock.packages?.['node_modules/@playwright/test']?.version;

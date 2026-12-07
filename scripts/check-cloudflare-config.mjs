@@ -4,7 +4,6 @@ import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy } from '../cloudflar
 
 const failures = [];
 const wrangler = JSON.parse(readFileSync('cloudflare/wrangler.jsonc', 'utf8'));
-const firebase = JSON.parse(readFileSync('firebase.json', 'utf8'));
 const headers = readFileSync('cloudflare/_headers', 'utf8');
 const vite = readFileSync('vite.config.ts', 'utf8');
 const sw = readFileSync('src/sw.ts', 'utf8');
@@ -72,16 +71,36 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
   failures.push('Cloudflare release must publish exact verified current main to thelogbook.me');
 }
 
-const baselineHeaders = firebase.hosting?.headers?.find(item => item.source === '/**')?.headers ?? [];
-for (const header of baselineHeaders) {
-  // Chrome and Safari can enforce form-action on 303 redirects. The only
-  // allowed difference from the legacy CSP is Kinde's exact hosted origin.
-  const value = header.key === 'Content-Security-Policy'
-    ? header.value.replace("form-action 'self';",
-      "form-action 'self' https://thelogbook.kinde.com;")
-    : header.value;
-  if (!headers.includes('  ' + header.key + ': ' + value)) {
-    failures.push('Cloudflare headers must preserve reviewed security header: ' + header.key);
+// The reviewed public policy is independent of the retired Hosting manifest.
+// Keep an explicit oracle so missing or weakened headers fail closed.
+const requiredSecurityHeaders = [
+  [
+    "X-Content-Type-Options",
+    "nosniff"
+  ],
+  [
+    "X-Frame-Options",
+    "DENY"
+  ],
+  [
+    "Referrer-Policy",
+    "strict-origin-when-cross-origin"
+  ],
+  [
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=()"
+  ],
+  [
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://content-firebaseappcheck.googleapis.com https://firebaseappcheck.googleapis.com https://firebaseinstallations.googleapis.com https://firebase.googleapis.com https://apis.google.com https://www.google.com https://logbook-gnf.vercel.app; img-src 'self' data: blob: https://lh3.googleusercontent.com; frame-src 'self' https://logbook-db-98cc4.firebaseapp.com https://www.google.com https://accounts.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://thelogbook.kinde.com; object-src 'none'; worker-src 'self'; upgrade-insecure-requests;"
+  ]
+];
+const globalHeaders = headers.split(/\r?\n\s*\r?\n/, 1)[0].split(/\r?\n/);
+if (globalHeaders[0] !== '/*') failures.push('Cloudflare security headers must apply globally');
+for (const [key, value] of requiredSecurityHeaders) {
+  const matches = globalHeaders.filter(header => header.trimStart().toLowerCase().startsWith(key.toLowerCase() + ':'));
+  if (matches.length !== 1 || matches[0].trim() !== key + ': ' + value) {
+    failures.push('Cloudflare headers must preserve reviewed security header: ' + key);
   }
 }
 for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/appearance.js', '/appearance.css', '/workbox-*.js', '/privacy', '/terms', '/verifica-accesso', '/verifica-accesso.html', '/verifica-accesso.js']) {
@@ -128,7 +147,7 @@ const mismatchDiagnostics = readFileSync('scripts/cloudflare-asset-mismatch-diag
 const verifiedAsset = readFileSync('scripts/verify-cloudflare-served-asset.mjs', 'utf8');
 const verifiedChunk = readFileSync('scripts/verify-cloudflare-served-chunk.sh', 'utf8');
 if (!productionWorkflow.includes('dist/verifica-accesso.html dist/verifica-accesso.js') ||
-    !productionWorkflow.includes('/verifica-accesso /verifica-accesso.js; do') ||
+    !productionWorkflow.includes('/verifica-accesso /verifica-accesso.js "${workbox_paths[@]}"; do') ||
     !productionWorkflow.includes('local_file="dist' + '${path}.html"') ||
     !productionWorkflow.includes('/verifica-accesso:200\\ text/html*') ||
     !productionWorkflow.includes('/verifica-accesso.js:200\\ text/javascript*')) {
@@ -199,9 +218,12 @@ if ((productionWorkflow.match(/for attempt in \$\(seq 1 8\); do/g) ?? []).length
 }
 if (!productionWorkflow.includes('bash scripts/verify-cloudflare-served-chunk.sh') ||
     !productionWorkflow.includes('chunks=(dist/assets/**/*.{js,css})') ||
+    !productionWorkflow.includes('for file in dist/workbox-*.js; do') ||
+    !productionWorkflow.includes('|/workbox-*.js)') ||
     !verifiedChunk.includes('for attempt in 1 2 3 4 5 6 7 8; do') ||
-    !verifiedChunk.includes('if cmp -s "$file" "$body"; then') ||
+    !verifiedChunk.includes('if cmp -s "$file" "$body" &&') ||
     !verifiedChunk.includes('cloudflare-asset-mismatch-diagnostics.sh') ||
+    !verifiedChunk.includes('node "$script_dir/verify-cloudflare-cache-control.mjs" "$headers" --immutable') ||
     !verifiedChunk.includes('exit 0')) {
   failures.push('Hashed JS/CSS smoke must use the exercised bounded exact-byte verifier, not a one-shot curl or status-only success');
 }
