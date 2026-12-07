@@ -32,14 +32,17 @@ export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): v
 // enter an asset upload even when the guest never navigates to it.
 const retiredPublicProviderPackage = /(?:^|\/)node_modules\/(?:@firebase|firebase|firebase-admin|@vercel)(?:\/|$)/i;
 const retiredPublicProviderSource = /(?:^|\/)src\/(?:(?:contexts\/(?:AuthContext(?:Def)?\.tsx?|auth\/(?:legacyIdentityReader|legacyJournalWriter|migrateGuestAccount)\.ts))|lib\/(?:_dbBase|db|cloudPayloadLegacy|firebase|appCheck|backendApi|healthConsentFirebaseTransport|healthConsentLegacyIdentity|healthConsentRecovery|healthDataErasureTransport)\.ts|lib\/db\/(?:db_account|accountDeletionTransport|backupSnapshotLegacy|backupSnapshot)\.ts|lib\/catalog\/firestoreCatalogAdapter\.ts|lib\/sync\/(?:firebaseReplicaProtocol|transactionWriter|replicateJournal|cloudAccountKeyAccess)\.ts)(?:\?|$)/i;
-const retiredVercelServerSource = /(?:^|\/)(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
+const projectRoot = process.cwd().replaceAll('\\', '/').replace(/\/$/, '');
+const retiredVercelServerSource = /^(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
 
 export function assertNoRetiredPublicProviders(moduleIds: Iterable<string>): void {
   for (const id of moduleIds) {
     const normalized = id.replaceAll('\\', '/');
+    const sourcePath = normalized.startsWith(projectRoot + '/')
+      ? normalized.slice(projectRoot.length + 1) : normalized;
     if (retiredPublicProviderPackage.test(normalized) ||
         retiredPublicProviderSource.test(normalized) ||
-        retiredVercelServerSource.test(normalized)) {
+        retiredVercelServerSource.test(sourcePath)) {
       throw new Error(`Firebase/Vercel module forbidden in public Cloudflare bundle: ${normalized}`);
     }
   }
