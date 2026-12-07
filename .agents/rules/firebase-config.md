@@ -40,7 +40,7 @@ Non trattare tutte le variabili Firebase/App Check/Admin come un unico blocco ob
 
 Realtime Database, Firebase Storage e Cloud Messaging non sono importati dal runtime: `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_STORAGE_BUCKET` e `VITE_FIREBASE_MESSAGING_SENDER_ID` sono ritirati dal contratto client.
 
-`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione pubblica per raggiungere il backend trusted Vercel legacy; non è una credenziale Firebase. **Anche il build Cloudflare Static Assets** nel workflow `.github/workflows/cloudflare-candidate.yml` la richiede tuttora e ne controlla l'origin storico atteso. `src/lib/backendApi.ts` la valida e i trasporti Firebase legacy la usano per le API trusted. La sua presenza nel bundle o nella build **non prova** chiamate Vercel dal percorso pubblico guest/Kinde. Il client **MUST NOT** ripiegare su un host hardcoded quando è assente: i chiamanti HTTP falliscono prima del fetch se la variabile non è configurata; i flussi che controllano la disponibilità del backend restano inerti.
+`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione dei soli trasporti legacy Vercel. Il build Cloudflare impone origin vuoto e disabilita `VITE_ACCOUNT_INACTIVITY_TRACKING`, anche se valori preesistenti sono presenti nell'ambiente; la CSP pubblica non autorizza Vercel. `src/lib/backendApi.ts` valida l'origin nei test e nei percorsi legacy conservati: **MUST NOT** ripiegare su un host hardcoded, né inviare richieste se manca la configurazione. Il deploy e lo smoke live sono prove separate.
 
 **MUST:** l'accesso Vite alle env client resta statico (`import.meta.env.VITE_FIREBASE_API_KEY` ecc.). Non sostituirlo con `import.meta.env[key]`.
 
@@ -186,7 +186,7 @@ La CSP e gli header del frontend pubblico derivano da `cloudflare/_headers`, cop
 
 Prima di modificare gli header della PWA Cloudflare leggere `cloudflare/_headers`, `scripts/build-cloudflare-assets.mjs`, `cloudflare/wrangler.jsonc` e i relativi test di smoke. Restano i seguenti vincoli:
 1. verificare la configurazione effettiva del target, senza usare il file Firebase come fonte della CSP Cloudflare;
-2. **MUST:** mantenere l'allowlist minima necessaria a Firebase/Auth/App Check, Firebase Installations e backend Vercel; le API Google usate dal runtime sono elencate esplicitamente, senza `*.googleapis.com`;
+2. **MUST:** mantenere l'allowlist minima necessaria a Firebase/Auth/App Check e Firebase Installations; le API Google usate dal runtime sono elencate esplicitamente, senza `*.googleapis.com`;
 3. **MUST:** non introdurre wildcard `script-src`, `connect-src` Google API o CORS `*`;
 4. verificare login popup/redirect, sync, App Check, assenza di richieste GA4, account deletion e PWA.
 
