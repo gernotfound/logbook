@@ -77,7 +77,7 @@ export default defineConfig({
           entry.type === 'chunk' ? Object.keys(entry.modules) : [],
         );
         assertNoBundledClientDiagnostics(modules);
-        if (cloudflareOrigin) assertNoRetiredPublicProviders(modules);
+        assertNoRetiredPublicProviders(modules);
       },
     },
     VitePWA({
@@ -94,10 +94,9 @@ export default defineConfig({
         swSrc: 'src/sw.ts',
         // The web manifest is added separately by the PWA plugin.
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        // Non-Cloudflare builds still exercise the legacy adapter in isolated
-        // tests; never precache its SDK chunks on those runs.
-        // Cloudflare builds reject those modules before asset publication.
-        globIgnores: ['social-share.png', ...(!cloudflareOrigin ? ['**/assets/firebase-*.js'] : [])],
+        // SDK Firebase/Vercel modules are rejected in every public build, not
+        // merely excluded from the offline cache.
+        globIgnores: ['social-share.png'],
       },
       manifest: {
         id: basePath,
@@ -167,11 +166,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (!cloudflareOrigin) {
-            if (id.includes('node_modules/firebase/auth')) return 'firebase-auth';
-            if (id.includes('node_modules/firebase/firestore')) return 'firebase-firestore';
-            if (id.includes('node_modules/firebase')) return 'firebase-core';
-          }
           if (id.includes('chart.js') || id.includes('react-chartjs-2')) return 'chartjs';
           if (id.includes('node_modules/zod')) return 'vendor-zod';
           if (id.includes('node_modules/date-fns')) return 'vendor-dates';
