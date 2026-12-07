@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assertLoopbackE2eUrl, createIsolatedE2eEnvironment } from '../../scripts/e2e-environment.mjs';
 import { needsAlternatePwaBuild } from '../../scripts/e2e-safari-workers.mjs';
+import { withoutLegacyBackend } from '../../scripts/public-frontend-environment.mjs';
 
 describe('E2E runner isolation', () => {
   it('replaces inherited Production Firebase and API addresses and removes deployment secrets', () => {
@@ -40,6 +41,58 @@ describe('E2E runner isolation', () => {
     expect(safe.LOGBOOK_E2E_NEXT_URL).toBeUndefined();
     expect(safe.LOGBOOK_E2E_NEXT_VERSION).toBeUndefined();
     expect(inherited.VITE_FIREBASE_PROJECT_ID).toBe('production-project');
+  });
+
+  it('scrubs retired provider env even when a Cloudflare asset build inherits local secrets', () => {
+    const inherited = {
+      PATH: '/usr/bin',
+      CLOUDFLARE_APP_ORIGIN: 'https://thelogbook.me',
+      LOGBOOK_BUILD_SHA: 'candidate',
+      VITE_KINDE_CANDIDATE_MODE: 'identity',
+      VITE_FIREBASE_DATABASE_URL: 'https://legacy.example',
+      VITE_FIREBASE_APP_ID: 'legacy-id',
+      VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: 'legacy-key',
+      VITE_VERCEL_ANALYTICS_ID: 'legacy-analytics',
+      VITE_ACCOUNT_DELETION_OTHER_SECRET: 'retired',
+      VITE_ACCOUNT_INACTIVITY_TRACKING: 'true',
+      FIREBASE_ADMIN_PRIVATE_KEY: 'secret',
+      FIREBASE_CONFIG: '{"private":"legacy"}',
+      VERCEL_GIT_COMMIT_SHA: 'legacy-commit',
+      VERCEL_OIDC_TOKEN: 'secret',
+      PUBLIC_APP_ORIGIN: 'https://legacy.example',
+      PUBLIC_CANDIDATE_APP_ORIGIN: 'https://legacy.example',
+      CRON_SECRET: 'secret',
+      GOOGLE_APPLICATION_CREDENTIALS: '/private/key',
+    };
+    const safe = withoutLegacyBackend(inherited);
+    expect(safe.PATH).toBe(inherited.PATH);
+    expect(safe.CLOUDFLARE_APP_ORIGIN).toBe(inherited.CLOUDFLARE_APP_ORIGIN);
+    expect(safe.LOGBOOK_BUILD_SHA).toBe('candidate');
+    expect(safe.VITE_KINDE_CANDIDATE_MODE).toBe('identity');
+    expect(safe.VITE_FIREBASE_DATABASE_URL).toBeUndefined();
+    expect(safe.VITE_FIREBASE_APP_ID).toBe('');
+    expect(safe.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY).toBe('');
+    expect(safe.VITE_VERCEL_ANALYTICS_ID).toBeUndefined();
+    expect(safe.VITE_ACCOUNT_DELETION_OTHER_SECRET).toBeUndefined();
+    expect(safe.VITE_ACCOUNT_INACTIVITY_TRACKING).toBe('false');
+    for (const key of [
+      'FIREBASE_ADMIN_PRIVATE_KEY', 'FIREBASE_CONFIG', 'VERCEL_GIT_COMMIT_SHA',
+      'VERCEL_OIDC_TOKEN', 'PUBLIC_APP_ORIGIN', 'PUBLIC_CANDIDATE_APP_ORIGIN',
+      'CRON_SECRET', 'GOOGLE_APPLICATION_CREDENTIALS',
+    ]) expect(safe[key]).toBeUndefined();
+    expect(inherited.FIREBASE_ADMIN_PRIVATE_KEY).toBe('secret');
+  });
+
+  it('removes Vercel runtime variables from the E2E child process', () => {
+    const safe = createIsolatedE2eEnvironment({
+      CI: 'true', VERCEL_GIT_COMMIT_SHA: 'retired', VERCEL_OIDC_TOKEN: 'secret',
+      VITE_FIREBASE_STORAGE_BUCKET: 'legacy', FIREBASE_CONFIG: 'legacy',
+    });
+    expect(safe.CI).toBe('true');
+    expect(safe.VERCEL_GIT_COMMIT_SHA).toBeUndefined();
+    expect(safe.VERCEL_OIDC_TOKEN).toBeUndefined();
+    expect(safe.VITE_FIREBASE_STORAGE_BUCKET).toBeUndefined();
+    expect(safe.FIREBASE_CONFIG).toBeUndefined();
   });
 
   it('rejects Production, arbitrary paths, alternate hosts and URLs with credentials', () => {
