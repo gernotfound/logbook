@@ -74,7 +74,8 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
 
 if (/\bVITE_(?:FIREBASE_[A-Z_]+|RECAPTCHA_ENTERPRISE_SITE_KEY|ACCOUNT_(?:DELETION_API_ORIGIN|INACTIVITY_TRACKING))\b/.test(productionWorkflow) ||
     !assetBuild.includes('env: withoutLegacyBackend(process.env)') ||
-    !productionWorkflow.includes('test -n "${expected_csp}" && test "${served_csp}" = "${expected_csp}"')) {
+    !productionWorkflow.includes('test -n "${expected_csp}"') ||
+    !productionWorkflow.includes('test "${served_csp}" = "${expected_csp}"')) {
   failures.push('Cloudflare build must exclude retired providers and smoke must compare the exact live CSP');
 }
 

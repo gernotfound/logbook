@@ -244,7 +244,8 @@ jobs:
           grep -qi '^content-security-policy:' /tmp/cloudflare-headers
           expected_csp="$(sed -n 's/^  Content-Security-Policy: //p' dist/_headers)"
           served_csp="$(grep -i '^content-security-policy:' /tmp/cloudflare-headers | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r')"
-          test -n "${expected_csp}" && test "${served_csp}" = "${expected_csp}"
+          test -n "${expected_csp}"
+          test "${served_csp}" = "${expected_csp}"
           node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-headers
           grep -qi '^x-robots-tag: noindex, nofollow' /tmp/cloudflare-headers
 
