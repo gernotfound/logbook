@@ -171,31 +171,6 @@ export function registerSec02LogoutCases({
         expect(idb.del).toHaveBeenCalledWith(`logbook:v2:${owner}`);
     });
 
-    it('secureLogOut removes the account-deletion recovery credential only after local purge succeeds', async () => {
-        const recoveryKey = 'logbook_deletion_recovery_devices_v1';
-        const owner = storageOwner();
-        const uid = owner.startsWith('user:') ? owner.slice('user:'.length) : 'unexpected-guest';
-        localStorage.setItem(recoveryKey, JSON.stringify([{ uid, token: 'A'.repeat(43) }]));
-
-        await DB.secureLogOut();
-
-        expect(localStorage.getItem(recoveryKey)).toBeNull();
-    });
-
-    it('secureLogOut preserves the recovery credential if local purge fails after sign-out', async () => {
-        const recoveryKey = 'logbook_deletion_recovery_devices_v1';
-        const owner = storageOwner();
-        const uid = owner.startsWith('user:') ? owner.slice('user:'.length) : 'unexpected-guest';
-        localStorage.setItem(recoveryKey, JSON.stringify([{ uid, token: 'A'.repeat(43) }]));
-        // The guarded logout owns the purge directly under the Web Lock; fail
-        // its actual IndexedDB deletion boundary instead of spying on the old hook.
-        vi.mocked(idb.del).mockRejectedValueOnce(new Error('local purge failed'));
-
-        await expect(DB.secureLogOut()).rejects.toThrow('Pulizia locale incompleta');
-        expect(localStorage.getItem(recoveryKey)).not.toBeNull();
-        expect(isLocalPurgePending(owner)).toBe(true);
-    });
-
     it('secureLogOut preserves the local archive and rejects when auth.signOut fails', async () => {
         const { auth } = await import('../../../src/lib/firebase');
         const owner = storageOwner();

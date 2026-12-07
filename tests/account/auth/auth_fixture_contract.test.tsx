@@ -1,11 +1,8 @@
 import React from 'react';
-import { act, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createUserWithEmailAndPassword, getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth';
 import { auth } from '../../../src/lib/firebase';
-import { watchDeletionRecoveryDeviceRegistration } from '../../../src/lib/deletionDeviceRecovery';
 import { mockFirebaseAuth, renderWithProviders, releaseLegacyTestIdentityReader } from '../../setup';
-import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 
 describe('shared Firebase Auth UI fixture contract', () => {
@@ -98,22 +95,5 @@ describe('shared Firebase Auth UI fixture contract', () => {
     expect(authenticatedIdentitySource.readUid()).toBeNull();
   });
 
-  it('does not trigger device-recovery HTTP calls when a UI test mounts AuthProvider', async () => {
-    await createAndMigrateVault('user:test-user-id');
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const watcher = vi.mocked(watchDeletionRecoveryDeviceRegistration);
-
-    renderWithProviders(<div data-testid="ui-test-child">UI</div>);
-    await waitFor(() => expect(watcher).toHaveBeenCalledTimes(1));
-    await act(async () => { await Promise.resolve(); });
-
-    expect(watcher).toHaveBeenCalledWith(
-      expect.objectContaining({ uid: 'test-user-id', getIdToken: expect.any(Function) }),
-      expect.any(Function),
-      expect.any(Function),
-    );
-    expect(fetchSpy).not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
-  });
 
 });

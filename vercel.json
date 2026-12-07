@@ -7,9 +7,6 @@
     "api/account-deletion-cron.ts": {
       "maxDuration": 300
     },
-    "api/account-deletion-device.ts": {
-      "maxDuration": 30
-    },
     "api/account-deletion.ts": {
       "maxDuration": 300
     },

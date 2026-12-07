@@ -28,7 +28,6 @@ const dedicatedSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
   'tests/account/deletion/m7_account_deletion_runner.test.ts',
   'tests/account/deletion/m7_account_deletion_api.test.ts',
   'tests/account/deletion/m7_account_deletion_http_auth.test.ts',
-  'tests/account/deletion/m7_account_deletion_device.test.ts',
   'tests/account/deletion/m7_account_deletion_cron.test.ts',
   'tests/domain/m8_domain_operations.test.ts',
 ] : [];

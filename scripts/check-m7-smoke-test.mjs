@@ -10,7 +10,7 @@ const runnerPath = join(workDirectory, 'runner.mjs');
 
 const runnerScript = [
   "import { GET as getDeletion } from './dist/api/account-deletion.js';",
-  "import { GET as getDeletionDevice } from './dist/api/account-deletion-device.js';",
+  "import { GET as getConsent } from './dist/api/health-consent.js';",
   "import { GET as getCron } from './dist/api/account-deletion-cron.js';",
   '',
   'async function run() {',
@@ -20,9 +20,9 @@ const runnerScript = [
   '  const res1 = await getDeletion(req1);',
   "  if (res1.status !== 403) throw new Error('Expected 403 on /api/account-deletion, got ' + res1.status);",
   '',
-  "  const deviceReq = new Request('https://example.test/api/account-deletion-device', { headers: { origin: 'https://thelogbook.web.app', 'x-account-deletion-uid': 'smoke-user', 'x-account-deletion-device': 'A'.repeat(43) } });",
-  '  const deviceRes = await getDeletionDevice(deviceReq);',
-  "  if (deviceRes.status !== 403) throw new Error('Expected 403 on /api/account-deletion-device without App Check, got ' + deviceRes.status);",
+  "  const consentReq = new Request('https://example.test/api/health-consent', { headers: { origin: 'https://untrusted.invalid' } });",
+  '  const consentRes = await getConsent(consentReq);',
+  "  if (consentRes.status !== 403) throw new Error('Expected 403 on /api/health-consent from foreign origin, got ' + consentRes.status);",
   '',
   "  const req2 = new Request('https://example.test/api/account-deletion-cron');",
   '  const res2 = await getCron(req2);',

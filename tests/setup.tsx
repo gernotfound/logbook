@@ -456,13 +456,6 @@ vi.mock('firebase/auth', () => ({
   indexedDBLocalPersistence: {},
 }));
 
-// UI tests must not register real recovery devices as an incidental mount effect.
-// Dedicated recovery suites explicitly opt into the real implementation.
-vi.mock('../src/lib/deletionDeviceRecovery', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../src/lib/deletionDeviceRecovery')>(),
-  watchDeletionRecoveryDeviceRegistration: vi.fn(() => () => {}),
-}));
-
 vi.mock('firebase/app-check', () => ({
   initializeAppCheck: vi.fn(() => ({})),
   ReCaptchaEnterpriseProvider: vi.fn(),

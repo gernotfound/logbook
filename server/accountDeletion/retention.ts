@@ -20,8 +20,8 @@ export function completedDeletionPurgeAfter(now = Timestamp.now()): Timestamp {
   return Timestamp.fromMillis(now.toMillis() + ACCOUNT_DELETION_COMPLETED_RETENTION_MS);
 }
 
-/** Delete the tombstone and its recovery proofs in one Firestore transaction.
- * Never invalidate a device credential while retaining its completed receipt.
+/** A retired Firebase device registry can still coexist with an old tombstone.
+ * Only the terminal leased receipt permits their atomic retirement together.
  */
 export async function purgeExpiredCompletedDeletionJobs(
   limitCount = ACCOUNT_DELETION_RETENTION_PAGE_SIZE,

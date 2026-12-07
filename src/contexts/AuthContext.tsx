@@ -28,8 +28,6 @@ import { prepareForReload } from '../lib/sync/reloadBarrier';
 import { prepareAuthenticatedLogout } from './auth/prepareAuthenticatedLogout';
 import { useUnverifiedLocalContinuation } from './auth/useUnverifiedLocalContinuation';
 import { bootstrapAuthenticatedSession } from './auth/bootstrapAuthenticatedSession';
-import { watchDeletionRecoveryDeviceRegistration } from '../lib/deletionDeviceRecovery';
-import { RecoveryDiagnosticTracker } from '../lib/deletionRecoveryDiagnostics';
 import { clearAuthenticatedOwnerHint } from '../lib/sync/authOwnerHint';
 import { cancelLocalVaultReadiness } from '../lib/sync/secureArchiveUnlockFlow';
 import { lockVault } from '../lib/sync/secureArchiveSession';
@@ -142,20 +140,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         isGuestActive: () => isGuestActiveStrict(),
         setSyncing, setSaveError,
     }), [isGuestActiveStrict, setSyncing, setSaveError]);
-
-    useEffect(() => {
-        if (!currentUser || emailVerificationRequired) return;
-        const diagnostics = new RecoveryDiagnosticTracker();
-        return watchDeletionRecoveryDeviceRegistration(
-            currentUser,
-            error => {
-                diagnostics.recordFailure('device-registration', error, (summary) => {
-                    console.warn('Registrazione recovery device: diagnostica tecnica:', summary);
-                });
-            },
-            () => diagnostics.recordSuccess('device-registration'),
-        );
-    }, [currentUser, emailVerificationRequired]);
 
     useEffect(() => {
         if (!currentUser || guestMigrationStatus === 'idle') return;

@@ -5,7 +5,6 @@ import { captureSession, isCurrentSession, storageOwner } from './sync/session';
 import { isAccountDeletionPending } from './sync/accountGate';
 import { classifySyncFailure } from './sync/syncFailure';
 import { replicateJournal } from './sync/replicateJournal';
-import { removeDeletionRecoveryCredential } from './deletionDeviceRecovery';
 
 export const DB = {
     async saveUserData(_state: Record<string, any>, _revision?: any): Promise<SyncResult> {
@@ -43,7 +42,6 @@ export const DB = {
             }
             await auth.signOut();
         }, options?.discardUnsynced === true, options?.verifyCurrentDrafts);
-        if (uid) removeDeletionRecoveryCredential(uid);
     },
     async deleteAccount(lifecycle: Pick<AccountDeletionContext, 'cancelPendingSyncs' | 'resetStore'>) {
         return deleteAccount({

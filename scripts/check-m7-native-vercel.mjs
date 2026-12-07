@@ -40,7 +40,6 @@ if (packageJson.devDependencies?.['firebase-admin']) failures.push('firebase-adm
 // is not evidence of the deployed function configuration.
 const expectedFunctionDurations = {
   'api/account-deletion-cron.ts': 300,
-  'api/account-deletion-device.ts': 30,
   'api/account-deletion.ts': 300,
   'api/health-consent.ts': 30,
   'api/health-data-erasure.ts': 300,
@@ -59,6 +58,12 @@ for (const [path, maxDuration] of Object.entries(expectedFunctionDurations)) {
   if (vercel.functions?.[path]?.maxDuration !== maxDuration) {
     failures.push(`${path} must have maxDuration ${maxDuration}`);
   }
+}
+if (existsSync('api/account-deletion-device.ts')
+  || vercel.functions?.['api/account-deletion-device.ts']
+  || existsSync('server/accountDeletion/deviceRecovery.ts')
+  || existsSync('src/lib/deletionDeviceRecovery.ts')) {
+  failures.push('retired Firebase device-recovery registry and client must not reappear');
 }
 if (existsSync('api/health-consent-export.ts')
   || vercel.functions?.['api/health-consent-export.ts']
