@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import viteConfig, { assertNoBundledClientDiagnostics, assertNoRetiredPublicProviders, resolvePublicBuildSha } from '../../vite.config';
 
+const sourceAtRepoRoot = (path: string) => process.cwd().replaceAll('\\', '/') + '/' + path;
+
 it('allows only the ordinary Firebase client SDK and inert OpenTelemetry API', () => {
   expect(() => assertNoBundledClientDiagnostics([
     '/work/node_modules/@firebase/auth/dist/esm/index.esm.js',
@@ -58,6 +60,8 @@ it('accepts provider-free public application and third-party modules', () => {
     '/work/node_modules/@firebaseish/not-a-provider/index.js',
     '/work/node_modules/@vercelish/not-a-provider/index.js',
     '/work/vendor/firebase-not-sdk.js',
+    '/work/src/lib/api/client.ts',
+    '/work/src/lib/serverClient.ts',
   ])).not.toThrow();
 });
 
@@ -95,10 +99,10 @@ it.each([
   '/work/src/lib/catalog/firestoreCatalogAdapter.ts',
   '/work/src/lib/sync/firebaseReplicaProtocol.ts',
   '/work/src/contexts/AuthContext.tsx',
-  '/work/api/account-deletion.ts',
-  '/work/server/accountDeletion/runner.ts',
-  '/work/server/accountDeletion/nested/cleanup.mjs',
-  '/work/api/deletion/legacy.ts',
+  sourceAtRepoRoot('api/account-deletion.ts'),
+  sourceAtRepoRoot('server/accountDeletion/runner.ts'),
+  sourceAtRepoRoot('server/accountDeletion/nested/cleanup.mjs'),
+  sourceAtRepoRoot('api/deletion/legacy.ts'),
   '/work/src/lib/db.ts?rollup-module',
 ])('rejects retired provider module in a public emitted chunk: %s', id => {
   expect(() => assertNoRetiredPublicProviders([id]))
@@ -153,4 +157,15 @@ it('uses only GitHub or explicitly supplied Cloudflare release revisions, never 
   })).toBe('verified-main');
   expect(resolvePublicBuildSha({ EXPECTED_SHA: 'exact-candidate', GITHUB_SHA: 'github-commit' }))
     .toBe('exact-candidate');
+});
+
+it('does not mistake similarly named nested modules for root-level Vercel functions', () => {
+  expect(() => assertNoRetiredPublicProviders([
+    sourceAtRepoRoot('src/lib/api/client.ts'),
+    sourceAtRepoRoot('src/server/apiClient.ts'),
+    '/work/node_modules/other/api/utility.js',
+  ])).not.toThrow();
+  expect(() => assertNoRetiredPublicProviders([
+    sourceAtRepoRoot('api/deletion/legacy.ts'),
+  ])).toThrow(/Firebase\/Vercel module forbidden/);
 });
