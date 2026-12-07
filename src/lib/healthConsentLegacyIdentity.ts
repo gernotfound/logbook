@@ -58,7 +58,7 @@ export function readLegacyHealthConsentUser(): LegacyAuthenticatedPrincipal | nu
 }
 
 // Keep only a numeric identity witness in long-lived consent caches. A
-// Firebase LegacyAuthenticatedPrincipal (which may retain credential state) must not be held there.
+// The provider-owned account object (which may retain credentials) must not be held here.
 export function legacyHealthConsentUserStamp(user: LegacyAuthenticatedPrincipal): number {
   const existing = stamps.get(user);
   if (existing !== undefined) return existing;
