@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { assertNoBundledClientDiagnostics, assertNoRetiredPublicProviders } from '../../vite.config';
+import viteConfig, { assertNoBundledClientDiagnostics, assertNoRetiredPublicProviders } from '../../vite.config';
 
 it('allows only the ordinary Firebase client SDK and inert OpenTelemetry API', () => {
   expect(() => assertNoBundledClientDiagnostics([
@@ -91,4 +91,32 @@ it('rejects a retired SDK even after unrelated and lazy-loaded modules', () => {
     '/work/src/lib/auth/kindeCandidateFitnessRealm.ts',
     '/work/node_modules/firebase/auth/dist/index.js',
   ])).toThrow(/node_modules\/firebase\/auth/);
+});
+
+
+it('wires the public provider guard into the actual Rollup generateBundle hook', () => {
+  const plugins = (viteConfig as { plugins?: unknown[] }).plugins ?? [];
+  const guard = plugins.find((plugin): plugin is {
+    name: string;
+    generateBundle: (output: unknown, bundle: unknown) => void;
+  } => typeof plugin === 'object' && plugin !== null &&
+    'name' in plugin && plugin.name === 'thelogbook-no-client-error-monitoring' &&
+    'generateBundle' in plugin && typeof plugin.generateBundle === 'function');
+  expect(guard).toBeDefined();
+  const cleanBundle = {
+    'assets/app.js': {
+      type: 'chunk',
+      modules: { '/work/src/main.tsx': {}, '/work/src/lib/auth/kindeCandidateClient.ts': {} },
+    },
+  };
+  expect(() => guard!.generateBundle({}, cleanBundle)).not.toThrow();
+  const injectedLazyBundle = {
+    ...cleanBundle,
+    'assets/legacy-lazy.js': {
+      type: 'chunk',
+      modules: { '/work/node_modules/@firebase/auth/dist/index.js': {} },
+    },
+  };
+  expect(() => guard!.generateBundle({}, injectedLazyBundle))
+    .toThrow(/Firebase\/Vercel module forbidden in public Cloudflare bundle/);
 });
