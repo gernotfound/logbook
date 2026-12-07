@@ -42,7 +42,6 @@ const expectedFunctionDurations = {
   'api/account-deletion-cron.ts': 300,
   'api/account-deletion-device.ts': 30,
   'api/account-deletion.ts': 300,
-  'api/account-sessions.ts': 30,
   'api/cloud-key.ts': 30,
   'api/health-consent-export.ts': 30,
   'api/health-consent.ts': 30,
@@ -62,6 +61,10 @@ for (const [path, maxDuration] of Object.entries(expectedFunctionDurations)) {
   if (vercel.functions?.[path]?.maxDuration !== maxDuration) {
     failures.push(`${path} must have maxDuration ${maxDuration}`);
   }
+}
+if (existsSync('api/account-sessions.ts') || vercel.functions?.['api/account-sessions.ts']
+  || existsSync('server/accountDeletion/sessionRevocation.ts')) {
+  failures.push('retired Firebase global-session-revocation endpoint must not reappear');
 }
 if (existsSync('api/account-activity.ts') || vercel.functions?.['api/account-activity.ts']) {
   failures.push('retired Firebase account activity endpoint must not reappear in Vercel Functions');

@@ -10,7 +10,7 @@
 
 ## Revoca globale delle sessioni
 
-> **Sezione Firebase legacy.** L'azione «Disconnetti tutti i dispositivi» qui descritta **non** è disponibile come revoca globale nel percorso Kinde identity-only attuale.
+> **Sezione Firebase legacy, solo contratto storico.** L'azione «Disconnetti tutti i dispositivi» qui descritta **non** è disponibile come revoca globale nel percorso Kinde identity-only attuale. Dopo il taglio CF-09 (PR #1725), il vecchio endpoint `api/account-sessions.ts` e il writer `server/accountDeletion/sessionRevocation.ts` sono ritirati dal repository perché privi di client montati. I requisiti sottostanti descrivono il comportamento Firebase precedente, non una API Kinde attiva o una capacità trasferita. Le Rules Firestore continuano a rifiutare i token non autorizzati da eventuali marcatori già presenti; il job legacy continua a rimuovere soltanto quelli dell'owner cancellato e a verificare l'assenza del residuo.
 
 «Disconnetti tutti i dispositivi» è un'azione distinta dal logout ordinario. Richiede conferma dell'utente, autenticazione Firebase recente, token ID verificato con revocation check e App Check limited-use consumato. Il backend determina l'UID dal token validato, non da un input client, e revoca i refresh token tramite Firebase Admin.
 

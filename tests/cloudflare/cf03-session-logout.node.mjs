@@ -142,6 +142,33 @@ void test('zero-byte browser logout stream is allowed but forged empty body cann
   } finally { f.close(); }
 });
 
+void test('logging out of one Kinde session does not revoke a second device or a different owner', async () => {
+  const f = await fixture();
+  try {
+    const secondCookie = f.another.setCookies.map(item => item.split(';')[0]).join('; ');
+    const secondCsrf = f.another.setCookies[1].split(';')[0].split('=')[1];
+    const otherOwnerCookie = f.b.setCookies.map(item => item.split(';')[0]).join('; ');
+    const otherOwnerCsrf = f.b.setCookies[1].split(';')[0].split('=')[1];
+
+    const signedOut = await call(f);
+    assert.equal(signedOut.response.status, 200);
+    assert.equal((await call(f, '/v1/consent/status')).response.status, 401);
+
+    const otherDevice = await call(f, '/v1/consent/status', {
+      cookie: secondCookie, csrf: secondCsrf,
+    });
+    const anotherOwner = await call(f, '/v1/consent/status', {
+      cookie: otherOwnerCookie, csrf: otherOwnerCsrf,
+    });
+    assert.equal(otherDevice.response.status, 200);
+    assert.equal(otherDevice.body.status, 'unregistered');
+    assert.equal(anotherOwner.response.status, 200);
+    assert.equal(anotherOwner.body.status, 'unregistered');
+    assert.equal(active(f.sqlite, 'owner-a'), 1);
+    assert.equal(active(f.sqlite, 'owner-b'), 1);
+  } finally { f.close(); }
+});
+
 void test('logout without first consent does not implicitly grant fitness', async () => {
   const f = await fixture();
   try {

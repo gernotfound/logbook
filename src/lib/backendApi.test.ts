@@ -77,7 +77,7 @@ describe('trusted backend API origin', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { BACKEND_API_ORIGIN, trustedBackendUrl } = await import('./backendApi');
     expect(BACKEND_API_ORIGIN).toBe('');
-    expect(() => trustedBackendUrl('/api/account-sessions')).toThrow('Backend trusted non configurato.');
+    expect(() => trustedBackendUrl('/api/account-deletion')).toThrow('Backend trusted non configurato.');
 
     const { sendHealthDataErasure } = await import('./healthDataErasureTransport');
     await expect(sendHealthDataErasure('POST', {

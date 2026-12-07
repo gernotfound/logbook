@@ -13,9 +13,6 @@
     "api/account-deletion.ts": {
       "maxDuration": 300
     },
-    "api/account-sessions.ts": {
-      "maxDuration": 30
-    },
     "api/cloud-key.ts": {
       "maxDuration": 30
     },
