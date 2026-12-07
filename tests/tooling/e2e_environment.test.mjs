@@ -23,7 +23,11 @@ describe('E2E runner isolation', () => {
     const safe = createIsolatedE2eEnvironment(inherited);
     expect(safe.PATH).toBe('/usr/bin');
     expect(safe.CI).toBe('true');
-    expect(safe.VITE_FIREBASE_PROJECT_ID).toBe('demo-logbook-audit');
+    expect(safe.VITE_FIREBASE_API_KEY).toBe('');
+    expect(safe.VITE_FIREBASE_AUTH_DOMAIN).toBe('');
+    expect(safe.VITE_FIREBASE_PROJECT_ID).toBe('');
+    expect(safe.VITE_FIREBASE_APP_ID).toBe('');
+    expect(safe.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY).toBe('');
     expect(safe.VITE_ACCOUNT_DELETION_API_ORIGIN).toBe('');
     expect(safe.VITE_ACCOUNT_INACTIVITY_TRACKING).toBe('false');
     expect(safe.VITE_EXTRA_FUTURE_ENDPOINT).toBeUndefined();

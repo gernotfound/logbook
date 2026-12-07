@@ -10,11 +10,8 @@ if (origin.protocol !== 'https:' || origin.origin !== value || origin.pathname !
     origin.search || origin.hash || origin.username || origin.password) {
   throw new Error('CLOUDFLARE_APP_ORIGIN must be a bare HTTPS origin, without trailing slash');
 }
-if (process.env.VITE_FIREBASE_AUTH_DOMAIN && process.env.VITE_FIREBASE_AUTH_DOMAIN !== origin.hostname) {
-  throw new Error('Firebase authDomain must match the Cloudflare origin hostname');
-}
 const build = spawnSync('npm', ['run', 'build'], {
-  env: withoutLegacyBackend({ ...process.env, VITE_FIREBASE_AUTH_DOMAIN: origin.hostname }),
+  env: withoutLegacyBackend(process.env),
   stdio: 'inherit',
 });
 if (build.error) throw build.error;
@@ -32,4 +29,4 @@ for (const file of ['index.html', 'about.html', 'privacy.html', 'terms.html', 'v
   if (!existsSync('dist/' + file)) throw new Error('Cloudflare artifact missing ' + file);
 }
 assertCloudflareHtmlOrigin(readFileSync('dist/index.html', 'utf8'), value);
-console.log('Cloudflare static assets prepared without legacy Vercel backend');
+console.log('Cloudflare static assets prepared without legacy Firebase/Vercel configuration');

@@ -14,14 +14,7 @@ export function createIsolatedE2eEnvironment(source) {
     ].includes(key)) continue;
     if (value !== undefined) isolated[key] = value;
   }
-  return withoutLegacyBackend({
-    ...isolated,
-    VITE_FIREBASE_API_KEY: 'dummy-key',
-    VITE_FIREBASE_AUTH_DOMAIN: 'dummy-domain.firebaseapp.com',
-    VITE_FIREBASE_PROJECT_ID: 'demo-logbook-audit',
-    VITE_FIREBASE_APP_ID: '1:1234567890:web:123456',
-    VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: 'dummy-recaptcha-key',
-  });
+  return withoutLegacyBackend(isolated);
 }
 
 /** @param {string} value */

@@ -20,27 +20,38 @@ void test('retired Firebase Hosting has no executable workflow or deploy manifes
   }
 });
 
-void test('public Cloudflare build discards inherited legacy endpoint and activity flags', () => {
+void test('public Cloudflare build discards inherited legacy provider configuration', () => {
   const source = {
     PATH: '/bin',
     VITE_ACCOUNT_DELETION_API_ORIGIN: 'https://legacy.invalid',
     VITE_ACCOUNT_INACTIVITY_TRACKING: 'true',
+    VITE_FIREBASE_API_KEY: 'synthetic',
+    VITE_FIREBASE_AUTH_DOMAIN: 'synthetic',
     VITE_FIREBASE_PROJECT_ID: 'synthetic',
+    VITE_FIREBASE_APP_ID: 'synthetic',
+    VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: 'synthetic',
   };
   assert.deepEqual(withoutLegacyBackend(source), {
-    ...source, VITE_ACCOUNT_DELETION_API_ORIGIN: '', VITE_ACCOUNT_INACTIVITY_TRACKING: 'false',
+    ...source,
+    VITE_FIREBASE_API_KEY: '',
+    VITE_FIREBASE_AUTH_DOMAIN: '',
+    VITE_FIREBASE_PROJECT_ID: '',
+    VITE_FIREBASE_APP_ID: '',
+    VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: '',
+    VITE_ACCOUNT_DELETION_API_ORIGIN: '', VITE_ACCOUNT_INACTIVITY_TRACKING: 'false',
   });
   assert.equal(source.VITE_ACCOUNT_INACTIVITY_TRACKING, 'true');
+  for (const key of ["VITE_FIREBASE_API_KEY","VITE_FIREBASE_AUTH_DOMAIN","VITE_FIREBASE_PROJECT_ID","VITE_FIREBASE_APP_ID","VITE_RECAPTCHA_ENTERPRISE_SITE_KEY"]) assert.equal(withoutLegacyBackend({})[key], '');
   assert.equal(withoutLegacyBackend({}).VITE_ACCOUNT_DELETION_API_ORIGIN, '');
   assert.equal(withoutLegacyBackend({}).VITE_ACCOUNT_INACTIVITY_TRACKING, 'false');
 });
 
 void test('release workflow rejects reintroduction of legacy backend bindings and flags', () => {
-  for (const key of ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'VITE_ACCOUNT_INACTIVITY_TRACKING']) {
+  for (const key of ["VITE_FIREBASE_API_KEY","VITE_FIREBASE_AUTH_DOMAIN","VITE_FIREBASE_PROJECT_ID","VITE_FIREBASE_APP_ID","VITE_RECAPTCHA_ENTERPRISE_SITE_KEY","VITE_ACCOUNT_DELETION_API_ORIGIN","VITE_ACCOUNT_INACTIVITY_TRACKING"]) {
     for (const value of ['https://legacy.invalid', 'true', '${{ vars.' + key + ' }}']) {
       const altered = cloudflare.replace('      LOGBOOK_BUILD_SHA:', '      ' + key + ': ' + value + '\n      LOGBOOK_BUILD_SHA:');
       assert.notEqual(altered, cloudflare);
-      assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /retired Vercel backend configuration/);
+      assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /retired Firebase\/Vercel configuration/);
     }
   }
 });
