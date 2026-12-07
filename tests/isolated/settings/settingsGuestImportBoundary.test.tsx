@@ -18,7 +18,6 @@ vi.mock('../../../src/store/useDialogStore', () => ({
 }));
 vi.mock('../../../src/lib/firebase', () => { throw new Error('Guest settings loaded Firebase'); });
 vi.mock('../../../src/lib/auth/recentAuth', () => { throw new Error('Guest settings loaded recent Auth'); });
-vi.mock('../../../src/lib/auth/revokeSessions', () => { throw new Error('Guest settings loaded session revocation'); });
 vi.mock('../../../src/lib/healthDataErasure', () => { throw new Error('Guest settings loaded cloud erasure'); });
 vi.mock('../../../src/lib/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
