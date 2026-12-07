@@ -2,7 +2,7 @@ import equal from 'fast-deep-equal';
 import { decodeImport, prepareImport } from '../backup';
 import type { UserData } from '../../types';
 import { UserDataSchema } from '../schema';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     type KindeCandidateAccess } from './kindeCandidateClient';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
@@ -37,7 +37,7 @@ function requireCurrent(guard: () => boolean): void {
 
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 // IndexedDB seals the JSON form: undefined object properties do not survive encryption.
-const canonicalBusiness = (value: UserData) => removeUndefinedValuesForFirestore(parse(value));
+const canonicalBusiness = (value: UserData) => sanitizeDocumentValues(parse(value));
 const sameBusiness = (left: UserData, right: UserData) => equal(canonicalBusiness(left), canonicalBusiness(right));
 const includesOperation = (pending: readonly SemanticOperation[], operation: SemanticOperation) =>
     pending.some(candidate => equal(candidate, operation));

@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
@@ -66,8 +66,8 @@ function matchesOriginalImport(
         || local.cloudIntegrityFence || local.cloudflareReplicaClaim
         || local.cloudflareReplicaRetirement || local.cloudflareReplicaCancellation
         || !equal(
-            removeUndefinedValuesForFirestore(local.data),
-            removeUndefinedValuesForFirestore(source),
+            sanitizeDocumentValues(local.data),
+            sanitizeDocumentValues(source),
         )
         || control.uid !== ack.uid || control.revision !== ack.revision
         || control.fenceEpoch !== ack.fenceEpoch

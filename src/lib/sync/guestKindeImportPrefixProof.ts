@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import { normalizeGuestImportReadbackBusiness } from './guestKindeImportBusinessEquivalence';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import type { CloudReplicaControlSnapshot } from './cloudReplicaTransport';
@@ -40,8 +40,8 @@ export function proveGuestKindeImportPrefix(
         || local.guestKindeImport.sourceDigest !== ack.sourceDigest
         || local.consentRevision !== ack.consentRevision
         || !equal(
-            removeUndefinedValuesForFirestore(local.data),
-            removeUndefinedValuesForFirestore(source),
+            sanitizeDocumentValues(local.data),
+            sanitizeDocumentValues(source),
         )
         || ack.replica.slot !== replica.slot
         || ack.replica.replicaId !== replica.replicaId
@@ -144,8 +144,8 @@ export function proveGuestKindeImportPrefix(
     // The local archive intentionally does not store optional undefined keys
     // which JSON would omit; no defined field or user-edited plan is ignored.
     if (!equal(
-        removeUndefinedValuesForFirestore(expectedBaseline),
-        removeUndefinedValuesForFirestore(local.baseline),
+        sanitizeDocumentValues(expectedBaseline),
+        sanitizeDocumentValues(local.baseline),
     )) return null;
     return {
         confirmedDocumentCount: confirmedPaths.size,

@@ -2,7 +2,7 @@ import equal from 'fast-deep-equal';
 import type { UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { getCachedCatalog } from '../catalog/catalogService';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import { findLossyNormalization } from './businessNormalizationIntegrity';
 import { projectDocuments, applyRemoteDocuments } from './documentProjection';
 import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
@@ -10,7 +10,7 @@ import { diffDocuments, applySemanticOperations } from './semanticProjection';
 import { sequenceOperationsForBoundedTransactions } from './syncBatching';
 
 const canonicalBusiness = (value: UserData) =>
-    removeUndefinedValuesForFirestore(UserDataSchema.parse(value) as UserData);
+    sanitizeDocumentValues(UserDataSchema.parse(value) as UserData);
 
 /**
  * A bulk restore must be representable by the SAME semantic journal as the

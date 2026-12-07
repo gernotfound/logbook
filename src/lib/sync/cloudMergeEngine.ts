@@ -1,5 +1,5 @@
 import { UserDataSchema } from '../schema';
-import { removeUndefinedValuesForFirestore } from '../utils/object';
+import { sanitizeDocumentValues } from '../utils/object';
 import { rootDocument, type DocumentData } from './documentProjection';
 import type { UserData } from '../../types';
 import { assertHistoryMonthDocument, assertNutritionMonthDocument } from './monthlyIntegrity';
@@ -64,7 +64,7 @@ export function prepareEncryptedDocumentChanges(
             remoteEnvelopes.get(path), 'Cloud document data schema', uid, path, accountKey,
         );
         remoteMetas[path] = parseSyncMeta(normalized.sync);
-        const remote = removeUndefinedValuesForFirestore(normalizeRemote(path, normalized.business));
+        const remote = sanitizeDocumentValues(normalizeRemote(path, normalized.business));
         assertCloudBusinessPreserved(path, normalized.business, remote);
         baseDocs.set(path, remote);
     }
@@ -77,7 +77,7 @@ export function prepareEncryptedDocumentChanges(
     const documents = new Map<string, DocumentData>();
     const sealedDocuments = new Map<string, SealedCloudDocument>();
     for (const [path, docData] of merged.entries()) {
-        const business = removeUndefinedValuesForFirestore(normalizeRemote(path, docData)) as DocumentData;
+        const business = sanitizeDocumentValues(normalizeRemote(path, docData)) as DocumentData;
         // Tolerant normalization may not silently discard authenticated fields.
         assertCloudBusinessPreserved(path, docData, business);
         documents.set(path, business);

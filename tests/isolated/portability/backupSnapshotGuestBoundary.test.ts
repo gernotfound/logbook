@@ -36,6 +36,8 @@ vi.mock('../../../src/lib/sync/localRepository', async importOriginal => {
 });
 
 import { collectBackupSnapshot } from '../../../src/lib/db/backupSnapshot';
+import { collectDeviceBackupSnapshot } from '../../../src/lib/db/deviceBackupSnapshot';
+import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { initializeLocal } from '../../../src/lib/sync/localRepository';
@@ -73,7 +75,7 @@ describe('Device-only backup without Firebase', () => {
         await initializeLocal('guest', data);
         writeDeviceValue('workout-intent:' + 'a'.repeat(32), '{"sequence":1}', 'guest');
 
-        const snapshot = await collectBackupSnapshot(data, false);
+        const snapshot = await collectDeviceBackupSnapshot(data);
         expect(snapshot.owner).toBe('guest');
         expect(snapshot.data.profile?.height).toBe('174');
         expect(snapshot.coverage).toMatchObject({ scope: 'device' });
@@ -83,7 +85,7 @@ describe('Device-only backup without Firebase', () => {
     });
 
     it('does not replace an absent local archive with a fabricated cloud snapshot', async () => {
-        const snapshot = await collectBackupSnapshot(data, false);
+        const snapshot = await collectDeviceBackupSnapshot(data);
         expect(snapshot.recovery.envelope).toBeUndefined();
         expect(snapshot.recovery.cloudDocuments).toEqual({});
         expect(snapshot.coverage).toEqual({ scope: 'device', months: [] });
@@ -97,7 +99,7 @@ describe('Device-only backup without Firebase', () => {
         readGate.wait = new Promise<void>(resolve => { release = resolve; });
         readGate.entered = enter;
 
-        const pending = collectBackupSnapshot(data, false);
+        const pending = collectDeviceBackupSnapshot(data);
         await entered;
         revokeGuestSession();
         release();
@@ -106,7 +108,14 @@ describe('Device-only backup without Firebase', () => {
         await expect(pending).rejects.toThrow();
     });
 
-    it('rejects a stale session while the cloud-only transport is loading', async () => {
+    it('rejects a cloud backup requested by a guest before loading the legacy reader', async () => {
+        expect(legacyLoad.opened).toBe(0);
+        await expect(collectBackupSnapshot(data, true)).rejects.toThrow('Un archivio guest non ha una copia cloud.');
+        expect(legacyLoad.opened).toBe(0);
+        expect(legacyLoad.collect).not.toHaveBeenCalled();
+    });
+
+    it('rejects a stale authenticated session while the cloud-only transport is loading', async () => {
         expect(legacyLoad.opened).toBe(0);
         let enter!: () => void;
         let release!: () => void;
@@ -114,13 +123,20 @@ describe('Device-only backup without Firebase', () => {
         legacyLoad.wait = new Promise<void>(resolve => { release = resolve; });
         legacyLoad.entered = enter;
 
-        const pending = collectBackupSnapshot(data, true);
-        await entered;
-        revokeGuestSession();
-        release();
+        localStorage.removeItem('logbook_is_guest');
+        let uid = 'test-a';
+        const dispose = authenticatedIdentitySource.install(() => ({ uid }));
+        try {
+            const pending = collectBackupSnapshot(data, true);
+            await entered;
+            uid = 'test-b';
+            release();
 
-        await expect(pending).rejects.toThrow('Sessione cambiata durante il backup.');
-        expect(legacyLoad.opened).toBe(1);
-        expect(legacyLoad.collect).not.toHaveBeenCalled();
+            await expect(pending).rejects.toThrow('Sessione cambiata durante il backup.');
+            expect(legacyLoad.opened).toBe(1);
+            expect(legacyLoad.collect).not.toHaveBeenCalled();
+        } finally {
+            dispose();
+        }
     });
 });

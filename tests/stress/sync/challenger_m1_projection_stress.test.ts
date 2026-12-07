@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { removeUndefinedValuesForFirestore } from '../../../src/lib/utils/object';
+import { sanitizeDocumentValues } from '../../../src/lib/utils/object';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { getSeedCatalog } from '../../../src/lib/catalog/catalogService';
 import { assertNoUndefined } from './firestoreSanitizationOracle';
 
-describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Serialization Adversarial Stress Suite', () => {
+describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization Adversarial Stress Suite', () => {
 
     describe('8. Full UserData & Firestore Payloads Serialization Invariants', () => {
         it('sanitizes manually assembled root and monthly document fixtures without undefined values', () => {
@@ -196,7 +196,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 supplements: mockFullState.supplements || []
             };
 
-            const cleanUserDocData = removeUndefinedValuesForFirestore(userDocData);
+            const cleanUserDocData = sanitizeDocumentValues(userDocData);
             expect(() => assertNoUndefined(cleanUserDocData, 'cleanUserDocData')).not.toThrow();
             // Absence of undefined does not prove that the sanitizer preserved valid data.
             expect(cleanUserDocData.profile).toEqual({
@@ -225,7 +225,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
             });
 
             for (const month of Object.keys(histMonths)) {
-                const cleanHistDoc = removeUndefinedValuesForFirestore(histMonths[month]);
+                const cleanHistDoc = sanitizeDocumentValues(histMonths[month]);
                 expect(() => assertNoUndefined(cleanHistDoc, `history_months/${month}`)).not.toThrow();
                 expect(Object.keys(cleanHistDoc)).toEqual(['hist_sess_1']);
                 expect(cleanHistDoc.hist_sess_1).toMatchObject({
@@ -246,7 +246,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
             });
 
             for (const month of Object.keys(nutMonths)) {
-                const cleanNutDoc = removeUndefinedValuesForFirestore(nutMonths[month]);
+                const cleanNutDoc = sanitizeDocumentValues(nutMonths[month]);
                 expect(() => assertNoUndefined(cleanNutDoc, `nutrition_months/${month}`)).not.toThrow();
                 expect(Object.keys(cleanNutDoc)).toEqual(['2026-08-17']);
                 expect(cleanNutDoc['2026-08-17']).toMatchObject({
@@ -305,7 +305,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
 
             // Repeated calls must not reuse stale sanitization state or mutate the source.
             for (let i = 0; i < 100; i++) {
-                const result = removeUndefinedValuesForFirestore(sampleData);
+                const result = sanitizeDocumentValues(sampleData);
                 expect(result.profile).not.toHaveProperty('notes');
                 expect(result.items).toHaveLength(50);
                 expect(result.items[0].sub).not.toHaveProperty('extra');
@@ -313,7 +313,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
             }
 
             // JSON serialization loses Date instances; the sanitizer preserves them.
-            const customResult = removeUndefinedValuesForFirestore(sampleData);
+            const customResult = sanitizeDocumentValues(sampleData);
             const jsonResult = JSON.parse(JSON.stringify(sampleData));
             expect(customResult.items[0].date).toBeInstanceOf(Date);
             expect(typeof jsonResult.items[0].date).toBe('string');

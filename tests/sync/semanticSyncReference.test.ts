@@ -8,7 +8,7 @@ import {
     type SemanticOperation,
 } from '../../src/lib/sync/semanticProjection';
 import type { DocumentData } from '../../src/lib/sync/documentProjection';
-import { removeUndefinedValuesForFirestore } from '../../src/lib/utils/object';
+import { sanitizeDocumentValues } from '../../src/lib/utils/object';
 import { normalizeBusinessId, requireBusinessId } from '../../src/lib/businessIdentity';
 import { identitySeed } from '../../src/lib/sync/semanticProjection/policy';
 
@@ -17,7 +17,7 @@ describe('Semantic sync reference invariants', () => {
         const path = 'history_months/2026-09';
         const workout = { id: '__proto__', date: '2026-09-13', exercises: [] };
         const input = Object.fromEntries([['__proto__', workout]]);
-        const clean = removeUndefinedValuesForFirestore(input);
+        const clean = sanitizeDocumentValues(input);
         expect(Object.keys(clean)).toEqual(['__proto__']);
         expect(Object.getPrototypeOf(clean)).toBe(Object.prototype);
 

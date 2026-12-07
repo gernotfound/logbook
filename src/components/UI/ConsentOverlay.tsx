@@ -5,7 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { LEGAL_VERSIONS } from '../../lib/legalVersions';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
 import { TermsAndConditions } from '../../pages/TermsAndConditions';
-import { useSettings } from '../../hooks/useSettings';
+import { useGuestSettings } from '../../hooks/useGuestSettings';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useDialogStore } from '../../store/useDialogStore';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
@@ -13,7 +13,7 @@ import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 export const ConsentOverlay: React.FC = () => {
     useScrollLock();
     const { isGuest } = useAuth();
-    const { handleExportBackup, handleDeleteAccount, exportingData } = useSettings();
+    const { handleExportBackup, handleDeleteAccount, exportingData } = useGuestSettings();
     const submitLegalConsent = useAppStore(state => state.submitLegalConsent);
     const [confirmedAdult, setConfirmedAdult] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);

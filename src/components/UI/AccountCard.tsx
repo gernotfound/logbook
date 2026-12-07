@@ -1,8 +1,8 @@
 import { useAuth } from '../../hooks/useAuth';
-import { useSettings } from '../../hooks/useSettings';
+import { useGuestAccountActions } from '../../hooks/useGuestSettings';
 
 function GuestAccountCard() {
-    const { handleLogout } = useSettings();
+    const { handleLogout } = useGuestAccountActions();
     return (
         <div className="card">
             <h2 className="ui-account-card-1" style={{ marginTop: 0 }}>Modalità locale</h2>

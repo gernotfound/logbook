@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { removeUndefinedValuesForFirestore } from '../../../src/lib/utils/object';
+import { sanitizeDocumentValues } from '../../../src/lib/utils/object';
 import { assertNoUndefined } from './firestoreSanitizationOracle';
 
-describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Serialization Adversarial Stress Suite', () => {
+describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization Adversarial Stress Suite', () => {
 
     it('independent serialization oracle detects nested undefined values even in null-prototype dictionaries', () => {
         expect(() => assertNoUndefined({ nested: [{ missing: undefined }] }))
@@ -32,7 +32,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 }
             }
 
-            const cleaned = removeUndefinedValuesForFirestore(root);
+            const cleaned = sanitizeDocumentValues(root);
 
             // Traverse and assert all 100 levels are intact and all dropUndefined keys removed
             let check = cleaned;
@@ -57,7 +57,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 current = [i, undefined, current, { drop: undefined, keep: i }];
             }
 
-            const cleaned = removeUndefinedValuesForFirestore(current);
+            const cleaned = sanitizeDocumentValues(current);
             expect(() => assertNoUndefined(cleaned)).not.toThrow();
         });
     });
@@ -88,7 +88,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 dropMe2: undefined
             };
 
-            const result = removeUndefinedValuesForFirestore(input);
+            const result = sanitizeDocumentValues(input);
 
             expect(result.nullVal).toBe(null);
             expect(result.zero).toBe(0);
@@ -108,12 +108,12 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
         });
 
         it('returns primitives passed directly at root without throwing', () => {
-            expect(removeUndefinedValuesForFirestore(null)).toBe(null);
-            expect(removeUndefinedValuesForFirestore(undefined)).toBe(undefined);
-            expect(removeUndefinedValuesForFirestore(0)).toBe(0);
-            expect(removeUndefinedValuesForFirestore('')).toBe('');
-            expect(removeUndefinedValuesForFirestore(false)).toBe(false);
-            expect(removeUndefinedValuesForFirestore(100)).toBe(100);
+            expect(sanitizeDocumentValues(null)).toBe(null);
+            expect(sanitizeDocumentValues(undefined)).toBe(undefined);
+            expect(sanitizeDocumentValues(0)).toBe(0);
+            expect(sanitizeDocumentValues('')).toBe('');
+            expect(sanitizeDocumentValues(false)).toBe(false);
+            expect(sanitizeDocumentValues(100)).toBe(100);
         });
     });
 
@@ -129,7 +129,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
             sparseArr[4] = 5;
             expect(() => assertNoUndefined(sparseArr)).toThrow('[FIRESTORE VIOLATION]');
 
-            const result = removeUndefinedValuesForFirestore(sparseArr);
+            const result = sanitizeDocumentValues(sparseArr);
 
             expect(result.length).toBe(5);
             expect(result[0]).toBe(1);
@@ -142,7 +142,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
 
         it('handles array with trailing undefined, null, and empty objects', () => {
             const arr = [undefined, null, {}, { a: undefined }, [undefined]];
-            const result = removeUndefinedValuesForFirestore(arr);
+            const result = sanitizeDocumentValues(arr);
 
             expect(result).toEqual([null, null, {}, {}, [null]]);
             expect(() => assertNoUndefined(result)).not.toThrow();
@@ -160,7 +160,7 @@ describe('Empirical Challenger: removeUndefinedValuesForFirestore & Firestore Se
                 }
             }
 
-            const result = removeUndefinedValuesForFirestore(largeArray);
+            const result = sanitizeDocumentValues(largeArray);
 
             expect(result.length).toBe(5000);
             expect(result[0]).toEqual({ id: 'item_0', index: 0 });
