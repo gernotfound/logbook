@@ -198,6 +198,7 @@ describe('public guest static import closure', () => {
             'src/hooks/useSettings.ts',
             'src/hooks/useSettingsAccountActions.ts',
             'src/hooks/useSettingsHealthDataDeletion.ts',
+            'src/hooks/useSettingsTransfers.ts',
         ]) expect(existsSync(path), path).toBe(false);
     });
 
