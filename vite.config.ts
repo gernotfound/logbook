@@ -8,7 +8,10 @@ import { visualizer } from 'rollup-plugin-visualizer'
 // Firebase account/data/App Check SDKs remain until their replacements are verified.
 
 const appVersion = process.env.npm_package_version || '0.0.0-dev'
-const buildSha = process.env.LOGBOOK_BUILD_SHA || process.env.EXPECTED_SHA || process.env.GITHUB_SHA || process.env.VERCEL_GIT_COMMIT_SHA || 'dev'
+export function resolvePublicBuildSha(env: Record<string, string | undefined>): string {
+  return env.LOGBOOK_BUILD_SHA || env.EXPECTED_SHA || env.GITHUB_SHA || 'dev';
+}
+const buildSha = resolvePublicBuildSha(process.env)
 const buildHash = buildSha.slice(0, 7)
 const buildTime = new Date().toISOString()
 
@@ -28,8 +31,8 @@ export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): v
 // Check Rollup's actual module IDs, not generated filenames: a lazy module can
 // enter an asset upload even when the guest never navigates to it.
 const retiredPublicProviderPackage = /(?:^|\/)node_modules\/(?:@firebase|firebase|firebase-admin)(?:\/|$)/i;
-const retiredPublicProviderSource = /(?:^|\/)src\/(?:contexts\/AuthContext\.tsx|lib\/(?:firebase\.ts|appCheck\.ts|backendApi\.ts|healthConsentFirebaseTransport\.ts|healthDataErasureTransport\.ts|db\/(?:db_account\.ts|accountDeletionTransport\.ts)|catalog\/firestoreCatalogAdapter\.ts|sync\/firebaseReplicaProtocol\.ts))(?:\?|$)/i;
-const retiredVercelServerSource = /(?:^|\/)(?:api\/[^/]+|server\/accountDeletion\/[^/]+)\.[cm]?[jt]s(?:\?|$)/i;
+const retiredPublicProviderSource = /(?:^|\/)src\/(?:(?:contexts\/(?:AuthContext(?:Def)?\.tsx?|auth\/(?:legacyIdentityReader|legacyJournalWriter|migrateGuestAccount)\.ts))|lib\/(?:_dbBase|db|cloudPayloadLegacy|firebase|appCheck|backendApi|healthConsentFirebaseTransport|healthConsentLegacyIdentity|healthConsentRecovery|healthDataErasureTransport)\.ts|lib\/db\/(?:db_account|accountDeletionTransport|backupSnapshotLegacy|backupSnapshot)\.ts|lib\/catalog\/firestoreCatalogAdapter\.ts|lib\/sync\/(?:firebaseReplicaProtocol|transactionWriter|replicateJournal|cloudAccountKeyAccess)\.ts)(?:\?|$)/i;
+const retiredVercelServerSource = /(?:^|\/)(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
 
 export function assertNoRetiredPublicProviders(moduleIds: Iterable<string>): void {
   for (const id of moduleIds) {
