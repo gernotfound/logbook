@@ -124,6 +124,10 @@ if (!sw.includes('denylist:') || !sw.includes('__')) failures.push('SW must excl
 if (!vite.includes('CLOUDFLARE_APP_ORIGIN') || !vite.includes('transformIndexHtml')) {
   failures.push('Canonical HTML must be transformed before PWA precache generation');
 }
+if (!vite.includes('envDir: cloudflareOrigin ? false : undefined') ||
+    !assetBuild.includes('env: withoutLegacyBackend(process.env)')) {
+  failures.push('Cloudflare static build must disable dotenv and scrub inherited Firebase/Vercel env');
+}
 // The current app routes by root query parameters, not pathname. Absent
 // assets and unsupported deep links must fail on the static edge without
 // consuming Worker invocations or returning the app shell to module loads.
