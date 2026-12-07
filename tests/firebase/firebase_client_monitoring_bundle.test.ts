@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { assertNoBundledClientDiagnostics } from '../../vite.config';
+import { assertNoBundledClientDiagnostics, assertNoRetiredPublicProviders } from '../../vite.config';
 
 it('allows only the ordinary Firebase client SDK and inert OpenTelemetry API', () => {
   expect(() => assertNoBundledClientDiagnostics([
@@ -43,4 +43,52 @@ it('also rejects the diagnostic module when mixed with ordinary chunks', () => {
     '/work/node_modules/@firebase/crashlytics/dist/index.js',
     '/work/node_modules/firebase/firestore/dist/index.js',
   ])).toThrow(/@firebase\/crashlytics/);
+});
+
+
+it('accepts provider-free public application and third-party modules', () => {
+  expect(() => assertNoRetiredPublicProviders([
+    '/work/src/main.tsx',
+    '/work/src/lib/auth/kindeCandidateClient.ts',
+    '/work/src/lib/auth/kindeCandidateFitnessRealm.ts',
+    '/work/src/lib/catalog/staticCatalogAdapter.ts',
+    '/work/src/lib/sync/cloudflareJournalCandidate.ts',
+    '/work/node_modules/@opentelemetry/api/build/esm/index.js',
+    '/work/node_modules/@noble/ciphers/aes.js',
+    '/work/node_modules/@firebaseish/not-a-provider/index.js',
+    '/work/vendor/firebase-not-sdk.js',
+  ])).not.toThrow();
+});
+
+it.each([
+  '/work/node_modules/firebase/app/dist/index.mjs',
+  '/work/node_modules/firebase/compat/auth/dist/index.js',
+  '/work/node_modules/@firebase/auth/dist/esm/index.esm.js',
+  '/work/node_modules/@firebase/app-check/dist/index.js',
+  '/work/node_modules/firebase-admin/app/index.js',
+  '/work/node_modules/nested/node_modules/@firebase/firestore/dist/index.js',
+  'C:\\work\\node_modules\\firebase\\firestore\\dist\\index.js',
+  '/work/src/lib/firebase.ts',
+  '/work/src/lib/appCheck.ts',
+  '/work/src/lib/backendApi.ts',
+  '/work/src/lib/healthConsentFirebaseTransport.ts',
+  '/work/src/lib/healthDataErasureTransport.ts',
+  '/work/src/lib/db/db_account.ts',
+  '/work/src/lib/db/accountDeletionTransport.ts',
+  '/work/src/lib/catalog/firestoreCatalogAdapter.ts',
+  '/work/src/lib/sync/firebaseReplicaProtocol.ts',
+  '/work/src/contexts/AuthContext.tsx',
+  '/work/api/account-deletion.ts',
+  '/work/server/accountDeletion/runner.ts',
+])('rejects retired provider module in a public emitted chunk: %s', id => {
+  expect(() => assertNoRetiredPublicProviders([id]))
+    .toThrow(/Firebase\/Vercel module forbidden in public Cloudflare bundle/);
+});
+
+it('rejects a retired SDK even after unrelated and lazy-loaded modules', () => {
+  expect(() => assertNoRetiredPublicProviders([
+    '/work/src/main.tsx',
+    '/work/src/lib/auth/kindeCandidateFitnessRealm.ts',
+    '/work/node_modules/firebase/auth/dist/index.js',
+  ])).toThrow(/node_modules\/firebase\/auth/);
 });
