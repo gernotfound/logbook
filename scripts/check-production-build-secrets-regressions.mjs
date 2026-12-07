@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkProductionBuildSecrets } from './check-production-build-secrets.mjs';
+import { withoutLegacyBackend } from './public-frontend-environment.mjs';
 
 const cloudflare = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
 const firestore = readFileSync('.github/workflows/firebase-firestore-production.yml', 'utf8');
@@ -16,6 +17,31 @@ void test('retired Firebase Hosting has no executable workflow or deploy manifes
   for (const name of readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name))) {
     assert.doesNotMatch(readFileSync('.github/workflows/' + name, 'utf8'),
       /\b(?:firebase\s+hosting:enable|deploy[^\n]*--only\s+hosting)\b/, 'Hosting deployment reintroduced in ' + name);
+  }
+});
+
+void test('public Cloudflare build discards inherited legacy endpoint and activity flags', () => {
+  const source = {
+    PATH: '/bin',
+    VITE_ACCOUNT_DELETION_API_ORIGIN: 'https://legacy.invalid',
+    VITE_ACCOUNT_INACTIVITY_TRACKING: 'true',
+    VITE_FIREBASE_PROJECT_ID: 'synthetic',
+  };
+  assert.deepEqual(withoutLegacyBackend(source), {
+    ...source, VITE_ACCOUNT_DELETION_API_ORIGIN: '', VITE_ACCOUNT_INACTIVITY_TRACKING: 'false',
+  });
+  assert.equal(source.VITE_ACCOUNT_INACTIVITY_TRACKING, 'true');
+  assert.equal(withoutLegacyBackend({}).VITE_ACCOUNT_DELETION_API_ORIGIN, '');
+  assert.equal(withoutLegacyBackend({}).VITE_ACCOUNT_INACTIVITY_TRACKING, 'false');
+});
+
+void test('release workflow rejects reintroduction of legacy backend bindings and flags', () => {
+  for (const key of ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'VITE_ACCOUNT_INACTIVITY_TRACKING']) {
+    for (const value of ['https://legacy.invalid', 'true', '${{ vars.' + key + ' }}']) {
+      const altered = cloudflare.replace('      LOGBOOK_BUILD_SHA:', '      ' + key + ': ' + value + '\n      LOGBOOK_BUILD_SHA:');
+      assert.notEqual(altered, cloudflare);
+      assert.match(checkProductionBuildSecrets(altered, firestore).join('; '), /retired Vercel backend configuration/);
+    }
   }
 });
 

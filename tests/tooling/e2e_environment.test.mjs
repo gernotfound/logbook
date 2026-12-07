@@ -9,6 +9,7 @@ describe('E2E runner isolation', () => {
       CI: 'true',
       VITE_FIREBASE_PROJECT_ID: 'production-project',
       VITE_ACCOUNT_DELETION_API_ORIGIN: 'https://production.example',
+      VITE_ACCOUNT_INACTIVITY_TRACKING: 'true',
       VITE_EXTRA_FUTURE_ENDPOINT: 'https://production.example',
       FIREBASE_HOSTING_DEPLOY: 'production',
       FIREBASE_ADMIN_PRIVATE_KEY: 'private',
@@ -23,7 +24,8 @@ describe('E2E runner isolation', () => {
     expect(safe.PATH).toBe('/usr/bin');
     expect(safe.CI).toBe('true');
     expect(safe.VITE_FIREBASE_PROJECT_ID).toBe('demo-logbook-audit');
-    expect(safe.VITE_ACCOUNT_DELETION_API_ORIGIN).toBe('http://127.0.0.1:9');
+    expect(safe.VITE_ACCOUNT_DELETION_API_ORIGIN).toBe('');
+    expect(safe.VITE_ACCOUNT_INACTIVITY_TRACKING).toBe('false');
     expect(safe.VITE_EXTRA_FUTURE_ENDPOINT).toBeUndefined();
     expect(safe.FIREBASE_HOSTING_DEPLOY).toBeUndefined();
     expect(safe.FIREBASE_ADMIN_PRIVATE_KEY).toBeUndefined();

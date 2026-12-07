@@ -45,8 +45,6 @@ jobs:
       VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
       VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
       VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
-      VITE_ACCOUNT_DELETION_API_ORIGIN: ${{ vars.VITE_ACCOUNT_DELETION_API_ORIGIN }}
-      VITE_ACCOUNT_INACTIVITY_TRACKING: ${{ vars.VITE_ACCOUNT_INACTIVITY_TRACKING }}
       VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ vars.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
       GH_TOKEN: ${{ github.token }}
 
@@ -73,11 +71,10 @@ jobs:
             echo 'Refusing non-main or stale commit'; exit 1
           fi
           node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release
-          for key in CLOUDFLARE_APP_ORIGIN VITE_FIREBASE_API_KEY VITE_FIREBASE_PROJECT_ID VITE_FIREBASE_APP_ID VITE_ACCOUNT_DELETION_API_ORIGIN VITE_RECAPTCHA_ENTERPRISE_SITE_KEY; do
+          for key in CLOUDFLARE_APP_ORIGIN VITE_FIREBASE_API_KEY VITE_FIREBASE_PROJECT_ID VITE_FIREBASE_APP_ID VITE_RECAPTCHA_ENTERPRISE_SITE_KEY; do
             if [ -z "${!key:-}" ]; then echo "Missing public build variable: ${key}"; exit 1; fi
           done
           test "${VITE_FIREBASE_PROJECT_ID}" = "logbook-db-98cc4"
-          test "${VITE_ACCOUNT_DELETION_API_ORIGIN}" = "https://logbook-gnf.vercel.app"
       - name: Attest upstream private Kinde workflow on the exact SHA
         env:
           GH_TOKEN: ${{ github.token }}
@@ -252,6 +249,10 @@ jobs:
           curl --fail --silent --show-error -D /tmp/cloudflare-headers -o /dev/null "${CLOUDFLARE_APP_ORIGIN}/"
           grep -qi '^x-content-type-options: nosniff' /tmp/cloudflare-headers
           grep -qi '^content-security-policy:' /tmp/cloudflare-headers
+          if grep -i '^content-security-policy:' /tmp/cloudflare-headers | grep -qi 'logbook-gnf\.vercel\.app'; then
+            echo 'Retired Vercel backend must not be allowed by the live frontend CSP'
+            exit 1
+          fi
           node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-headers
           grep -qi '^x-robots-tag: noindex, nofollow' /tmp/cloudflare-headers
 

@@ -8,6 +8,7 @@ const headers = readFileSync('cloudflare/_headers', 'utf8');
 const vite = readFileSync('vite.config.ts', 'utf8');
 const sw = readFileSync('src/sw.ts', 'utf8');
 const productionWorkflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
+const assetBuild = readFileSync('scripts/build-cloudflare-assets.mjs', 'utf8');
 
 const authorizedWorkerFirst = [
   '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
@@ -71,6 +72,12 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
   failures.push('Cloudflare release must publish exact verified current main to thelogbook.me');
 }
 
+if (/\bVITE_ACCOUNT_(?:DELETION_API_ORIGIN|INACTIVITY_TRACKING)\b/.test(productionWorkflow) ||
+    !assetBuild.includes('env: withoutLegacyBackend({ ...process.env, VITE_FIREBASE_AUTH_DOMAIN: origin.hostname })') ||
+    !productionWorkflow.includes("grep -qi 'logbook-gnf\\.vercel\\.app'")) {
+  failures.push('Cloudflare build and live CSP smoke must exclude the retired Vercel backend');
+}
+
 // The reviewed public policy is independent of the retired Hosting manifest.
 // Keep an explicit oracle so missing or weakened headers fail closed.
 const requiredSecurityHeaders = [
@@ -92,7 +99,7 @@ const requiredSecurityHeaders = [
   ],
   [
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://content-firebaseappcheck.googleapis.com https://firebaseappcheck.googleapis.com https://firebaseinstallations.googleapis.com https://firebase.googleapis.com https://apis.google.com https://www.google.com https://logbook-gnf.vercel.app; img-src 'self' data: blob: https://lh3.googleusercontent.com; frame-src 'self' https://logbook-db-98cc4.firebaseapp.com https://www.google.com https://accounts.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://thelogbook.kinde.com; object-src 'none'; worker-src 'self'; upgrade-insecure-requests;"
+    "default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://content-firebaseappcheck.googleapis.com https://firebaseappcheck.googleapis.com https://firebaseinstallations.googleapis.com https://firebase.googleapis.com https://apis.google.com https://www.google.com; img-src 'self' data: blob: https://lh3.googleusercontent.com; frame-src 'self' https://logbook-db-98cc4.firebaseapp.com https://www.google.com https://accounts.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://thelogbook.kinde.com; object-src 'none'; worker-src 'self'; upgrade-insecure-requests;"
   ]
 ];
 const globalHeaders = headers.split(/\r?\n\s*\r?\n/, 1)[0].split(/\r?\n/);

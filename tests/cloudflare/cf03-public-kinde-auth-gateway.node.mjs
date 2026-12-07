@@ -308,6 +308,7 @@ void test('CSP permits only the Kinde hosted form redirect, never a wildcard des
   assert.ok(csp.includes("frame-ancestors 'none';"));
   assert.ok(csp.includes("base-uri 'self';"));
   assert.doesNotMatch(csp, /form-action [^;]*\*/);
+  assert.doesNotMatch(csp, /logbook-gnf\.vercel\.app/i);
 });
 
 void test('Static Assets deploy follows exact-SHA completed private Kinde release, not Firestore', () => {
