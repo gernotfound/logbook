@@ -6,10 +6,12 @@ const ui = vi.hoisted(() => ({
     showConfirm: vi.fn(),
     showAlert: vi.fn(),
     showPasswordPrompt: vi.fn(),
+    currentUser: null as { uid: string } | null,
+    isGuest: true,
 }));
 
 vi.mock('../../../src/hooks/useAuth', () => ({
-    useAuth: () => ({ currentUser: null, isGuest: true, logout: ui.logout }),
+    useAuth: () => ({ currentUser: ui.currentUser, isGuest: ui.isGuest, logout: ui.logout }),
 }));
 vi.mock('../../../src/store/useDialogStore', () => ({
     useDialogStore: (selector: (state: typeof ui) => unknown) => selector(ui),
@@ -20,18 +22,19 @@ vi.mock('../../../src/lib/auth/revokeSessions', () => { throw new Error('Guest s
 vi.mock('../../../src/lib/healthDataErasure', () => { throw new Error('Guest settings loaded cloud erasure'); });
 vi.mock('../../../src/lib/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
-vi.mock('../../../src/hooks/useSettings', () => { throw new Error('Public guest settings loaded the legacy hook'); });
-vi.mock('../../../src/hooks/useSettingsAccountActions', () => { throw new Error('Public guest settings loaded legacy account actions'); });
 vi.mock('../../../src/lib/db/backupSnapshot', () => { throw new Error('Public guest settings loaded the cloud backup facade'); });
 vi.mock('../../../src/lib/db/backupSnapshotLegacy', () => { throw new Error('Public guest settings loaded Firestore backup'); });
 
 import { useGuestSettings } from '../../../src/hooks/useGuestSettings';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { AccountCard } from '../../../src/components/UI/AccountCard';
+import { AccountSettingsTab } from '../../../src/components/Settings/AccountSettingsTab';
 import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 
 beforeEach(() => {
     vi.clearAllMocks();
+    ui.currentUser = null;
+    ui.isGuest = true;
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'true');
     localStorage.setItem(GUEST_SESSION_KEY, 'guest-settings-generation');
@@ -42,6 +45,30 @@ beforeEach(() => {
 });
 
 describe('Settings guest boundary', () => {
+    it('offers only owner-scoped local deletion to the guest', () => {
+        const onDeleteAccount = vi.fn();
+        const view = render(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
+        expect(screen.getByRole('button', { name: 'Elimina dati locali' })).toBeTruthy();
+        expect(screen.getByText('Elimina permanentemente tutti i dati salvati su questo dispositivo. Questa azione è irreversibile.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Elimina account e dati/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Elimina dati locali' }));
+        expect(onDeleteAccount).toHaveBeenCalledOnce();
+        view.unmount();
+    });
+
+    it('does not expose local deletion to an account-shaped or unbound identity', () => {
+        const onDeleteAccount = vi.fn();
+        ui.currentUser = { uid: 'legacy-account' };
+        const view = render(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
+        expect(screen.queryByRole('button', { name: 'Elimina dati locali' })).toBeNull();
+        ui.currentUser = null;
+        ui.isGuest = false;
+        view.rerender(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
+        expect(screen.queryByRole('button', { name: 'Elimina dati locali' })).toBeNull();
+        expect(onDeleteAccount).not.toHaveBeenCalled();
+        view.unmount();
+    });
+
     it('renders and exits the guest account card without loading legacy account modules', () => {
         const view = render(<AccountCard />);
         expect(screen.getByRole('heading', { name: 'Modalità locale' })).toBeTruthy();

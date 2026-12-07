@@ -182,8 +182,13 @@ describe('public guest static import closure', () => {
         expect(app).not.toContain("import('./components/UI/LegacyGuestMigrationFailureGate')");
         expect(readFileSync('src/contexts/AuthContext.tsx', 'utf8'))
             .toContain("import { LegacyGuestMigrationFailureGate }");
-        expect(inspectStaticGraph(['src/hooks/useSettings.ts']).violations.some(trace =>
-            trace.includes('src/hooks/useSettingsAccountActions.ts'))).toBe(true);
+        // The test-only Firebase settings composition was retired rather than
+        // left as a dormant public entry that still compiles Vercel chunks.
+        for (const path of [
+            'src/hooks/useSettings.ts',
+            'src/hooks/useSettingsAccountActions.ts',
+            'src/hooks/useSettingsHealthDataDeletion.ts',
+        ]) expect(existsSync(path), path).toBe(false);
     });
 
     it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {
