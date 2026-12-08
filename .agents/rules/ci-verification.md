@@ -188,7 +188,7 @@ Il read-back delle exemption single-field MUST usare la lista esplicita database
 Il confronto MUST tollerare l'omissione JSON di `usesAncestorConfig: false` prevista dalla serializzazione protobuf, ma deve continuare a rifiutare `usesAncestorConfig: true` e qualunque override con indici residui.
 - MUST: il deploy Firestore usa `--only firestore:rules,firestore:indexes`, non usa `--force`, autentica una identità WIF dedicata distinta dall'Hosting deployer e verifica il provider dopo la mutazione.
 - MUST: le action privilegiate dei workflow Cloudflare e Firestore sono pin-nate a commit SHA immutabili; il commento di versione serve solo alla manutenzione/Dependabot.
-- MUST: non reintrodurre Vercel Preview o integrazioni Git per il progetto eliminato. Il guardrail `vercel.json` rimane nei test, ma verifiche locali/CI non attestano Cloudflare Production.
+- MUST: non reintrodurre Vercel Preview o integrazioni Git per il progetto eliminato. I test obbligatori verificano che `vercel.json`, i preparatori e le Function/cron siano assenti; nessun controllo locale/CI attesta da solo Cloudflare Production.
 - VERIFY: ruoli IAM Google Cloud e variabili/secret provisionati non sono dimostrati dalla configurazione repository se non esiste IaC/evidenza diretta.
 
 ## Acceptance

@@ -171,7 +171,7 @@ Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilit
 4. **MUST:** un merge concorrente richiede controllo del delta, ricalcolo della versione e rivalidazione del nuovo SHA. Non applicare bump dopo la CI o un'eventuale review né introdurre commit automatici su main.
 5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; non imporre review indipendenti supplementari per prassi e rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
 
-Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`. `vercel.json` resta un guardrail anti-deploy Git, non un provider attivo.
+Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`. Il progetto Vercel è eliminato; i test M7 impediscono di reintrodurre configurazioni, Function, cron e preparatori di deploy Vercel, senza dipendere da `vercel.json`.
 
 ## Validazione, rilascio e conclusione
 

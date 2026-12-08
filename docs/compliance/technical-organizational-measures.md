@@ -36,7 +36,7 @@
 | Segreti | Firebase Admin, cron e `CLOUD_ACCOUNT_KEK_V1` server-only, esclusi dal bundle; KEK preservata e ruotata solo con processo versionato di rewrap | Contratto repository |
 | HTTP | CSP, frame denial, referrer/permissions policies e cache policy app-shell/SW | `cloudflare/_headers` descrive la policy HTTP pubblica; il manifest Hosting legacy è ritirato; il checkpoint Workers aggiornato è nella sezione precedente, senza attestare browser e runtime autenticato. |
 | CI | Exact-SHA Canonical Verification + M8 | GitHub Actions |
-| Deploy | Riconciliazione Firestore separata; Firebase Hosting dichiarato disabilitato; progetto Vercel legacy eliminato l'08/12/2026 (PO + readback `404`); `vercel.json` mantiene i guardrail Git | Questo inventario legacy non documenta rilasci Workers: usare il checkpoint precedente e i gate Cloudflare del [runbook](../operations/cloudflare-workers-migration.md). |
+| Deploy | Riconciliazione Firestore separata; Firebase Hosting dichiarato disabilitato; progetto Vercel legacy eliminato l'08/12/2026 (PO + readback `404`); i test M7 rifiutano il ritorno di configurazioni, Function e cron Vercel | Questo inventario legacy non documenta rilasci Workers: usare il checkpoint precedente e i gate Cloudflare del [runbook](../operations/cloudflare-workers-migration.md). |
 | PWA update | Reload barrier prima dell'update | Implementato/testato |
 
 ## Readback storici dei servizi legacy — non verifiche live di Kinde/D1
