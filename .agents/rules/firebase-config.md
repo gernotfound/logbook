@@ -71,9 +71,9 @@ I precedenti alias `VITE_RECAPTCHA_V3_SITE_KEY` e `VITE_RECAPTCHA_SITE_KEY` non 
 
 **MUST:** gli endpoint di status/recovery rifiutano header UID/ricevuta/device sintatticamente invalidi **prima** del consumo App Check, senza consultare lo stato account; i parametri formalmente validi richiedono sempre prova consumabile e verifica trusted dei documenti pertinenti. Il POST consenso verifica prima la correttezza sintattica e legale del comando JSON, senza usare la richiesta per modificare dati, poi autentica l'owner; solo le azioni autorizzate possono eseguire transizioni. Questi controlli riducono le verifiche inutili, ma non costituiscono rate limiting né attestano configurazioni provider live.
 
-**MUST:** le richieste sensibili al backend custom Vercel (cancellazione/recovery, consenso/diritti, revoca sessioni e chiave cloud) usano token App Check limited-use; il server li verifica con `consume: true` e rifiuta token già consumati. I token standard restano appropriati per i servizi Firebase gestiti. Per gli endpoint autenticati, il backend rifiuta prima gli header mancanti, poi verifica e consuma l'attestazione App Check e **solo dopo** verifica il Firebase ID token con controllo di revoca: un'attestazione invalida non deve spendere letture Firebase Auth. Se l'Auth fallisce dopo l'attestazione, il token App Check rimane consumato e il client deve ottenerne uno nuovo per riprovare; nessun downgrade o riuso.
+**MUST (contratto storico Firebase/Vercel, solo suite isolate):** le richieste sensibili al backend custom Vercel (cancellazione/recovery, consenso/diritti, revoca sessioni e chiave cloud) usavano token App Check limited-use; il server li verifica con `consume: true` e rifiuta token già consumati. I token standard restano appropriati per i servizi Firebase gestiti. Per gli endpoint autenticati, il backend rifiuta prima gli header mancanti, poi verifica e consuma l'attestazione App Check e **solo dopo** verifica il Firebase ID token con controllo di revoca: un'attestazione invalida non deve spendere letture Firebase Auth. Se l'Auth fallisce dopo l'attestazione, il token App Check rimane consumato e il client deve ottenerne uno nuovo per riprovare; nessun downgrade o riuso.
 
-**VERIFY:** registrazione della site key, enforcement App Check e stato della configurazione in Firebase/Google Cloud sono esterni al repository e devono essere verificati in console quando rilevanti. Il service account Firebase Admin usato da Vercel deve avere l'autorizzazione necessaria a consumare token App Check; verificare IAM live prima del cutover.
+**VERIFY:** registrazione della site key, enforcement App Check e stato della configurazione in Firebase/Google Cloud sono esterni al repository e devono essere verificati in console quando rilevanti. Il precedente service account Firebase Admin Vercel necessitava del permesso per consumare App Check; dopo la cancellazione del progetto non ricrearlo per compatibilità. Prima di revocare eventuali ruoli/identità Google Cloud verificare l'ownership e ottenere mandato specifico.
 
 **MUST:** nel percorso sync, un `permission-denied` osservato da `replicateJournal` resta `rejected` e non va mascherato. Retry bootstrap è accettabile solo quando la causa transitoria è identificata.
 
@@ -91,15 +91,15 @@ Leggere [Archivio e cifratura](secure-storage.md) per ADK, `CLOUD_ACCOUNT_KEK_V1
 
 La private key supporta newline escaped (`\\n`) e viene normalizzata server-side.
 
-`api/account-deletion-cron.ts` usa inoltre:
+La Function Vercel `api/account-deletion-cron.ts`, **ritirata dai sorgenti** nella PR #1726, richiedeva inoltre:
 
 - `CRON_SECRET`
 
-`CRON_SECRET` è un requisito specifico del cron: se assente, `/api/account-deletion-cron` risponde 503. Non è una variabile necessaria al bootstrap del client Vite.
+`CRON_SECRET` era un requisito specifico del cron storico, la cui route rispondeva 503 in assenza del segreto. Il progetto Vercel è eliminato: non esiste una route cron da attivare o un secret da riprovisionare. Non è una variabile necessaria al bootstrap del client Vite.
 
 **MUST:** tutte queste credenziali/config server restano server-only, senza prefisso `VITE_`, e non devono essere inserite nel bundle client o committate con valori reali.
 
-**VERIFY:** il repository prova i nomi richiesti dal codice, non che i valori siano effettivamente provisionati in ogni environment Vercel né quali ruoli IAM siano assegnati al service account. In particolare, la replay protection App Check del backend richiede il permesso `firebaseappcheck.appCheckTokens.verify` sull'identità Admin usata da Vercel; `roles/firebaseappcheck.tokenVerifier` è il ruolo minimo da preferire se quel permesso deve essere aggiunto, ma un ruolo già assegnato che lo includa è sufficiente. Verificarlo direttamente in Google Cloud/Firebase.
+**NOTE storica / VERIFY per l'inventario IAM:** il repository documenta i nomi richiesti dal vecchio backend, non i valori effettivi degli environment Vercel ormai eliminati né gli eventuali ruoli Google Cloud residui. La replay protection App Check richiedeva `firebaseappcheck.appCheckTokens.verify` all'identità Admin Vercel (`roles/firebaseappcheck.tokenVerifier` era un possibile ruolo minimo). Verificare eventuali identità ancora esistenti direttamente in Google Cloud/Firebase prima di autorizzarne la revoca; non riattribuire i permessi a un backend eliminato.
 
 ## Contratto `.env.example`
 

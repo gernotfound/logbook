@@ -40,7 +40,7 @@ Il repository è pubblico.
 - **MUST:** esempi e fixture di test usano identità e path sintetici.
 - **MUST:** non reintrodurre il deploy Firebase Hosting. L'eventuale ritiro della precedente identità WIF o dei ruoli `roles/firebasehosting.admin` e `roles/serviceusage.apiKeysViewer` richiede inventario e permesso specifico; la rimozione dal repository non revoca IAM.
 - **MUST:** il deploy Firestore Production usa un service account WIF separato, senza chiavi private, con il minimo contratto corrente `roles/firebaserules.admin` + `roles/datastore.indexAdmin` + `roles/serviceusage.apiKeysViewer` + `roles/serviceusage.serviceUsageViewer`; non assegnare questi privilegi al deployer Hosting per comodità.
-- L'identità Firebase Admin di Vercel è separata e, quando consuma token App Check limited-use, deve possedere il permesso `firebaseappcheck.appCheckTokens.verify`; `roles/firebaseappcheck.tokenVerifier` è il ruolo minimo da preferire quando si assegna ex novo tale capacità, mentre un ruolo già presente che includa lo stesso permesso non va duplicato inutilmente.
+- **NOTE storica, progetto Vercel eliminato:** l'identità Firebase Admin del vecchio backend era separata e richiedeva `firebaseappcheck.appCheckTokens.verify` per i token App Check limited-use (`roles/firebaseappcheck.tokenVerifier` era il ruolo minimo dedicato). Verificare in Google Cloud eventuali ruoli e credenziali rimasti prima di revocarli con autorizzazione specifica; non assegnare nuovi privilegi per ripristinare il backend.
 - **MUST:** se un valore privato viene esposto, ruotarlo/revocarlo presso il provider e ripulire lo stato repository corrente dove praticabile; cancellare un messaggio o aggiungere un commit successivo non sostituisce la rotazione.
 
 ## Ritiro servizi e allowlist
