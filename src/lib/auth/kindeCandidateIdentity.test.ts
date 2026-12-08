@@ -100,6 +100,24 @@ describe('Kinde identity-only session observer', () => {
         })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
     });
 
+    it('preserves rate-limit and outage HTTP status without accepting an untrusted error body', async () => {
+        for (const status of [429, 503]) {
+            const send = replies(new Response('<html>edge refused</html>', {
+                status, headers: { 'Content-Type': 'text/html' },
+            }));
+            await expect(readKindeCandidateIdentity({
+                send, stillCurrent: () => true, browserCookies: cookie,
+            })).rejects.toMatchObject({ name: 'KindeCandidateBoundaryError', status });
+            expect(send).toHaveBeenCalledTimes(1);
+        }
+        // A non-JSON error is never a signed-out proof, even without a cookie.
+        const send = replies(new Response('', { status: 429 }));
+        await expect(readKindeCandidateIdentity({
+            send, stillCurrent: () => true, browserCookies: () => '',
+        })).rejects.toMatchObject({ status: 429 });
+        expect(send).toHaveBeenCalledTimes(1);
+    });
+
     it('never treats 401 corruption, no-store missing, HTML fallback or 503 as signed-out', async () => {
         const invalid = [
             reply({ error: 'unknown' }, 401),
