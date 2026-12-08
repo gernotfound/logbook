@@ -36,18 +36,24 @@ vi.mock('idb-keyval', async (importOriginal) => {
     };
 });
 import { beforeEach, expect, it, vi } from 'vitest';
-const remote = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('firebase/firestore', () => ({ doc: (_db: unknown, collection: string, id: string) => collection + '/' + id, getDoc: remote.get }));
+import { createHash } from 'node:crypto';
+const documents = new Map<string, string>();
+const remoteFetch = vi.fn(async (url: string) => {
+    const body = documents.get(url);
+    return new Response(body ?? '{}', { status: body === undefined ? 404 : 200,
+        headers: { 'content-type': 'application/json' } });
+});
 import { clearCatalogCache, getSeedCatalog, saveCatalogToCache, getCachedCatalog } from '../../../src/lib/catalog/catalogService';
-import { syncGlobalCatalog } from '../../../src/lib/catalog/firestoreCatalogAdapter';
+import { syncStaticCatalog } from '../../../src/lib/catalog/staticCatalogAdapter';
 import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
 import { filterCustomExercises, filterCustomFoods } from '../../../src/lib/merge';
-const snap = (data: unknown) => ({ exists: () => data !== undefined, data: () => data });
 const exercise = { id: 'a', name: 'Omonimo', trackingType: 'weight_reps' as const };
 const food = { id: '0', name: 'Omonimo', kcal: 100, pro: 0, carbs: 25, fat: 0 };
 beforeEach(async () => {
     await clearCatalogCache();
-    remote.get.mockReset();
+    vi.unstubAllGlobals();
+    remoteFetch.mockReset();
+    documents.clear();
     storageFault.failNextSet = false;
     storageFault.failGetCount = 0;
     storageFault.stallNextGet = false;
@@ -57,8 +63,28 @@ beforeEach(async () => {
     vi.stubGlobal('navigator', { onLine: true });
 });
 const arrange = (exercises: unknown = [exercise], foods: unknown = [food], version = '1.0.0') => {
-    const manifest = { ...getSeedCatalog().manifest, version, itemCounts: { exercises: 1, foods: 1 } };
-    remote.get.mockImplementation(async (path: string) => snap(path.endsWith('manifest') ? manifest : path.endsWith('exercises_v1') ? exercises === undefined ? undefined : { items: exercises } : foods === undefined ? undefined : { items: foods }));
+    const doc = (items: unknown) => JSON.stringify({ items });
+    const exerciseBody = doc(exercises);
+    const foodBody = doc(foods);
+    const digest = (body: string) => createHash('sha256').update(body).digest('hex');
+    const hashes = { exercises: digest(exerciseBody), foods: digest(foodBody) };
+    const manifest = {
+        ...getSeedCatalog().manifest,
+        version, updatedAt: '2026-12-08T09:00:00.000Z',
+        docRefs: {
+            exercises: 'exercises_' + version + '_' + hashes.exercises + '.json',
+            foods: 'foods_' + version + '_' + hashes.foods + '.json',
+        },
+        itemCounts: {
+            exercises: Array.isArray(exercises) ? exercises.length : 1,
+            foods: Array.isArray(foods) ? foods.length : 1,
+        },
+        digests: hashes,
+    };
+    documents.set('/catalog/manifest.json', JSON.stringify(manifest));
+    documents.set('/catalog/' + manifest.docRefs.exercises, exerciseBody);
+    documents.set('/catalog/' + manifest.docRefs.foods, foodBody);
+    vi.stubGlobal('fetch', remoteFetch);
     return manifest;
 };
 it('does not persist the reproducible empty seed or overwrite the cache on a failed read', async () => {
@@ -149,53 +175,55 @@ it.each(['not-a-number', -1, Infinity])('rejects remote %s kcal values and retai
     const before = getSeedCatalog();
     await saveCatalogToCache(before);
     arrange([exercise], [{ ...food, kcal }], 'invalid-remote-v1');
-    const failed = await syncGlobalCatalog({} as never);
+    const failed = await syncStaticCatalog();
     expect(failed.updated).toBe(false);
     expect((await getCachedCatalog()).manifest.version).toBe(before.manifest.version);
     arrange([exercise], [food], 'valid-remote-v2');
-    expect((await syncGlobalCatalog({} as never)).catalog.manifest.version).toBe('valid-remote-v2');
+    expect((await syncStaticCatalog()).catalog.manifest.version).toBe('valid-remote-v2');
 });
 
 it('downloads a populated manifest even when the empty seed shares its version', async () => {
-    arrange(); const result = await syncGlobalCatalog({} as never);
+    arrange(); const result = await syncStaticCatalog();
     expect(result.updated).toBe(true); expect(result.catalog.exercises.map(item => item.id)).toEqual(['a']);
-    expect(result.catalog.foods.map(item => item.id)).toEqual(['0']); expect(remote.get).toHaveBeenCalledTimes(3);
-    remote.get.mockClear(); expect((await syncGlobalCatalog({} as never)).updated).toBe(false);
-    expect(remote.get).toHaveBeenCalledTimes(1);
+    expect(result.catalog.foods.map(item => item.id)).toEqual(['0']); expect(remoteFetch).toHaveBeenCalledTimes(3);
+    remoteFetch.mockClear(); expect((await syncStaticCatalog()).updated).toBe(false);
+    expect(remoteFetch).toHaveBeenCalledTimes(1);
 });
 it.each([null, [], [{ id: '', name: 'Rotto' }], [exercise, exercise]])('retains the previous manifest after an incomplete exercise document: %j', async items => {
     const before = getSeedCatalog(); await saveCatalogToCache(before); arrange(items, [food], '2.0.0');
-    expect((await syncGlobalCatalog({} as never)).updated).toBe(false);
+    expect((await syncStaticCatalog()).updated).toBe(false);
     expect((await getCachedCatalog()).manifest.version).toBe('1.0.0');
-    arrange(); expect((await syncGlobalCatalog({} as never)).updated).toBe(true);
+    arrange(); expect((await syncStaticCatalog()).updated).toBe(true);
 });
 it('does not advance freshness when one document is absent', async () => {
-    arrange(); const get = remote.get.getMockImplementation()!;
-    remote.get.mockImplementation((path: string) => path.endsWith('foods_v1') ? Promise.resolve(snap(undefined)) : get(path));
-    const result = await syncGlobalCatalog({} as never);
+    const manifest = arrange(); const get = remoteFetch.getMockImplementation()!;
+    remoteFetch.mockImplementation((path: string) => path.endsWith(manifest.docRefs.foods)
+        ? Promise.resolve(new Response('not found', { status: 404 })) : get(path));
+    const result = await syncStaticCatalog();
     expect(result.updated).toBe(false);
     expect(result.catalog.exercises).toEqual(getSeedCatalog().exercises);
     expect((await getCachedCatalog()).manifest.version).toBe(getSeedCatalog().manifest.version);
-    expect(remote.get).toHaveBeenCalledTimes(3);
+    expect(remoteFetch).toHaveBeenCalledTimes(3);
 });
 it('coalesces simultaneous downloads into one manifest and document request', async () => {
-    arrange(); const [a, b] = await Promise.all([syncGlobalCatalog({} as never), syncGlobalCatalog({} as never)]);
-    expect(a).toEqual(b); expect(remote.get).toHaveBeenCalledTimes(3);
+    arrange(); const [a, b] = await Promise.all([syncStaticCatalog(), syncStaticCatalog()]);
+    expect(a).toEqual(b); expect(remoteFetch).toHaveBeenCalledTimes(3);
 });
 it('ignores a timed-out obsolete manifest response after a later successful sync', async () => {
     const before = getSeedCatalog();
     await saveCatalogToCache(before);
-    let resolveObsolete!: (value: ReturnType<typeof snap>) => void;
-    remote.get.mockImplementationOnce(() => new Promise(resolve => { resolveObsolete = resolve; }));
-    const stale = await syncGlobalCatalog({} as never, { timeoutMs: 10 });
+    let resolveObsolete!: (value: Response) => void;
+    arrange();
+    remoteFetch.mockImplementationOnce(() => new Promise(resolve => { resolveObsolete = resolve; }));
+    const stale = await syncStaticCatalog({ timeoutMs: 10 });
     expect(stale.updated).toBe(false);
 
     arrange([exercise], [food], 'fresh-v4');
-    const fresh = await syncGlobalCatalog({} as never);
+    const fresh = await syncStaticCatalog();
     expect(fresh.updated).toBe(true);
     expect(fresh.catalog.manifest.version).toBe('fresh-v4');
 
-    resolveObsolete(snap({ ...before.manifest, version: 'stale-v2' }));
+    resolveObsolete(new Response(JSON.stringify({ ...before.manifest, version: 'stale-v2' }), { headers: { 'content-type': 'application/json' } }));
     await Promise.resolve();
     expect((await getCachedCatalog()).manifest.version).toBe('fresh-v4');
 });
@@ -213,7 +241,7 @@ it('reports a new catalog as memory-only if IndexedDB rejects the write', async 
     await saveCatalogToCache(getSeedCatalog());
     arrange();
     storageFault.failNextSet = true;
-    const result = await syncGlobalCatalog({} as never);
+    const result = await syncStaticCatalog();
     expect(result.updated).toBe(true);
     expect(result.persisted).toBe(false);
     expect((await getCachedCatalog()).exercises.map(item => item.id)).toEqual(['a']);

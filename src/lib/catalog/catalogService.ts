@@ -5,8 +5,8 @@
  * 
  * Architectural Highlights:
  * 1. Dedicated IndexedDB Key ('logbook_cached_global_catalog') completely separate from owner-scoped user envelopes.
- * 2. Provider-independent cache and strict catalog validation. Remote
- *    refresh is isolated in the legacy Firestore adapter until migration.
+ * 2. Provider-independent cache and strict catalog validation. Optional
+ *    network refresh is isolated in the first-party static asset adapter.
  * 3. Seed Fallback: Instantaneous offline/guest bootstrap using bundled seedExercises.json & seedFoods.json.
  * 4. Local reads use memory, durable IndexedDB or bundled seeds; they do not
  *    initialize Firebase or depend on Kinde/network availability.

@@ -18,7 +18,7 @@ import { DomainParsers, UserDataSchema } from './schema';
 import { rootDocument } from './sync/documentProjection';
 import { assertCloudBusinessPreserved, CloudDataIntegrityError } from './sync/cloudBusinessIntegrity';
 import { getCachedCatalog } from './catalog/catalogService';
-import { syncGlobalCatalog } from './catalog/firestoreCatalogAdapter';
+import { syncStaticCatalog } from './catalog/staticCatalogAdapter';
 import { resolveEffectiveExercises, resolveEffectiveFoods } from './catalog/deltaResolver';
 import { readAccountCloudDocument } from './sync/cloudDocumentRead';
 import { CloudCiphertextError } from './sync/cloudDocumentCipher';
@@ -92,11 +92,11 @@ export async function loadCloudPayload(options?: { allMonths?: boolean; cloudKey
             getDocFromServer(controlRef), 10000, 'Controllo consistenza cloud non disponibile',
         );
         if (auth.currentUser?.uid !== user.uid) throw new Error('Sessione cambiata durante la lettura cloud');
-        // Read the root and refresh the global catalog concurrently. Hydration must
-        // resolve the user library from the catalog actually downloaded for this
-        // request, not from a stale snapshot captured before a detached sync.
+        // Keep the legacy root hydration's atomic visibility boundary, but
+        // the catalog no longer reads Firestore. The first-party static reader
+        // verifies digest-bound assets before publishing a new cached snapshot.
         const [freshCatalog, root] = await Promise.all([
-            syncGlobalCatalog(db)
+            syncStaticCatalog()
                 .then(result => result?.catalog)
                 .catch(error => {
                     // A catalog/network failure must never block offline-capable

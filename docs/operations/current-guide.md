@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro lettore catalogo Firestore legacy (candidato PR successiva a #1726, 08/12/2026)
+
+L'unico uso applicativo di `src/lib/catalog/firestoreCatalogAdapter.ts` era il loader account Firebase `cloudPayloadLegacy.ts`, non montato nella PWA pubblica guest/Kinde identity-only. Il candidato sostituisce quel refresh con `syncStaticCatalog()` su Static Assets first-party: digest SHA-256 per i documenti, timeout condiviso, ID/macronutrienti verificati, conservazione della cache offline e aggiornamento prima della pubblicazione di un'istantanea idratata. Restano regressioni contro risposte obsolescenti, payload corrotti, timeout, fallimento rete e salvataggio non durevole. Il loader legacy usa ancora Firestore per root/mesi, non è diventato un writer D1. La PWA pubblica non effettua refresh statico e non sono attestati asset catalogo reali pubblicati: l'attivazione richiede prove distinte, nessun GO implicito.
+
 ## CF-09 — ritiro degli ingressi server Firebase rimasti senza chiamanti (PR #1726, candidato)
 
 L'audit degli export ha individuato dopo il taglio `api/` tre ingressi Firebase ormai solo storici: il progress/readback HTTP account `progressAndReadStatus`, l'accettazione iniziale `recordInitialHealthConsentAcceptance` e la scansione cron `listRecoverableHealthErasures`. Eliminati dal codice candidato. Gli helper UID, retention budget, validator di accettazione e classi errore usati ancora *dentro* il server rimangono, ma non sono più API pubbliche. Restano le transazioni di revoca/riaccettazione server, il runner e la verifica di erasure/retention testati come invarianti storici. Non sostituire i loro test con sole risposte HTTP artificiali né dichiararli un servizio attivo.

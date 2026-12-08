@@ -8,8 +8,8 @@ vi.mock('../../src/lib/catalog/catalogService', async importOriginal => ({
     ...await importOriginal<typeof import('../../src/lib/catalog/catalogService')>(),
     getCachedCatalog: vi.fn(async () => ({ exercises: [], foods: [] })),
 }));
-vi.mock('../../src/lib/catalog/firestoreCatalogAdapter', () => ({
-    syncGlobalCatalog: vi.fn(async () => ({ catalog: { exercises: [], foods: [] }, updated: false })),
+vi.mock('../../src/lib/catalog/staticCatalogAdapter', () => ({
+    syncStaticCatalog: vi.fn(async () => ({ catalog: { exercises: [], foods: [] }, updated: false })),
 }));
 import { mergeUserData, hasUserData } from '../../src/lib/merge';
 import { createDefaultNutritionPlanning } from '../../src/lib/nutritionDefaults';

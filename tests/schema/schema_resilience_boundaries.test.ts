@@ -15,6 +15,15 @@ import {
 import type { UserData } from '../../src/types';
 
 vi.unmock('../../src/lib/db');
+// The static catalog is intentionally unpublished in these Firebase-root
+// fixtures. Keep its missing-asset behavior offline without weakening the
+// authoritative Firestore root/month read oracle.
+vi.mock('../../src/lib/catalog/staticCatalogAdapter', () => ({
+    syncStaticCatalog: vi.fn(async () => {
+        const { getCachedCatalog } = await import('../../src/lib/catalog/catalogService');
+        return { catalog: await getCachedCatalog(), updated: false };
+    }),
+}));
 import { DB } from '../../src/lib/db';
 
 describe('Zod Schema Resilience & Defensive Catches', () => {
