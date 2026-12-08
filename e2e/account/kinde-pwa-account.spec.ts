@@ -145,7 +145,8 @@ test('downloads and restores a Kinde account backup from Settings across two pro
 
 test('moves a real guest archive to a newly registered Kinde account only after explicit confirmation', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, receipts }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, receipts, oauthStatuses }) => {
+        await first.bringToFront();
         await first.getByRole('button', { name: 'Continua senza account' }).click();
         await expect(first.getByText('Aggiornamento Termini e Privacy')).toBeVisible();
         for (const box of await first.locator('input[type="checkbox"]').all()) await box.check();
@@ -168,10 +169,12 @@ test('moves a real guest archive to a newly registered Kinde account only after 
         await guest.getByRole('button', { name: 'Accedi', exact: true }).click();
         const transition = first.getByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
         await transition.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
-        await Promise.all([
-            first.waitForEvent('load'),
-            transition.getByRole('button', { name: 'Crea un account', exact: true }).click(),
-        ]);
+        await transition.getByRole('button', { name: 'Crea un account', exact: true }).click();
+        await expect.poll(() => oauthStatuses.find(event => event.route === 'register')?.status,
+            { message: 'guest registration start in the first-party worker', timeout: 10_000 }).toBe(200);
+        await expect.poll(() => oauthStatuses.find(event => event.route === 'callback')?.status,
+            { message: 'hosted guest OAuth callback in the first-party worker', timeout: 10_000 }).toBe(303);
+        await expect.poll(sessions).toBe(1);
         await transition.getByRole('button', { name: 'Verifica il ritorno da Kinde' }).click();
         const confirmConsent = transition.getByRole('button', { name: 'Conferma consenso' });
         await expect(confirmConsent).toBeDisabled();

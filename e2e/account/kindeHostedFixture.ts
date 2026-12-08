@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { createServer, type OutgoingHttpHeaders } from 'node:http';
-import { createConnection } from 'node:net';
+import { createConnection, type Socket } from 'node:net';
 import api from '../../cloudflare/api/worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import {
@@ -10,7 +10,8 @@ import { buildClient, startHttpsFixture } from './kindeReplicaFixture';
 
 const entry = '/kinde-account-app.mjs';
 const stylesheet = '/kinde-account-app.css';
-type OAuthStatus = { route: 'start' | 'callback'; status: number };
+const registerPath = '/api/auth/kinde/register';
+type OAuthStatus = { route: 'start' | 'register' | 'callback'; status: number };
 
 async function startGuestTransferProxy(app: string, issuer: string) {
     // Preserve canonical browser origins and real HTTP redirects without ever
@@ -19,7 +20,12 @@ async function startGuestTransferProxy(app: string, issuer: string) {
         [new URL(ORIGIN).hostname + ':443', Number(new URL(app).port)],
         [new URL(ISSUER).hostname + ':443', Number(new URL(issuer).port)],
     ]);
+    const connections = new Set<Socket>();
     const proxy = createServer((_request, response) => { response.writeHead(403).end(); });
+    proxy.on('connection', socket => {
+        connections.add(socket);
+        socket.on('close', () => connections.delete(socket));
+    });
     proxy.on('connect', (request, browserSocket, head) => {
         const port = ports.get(request.url ?? '');
         if (!port) {
@@ -45,6 +51,7 @@ async function startGuestTransferProxy(app: string, issuer: string) {
     return {
         origin: 'http://127.0.0.1:' + address.port,
         close: () => new Promise<void>((resolve, reject) => {
+            for (const socket of connections) socket.destroy();
             proxy.close(error => { if (error) reject(error); else resolve(); });
         }),
     };
@@ -121,9 +128,9 @@ export async function withKindeHostedPwa<T>(
                 KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
                 D1_API: { fetch: (request: Request) => api.fetch(request, { ...provider.env, API_ORIGIN: ORIGIN }) },
             });
-            if (url.pathname === START || url.pathname === CALLBACK) {
-                oauthStatuses.push({ route: url.pathname === START ? 'start' : 'callback', status: response.status });
-            }
+            const route = url.pathname === START ? 'start'
+                : url.pathname === CALLBACK ? 'callback' : url.pathname === registerPath ? 'register' : null;
+            if (route) oauthStatuses.push({ route, status: response.status });
             const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(response.headers);
             const cookies = response.headers.getSetCookie();
             if (cookies.length > 0) outgoingHeaders['set-cookie'] = cookies;
@@ -172,10 +179,13 @@ export async function withKindeHostedPwa<T>(
             setSubject: provider.setSubject,
         });
     } finally {
-        try { await Promise.all(contexts.map(context => context.close())); }
+        try { await proxy?.close(); }
         finally {
-            try { await Promise.all([server?.close(), issuerServer?.close(), proxy?.close()]); }
-            finally { provider.close(); }
+            try { await Promise.all(contexts.map(context => context.close())); }
+            finally {
+                try { await Promise.all([server?.close(), issuerServer?.close()]); }
+                finally { provider.close(); }
+            }
         }
     }
 }
