@@ -9,7 +9,7 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { initializeLocal, commitLocal, readLocal, markCloudIntegrityBlocked } from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { UserData } from '../../../src/types';
-import { beginGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationIntent';
+import { beginGuestMigrationIntent } from '../../fixtures/firebaseAuth/guestMigrationIntent';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults, LocalVaultLockedError } from '../../../src/lib/sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';

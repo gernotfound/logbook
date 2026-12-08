@@ -14,7 +14,7 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { initializeLocal } from '../../../src/lib/sync/localRepository';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { markAccountDeletion, isAccountDeletionPending } from '../../../src/lib/sync/accountGate';
-import { beginGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationIntent';
+import { beginGuestMigrationIntent } from '../../fixtures/firebaseAuth/guestMigrationIntent';
 
 // Mock firebase auth
 vi.mock('../../../src/lib/firebase', async () => {
