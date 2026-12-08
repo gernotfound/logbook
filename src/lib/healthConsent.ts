@@ -8,9 +8,9 @@ import type { UserData } from '../types';
 import { LEGAL_VERSIONS } from './legalVersions';
 import { legacyHealthConsentUserStamp, loadLegacyHealthConsentTransport, readLegacyHealthConsentUser } from './healthConsentLegacyIdentity';
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from './sync/browserStorage';
-import { captureSessionForOwner, isActiveGuestSession, userOwner } from './sync/session';
+import { captureSessionForOwner, userOwner } from './sync/session';
 import { assertAuthenticatedOwner } from './sync/owner';
-import { getGuestHealthConsentStatus as readGuestHealthConsentStatus, markGuestHealthConsentWithdrawn } from './guestHealthConsent';
+import { getGuestHealthConsentStatus as readGuestHealthConsentStatus, isGuestHealthConsentWritable, markGuestHealthConsentWithdrawn } from './guestHealthConsent';
 
 async function serverRequest(user: LegacyAuthenticatedPrincipal, method: 'GET' | 'POST', body?: unknown): Promise<ServerStatus> {
   const owner = userOwner(user.uid);
@@ -133,11 +133,7 @@ export function withdrawGuestHealthConsent(): void {
 }
 
 export function isHealthConsentWritable(owner: string): boolean {
-  if (owner === 'guest') {
-    // Consent is not a session credential: a missing/revoked guest generation
-    // must never authorize an edit even when its withdrawal marker is absent.
-    return isActiveGuestSession() && getGuestHealthConsentStatus() === 'active';
-  }
+  if (owner === 'guest') return isGuestHealthConsentWritable();
   // Consent checks are authorization gates, not owner-namespace normalizers.
   // An unknown or malformed owner must never inherit write permission.
   try { assertAuthenticatedOwner(owner); } catch { return false; }

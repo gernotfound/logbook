@@ -2,8 +2,9 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { FileSearch } from 'lucide-react';
 import { inspectBufferedRecoveryEvidence, type BufferedRecoveryEntry } from '../../lib/sync/bufferedDraftWriterIntent';
 import { inspectDatedRecoveryEvidence } from '../../lib/sync/datedDraftWriterIntent';
-import { captureSession, isActiveGuestSession, isCurrentSession, type SessionSnapshot } from '../../lib/sync/session';
-import { currentHealthConsentStatus, getGuestHealthConsentStatus, subscribeHealthConsent } from '../../lib/healthConsent';
+import { captureSession, isCurrentSession, type SessionSnapshot } from '../../lib/sync/session';
+import { currentHealthConsentStatus, subscribeHealthConsent } from '../../lib/healthConsent';
+import { isGuestHealthConsentWritable } from '../../lib/guestHealthConsent';
 import { useAppStore } from '../../store/useAppStore';
 
 type Inspection = { session: SessionSnapshot; entries: BufferedRecoveryEntry[] };
@@ -12,7 +13,7 @@ function consentAllowed(): boolean {
     try {
         const session = captureSession();
         return session.owner === 'guest'
-            ? isActiveGuestSession() && getGuestHealthConsentStatus() === 'active'
+            ? isGuestHealthConsentWritable()
             : currentHealthConsentStatus(session.owner.slice(5)) === 'active';
     } catch {
         return false;

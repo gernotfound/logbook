@@ -17,6 +17,7 @@ import {
 import { installLegacyHealthConsentIdentity, readLegacyHealthConsentUser } from '../../../src/lib/healthConsentLegacyIdentity';
 import { GuestHealthConsentSuspended } from '../../../src/components/UI/GuestHealthConsentSuspended';
 import { writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
+import { isGuestHealthConsentWritable } from '../../../src/lib/guestHealthConsent';
 import { activateGuestSession, GUEST_SESSION_KEY, revokeGuestSession } from '../../../src/lib/sync/session';
 
 beforeEach(() => {
@@ -74,4 +75,27 @@ describe('Consent policy in the guest-only runtime', () => {
     }
     expect(readLegacyHealthConsentUser()).toBeNull();
   });
+  it('uses the same realm-bound guest consent gate before and after a cross-tab session change', () => {
+    expect(isGuestHealthConsentWritable()).toBe(true);
+    // Another tab can replace the shared generation without activating this realm.
+    localStorage.setItem(GUEST_SESSION_KEY, 'another-tab');
+    expect(isGuestHealthConsentWritable()).toBe(false);
+    expect(isHealthConsentWritable('guest')).toBe(false);
+    localStorage.setItem(GUEST_SESSION_KEY, 'guest-consent-test');
+    expect(isGuestHealthConsentWritable()).toBe(true);
+    // An unknown marker is not a fresh consent.
+    localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'pending:1');
+    expect(isGuestHealthConsentWritable()).toBe(false);
+    expect(isHealthConsentWritable('guest')).toBe(false);
+    expect(isHealthConsentCloudWritable('guest')).toBe(false);
+  });
+
+  it('does not turn a missing guest session or revoked generation into consent', () => {
+    localStorage.removeItem(GUEST_SESSION_KEY);
+    expect(isGuestHealthConsentWritable()).toBe(false);
+    localStorage.setItem(GUEST_SESSION_KEY, 'guest-consent-test');
+    revokeGuestSession();
+    expect(isGuestHealthConsentWritable()).toBe(false);
+  });
+
 });
