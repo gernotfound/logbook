@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import type { OutgoingHttpHeaders } from 'node:http';
+import { createServer, type OutgoingHttpHeaders } from 'node:http';
+import { createConnection, type Socket } from 'node:net';
 import api from '../../cloudflare/api/worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import {
@@ -9,7 +10,52 @@ import { buildClient, startHttpsFixture } from './kindeReplicaFixture';
 
 const entry = '/kinde-account-app.mjs';
 const stylesheet = '/kinde-account-app.css';
-type OAuthStatus = { route: 'start' | 'callback'; status: number };
+const registerPath = '/api/auth/kinde/register';
+type OAuthStatus = { route: 'start' | 'register' | 'callback'; status: number };
+
+async function startGuestTransferProxy(app: string, issuer: string) {
+    // Preserve canonical browser origins and real HTTP redirects without ever
+    // opening a connection to either virtual host or any other destination.
+    const ports = new Map([
+        [new URL(ORIGIN).hostname + ':443', Number(new URL(app).port)],
+        [new URL(ISSUER).hostname + ':443', Number(new URL(issuer).port)],
+    ]);
+    const connections = new Set<Socket>();
+    const proxy = createServer((_request, response) => { response.writeHead(403).end(); });
+    proxy.on('connection', socket => {
+        connections.add(socket);
+        socket.on('close', () => connections.delete(socket));
+    });
+    proxy.on('connect', (request, browserSocket, head) => {
+        const port = ports.get(request.url ?? '');
+        if (!port) {
+            browserSocket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+            return;
+        }
+        const loopback = createConnection({ host: '127.0.0.1', port }, () => {
+            browserSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+            if (head.length) loopback.write(head);
+            browserSocket.pipe(loopback).pipe(browserSocket);
+        });
+        browserSocket.on('error', () => loopback.destroy());
+        browserSocket.on('close', () => loopback.destroy());
+        loopback.on('error', () => browserSocket.destroy());
+        loopback.on('close', () => browserSocket.destroy());
+    });
+    await new Promise<void>((resolve, reject) => {
+        proxy.once('error', reject);
+        proxy.listen(0, '127.0.0.1', resolve);
+    });
+    const address = proxy.address();
+    if (!address || typeof address === 'string') throw new Error('Missing local guest transfer proxy');
+    return {
+        origin: 'http://127.0.0.1:' + address.port,
+        close: () => new Promise<void>((resolve, reject) => {
+            for (const socket of connections) socket.destroy();
+            proxy.close(error => { if (error) reject(error); else resolve(); });
+        }),
+    };
+}
 
 // The browser navigates through the real first-party gateway and Worker.
 // Only TLS loopback is forwarded to an actual network server.
@@ -20,6 +66,7 @@ export async function withKindeHostedPwa<T>(
         tokenExchanges: () => number; receipts: () => number; oauthStatuses: readonly OAuthStatus[];
         setSubject: (subject: string) => void;
     }) => Promise<T>,
+    { guestTransfer = false }: { guestTransfer?: boolean } = {},
 ): Promise<T> {
     const client = await buildClient('account-app');
     const provider = await createKindeHttpFixture();
@@ -28,6 +75,7 @@ export async function withKindeHostedPwa<T>(
     type TlsFixture = Awaited<ReturnType<typeof startHttpsFixture>>;
     let server: TlsFixture | undefined;
     let issuerServer: TlsFixture | undefined;
+    let proxy: Awaited<ReturnType<typeof startGuestTransferProxy>> | undefined;
     try {
         // Use an actual second TLS origin for the hosted redirect. A synthetic
         // origin fulfilled by Playwright does not exercise browser navigation.
@@ -37,7 +85,7 @@ export async function withKindeHostedPwa<T>(
                 outgoing.writeHead(404).end();
                 return;
             }
-            const location = provider.authorizeBrowser(url, server.origin);
+            const location = provider.authorizeBrowser(url, guestTransfer ? ORIGIN : server.origin);
             outgoing.writeHead(303, { Location: location, 'Cache-Control': 'no-store' }).end();
         });
         const browserIssuer = new URL(issuerListening.origin);
@@ -80,14 +128,14 @@ export async function withKindeHostedPwa<T>(
                 KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
                 D1_API: { fetch: (request: Request) => api.fetch(request, { ...provider.env, API_ORIGIN: ORIGIN }) },
             });
-            if (url.pathname === START || url.pathname === CALLBACK) {
-                oauthStatuses.push({ route: url.pathname === START ? 'start' : 'callback', status: response.status });
-            }
+            const route = url.pathname === START ? 'start'
+                : url.pathname === CALLBACK ? 'callback' : url.pathname === registerPath ? 'register' : null;
+            if (route) oauthStatuses.push({ route, status: response.status });
             const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(response.headers);
             const cookies = response.headers.getSetCookie();
             if (cookies.length > 0) outgoingHeaders['set-cookie'] = cookies;
             const location = response.headers.get('location');
-            if (location) {
+            if (location && !guestTransfer) {
                 const target = new URL(location, ORIGIN);
                 if (target.origin === ORIGIN) {
                     outgoingHeaders.location = new URL(target.pathname + target.search, origin).href;
@@ -98,21 +146,29 @@ export async function withKindeHostedPwa<T>(
             outgoing.writeHead(response.status, outgoingHeaders).end(Buffer.from(await response.arrayBuffer()));
         });
 
+        if (guestTransfer) proxy = await startGuestTransferProxy(listening.origin, issuerListening.origin);
         const createDevice = async () => {
             const context = await browser.newContext({
                 serviceWorkers: 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
+                ...(proxy && { proxy: { server: proxy.origin } }),
             });
             contexts.push(context);
+            if (guestTransfer) {
+                context.setDefaultTimeout(12_000);
+                context.setDefaultNavigationTimeout(12_000);
+            }
             await context.route('**/*', route => {
                 const request = route.request();
                 const url = new URL(request.url());
-                const permitted = url.origin === listening.origin
-                    || (url.origin === browserIssuer.origin && url.pathname === '/oauth2/auth'
-                        && request.isNavigationRequest());
-                return permitted ? route.continue() : route.abort('blockedbyclient');
+                const isApp = url.origin === (guestTransfer ? ORIGIN : listening.origin);
+                const isIssuer = url.origin === (guestTransfer ? ISSUER : browserIssuer.origin)
+                    && url.pathname === '/oauth2/auth' && request.isNavigationRequest();
+                return isApp || isIssuer ? route.continue() : route.abort('blockedbyclient');
             });
             const page = await context.newPage();
-            await page.goto(listening.origin);
+            await page.goto(guestTransfer ? ORIGIN : listening.origin, {
+                waitUntil: guestTransfer ? 'domcontentloaded' : 'load',
+            });
             return page;
         };
         const first = await createDevice();
@@ -129,10 +185,13 @@ export async function withKindeHostedPwa<T>(
             setSubject: provider.setSubject,
         });
     } finally {
-        try { await Promise.all(contexts.map(context => context.close())); }
+        try { await proxy?.close(); }
         finally {
-            try { await Promise.all([server?.close(), issuerServer?.close()]); }
-            finally { provider.close(); }
+            try { await Promise.all(contexts.map(context => context.close())); }
+            finally {
+                try { await Promise.all([server?.close(), issuerServer?.close()]); }
+                finally { provider.close(); }
+            }
         }
     }
 }

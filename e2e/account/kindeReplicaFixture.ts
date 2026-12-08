@@ -165,8 +165,8 @@ export async function closeKindeAccountArchive(page: Page) {
     await page.getByRole('button', { name: 'Chiudi archivio account' }).click();
 }
 
-export async function readKindeSealedArchive(page: Page): Promise<unknown> {
-    return page.evaluate(async () => {
+export async function readKindeSealedArchive(page: Page, owner = 'user:k_' + 'T'.repeat(43)): Promise<unknown> {
+    return page.evaluate(async key => {
         const database = await new Promise<IDBDatabase>((resolve, reject) => {
             const request = indexedDB.open('keyval-store');
             request.onsuccess = () => resolve(request.result);
@@ -175,12 +175,12 @@ export async function readKindeSealedArchive(page: Page): Promise<unknown> {
         try {
             const transaction = database.transaction('keyval', 'readonly');
             return await new Promise<unknown>((resolve, reject) => {
-                const request = transaction.objectStore('keyval').get('logbook:v2:user:k_' + 'T'.repeat(43));
+                const request = transaction.objectStore('keyval').get(key);
                 request.onsuccess = () => resolve(request.result);
                 request.onerror = () => reject(request.error);
             });
         } finally { database.close(); }
-    });
+    }, 'logbook:v2:' + owner);
 }
 
 export async function startHttpsFixture(serve: (request: IncomingMessage, response: ServerResponse) => Promise<void>) {
