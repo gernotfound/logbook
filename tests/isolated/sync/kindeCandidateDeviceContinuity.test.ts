@@ -173,7 +173,7 @@ it('rebases a quota-blocked Kinde edit over a second device commit and acknowled
     }
 });
 
-it('reconciles multiple offline edits against a second device commit without plaintext or duplicate ACK', async () => {
+it('recovers offline encrypted edits after a cold restart and a second-device commit without duplicate ACK', async () => {
     const connectivity = { online: true };
     vi.stubGlobal('navigator', {
         get onLine() { return connectivity.online; },
@@ -210,6 +210,16 @@ it('reconciles multiple offline edits against a second device commit without pla
         expect(pending?.cloudflareDelivery).toBeUndefined();
         expect(fixture.count('sync_receipts', uid)).toBe(0);
 
+        // A recreated realm must not use a previous document's trusted permit
+        // while offline. The original owner ciphertext and causal journal
+        // must survive a complete loss of in-memory vault grants.
+        realmA.close();
+        lockAllVaults();
+        const sealedBeforeRestart = await get<string>('logbook:v2:' + owner);
+        await expect(a.open()).rejects.toThrow();
+        expect(a.requests).toHaveLength(networkBefore);
+        expect(await get<string>('logbook:v2:' + owner)).toBe(sealedBeforeRestart);
+
         connectivity.online = true;
         b.select();
         expect(await realmB.submit({ type: 'profile.patch', patch: { neck: '37' } }))
@@ -217,15 +227,15 @@ it('reconciles multiple offline edits against a second device commit without pla
         expect(fixture.count('sync_receipts', uid)).toBe(1);
 
         a.select();
-        const reconciled = await realmA.refresh();
-        expect(reconciled.data.profile).toMatchObject({ height: '184', neck: '37' });
+        const recoveredRealmA = await a.open();
+        expect(recoveredRealmA.snapshot()?.data.profile).toMatchObject({ height: '184', neck: '37' });
         expect((await readSealedArchive())?.pending).toEqual([]);
         expect((await readSealedArchive())?.cloudflareDelivery).toBeUndefined();
         expect(a.commits.every(entry => entry.status === 200)).toBe(true);
         expect(a.commits).toHaveLength(1);
         expect(fixture.count('sync_receipts', uid)).toBe(2);
 
-        expect((await realmA.refresh()).data.profile).toMatchObject({ height: '184', neck: '37' });
+        expect((await recoveredRealmA.refresh()).data.profile).toMatchObject({ height: '184', neck: '37' });
         expect(a.commits).toHaveLength(1);
         b.select();
         expect((await realmB.refresh()).data.profile).toMatchObject({ height: '184', neck: '37' });
