@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
 import { listRetiredApiEntries } from './retired-provider-api-surface.mjs';
 
