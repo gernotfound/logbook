@@ -24,7 +24,6 @@ import { CURRENT_SYNC_PROTOCOL } from '../../../src/lib/schemaEvolution';
 
 vi.mock('../../../src/lib/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
-    requireRightsExportAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 const user = {

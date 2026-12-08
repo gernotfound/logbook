@@ -57,7 +57,6 @@ vi.mock('../src/lib/healthConsent', () => ({
 // Never generate real App Check tokens or contact Vercel in UI tests.
 vi.mock('../src/lib/sync/cloudAccountKeyAccess', () => ({
   requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
-  requireRightsExportAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 
 // Fail closed: UI tests must not contact real services. Record unexpected
@@ -418,18 +417,11 @@ vi.mock('firebase/auth', () => ({
   signInWithRedirect: vi.fn(),
   signInWithEmailAndPassword: vi.fn(async (_auth: unknown, email: string) => firebaseAuthFixture.signIn({ email })),
   createUserWithEmailAndPassword: vi.fn(async (_auth: unknown, email: string) => firebaseAuthFixture.signIn({ email, verified: false })),
-  sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
-  updateEmail: vi.fn().mockResolvedValue(undefined),
-  updatePassword: vi.fn().mockResolvedValue(undefined),
-  linkWithCredential: vi.fn().mockResolvedValue(undefined),
-  linkWithPopup: vi.fn().mockResolvedValue(undefined),
-  linkWithRedirect: vi.fn().mockResolvedValue(undefined),
   reauthenticateWithCredential: vi.fn().mockResolvedValue(undefined),
   reauthenticateWithPopup: vi.fn().mockResolvedValue(undefined),
   reauthenticateWithRedirect: vi.fn().mockResolvedValue(undefined),
   reload: vi.fn().mockResolvedValue(undefined),
   sendEmailVerification: vi.fn().mockResolvedValue(undefined),
-  verifyBeforeUpdateEmail: vi.fn().mockResolvedValue(undefined),
   validatePassword: vi.fn().mockResolvedValue({
     isValid: true,
     meetsMinPasswordLength: true,
@@ -454,13 +446,6 @@ vi.mock('firebase/auth', () => ({
   browserLocalPersistence: {},
   browserPopupRedirectResolver: { name: 'browser-popup-redirect-resolver' },
   indexedDBLocalPersistence: {},
-}));
-
-// UI tests must not register real recovery devices as an incidental mount effect.
-// Dedicated recovery suites explicitly opt into the real implementation.
-vi.mock('../src/lib/deletionDeviceRecovery', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../src/lib/deletionDeviceRecovery')>(),
-  watchDeletionRecoveryDeviceRegistration: vi.fn(() => () => {}),
 }));
 
 vi.mock('firebase/app-check', () => ({

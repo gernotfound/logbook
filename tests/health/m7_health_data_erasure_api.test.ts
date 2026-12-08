@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
   verifyDeletionRequester: vi.fn(),
-  verifyRecoveryRegistrationRequester: vi.fn(),
+  verifyHealthErasureStatusRequester: vi.fn(),
 }));
 const erasure = vi.hoisted(() => ({
   createHealthDataErasureJob: vi.fn(),
@@ -28,7 +28,7 @@ describe('data-only erasure trusted API', () => {
     // Mock implementations queued in one test must not leak to the next.
     vi.resetAllMocks();
     auth.verifyDeletionRequester.mockResolvedValue({ uid: 'owner-A' });
-    auth.verifyRecoveryRegistrationRequester.mockResolvedValue({ uid: 'owner-A' });
+    auth.verifyHealthErasureStatusRequester.mockResolvedValue({ uid: 'owner-A' });
     erasure.processHealthDataErasure.mockResolvedValue('complete');
     erasure.readHealthDataErasureStatus.mockResolvedValue({
       status: 'complete', complete: true, localPurgeAuthorized: true,
@@ -117,7 +117,7 @@ describe('data-only erasure trusted API', () => {
     expect(erasure.createHealthDataErasureJob).toHaveBeenCalledWith('owner-A');
     expect(erasure.processHealthDataErasure).toHaveBeenCalledWith('owner-A', expect.any(Number));
     expect(auth.verifyDeletionRequester).toHaveBeenCalledTimes(2);
-    expect(auth.verifyRecoveryRegistrationRequester).not.toHaveBeenCalled();
+    expect(auth.verifyHealthErasureStatusRequester).not.toHaveBeenCalled();
   });
 
   it('does not declare completion when erasure is queued or partially failed', async () => {
@@ -201,7 +201,7 @@ describe('data-only erasure trusted API', () => {
     }));
     expect(response.status).toBe(200);
     expect(erasure.readHealthDataErasureStatus).toHaveBeenCalledWith('owner-A');
-    expect(auth.verifyRecoveryRegistrationRequester).toHaveBeenCalledTimes(1);
+    expect(auth.verifyHealthErasureStatusRequester).toHaveBeenCalledTimes(1);
   });
 
   it('rejects disallowed origins through the real CORS boundary before authenticating or reading data', async () => {
@@ -215,7 +215,7 @@ describe('data-only erasure trusted API', () => {
       expect(response.headers.get('access-control-allow-origin')).toBeNull();
     }
     expect(auth.verifyDeletionRequester).not.toHaveBeenCalled();
-    expect(auth.verifyRecoveryRegistrationRequester).not.toHaveBeenCalled();
+    expect(auth.verifyHealthErasureStatusRequester).not.toHaveBeenCalled();
     expect(erasure.createHealthDataErasureJob).not.toHaveBeenCalled();
     expect(erasure.readHealthDataErasureStatus).not.toHaveBeenCalled();
   });

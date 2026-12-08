@@ -100,6 +100,11 @@ export async function GET(request: Request): Promise<Response> {
   const origin = request.headers.get('origin');
   try {
     requireAccountDeletionOrigin(request);
+    // The device-enrollment proof was retired; never silently treat a legacy
+    // device header as an alternate receipt or authenticated recovery channel.
+    if (request.headers.has('x-account-deletion-device')) {
+      throw new RequestInputError('Credenziale di recupero dispositivo non più supportata.');
+    }
     // Malformed recovery selectors reveal no account state; reject them before
     // consuming a one-time App Check token or reading trusted data.
     const uid = validatedInput(() => validateUid(request.headers.get('x-account-deletion-uid')));

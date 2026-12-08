@@ -1,85 +1,72 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-    classifyRecoveryFailure,
-    DeletionDeviceOperationError,
-    RecoveryDiagnosticTracker,
-} from '../../../src/lib/deletionRecoveryDiagnostics';
+import { classifyRecoveryFailure, RecoveryDiagnosticTracker } from '../../../src/lib/deletionRecoveryDiagnostics';
 
-describe('account deletion recovery diagnostics', () => {
-    it('classifies each phase without inspecting exception message text', () => {
-        const failure = new DeletionDeviceOperationError('device-registration', 'auth-token', 'provider');
-        expect(classifyRecoveryFailure('device-registration', failure)).toMatchObject({
-            operation: 'device-registration',
-            phase: 'auth-token',
-            kind: 'provider',
-            transient: true,
+const timedOut = () => Object.assign(new Error('request timeout'), { name: 'TimeoutError' });
+
+describe('durable deletion receipt diagnostics without retired device registrations', () => {
+    it('classifies a failed local finalization before any generic transport error', () => {
+        const failed = Object.assign(new Error('local cleanup denied'), {
+            code: 'account-deletion-local-finalization-failed',
         });
-        expect(classifyRecoveryFailure('routine-check', Object.assign(new Error('corrupt'), {
-            code: 'account-deletion-device-credential-corrupt',
-        }))).toMatchObject({ phase: 'storage', kind: 'integrity', transient: false });
+        expect(classifyRecoveryFailure('pending-deletion', failed)).toEqual({
+            operation: 'local-finalization', phase: 'local-finalization', kind: 'integrity', transient: false,
+        });
     });
 
-    it('treats an absent trusted backend as a configuration failure, not a transient outage', () => {
-        const error = new DeletionDeviceOperationError('routine-check', 'http', 'configuration');
-        expect(classifyRecoveryFailure('routine-check', error)).toMatchObject({
-            operation: 'routine-check',
-            phase: 'http',
-            kind: 'configuration',
-            transient: false,
+    it('never classifies an unreadable or corrupt marker as no pending job', () => {
+        const failed = Object.assign(new Error('sensitive raw data'), {
+            code: 'account-deletion-marker-corrupt',
         });
+        expect(classifyRecoveryFailure('pending-deletion', failed)).toMatchObject({
+            operation: 'pending-deletion', phase: 'storage', kind: 'integrity', transient: false,
+        });
+        expect(classifyRecoveryFailure('pending-deletion', new Error('storage blocked', {
+            cause: failed,
+        }))).toMatchObject({ kind: 'unknown', transient: false });
+    });
+
+    it('aggregates timeouts by phase, emits on the third and tenth, and resets on success', () => {
+        const tracker = new RecoveryDiagnosticTracker();
         const report = vi.fn();
-        const tracker = new RecoveryDiagnosticTracker();
-        tracker.recordFailure('routine-check', error, report);
-        expect(report).toHaveBeenCalledWith(expect.stringContaining('kind=configuration'));
-    });
-
-    it('aggregates transients by phase, resets on success and keeps different operations independent', () => {
-        const tracker = new RecoveryDiagnosticTracker();
-        const emit = vi.fn();
-        const failure = new DeletionDeviceOperationError('routine-check', 'http', 'transport');
-        tracker.recordFailure('routine-check', failure, emit);
-        tracker.recordFailure('routine-check', failure, emit);
-        expect(emit).not.toHaveBeenCalled();
-        tracker.recordFailure('routine-check', failure, emit);
-        expect(emit).toHaveBeenCalledTimes(1);
-        expect(emit).toHaveBeenCalledWith(
-            expect.stringContaining('consecutive=3'),
+        tracker.recordFailure('pending-deletion', timedOut(), report);
+        tracker.recordFailure('pending-deletion', timedOut(), report);
+        expect(report).not.toHaveBeenCalled();
+        tracker.recordFailure('pending-deletion', timedOut(), report);
+        expect(report).toHaveBeenCalledExactlyOnceWith(
+            'operation=pending-deletion; phase=unknown; kind=timeout; consecutive=3',
         );
-
         for (let occurrence = 4; occurrence <= 10; occurrence++) {
-            tracker.recordFailure('routine-check', failure, emit);
+            tracker.recordFailure('pending-deletion', timedOut(), report);
         }
-        expect(emit).toHaveBeenCalledTimes(2);
-        expect(emit.mock.calls[1]).toEqual([expect.stringContaining('consecutive=10')]);
-
-        tracker.recordSuccess('routine-check');
-        tracker.recordFailure('routine-check', failure, emit);
-        expect(emit).toHaveBeenCalledTimes(2);
-        tracker.recordFailure('pending-deletion', new Error('unrecognized failure'), emit);
-        expect(emit).toHaveBeenCalledTimes(3);
-        expect(emit.mock.calls[2]).toEqual([expect.stringContaining('operation=pending-deletion')]);
-    });
-
-    it('does not emit raw error messages, UID or credentials in the technical summary', () => {
-        const tracker = new RecoveryDiagnosticTracker();
-        const emit = vi.fn();
-        const error = new DeletionDeviceOperationError(
-            'routine-check', 'http', 'server', 503,
-            new Error('Bearer private-secret user uid-abc'),
+        expect(report).toHaveBeenCalledTimes(2);
+        expect(report).toHaveBeenLastCalledWith(
+            'operation=pending-deletion; phase=unknown; kind=timeout; consecutive=10',
         );
-        for (let i = 0; i < 3; i++) tracker.recordFailure('routine-check', error, emit);
-        expect(emit).toHaveBeenCalledTimes(1);
-        expect(emit.mock.calls[0]).toEqual([
-            'operation=routine-check; phase=http; kind=server; http=503; consecutive=3',
-        ]);
+        tracker.recordSuccess('pending-deletion');
+        tracker.recordFailure('pending-deletion', timedOut(), report);
+        expect(report).toHaveBeenCalledTimes(2);
     });
 
-    it('does not report stale session races as service outages', () => {
+    it('keeps finalization and server-receipt diagnostics independent', () => {
         const tracker = new RecoveryDiagnosticTracker();
-        const emit = vi.fn();
-        tracker.recordFailure('device-registration', new DeletionDeviceOperationError(
-            'device-registration', 'auth-token', 'stale-session',
-        ), emit);
-        expect(emit).not.toHaveBeenCalled();
+        const report = vi.fn();
+        tracker.recordFailure('pending-deletion', timedOut(), report);
+        tracker.recordFailure('local-finalization', new Error('failed local purge'), report);
+        expect(report).toHaveBeenCalledWith(
+            'operation=local-finalization; phase=local-finalization; kind=integrity; consecutive=1',
+        );
+        expect(report).toHaveBeenCalledTimes(1);
+    });
+
+    it('never emits the underlying error text, account identifier or credential', () => {
+        const tracker = new RecoveryDiagnosticTracker();
+        const report = vi.fn();
+        const error = Object.assign(new Error('Bearer private-secret user uid-abc'), {
+            code: 'account-deletion-marker-corrupt',
+        });
+        tracker.recordFailure('pending-deletion', error, report);
+        expect(report).toHaveBeenCalledExactlyOnceWith(
+            'operation=pending-deletion; phase=storage; kind=integrity; consecutive=1',
+        );
     });
 });

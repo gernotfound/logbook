@@ -4,26 +4,11 @@
     "deploymentEnabled": false
   },
   "functions": {
-    "api/account-activity.ts": {
-      "maxDuration": 30
-    },
     "api/account-deletion-cron.ts": {
       "maxDuration": 300
     },
-    "api/account-deletion-device.ts": {
-      "maxDuration": 30
-    },
     "api/account-deletion.ts": {
       "maxDuration": 300
-    },
-    "api/account-sessions.ts": {
-      "maxDuration": 30
-    },
-    "api/cloud-key.ts": {
-      "maxDuration": 30
-    },
-    "api/health-consent-export.ts": {
-      "maxDuration": 30
     },
     "api/health-consent.ts": {
       "maxDuration": 30

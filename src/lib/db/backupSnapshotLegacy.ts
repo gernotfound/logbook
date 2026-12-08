@@ -1,5 +1,5 @@
 import { collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy, query, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
-import { auth, getDb, ensureAppCheck } from '../firebase';
+import { auth, getDb } from '../firebase';
 import { captureSession, isCurrentSession } from '../sync/session';
 import { readLocal } from '../sync/localRepository';
 import { readStableDeviceRecovery } from '../backupDeviceSnapshot';
@@ -8,7 +8,7 @@ import { applyRemoteDocuments, projectDocuments, rootDocument, type DocumentData
 import { assertCloudBusinessPreserved } from '../sync/cloudBusinessIntegrity';
 import { applySemanticOperations, coversVectorClock, parseSyncMeta, type SyncMeta } from '../sync/semanticProjection';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
-import { requireCloudAccountDataKey, requireRightsExportAccountDataKey } from '../sync/cloudAccountKeyAccess';
+import { requireCloudAccountDataKey } from '../sync/cloudAccountKeyAccess';
 
 import { UserDataSchema } from '../schema';
 import { withTimeout } from './db_core';
@@ -16,13 +16,13 @@ import type { UserData } from '../../types';
 import type { BackupCoverage } from '../backup';
 import equal from 'fast-deep-equal';
 import { sameCloudControlState } from '../sync/cloudReadConsistency';
-import { currentHealthConsentStatus, readHealthConsentServerStatus } from '../healthConsent';
-import { fetchWithdrawnCloudBackup } from './withdrawnBackupTransport';
+import { currentHealthConsentStatus, getVerifiedHealthConsentRevision } from '../healthConsent';
 import { requireCompleteHistoryMonthDocument, requireCompleteNutritionMonthDocument } from '../sync/monthlyIntegrity';
 
 export async function collectBackupSnapshot(fallback: UserData, includeCloud: boolean, consistencyAttempt = 0, accountKey?: Uint8Array) {
     const session = captureSession();
     const cloudUser = includeCloud && session.owner !== 'guest' ? auth.currentUser : null;
+    let expectedCloudConsentRevision: number | undefined;
     const assertCurrent = () => {
         if (!isCurrentSession(session)) throw new Error('Sessione cambiata durante il backup.');
         // Auth may replace the User object for a new login to the same UID
@@ -31,6 +31,15 @@ export async function collectBackupSnapshot(fallback: UserData, includeCloud: bo
         if (includeCloud && session.owner !== 'guest'
             && (!cloudUser || cloudUser.uid !== session.owner.slice(5) || auth.currentUser !== cloudUser)) {
             throw new Error('Account cambiato durante il backup.');
+        }
+        // Once the cloud export starts, a mid-scan withdrawal/reacceptance
+        // invalidates its authorization even when UID and auth epoch are stable.
+        if (expectedCloudConsentRevision !== undefined) {
+            const uid = session.owner.slice(5);
+            if (currentHealthConsentStatus(uid) !== 'active'
+                || getVerifiedHealthConsentRevision(uid) !== expectedCloudConsentRevision) {
+                throw new Error('Consenso cambiato durante il backup: esportazione cloud sospesa.');
+            }
         }
     };
     const coverage: BackupCoverage = { scope: 'device', months: [] };
@@ -73,84 +82,68 @@ export async function collectBackupSnapshot(fallback: UserData, includeCloud: bo
 
     let cloud: UserData | undefined;
     if (includeCloud && session.owner !== 'guest') {
-        // No local-only reacceptance exists. A malformed or unverifiable
-        // consent marker cannot be used to select either cloud export path.
-        if (currentHealthConsentStatus(session.owner.slice(5)) === 'error') {
+        const uid = session.owner.slice(5);
+        const localConsent = currentHealthConsentStatus(uid);
+        if (localConsent === 'error') {
             throw new Error('Stato del consenso non verificabile: esportazione cloud sospesa. Esporta una copia locale.');
         }
-        coverage.readStartedAt = new Date().toISOString();
-        await ensureAppCheck();
-        assertCurrent();
-        const uid = session.owner.slice(5);
-        let useTrustedExport = false;
-        if (currentHealthConsentStatus(uid) !== 'active') {
-            // The local suspended state may be behind another device. During
-            // reacceptance the server can be either withdrawn OR active; only
-            // the former is eligible for the dedicated Admin export endpoint.
-            const user = auth.currentUser;
-            if (!user || user.uid !== uid) throw new Error('Account cambiato durante esportazione.');
-            useTrustedExport = await readHealthConsentServerStatus(user) === 'withdrawn';
-            assertCurrent();
+        // A server-side reacceptance on another device cannot silently
+        // reauthorize a locally withdrawn, pending or stale generation.
+        // The retired Admin export has no fallback. Do not initialize App Check
+        // or contact Firebase while this device is suspended.
+        if (localConsent !== 'active') {
+            throw new Error('Esportazione Firebase dopo revoca non disponibile. I dati locali sono conservati; non è consentita una lettura Firestore diretta.');
         }
-        if (useTrustedExport) {
-            // Rules deny direct reads while the server is withdrawn. Rights
-            // export uses a separate authenticated, paginated Admin boundary.
-            // The Admin export deliberately transports ciphertext only.
-            // Decryption happens after the authenticated, revision-bracketed
-            // scan, solely in the owner's browser. The rights-specific key
-            // endpoint permits *existing* ADK retrieval while withdrawn but
-            // never provisions a new key or re-enables cloud writes.
-            acquiredCloudKey = await requireRightsExportAccountDataKey(uid, assertCurrent);
-            effectiveCloudKey = acquiredCloudKey;
-            assertCurrent();
-            const withdrawnDocuments = await fetchWithdrawnCloudBackup(uid, assertCurrent);
-            for (const [path, raw] of withdrawnDocuments) { assertCurrent(); addRawDoc(path, raw); }
-        } else {
-            acquiredCloudKey = await requireCloudAccountDataKey(uid, assertCurrent);
-            effectiveCloudKey = acquiredCloudKey;
-            assertCurrent();
-            const db = getDb();
-            // Every supported client business transaction also advances the
-            // replica control. Compare it around this non-atomic page scan so
-            // that a concurrent device write cannot yield a mixed-state backup.
-            const controlRef = doc(db, 'users', uid, 'sync_control', 'state');
-            const beforeControl = await withTimeout(getDocFromServer(controlRef), 10000, 'Controllo versione cloud non disponibile.');
-            assertCurrent();
-            const root = await withTimeout(getDocFromServer(doc(db, 'users', uid)), 10000, 'Cloud non disponibile per il backup completo.');
-            assertCurrent();
-            if (root.exists()) addRawDoc('', root.data());
-            const scanCollection = async (name: 'history_months' | 'nutrition_months') => {
-                const records: Array<{ path: string; raw: unknown }> = [];
-                let cursor: QueryDocumentSnapshot | undefined;
-                do {
-                    assertCurrent();
-                    const constraints = [orderBy(documentId()), limit(50)];
-                    const page = await withTimeout(getDocsFromServer(query(collection(db, 'users', uid, name), ...constraints, ...(cursor ? [startAfter(cursor)] : []))), 10000, 'Lettura dello storico interrotta.');
-                    assertCurrent();
-                    for (const item of page.docs) records.push({ path: name + '/' + item.id, raw: item.data() });
-                    cursor = page.size === 50 ? page.docs[page.docs.length - 1] : undefined;
-                } while (cursor);
-                return records;
-            };
-            // An unsuccessful reader must not outlive the acquired ADK's cleanup.
-            // Keep the original collection order and validate all pages before export.
-            const [historyScan, nutritionScan] = await Promise.allSettled([
-                scanCollection('history_months'),
-                scanCollection('nutrition_months'),
-            ]);
-            assertCurrent();
-            if (historyScan.status === 'rejected') throw historyScan.reason;
-            if (nutritionScan.status === 'rejected') throw nutritionScan.reason;
-            for (const item of [...historyScan.value, ...nutritionScan.value]) {
+        // The key issuer verifies the revision only until it returns ADK bytes.
+        // Retain that generation fence throughout the entire paginated export:
+        // withdrawn -> reaccepted may look active again on the same Auth UID.
+        expectedCloudConsentRevision = getVerifiedHealthConsentRevision(uid);
+        coverage.readStartedAt = new Date().toISOString();
+        assertCurrent();
+        acquiredCloudKey = await requireCloudAccountDataKey(uid, assertCurrent);
+        effectiveCloudKey = acquiredCloudKey;
+        assertCurrent();
+        const db = getDb();
+        // Every supported client business transaction also advances the
+        // replica control. Compare it around this non-atomic page scan so
+        // that a concurrent device write cannot yield a mixed-state backup.
+        const controlRef = doc(db, 'users', uid, 'sync_control', 'state');
+        const beforeControl = await withTimeout(getDocFromServer(controlRef), 10000, 'Controllo versione cloud non disponibile.');
+        assertCurrent();
+        const root = await withTimeout(getDocFromServer(doc(db, 'users', uid)), 10000, 'Cloud non disponibile per il backup completo.');
+        assertCurrent();
+        if (root.exists()) addRawDoc('', root.data());
+        const scanCollection = async (name: 'history_months' | 'nutrition_months') => {
+            const records: Array<{ path: string; raw: unknown }> = [];
+            let cursor: QueryDocumentSnapshot | undefined;
+            do {
                 assertCurrent();
-                addRawDoc(item.path, item.raw);
-            }
-            const afterControl = await withTimeout(getDocFromServer(controlRef), 10000, 'Controllo versione cloud non disponibile.');
+                const constraints = [orderBy(documentId()), limit(50)];
+                const page = await withTimeout(getDocsFromServer(query(collection(db, 'users', uid, name), ...constraints, ...(cursor ? [startAfter(cursor)] : []))), 10000, 'Lettura dello storico interrotta.');
+                assertCurrent();
+                for (const item of page.docs) records.push({ path: name + '/' + item.id, raw: item.data() });
+                cursor = page.size === 50 ? page.docs[page.docs.length - 1] : undefined;
+            } while (cursor);
+            return records;
+        };
+        // An unsuccessful reader must not outlive the acquired ADK's cleanup.
+        // Keep the original collection order and validate all pages before export.
+        const [historyScan, nutritionScan] = await Promise.allSettled([
+            scanCollection('history_months'),
+            scanCollection('nutrition_months'),
+        ]);
+        assertCurrent();
+        if (historyScan.status === 'rejected') throw historyScan.reason;
+        if (nutritionScan.status === 'rejected') throw nutritionScan.reason;
+        for (const item of [...historyScan.value, ...nutritionScan.value]) {
             assertCurrent();
-            if (!sameCloudControlState(beforeControl, afterControl)) {
-                if (consistencyAttempt === 0) return collectBackupSnapshot(fallback, includeCloud, 1, accountKey);
-                throw new Error('Il cloud è cambiato durante il backup: non è possibile garantire una copia completa coerente. Riprova quando gli altri dispositivi sono inattivi.');
-            }
+            addRawDoc(item.path, item.raw);
+        }
+        const afterControl = await withTimeout(getDocFromServer(controlRef), 10000, 'Controllo versione cloud non disponibile.');
+        assertCurrent();
+        if (!sameCloudControlState(beforeControl, afterControl)) {
+            if (consistencyAttempt === 0) return collectBackupSnapshot(fallback, includeCloud, 1, accountKey);
+            throw new Error('Il cloud è cambiato durante il backup: non è possibile garantire una copia completa coerente. Riprova quando gli altri dispositivi sono inattivi.');
         }
         const catalog = await getCachedCatalog();
         assertCurrent();

@@ -26,7 +26,7 @@
 |---|---|---|
 | Separazione account | Dati Firestore owner-scoped; account deletion barrier | Security Rules + test emulator |
 | Persistenza locale | Envelope e snapshot device owner-scoped cifrati tramite vault locale; journal semantico e recovery fail-closed | Implementato e testato nel repository; limiti del modello crittografico in `docs/architecture/secure-local-archive-design.md` |
-| Cifratura cloud | ADK per account, documenti `_sealed`, custodia server-only mediante KEK versionata; vault device indipendente | Codice `cloudDocumentCipher.ts` e `server/cloudKeys/`; non è E2EE; custodia/ripristino indipendente KEK e runtime da verificare secondo [Cifratura](../../.agents/rules/secure-storage.md) |
+| Cifratura cloud | ADK per account, documenti `_sealed`, custodia server-only mediante KEK versionata; vault device indipendente | Codice storico `cloudDocumentCipher.ts`; gli emittenti `server/cloudKeys/` sono ritirati nel candidato CF-09, mentre il sistema Worker `cloudflare/api/cloud-key-store.mjs` ha proprie verifiche; non è E2EE; custodia/ripristino indipendente KEK e runtime da verificare secondo [Cifratura](../../.agents/rules/secure-storage.md) |
 | Cache Firestore | Cache locale persistente Firebase non usata; runtime memory-only | Implementato |
 | Sync | Local durability prima della replica cloud; recovery lost-ack | Implementato/testato |
 | Validazione | Gateway Zod ai boundary persistiti | Implementato |

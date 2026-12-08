@@ -25,7 +25,7 @@ const fakeNpx = [
   "const cron = 'export async function GET() { return new Response(null, { status: 401 }); }\\n';",
   "const fail = 'throw new Error(\\'injected runtime failure\\');\\n';",
   "writeFileSync(join(outDir, 'api/account-deletion.js'), process.env.LOGBOOK_SMOKE_FIXTURE_MODE === 'runtime-error' ? fail : denied);",
-  "writeFileSync(join(outDir, 'api/account-deletion-device.js'), denied);",
+  "writeFileSync(join(outDir, 'api/health-consent.js'), denied);",
   "writeFileSync(join(outDir, 'api/account-deletion-cron.js'), cron);",
 ].join('\n') + '\n';
 

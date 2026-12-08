@@ -39,13 +39,8 @@ if (packageJson.devDependencies?.['firebase-admin']) failures.push('firebase-adm
 // projects, vercel.json is authoritative; a source-level maxDuration export alone
 // is not evidence of the deployed function configuration.
 const expectedFunctionDurations = {
-  'api/account-activity.ts': 30,
   'api/account-deletion-cron.ts': 300,
-  'api/account-deletion-device.ts': 30,
   'api/account-deletion.ts': 300,
-  'api/account-sessions.ts': 30,
-  'api/cloud-key.ts': 30,
-  'api/health-consent-export.ts': 30,
   'api/health-consent.ts': 30,
   'api/health-data-erasure.ts': 300,
 };
@@ -63,6 +58,41 @@ for (const [path, maxDuration] of Object.entries(expectedFunctionDurations)) {
   if (vercel.functions?.[path]?.maxDuration !== maxDuration) {
     failures.push(`${path} must have maxDuration ${maxDuration}`);
   }
+}
+if (existsSync('api/account-deletion-device.ts')
+  || vercel.functions?.['api/account-deletion-device.ts']
+  || existsSync('server/accountDeletion/deviceRecovery.ts')
+  || existsSync('src/lib/deletionDeviceRecovery.ts')) {
+  failures.push('retired Firebase device-recovery registry and client must not reappear');
+}
+if (existsSync('api/health-consent-export.ts')
+  || vercel.functions?.['api/health-consent-export.ts']
+  || existsSync('server/healthConsent/export.ts')
+  || existsSync('src/lib/db/withdrawnBackupTransport.ts')) {
+  failures.push('retired Firebase withdrawn-health export transport must not reappear');
+}
+if (existsSync('src/lib/sync/cloudAccountKeyAccess.ts')) {
+  const legacyClient = readFileSync('src/lib/sync/cloudAccountKeyAccess.ts', 'utf8');
+  if (/requireRightsExportAccountDataKey|purpose=rights-export/.test(legacyClient)) {
+    failures.push('retired Firebase rights-export ADK bypass must not reappear in the legacy client');
+  }
+}
+if (existsSync('api/cloud-key.ts')
+  || vercel.functions?.['api/cloud-key.ts']
+  || existsSync('server/cloudKeys/accountDataKey.ts')
+  || existsSync('server/cloudKeys/accountKeyEnvelope.ts')) {
+  failures.push('retired Firebase/Vercel ADK issuance and wrapping boundary must not reappear');
+}
+if (existsSync('api/account-sessions.ts') || vercel.functions?.['api/account-sessions.ts']
+  || existsSync('server/accountDeletion/sessionRevocation.ts')) {
+  failures.push('retired Firebase global-session-revocation endpoint must not reappear');
+}
+if (existsSync('api/account-activity.ts') || vercel.functions?.['api/account-activity.ts']) {
+  failures.push('retired Firebase account activity endpoint must not reappear in Vercel Functions');
+}
+if (existsSync('server/accountInactivity.ts')
+  || /accountInactivity|ACCOUNT_INACTIVITY_(?:TRACKING|DELETION)_ENABLED|queueInactiveAccountDeletions/.test(cronApi)) {
+  failures.push('retired Firebase inactivity writer or scheduler must not reappear in the Vercel cron');
 }
 if (existsSync('api/legacy-service-worker.ts')) failures.push('pre-launch Vercel service-worker retirement endpoint must stay removed');
 if (vercel.functions?.['api/legacy-service-worker.ts']) failures.push('Vercel must not deploy the retired worker endpoint');

@@ -148,6 +148,13 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
             expect(envExample).not.toContain('VITE_RECAPTCHA_SITE_KEY');
         });
 
+        it('does not re-export unused Firebase account-management and Google-linking SDK functions', () => {
+            const firebaseSource = fs.readFileSync(path.resolve(__dirname, '../../src/lib/firebase.ts'), 'utf-8');
+            for (const name of ["sendPasswordResetEmail","updateEmail","updatePassword","linkWithCredential","linkWithPopup","linkWithRedirect","verifyBeforeUpdateEmail"]) {
+                expect(firebaseSource).not.toMatch(new RegExp('\\b' + name + '\\b'));
+            }
+        });
+
         it('keeps retired Analytics out of the Firebase core module', () => {
             const firebaseSource = fs.readFileSync(path.resolve(__dirname, '../../src/lib/firebase.ts'), 'utf-8');
             const appSource = fs.readFileSync(path.resolve(__dirname, '../../src/App.tsx'), 'utf-8');

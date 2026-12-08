@@ -27,7 +27,6 @@ import {
     type AccountDeletionMarker,
 } from '../sync/accountGate';
 import { waitForJournalIdle } from '../sync/replicateJournal';
-import { removeDeletionRecoveryCredential } from '../deletionDeviceRecovery';
 
 export type AccountDeletionOutcome =
     | { status: 'complete' }
@@ -267,7 +266,6 @@ export async function finalizeCompletedDeletionForUid(uid: string, context: Acco
 
     try {
         await context.purgeAllLocalUserData('user:' + uid);
-        removeDeletionRecoveryCredential(uid);
         clearAccountDeletion('user:' + uid);
         if (!anotherLocalIdentityIsActive(uid)) {
             context.resetStore();

@@ -14,7 +14,6 @@ const retention = vi.hoisted(() => ({
   ACCOUNT_DELETION_RETENTION_PAGE_SIZE: 400,
   purgeExpiredCompletedDeletionJobs: vi.fn(),
 }));
-const inactivity = vi.hoisted(() => ({ queueInactiveAccountDeletions: vi.fn() }));
 const healthErasure = vi.hoisted(() => ({
   listRecoverableHealthErasures: vi.fn(),
   processHealthDataErasure: vi.fn(),
@@ -25,7 +24,6 @@ vi.mock('../../../server/accountDeletion/jobStore', () => store);
 vi.mock('../../../server/accountDeletion/runner', () => runner);
 vi.mock('../../../server/accountDeletion/retention', () => retention);
 vi.mock('../../../server/healthConsent/erasure', () => healthErasure);
-vi.mock('../../../server/accountInactivity', () => inactivity);
 
 import { GET } from '../../../api/account-deletion-cron';
 
@@ -35,7 +33,7 @@ function request(secret?: string): Request {
   });
 }
 
-const sharedCronFixture = { store, runner, retention, inactivity, healthErasure, GET, request };
+const sharedCronFixture = { store, runner, retention, healthErasure, GET, request };
 export type CronRecoveryTestContext = typeof sharedCronFixture;
 
 describe('M7 daily account deletion recovery cron', () => {
@@ -48,7 +46,6 @@ describe('M7 daily account deletion recovery cron', () => {
     delete process.env.CRON_SECRET;
     delete process.env.ACCOUNT_INACTIVITY_TRACKING_ENABLED;
     delete process.env.ACCOUNT_INACTIVITY_DELETION_ENABLED;
-    inactivity.queueInactiveAccountDeletions.mockResolvedValue({ scanned: 1, queued: 1 });
     store.listRecoverableDeletionJobs.mockResolvedValue([{ uid: 'a' }, { uid: 'b' }]);
     runner.processAccountDeletion.mockResolvedValue('complete');
     healthErasure.listRecoverableHealthErasures.mockResolvedValue([]);

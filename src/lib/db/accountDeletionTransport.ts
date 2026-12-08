@@ -24,7 +24,7 @@ export class AccountDeletionRequestTimeoutError extends Error {
 
 export class AccountDeletionReceiptNotFoundError extends Error {
     constructor(readonly uid?: string) {
-        super('La ricevuta locale non è più riconosciuta dal server. La copia locale resta conservata fino alla verifica del dispositivo.');
+        super('La ricevuta locale non è più riconosciuta dal server. La copia locale resta conservata: senza una nuova prova attendibile del completamento non verrà cancellata.');
         this.name = 'AccountDeletionReceiptNotFoundError';
     }
 }

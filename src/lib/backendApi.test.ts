@@ -20,7 +20,7 @@ describe('trusted backend API origin', () => {
     vi.stubEnv('VITE_ACCOUNT_DELETION_API_ORIGIN', '   ');
     const { BACKEND_API_ORIGIN, trustedBackendUrl } = await import('./backendApi');
     expect(BACKEND_API_ORIGIN).toBe('');
-    expect(() => trustedBackendUrl('/api/cloud-key')).toThrow('Backend trusted non configurato.');
+    expect(() => trustedBackendUrl('/api/account-deletion')).toThrow('Backend trusted non configurato.');
   });
 
   it('does not send health-erasure HTTP requests when backend configuration is missing', async () => {
@@ -59,8 +59,8 @@ describe('trusted backend API origin', () => {
     vi.stubEnv('VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://backend.example.test/');
     const { BACKEND_API_ORIGIN, trustedBackendUrl } = await import('./backendApi');
     expect(BACKEND_API_ORIGIN).toBe('https://backend.example.test');
-    expect(trustedBackendUrl('/api/health-consent-export?collection=checkpoint'))
-      .toBe('https://backend.example.test/api/health-consent-export?collection=checkpoint');
+    expect(trustedBackendUrl('/api/health-consent'))
+      .toBe('https://backend.example.test/api/health-consent');
   });
 
   it.each([
@@ -77,7 +77,7 @@ describe('trusted backend API origin', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { BACKEND_API_ORIGIN, trustedBackendUrl } = await import('./backendApi');
     expect(BACKEND_API_ORIGIN).toBe('');
-    expect(() => trustedBackendUrl('/api/account-sessions')).toThrow('Backend trusted non configurato.');
+    expect(() => trustedBackendUrl('/api/account-deletion')).toThrow('Backend trusted non configurato.');
 
     const { sendHealthDataErasure } = await import('./healthDataErasureTransport');
     await expect(sendHealthDataErasure('POST', {

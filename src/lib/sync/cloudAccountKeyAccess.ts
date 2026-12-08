@@ -18,21 +18,21 @@ export { CloudKeyAccessUnavailableError } from './cloudAccountKeyMaterial';
  * after checking its captured Auth/session/consent fence.
  */
 async function acquireAccountDataKey(
-    uid: string, assertCurrent: () => void, purpose: 'sync' | 'rights-export',
+    uid: string, assertCurrent: () => void,
 ): Promise<Uint8Array> {
     if (!uid || uid.includes('/') || auth.currentUser?.uid !== uid) {
         throw new CloudKeyAccessUnavailableError();
     }
     const owner = userOwner(uid);
     const session = captureSessionForOwner(owner);
-    const consentRevision = purpose === 'sync' ? getVerifiedHealthConsentRevision(uid) : null;
+    const consentRevision = getVerifiedHealthConsentRevision(uid);
     const checkCurrent = () => {
         assertCurrent();
         if (!isCurrentSession(session) || auth.currentUser?.uid !== uid) {
             throw new CloudKeyAccessUnavailableError();
         }
-        if (purpose === 'sync' && (!isHealthConsentCloudWritable(owner)
-            || getVerifiedHealthConsentRevision(uid) !== consentRevision)) {
+        if (!isHealthConsentCloudWritable(owner)
+            || getVerifiedHealthConsentRevision(uid) !== consentRevision) {
             throw new CloudKeyAccessUnavailableError();
         }
     };
@@ -53,7 +53,9 @@ async function acquireAccountDataKey(
     checkCurrent();
 
     // Configuration failures are not network outages and must stay fail-closed.
-    const url = trustedBackendUrl('/api/cloud-key') + (purpose === 'rights-export' ? '?purpose=rights-export' : '');
+    // The historical post-withdrawal issuer is retired: this isolated
+    // Firebase adapter cannot bypass consent or request a rights-only key.
+    const url = trustedBackendUrl('/api/cloud-key');
     let response: Response;
     try {
         response = await fetch(url, {
@@ -99,10 +101,6 @@ async function acquireAccountDataKey(
 
 /** Normal sync requires an online server-confirmed consent revision. */
 export function requireCloudAccountDataKey(uid: string, assertCurrent: () => void): Promise<Uint8Array> {
-    return acquireAccountDataKey(uid, assertCurrent, 'sync');
+    return acquireAccountDataKey(uid, assertCurrent);
 }
 
-/** Rights-only recovery after withdrawal never provisions keys or authorizes sync. */
-export function requireRightsExportAccountDataKey(uid: string, assertCurrent: () => void): Promise<Uint8Array> {
-    return acquireAccountDataKey(uid, assertCurrent, 'rights-export');
-}

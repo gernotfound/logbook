@@ -1,4 +1,4 @@
-import { RequestAuthError, verifyDeletionRequester, verifyRecoveryRegistrationRequester } from '../server/accountDeletion/httpAuth.js';
+import { RequestAuthError, verifyDeletionRequester, verifyHealthErasureStatusRequester } from '../server/accountDeletion/httpAuth.js';
 import { accountDeletionCorsHeaders, requireAccountDeletionOrigin } from '../server/accountDeletion/cors.js';
 import {
   createHealthDataErasureJob, processHealthDataErasure, readHealthDataErasureStatus,
@@ -101,7 +101,7 @@ export async function GET(request: Request): Promise<Response> {
     requireAccountDeletionOrigin(request);
     // Status/recovery does not require recent auth, but always authenticates
     // the owner and consumes a fresh App Check token.
-    const { uid } = await verifyRecoveryRegistrationRequester(request);
+    const { uid } = await verifyHealthErasureStatusRequester(request);
     const before = await readHealthDataErasureStatus(uid);
     if (!before) return Response.json({ status: 'not-requested', complete: false }, { headers: cors(origin) });
     if (!before.complete && before.retryable !== false) {

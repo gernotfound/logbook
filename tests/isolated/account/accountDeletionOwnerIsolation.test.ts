@@ -54,14 +54,17 @@ beforeEach(() => {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it('classifies a missing receipt status as device-recovery eligible without purging local data', async () => {
+it('preserves local data after a missing server receipt without offering a retired device proof', async () => {
     boundary.auth.currentUser = null;
     boundary.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Cancellazione non trovata.' }), {
         status: 404,
         headers: { 'content-type': 'application/json' },
     }));
 
-    await expect(resumeAccountDeletion(context)).rejects.toBeInstanceOf(AccountDeletionReceiptNotFoundError);
+    const failure: unknown = await resumeAccountDeletion(context).catch(error => error);
+    expect(failure).toBeInstanceOf(AccountDeletionReceiptNotFoundError);
+    expect((failure as Error).message).toContain('La copia locale resta conservata');
+    expect((failure as Error).message).not.toContain('verifica del dispositivo');
 
     expect(boundary.purge).not.toHaveBeenCalled();
     expect(boundary.reset).not.toHaveBeenCalled();
@@ -106,7 +109,7 @@ it('does not purge shared local drafts while explicit guest mode is active', asy
 });
 
 
-it('uses the same guest barrier for a completed device-recovery proof', async () => {
+it('preserves guest ownership when finalizing a server-completed account deletion', async () => {
     boundary.auth.currentUser = null;
     disk.set('logbook_is_guest', 'true');
 
@@ -117,7 +120,7 @@ it('uses the same guest barrier for a completed device-recovery proof', async ()
     expect(isAccountDeletionPending('user:a')).toBe(true);
 });
 
-it('uses the same account-isolation barrier for a completed device-recovery proof', async () => {
+it('preserves another active owner when finalizing a server-completed deletion', async () => {
     boundary.auth.currentUser = { uid: 'b' };
 
     await expect(finalizeCompletedDeletionForUid('a', context)).resolves.toMatchObject({ status: 'pending' });
@@ -140,7 +143,7 @@ it('preserves account A archive if account B signs in while A is being signed ou
     expect(isAccountDeletionPending('user:a')).toBe(true);
 });
 
-it('finalizes a completed device-recovery proof when no other identity is active', async () => {
+it('finalizes after the trusted server completion when no other identity is active', async () => {
     boundary.auth.currentUser = null;
 
     await expect(finalizeCompletedDeletionForUid('a', context)).resolves.toEqual({ status: 'complete' });
