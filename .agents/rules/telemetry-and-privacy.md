@@ -34,7 +34,7 @@
 
 ## Servizi tecnici necessari
 
-Firebase Authentication, Firestore e App Check rimangono dipendenze del codice legacy; Hosting Firebase è disabilitato e il backend Vercel risulta sospeso. Kinde e Cloudflare possono trattare metadati tecnici per il servizio, da verificare con contratti e impostazioni live. Nessun SDK di Error Monitoring client esterno deve essere aggiunto; un futuro beacon Cloudflare Analytics resta soggetto alle condizioni sopra e non è attivato da questa revisione.
+Firebase Authentication, Firestore e App Check rimangono dipendenze del codice legacy; Hosting Firebase risulta disabilitato nel checkpoint documentato e il progetto Vercel `logbook` è stato eliminato (PO e readback ID `404`, 08/12/2026). Kinde e Cloudflare possono trattare metadati tecnici per il servizio, da verificare con contratti e impostazioni live. Nessun SDK di Error Monitoring client esterno deve essere aggiunto; un futuro beacon Cloudflare Analytics resta soggetto alle condizioni sopra e non è attivato da questa revisione.
 
 Il client non scrive raccolte diagnostiche e il backend non ha più processi di retention dedicati a diagnostica pre-lancio. Le Security Rules negano per impostazione predefinita gli accessi a raccolte non previste. Cancellazione account, erasure dei dati salute, isolamento owner e verifica fail-closed delle sottoraccolte inattese restano invariati.
 

@@ -140,9 +140,9 @@ Questi invarianti descrivono il protocollo cloud storico Firebase e i suoi chiam
 
 ## Custodia e lifecycle della chiave cloud
 
-### Implementazione Firebase/Vercel legacy (backend sospeso)
+### Implementazione Firebase/Vercel legacy (progetto eliminato, contratto storico)
 
-**Decisione storica di prodotto 24/10/2026:** nessun servizio a pagamento, nuova billing account o upgrade Firebase Spark→Blaze; la proposta Cloud KMS e il progetto GCP separato furono ritirati. All'epoca il modello era Firebase Spark + backend Vercel. La successiva decisione di fresh start ha scelto **Kinde + Cloudflare Workers/D1** e il backend Vercel risulta sospeso: non ripristinarlo per deduzione da questa nota. Restano vietati billing e upgrade non autorizzati. **VERIFY:** piano, quote e termini correnti dei provider prima di nuovi utilizzi, soprattutto commerciali; non presumere idoneità o disponibilità illimitata a €0.
+**Decisione storica di prodotto 24/10/2026:** nessun servizio a pagamento, nuova billing account o upgrade Firebase Spark→Blaze; la proposta Cloud KMS e il progetto GCP separato furono ritirati. All'epoca il modello era Firebase Spark + backend Vercel. La successiva decisione di fresh start ha scelto **Kinde + Cloudflare Workers/D1** e il backend Vercel risultava sospeso al checkpoint; il progetto è stato poi eliminato l'08/12/2026. Non ripristinarlo per deduzione da questa nota. Restano vietati billing e upgrade non autorizzati. **VERIFY:** piano, quote e termini correnti dei provider prima di nuovi utilizzi, soprattutto commerciali; non presumere idoneità o disponibilità illimitata a €0.
 
 Nel vecchio backend l'Account Data Key (ADK) era una chiave casuale distinta per UID; il modulo ora ritirato `server/cloudKeys/accountKeyEnvelope.ts` usava AES-256-GCM di Node.js per cifrare **soltanto la ADK**, con nonce casuale, AAD legato all'UID e envelope stretto/versionato in `user_data_keys/{uid}`. La chiave globale wrapping `CLOUD_ACCOUNT_KEK_V1` è un secret server-only Vercel di **32 byte casuali in base64 canonico**. Non è derivata da UID, password, token Firebase o chiave Firebase Admin; nessuna chiave business/ADK è committata. Il backend è trusted e può materialmente recuperare la ADK: **non è zero-knowledge E2EE**.
 

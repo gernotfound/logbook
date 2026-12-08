@@ -19,7 +19,7 @@ L'inventario va ricavato dall'albero GitHub di `main` a ogni audit, includendo i
 
 1. **Istruzioni per agenti:** [`AGENTS.md`](../AGENTS.md) è il file comandante e contiene la mappa dei [contratti specialistici](../.agents/rules/), da aprire esplicitamente secondo il task. I sottofile specializzano, senza contraddire o ampliare il mandato.
 2. **Implementazione:** codice, tipi, test e workflow al vero HEAD GitHub di `main` definiscono il comportamento verificabile; indagare divergenze con le istruzioni, non ignorarle.
-3. **Provider esterni:** stato live di Firebase, Google Cloud, Vercel, GitHub e altri va verificato nel provider, mai dedotto dai documenti.
+3. **Provider esterni:** stato live di Firebase, Google Cloud, GitHub e altri va verificato nel provider, mai dedotto dai documenti. Il progetto Vercel `logbook` è stato eliminato l'08/12/2026 (PO e readback del suo ID `404`); restano soltanto riferimenti/guardrail storici nel repository.
 4. **Questa cartella:** contiene decisioni di prodotto, guide, registri e documenti legali incompleti. Le etichette qui descrivono *lo stato del documento*, non certificano runtime, privacy o conformità legale.
 
 Leggere **solo ciò che riguarda il task**; per cambi trasversali consultare tutti i riferimenti pertinenti. Una **PROPOSTA NON IMPLEMENTATA** non diventa un requisito corrente; un **template** non è approvato né firmato.
