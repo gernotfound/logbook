@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro dell'autenticazione HTTP Firebase Admin senza endpoint (branch candidato, 08/12/2026)
+
+Dopo la rimozione di tutte le Function Vercel dalla sorgente (#1726), l'unico chiamante di `server/accountDeletion/httpAuth.ts` era la suite M7 storica: nessun Worker Cloudflare o endpoint HTTP Git lo importava. Il candidato ritira helper e suite Firebase ID token/App Check, senza sostituirli con un HTTP fittizio. Mantiene i test Kinde esistenti di OAuth `prompt=login, max_age=0`, CSRF, sessione, ricevuta post-sessione, diniego Recovery e abort su stato non verificato, e rende obbligatoria la loro discovery in `test:pwa:m7`. Restano il backend Firebase Admin non esposto, le altre suite storiche M7 e la necessità di dimostrare la parità prima di ritirarli. La rimozione Git **non** spegne deployment storici su Vercel, né autorizza il fitness pubblico, Cron Trigger o scritture Production.
+
 ## CF-09 — ritiro del reauth sensibile Firebase non montato (candidato, 08/12/2026)
 
 Il solo export di `src/lib/auth/recentAuth.ts` (`reauthenticateForSensitiveAction` e la riesportazione di `isSensitiveReauthCancellation`) non ha chiamanti nel runtime guest/Kinde né negli adapter Cloudflare: i consumer erano esclusivamente il test unitario Firebase e un mock di import negativo nella suite impostazioni guest. Sono ritirati insieme il classificatore `src/lib/auth/reauthError.ts` e il test Firebase dedicato. Il mock guest è superfluo dopo il ritiro del target, mentre il mock di `src/lib/firebase` e i test di isolamento guest rimangono; il checker M7 impedisce la ricomparsa dei helper.

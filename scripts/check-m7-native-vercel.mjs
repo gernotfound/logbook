@@ -54,8 +54,8 @@ if (existsSync('src/components/AccountDeletionRecovery.tsx')
 if (existsSync('src/lib/healthConsentRecovery.ts')) {
   failures.push('retired unmounted Firebase consent-recovery orchestrator must not reappear');
 }
-if (/\bverifyHealthErasureStatusRequester\b/.test(readFileSync('server/accountDeletion/httpAuth.ts', 'utf8'))) {
-  failures.push('retired Firebase health-erasure GET authorization helper must not reappear');
+if (existsSync('server/accountDeletion/httpAuth.ts')) {
+  failures.push('retired Firebase Admin HTTP authentication boundary must not reappear');
 }
 if (existsSync('server/accountDeletion/cors.ts')
   || existsSync('server/accountDeletion/readBoundedJson.ts')) {

@@ -59,11 +59,21 @@ const dedicatedUnitFiles = [
   "tests/account/deletion/m7_account_deletion_retention.test.ts",
   "tests/account/deletion/m7_account_deletion_runner.test.ts",
   "tests/account/deletion/m7_account_deletion_api.test.ts",
-  "tests/account/deletion/m7_account_deletion_http_auth.test.ts",
   "tests/account/deletion/m7_account_deletion_device.test.ts",
   "tests/account/deletion/m7_account_deletion_cron.test.ts",
   "tests/domain/m8_domain_operations.test.ts"
 ];
+// The replacement Kinde/Recovery tests must remain in the canonical Node M7 gate.
+for (const path of ['tests/cloudflare/cf03-kinde-http-worker.node.mjs',
+  'tests/cloudflare/cf06-kinde-erasure-target.node.mjs']) {
+  if (!packageJson.scripts?.['test:pwa:m7']?.includes(path)) {
+    failures.push('Kinde deletion replacement suite missing from M7: ' + path);
+  }
+}
+if (existsSync('server/accountDeletion/httpAuth.ts')
+  || existsSync('tests/account/deletion/m7_account_deletion_http_auth.test.ts')) {
+  failures.push('Retired Firebase Admin HTTP authentication boundary must not reappear');
+}
 const standardVitest = readFileSync('vitest.config.ts', 'utf8');
 const isolatedVitest = readFileSync('vitest.isolated.config.ts', 'utf8');
 const dedicatedBlock = standardVitest.match(/const dedicatedSuiteExclusions = process\.env\.npm_lifecycle_event === 'test' \? \[([\s\S]*?)\] : \[\];/);

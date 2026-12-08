@@ -113,7 +113,7 @@ Il gate verifica il candidato del branch; non autorizza merge o deploy. Se l'ute
 - MUST: nessun secret production è richiesto dal gate repository.
 - MUST: tutte le GitHub Actions di terze parti usate dal workflow canonico sono pin-nate a commit SHA completi e immutabili; il commento di versione serve alla manutenzione/Dependabot, non alla risoluzione runtime. I checkout impostano `persist-credentials: false` per non lasciare il token Git nel workspace.
 - MUST: l'immagine container Playwright usa un tag di versione esatto, mai `latest`, e `test:ci-contract` impedisce drift tra immagine e lockfile.
-- MUST: i test M7 server continuano a mockare Firebase Admin.
+- MUST: finché presenti, le suite storiche M7 che esercitano i moduli `server/accountDeletion` e `server/healthConsent` devono usare Firebase Admin simulato, senza collegarsi a un provider reale; le prove Kinde/Workers/D1 devono usare i rispettivi contratti reali e fixture sintetiche indipendenti. Nessuna suite ritirata è un servizio attivo.
 - MUST: il runner browser E2E usa la stessa configurazione Firebase/Vercel inerte del build pubblico; le suite legacy specifiche usano esclusivamente configurazioni sintetiche/isolate.
 - MUST: `FIREBASE_ADMIN_*` e `CRON_SECRET` restano configurazione runtime e non fixture CI.
 
@@ -139,7 +139,7 @@ Il checker automatico M8 protegge direttamente i consumer sotto `src/hooks` e `s
 ## M7 contract preservato
 
 - MUST: `vite.config.ts` resta una configurazione Vite/PWA; Nitro e Workflow non fanno parte dell'architettura corrente.
-- MUST: le Functions native account deletion mantengono il limite configurato e il recovery cron documentato.
+- MUST NOT: reintrodurre Function o cron Vercel per la cancellazione account dopo il loro ritiro su Git. Il candidato equivalente vive nei Worker Kinde/D1/Recovery, con scheduler CF-06 intenzionalmente spento fino a GO specifico. Mantenere i test di diniego, ricevuta, lease, retry e completamento Kinde-last senza inventare endpoint legacy.
 - MUST: il contract PWA M7 continua a verificare service worker e manifest.
 - MUST: eventuali modifiche future a `firestore.rules` richiedono test pertinenti e deploy Rules esplicito; il gate repository corrente usa l'emulator e **non** effettua il deploy delle Rules.
 
