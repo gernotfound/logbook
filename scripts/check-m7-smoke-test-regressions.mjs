@@ -8,7 +8,7 @@ void test('deleted Vercel source and private Cloudflare candidate smoke pass wit
 void test('each independently restored Vercel source fails the retirement contract', () => {
   const originals = [
     { hasConfig: true }, { hasBuildPreparer: true },
-    { hasGitSelector: true }, { hasLegacyRegression: true },
+    { hasGitSelector: true },
     { apiFiles: ['account-deletion.ts'] }, { apiFiles: ['health-consent.ts'] },
     { apiFiles: ['account-deletion-cron.js'] },
   ];

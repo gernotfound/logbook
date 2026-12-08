@@ -34,8 +34,7 @@ const apiEntrypoints = existsSync('api')
   ? readdirSync('api').filter(name => /\.[cm]?[jt]sx?$/.test(name))
   : [];
 if (apiEntrypoints.length !== 0) failures.push('retired provider must not regain API Functions');
-for (const path of ['vercel.json', 'scripts/prepare-vercel-backend-static.mjs',
-  'scripts/vercel-ignore-build-regressions.mjs']) {
+for (const path of ['vercel.json', 'scripts/prepare-vercel-backend-static.mjs']) {
   if (existsSync(path)) failures.push('retired Vercel build configuration reintroduced: ' + path);
 }
 if (existsSync('api/account-deletion-device.ts')

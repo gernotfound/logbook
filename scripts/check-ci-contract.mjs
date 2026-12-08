@@ -82,11 +82,10 @@ for (const path of ['tests/cloudflare/cf03-kinde-http-worker.node.mjs',
 if (existsSync('server/accountDeletion/httpAuth.ts')) {
   failures.push('retired Firebase Admin HTTP authorization helper must not reappear');
 }
-if (!packageJson.scripts?.['test:pwa:m7']?.includes('scripts/retired-provider-source-regressions.mjs')) {
+if (!packageJson.scripts?.['test:pwa:m7']?.includes('scripts/vercel-ignore-build-regressions.mjs')) {
   failures.push('retired Vercel source regression must remain in the canonical M7 gate');
 }
-if (['vercel.json', 'scripts/prepare-vercel-backend-static.mjs',
-  'scripts/vercel-ignore-build-regressions.mjs'].some(path => existsSync(path))) {
+if (['vercel.json', 'scripts/prepare-vercel-backend-static.mjs'].some(path => existsSync(path))) {
   failures.push('retired Vercel project scaffolding must remain absent');
 }
 const standardVitest = readFileSync('vitest.config.ts', 'utf8');

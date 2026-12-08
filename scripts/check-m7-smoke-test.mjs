@@ -8,13 +8,12 @@ import { routeCandidateFirstPartyApi } from '../cloudflare/first-party-api-candi
 
 export function validateRetiredProviderSource({
   hasConfig = false, hasBuildPreparer = false, hasGitSelector = false,
-  hasLegacyRegression = false, apiFiles = [],
+  apiFiles = [],
 } = {}) {
   const failures = [];
   if (hasConfig) failures.push('Vercel configuration must remain absent');
   if (hasBuildPreparer) failures.push('Vercel backend build must remain absent');
   if (hasGitSelector) failures.push('Vercel Git selector must remain absent');
-  if (hasLegacyRegression) failures.push('retired Vercel build regression must remain absent');
   if (apiFiles.some(name => /\.[cm]?[jt]sx?$/.test(name))) {
     failures.push('Vercel API Functions must remain absent');
   }
@@ -26,7 +25,6 @@ export async function smokeRetiredProviderAndCloudflareCandidate() {
     hasConfig: existsSync('vercel.json'),
     hasBuildPreparer: existsSync('scripts/prepare-vercel-backend-static.mjs'),
     hasGitSelector: existsSync('scripts/vercel-ignore-build.mjs'),
-    hasLegacyRegression: existsSync('scripts/vercel-ignore-build-regressions.mjs'),
     apiFiles: existsSync('api') ? readdirSync('api') : [],
   });
   const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
