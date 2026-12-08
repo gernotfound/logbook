@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { auth, signOut } from '../../../src/lib/firebase';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
-import { deleteAccount } from '../../../src/lib/db/db_account';
+import { deleteAccount } from '../../fixtures/firebaseReplica/db/db_account';
 import { idbStore } from '../../setup';
 
 vi.mock('../../../src/lib/appCheck', async importOriginal => ({

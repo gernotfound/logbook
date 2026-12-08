@@ -5,7 +5,7 @@ import TrainingPlanning from '../../../src/components/Training/planning/Training
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { update as updateIndexedDb } from 'idb-keyval';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import type { UserData } from '../../../src/types';
 

@@ -1,9 +1,9 @@
-import { getDb } from '../firebase';
+import { getDb } from '../../../../src/lib/firebase';
 import { doc, getDocFromServer } from 'firebase/firestore';
-import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
-import { withTimeout } from './db_core';
-import { requireCompleteHistoryMonthDocument } from '../sync/monthlyIntegrity';
-import { assertCloudBusinessPreserved } from '../sync/cloudBusinessIntegrity';
+import { readAccountCloudDocument } from '../../../../src/lib/sync/cloudDocumentRead';
+import { withTimeout } from '../../../../src/lib/db/db_core';
+import { requireCompleteHistoryMonthDocument } from '../../../../src/lib/sync/monthlyIntegrity';
+import { assertCloudBusinessPreserved } from '../../../../src/lib/sync/cloudBusinessIntegrity';
 
 // Monthly snapshots are untrusted until the final DomainParsers gateway runs.
 export async function loadHistoryMonths(

@@ -1,22 +1,22 @@
 import equal from 'fast-deep-equal';
-import { isHealthConsentWritable, isHealthConsentCloudWritable, getVerifiedHealthConsentRevision } from '../healthConsent';
-import { needsLegalUpdate } from '../legalVersions';
-import { auth, getDb, ensureAppCheck, waitForPendingWrites } from '../firebase';
-import type { UserData, SyncResult } from '../../types';
-import { readLocal, acknowledgeThrough, ensureBoundedPendingSequences, markReplicaCheckpointRequired } from './localRepository';
-import { captureSession, isCurrentSession } from './session';
-import { applyRemoteDocuments } from './documentProjection';
+import { isHealthConsentWritable, isHealthConsentCloudWritable, getVerifiedHealthConsentRevision } from '../../../../src/lib/healthConsent';
+import { needsLegalUpdate } from '../../../../src/lib/legalVersions';
+import { auth, getDb, ensureAppCheck, waitForPendingWrites } from '../../../../src/lib/firebase';
+import type { UserData, SyncResult } from '../../../../src/types';
+import { readLocal, acknowledgeThrough, ensureBoundedPendingSequences, markReplicaCheckpointRequired } from '../../../../src/lib/sync/localRepository';
+import { captureSession, isCurrentSession } from '../../../../src/lib/sync/session';
+import { applyRemoteDocuments } from '../../../../src/lib/sync/documentProjection';
 import { applyDocumentChanges } from './transactionWriter';
 import { requireCloudAccountDataKey } from './cloudAccountKeyAccess';
-import { getCachedCatalog } from '../catalog/catalogService';
-import { SyncTimeoutError, withTimeout } from '../db/db_core';
-import { isAccountDeletionPending } from './accountGate';
-import type { SemanticOperation } from './semanticProjection';
-import { classifySyncFailure } from './syncFailure';
-import { ReplicaFencedError } from './replicaProtocol';
-import { boundedPendingTransactionBatch, distinctDocumentCount, MAX_SYNC_DOCUMENTS_PER_TRANSACTION } from './syncBatching';
-import { LegalConsentRequiredError, isLegalConsentRequiredError } from './legalConsentRequiredError';
-import { evaluateGuestJournal } from './guestJournalStatus';
+import { getCachedCatalog } from '../../../../src/lib/catalog/catalogService';
+import { SyncTimeoutError, withTimeout } from '../../../../src/lib/db/db_core';
+import { isAccountDeletionPending } from '../../../../src/lib/sync/accountGate';
+import type { SemanticOperation } from '../../../../src/lib/sync/semanticProjection';
+import { classifySyncFailure } from '../../../../src/lib/sync/syncFailure';
+import { ReplicaFencedError } from '../../../../src/lib/sync/replicaProtocol';
+import { boundedPendingTransactionBatch, distinctDocumentCount, MAX_SYNC_DOCUMENTS_PER_TRANSACTION } from '../../../../src/lib/sync/syncBatching';
+import { LegalConsentRequiredError, isLegalConsentRequiredError } from '../../../../src/lib/sync/legalConsentRequiredError';
+import { evaluateGuestJournal } from '../../../../src/lib/sync/guestJournalStatus';
 
 export { LegalConsentRequiredError, isLegalConsentRequiredError };
 

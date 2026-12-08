@@ -1,6 +1,6 @@
-import type { SyncResult } from '../types';
-import { captureSession, isCurrentSession, storageOwner } from './sync/session';
-import { classifySyncFailure } from './sync/syncFailure';
+import type { SyncResult } from '../../../src/types';
+import { captureSession, isCurrentSession, storageOwner } from '../../../src/lib/sync/session';
+import { classifySyncFailure } from '../../../src/lib/sync/syncFailure';
 import type { DB as LegacyDB } from './_dbBase';
 import type { loadCloudPayload } from './cloudPayloadLegacy';
 
@@ -11,7 +11,7 @@ export const DB = {
         try {
             const session = captureSession();
             if (session.owner === 'guest') {
-                const { evaluateGuestJournal } = await import('./sync/guestJournalStatus');
+                const { evaluateGuestJournal } = await import('../../../src/lib/sync/guestJournalStatus');
                 return evaluateGuestJournal(session);
             }
             const { DB: legacy } = await import('./_dbBase');
@@ -25,14 +25,14 @@ export const DB = {
     async purgeAllLocalUserData(owner?: string): Promise<void> {
         const target = owner ?? storageOwner();
         if (target === 'guest') {
-            const { purgeGuestLocalData } = await import('./db/guestLocalPurge');
+            const { purgeGuestLocalData } = await import('../../../src/lib/db/guestLocalPurge');
             return purgeGuestLocalData();
         }
-        const { purgeAllLocalUserData } = await import('./db/ordinaryAccountLocalPurge');
+        const { purgeAllLocalUserData } = await import('../../../src/lib/db/ordinaryAccountLocalPurge');
         return purgeAllLocalUserData(target);
     },
     async purgeCompletedAccountLocalData(owner: string): Promise<void> {
-        const { purgeCompletedAccountLocalData } = await import('./db/completedAccountLocalPurge');
+        const { purgeCompletedAccountLocalData } = await import('../../../src/lib/db/completedAccountLocalPurge');
         return purgeCompletedAccountLocalData(owner);
     },
     async secureLogOut(options?: Parameters<typeof LegacyDB.secureLogOut>[0]): Promise<void> {

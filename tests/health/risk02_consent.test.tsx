@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useAppStore } from '../../src/store/useAppStore';
-import { DB } from '../../src/lib/db';
+import { DB } from '../fixtures/firebaseReplica/db';
 import { get } from 'idb-keyval';
 import { readLocal } from '../../src/lib/sync/localRepository';
 import { invalidateSession } from '../../src/lib/sync/session';

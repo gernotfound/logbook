@@ -1,11 +1,11 @@
-import { trustedBackendUrl } from '../backendApi';
-import { auth, ensureAppCheck } from '../firebase';
-import { getLimitedUseAppCheckToken } from '../appCheck';
-import { getVerifiedHealthConsentRevision, isHealthConsentCloudWritable } from '../healthConsent';
-import { captureSessionForOwner, isCurrentSession, userOwner } from './session';
-import { CloudKeyAccessUnavailableError, decodeCloudAccountKey, isRetryableCloudKeyTransportFailure } from './cloudAccountKeyMaterial';
+import { trustedBackendUrl } from '../../../../src/lib/backendApi';
+import { auth, ensureAppCheck } from '../../../../src/lib/firebase';
+import { getLimitedUseAppCheckToken } from '../../../../src/lib/appCheck';
+import { getVerifiedHealthConsentRevision, isHealthConsentCloudWritable } from '../../../../src/lib/healthConsent';
+import { captureSessionForOwner, isCurrentSession, userOwner } from '../../../../src/lib/sync/session';
+import { CloudKeyAccessUnavailableError, decodeCloudAccountKey, isRetryableCloudKeyTransportFailure } from '../../../../src/lib/sync/cloudAccountKeyMaterial';
 
-export { CloudKeyAccessUnavailableError } from './cloudAccountKeyMaterial';
+export { CloudKeyAccessUnavailableError } from '../../../../src/lib/sync/cloudAccountKeyMaterial';
 
 /**
  * Account Data Keys are ONLINE capabilities, not a second local archive key.

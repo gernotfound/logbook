@@ -1,9 +1,9 @@
-import { auth } from './firebase';
-import type { SyncResult } from '../types';
+import { auth } from '../../../src/lib/firebase';
+import type { SyncResult } from '../../../src/types';
 import { purgeAllLocalUserData, purgeCompletedAccountLocalData, logoutAndPurgeAccount, deleteAccount, type AccountDeletionContext } from './db/db_account';
-import { captureSession, isCurrentSession, storageOwner } from './sync/session';
-import { isAccountDeletionPending } from './sync/accountGate';
-import { classifySyncFailure } from './sync/syncFailure';
+import { captureSession, isCurrentSession, storageOwner } from '../../../src/lib/sync/session';
+import { isAccountDeletionPending } from '../../../src/lib/sync/accountGate';
+import { classifySyncFailure } from '../../../src/lib/sync/syncFailure';
 import { replicateJournal } from './sync/replicateJournal';
 
 export const DB = {

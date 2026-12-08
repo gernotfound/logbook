@@ -10,7 +10,7 @@ vi.mock('../../../src/lib/healthConsent', () => ({
 import { commitDomainOperations, initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
-import { purgeCompletedAccountLocalData } from '../../../src/lib/db/db_account';
+import { purgeCompletedAccountLocalData } from '../../fixtures/firebaseReplica/db/db_account';
 import { isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 import { vaultControlMirrorId } from '../../../src/lib/sync/secureArchiveControlRecovery';
 import { LocalVaultLockedError, lockVault, readVaultControl, unlockVaultForOwner, vaultControlKey } from '../../../src/lib/sync/secureArchiveSession';

@@ -1,9 +1,9 @@
-import { getDb } from '../firebase';
+import { getDb } from '../../../../src/lib/firebase';
 import { doc, getDocFromServer } from 'firebase/firestore';
-import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
-import { withTimeout } from './db_core';
-import { requireCompleteNutritionMonthDocument } from '../sync/monthlyIntegrity';
-import { assertCloudBusinessPreserved } from '../sync/cloudBusinessIntegrity';
+import { readAccountCloudDocument } from '../../../../src/lib/sync/cloudDocumentRead';
+import { withTimeout } from '../../../../src/lib/db/db_core';
+import { requireCompleteNutritionMonthDocument } from '../../../../src/lib/sync/monthlyIntegrity';
+import { assertCloudBusinessPreserved } from '../../../../src/lib/sync/cloudBusinessIntegrity';
 
 // Keep data untrusted until the caller's final business schema gateway.
 export async function loadNutritionMonths(

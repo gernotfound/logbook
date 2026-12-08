@@ -19,7 +19,7 @@ vi.mock('../../../src/lib/firebase', () => ({
     getDb: vi.fn(() => ({})),
 }));
 
-vi.mock('../../../src/lib/db', () => ({
+vi.mock('../../fixtures/firebaseReplica/db', () => ({
     DB: {
         loadCloudPayload: dbState.loadCloudPayload,
     },

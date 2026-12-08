@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, test, expect, vi } from 'vitest';
 import { screen, fireEvent, act } from '@testing-library/react';
 import { useAppStore } from '../../src/store/useAppStore';
-import { DB } from '../../src/lib/db';
+import { DB } from '../fixtures/firebaseReplica/db';
 import { readLocal } from '../../src/lib/sync/localRepository';
 import { captureSession } from '../../src/lib/sync/session';
 import { renderSettledApp, querySyncIndicator, setupSyncUiTest, teardownSyncUiTest } from './syncIndicatorUiFixture';

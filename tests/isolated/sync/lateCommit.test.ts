@@ -25,16 +25,16 @@ vi.mock('../../../src/lib/healthConsent', async () => {
     };
 });
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogReader.read }));
-vi.mock('../../../src/lib/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
+vi.mock('../../fixtures/firebaseReplica/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
 // Delayed-ACK tests use the real journal but isolate the independent online key transport.
-vi.mock('../../../src/lib/sync/cloudAccountKeyAccess', () => ({
+vi.mock('../../fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { applySemanticOperations } from '../../../src/lib/sync/semanticProjection';
 import { markAccountDeletion, clearAccountDeletion } from '../../../src/lib/sync/accountGate';
-import { replicateJournal, waitForJournalIdle } from '../../../src/lib/sync/replicateJournal';
+import { replicateJournal, waitForJournalIdle } from '../../fixtures/firebaseReplica/sync/replicateJournal';
 import { acknowledgeThrough, adoptReplicaCheckpoint, initializeLocal, commitLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { invalidateSession } from '../../../src/lib/sync/session';

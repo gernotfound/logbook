@@ -1,13 +1,13 @@
 import type { User } from 'firebase/auth';
 import { auth, getDb } from '../../../src/lib/firebase';
 import { isHealthConsentCloudWritable } from '../../../src/lib/healthConsent';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../firebaseReplica/db';
 import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
-import { requireCloudAccountDataKey } from '../../../src/lib/sync/cloudAccountKeyAccess';
+import { requireCloudAccountDataKey } from '../firebaseReplica/sync/cloudAccountKeyAccess';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { adoptReplicaCheckpoint, readLocal, hydrateLocal, markCloudIntegrityBlocked, completeCloudIntegrityRecovery, IncompleteCloudSnapshotError, markReplicaCheckpointRequired } from '../../../src/lib/sync/localRepository';
 import { checkpointFromCloudDocuments, needsReplicaCheckpoint } from '../../../src/lib/sync/replicaProtocol';
-import { claimReplicaCheckpoint, retireExpiredReplicas } from '../../../src/lib/sync/firebaseReplicaProtocol';
+import { claimReplicaCheckpoint, retireExpiredReplicas } from '../firebaseReplica/sync/firebaseReplicaProtocol';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
 import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
 import { recoverWorkoutDeviceIntent } from '../../../src/lib/sync/workoutDeviceIntent';

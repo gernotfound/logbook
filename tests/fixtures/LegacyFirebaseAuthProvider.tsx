@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, ReactNode } from 'react';
 import { User } from 'firebase/auth';
 import { auth, onAuthStateChanged, signOut } from '../../src/lib/firebase';
-import { DB } from '../../src/lib/db';
+import { DB } from './firebaseReplica/db';
 import { isAccountDeletionPending } from '../../src/lib/sync/accountGate';
 import { useAppStore } from '../../src/store/useAppStore';
 import { UserData } from '../../src/types';

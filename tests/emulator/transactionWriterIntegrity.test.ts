@@ -7,7 +7,7 @@ vi.mock('../../src/lib/healthConsent', async () => ({
     ...(await vi.importActual<typeof import('../../src/lib/healthConsent')>('../../src/lib/healthConsent')),
     getVerifiedHealthConsentRevision: () => 1,
 }));
-import { applyDocumentChanges, CloudDataIntegrityError } from '../../src/lib/sync/transactionWriter';
+import { applyDocumentChanges, CloudDataIntegrityError } from '../fixtures/firebaseReplica/sync/transactionWriter';
 import { sealCloudDocument, openCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 import type { SemanticOperation } from '../../src/lib/sync/semanticProjection';
 import { registerReplica, seedTrustedConsent, asModularFirestore } from './replicaHarness';

@@ -1,14 +1,14 @@
 import { doc, runTransaction, type Firestore } from 'firebase/firestore';
-import { getVerifiedHealthConsentRevision } from '../healthConsent';
-import { generateId } from '../utils/date';
+import { getVerifiedHealthConsentRevision } from '../../../../src/lib/healthConsent';
+import { generateId } from '../../../../src/lib/utils/date';
 import {
     REPLICA_SLOT_COUNT, REPLICA_LEASE_MS, REPLICA_CLOCK_SKEW_MARGIN_MS, SLOT_IDS,
     ReplicaCapacityError, parseReplicaCheckpointClock, parseReplicaControl,
     matchesReplica, emptyControl,
     type ReplicaMutationAction, type ReplicaIdentity, type ReplicaControlEntry,
     type ReplicaCheckpoint,
-} from './replicaProtocol';
-import type { VectorClock } from './semanticProjection';
+} from '../../../../src/lib/sync/replicaProtocol';
+import type { VectorClock } from '../../../../src/lib/sync/semanticProjection';
 
 // Transitional Firestore-only maintenance; no Kinde/D1 module may import this adapter.
 export async function retireExpiredReplicas(

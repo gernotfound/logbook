@@ -1,8 +1,8 @@
 import { doc, runTransaction, type Firestore } from 'firebase/firestore';
-import { generateId } from '../utils/date';
-import type { DocumentData } from './documentProjection';
-import type { SemanticOperation, SyncMeta } from './semanticProjection';
-import { getVerifiedHealthConsentRevision } from '../healthConsent';
+import { generateId } from '../../../../src/lib/utils/date';
+import type { DocumentData } from '../../../../src/lib/sync/documentProjection';
+import type { SemanticOperation, SyncMeta } from '../../../../src/lib/sync/semanticProjection';
+import { getVerifiedHealthConsentRevision } from '../../../../src/lib/healthConsent';
 import {
     ReplicaFencedError,
     advanceReplicaControl,
@@ -10,11 +10,11 @@ import {
     parseReplicaControl,
     stableFrontierFromControl,
     type ReplicaIdentity,
-} from './replicaProtocol';
-import { distinctDocumentCount, MAX_SYNC_DOCUMENTS_PER_TRANSACTION } from './syncBatching';
-import { CloudCiphertextError } from './cloudDocumentCipher';
-import { prepareEncryptedDocumentChanges } from './cloudMergeEngine';
-export { CloudDataIntegrityError } from './cloudBusinessIntegrity';
+} from '../../../../src/lib/sync/replicaProtocol';
+import { distinctDocumentCount, MAX_SYNC_DOCUMENTS_PER_TRANSACTION } from '../../../../src/lib/sync/syncBatching';
+import { CloudCiphertextError } from '../../../../src/lib/sync/cloudDocumentCipher';
+import { prepareEncryptedDocumentChanges } from '../../../../src/lib/sync/cloudMergeEngine';
+export { CloudDataIntegrityError } from '../../../../src/lib/sync/cloudBusinessIntegrity';
 
 export interface TransactionOutcome { documents: Map<string, DocumentData>; syncMeta: Record<string, SyncMeta> }
 

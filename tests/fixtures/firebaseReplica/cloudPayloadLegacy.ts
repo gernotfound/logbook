@@ -1,4 +1,4 @@
-import { auth, getDb, ensureAppCheck } from './firebase';
+import { auth, getDb, ensureAppCheck } from '../../../src/lib/firebase';
 import {
     collection,
     doc,
@@ -12,21 +12,21 @@ import {
     type QueryConstraint,
     type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { sameCloudControlState } from './sync/cloudReadConsistency';
-import type { UserData } from '../types';
-import { DomainParsers, UserDataSchema } from './schema';
-import { rootDocument } from './sync/documentProjection';
-import { assertCloudBusinessPreserved, CloudDataIntegrityError } from './sync/cloudBusinessIntegrity';
-import { getCachedCatalog } from './catalog/catalogService';
-import { syncStaticCatalog } from './catalog/staticCatalogAdapter';
-import { resolveEffectiveExercises, resolveEffectiveFoods } from './catalog/deltaResolver';
-import { readAccountCloudDocument } from './sync/cloudDocumentRead';
-import { CloudCiphertextError } from './sync/cloudDocumentCipher';
-import { withTimeout } from './db/db_core';
+import { sameCloudControlState } from '../../../src/lib/sync/cloudReadConsistency';
+import type { UserData } from '../../../src/types';
+import { DomainParsers, UserDataSchema } from '../../../src/lib/schema';
+import { rootDocument } from '../../../src/lib/sync/documentProjection';
+import { assertCloudBusinessPreserved, CloudDataIntegrityError } from '../../../src/lib/sync/cloudBusinessIntegrity';
+import { getCachedCatalog } from '../../../src/lib/catalog/catalogService';
+import { syncStaticCatalog } from '../../../src/lib/catalog/staticCatalogAdapter';
+import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
+import { readAccountCloudDocument } from '../../../src/lib/sync/cloudDocumentRead';
+import { CloudCiphertextError } from '../../../src/lib/sync/cloudDocumentCipher';
+import { withTimeout } from '../../../src/lib/db/db_core';
 import { loadHistoryMonths } from './db/db_training';
 import { loadNutritionMonths } from './db/db_nutrition';
-import { requireCompleteHistoryMonthDocument, requireCompleteNutritionMonthDocument } from './sync/monthlyIntegrity';
-import { assertWorkoutSessionIdentities } from './sync/domainOperations/validation';
+import { requireCompleteHistoryMonthDocument, requireCompleteNutritionMonthDocument } from '../../../src/lib/sync/monthlyIntegrity';
+import { assertWorkoutSessionIdentities } from '../../../src/lib/sync/domainOperations/validation';
 
 function parsePersistedActiveWorkout(value: unknown) {
     if (value === null || value === undefined) return null;

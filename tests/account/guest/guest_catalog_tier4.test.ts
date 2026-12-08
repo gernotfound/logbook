@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { writeBatch } from 'firebase/firestore';
 
-vi.unmock('../../../src/lib/db');
+vi.unmock('../../fixtures/firebaseReplica/db');
 import { ConsentedTestDB as DB, openTestCloudBusiness } from '../../testUtils';
 import { getSeedCatalog, saveCatalogToCache, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import {

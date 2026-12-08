@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { mergeUserData } from '../../../src/lib/merge';
@@ -22,7 +22,7 @@ import { firestoreMockStore } from '../../setup';
 import { sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { CURRENT_SYNC_PROTOCOL } from '../../../src/lib/schemaEvolution';
 
-vi.mock('../../../src/lib/sync/cloudAccountKeyAccess', () => ({
+vi.mock('../../fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;

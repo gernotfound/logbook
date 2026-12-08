@@ -55,7 +55,7 @@ vi.mock('../src/lib/healthConsent', () => ({
 // already authenticated synthetic account. The real trusted key-transport
 // contract is tested separately in Node (isolated runner) and emulator.
 // Never generate real App Check tokens or contact Vercel in UI tests.
-vi.mock('../src/lib/sync/cloudAccountKeyAccess', () => ({
+vi.mock('./fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
   requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 
@@ -540,7 +540,7 @@ vi.mock('firebase/firestore', () => {
 });
 
 // Mock DB module
-vi.mock('../src/lib/db', () => ({
+vi.mock('./fixtures/firebaseReplica/db', () => ({
   DB: {
     loadCloudPayload: vi.fn().mockImplementation(() => {
       const state = useAppStore.getState();

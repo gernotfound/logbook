@@ -4,8 +4,8 @@ import { SyncTimeoutError } from '../../src/lib/db/db_core';
 import { classifySyncFailure } from '../../src/lib/sync/syncFailure';
 
 // The UI setup mocks key transport; use its real error type without calling that transport.
-const { CloudKeyAccessUnavailableError } = await vi.importActual<typeof import('../../src/lib/sync/cloudAccountKeyAccess')>(
-    '../../src/lib/sync/cloudAccountKeyAccess',
+const { CloudKeyAccessUnavailableError } = await vi.importActual<typeof import('../fixtures/firebaseReplica/sync/cloudAccountKeyAccess')>(
+    '../fixtures/firebaseReplica/sync/cloudAccountKeyAccess',
 );
 
 describe('cloud sync failure classification', () => {

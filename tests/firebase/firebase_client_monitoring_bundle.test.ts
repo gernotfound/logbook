@@ -106,6 +106,9 @@ it.each([
   sourceAtRepoRoot('server/accountDeletion/nested/cleanup.mjs'),
   sourceAtRepoRoot('api/deletion/legacy.ts'),
   sourceAtRepoRoot('src/lib/db.ts?rollup-module'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/db.ts'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/db/db_training.ts'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/sync/replicateJournal.ts?rollup-module'),
 ])('rejects retired provider module in a public emitted chunk: %s', id => {
   expect(() => assertNoRetiredPublicProviders([id]))
     .toThrow(/Firebase\/Vercel module forbidden in public Cloudflare bundle/);
@@ -148,6 +151,11 @@ it('wires the public provider guard into the actual Rollup generateBundle hook',
   expect(() => guard!.generateBundle({}, {
     'assets/legacy-without-sdk.js': {
       type: 'chunk', modules: { [sourceAtRepoRoot('src/lib/cloudPayloadLegacy.ts')]: {} },
+    },
+  })).toThrow(/Firebase\/Vercel module forbidden in public Cloudflare bundle/);
+  expect(() => guard!.generateBundle({}, {
+    'assets/legacy-fixture.js': {
+      type: 'chunk', modules: { [sourceAtRepoRoot('tests/fixtures/firebaseReplica/cloudPayloadLegacy.ts')]: {} },
     },
   })).toThrow(/Firebase\/Vercel module forbidden in public Cloudflare bundle/);
 });

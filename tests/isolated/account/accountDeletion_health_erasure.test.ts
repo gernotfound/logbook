@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { deletionMocks, disk } from './accountDeletionFixture';
 import { get } from 'idb-keyval';
-import { purgeAllLocalUserData, purgeCompletedAccountLocalData } from '../../../src/lib/db/db_account';
+import { purgeAllLocalUserData, purgeCompletedAccountLocalData } from '../../fixtures/firebaseReplica/db/db_account';
 import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
 import { beginLocalPurge, isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 

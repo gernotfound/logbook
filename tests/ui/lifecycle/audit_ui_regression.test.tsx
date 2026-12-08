@@ -9,7 +9,7 @@ import { emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { useNutritionPlanning } from '../../../src/hooks/useNutritionPlanning';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { GlobalDialog } from '../../../src/components/UI/GlobalDialog';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';

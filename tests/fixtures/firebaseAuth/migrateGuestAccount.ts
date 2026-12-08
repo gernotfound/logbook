@@ -1,20 +1,20 @@
 import type { User } from 'firebase/auth';
 import type { GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef';
 import type { SyncResult, UserData } from '../../../src/types';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../firebaseReplica/db';
 import { isHealthConsentCloudWritable } from '../../../src/lib/healthConsent';
 import { getDb } from '../../../src/lib/firebase';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { hasUserData, mergeUserData } from '../../../src/lib/merge';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { getCachedCatalog } from '../../../src/lib/catalog/catalogService';
-import { replicateJournal } from '../../../src/lib/sync/replicateJournal';
-import { requireCloudAccountDataKey } from '../../../src/lib/sync/cloudAccountKeyAccess';
+import { replicateJournal } from '../firebaseReplica/sync/replicateJournal';
+import { requireCloudAccountDataKey } from '../firebaseReplica/sync/cloudAccountKeyAccess';
 import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
 import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
 import { getResolvedDefaultUserData } from '../../../src/contexts/auth/defaultUserData';
 import { checkpointFromCloudDocuments } from '../../../src/lib/sync/replicaProtocol';
-import { claimReplicaCheckpoint, retireExpiredReplicas } from '../../../src/lib/sync/firebaseReplicaProtocol';
+import { claimReplicaCheckpoint, retireExpiredReplicas } from '../firebaseReplica/sync/firebaseReplicaProtocol';
 import { IncompleteCloudSnapshotError, type LocalEnvelope } from '../../../src/lib/sync/localRepository';
 
 class StaleGuestMigrationError extends Error {

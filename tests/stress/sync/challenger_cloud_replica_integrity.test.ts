@@ -4,7 +4,7 @@ import { getDoc, getDocFromServer, writeBatch } from 'firebase/firestore';
 import fs from 'fs';
 import path from 'path';
 
-vi.unmock('../../../src/lib/db');
+vi.unmock('../../fixtures/firebaseReplica/db');
 // The static catalog is intentionally unpublished in these Firebase-root
 // fixtures. Keep its missing-asset behavior offline without weakening the
 // authoritative Firestore root/month read oracle.

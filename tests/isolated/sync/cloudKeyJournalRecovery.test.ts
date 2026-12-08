@@ -25,12 +25,12 @@ vi.mock('../../../src/lib/healthConsent', async () => {
         getVerifiedHealthConsentRevision: () => 1,
     };
 });
-vi.mock('../../../src/lib/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
+vi.mock('../../fixtures/firebaseReplica/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
 
 import { getSeedCatalog } from '../../../src/lib/catalog/catalogService';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { applySemanticOperations } from '../../../src/lib/sync/semanticProjection';
-import { replicateJournal } from '../../../src/lib/sync/replicateJournal';
+import { replicateJournal } from '../../fixtures/firebaseReplica/sync/replicateJournal';
 import { adoptReplicaCheckpoint, initializeLocal, commitLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { createJournalRetry, type JournalRetryState } from '../../../src/lib/sync/journalRetry';
 import { UserDataSchema } from '../../../src/lib/schema';

@@ -2,7 +2,7 @@ import { describe, vi, beforeEach, afterEach } from 'vitest';
 import { registerSec02OwnerPurgeCases } from './sec02OwnerPurgeCases';
 import { registerSec02LogoutCases } from './sec02LogoutCases';
 import { registerSec02StoreResetCases } from './sec02StoreResetCases';
-vi.unmock('../../../src/lib/db');
+vi.unmock('../../fixtures/firebaseReplica/db');
 import { TestDB as DB } from '../../testUtils';
 import * as idb from 'idb-keyval';
 import { useAppStore } from '../../../src/store/useAppStore';

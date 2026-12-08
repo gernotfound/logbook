@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { getDocFromServer, writeBatch } from 'firebase/firestore';
 
-vi.unmock('../../../src/lib/db');
+vi.unmock('../../fixtures/firebaseReplica/db');
 
 // This legacy hydration fixture has no published static catalog. Read the
 // existing durable catalog through the same provider-independent cache path,

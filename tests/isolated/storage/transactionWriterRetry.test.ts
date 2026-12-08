@@ -70,7 +70,7 @@ vi.mock('firebase/firestore', () => ({
     }
 }));
 
-import { applyDocumentChanges } from '../../../src/lib/sync/transactionWriter';
+import { applyDocumentChanges } from '../../fixtures/firebaseReplica/sync/transactionWriter';
 import { prepareEncryptedDocumentChanges } from '../../../src/lib/sync/cloudMergeEngine';
 import type { SemanticOperation } from '../../../src/lib/sync/semanticProjection';
 import { openCloudDocument, sealCloudDocument, CloudCiphertextError } from '../../../src/lib/sync/cloudDocumentCipher';

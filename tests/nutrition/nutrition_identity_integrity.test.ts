@@ -15,7 +15,7 @@ import { mergeNutrition } from '../../src/lib/merge';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../src/lib/sync/documentProjection';
 import { requireCompleteNutritionMonthDocument, IncompleteCloudMonthError } from '../../src/lib/sync/monthlyIntegrity';
-import { loadNutritionMonths } from '../../src/lib/db/db_nutrition';
+import { loadNutritionMonths } from '../fixtures/firebaseReplica/db/db_nutrition';
 import { sealCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../../src/lib/sync/semanticProjection/contracts';
 

@@ -1,5 +1,5 @@
 import { auth } from '../../src/lib/firebase';
-import { DB } from '../../src/lib/db';
+import { DB } from './firebaseReplica/db';
 import type { UserData } from '../../src/types';
 
 // Only the unmounted Firebase fixture and its tests may install these

@@ -6,7 +6,7 @@ import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticated
 import { installLegacyJournalWriter } from '../../../src/lib/sync/journalTransport';
 const sdk = vi.hoisted(() => ({ auth: { currentUser: { uid: 'A' } as { uid: string } | null }, save: vi.fn() }));
 vi.mock('../../../src/lib/firebase', () => ({ auth: sdk.auth }));
-vi.mock('../../../src/lib/db', () => ({ DB: { saveUserData: sdk.save } }));
+vi.mock('../../fixtures/firebaseReplica/db', () => ({ DB: { saveUserData: sdk.save } }));
 // This suite exercises sync/reconciliation under an authenticated account
 // with a current consent epoch. Revocation and epoch boundaries have their
 // own suites with the real policy and emulator Rules.

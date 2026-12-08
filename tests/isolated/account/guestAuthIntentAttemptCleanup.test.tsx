@@ -302,7 +302,7 @@ describe('serialized guest migration intent belongs to an exact Auth attempt', (
         const { UserDataSchema } = await import('../../../src/lib/schema');
         const { useGuestMigrationRetry } = await import('../../fixtures/firebaseAuth/useGuestMigrationRetry');
         const safeReload = await import('../../../src/lib/sync/safeReload');
-        const journal = await import('../../../src/lib/sync/replicateJournal');
+        const journal = await import('../../fixtures/firebaseReplica/sync/replicateJournal');
         const originalUser = auth.currentUser;
         const snapshot = useAppStore.getState();
         const user = { uid: 'authenticated-after-another-tab', emailVerified: true } as User;
