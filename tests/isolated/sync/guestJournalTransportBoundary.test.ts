@@ -28,7 +28,9 @@ import { DB } from '../../../src/lib/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
-import { activateGuestSession, GUEST_SESSION_KEY, revokeGuestSession } from '../../../src/lib/sync/session';
+import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession, revokeGuestSession } from '../../../src/lib/sync/session';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
+import { saveOwnerJournal } from '../../../src/lib/sync/journalTransport';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { getGuestHealthConsentStatus, markGuestHealthConsentWithdrawn } from '../../../src/lib/guestHealthConsent';
 
@@ -92,6 +94,26 @@ describe('Guest journal status without Firebase', () => {
 
         expect(await saving).toMatchObject({ ok: false, status: 'failed' });
     });
+    it('routes the actual store journal entry through the encrypted guest archive and local consent gate', async () => {
+        await initializeLocal('guest', initialData);
+        expect(await saveOwnerJournal(initialData)).toEqual({ ok: true, status: 'synced' });
+        markGuestHealthConsentWithdrawn();
+        expect(await saveOwnerJournal(initialData)).toMatchObject({ ok: false, status: 'local-pending' });
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
+    });
+
+    it('refuses to open the guest archive for a stale snapshot even when the guest is still active', async () => {
+        await initializeLocal('guest', initialData);
+        const snapshot = captureSession();
+        invalidateSession();
+        const entered = vi.fn();
+        readGate.entered = entered;
+        expect(await evaluateGuestJournal(snapshot)).toMatchObject({ ok: false, status: 'failed' });
+        expect(entered).not.toHaveBeenCalled();
+        readGate.entered = null;
+        expect(await saveOwnerJournal(initialData)).toEqual({ ok: true, status: 'synced' });
+    });
+
     it('never reports an ACK when IndexedDB fails to read a durable guest archive', async () => {
         await initializeLocal('guest', initialData);
         const failure = new Error('IndexedDB read failure');

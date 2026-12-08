@@ -15,6 +15,9 @@ export async function evaluateGuestJournal(session: SessionSnapshot, expectedOwn
         if (!isGuestHealthConsentWritable()) {
             return { ok: false, status: 'local-pending', error: new LegalConsentRequiredError() };
         }
+        // Reject obsolete snapshots before opening encrypted health data;
+        // the post-read check still fences changes during IndexedDB I/O.
+        if (!isCurrentSession(session)) throw new Error('Sessione guest cambiata prima della lettura');
         if (isAccountDeletionPending(session.owner)) throw new Error('Cancellazione account in sospeso. Riprendila dalle impostazioni; copia locale conservata.');
         const envelope = await readLocal(session.owner);
         if (!isCurrentSession(session)) throw new Error('Sessione cambiata');
