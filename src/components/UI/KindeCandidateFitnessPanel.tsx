@@ -109,10 +109,9 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             )}
                         </div>
                     )}
-                    {phase !== 'unavailable' && phase !== 'offline-pending' && phase !== 'refresh-required' && <>
-                        {/* Section changes preserve all editors. During receipt recheck,
-                            preserve only the original mounted components that retain
-                            device drafts or nested tabs; others must reset pending UI. */}
+                    {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <>
+                        {/* Preserve device drafts and nested tabs during receipt recheck,
+                            but unmount editors on explicit archive closure. */}
                         <div className="kinde-candidate-app-content" role="group" aria-label="Sezione allenamento account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={trainingId} label="Sotto-menu Allenamento account"
