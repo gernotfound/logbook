@@ -5,6 +5,15 @@ import fs from 'fs';
 import path from 'path';
 
 vi.unmock('../../../src/lib/db');
+// The static catalog is intentionally unpublished in these Firebase-root
+// fixtures. Keep its missing-asset behavior offline without weakening the
+// authoritative Firestore root/month read oracle.
+vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
+    syncStaticCatalog: vi.fn(async () => {
+        const { getCachedCatalog } = await import('../../../src/lib/catalog/catalogService');
+        return { catalog: await getCachedCatalog(), updated: false };
+    }),
+}));
 import { ConsentedTestDB as DB, openTestCloudBusiness, sealTestCloudFixture, testCloudKey } from '../../testUtils';
 import { mergeUserData } from '../../../src/lib/merge';
 import { readLocal } from '../../../src/lib/sync/localRepository';
@@ -477,8 +486,8 @@ describe('Empirical Challenger: Architectural Hardening Stress Suite', () => {
 
             expect(loaded).not.toBeNull();
             expect(loaded?.profile?.height).toBe('180');
-            // Cached SDK reads are only for the catalog; authoritative user data uses server reads.
-            expect(getDoc).toHaveBeenCalledTimes(1);
+            // The catalog is first-party static; server-only Firestore reads remain required for account data.
+            expect(getDoc).toHaveBeenCalledTimes(0);
             // One root, six months and two server control-epoch reads.
             expect(getDocFromServer).toHaveBeenCalledTimes(9);
         });

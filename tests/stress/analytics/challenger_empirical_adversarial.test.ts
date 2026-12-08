@@ -3,6 +3,15 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { doc, getDoc, getDocFromServer, writeBatch } from 'firebase/firestore';
 
 vi.unmock('../../../src/lib/db');
+// The static catalog is intentionally unpublished in these Firebase-root
+// fixtures. Keep its missing-asset behavior offline without weakening the
+// authoritative Firestore root/month read oracle.
+vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
+    syncStaticCatalog: vi.fn(async () => {
+        const { getCachedCatalog } = await import('../../../src/lib/catalog/catalogService');
+        return { catalog: await getCachedCatalog(), updated: false };
+    }),
+}));
 import { ConsentedTestDB as DB, openTestCloudBusiness, openTestCloudDocument, sealTestCloudFixture, testCloudKey } from '../../testUtils';
 
 import type { UserData } from '../../../src/types';
@@ -388,8 +397,8 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             expect(loaded?.history?.[1]?.id).toBe('h_m1');
             expect(loaded?.nutrition?.[`${m2}-05`]).toBeDefined();
 
-            // Catalog manifest still uses getDoc; user root/months require a real server-read boundary.
-            expect(getDoc).toHaveBeenCalledTimes(1);
+            // Catalog refresh no longer uses cached Firestore reads; authoritative root/month reads remain server-only.
+            expect(getDoc).toHaveBeenCalledTimes(0);
             // Six month reads, one root read and two control-epoch witnesses.
             expect(getDocFromServer).toHaveBeenCalledTimes(9);
         });

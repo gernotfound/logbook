@@ -213,6 +213,7 @@ it('ignores a timed-out obsolete manifest response after a later successful sync
     const before = getSeedCatalog();
     await saveCatalogToCache(before);
     let resolveObsolete!: (value: Response) => void;
+    arrange();
     remoteFetch.mockImplementationOnce(() => new Promise(resolve => { resolveObsolete = resolve; }));
     const stale = await syncStaticCatalog({ timeoutMs: 10 });
     expect(stale.updated).toBe(false);
