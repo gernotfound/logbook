@@ -16,7 +16,7 @@ export function KindeCandidateSettings({ management, dataExports, onBack, onClos
     management: ReactNode;
     dataExports?: ReactNode;
     onBack: () => void;
-    onCloseArchive: () => void;
+    onCloseArchive?: () => void;
     onLogout: () => Promise<void>;
     busy: boolean;
 }) {
@@ -57,7 +57,9 @@ export function KindeCandidateSettings({ management, dataExports, onBack, onClos
     return (
         <div id="view-settings" className="view-section active settings-view" aria-label="Impostazioni account">
             <header className="settings-header">
-                <button type="button" className="btn" onClick={onBack}>Torna alla Home</button>
+                <button type="button" className="btn" onClick={onBack}>
+                    {onCloseArchive ? 'Torna alla Home' : 'Torna alla gestione account'}
+                </button>
                 <div className="settings-header-copy"><h1>Impostazioni</h1></div>
             </header>
             <div className="settings-detail-stack">
@@ -91,7 +93,9 @@ export function KindeCandidateSettings({ management, dataExports, onBack, onClos
                 </section>
                 {dataExports && <div className="settings-detail-card">{dataExports}</div>}
                 <section className="settings-detail-card" aria-label="Sessione account">
-                    <button type="button" className="btn" onClick={onCloseArchive}>Chiudi archivio account</button>
+                    {onCloseArchive && <button type="button" className="btn" onClick={onCloseArchive}>
+                        Chiudi archivio account
+                    </button>}
                     <button type="button" className="btn" disabled={busy} onClick={() => { void onLogout(); }}>
                         Termina sessione TheLogBook
                     </button>
