@@ -315,6 +315,33 @@ function remapDedicatedVitestLeaf(leaf, renames) {
   return [...parts.slice(0, firstFile), ...parts.slice(firstFile).map(file => renames.get(file) ?? file)].join(' ');
 }
 
+// The old Vercel M7 checker was a single import, not an independent test.
+// Accept its retirement only when the imported checker is byte-identical to base.
+// The renamed anti-reintroduction suite must preserve its entire baseline,
+// allowing only the verified cron regex correction and its negative control.
+function remapVerifiedProviderRetirementLeaf(leaf) {
+  if (leaf === 'node scripts/check-m7-native-vercel.mjs') {
+    const wrapper = readBase('scripts/check-m7-native-vercel.mjs');
+    const before = readBase('scripts/check-m7-pwa-contract.mjs');
+    const after = readCurrent('scripts/check-m7-pwa-contract.mjs');
+    if (!existsSync('scripts/check-m7-native-vercel.mjs')
+      && /^(?:\/\/[^\n]*\n)*import '\.\/check-m7-pwa-contract\.mjs';?$/.test(wrapper ?? '')
+      && before === after?.trimEnd()) {
+      return 'node scripts/check-m7-pwa-contract.mjs';
+    }
+  }
+  if (leaf === 'node --test scripts/vercel-ignore-build-regressions.mjs') {
+    const before = readBase('scripts/vercel-ignore-build-regressions.mjs');
+    const after = readCurrent('scripts/retired-deployment-boundary-regressions.mjs');
+    const expected = before?.replace("/^CRON_SECRET\\\\s*=/m", "/^CRON_SECRET\\s*=/m")
+      .replace("  assert.doesNotMatch(env, /^CRON_SECRET\\s*=/m);", "  assert.doesNotMatch(env, /^CRON_SECRET\\s*=/m);\n  assert.match('CRON_SECRET = retired', /^CRON_SECRET\\s*=/m);");
+    if (!existsSync('scripts/vercel-ignore-build-regressions.mjs') && after?.trimEnd() === expected) {
+      return 'node --test scripts/retired-deployment-boundary-regressions.mjs';
+    }
+  }
+  return leaf;
+}
+
 const oldPackage = parseJson(readBase('package.json'), 'main package.json');
 const newPackage = parseJson(readCurrent('package.json'), 'candidate package.json');
 if (oldPackage && newPackage) {
@@ -341,7 +368,7 @@ if (oldPackage && newPackage) {
     }
     const renames = renamedTestPaths();
     for (const [leaf, minimum] of required) {
-      const candidateLeaf = remapDedicatedVitestLeaf(leaf, renames);
+      const candidateLeaf = remapVerifiedProviderRetirementLeaf(remapDedicatedVitestLeaf(leaf, renames));
       if ((present.get(candidateLeaf) || 0) < minimum) {
         failures.push('Mandatory verification leaf removed or weakened: ' + leaf);
       }
