@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { readKindeCandidateDeletionReceipt, type KindeDeletionReceipt } from '../../lib/auth/kindeCandidateAccountDeletion';
+import type { KindeDeletionReceipt } from '../../lib/auth/kindeCandidateAccountDeletion';
 
 const receiptMessage: Record<KindeDeletionReceipt['state'], string> = {
     'not-found': 'Ricevuta non disponibile in questo browser. Lo stato della richiesta non è confermato.',
@@ -8,12 +8,13 @@ const receiptMessage: Record<KindeDeletionReceipt['state'], string> = {
     complete: 'La cancellazione dell’account è stata confermata dal server.',
 };
 
-export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart }: {
+export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVerify }: {
     sessionBusy: boolean; onStart?: (confirmed: boolean) => Promise<void>;
+    onVerify: () => Promise<{ receipt: KindeDeletionReceipt; localPurgePerformed: boolean }>;
 }) {
     const [confirmed, setConfirmed] = useState(false);
     const [pending, setPending] = useState(false);
-    const [status, setStatus] = useState<KindeDeletionReceipt | null>(null);
+    const [status, setStatus] = useState<Awaited<ReturnType<typeof onVerify>> | null>(null);
     const [failed, setFailed] = useState(false);
     const active = useRef(true);
     const running = useRef(false);
@@ -53,13 +54,14 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart }: {
             </>}
             <button type="button" className="btn" disabled={pending || sessionBusy}
                 onClick={() => { void run(async () => {
-                    const value = await readKindeCandidateDeletionReceipt();
+                    const value = await onVerify();
                     if (active.current) setStatus(value);
                 }); }}>
                 Verifica la ricevuta di cancellazione
             </button>
-            {status && <p role="status">{receiptMessage[status.state]}
-                {'receipt' in status && <> Riferimento: <code>{status.receipt}</code>.</>}
+            {status && <p role="status">{receiptMessage[status.receipt.state]}
+                {'receipt' in status.receipt && <> Riferimento: <code>{status.receipt.receipt}</code>.</>}
+                {status.localPurgePerformed && <> La copia locale di questo account è stata rimossa.</>}
             </p>}
             {failed && <p role="alert">Non è stato possibile verificare l’operazione. Puoi controllare la ricevuta prima di riprovare.</p>}
         </details>

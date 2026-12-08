@@ -1,9 +1,17 @@
 import {
-    captureKindeCandidateSessionFence, KindeCandidateBoundaryError, readKindeCandidateJson,
+    captureKindeCandidatePresenceFence, captureKindeCandidateSessionFence,
+    KindeCandidateBoundaryError, readKindeCandidateJson,
 } from './kindeCandidateClient';
+import { readKindeCandidateIdentity } from './kindeCandidateIdentity';
+import { readBrowserValueStrict, removeBrowserValue, writeBrowserJson } from '../sync/browserStorage';
+import { userOwner } from '../sync/owner';
 
 const KINDE_ISSUER = 'https://thelogbook.kinde.com';
 const RECEIPT_REFERENCE = /^[a-f0-9]{16}$/;
+const BINDING_HEADER = 'x-logbook-deletion-receipt-binding';
+const BINDING = /^[a-f0-9]{64}$/;
+const UID = /^k_[A-Za-z0-9_-]{43}$/;
+const LOCAL_DELETION = 'logbook:kinde-account-deletion:v1';
 const OAUTH_PROOF = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const DELETION_OAUTH_FIELDS = [
     'response_type', 'client_id', 'redirect_uri', 'scope', 'audience',
@@ -24,7 +32,7 @@ export async function requestKindeCandidateAccountDeletion({
     stillCurrent, expectedCsrfToken, send = fetch, browserCookies = () => document.cookie,
 }: {
     stillCurrent: () => boolean; expectedCsrfToken: string; send?: typeof fetch; browserCookies?: () => string;
-}): Promise<string> {
+}): Promise<{ authorizationUrl: string; receiptBinding: string }> {
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     if (fence.csrfToken !== expectedCsrfToken) throw new KindeCandidateBoundaryError();
     const signal = AbortSignal.timeout(5000);
@@ -34,8 +42,9 @@ export async function requestKindeCandidateAccountDeletion({
         headers: { Accept: 'application/json', 'X-CSRF-Token': fence.csrfToken },
     });
     if (response.status !== 200 || response.redirected) throw new KindeCandidateBoundaryError(response.status);
+    const receiptBinding = response.headers.get(BINDING_HEADER);
     const fields = objectFields(await readKindeCandidateJson(response, signal));
-    if (!fence.stillCurrent() || signal.aborted || Object.keys(fields).length !== 1
+    if (receiptBinding === null || !BINDING.test(receiptBinding) || !fence.stillCurrent() || signal.aborted || Object.keys(fields).length !== 1
         || typeof fields.authorizationUrl !== 'string' || fields.authorizationUrl.length > 4096) {
         throw new KindeCandidateBoundaryError();
     }
@@ -63,14 +72,17 @@ export async function requestKindeCandidateAccountDeletion({
         || /\s/.test(query.get('audience')!)) {
         throw new KindeCandidateBoundaryError();
     }
-    return url.href;
+    return { authorizationUrl: url.href, receiptBinding };
 }
 
-export async function readKindeCandidateDeletionReceipt(send: typeof fetch = fetch): Promise<KindeDeletionReceipt> {
+export async function readKindeCandidateDeletionReceipt(
+    send: typeof fetch = fetch, receiptBinding?: string,
+): Promise<KindeDeletionReceipt> {
     const signal = AbortSignal.timeout(5000);
     const response = await send('/api/auth/kinde/deletion/status', {
         method: 'GET', credentials: 'same-origin', mode: 'same-origin',
-        cache: 'no-store', redirect: 'error', signal, headers: { Accept: 'application/json' },
+        cache: 'no-store', redirect: 'error', signal,
+        headers: { Accept: 'application/json', ...(receiptBinding && { [BINDING_HEADER]: receiptBinding }) },
     });
     if (response.redirected || (response.status !== 200 && response.status !== 404)) {
         throw new KindeCandidateBoundaryError(response.status);
@@ -88,7 +100,60 @@ export async function readKindeCandidateDeletionReceipt(send: typeof fetch = fet
     }
     if (keys === 'completedAtMs,receipt,state' && fields.state === 'complete'
         && typeof fields.completedAtMs === 'number' && Number.isSafeInteger(fields.completedAtMs) && fields.completedAtMs > 0) {
+        if (receiptBinding !== undefined && (response.headers.get(BINDING_HEADER) !== receiptBinding
+            || fields.receipt !== receiptBinding.slice(0, 16))) throw new KindeCandidateBoundaryError();
         return { state: 'complete', receipt: fields.receipt, completedAtMs: fields.completedAtMs };
     }
     throw new KindeCandidateBoundaryError();
+}
+
+export async function rememberKindeCandidateDeletion(
+    uid: string, receiptBinding: string, stillCurrent: () => boolean,
+): Promise<void> {
+    if (!UID.test(uid) || !BINDING.test(receiptBinding) || !navigator.locks?.request) {
+        throw new KindeCandidateBoundaryError();
+    }
+    await navigator.locks.request(LOCAL_DELETION, () => {
+        if (!stillCurrent()) throw new KindeCandidateBoundaryError();
+        const marker = { uid, receiptBinding };
+        writeBrowserJson(LOCAL_DELETION, marker);
+        if (readBrowserValueStrict(LOCAL_DELETION) !== JSON.stringify(marker)) throw new KindeCandidateBoundaryError();
+    });
+}
+
+/** Only an exact terminal receipt from the original authenticated attempt
+ * permits the signed-out candidate to finish removing the owner archive. */
+export async function recoverKindeCandidateDeletion({
+    stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    stillCurrent: () => boolean; send?: typeof fetch; browserCookies?: () => string;
+}): Promise<{ receipt: KindeDeletionReceipt; localPurgePerformed: boolean }> {
+    const raw = readBrowserValueStrict(LOCAL_DELETION);
+    if (raw === null) return { receipt: await readKindeCandidateDeletionReceipt(send), localPurgePerformed: false };
+    const marker = objectFields(JSON.parse(raw));
+    if (Object.keys(marker).sort().join(',') !== 'receiptBinding,uid'
+        || typeof marker.uid !== 'string' || !UID.test(marker.uid)
+        || typeof marker.receiptBinding !== 'string' || !BINDING.test(marker.receiptBinding)
+        || !navigator.locks?.request) throw new KindeCandidateBoundaryError();
+    const { uid, receiptBinding } = marker;
+    const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
+    const current = () => fence.stillCurrent() && readBrowserValueStrict(LOCAL_DELETION) === raw;
+    if (fence.csrfToken !== null) throw new KindeCandidateBoundaryError();
+
+    // Serialize the marker across tabs independently of the archive lock.
+    // Keep it through failure so a partially fenced purge can be retried.
+    return navigator.locks.request(LOCAL_DELETION, async () => {
+        if (!current()) throw new KindeCandidateBoundaryError();
+        const receipt = await readKindeCandidateDeletionReceipt(send, receiptBinding);
+        if (!current()) throw new KindeCandidateBoundaryError();
+        if (receipt.state !== 'complete') return { receipt, localPurgePerformed: false };
+        const identity = await readKindeCandidateIdentity({ stillCurrent: current, send, browserCookies });
+        if (identity.kind !== 'signed-out' || !current()) throw new KindeCandidateBoundaryError();
+
+        const { purgeCompletedAccountLocalData } = await import('../db/completedAccountLocalPurge');
+        await purgeCompletedAccountLocalData(userOwner(uid), current);
+        if (!current()) throw new KindeCandidateBoundaryError();
+        removeBrowserValue(LOCAL_DELETION);
+        return { receipt, localPurgePerformed: true };
+    });
 }

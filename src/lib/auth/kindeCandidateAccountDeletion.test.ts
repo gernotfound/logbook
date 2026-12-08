@@ -3,8 +3,12 @@ import { readKindeCandidateDeletionReceipt, requestKindeCandidateAccountDeletion
 
 const csrf = 'A'.repeat(43);
 const receipt = 'ab12ab12ab12ab12';
+const binding = receipt.repeat(4);
 const json = (body: Record<string, unknown>, status = 200) =>
-    Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+    Response.json(body, { status, headers: {
+        'cache-control': 'no-store',
+        ...(Object.hasOwn(body, 'authorizationUrl') && { 'x-logbook-deletion-receipt-binding': binding }),
+    } });
 
 function authorization() {
     const url = new URL('https://thelogbook.kinde.com/oauth2/auth');
@@ -32,12 +36,19 @@ describe('Kinde account deletion browser boundary', () => {
         vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
         const url = authorization();
         const send = vi.fn<typeof fetch>().mockResolvedValue(json({ authorizationUrl: url.href }));
-        await expect(request(send)).resolves.toBe(url.href);
+        await expect(request(send)).resolves.toEqual({ authorizationUrl: url.href, receiptBinding: binding });
         expect(send).toHaveBeenCalledWith('/api/auth/kinde/deletion/start', expect.objectContaining({
             method: 'POST', credentials: 'same-origin', redirect: 'error',
             headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
         }));
         expect(send.mock.calls[0]?.[1]?.body).toBeUndefined();
+    });
+
+    it('requires a valid binding before handing the browser an authorization URL', async () => {
+        vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
+        const response = json({ authorizationUrl: authorization().href });
+        response.headers.delete('x-logbook-deletion-receipt-binding');
+        await expect(request(async () => response)).rejects.toThrow();
     });
 
     it('rejects a foreign issuer, an altered callback and duplicate navigation parameters', async () => {
