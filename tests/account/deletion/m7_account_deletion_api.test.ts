@@ -22,7 +22,7 @@ describe('Retired Vercel HTTP routes and Kinde private deletion ingress', () => 
   );
 
   it('can only forward receipt status through the Kinde private service binding', async () => {
-    const kinde = vi.fn(async () => new Response(null, {
+    const kinde = vi.fn(async (_request: Request) => new Response(null, {
       status: 404, headers: { 'cache-control': 'no-store' },
     }));
     const d1 = vi.fn();
