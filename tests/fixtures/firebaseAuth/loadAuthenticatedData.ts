@@ -1,16 +1,16 @@
 import type { User } from 'firebase/auth';
-import { auth, getDb } from '../../lib/firebase';
-import { isHealthConsentCloudWritable } from '../../lib/healthConsent';
-import { DB } from '../../lib/db';
-import { captureSession, isCurrentSession, userOwner } from '../../lib/sync/session';
-import { requireCloudAccountDataKey } from '../../lib/sync/cloudAccountKeyAccess';
-import { useAppStore } from '../../store/useAppStore';
-import { adoptReplicaCheckpoint, readLocal, hydrateLocal, markCloudIntegrityBlocked, completeCloudIntegrityRecovery, IncompleteCloudSnapshotError, markReplicaCheckpointRequired } from '../../lib/sync/localRepository';
-import { checkpointFromCloudDocuments, needsReplicaCheckpoint } from '../../lib/sync/replicaProtocol';
-import { claimReplicaCheckpoint, retireExpiredReplicas } from '../../lib/sync/firebaseReplicaProtocol';
-import { getInitialLocalWorkout } from '../../store/slices/createWorkoutSlice';
-import { markTabSnapshotClean } from '../../lib/sync/tabSnapshotCausality';
-import { recoverWorkoutDeviceIntent } from '../../lib/sync/workoutDeviceIntent';
+import { auth, getDb } from '../../../src/lib/firebase';
+import { isHealthConsentCloudWritable } from '../../../src/lib/healthConsent';
+import { DB } from '../../../src/lib/db';
+import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
+import { requireCloudAccountDataKey } from '../../../src/lib/sync/cloudAccountKeyAccess';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { adoptReplicaCheckpoint, readLocal, hydrateLocal, markCloudIntegrityBlocked, completeCloudIntegrityRecovery, IncompleteCloudSnapshotError, markReplicaCheckpointRequired } from '../../../src/lib/sync/localRepository';
+import { checkpointFromCloudDocuments, needsReplicaCheckpoint } from '../../../src/lib/sync/replicaProtocol';
+import { claimReplicaCheckpoint, retireExpiredReplicas } from '../../../src/lib/sync/firebaseReplicaProtocol';
+import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
+import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
+import { recoverWorkoutDeviceIntent } from '../../../src/lib/sync/workoutDeviceIntent';
 
 type LoadAuthenticatedDataOptions = {
     user: User;

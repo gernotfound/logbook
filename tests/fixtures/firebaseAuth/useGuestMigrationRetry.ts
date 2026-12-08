@@ -1,13 +1,13 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
-import { auth } from '../../lib/firebase';
-import { useAppStore } from '../../store/useAppStore';
-import { isLegalConsentRequiredError, replicateJournal } from '../../lib/sync/replicateJournal';
-import { captureSession, isCurrentSession, userOwner } from '../../lib/sync/session';
-import { beginGuestMigrationIntent } from '../../lib/auth/guestMigrationIntent';
-import { readGuestMigrationSyncWitness } from '../../lib/auth/guestMigrationSyncRecovery';
-import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
-import { safeHardReload } from '../../lib/sync/safeReload';
-import type { GuestMigrationPolicy } from '../AuthContextDef';
+import { auth } from '../../../src/lib/firebase';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { isLegalConsentRequiredError, replicateJournal } from '../../../src/lib/sync/replicateJournal';
+import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
+import { beginGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationIntent';
+import { readGuestMigrationSyncWitness } from '../../../src/lib/auth/guestMigrationSyncRecovery';
+import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
+import { safeHardReload } from '../../../src/lib/sync/safeReload';
+import type { GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef';
 
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type RetryDependencies = {

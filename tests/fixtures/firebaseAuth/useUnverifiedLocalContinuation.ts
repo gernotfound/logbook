@@ -1,10 +1,10 @@
 import { useCallback, type RefObject } from 'react';
-import { auth, signOut } from '../../lib/firebase';
-import { useAppStore } from '../../store/useAppStore';
-import { captureAuthAttemptGuard } from '../../lib/auth/authAttemptGuard';
-import { prepareForReload } from '../../lib/sync/reloadBarrier';
-import { lockVault } from '../../lib/sync/secureArchiveSession';
-import { userOwner } from '../../lib/sync/session';
+import { auth, signOut } from '../../../src/lib/firebase';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { captureAuthAttemptGuard } from '../../../src/lib/auth/authAttemptGuard';
+import { prepareForReload } from '../../../src/lib/sync/reloadBarrier';
+import { lockVault } from '../../../src/lib/sync/secureArchiveSession';
+import { userOwner } from '../../../src/lib/sync/session';
 
 type ContinuationDependencies = {
     isGuestActiveStrict: () => boolean;

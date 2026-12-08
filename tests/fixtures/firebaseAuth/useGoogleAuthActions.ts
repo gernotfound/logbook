@@ -1,12 +1,12 @@
 import { useCallback, type RefObject } from 'react';
-import { auth, provider, signInWithPopup, signInWithRedirect } from '../../lib/firebase';
-import { useAppStore } from '../../store/useAppStore';
-import { AWAITING_REDIRECT_KEY, isCurrentAuthRedirectAttempt, writeAuthRedirectMarker, tryRemoveAuthRedirectMarker } from '../../lib/auth/authRedirectMarker';
-import { beginGuestMigrationIntent, clearGuestMigrationIntent, confirmGuestMigrationCredential, rejectGuestMigrationAuthWaiters } from '../../lib/auth/guestMigrationIntent';
-import { captureAuthAttemptGuard } from '../../lib/auth/authAttemptGuard';
+import { auth, provider, signInWithPopup, signInWithRedirect } from '../../../src/lib/firebase';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { AWAITING_REDIRECT_KEY, isCurrentAuthRedirectAttempt, writeAuthRedirectMarker, tryRemoveAuthRedirectMarker } from '../../../src/lib/auth/authRedirectMarker';
+import { beginGuestMigrationIntent, clearGuestMigrationIntent, confirmGuestMigrationCredential, rejectGuestMigrationAuthWaiters } from '../../../src/lib/auth/guestMigrationIntent';
+import { captureAuthAttemptGuard } from '../../../src/lib/auth/authAttemptGuard';
 import { classifyGooglePopupFailure } from './googlePopup';
-import type { GuestMigrationPolicy } from '../AuthContextDef';
-import type { UserData } from '../../types';
+import type { GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef';
+import type { UserData } from '../../../src/types';
 
 // An auth failure owns only the attempt it started. A stale popup callback
 // must not erase a guest migration intent replaced by a newer login/tab.

@@ -1,16 +1,16 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { User } from 'firebase/auth';
-import { useAppStore } from '../../store/useAppStore';
-import { isLegalConsentRequiredError, replicateJournal } from '../../lib/sync/replicateJournal';
-import { captureSession, isCurrentSession, userOwner } from '../../lib/sync/session';
-import { markTabSnapshotClean } from '../../lib/sync/tabSnapshotCausality';
-import { getInitialLocalWorkout } from '../../store/slices/createWorkoutSlice';
-import { recoverWorkoutDeviceIntent } from '../../lib/sync/workoutDeviceIntent';
-import { readBrowserValueStrict, removeBrowserValue } from '../../lib/sync/browserStorage';
-import { GUEST_SESSION_KEY } from '../../lib/sync/sessionKeys';
-import { readGuestMigrationSyncWitness } from '../../lib/auth/guestMigrationSyncRecovery';
-import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
-import type { UserData } from '../../types';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { isLegalConsentRequiredError, replicateJournal } from '../../../src/lib/sync/replicateJournal';
+import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
+import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
+import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
+import { recoverWorkoutDeviceIntent } from '../../../src/lib/sync/workoutDeviceIntent';
+import { readBrowserValueStrict, removeBrowserValue } from '../../../src/lib/sync/browserStorage';
+import { GUEST_SESSION_KEY } from '../../../src/lib/sync/sessionKeys';
+import { readGuestMigrationSyncWitness } from '../../../src/lib/auth/guestMigrationSyncRecovery';
+import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
+import type { UserData } from '../../../src/types';
 
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type RecoveryDependencies = {
@@ -41,9 +41,9 @@ export async function resumePersistedGuestMigration(
             if (!witness) return false;
             setGuestMigrationStatus('pending');
 
-            let authenticatedEnvelope: Awaited<ReturnType<typeof import('../../lib/sync/localRepository')['readLocal']>>;
+            let authenticatedEnvelope: Awaited<ReturnType<typeof import('../../../src/lib/sync/localRepository')['readLocal']>>;
             try {
-                const { readLocal } = await import('../../lib/sync/localRepository');
+                const { readLocal } = await import('../../../src/lib/sync/localRepository');
                 if (!isCurrentRun()) return true;
                 authenticatedEnvelope = await readLocal(user.uid);
             } catch (error) {
@@ -106,7 +106,7 @@ export async function resumePersistedGuestMigration(
                 // hydration. Never expose an unapplied device write-ahead intent.
                 await recoverWorkoutDeviceIntent(session.owner, () => isCurrentRun() && isCurrentSession(session));
                 if (!isCurrentRun() || !isCurrentSession(session)) return true;
-                const { readLocal } = await import('../../lib/sync/localRepository');
+                const { readLocal } = await import('../../../src/lib/sync/localRepository');
                 const updatedEnvelope = await readLocal(user.uid);
                 if (!updatedEnvelope) throw new Error('Archivio account scomparso durante il recupero workout.');
                 if (!isCurrentRun() || !isCurrentSession(session)) return true;
