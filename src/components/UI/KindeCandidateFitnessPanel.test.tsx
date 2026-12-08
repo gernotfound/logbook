@@ -168,7 +168,29 @@ describe('Kinde account navigation', () => {
         render(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
         expect(open).toHaveBeenCalledOnce();
+    });
+
+    it('drops the old workout editor after an explicit close but not during receipt recheck', () => {
+        const view = render(<KindeCandidateFitnessPanel session={session} management={null} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
+        const previousDraft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
+        fireEvent.change(previousDraft, { target: { value: 'Bozza precedente' } });
+
+        setRealmState({ phase: 'recheck-required', view: trustedView } as typeof ready);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        expect(screen.getByRole('textbox', { name: 'Bozza allenamento', hidden: true })).toBe(previousDraft);
+
+        setRealmState({ phase: 'closed' });
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
+
+        setRealmState(ready);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        const reopenedDraft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
+        expect(reopenedDraft).not.toBe(previousDraft);
+        expect((reopenedDraft as HTMLInputElement).value).toBe('');
     });
 });
