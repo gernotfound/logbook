@@ -128,7 +128,6 @@ describe('trusted data-only erasure receipt retention', () => {
     });
     expect(await recordHealthConsentWithdrawal('a', 3)).toEqual({ status: 'withdrawn', revision: 4 });
     expect(fixture.records.has(markerPath('a'))).toBe(false);
-    expect(fixture.records.has(markerPath('a'))).toBe(false);
     expect(fixture.records.get(consentPath('a'))).toMatchObject({
       uid: 'a', status: 'withdrawn', revision: 4, erasedBeforeRevision: 3,
     });
