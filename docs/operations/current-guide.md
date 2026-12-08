@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — purge locale account senza import Firebase (branch candidato, 08/12/2026)
+
+Le facciate `DB.purgeAllLocalUserData` e `DB.purgeCompletedAccountLocalData` ora importano i moduli locali dedicati, non `_dbBase` che carica Firebase. I controlli originali contro cancellazioni con dati ancora da sincronizzare, revoca pendente e identità concorrenti sono riutilizzati anche dal logout legacy tramite i medesimi helper. Le prove su IndexedDB/chiavi, Web Lock, errori, owner e ripresa restano obbligatorie. **Nessun purge è eseguito automaticamente al semplice ritorno di una ricevuta**: per la finalizzazione server il chiamante deve prima dimostrare `complete` da D1/Recovery. Quest'ultimo collegamento sanitario e lo scheduler CF-06 restano fuori dal GO, non sono attivi.
+
 ## CF-09 — stato corrente e riferimenti per la migrazione
 
 **Vercel eliminato:** il PO ha rimosso il progetto `logbook`; readback del precedente ID `404 Project not found` (08/12/2026). È vietato ricrearlo o riattivare endpoint, cron o deploy. Le vecchie Function non sono più nei sorgenti ([PR #1726](https://github.com/gernotfound/logbook/pull/1726)); Il nuovo controllo M7 respinge ogni configurazione o Function legacy: `vercel.json` e i preparatori del vecchio build sono rimossi, non necessari al target. La verifica del fornitore non dimostra revoca di credenziali Google, rimozione di callback/allowlist esterne o cancellazione di log/copie residue: sono controlli separati e autorizzati.
