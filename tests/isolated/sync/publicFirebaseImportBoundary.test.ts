@@ -214,6 +214,7 @@ describe('public guest static import closure', () => {
         // A lazy import from App still ships a public chunk and can enter the
         // service worker precache. Only the retired provider may import this UI.
         expect(app).not.toContain('LegacyGuestMigrationFailureGate');
+        expect(existsSync('src/components/UI/LegacyGuestMigrationFailureGate.tsx')).toBe(false);
         expect(readFileSync('src/lib/healthConsent.ts', 'utf8'))
             .not.toContain("import('./healthConsentFirebaseTransport')");
         expect(readFileSync('src/store/slices/createSyncSlice.ts', 'utf8'))

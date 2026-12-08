@@ -6,7 +6,7 @@ import { isAccountDeletionPending } from '../../src/lib/sync/accountGate';
 import { useAppStore } from '../../src/store/useAppStore';
 import { UserData } from '../../src/types';
 import { AuthContext } from '../../src/contexts/AuthContextDef';
-import { LegacyGuestMigrationFailureGate } from '../../src/components/UI/LegacyGuestMigrationFailureGate';
+import { LegacyGuestMigrationFailureGate } from './LegacyGuestMigrationFailureGate';
 import { installLegacyJournalWriter } from '../../src/lib/sync/journalTransport';
 
 import { useDialogStore } from '../../src/store/useDialogStore';
