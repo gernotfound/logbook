@@ -12,7 +12,8 @@ import { GUEST_SESSION_KEY } from '../sync/sessionKeys';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 
 // This boundary owns the write fence and the physical device purge only.
-// Account/consent authorization and server-complete evidence stay with db_account.
+// Caller-specific account/consent authorization and trusted completion proof
+// remain outside this device-only eraser, including when Firebase is absent.
 const LOCAL_PURGE_MAX_PASSES = 6;
 
 // Fresh start: obsolete pre-launch global business/Background Sync keys
