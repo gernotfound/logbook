@@ -1,4 +1,4 @@
-import { auth, validatePassword } from '../firebase';
+import { auth, validatePassword } from '../../../src/lib/firebase';
 
 export const PASSWORD_POLICY_SUMMARY =
     'La password non rispetta i requisiti di sicurezza configurati per l’account.';

@@ -1,5 +1,5 @@
-import { auth } from '../firebase';
-import { captureSession, isCurrentSession } from '../sync/session';
+import { auth } from '../../../src/lib/firebase';
+import { captureSession, isCurrentSession } from '../../../src/lib/sync/session';
 
 /** Only for the pre-result/error phase: a successful sign-in changes Auth itself. */
 export function captureAuthAttemptGuard(guestActive: boolean): () => boolean {
