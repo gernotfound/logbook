@@ -98,19 +98,9 @@ if (existsSync('server/accountInactivity.ts')) {
 if (existsSync('api/legacy-service-worker.ts')) failures.push('pre-launch Vercel service-worker retirement endpoint must stay removed');
 if (vercel.functions?.['api/legacy-service-worker.ts']) failures.push('Vercel must not deploy the retired worker endpoint');
 if (vercel.git?.deploymentEnabled !== false) failures.push('Vercel Git automatic deployments must remain disabled for every branch while the legacy project is paused');
-if (vercel.ignoreCommand !== 'node scripts/vercel-ignore-build.mjs') failures.push('Vercel must skip Git deployments that do not change the backend contract');
-if (!existsSync('scripts/vercel-ignore-build.mjs')) failures.push('missing Vercel selective deployment guard');
-else {
-  const vercelIgnoreBuild = readFileSync('scripts/vercel-ignore-build.mjs', 'utf8');
-  for (const requiredPath of ['api', 'server', 'src/lib/legalVersions.ts', 'vercel.json', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.m7-server.json', 'scripts/prepare-vercel-backend-static.mjs']) {
-    if (!vercelIgnoreBuild.includes(`'${requiredPath}'`)) failures.push(`Vercel selective deployment guard missing backend-sensitive path: ${requiredPath}`);
-  }
-  if (!vercelIgnoreBuild.includes('VERCEL_GIT_PREVIOUS_SHA') || !vercelIgnoreBuild.includes('VERCEL_GIT_COMMIT_SHA')) {
-    failures.push('Vercel selective deployment guard must compare against the previous successful deployment SHA');
-  }
-  if (!vercelIgnoreBuild.includes("process.exit(0)") || !vercelIgnoreBuild.includes("process.exit(1)")) {
-    failures.push('Vercel selective deployment guard must skip unchanged frontend-only commits and deploy backend changes');
-  }
+if (Object.hasOwn(vercel, 'ignoreCommand')) failures.push('retired Vercel project must not retain an obsolete selective Git deployment hook');
+if (existsSync('scripts/vercel-ignore-build.mjs') || existsSync('scripts/vercel-ignore-build-regressions.mjs')) {
+  failures.push('retired Vercel selective Git deployment logic must not remain in the repository');
 }
 if (vercel.framework !== null) failures.push('Vercel must use the Other framework preset so Production is backend-only instead of rebuilding the Vite frontend');
 if (vercel.buildCommand !== 'node scripts/prepare-vercel-backend-static.mjs') failures.push('Vercel must override the project build command with the backend-only static-output preparer');

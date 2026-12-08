@@ -7,7 +7,6 @@
   "crons": [],
   "fluid": true,
   "framework": null,
-  "ignoreCommand": "node scripts/vercel-ignore-build.mjs",
   "buildCommand": "node scripts/prepare-vercel-backend-static.mjs",
   "outputDirectory": "vercel-backend-static"
 }

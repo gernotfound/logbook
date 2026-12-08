@@ -18,6 +18,7 @@ void test('native API, cron or Git auto-deploy reintroduction fails the retired-
     [{ ...valid, crons: [{ path: '/api/account-deletion-cron', schedule: '0 3 * * *' }] }, []],
     [{ ...valid, functions: { 'api/account-deletion.ts': { maxDuration: 300 } } }, []],
     [valid, ['account-deletion.ts']],
+    [{ ...valid, ignoreCommand: 'node scripts/vercel-ignore-build.mjs' }, []],
     [{ ...valid, buildCommand: 'vite build' }, []],
     [{ ...valid, outputDirectory: 'dist' }, []],
   ]) assert.notDeepEqual(validateRetiredVercelConfig(candidate[0], candidate[1]), []);
