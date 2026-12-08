@@ -7,8 +7,6 @@ export const retiredDeploymentFiles = Object.freeze([
   'vercel.json',
   'scripts/prepare-vercel-backend-static.mjs',
   'scripts/vercel-ignore-build.mjs',
-  'scripts/vercel-ignore-build-regressions.mjs',
-  'scripts/check-m7-native-vercel.mjs',
 ]);
 
 export function validateRetiredDeploymentSources(presentFiles = [], apiEntries = []) {

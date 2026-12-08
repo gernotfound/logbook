@@ -9,6 +9,10 @@ import { routeCandidateFirstPartyApi } from '../cloudflare/first-party-api-candi
 
 export async function smokeRetiredProviderAndCloudflareCandidate() {
   const failures = inspectRetiredDeploymentSources();
+  const mandatoryPwaLeaf = readFileSync('scripts/check-m7-native-vercel.mjs', 'utf8');
+  if (mandatoryPwaLeaf !== "// Keep the verified CI leaf name; the actual PWA contract is provider-neutral.\nimport './check-m7-pwa-contract.mjs';\n") {
+    failures.push('mandatory M7 CI leaf must invoke the full provider-neutral PWA checker');
+  }
   const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
   const gate = JSON.parse(readFileSync('cloudflare/auth/wrangler.isolated.jsonc', 'utf8'));
   const erasure = JSON.parse(readFileSync('cloudflare/jobs/wrangler.isolated.jsonc', 'utf8'));

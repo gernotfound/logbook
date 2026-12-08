@@ -141,6 +141,7 @@ Il checker automatico M8 protegge direttamente i consumer sotto `src/hooks` e `s
 - MUST: `vite.config.ts` resta una configurazione Vite/PWA; Nitro e Workflow non fanno parte dell'architettura corrente.
 - MUST NOT: reintrodurre Function o cron Vercel per la cancellazione account: gli entrypoint sono stati ritirati da Git e il progetto è stato eliminato. Il percorso Kinde/D1/Recovery candidato mantiene prove di autenticazione recente, diniego, ricevuta, lease, retry e finalizzazione Kinde-last; lo scheduler CF-06 resta inattivo fino a GO specifico.
 - MUST: il contract PWA M7 continua a verificare service worker e manifest.
+- MUST: i due nomi storici dei leaf Node M7 restano come ingressi CI per preservare il confronto con la base; il primo importa esclusivamente il contratto PWA provider-neutral, il secondo contiene solo regressioni sull'assenza dei deployment ritirati. Non sono deploy o script da attivare sui provider.
 - MUST: eventuali modifiche future a `firestore.rules` richiedono test pertinenti e deploy Rules esplicito; il gate repository corrente usa l'emulator e **non** effettua il deploy delle Rules.
 
 ## Semantica del failure
