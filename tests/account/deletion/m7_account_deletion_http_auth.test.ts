@@ -141,7 +141,9 @@ describe('M7 App Check replay protection for account deletion', () => {
       uid: 'user-a',
       auth_time: Math.floor(Date.now() / 1000) - 86_400,
     });
-    await expect(verifyHealthConsentRequester(requesterRequest())).resolves.toEqual({ uid: 'user-a', emailVerified: true });
+    const status = await verifyHealthConsentRequester(requesterRequest());
+    expect(status).toEqual({ uid: 'user-a', emailVerified: false });
+    expect(() => requireVerifiedHealthConsentWrite(status)).toThrow('Indirizzo email non verificato.');
     expect(admin.verifyIdToken).toHaveBeenCalledWith('id-token', true);
     expect(admin.verifyToken).toHaveBeenCalledWith('limited-use-app-check', { consume: true });
   });
