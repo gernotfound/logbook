@@ -155,7 +155,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** UI leggibile in system/light/dark, mobile e safe area; dialoghi tramite `GlobalDialog`/`useDialogStore`. Selettori Zustand stabili e nessuna mutazione dello store globale durante render/recovery React; `useRef(initialValue)` non è lazy initialization.
 - **MUST:** catalogo pubblico in sola lettura client; pubblicazioni reali richiedono input validi e conferma esplicita, senza automatismi legati alla release PWA. Fallback e rollback sono nel [Catalogo](.agents/rules/catalog-operations.md).
 
-**Vercel eliminato (readback 404, 08/12/2026): MUST NOT** riattivare, usare come fallback o deployare. `vercel.json` e M7 sono guardrail anti-reintroduzione. Firebase/Firestore/IAM da ritirare separatamente ([guida](docs/operations/current-guide.md)).
+**Vercel eliminato (readback 404, 08/12/2026): MUST NOT** riattivare, usare come fallback o deployare. Il controllo M7 rifiuta il ripristino di configurazioni e Function legacy. Firebase/Firestore/IAM da ritirare separatamente ([guida](docs/operations/current-guide.md)).
 
 ## Firebase/App Check legacy
 
