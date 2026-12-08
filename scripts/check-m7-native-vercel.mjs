@@ -57,6 +57,10 @@ if (existsSync('src/lib/healthConsentRecovery.ts')) {
 if (/\bverifyHealthErasureStatusRequester\b/.test(readFileSync('server/accountDeletion/httpAuth.ts', 'utf8'))) {
   failures.push('retired Firebase health-erasure GET authorization helper must not reappear');
 }
+if (existsSync('server/accountDeletion/cors.ts')
+  || existsSync('server/accountDeletion/readBoundedJson.ts')) {
+  failures.push('retired Vercel-only request parsing/CORS adapters must not reappear');
+}
 if (existsSync('api/health-data-erasure.ts')
   || vercel.functions?.['api/health-data-erasure.ts']
   || existsSync('src/lib/healthDataErasure.ts')
