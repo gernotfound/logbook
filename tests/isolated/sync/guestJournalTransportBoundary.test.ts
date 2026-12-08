@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { clear } from 'idb-keyval';
+import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../src/lib/firebase', () => {
@@ -100,7 +100,7 @@ describe('Guest journal status without Firebase', () => {
         expect(outcome).toMatchObject({ ok: false, status: 'failed', error: failure });
         // The failure is not an empty archive or permission to reinitialize it.
         readGate.failure = null;
-        expect((await readLocal('guest'))?.data.profile.height).toBe('175');
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
     });
 
     it('does not accept an archive read from a guest generation replaced by another tab', async () => {
@@ -113,12 +113,17 @@ describe('Guest journal status without Firebase', () => {
 
         const saving = DB.saveUserData(initialData);
         await started;
+        const encryptedBefore = await get('logbook:v2:guest');
+        expect(encryptedBefore).toEqual(expect.any(String));
         localStorage.setItem(GUEST_SESSION_KEY, 'replacement-by-other-tab');
         release();
 
         expect(await saving).toMatchObject({ ok: false, status: 'failed' });
         readGate.wait = null;
-        expect((await readLocal('guest'))?.data.profile.height).toBe('175');
+        // The revoked realm must lose the ability to decrypt its vault,
+        // but an aborted read must not destroy the protected durable bytes.
+        await expect(readLocal('guest')).rejects.toMatchObject({ code: 'local-vault-locked' });
+        expect(await get('logbook:v2:guest')).toEqual(encryptedBefore);
     });
 
 });
