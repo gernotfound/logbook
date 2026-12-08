@@ -36,11 +36,7 @@ import { authenticatedIdentitySource } from '../../src/lib/sync/authenticatedIde
 import { installLegacyHealthConsentIdentity } from '../../src/lib/healthConsentLegacyIdentity';
 import { readGuestMigrationSyncRecovery, markGuestMigrationSyncRecovery, clearGuestMigrationSyncRecovery } from '../../src/lib/auth/guestMigrationSyncRecovery';
 
-// These two legacy test-only callbacks belong to the unmounted provider rather
-// than standalone account adapters that could be imported by public code.
-export const readLegacyAuthenticatedIdentity = () => auth.currentUser;
-export const legacyJournalWriter = (data: UserData, revision?: number) =>
-    DB.saveUserData(data as unknown as Record<string, unknown>, revision);
+import { readLegacyAuthenticatedIdentity, legacyJournalWriter } from './legacyAuthCallbacks';
 
 // The legacy provider is test-only in the Kinde-first application. Importing
 // Firebase from a guest component must never install a Firebase UID as owner.
