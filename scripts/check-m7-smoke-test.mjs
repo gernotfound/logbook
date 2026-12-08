@@ -7,12 +7,18 @@ import { validateIsolatedWorkers } from './check-cloudflare-api-isolation.mjs';
 import erasureWorker from '../cloudflare/jobs/health-erasure-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../cloudflare/first-party-api-candidate.mjs';
 
+export function validateMandatoryPwaLeaf(scripts) {
+  const command = scripts?.['test:pwa:m7'];
+  return typeof command === 'string' &&
+    command.startsWith('node scripts/check-m7-pwa-contract.mjs && ')
+    ? []
+    : ['mandatory M7 CI leaf must invoke the full provider-neutral PWA checker'];
+}
+
 export async function smokeRetiredProviderAndCloudflareCandidate() {
   const failures = inspectRetiredDeploymentSources();
-  const mandatoryPwaLeaf = readFileSync('scripts/check-m7-native-vercel.mjs', 'utf8');
-  if (mandatoryPwaLeaf !== "// Keep the verified CI leaf name; the actual PWA contract is provider-neutral.\nimport './check-m7-pwa-contract.mjs';\n") {
-    failures.push('mandatory M7 CI leaf must invoke the full provider-neutral PWA checker');
-  }
+  const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts;
+  failures.push(...validateMandatoryPwaLeaf(scripts));
   const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
   const gate = JSON.parse(readFileSync('cloudflare/auth/wrangler.isolated.jsonc', 'utf8'));
   const erasure = JSON.parse(readFileSync('cloudflare/jobs/wrangler.isolated.jsonc', 'utf8'));

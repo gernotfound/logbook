@@ -49,5 +49,6 @@ void test('dangling symlinks never bypass retired deployment source detection', 
 
 void test('retired cron credentials are not offered in development templates', () => {
   const env = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
-  assert.doesNotMatch(env, /^CRON_SECRET\\s*=/m);
+  assert.doesNotMatch(env, /^CRON_SECRET\s*=/m);
+  assert.match('CRON_SECRET = retired', /^CRON_SECRET\s*=/m);
 });
