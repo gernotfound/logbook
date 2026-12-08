@@ -55,6 +55,11 @@ async function readStatus(send: typeof fetch, stillCurrent: () => boolean): Prom
         || ['opaque', 'opaqueredirect', 'error'].includes(response.type)) {
         throw new KindeCandidateBoundaryError();
     }
+    // Upstream rate-limit/unavailable errors are not identity data. Preserve
+    // their status even when an edge serves an empty or non-JSON error body.
+    if (response.status !== 200 && response.status !== 401) {
+        throw new KindeCandidateBoundaryError(response.status);
+    }
     const data = await readKindeCandidateJson(response);
     if (!stillCurrent()) throw new KindeCandidateBoundaryError();
     if (response.status === 401) {
@@ -65,7 +70,6 @@ async function readStatus(send: typeof fetch, stillCurrent: () => boolean): Prom
         }
         return null;
     }
-    if (response.status !== 200) throw new KindeCandidateBoundaryError(response.status);
     return strictIdentity(data);
 }
 
