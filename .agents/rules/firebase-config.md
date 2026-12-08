@@ -5,7 +5,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato CF-09 (PR #1726 integrata, 08/12/2026):** i sorgenti di tutte le Function Vercel `api/*.ts` sono ritirati dal branch con il relativo cron. `vercel.json` conserva la sospensione Git e il build backend statico; restano i trasporti Firebase browser e il server/test storico, **non** funzionalità account fitness della PWA pubblica. Il workflow Firestore Production, Rules e indici non sono stati dismessi: non modificare dati o provider come conseguenza automatica del ritiro sorgenti. Worker Kinde/D1 erasure candidato non equivale a cron attivo, GO pubblico o dismissione del vecchio deployment.
+**Stato CF-09 (PR #1726 integrata, 08/12/2026):** i sorgenti di tutte le Function Vercel `api/*.ts` e il relativo cron sono ritirati da `main`. `vercel.json` conserva la sospensione Git e il build backend statico; restano i trasporti Firebase browser e il server/test storico, **non** funzionalità account fitness della PWA pubblica. Il workflow Firestore Production, Rules e indici non sono stati dismessi: non modificare dati o provider come conseguenza automatica del ritiro sorgenti. Il Worker erasure Kinde/D1 candidato non equivale a cron attivo o GO pubblico. Il progetto Vercel è stato poi eliminato dal PO, senza implicare dismissione di Firebase.
 
 **Perimetro corrente verificato nel repository (04/12/2026):** `src/main.tsx` monta guest locale e Kinde identity-only, mentre il frontend pubblico è definito in `cloudflare/wrangler.jsonc`. Gli header/CSP degli Static Assets Cloudflare sono nella sorgente `cloudflare/_headers`, copiata in `dist/_headers` da `scripts/build-cloudflare-assets.mjs`. `firebase.json` conserva soltanto Rules e indici Firestore; il workflow e la configurazione Hosting sono ritirati dal repository. Al readback GitHub antecedente alla rimozione, il workflow Hosting era `disabled_manually`; il workflow Cloudflare Static Assets era attivo. Gli stati del provider e le risposte HTTP richiedono comunque verifiche live separate. **Non riabilitare Hosting Firebase o modificare i provider su queste sole evidenze.**
 
@@ -204,7 +204,7 @@ La verifica finale legge nuovamente Rules, indici e operation dal provider; le R
 
 Root app shell, `index.html`, manifest, service worker e Workbox devono essere esplicitamente revalidati/no-store; soltanto gli asset fingerprinted sotto `/assets/` sono immutable.
 
-**NOTE storica (progetto eliminato):** al tempo distinguere il framework configurato nel progetto Vercel dall'output effettivo del deployment. Il `framework: null` dichiarato in `vercel.json` non prova da solo l'output Production, così come un'impostazione Vite nel dashboard non dimostra che il frontend sia stato pubblicato. Per modifiche al backend o al selettore deploy confrontare configurazione risolta, artefatti effettivamente serviti e comportamento HTTP autorizzato; non cambiare impostazioni sulla sola differenza nominale.
+**NOTE storica (progetto eliminato):** prima della dismissione era necessario distinguere il framework configurato nel progetto Vercel dall'output effettivo del deployment. Il `framework: null` dichiarato in `vercel.json` non prova da solo l'output Production, così come un'impostazione Vite nel dashboard non dimostra che il frontend sia stato pubblicato. Per modifiche al backend o al selettore deploy confrontare configurazione risolta, artefatti effettivamente serviti e comportamento HTTP autorizzato; non cambiare impostazioni sulla sola differenza nominale.
 
 ## Vercel — progetto eliminato; guardrail repository residuo
 
@@ -213,7 +213,7 @@ Root app shell, `index.html`, manifest, service worker e Workbox devono essere e
 Non riattivare Vercel senza mandato specifico. Il selettore Git `scripts/vercel-ignore-build.mjs` è ritirato insieme all'`ignoreCommand`, perché il deployment Git è disabilitato. Il test M7 già obbligatorio `scripts/vercel-ignore-build-regressions.mjs` conserva il percorso storico ma verifica ora l'assenza del selettore, il blocco Git e l'output inerte, anziché invocare il vecchio deployment. Conservare il guardrail CI che rifiuta la reintroduzione di Function, cron, build frontend e selector legacy. Il progetto Vercel è già eliminato; la pulizia delle credenziali IAM esterne, di eventuali allowlist OAuth e dei residui Firebase richiede inventario e autorizzazioni distinte.
 ## Sicurezza HTTP
 
-Gli header degli Static Assets Cloudflare derivano da `cloudflare/_headers` durante `scripts/build-cloudflare-assets.mjs`. `vercel.json` disciplina il routing/runtime del backend Vercel legacy; `firebase.json` disciplina soltanto Firestore. Verificare gateway, artefatto `_headers` e risposte effettivamente servite; non inferire lo stato dei provider dal repository.
+Gli header degli Static Assets Cloudflare derivano da `cloudflare/_headers` durante `scripts/build-cloudflare-assets.mjs`. `vercel.json` è oggi soltanto un guardrail di repository contro la reintroduzione del backend Vercel eliminato; `firebase.json` disciplina soltanto Firestore. Verificare gateway, artefatto `_headers` e risposte effettivamente servite; non inferire lo stato dei provider dal repository.
 
 ## File di credenziali
 
