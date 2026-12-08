@@ -40,6 +40,10 @@ Il lavoro di semplificazione Recovery riusa il fence e la generazione della D1 i
 
 Il gate locale rilegge l'envelope cifrato dopo l'ultimo accesso trusted Kinde e verifica snapshot invariato e lease ancora valido prima della callback. La diagnostica read-only della replica offline confronta il journal dopo l'ultimo accesso, anche quando era vuoto. Tre regressioni su edit concorrente durante la risposta di consenso: journal originario vuoto o non vuoto, nessuna ricevuta inventata, nessuna sovrascrittura della modifica concorrente. Realm e submit consumano lo snapshot attestato; il guard del commit ordinario verifica la stessa incarnazione, lease, consenso e assenza di barriere dentro IndexedDB, preservando il merge di edit compatibili sul medesimo writer. Tre regressioni ulteriori su fence integrità, checkpoint scaduto e modifica indipendente concorrente. Le osservazioni non sono lock cross-tab né permessi per un futuro writer; rimangono i gate CAS e receipt.
 
+## CF-05 — Backup e ripristino dalle impostazioni del candidato
+
+Le impostazioni account restano montate durante un’operazione che sospende l’archivio fitness. Il pannello può così offrire il download dopo la preparazione esplicita e mostrare l’esito del ripristino dopo la verifica della ricevuta. Gli editor e l’export CSV del realm sospeso sono rimossi. I pannelli restano vincolati alla sessione e all’owner del candidato. La regressione browser usa un download effettivo, due profili indipendenti e ricevute D1 su fixture sintetiche. Il bootstrap pubblico rimane identity-only.
+
 ## CF-04 — ripresa del journal cifrato in più batch (06/12/2026)
 
 La [PR #1706](https://github.com/gernotfound/logbook/pull/1706) introduce nel percorso candidato Kinde la ripresa, entro un budget limitato, di più batch D1 consecutivi da un journal cifrato **già durevole**. Ogni batch mantiene la ricevuta server e l'ACK IndexedDB atomico; nuovi edit concorrenti, errori, cambio sessione/consenso/replica o mancato progresso lasciano le modifiche in attesa, senza cancellazioni. Regressione sintetica su nove mesi di nutrizione in due batch, oltre alla prova preesistente per edit concorrenti.

@@ -54,6 +54,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
     const nutritionId = useId();
     const dataId = useId();
     const { phase } = realm.state;
+    const showSettings = settingsOpen && (phase === 'ready' || phase === 'closed');
     const run = (action: () => Promise<void>) => {
         setFailed(false);
         void action().catch(() => setFailed(true));
@@ -62,7 +63,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
     return (
         <section aria-label="Archivio account cifrato">
             {phase === 'closed' ? (
-                <>
+                !showSettings && <>
                     <button type="button" className="btn btn-primary" disabled={session.busy}
                         onClick={() => {
                             setSection('home');
@@ -98,15 +99,6 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                                         onNavigate={setSection} onOpenSettings={() => setSettingsOpen(true)} />
                                 </div>
                             </div>
-                            {settingsOpen && (
-                                <div className="kinde-candidate-app-content">
-                                    <KindeCandidateSettings management={management} busy={session.busy}
-                                        dataExports={<KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
-                                        onBack={() => setSettingsOpen(false)}
-                                        onCloseArchive={() => { setSettingsOpen(false); realm.suspend(); }}
-                                        onLogout={session.logout} />
-                                </div>
-                            )}
                         </div>
                     )}
                     {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <>
@@ -168,6 +160,19 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         setActiveTab={tab => { setSettingsOpen(false); setSection(tab as Section); }}
                         hasNutritionConflict={!!realm.state.snapshot.data.pendingConflicts?.nutritionPlanning} />}
                 </>
+            )}
+            {/* Account operations close the fitness realm while they work.
+                Keep the settings subtree mounted so the operation can present its result. */}
+            {showSettings && (
+                <div className="kinde-candidate-app">
+                    <div className="kinde-candidate-app-content">
+                        <KindeCandidateSettings management={management} busy={session.busy}
+                            dataExports={phase === 'ready' && <KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
+                            onBack={() => setSettingsOpen(false)}
+                            onCloseArchive={phase === 'ready' ? () => { setSettingsOpen(false); realm.suspend(); } : undefined}
+                            onLogout={session.logout} />
+                    </div>
+                </div>
             )}
             {(failed || phase === 'unavailable') && (
                 <p role="alert">Impossibile verificare l’archivio. Riprova dopo aver verificato la sessione.</p>

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '../fixtures';
 import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive } from './kindeReplicaFixture';
@@ -83,5 +84,61 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
         expect(receipts()).toBe(2);
         expect(tokenExchanges()).toBe(4);
+    });
+});
+
+test('downloads and restores a Kinde account backup from Settings across two profiles', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await first.getByLabel(/^Altezza/).fill('184');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(1);
+
+        // Reopen against the confirmed checkpoint before asking the UI to prepare a backup.
+        await first.reload();
+        await openKindeAccountArchive(first, 'home');
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: 'Prepara backup JSON' }).click();
+        const downloadLink = first.getByRole('link', { name: 'Scarica backup JSON' });
+        await expect(downloadLink).toBeVisible();
+        const [download] = await Promise.all([first.waitForEvent('download'), downloadLink.click()]);
+        const backup = await readFile(await download.path());
+        expect(JSON.parse(backup.toString('utf8'))).toMatchObject({
+            format: 'logbook-backup', version: 3, type: 'backup',
+            coverage: { scope: 'cloud-and-device' }, userData: { profile: { height: '184' } },
+        });
+        expect(receipts()).toBe(1);
+
+        await signIn(second);
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
+        await second.getByLabel(/^Altezza/).fill('181');
+        await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(2);
+
+        // Open Settings with an active realm again to exercise the restore's suspension.
+        await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
+        await openKindeAccountArchive(first, 'home');
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        const restore = first.getByRole('button', { name: 'Avvia ripristino' });
+        await first.getByLabel('File backup JSON').setInputFiles({
+            name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup,
+        });
+        await expect(restore).toBeDisabled();
+        await first.getByRole('checkbox', { name: /Confermo di voler ripristinare/ }).check();
+        await restore.click();
+        await expect(first.getByText('Ripristino confermato dal server e journal locale senza operazioni in attesa.')).toBeVisible();
+        await expect.poll(receipts).toBe(3);
+
+        await second.reload();
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
+        expect(receipts()).toBe(3);
     });
 });

@@ -117,6 +117,27 @@ describe('Kinde account navigation', () => {
         expect(session.logout).toHaveBeenCalledOnce();
     });
 
+    it('keeps the active account operation mounted when busy closes the fitness realm', () => {
+        const management = <label>Operazione account<input /></label>;
+        const view = render(<KindeCandidateFitnessPanel session={session} management={management} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+        const operation = screen.getByRole('textbox', { name: 'Operazione account' });
+        fireEvent.change(operation, { target: { value: 'File in elaborazione' } });
+
+        setRealmState({ phase: 'closed' });
+        view.rerender(<KindeCandidateFitnessPanel session={{ ...session, busy: true }} management={management} />);
+        expect(screen.getByRole('textbox', { name: 'Operazione account' })).toBe(operation);
+        expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Prepara file CSV' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Chiudi archivio account' })).toBeNull();
+
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={management} />);
+        expect(screen.getByRole('textbox', { name: 'Operazione account' })).toBe(operation);
+        expect(operation).toHaveProperty('value', 'File in elaborazione');
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
+        expect(screen.getByRole('button', { name: 'Apri archivio account' })).toBeDefined();
+    });
+
     it('hides health, navigation and Settings during a required receipt recheck', () => {
         const view = render(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
