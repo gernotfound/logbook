@@ -1,6 +1,6 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
-**Aggiornamento provider 08/12/2026:** il progetto Vercel `logbook` è stato eliminato dal PO; il suo ID censito restituisce `404 Project not found` nell'account Vercel interrogato. Gli stati «backend sospeso» nei checkpoint sottostanti sono storici. Questo non cambia né attesta la configurazione Cloudflare live, il GO fitness, la retention Vercel o la revoca di credenziali/allowlist esterne. [Guida corrente](current-guide.md) · [Registro servizi](external-services-register.md).
+**Nota di lettura 08/12/2026:** il precedente provider di deploy è eliminato; le sue descrizioni nei checkpoint sono storiche e non autorizzano riattivazioni. Per lo stato operativo usare la [guida corrente](current-guide.md) e il [registro servizi](external-services-register.md), verificando sempre il provider competente.
 
 **Decisione PO 06/12/2026 — perimetro corrente:** rollback storico D1 completo/selettivo ritirato, inclusi replay post-bookmark e barriera specifica. Le prove e indicazioni datate relative al ripristino rimangono storiche, non lavori da riprendere. Restano protezioni indipendenti, custodia KEK, continuità essenziale e gate fitness. Fonte: [CF-08](cloudflare-d1-recovery.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063).
 

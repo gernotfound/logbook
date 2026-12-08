@@ -4,7 +4,7 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
-## CF-09 — purge locale account senza import Firebase (branch candidato, 08/12/2026)
+## CF-09 — purge locale account senza import Firebase (integrato, PR #1737)
 
 Le facciate `DB.purgeAllLocalUserData` e `DB.purgeCompletedAccountLocalData` ora importano i moduli locali dedicati, non `_dbBase` che carica Firebase. I controlli originali contro cancellazioni con dati ancora da sincronizzare, revoca pendente e identità concorrenti sono riutilizzati anche dal logout legacy tramite i medesimi helper. Le prove su IndexedDB/chiavi, Web Lock, errori, owner e ripresa restano obbligatorie. **Nessun purge è eseguito automaticamente al semplice ritorno di una ricevuta**: per la finalizzazione server il chiamante deve prima dimostrare `complete` da D1/Recovery. Quest'ultimo collegamento sanitario e lo scheduler CF-06 restano fuori dal GO, non sono attivi.
 
@@ -14,7 +14,9 @@ Le facciate `DB.purgeAllLocalUserData` e `DB.purgeCompletedAccountLocalData` ora
 
 **Frontend pubblico:** guest locale + Kinde identity-only, nessun accesso account fitness e nessun fallback Firebase. La build esclude i moduli provider legacy e azzera le configurazioni ereditate; il catalogo usa l'adapter Static Assets nei percorsi aggiornati. Firebase Auth/Firestore/App Check, Rules e test isolati rimasti non diventano servizi pubblici. I ritiri CF-09 sono documentati nelle [PR #1724](https://github.com/gernotfound/logbook/pull/1724), [#1725](https://github.com/gernotfound/logbook/pull/1725), [#1726](https://github.com/gernotfound/logbook/pull/1726), [#1727](https://github.com/gernotfound/logbook/pull/1727), [#1729](https://github.com/gernotfound/logbook/pull/1729) e [#1732](https://github.com/gernotfound/logbook/pull/1732), senza duplicarne i checkpoint.
 
-**Ultimo taglio Git integrato:** la [PR #1734](https://github.com/gernotfound/logbook/pull/1734) ha ritirato `server/accountDeletion/httpAuth.ts` e l'accessor App Check Admin senza chiamanti. La suite HTTP M7 conserva invece prove Kinde di autenticazione recente, CSRF, sessione e ricevute; la sua rimozione non autorizza cancellazione o GO.
+**Ritiro dell'HTTP Firebase già integrato:** la [PR #1734](https://github.com/gernotfound/logbook/pull/1734) ha ritirato `server/accountDeletion/httpAuth.ts` e l'accessor App Check Admin senza chiamanti. La suite HTTP M7 conserva invece prove Kinde di autenticazione recente, CSRF, sessione e ricevute; la sua rimozione non autorizza cancellazione o GO.
+
+**Altri tagli CF-09 già integrati:** la [PR #1733](https://github.com/gernotfound/logbook/pull/1733) ha eliminato lo scaffold del deployment dismesso; la [#1737](https://github.com/gernotfound/logbook/pull/1737) ha isolato il purge locale da Firebase e la [#1738](https://github.com/gernotfound/logbook/pull/1738) ha aggiunto regressioni sul divieto di rete guest. Questi merge non sono GO fitness né dismissioni Firebase.
 
 **Contratti da preservare:** sessione e reautenticazione Kinde con CSRF/state/nonce/PKCE, consenso distinto guest/account, chiavi separate, journal cifrato durevole, ACK autentici, diritti, receipt e cancellazione finale con Recovery indipendente. I Worker candidati per consenso, deletion ed erasure e il loro scheduler non autorizzano GO Production; operazioni IAM/credenziali, provider o dati richiedono mandato specifico. Stato e criteri nella [#1063](https://github.com/gernotfound/logbook/issues/1063). Le evidenze dei tagli intermedi rimangono nella cronologia Git e nelle PR, **non** sono un backlog da riaprire.
 
@@ -49,40 +51,9 @@ Quando il bootstrap osserva un journal già vuoto e nessun intento D1 sigillato,
 **Decisione operativa SEC-1 (05/12/2026, conferma successiva del PO):** la copia esterna della KEK è stata **verificata personalmente dal custode** secondo la sua dichiarazione; il proprietario chiede esplicitamente **di non effettuare un'altra attestazione SEC-1C**. Il risultato è **accettato come dichiarazione del custode**, non come test crittografico live osservato dagli agenti. Evitare nuove richieste di token, accesso alla chiave o cerimonie Wrangler. Fonte canonica e condizioni eccezionali di riapertura: [registro SEC-1A–D](cloudflare-d1-recovery.md#primo-campione-e-custodia). Gli altri gate C3/Recovery e il GO fitness restano separati.
 
 
-## Evidenza storica REST-1/2 — 06/12/2026 (requisito ritirato)
+## Checkpoint storici REST — non operativi
 
-Le PR [#1700](https://github.com/gernotfound/logbook/pull/1700) e [#1702](https://github.com/gernotfound/logbook/pull/1702) hanno verificato i limiti delle diagnostiche storiche e il controllo dei writer; [#1703](https://github.com/gernotfound/logbook/pull/1703) ha corretto il preflight CF-07 (gate [#47591106703](https://github.com/gernotfound/logbook/actions/runs/47591106703)). Il rollback D1, il confronto storico e la ricostruzione delle scritture sono ritirati; le prove originali restano nelle PR, non nel backlog. Il gate writer rimane valido per le mutazioni ordinarie. Nessun GO sanitario; stati C0–C6 e lavori attivi nella #1063, SEC-1C non ripetere.
-
-## Checkpoint di integrazione — 05/12/2026 (storico, non GO)
-
-La [PR #1700](https://github.com/gernotfound/logbook/pull/1700) è integrata con
-squash su [`main 319e5f45`](https://github.com/gernotfound/logbook/commit/319e5f45ec4fa6f5ffee22bba4eea5c2bfc257db),
-versione **2.936.0**, con controllo offline REST-1/REST-2 e inventario dei
-writer. [CI candidata #47538121489](https://github.com/gernotfound/logbook/actions/runs/47538121489)
-**SUCCESS 20/20** applicabili; [Main Release Gate #47540453173](https://github.com/gernotfound/logbook/actions/runs/47540453173)
-**SUCCESS** sullo SHA integrato. CodeQL, catena di deployment e readback
-runtime restano verifiche **distinte** dal Main Release Gate: gli esiti
-operativi aggiornati sono registrati nella [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
-Le D1 applicativa e Recovery avevano al precedente readback **23/5 migrazioni**,
-Recovery sigillata/generazione 1; nessuna nuova chiave, modifica dati o
-attivazione fitness deriva dal merge. Il proxy pubblico continua a imporre
-hard-404 per tutte le route D1. **Nessun GO sanitario**.
-
-**Audit dei risultati già integrati:** recupero registrazione guest [#1668](https://github.com/gernotfound/logbook/pull/1668),
-ripresa degli import [#1674](https://github.com/gernotfound/logbook/pull/1674),
-completamento cifrato [#1675](https://github.com/gernotfound/logbook/pull/1675),
-journal dopo trasferimento [#1677](https://github.com/gernotfound/logbook/pull/1677),
-guard AuthGate [#1684](https://github.com/gernotfound/logbook/pull/1684),
-floor esterno del pin Recovery [#1697](https://github.com/gernotfound/logbook/pull/1697)
-e controlli REST-4 sugli archivi [#1698](https://github.com/gernotfound/logbook/pull/1698)
-sono **codice integrato, non collaudo sanitario reale**.
-Non ricreare branch né ripetere queste prove senza nuovi fatti invalidanti.
-Le lacune attive dopo la decisione PO sono **REST-1/2/4** (continuità essenziale e protezioni fail-closed, non rollback storico), **C4** (ammissione trusted del
-solo owner autorizzato), **C1/C2** (prove Kinde e dati cifrati) e **C5**
-(continuità essenziale, rollback del solo codice compatibile, quote e dispositivi); nessuna di queste lacune autorizza unseal,
-Time Travel, export D1, accesso fitness o una nuova verifica SEC-1C della KEK.
-Per gli stati correnti C0–C6 consultare la [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
-Questo è un checkpoint datato: riconfermare GitHub e Cloudflare prima di agire.
+Il rollback storico D1 e il replay post-bookmark sono stati esplicitamente ritirati dal PO. Le prove e i limiti riscontrati nelle [PR #1700](https://github.com/gernotfound/logbook/pull/1700), [#1702](https://github.com/gernotfound/logbook/pull/1702) e [#1703](https://github.com/gernotfound/logbook/pull/1703) restano consultabili nella cronologia Git; non costituiscono un backlog. Conservare il gate writer per le mutazioni ordinarie. Per i requisiti attivi e il GO usare [#1063](https://github.com/gernotfound/logbook/issues/1063), senza riaprire automaticamente la verifica SEC-1C.
 
 ## C0/C4 — prova di non esposizione fitness a ogni rilascio (integrata, solo anonima)
 
@@ -130,16 +101,7 @@ non autorizza il fitness pubblico.
 
 ## Infrastruttura Cloudflare — readback del 04/12/2026 (checkpoint, non GO)
 
-**Baseline GitHub osservata:** `main 4e5e165b`, versione `2.924.0`. La [CI su main](https://github.com/gernotfound/logbook/actions/runs/47419096876) e i workflow [API/AuthGate](https://github.com/gernotfound/logbook/actions/runs/47419625306), [Kinde](https://github.com/gernotfound/logbook/actions/runs/47419707601) e [Static Assets/smoke](https://github.com/gernotfound/logbook/actions/runs/47419817695) risultano `success` **per questo SHA**, non per i commit successivi. Cloudflare ha restituito un deployment al **100%** per ciascuno dei quattro Worker TheLogBook; CI, versione Worker e smoke non attestano un login completo, il fitness o un restore.
-
-| Confine | Provider letto, 04/12/2026 | Limite della prova |
-| --- | --- | --- |
-| Ingresso pubblico | Custom Domain `thelogbook.me` associato a `thelogbook-frontend`; Worker Static Assets con binding `KINDE_HTTP` e `D1_API`, nessuna Workers Route di zona. | `src/main.tsx` monta guest e Kinde identity-only; `cloudflare/auth-proxy.mjs` accetta solo l'ingresso Kinde e respinge le route fitness con `404` **per contratto di codice**. Il binding D1 non è un permesso fitness e non sostituisce un nuovo smoke HTTP. |
-| Worker privati | `thelogbook-api-isolated`, `thelogbook-cf03-auth-gate-isolated` e `thelogbook-cf03-kinde-http-isolated`: `DB` applicativa e `RECOVERY_DB` indipendente su tutti e tre; `AUTH_GATE` dall'API e da Kinde. `workers.dev`, preview e cron disabilitati. | La KEK `CLOUD_ACCOUNT_KEK_V1` è presente sull'API solo come binding `secret_text`; non sono stati letti valore, identità, dati salute o prova di recuperabilità. Il job CF-06 è manifesto/codice candidato, non un quinto Worker TheLogBook schedulato. |
-| D1 Production | D1 applicativa: **23 migrazioni**, ultima `0023_guest_registration_recovery.sql`; verificata anche la presenza della tabella `kinde_guest_registration_bindings` e dei suoi **quattro trigger** tramite lettura DDL, coerenti con il file SQL della 0023. D1 Recovery separata: **5 migrazioni**, `sealed/generation=1`. Entrambe dichiarano `jurisdiction=eu` e rispondono all'endpoint GET bookmark Time Travel. | `0023` è già applicata. Il workflow `cloudflare-d1-production-migrations.yml` è manuale e pinnato a `0023`: non rieseguirlo per routine, non scrive Recovery. La presenza del bookmark non dimostra restore sicuro né recuperabilità di KEK, dati o marker; nessuna prova di backup/restore, operatività fitness o residenza end-to-end degli altri servizi. |
-| Zona e dominio | Zona Cloudflare `active`, piano **Free Website**, `Always Use HTTPS=on`, SSL `full`, TLS minimo 1.2, HSTS `max-age=2592000` senza subdomain/preload. DNSSEC `pending`; NS Cloudflare e record DNS mail IONOS presenti. | `pending` attesta la firma Cloudflare, **non** la catena validata né il DS al parent `.me` nella lettura odierna. Stato del registrar, Domain Guard e costi non verificati qui; la quota economica **Workers Free** e i consumi non si deducono dal piano della zona. Nessuna pubblicazione DS o modifica DNS autorizzata. |
-
-**Per agire:** riconfermare HEAD, workflow, binding/secret per nome e tipo, ledger/schema delle due D1, Recovery/pin, route, quote, DNSSEC al parent e permessi presso le rispettive fonti. Le procedure di [Recovery](cloudflare-d1-recovery.md), [capacità Free](cf00-free-capacity.md) e [DNSSEC/HSTS](cloudflare-workers-migration.md#host-1--dnssec-cloudflare-firmato-in-attesa-del-ds-ionos-02122026) rimangono soggette ai propri gate e ai GO distinti del proprietario. **Nessun deploy, reset, restore, cron, apertura fitness o variazione DNS deriva da questo readback.**
+**Solo evidenza storica:** al 04/12 il frontend e tre Worker privati risultavano separati, con binding D1 applicativa/Recovery distinti e ingressi fitness ancora chiusi; il ledger D1 era 23/5. La topologia e le limitazioni dell'attestazione sono conservate nel [censimento CF-00](cf00-free-capacity.md) e nel [registro Cloudflare](cloudflare-current-state.md). Prima di qualsiasi intervento verificare nuovamente Worker, DNS, binding, schema/ledger, Recovery e permessi sul provider: nessun checkpoint storico autorizza migrazioni, pubblicazioni o GO.
 
 ## Semplificazioni integrate nel codice candidato — 04/12/2026
 
