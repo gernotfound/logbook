@@ -1,6 +1,6 @@
 # TheLogBook — migrazione Cloudflare: runbook e checkpoint storici
 
-**Stato provider successivo ai checkpoint (08/12/2026):** il progetto Vercel `logbook` è stato eliminato dal PO; il readback sull'ID noto restituisce `404 Project not found`. Le righe storiche che lo descrivono sospeso non costituiscono indicazioni operative correnti. La rimozione non dismette Firebase/Firestore, non certifica retention/credenziali esterne e non autorizza il GO fitness. [Guida](current-guide.md) · [Registro](external-services-register.md).
+**Nota storica 08/12/2026:** il vecchio provider di deploy è eliminato; i checkpoint di sospensione non sono istruzioni operative. Questo non dismette Firebase/Firestore né autorizza il fitness. Stato attivo nella [guida](current-guide.md), evidenze datate nel [registro](external-services-register.md).
 
 **Decisione PO 06/12/2026 — perimetro corrente:** rollback storico D1 completo/selettivo ritirato, inclusi replay post-bookmark e barriera specifica. Le prove e indicazioni datate relative al ripristino rimangono storiche, non lavori da riprendere. Restano protezioni indipendenti, custodia KEK, continuità essenziale e gate fitness. Fonte: [CF-08](cloudflare-d1-recovery.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
