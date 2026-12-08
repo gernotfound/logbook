@@ -12,7 +12,8 @@ import { GUEST_SESSION_KEY } from '../sync/sessionKeys';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 
 // This boundary owns the write fence and the physical device purge only.
-// Account/consent authorization and server-complete evidence stay with db_account.
+// Authorization and trusted completion proof remain caller responsibilities;
+// this module owns only owner-scoped physical deletion and recovery.
 const LOCAL_PURGE_MAX_PASSES = 6;
 
 // Fresh start: obsolete pre-launch global business/Background Sync keys

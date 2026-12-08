@@ -1,7 +1,5 @@
-import { isLocalPurgePending } from '../sync/localPurgeFence';
 import { purgeOwnerLocalData } from './ownerLocalPurge';
 import { assertPurgeIdentitySafe } from './ownerPurgeIdentityFence';
-import { purgeGuestLocalData } from './guestLocalPurge';
 import {
     ACCOUNT_DELETION_HTTP_TIMEOUT_MS, AccountDeletionRequestTimeoutError,
     appCheckToken, requestServerDeletion, fetchAccountDeletionStatus,
@@ -17,10 +15,9 @@ import { auth, getDb, waitForPendingWrites, signOut } from '../firebase';
 import { withTimeout } from './db_core';
 import { assertDeletionDeadlineActive, withDeletionDeadline } from '../deletionDeadline';
 import { readBrowserValueStrict } from '../sync/browserStorage';
-import { storageOwner, captureSession, isCurrentSession, isActiveGuestSession } from '../sync/session';
+import { captureSession, isCurrentSession, isActiveGuestSession } from '../sync/session';
 import {
     clearAccountDeletion,
-    isAccountDeletionPending,
     listPendingAccountDeletions,
     markAccountDeletion,
     readAccountDeletionMarker,
@@ -41,101 +38,12 @@ export type AccountDeletionContext = AccountDeletionCompletionContext & {
     cancelPendingSyncs: () => void;
 };
 
-class HealthConsentTransitionPendingError extends Error {
-    constructor() {
-        super('La revoca o la nuova accettazione dei dati salute non è ancora riconciliata. Per non perdere la richiesta, completa la verifica prima di uscire.');
-        this.name = 'HealthConsentTransitionPendingError';
-    }
-}
-
-function assertOrdinaryPurgeAllowed(owner: string): void {
-    // A sign-out or an ordinary purge must not erase the only durable copy
-    // of a withdrawal not yet confirmed by the trusted server.
-    const consent = readBrowserValueStrict(`logbook:v2:${owner}:health-consent-withdrawal`);
-    if (consent !== null && consent !== 'withdrawn') {
-        throw new HealthConsentTransitionPendingError();
-    }
-    if (owner.startsWith('user:') && isAccountDeletionPending(owner)) {
-        throw new Error('Cancellazione account in sospeso: i dati locali devono restare disponibili per il recupero.');
-    }
-}
-
-/** A new server consent epoch never authorizes discarding an older offline journal. */
-async function assertNoOutdatedConsentJournal(owner: string): Promise<void> {
-    if (!owner.startsWith('user:')) return;
-    const generation = readBrowserValueStrict(`logbook:v2:${owner}:health-consent-generation`);
-    const withdrawal = readBrowserValueStrict(`logbook:v2:${owner}:health-consent-withdrawal`);
-    if (generation === null && withdrawal !== 'withdrawn') return;
-    if (generation !== null && (!/^[1-9]\d*$/.test(generation) || !Number.isSafeInteger(Number(generation)))) {
-        throw new HealthConsentTransitionPendingError();
-    }
-    const { readLocal } = await import('../sync/localRepository');
-    const envelope = await readLocal(owner);
-    if (envelope?.pending.length && (withdrawal === 'withdrawn'
-        || (generation !== null && (envelope.consentRevision ?? 0) !== Number(generation)))) {
-        throw new HealthConsentTransitionPendingError();
-    }
-}
-
-export async function purgeAllLocalUserData(owner = storageOwner()) {
-    if (owner === 'guest') return purgeGuestLocalData();
-    // Recovery of a previously started purge must never require an archive
-    // that may already be partially deleted.
-    if (isLocalPurgePending(owner)) {
-        return purgeOwnerLocalData(owner, true, {
-            preflight: async () => {},
-            afterFence: async () => { assertPurgeIdentitySafe(owner, true); },
-            assertStillSafe: () => assertPurgeIdentitySafe(owner, true),
-        });
-    }
-    return purgeOwnerLocalData(owner, false, {
-        preflight: async () => {
-            assertPurgeIdentitySafe(owner, false);
-            assertOrdinaryPurgeAllowed(owner);
-            await assertNoOutdatedConsentJournal(owner);
-            if (owner.startsWith('user:')) {
-                const { readLocal } = await import('../sync/localRepository');
-                const envelope = await readLocal(owner);
-                if (envelope?.cloudIntegrityFence) throw new CloudIntegrityBlockedError();
-                if (envelope?.pending.length) throw new UnsyncedLogoutError();
-            }
-            assertOrdinaryPurgeAllowed(owner);
-        },
-        afterFence: async () => { assertPurgeIdentitySafe(owner, false); },
-        assertStillSafe: () => assertPurgeIdentitySafe(owner, false),
-    });
-}
-
-/** Only a verified server-complete account deletion may use this boundary. */
-export async function purgeCompletedAccountLocalData(owner: string) {
-    if (!owner.startsWith('user:')) throw new Error('La finalizzazione richiede un owner account.');
-    const assertOwnerStillInactive = () => {
-        // A new account or guest session can become active while this owner
-        // waits for its vault lock. Never remove shared drafts for that session.
-        assertPurgeIdentitySafe(owner, false);
-    };
-    return purgeOwnerLocalData(owner, false, {
-        preflight: async () => { assertOwnerStillInactive(); },
-        // Runs even when resuming an already-fenced, interrupted purge.
-        afterFence: async () => { assertOwnerStillInactive(); },
-        assertStillSafe: assertOwnerStillInactive,
-    });
-}
-
-/** A clean-looking UI cannot prove that its durable offline journal is empty. */
-class CloudIntegrityBlockedError extends Error {
-    constructor() {
-        super('Logout sospeso: snapshot cloud non verificato. La copia locale è preservata finché non viene completato un checkpoint sicuro.');
-        this.name = 'CloudIntegrityBlockedError';
-    }
-}
-
-class UnsyncedLogoutError extends Error {
-    constructor() {
-        super('Logout sospeso: alcune modifiche sono ancora salvate solo sul dispositivo. Attendi la sincronizzazione o scegli esplicitamente di perderle.');
-        this.name = 'UnsyncedLogoutError';
-    }
-}
+import {
+    assertOrdinaryPurgeAllowed, assertNoOutdatedConsentJournal,
+    CloudIntegrityBlockedError, UnsyncedLogoutError,
+} from './ordinaryAccountLocalPurge';
+export { purgeAllLocalUserData } from './ordinaryAccountLocalPurge';
+export { purgeCompletedAccountLocalData } from './completedAccountLocalPurge';
 
 /** Sign-out and purge share one owner lock, with a persistent writer fence. */
 export async function logoutAndPurgeAccount(
