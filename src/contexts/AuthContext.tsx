@@ -8,7 +8,7 @@ import { UserData } from '../types';
 import { AuthContext } from './AuthContextDef';
 import { LegacyGuestMigrationFailureGate } from '../components/UI/LegacyGuestMigrationFailureGate';
 import { installLegacyJournalWriter } from '../lib/sync/journalTransport';
-import { legacyJournalWriter } from './auth/legacyJournalWriter';
+
 import { useDialogStore } from '../store/useDialogStore';
 import { useEmailAuthActions } from './auth/useEmailAuthActions';
 import { useGoogleAuthActions } from './auth/useGoogleAuthActions';
@@ -32,9 +32,15 @@ import { clearAuthenticatedOwnerHint } from '../lib/sync/authOwnerHint';
 import { cancelLocalVaultReadiness } from '../lib/sync/secureArchiveUnlockFlow';
 import { lockVault } from '../lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../lib/sync/authenticatedIdentitySource';
-import { readLegacyAuthenticatedIdentity } from './auth/legacyIdentityReader';
+
 import { installLegacyHealthConsentIdentity } from '../lib/healthConsentLegacyIdentity';
 import { readGuestMigrationSyncRecovery, markGuestMigrationSyncRecovery, clearGuestMigrationSyncRecovery } from '../lib/auth/guestMigrationSyncRecovery';
+
+// These two legacy test-only callbacks belong to the unmounted provider rather
+// than standalone account adapters that could be imported by public code.
+export const readLegacyAuthenticatedIdentity = () => auth.currentUser;
+export const legacyJournalWriter = (data: UserData, revision?: number) =>
+    DB.saveUserData(data as unknown as Record<string, unknown>, revision);
 
 // The legacy provider is test-only in the Kinde-first application. Importing
 // Firebase from a guest component must never install a Firebase UID as owner.
