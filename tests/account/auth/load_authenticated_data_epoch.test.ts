@@ -131,7 +131,7 @@ describe('authenticated hydration session fencing', () => {
     it('marks an ADK denial as failed without changing durable local data or inventing a cloud ACK', async () => {
         await clear();
         const { loadAuthenticatedData, initializeLocal, readLocal, invalidateSession } = await loadModules();
-        const { requireCloudAccountDataKey } = await import('../../../src/lib/sync/cloudAccountKeyAccess');
+        const { requireCloudAccountDataKey } = await import('../../fixtures/firebaseReplica/sync/cloudAccountKeyAccess');
         invalidateSession();
         await initializeLocal('user:user-a', data('170'));
         const original = await readLocal('user:user-a');
@@ -164,7 +164,7 @@ describe('authenticated hydration session fencing', () => {
         invalidateSession();
         await initializeLocal('user:user-a', data('170'));
         storeState.current = { userData: data('170'), localWorkout: null, localPersistenceBlocked: false };
-        const { requireCloudAccountDataKey } = await import('../../../src/lib/sync/cloudAccountKeyAccess');
+        const { requireCloudAccountDataKey } = await import('../../fixtures/firebaseReplica/sync/cloudAccountKeyAccess');
         const cloudKey = new Uint8Array(32).fill(18);
         vi.mocked(requireCloudAccountDataKey).mockResolvedValueOnce(cloudKey);
         dbState.loadCloudPayload.mockImplementationOnce(async ({ cloudKey: supplied }: { cloudKey: Uint8Array }) => {

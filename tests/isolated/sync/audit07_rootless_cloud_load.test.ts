@@ -24,8 +24,8 @@ vi.mock('../../../src/lib/catalog/catalogService', () => ({
 vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
     syncStaticCatalog: harness.catalogSync,
 }));
-vi.mock('../../../src/lib/db/db_training', () => ({ loadHistoryMonths: harness.historyWindow }));
-vi.mock('../../../src/lib/db/db_nutrition', () => ({ loadNutritionMonths: harness.nutritionWindow }));
+vi.mock('../../fixtures/firebaseReplica/db/db_training', () => ({ loadHistoryMonths: harness.historyWindow }));
+vi.mock('../../fixtures/firebaseReplica/db/db_nutrition', () => ({ loadNutritionMonths: harness.nutritionWindow }));
 vi.mock('firebase/firestore', () => ({
     doc: (_db: unknown, ...path: string[]) => path.join('/'),
     collection: (_db: unknown, ...path: string[]) => path.join('/'),
@@ -52,7 +52,7 @@ vi.mock('firebase/firestore', () => ({
     runTransaction: vi.fn(),
 }));
 
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { sealCloudDocument, CloudCiphertextError } from '../../../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../../../src/lib/sync/semanticProjection/contracts';
 

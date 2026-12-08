@@ -13,7 +13,7 @@ import {
   acknowledgeThrough, adoptReplicaCheckpoint, commitLocal, hydrateLocal, initializeLocal, readLocal,
   rebaseConsentRecoveryWithExplicitChoice, StaleLocalRevisionError,
 } from '../../../src/lib/sync/localRepository';
-import { purgeAllLocalUserData } from '../../../src/lib/db/db_account';
+import { purgeAllLocalUserData } from '../../fixtures/firebaseReplica/db/db_account';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';

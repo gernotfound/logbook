@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { set as idbSet } from 'idb-keyval';
 import { doc } from 'firebase/firestore';
 
-vi.unmock('../../../src/lib/db');
+vi.unmock('../../fixtures/firebaseReplica/db');
 import { ConsentedTestDB as DB } from '../../testUtils';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';

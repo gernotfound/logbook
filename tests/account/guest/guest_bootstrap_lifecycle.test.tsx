@@ -6,8 +6,8 @@ import { registerLegacyGuestPurgeRecoveryCases } from './legacyGuestPurgeRecover
 import { describe, expect, beforeEach, afterEach, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
-import { DB } from '../../../src/lib/db';
-import { purgeAllLocalUserData as purgeRealLocalUserData } from '../../../src/lib/db/db_account';
+import { DB } from '../../fixtures/firebaseReplica/db';
+import { purgeAllLocalUserData as purgeRealLocalUserData } from '../../fixtures/firebaseReplica/db/db_account';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';

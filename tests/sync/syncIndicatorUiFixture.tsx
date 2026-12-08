@@ -4,7 +4,7 @@ import { renderWithProviders, defaultMockUserData, type RenderOptions } from '..
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { useAppStore } from '../../src/store/useAppStore';
 import { clearSyncTimers } from '../../src/store/slices/createSyncSlice';
-import { DB } from '../../src/lib/db';
+import { DB } from '../fixtures/firebaseReplica/db';
 import App from '../../src/App';
 import ReloadPrompt from '../../src/components/UI/ReloadPrompt';
 

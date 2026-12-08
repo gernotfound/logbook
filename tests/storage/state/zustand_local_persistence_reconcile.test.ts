@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { update as idbUpdate } from 'idb-keyval';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { captureSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';

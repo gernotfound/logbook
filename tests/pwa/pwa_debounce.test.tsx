@@ -34,7 +34,7 @@ describe('PWA debounced saves', () => {
     test('overlapping saveUserData calls maintain syncing=true continuously until all saves finish', async () => {
       await prepareUnlockedTestArchive('user:test-user-id');
       vi.useFakeTimers();
-      const { DB } = await import('../../src/lib/db');
+      const { DB } = await import('../fixtures/firebaseReplica/db');
 
       const pendingResolvers: Array<(result: Awaited<ReturnType<typeof DB.saveUserData>>) => void> = [];
       let callCount = 0;

@@ -1,9 +1,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-vi.unmock('../../../src/lib/db');
+vi.unmock('../../fixtures/firebaseReplica/db');
 
 import { runTransaction } from 'firebase/firestore';
 import { ConsentedTestDB as DB } from '../../testUtils';
-import { DB as RealDB } from '../../../src/lib/db';
+import { DB as RealDB } from '../../fixtures/firebaseReplica/db';
 import { readLocal } from '../../../src/lib/sync/localRepository';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';

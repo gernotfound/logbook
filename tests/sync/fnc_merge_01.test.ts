@@ -3,7 +3,7 @@ import { getDocFromServer } from 'firebase/firestore';
 import { firestoreMockStore } from '../setup';
 
 // The hydration regressions must exercise the real DB loader, not a mocked return value.
-vi.unmock('../../src/lib/db');
+vi.unmock('../fixtures/firebaseReplica/db');
 vi.mock('../../src/lib/catalog/catalogService', async importOriginal => ({
     ...await importOriginal<typeof import('../../src/lib/catalog/catalogService')>(),
     getCachedCatalog: vi.fn(async () => ({ exercises: [], foods: [] })),
@@ -15,7 +15,7 @@ import { mergeUserData, hasUserData } from '../../src/lib/merge';
 import { createDefaultNutritionPlanning } from '../../src/lib/nutritionDefaults';
 import { UserData, NutritionPlanning } from '../../src/types';
 import { defaultUserDataFallback } from '../../src/lib/schema';
-import { DB } from '../../src/lib/db';
+import { DB } from '../fixtures/firebaseReplica/db';
 import { sealCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 
 function buildUserData(

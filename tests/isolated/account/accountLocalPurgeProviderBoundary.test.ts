@@ -4,7 +4,7 @@ const isolated = vi.hoisted(() => ({
     ordinary: vi.fn(async (_owner: string) => {}),
     completed: vi.fn(async (_owner: string) => {}),
 }));
-vi.mock('../../../src/lib/_dbBase', () => {
+vi.mock('../../fixtures/firebaseReplica/_dbBase', () => {
     throw new Error('Purge locale non deve caricare il backend Firebase');
 });
 vi.mock('../../../src/lib/db/ordinaryAccountLocalPurge', () => ({
@@ -14,7 +14,7 @@ vi.mock('../../../src/lib/db/completedAccountLocalPurge', () => ({
     purgeCompletedAccountLocalData: isolated.completed,
 }));
 
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 
 beforeEach(() => vi.resetAllMocks());
 

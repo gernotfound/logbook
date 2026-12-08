@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { deletionMocks, context, disk, response, headerValue, installSuccessfulServerFlow } from './accountDeletionFixture';
 import { get } from 'idb-keyval';
-import { deleteAccount, purgeAllLocalUserData, purgeCompletedAccountLocalData, resumeAccountDeletion } from '../../../src/lib/db/db_account';
+import { deleteAccount, purgeAllLocalUserData, purgeCompletedAccountLocalData, resumeAccountDeletion } from '../../fixtures/firebaseReplica/db/db_account';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import { isAccountDeletionPending, markAccountDeletion, readAccountDeletionMarker } from '../../../src/lib/sync/accountGate';
 
@@ -44,7 +44,7 @@ it('never purges an acknowledged local copy under a cloud-integrity fence, even 
     vi.spyOn(localRepository, 'readLocal').mockResolvedValue({
         pending: [], cloudIntegrityFence: 'remote-missing-shard',
     } as any);
-    const { logoutAndPurgeAccount } = await import('../../../src/lib/db/db_account');
+    const { logoutAndPurgeAccount } = await import('../../fixtures/firebaseReplica/db/db_account');
     const signOut = vi.fn();
 
     await expect(logoutAndPurgeAccount('user:a', signOut, true)).rejects.toThrow('snapshot cloud non verificato');

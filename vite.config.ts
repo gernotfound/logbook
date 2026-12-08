@@ -31,7 +31,8 @@ export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): v
 // Check Rollup's actual module IDs, not generated filenames: a lazy module can
 // enter an asset upload even when the guest never navigates to it.
 const retiredPublicProviderPackage = /(?:^|\/)node_modules\/(?:@firebase|firebase|firebase-admin|@vercel)(?:\/|$)/i;
-const retiredPublicProviderSource = /^src\/(?:(?:contexts\/(?:AuthContext\.tsx|auth\/(?:legacyIdentityReader|legacyJournalWriter|migrateGuestAccount)\.ts))|lib\/(?:_dbBase|db|cloudPayloadLegacy|firebase|appCheck|backendApi|healthConsentFirebaseTransport|healthConsentRecovery|healthDataErasureTransport)\.ts|lib\/db\/(?:db_account|accountDeletionTransport|backupSnapshotLegacy|backupSnapshot)\.ts|lib\/catalog\/firestoreCatalogAdapter\.ts|lib\/sync\/(?:firebaseReplicaProtocol|transactionWriter|replicateJournal|cloudAccountKeyAccess)\.ts)(?:\?|$)/i;
+const retiredPublicProviderSource = /^src\/(?:(?:contexts\/(?:AuthContext\.tsx|auth\/(?:legacyIdentityReader|legacyJournalWriter|migrateGuestAccount)\.ts))|lib\/(?:_dbBase|db|cloudPayloadLegacy|firebase|appCheck|backendApi|healthConsentFirebaseTransport|healthConsentRecovery|healthDataErasureTransport)\.ts|lib\/db\/(?:db_account|accountDeletionTransport|db_training|db_nutrition|backupSnapshotLegacy|backupSnapshot)\.ts|lib\/catalog\/firestoreCatalogAdapter\.ts|lib\/sync\/(?:firebaseReplicaProtocol|transactionWriter|replicateJournal|cloudAccountKeyAccess)\.ts)(?:\?|$)/i;
+const historicalReplicaFixture = /^tests\/fixtures\/firebaseReplica\//i;
 const projectRoot = process.cwd().replaceAll('\\', '/').replace(/\/$/, '');
 const retiredVercelServerSource = /^(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
 
@@ -42,6 +43,7 @@ export function assertNoRetiredPublicProviders(moduleIds: Iterable<string>): voi
       ? normalized.slice(projectRoot.length + 1) : normalized;
     if (retiredPublicProviderPackage.test(normalized) ||
         retiredPublicProviderSource.test(sourcePath) ||
+        historicalReplicaFixture.test(sourcePath) ||
         retiredVercelServerSource.test(sourcePath)) {
       throw new Error(`Firebase/Vercel module forbidden in public Cloudflare bundle: ${normalized}`);
     }

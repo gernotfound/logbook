@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — replica Firestore confinata alle fixture
+
+La facciata DB legacy, la lettura Firestore di root e shard, il writer del journal, il registro repliche, l’accesso alla chiave Firebase e l’orchestrazione legacy della cancellazione sono sotto `tests/fixtures/firebaseReplica/` e sono esercitati dalle suite storiche. Il build e i test di grafo vietano gli import delle fixture dal client. Il journal guest e le primitive condivise restano in `src`. Il percorso di replica candidato continua a usare Workers/D1. Le verifiche Firestore Rules e il workflow di riconciliazione restano nel loro ciclo corrente.
+
 ## CF-09 — purge locale account senza import Firebase (integrato, PR #1737)
 
 Le facciate `DB.purgeAllLocalUserData` e `DB.purgeCompletedAccountLocalData` ora importano i moduli locali dedicati, non `_dbBase` che carica Firebase. I controlli originali contro cancellazioni con dati ancora da sincronizzare, revoca pendente e identità concorrenti sono riutilizzati anche dal logout legacy tramite i medesimi helper. Le prove su IndexedDB/chiavi, Web Lock, errori, owner e ripresa restano obbligatorie. **Nessun purge è eseguito automaticamente al semplice ritorno di una ricevuta**: per la finalizzazione server il chiamante deve prima dimostrare `complete` da D1/Recovery. Quest'ultimo collegamento sanitario e lo scheduler CF-06 restano fuori dal GO, non sono attivi.

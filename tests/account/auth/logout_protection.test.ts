@@ -5,7 +5,7 @@ import { waitForPendingWrites } from 'firebase/firestore';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { auth, onAuthStateChanged, signOut } from '../../../src/lib/firebase';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';

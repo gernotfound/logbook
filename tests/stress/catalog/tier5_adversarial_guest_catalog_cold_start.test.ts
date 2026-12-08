@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get as idbGet } from 'idb-keyval';
 import { doc } from 'firebase/firestore';
 
-vi.unmock('../../../src/lib/db');
+vi.unmock('../../fixtures/firebaseReplica/db');
 import { TestDB as DB } from '../../testUtils';
 import {
     getCachedCatalog,

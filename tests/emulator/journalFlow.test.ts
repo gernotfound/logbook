@@ -23,10 +23,10 @@ vi.mock('../../src/lib/healthConsent', async () => {
         getVerifiedHealthConsentRevision: () => 1,
     };
 });
-vi.mock('../../src/lib/sync/cloudAccountKeyAccess', () => ({
+vi.mock('../fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
-import { DB as RealDB } from '../../src/lib/db';
+import { DB as RealDB } from '../fixtures/firebaseReplica/db';
 import { authenticatedIdentitySource } from '../../src/lib/sync/authenticatedIdentitySource';
 import { adoptReplicaCheckpoint, advanceLocalConsentRevisionIfClean, readLocal, initializeLocal, commitLocal } from '../../src/lib/sync/localRepository';
 import { seedTrustedConsent, registerReplica } from './replicaHarness';

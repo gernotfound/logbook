@@ -1,7 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { User } from 'firebase/auth';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { isLegalConsentRequiredError, replicateJournal } from '../../../src/lib/sync/replicateJournal';
+import { isLegalConsentRequiredError, replicateJournal } from '../firebaseReplica/sync/replicateJournal';
 import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
 import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';

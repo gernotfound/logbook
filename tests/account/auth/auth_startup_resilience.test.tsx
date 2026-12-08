@@ -4,7 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
 import { refreshHealthConsent, suspendHealthConsentCloudAccess } from '../../../src/lib/healthConsent';
 import * as localRepository from '../../../src/lib/sync/localRepository';

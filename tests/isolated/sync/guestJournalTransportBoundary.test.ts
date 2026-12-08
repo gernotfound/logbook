@@ -24,7 +24,7 @@ vi.mock('../../../src/lib/sync/localArchiveBootstrap', async importOriginal => {
     };
 });
 
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';

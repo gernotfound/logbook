@@ -29,6 +29,21 @@ const RETIRED_UI_MODULES = new Set([
     'src/lib/auth/revokeSessions.ts',
 ]);
 
+const LEGACY_REPLICA_ROOT = 'tests/fixtures/firebaseReplica/';
+const LEGACY_REPLICA_FILES = [
+    'db.ts',
+    '_dbBase.ts',
+    'cloudPayloadLegacy.ts',
+    'db/db_account.ts',
+    'db/accountDeletionTransport.ts',
+    'db/db_training.ts',
+    'db/db_nutrition.ts',
+    'sync/replicateJournal.ts',
+    'sync/transactionWriter.ts',
+    'sync/firebaseReplicaProtocol.ts',
+    'sync/cloudAccountKeyAccess.ts',
+];
+
 const EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js'];
 
 function resolveSource(importer: string, specifier: string): string | null {
@@ -122,7 +137,8 @@ function inspectStaticGraph(roots: readonly string[], followDynamic = false): { 
             const dependency = resolveSource(current.path, specifier);
             if (!dependency) continue;
             const relativePath = relative(process.cwd(), dependency).replaceAll('\\', '/');
-            if (relativePath === 'src/lib/firebase.ts' || relativePath === 'src/lib/appCheck.ts' || RETIRED_UI_MODULES.has(relativePath)) {
+            if (relativePath === 'src/lib/firebase.ts' || relativePath === 'src/lib/appCheck.ts'
+                || relativePath.startsWith(LEGACY_REPLICA_ROOT) || RETIRED_UI_MODULES.has(relativePath)) {
                 violations.push([...current.trace, relativePath].join(' -> '));
                 continue;
             }
@@ -176,19 +192,27 @@ describe('Kinde/Cloudflare candidate provider boundary', () => {
 });
 
 describe('public guest static import closure', () => {
-    it('keeps guest consent, journal, session, DB facade and auth types free of eager Firebase imports', () => {
-        // The authenticated DB facade may load its legacy transport only after
-        // an explicit non-guest dispatch; its eager dependency graph remains local.
+    it('keeps guest consent, journal, session, purge and auth types free of eager Firebase imports', () => {
         const result = inspectStaticGraph([
             'src/lib/guestHealthConsent.ts',
             'src/lib/sync/guestJournalStatus.ts',
             'src/lib/sync/journalTransport.ts',
             'src/lib/sync/session.ts',
-            'src/lib/db.ts',
+            'src/lib/db/guestLocalPurge.ts',
             'src/contexts/AuthContextDef.ts',
         ]);
         expect(result.modules).toBeGreaterThan(15);
         expect(result.violations).toEqual([]);
+    });
+
+    it('keeps the legacy Firestore replica entirely in test fixtures', () => {
+        for (const file of LEGACY_REPLICA_FILES) {
+            expect(existsSync('src/lib/' + file), file).toBe(false);
+            expect(existsSync(LEGACY_REPLICA_ROOT + file), file).toBe(true);
+        }
+        // The fixture still dispatches guest operations locally. Its Firestore
+        // branch stays lazy even when tests exercise the compatibility facade.
+        expect(inspectStaticGraph([LEGACY_REPLICA_ROOT + 'db.ts']).violations).toEqual([]);
     });
 
     it('never initializes Firebase or App Check through any eagerly loaded guest entrypoint', () => {
@@ -378,7 +402,7 @@ describe('public guest static import closure', () => {
 
     it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {
         expect(inspectStaticGraph(['src/lib/firebase.ts']).violations.some(path => path.includes('firebase/app'))).toBe(true);
-        expect(inspectStaticGraph(['src/lib/db/accountDeletionTransport.ts']).violations.some(path =>
+        expect(inspectStaticGraph([LEGACY_REPLICA_ROOT + 'db/accountDeletionTransport.ts']).violations.some(path =>
             path.includes('src/lib/firebase.ts'))).toBe(true);
     });
 });

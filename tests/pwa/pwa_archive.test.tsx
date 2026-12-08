@@ -9,7 +9,7 @@ import { createStore } from 'zustand/vanilla';
 import type { AppState } from '../../src/store/useAppStore';
 import { useAppStore } from '../../src/store/useAppStore';
 import { idbStore } from '../setup';
-import { DB } from '../../src/lib/db';
+import { DB } from '../fixtures/firebaseReplica/db';
 import type { UserData, WorkoutSession } from '../../src/types';
 import { setupPwaIndexeddbTest, teardownPwaIndexeddbTest, makeUserData } from './pwaIndexeddbTestFixture';
 

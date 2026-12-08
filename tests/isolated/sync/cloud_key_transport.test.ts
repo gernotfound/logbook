@@ -26,7 +26,7 @@ vi.mock('../../../src/lib/sync/session', () => ({
 import {
   requireCloudAccountDataKey,
   CloudKeyAccessUnavailableError,
-} from '../../../src/lib/sync/cloudAccountKeyAccess';
+} from '../../fixtures/firebaseReplica/sync/cloudAccountKeyAccess';
 
 import { classifySyncFailure } from '../../../src/lib/sync/syncFailure';
 

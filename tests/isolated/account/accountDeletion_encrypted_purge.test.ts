@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { deletionMocks, context, disk, replaceDisk } from './accountDeletionFixture';
 import { get, set } from 'idb-keyval';
-import { purgeCompletedAccountLocalData, resumeAccountDeletion } from '../../../src/lib/db/db_account';
+import { purgeCompletedAccountLocalData, resumeAccountDeletion } from '../../fixtures/firebaseReplica/db/db_account';
 import { createLocalKeyVault, deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { assertNoLocalPurge, isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
@@ -12,7 +12,7 @@ const boundary = deletionMocks.boundary;
 
 describe('Deletion: encrypted owner purge and interrupted recovery', () => {
 it('does not sign out a replacement account while a stale logout preflight is pending', async () => {
-    const { logoutAndPurgeAccount } = await import('../../../src/lib/db/db_account');
+    const { logoutAndPurgeAccount } = await import('../../fixtures/firebaseReplica/db/db_account');
     const localRepository = await import('../../../src/lib/sync/localRepository');
     // This fixture stores a placeholder IndexedDB value; the logout preflight
     // is only meant to model an otherwise clean, readable journal.
@@ -37,7 +37,7 @@ it('does not sign out a replacement account while a stale logout preflight is pe
 });
 
 it('does not invoke a retired owner sign-out callback for a different current account', async () => {
-    const { logoutAndPurgeAccount } = await import('../../../src/lib/db/db_account');
+    const { logoutAndPurgeAccount } = await import('../../fixtures/firebaseReplica/db/db_account');
     await purgeCompletedAccountLocalData('user:a');
     expect(isLocalPurgePending('user:a')).toBe(true);
 

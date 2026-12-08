@@ -12,7 +12,7 @@ const firestoreIndexes = JSON.parse(readFileSync('firestore.indexes.json', 'utf8
 const vite = readFileSync('vite.config.ts', 'utf8');
 const iconGenerator = readFileSync('scripts/resize_icons.mjs', 'utf8');
 const swSource = readFileSync('src/sw.ts', 'utf8');
-const accountClient = readFileSync('src/lib/db/db_account.ts', 'utf8');
+const accountClient = readFileSync('tests/fixtures/firebaseReplica/db/db_account.ts', 'utf8');
 
 const allDeps = { ...packageJson.dependencies, ...packageJson.devDependencies };
 if (!existsSync('assets/brand/thelogbook-icon-master.svg')) failures.push('missing canonical SVG brand master');
@@ -53,8 +53,10 @@ if (existsSync('server/healthConsent/export.ts') ||
     existsSync('src/lib/db/withdrawnBackupTransport.ts')) {
   failures.push('retired Firebase withdrawn-health export transport must not reappear');
 }
-if (existsSync('src/lib/sync/cloudAccountKeyAccess.ts')) {
-  const legacyClient = readFileSync('src/lib/sync/cloudAccountKeyAccess.ts', 'utf8');
+if (existsSync('src/lib/sync/cloudAccountKeyAccess.ts')) failures.push('retired Firebase client key access must stay out of src');
+const legacyKeyFixture = 'tests/fixtures/firebaseReplica/sync/cloudAccountKeyAccess.ts';
+if (existsSync(legacyKeyFixture)) {
+  const legacyClient = readFileSync(legacyKeyFixture, 'utf8');
   if (/requireRightsExportAccountDataKey|purpose=rights-export/.test(legacyClient)) {
     failures.push('retired Firebase rights-export ADK bypass must not reappear');
   }

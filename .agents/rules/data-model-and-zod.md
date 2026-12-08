@@ -140,7 +140,7 @@ Per ogni nuovo campo business del root cifrato Firestore verificare e aggiornare
 
 4. `tests/fixtures/LegacyFirebaseAuthProvider.tsx` e `tests/fixtures/firebaseAuth/bootstrapAuthenticatedSession.ts`, `tests/fixtures/firebaseAuth/loadAuthenticatedData.ts`, `tests/fixtures/firebaseAuth/migrateGuestAccount.ts` — orchestrazione, bootstrap/hydration e merge guest→account quando il campo partecipa a quei flussi;
 
-5. `src/lib/db.ts` e moduli DB correlati — boundary Firestore;
+5. `tests/fixtures/firebaseReplica/db.ts` e moduli DB correlati — boundary Firestore;
 
 6. `firestore.rules` — verificare soltanto eventuali effetti sui vincoli **esterni al ciphertext** (shape `_sealed`, `_sync` pubblico, owner/consenso, versione); non aggiungere validazione del campo business invisibile alle Rules;
 
@@ -167,7 +167,7 @@ Il mese deriva dalla data locale della registrazione. Hydration parziale/complet
 
 ### Integrità dei documenti mensili
 
-`src/lib/sync/monthlyIntegrity.ts` è il boundary condiviso dalla scansione completa in `src/lib/db.ts` e dalle letture per finestra in `src/lib/db/db_training.ts` e `src/lib/db/db_nutrition.ts`.
+`src/lib/sync/monthlyIntegrity.ts` è il boundary condiviso dalla scansione completa in `tests/fixtures/firebaseReplica/db.ts` e dalle letture per finestra in `tests/fixtures/firebaseReplica/db/db_training.ts` e `tests/fixtures/firebaseReplica/db/db_nutrition.ts`.
 
 - **MUST:** ogni shard cloud corrente viene prima autenticato e decifrato mediante `readAccountCloudDocument()` → `openCloudDocument()` usando la ADK dell'account e la verifica di versione AEAD, poi validato con gli schema e con `requireCompleteHistoryMonthDocument()` / `requireCompleteNutritionMonthDocument()`. Il precedente percorso di normalizzazione plaintext `normalizeCloudDocument()` non è un'alternativa ammessa per la lettura cloud corrente. Versioni future o incompatibili falliscono chiuse, non diventano mesi vuoti.
 - **MUST:** `sanitizeHistoryMonthDocument()` ammette solo record con chiave e ID business validi/coerenti e data canonica appartenente al mese richiesto; `sanitizeNutritionMonthDocument()` ammette solo giornate con chiave data canonica del mese e `day.date` identica alla chiave.

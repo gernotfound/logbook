@@ -21,9 +21,9 @@ vi.mock('../../../src/lib/firebase', () => ({
     waitForPendingWrites: boundary.pending,
 }));
 vi.mock('../../../src/lib/appCheck', () => ({ getLimitedUseAppCheckToken: boundary.appCheck }));
-vi.mock('../../../src/lib/sync/replicateJournal', () => ({ waitForJournalIdle: boundary.idle }));
+vi.mock('../../fixtures/firebaseReplica/sync/replicateJournal', () => ({ waitForJournalIdle: boundary.idle }));
 
-import { purgeCompletedAccountLocalData } from '../../../src/lib/db/db_account';
+import { purgeCompletedAccountLocalData } from '../../fixtures/firebaseReplica/db/db_account';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import { readAccountDeletionMarker } from '../../../src/lib/sync/accountGate';
 

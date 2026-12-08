@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 

@@ -1,28 +1,28 @@
-import { purgeOwnerLocalData } from './ownerLocalPurge';
-import { assertPurgeIdentitySafe } from './ownerPurgeIdentityFence';
+import { purgeOwnerLocalData } from '../../../../src/lib/db/ownerLocalPurge';
+import { assertPurgeIdentitySafe } from '../../../../src/lib/db/ownerPurgeIdentityFence';
 import {
     ACCOUNT_DELETION_HTTP_TIMEOUT_MS, AccountDeletionRequestTimeoutError,
     appCheckToken, requestServerDeletion, fetchAccountDeletionStatus,
     type ServerDeletionStatus,
 } from './accountDeletionTransport';
 export { AccountDeletionReceiptNotFoundError } from './accountDeletionTransport';
-import { auth, getDb, waitForPendingWrites, signOut } from '../firebase';
+import { auth, getDb, waitForPendingWrites, signOut } from '../../../../src/lib/firebase';
 
 
 
 
 
-import { withTimeout } from './db_core';
-import { assertDeletionDeadlineActive, withDeletionDeadline } from '../deletionDeadline';
-import { readBrowserValueStrict } from '../sync/browserStorage';
-import { captureSession, isCurrentSession, isActiveGuestSession } from '../sync/session';
+import { withTimeout } from '../../../../src/lib/db/db_core';
+import { assertDeletionDeadlineActive, withDeletionDeadline } from '../../../../src/lib/deletionDeadline';
+import { readBrowserValueStrict } from '../../../../src/lib/sync/browserStorage';
+import { captureSession, isCurrentSession, isActiveGuestSession } from '../../../../src/lib/sync/session';
 import {
     clearAccountDeletion,
     listPendingAccountDeletions,
     markAccountDeletion,
     readAccountDeletionMarker,
     type AccountDeletionMarker,
-} from '../sync/accountGate';
+} from '../../../../src/lib/sync/accountGate';
 import { waitForJournalIdle } from '../sync/replicateJournal';
 
 export type AccountDeletionOutcome =
@@ -41,9 +41,9 @@ export type AccountDeletionContext = AccountDeletionCompletionContext & {
 import {
     assertOrdinaryPurgeAllowed, assertNoOutdatedConsentJournal,
     CloudIntegrityBlockedError, UnsyncedLogoutError,
-} from './ordinaryAccountLocalPurge';
-export { purgeAllLocalUserData } from './ordinaryAccountLocalPurge';
-export { purgeCompletedAccountLocalData } from './completedAccountLocalPurge';
+} from '../../../../src/lib/db/ordinaryAccountLocalPurge';
+export { purgeAllLocalUserData } from '../../../../src/lib/db/ordinaryAccountLocalPurge';
+export { purgeCompletedAccountLocalData } from '../../../../src/lib/db/completedAccountLocalPurge';
 
 /** Sign-out and purge share one owner lock, with a persistent writer fence. */
 export async function logoutAndPurgeAccount(
@@ -59,7 +59,7 @@ export async function logoutAndPurgeAccount(
             if (!discardUnsynced) await verifyCurrentDrafts?.();
             await assertNoOutdatedConsentJournal(owner);
             // Force-exit does not authorize discarding acknowledged data absent from cloud.
-            const { readLocal } = await import('../sync/localRepository');
+            const { readLocal } = await import('../../../../src/lib/sync/localRepository');
             const envelope = await readLocal(owner);
             if (envelope?.cloudIntegrityFence) throw new CloudIntegrityBlockedError();
             if (!discardUnsynced) {

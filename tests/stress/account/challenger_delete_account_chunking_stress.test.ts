@@ -28,7 +28,7 @@ vi.mock('../../../src/lib/appCheck', () => ({
     getLimitedUseAppCheckToken: boundary.getLimitedUseAppCheckToken,
 }));
 
-vi.mock('../../../src/lib/sync/replicateJournal', () => ({
+vi.mock('../../fixtures/firebaseReplica/sync/replicateJournal', () => ({
     waitForJournalIdle: boundary.waitForJournalIdle,
 }));
 
@@ -39,7 +39,7 @@ vi.mock('../../../src/lib/sync/session', () => ({
 }));
 
 import { auth } from '../../../src/lib/firebase';
-import { deleteAccount } from '../../../src/lib/db/db_account';
+import { deleteAccount } from '../../fixtures/firebaseReplica/db/db_account';
 import { isAccountDeletionPending, readAccountDeletionMarker } from '../../../src/lib/sync/accountGate';
 
 function response(status: number, body: unknown): Response {

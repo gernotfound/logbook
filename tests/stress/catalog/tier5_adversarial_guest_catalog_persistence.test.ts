@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { doc, writeBatch } from 'firebase/firestore';
 
-vi.unmock('../../../src/lib/db');
+vi.unmock('../../fixtures/firebaseReplica/db');
 import { ConsentedTestDB as DB, openTestCloudBusiness } from '../../testUtils';
 import { getSeedCatalog, saveCatalogToCache, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';

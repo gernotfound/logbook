@@ -28,7 +28,7 @@ describe('Concurrent save rejection and durability', () => {
             await prepareUnlockedTestArchive('user:test-user-id');
             vi.useFakeTimers();
             const storeMod = await import('../../../src/store/useAppStore');
-            const dbMod = await import('../../../src/lib/db');
+            const dbMod = await import('../../fixtures/firebaseReplica/db');
             useAppStore = storeMod.useAppStore;
             DB = dbMod.DB;
             useAppStore.getState().resetStore();

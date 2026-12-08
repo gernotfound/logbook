@@ -50,7 +50,7 @@ vi.mock('../../src/lib/healthConsent', async () => {
         getVerifiedHealthConsentRevision: () => 1,
     };
 });
-vi.mock('../../src/lib/sync/cloudAccountKeyAccess', () => ({
+vi.mock('../fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 vi.mock('../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: async () => catalog }));
@@ -76,12 +76,12 @@ import {
     readLocal,
     type LocalEnvelope,
 } from '../../src/lib/sync/localRepository';
-import { replicateJournal, waitForJournalIdle } from '../../src/lib/sync/replicateJournal';
+import { replicateJournal, waitForJournalIdle } from '../fixtures/firebaseReplica/sync/replicateJournal';
 import { invalidateSession } from '../../src/lib/sync/session';
 import { authenticatedIdentitySource } from '../../src/lib/sync/authenticatedIdentitySource';
 import { projectDocuments, type DocumentData } from '../../src/lib/sync/documentProjection';
 import { diffDocuments } from '../../src/lib/sync/semanticProjection';
-import { applyDocumentChanges } from '../../src/lib/sync/transactionWriter';
+import { applyDocumentChanges } from '../fixtures/firebaseReplica/sync/transactionWriter';
 import { sealCloudDocument, openCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 import { seedTrustedConsent, registerReplica, asModularFirestore } from './replicaHarness';
 import { createAndMigrateVault } from '../../src/lib/sync/secureArchiveMigration';

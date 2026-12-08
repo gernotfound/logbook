@@ -5,7 +5,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { bindGuestMigrationIntentToUser, clearGuestMigrationIntent } from './guestMigrationIntent';
 import { readBrowserValueStrict, removeBrowserValue } from '../../../src/lib/sync/browserStorage';
-import { isLegalConsentRequiredError } from '../../../src/lib/sync/replicateJournal';
+import { isLegalConsentRequiredError } from '../firebaseReplica/sync/replicateJournal';
 import { migrateGuestAccount } from './migrateGuestAccount';
 import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
 import type { GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef';

@@ -12,7 +12,7 @@ vi.mock('../../src/lib/checkDocSize', async importOriginal => {
 });
 
 import { checkDocSize } from '../../src/lib/checkDocSize';
-import { applyDocumentChanges as applyEncryptedChanges } from '../../src/lib/sync/transactionWriter';
+import { applyDocumentChanges as applyEncryptedChanges } from '../fixtures/firebaseReplica/sync/transactionWriter';
 import { sealCloudDocument, openCloudDocument, CloudCiphertextError } from '../../src/lib/sync/cloudDocumentCipher';
 import type { ReplicaIdentity } from '../../src/lib/sync/replicaProtocol';
 import type { SyncMeta } from '../../src/lib/sync/semanticProjection/contracts';

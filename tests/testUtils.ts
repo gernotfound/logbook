@@ -1,5 +1,5 @@
 import { LEGAL_VERSIONS } from '../src/lib/legalVersions';
-import { DB as RealDB } from '../src/lib/db';
+import { DB as RealDB } from './fixtures/firebaseReplica/db';
 import { auth as __testAuth } from '../src/lib/firebase';
 import { openCloudDocument, sealCloudDocument } from '../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../src/lib/sync/semanticProjection/contracts';

@@ -9,7 +9,7 @@ import SessionExerciseCard from '../../../src/components/Training/session/Sessio
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 
 import * as nutritionCalc from '../../../src/lib/calc/nutrition';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import type { UserData, WorkoutSession } from '../../../src/types';
 import { captureSession } from '../../../src/lib/sync/session';
 import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';

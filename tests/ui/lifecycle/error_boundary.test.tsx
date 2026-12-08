@@ -4,7 +4,7 @@ import PublicErrorBoundary from '../../../src/components/UI/ErrorBoundary';
 import type { ComponentProps } from 'react';
 import * as guestPurge from '../../../src/lib/db/guestLocalPurge';
 import * as safeReloadModule from '../../../src/lib/sync/safeReload';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { idbStore, localStorageMock } from '../../setup';
 import { activateGuestSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, storageOwner, isActiveGuestSession, invalidateSession } from '../../../src/lib/sync/session';

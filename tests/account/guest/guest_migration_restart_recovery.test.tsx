@@ -20,7 +20,7 @@ vi.mock('../../../src/components/SettingsView', () => ({ default: () => <div>Set
 import { runTransaction } from 'firebase/firestore';
 import App from '../../../src/App';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
-import { DB } from '../../../src/lib/db';
+import { DB } from '../../fixtures/firebaseReplica/db';
 import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
 import { UserDataSchema } from '../../../src/lib/schema';
 import * as localRepository from '../../../src/lib/sync/localRepository';

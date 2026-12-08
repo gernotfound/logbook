@@ -17,9 +17,9 @@ vi.mock('../../../src/lib/firebase', () => ({
     waitForPendingWrites: vi.fn(),
 }));
 vi.mock('../../../src/lib/appCheck', () => ({ getLimitedUseAppCheckToken: boundary.appCheck }));
-vi.mock('../../../src/lib/sync/replicateJournal', () => ({ waitForJournalIdle: vi.fn() }));
+vi.mock('../../fixtures/firebaseReplica/sync/replicateJournal', () => ({ waitForJournalIdle: vi.fn() }));
 
-import { AccountDeletionReceiptNotFoundError, finalizeCompletedDeletionForUid, resumeAccountDeletion } from '../../../src/lib/db/db_account';
+import { AccountDeletionReceiptNotFoundError, finalizeCompletedDeletionForUid, resumeAccountDeletion } from '../../fixtures/firebaseReplica/db/db_account';
 import { isAccountDeletionPending, markAccountDeletion } from '../../../src/lib/sync/accountGate';
 
 let disk: Map<string, string>;

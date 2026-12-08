@@ -1,6 +1,6 @@
 import { adoptReplicaCheckpoint, initializeLocal } from '../../src/lib/sync/localRepository';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DB } from '../../src/lib/db';
+import { DB } from '../fixtures/firebaseReplica/db';
 import { useAppStore } from '../../src/store/useAppStore';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { AuthProvider } from '../fixtures/LegacyFirebaseAuthProvider';
