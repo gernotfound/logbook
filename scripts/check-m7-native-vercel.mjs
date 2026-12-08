@@ -3,7 +3,6 @@ import { assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
 
 const failures = [];
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
-const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const firebase = JSON.parse(readFileSync('firebase.json', 'utf8'));
 const firestoreWorkflow = readFileSync('.github/workflows/firebase-firestore-production.yml', 'utf8');
 const firestoreVerifier = readFileSync('scripts/verify-firestore-production.mjs', 'utf8');
@@ -13,7 +12,6 @@ const vite = readFileSync('vite.config.ts', 'utf8');
 const iconGenerator = readFileSync('scripts/resize_icons.mjs', 'utf8');
 const swSource = readFileSync('src/sw.ts', 'utf8');
 const accountClient = readFileSync('src/lib/db/db_account.ts', 'utf8');
-const vercelBackendBuild = readFileSync('scripts/prepare-vercel-backend-static.mjs', 'utf8');
 
 const allDeps = { ...packageJson.dependencies, ...packageJson.devDependencies };
 if (!existsSync('assets/brand/thelogbook-icon-master.svg')) failures.push('missing canonical SVG brand master');
@@ -29,20 +27,18 @@ if (!swSource.includes("createHandlerBoundToURL('/index.html')") || !swSource.in
 const navigationDenylist = swSource.match(/denylist:\s*\[([^\]]*)\]/)?.[1] ?? '';
 if (!navigationDenylist.includes("/^\\/__\\//")) failures.push('service worker SPA navigation fallback must exclude Firebase /__/ helpers');
 
-// Source retirement does not disable a past deployment; that requires
-// provider inventory and an explicitly authorized shutdown. Prevent new
-// entrypoints or schedules while Vercel Git deployment remains disabled.
+// The deleted Vercel project cannot be used as rollback. Reject any new
+// deployable source or platform configuration instead of preserving an inert
+// build as though the provider still existed.
 const apiEntrypoints = existsSync('api')
   ? readdirSync('api').filter(name => /\.[cm]?[jt]sx?$/.test(name))
   : [];
-if (apiEntrypoints.length !== 0 || Object.keys(vercel.functions ?? {}).length !== 0) {
-  failures.push('retired Vercel backend must not contain deployable native Functions');
-}
-if (Array.isArray(vercel.crons) ? vercel.crons.length !== 0 : vercel.crons !== undefined) {
-  failures.push('retired Vercel backend must not schedule an account-deletion cron');
+if (apiEntrypoints.length !== 0) failures.push('retired provider must not regain API Functions');
+for (const path of ['vercel.json', 'scripts/prepare-vercel-backend-static.mjs',
+  'scripts/vercel-ignore-build-regressions.mjs']) {
+  if (existsSync(path)) failures.push('retired Vercel build configuration reintroduced: ' + path);
 }
 if (existsSync('api/account-deletion-device.ts')
-  || vercel.functions?.['api/account-deletion-device.ts']
   || existsSync('server/accountDeletion/deviceRecovery.ts')
   || existsSync('src/lib/deletionDeviceRecovery.ts')) {
   failures.push('retired Firebase device-recovery registry and client must not reappear');
@@ -62,13 +58,11 @@ if (existsSync('server/accountDeletion/cors.ts')
   failures.push('retired Vercel-only request parsing/CORS adapters must not reappear');
 }
 if (existsSync('api/health-data-erasure.ts')
-  || vercel.functions?.['api/health-data-erasure.ts']
   || existsSync('src/lib/healthDataErasure.ts')
   || existsSync('src/lib/healthDataErasureTransport.ts')) {
   failures.push('retired Firebase health-erasure endpoint and browser clients must not reappear');
 }
 if (existsSync('api/health-consent-export.ts')
-  || vercel.functions?.['api/health-consent-export.ts']
   || existsSync('server/healthConsent/export.ts')
   || existsSync('src/lib/db/withdrawnBackupTransport.ts')) {
   failures.push('retired Firebase withdrawn-health export transport must not reappear');
@@ -80,52 +74,26 @@ if (existsSync('src/lib/sync/cloudAccountKeyAccess.ts')) {
   }
 }
 if (existsSync('api/cloud-key.ts')
-  || vercel.functions?.['api/cloud-key.ts']
   || existsSync('server/cloudKeys/accountDataKey.ts')
   || existsSync('server/cloudKeys/accountKeyEnvelope.ts')) {
   failures.push('retired Firebase/Vercel ADK issuance and wrapping boundary must not reappear');
 }
-if (existsSync('api/account-sessions.ts') || vercel.functions?.['api/account-sessions.ts']
+if (existsSync('api/account-sessions.ts')
   || existsSync('server/accountDeletion/sessionRevocation.ts')) {
   failures.push('retired Firebase global-session-revocation endpoint must not reappear');
 }
-if (existsSync('api/account-activity.ts') || vercel.functions?.['api/account-activity.ts']) {
+if (existsSync('api/account-activity.ts')) {
   failures.push('retired Firebase account activity endpoint must not reappear in Vercel Functions');
 }
 if (existsSync('server/accountInactivity.ts')) {
   failures.push('retired Firebase inactivity job writer must not reappear');
 }
 if (existsSync('api/legacy-service-worker.ts')) failures.push('pre-launch Vercel service-worker retirement endpoint must stay removed');
-if (vercel.functions?.['api/legacy-service-worker.ts']) failures.push('Vercel must not deploy the retired worker endpoint');
-if (vercel.git?.deploymentEnabled !== false) failures.push('Vercel Git automatic deployments must remain disabled for every branch while the legacy project is paused');
-if (Object.hasOwn(vercel, 'ignoreCommand')) failures.push('retired Vercel project must not retain an obsolete selective Git deployment hook');
 if (existsSync('src/lib/auth/recentAuth.ts') || existsSync('src/lib/auth/reauthError.ts')) {
   failures.push('retired Firebase sensitive reauthentication helpers must not reappear');
 }
 if (existsSync('scripts/vercel-ignore-build.mjs')) {
-  failures.push('retired Vercel selective Git deployment script must not remain in the repository');
-}
-if (vercel.framework !== null) failures.push('Vercel must use the Other framework preset so Production is backend-only instead of rebuilding the Vite frontend');
-if (vercel.buildCommand !== 'node scripts/prepare-vercel-backend-static.mjs') failures.push('Vercel must override the project build command with the backend-only static-output preparer');
-if (vercel.outputDirectory !== 'vercel-backend-static') failures.push('Vercel must publish only the dedicated backend static output instead of the Vite dist directory');
-if (!existsSync('scripts/prepare-vercel-backend-static.mjs')) failures.push('missing Vercel backend-only static-output preparer');
-for (const marker of ["const outputDirectory = 'vercel-backend-static'", 'rmSync(outputDirectory', 'mkdirSync(outputDirectory', 'backend-only.txt']) {
-  if (!vercelBackendBuild.includes(marker)) failures.push(`Vercel backend-only build preparer missing marker: ${marker}`);
-}
-if (vercelBackendBuild.includes('npm run build') || vercelBackendBuild.includes('vite build') || vercel.outputDirectory === 'dist') {
-  failures.push('Vercel backend deployment must never build or publish the Firebase/Vite frontend');
-}
-if (vercel.fluid !== true) failures.push('Vercel paused project must retain its prior reviewed compute setting until provider retirement');
-
-// A historical Vercel deployment may still be reachable. Its root must not
-// redirect to retired Firebase Hosting or publish the Cloudflare PWA.
-if (vercel.redirects?.some(item => item.source === '/' || item.destination?.includes('thelogbook.web.app'))) {
-  failures.push('Backend-only Vercel must not redirect to the retired Firebase frontend');
-}
-
-if (vercel.rewrites?.some(item => item.source === '/sw.js')
-    || vercel.headers?.some(item => item.source === '/sw.js')) {
-  failures.push('retired Vercel origin must not serve or configure pre-launch /sw.js');
+  failures.push('retired Vercel Git selector must not reappear');
 }
 
 if (accountClient.includes("store/useAppStore")) failures.push('account deletion infrastructure must not import the Zustand store');
@@ -308,4 +276,4 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log('M7 PWA and retired Vercel source contract OK: mobile standalone manifest, SW precache, icons/scope, retired Hosting, disabled Vercel Git deployment, no native Functions or cron in Git. Production retirement is independent.');
+console.log('M7 PWA and retired Vercel source contract OK: mobile standalone manifest, SW precache, icons/scope, retired Hosting, absent Vercel sources, no native Functions or cron in Git. Provider retirement was separate.');
