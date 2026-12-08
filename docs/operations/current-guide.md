@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro autorizzatore Firebase sanitario GET senza endpoint (PR #1726, candidato)
+
+Il vecchio `verifyHealthErasureStatusRequester` in `server/accountDeletion/httpAuth.ts` aveva solo la route `GET /api/health-data-erasure` come consumer applicativo, ora ritirata. Eliminato l'helper distinto senza indebolire `verifyAuthenticatedRequester`, `verifyHealthConsentRequester` (lettura/revoca senza recent-auth, App Check consumato, sessione non revocata) o `verifyDeletionRequester` (cancellazione account con recent-auth). Le regressioni proteggono ora direttamente i due confini rimasti, compreso il diniego App Check e la lettura di consenso dopo un login non recente.
+
 ## CF-09 — ritiro del writer manuale erasure Firebase dopo la Function (PR #1726, candidato)
 
 Il server legacy `server/healthConsent/erasure.ts` conteneva ancora `createHealthDataErasureJob` per l'ormai ritirata POST manuale. Non vi sono più chiamanti applicativi: la revoca `recordHealthConsentWithdrawal` accoda il job tramite `queueHealthDataErasureInTransaction` nella stessa transazione in cui modifica il consenso. Il writer separato è stato rimosso; le suite erasure, lease e retention ora preparano il job tramite il vero accodatore transazionale, conservando i test su errore, retry, stati corrotti, ownership, retention e ricevute. Questo intervento sul codice non altera eventuali Functions già distribuite.

@@ -71,6 +71,9 @@ if (existsSync('src/components/AccountDeletionRecovery.tsx')
 if (existsSync('src/lib/healthConsentRecovery.ts')) {
   failures.push('retired unmounted Firebase consent-recovery orchestrator must not reappear');
 }
+if (/\bverifyHealthErasureStatusRequester\b/.test(readFileSync('server/accountDeletion/httpAuth.ts', 'utf8'))) {
+  failures.push('retired Firebase health-erasure GET authorization helper must not reappear');
+}
 if (existsSync('api/health-data-erasure.ts')
   || vercel.functions?.['api/health-data-erasure.ts']
   || existsSync('src/lib/healthDataErasure.ts')
