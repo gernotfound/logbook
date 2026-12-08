@@ -126,7 +126,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Architettura e invarianti trasversali
 
-**Runtime e migrazione:** frontend React/Vite/TypeScript, Zustand, Zod e CSS nativo (niente Tailwind). Il bootstrap pubblico è guest + Kinde identity-only; il fitness account è candidato nei Worker privati, non disponibile nel runtime pubblico. Il frontend ha già un binding `D1_API` verso il servizio privato (readback 30/11): il binding non apre route `/v1/*` né autorizza fitness. Firebase/Firestore/App Check e Vercel restano transitori nei chiamanti; non rimuoverli senza sostituti verificati. Verificare sempre codice, [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [stato operativo](docs/operations/current-guide.md).
+**Runtime e migrazione:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde identity-only; fitness account candidato nei Worker privati, NO-GO. Il binding `D1_API` (readback 30/11) non abilita `/v1/*`. Firebase/Firestore/App Check restano nel legacy e nei test; protezioni ritirabili solo dopo parità Kinde/Workers/D1 verificata. Vercel `logbook` eliminato il 08/12/2026 (PO + readback `404`): non è backend né rollback. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
 
 **Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti, verificare i provider e trattare i checkpoint datati del [runbook](docs/operations/cloudflare-workers-migration.md) come evidenze storiche, non come stato live.
 
@@ -155,7 +155,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** UI leggibile in system/light/dark, mobile e safe area; dialoghi tramite `GlobalDialog`/`useDialogStore`. Selettori Zustand stabili e nessuna mutazione dello store globale durante render/recovery React; `useRef(initialValue)` non è lazy initialization.
 - **MUST:** catalogo pubblico in sola lettura client; pubblicazioni reali richiedono input validi e conferma esplicita, senza automatismi legati alla release PWA. Fallback e rollback sono nel [Catalogo](.agents/rules/catalog-operations.md).
 
-**CF-09:** Function Vercel ritirate dal branch; provider live separato ([guida](docs/operations/current-guide.md)).
+**CF-09:** Function/cron Vercel ritirati in PR #1726; progetto eliminato 08/12/2026. Firebase/IAM da dismettere separatamente ([guida](docs/operations/current-guide.md)).
 
 ## Firebase/App Check legacy
 
@@ -165,13 +165,13 @@ Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilit
 
 ## Branch, versione e PR
 
-1. **MUST:** branch dedicato dal main GitHub verificato; mai push diretto a `main` o bypass di protezioni. Controllare che i branch non-main non generino deploy Vercel.
+1. **MUST:** branch dedicato da `main` verificato; mai push diretto/bypass su `main` né integrazioni o deploy Vercel.
 2. **MUST:** aprire una PR draft quando esiste un insieme coerente da verificare; mantenerla draft durante sviluppo, CI e correzioni. Renderla pronta solo dopo la validazione finale e nei limiti del mandato.
 3. **MUST:** prima del candidato finale includere il bump applicativo previsto per lo squash merge: da `MAJOR.MINOR.PATCH` a `MAJOR.(MINOR+1).0`, con i due campi root di `package-lock.json` coerenti. Calcolarlo dal vero main remoto; non incrementare per ogni commit intermedio.
 4. **MUST:** un merge concorrente richiede controllo del delta, ricalcolo della versione e rivalidazione del nuovo SHA. Non applicare bump dopo la CI o un'eventuale review né introdurre commit automatici su main.
 5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; non imporre review indipendenti supplementari per prassi e rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
 
-Il bump applicativo non modifica schema, catalogo o `LEGAL_VERSIONS`. Il selettore Vercel resta transitorio: `vercel.json` vieta ogni deploy Git e il bump non riattiva il provider.
+Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`. `vercel.json` resta un guardrail anti-deploy Git, non un provider attivo.
 
 ## Validazione, rilascio e conclusione
 

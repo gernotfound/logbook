@@ -1,5 +1,7 @@
 # Cloudflare — quadro operativo per lo sviluppo
 
+**Aggiornamento provider 08/12/2026:** il progetto Vercel `logbook` è stato eliminato dal PO; il suo ID censito restituisce `404 Project not found` nell'account Vercel interrogato. Gli stati «backend sospeso» nei checkpoint sottostanti sono storici. Questo non cambia né attesta la configurazione Cloudflare live, il GO fitness, la retention Vercel o la revoca di credenziali/allowlist esterne. [Guida corrente](current-guide.md) · [Registro servizi](external-services-register.md).
+
 **Decisione PO 06/12/2026 — perimetro corrente:** rollback storico D1 completo/selettivo ritirato, inclusi replay post-bookmark e barriera specifica. Le prove e indicazioni datate relative al ripristino rimangono storiche, non lavori da riprendere. Restano protezioni indipendenti, custodia KEK, continuità essenziale e gate fitness. Fonte: [CF-08](cloudflare-d1-recovery.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 > **Registro cronologico (non dashboard live).** Il checkpoint più recente di rilascio è nella [guida operativa breve](current-guide.md), mentre la [#1063](https://github.com/gernotfound/logbook/issues/1063) governa attività e GO. I capitoli di questo registro conservano prove di PR, CI, provider e decisioni **alla data indicata**, incluse configurazioni ormai ritirate. Non riscriverli come stato presente; per operare verificare nuovamente SHA, codice, provider e permessi. Evitare di aggiungere in futuro copie di un checkpoint già attestato nella PR/issue e negli altri registri.
@@ -460,7 +462,7 @@ verificato sullo SHA esatto `797ad6700c90ced627e5c31292377983d446d41b`
 e integrato in `main` `4c45c50c253a0ce7e59fb592aac1a0547f356895`
 (v2.841.0).
 La regola `secure-storage.md` separa i moduli Firebase/Vercel **legacy**
-(backend sospeso, chiamanti ancora presenti) dalla custodia Kinde/Workers/D1.
+(backend sospeso al checkpoint; progetto Vercel eliminato l'08/12, chiamanti legacy nel repository) dalla custodia Kinde/Workers/D1.
 Nessuno dei due percorsi prova una copia indipendente della **KEK Production
 Cloudflare**: il precedente readback conferma soltanto il binding
 `CLOUD_ACCOUNT_KEK_V1` come `secret_text`, non la sua identità, l'integrità

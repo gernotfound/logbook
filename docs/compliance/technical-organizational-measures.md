@@ -36,7 +36,7 @@
 | Segreti | Firebase Admin, cron e `CLOUD_ACCOUNT_KEK_V1` server-only, esclusi dal bundle; KEK preservata e ruotata solo con processo versionato di rewrap | Contratto repository |
 | HTTP | CSP, frame denial, referrer/permissions policies e cache policy app-shell/SW | `cloudflare/_headers` descrive la policy HTTP pubblica; il manifest Hosting legacy è ritirato; il checkpoint Workers aggiornato è nella sezione precedente, senza attestare browser e runtime autenticato. |
 | CI | Exact-SHA Canonical Verification + M8 | GitHub Actions |
-| Deploy | Riconciliazione Firestore separata; Firebase Hosting dichiarato disabilitato; backend Vercel legacy sospeso e Git auto-deploy disabilitato su tutti i branch in `vercel.json` | Questo inventario legacy non documenta rilasci Workers: usare il checkpoint precedente e i gate Cloudflare del [runbook](../operations/cloudflare-workers-migration.md). |
+| Deploy | Riconciliazione Firestore separata; Firebase Hosting dichiarato disabilitato; progetto Vercel legacy eliminato l'08/12/2026 (PO + readback `404`); `vercel.json` mantiene i guardrail Git | Questo inventario legacy non documenta rilasci Workers: usare il checkpoint precedente e i gate Cloudflare del [runbook](../operations/cloudflare-workers-migration.md). |
 | PWA update | Reload barrier prima dell'update | Implementato/testato |
 
 ## Readback storici dei servizi legacy — non verifiche live di Kinde/D1
@@ -50,8 +50,8 @@
 | Google Cloud | Restrizioni Browser API key | referrer Vercel rimosso; Firebase action origin + `thelogbook.web.app` mantenuti — verificato 2026-10-02 |
 | Firestore | Regione/database location | `europe-west12`, Native Standard/free tier — verificato 2026-10-02 |
 | Firestore | Delete protection / Backup-PITR | Delete protection ENABLED; PITR/backup gestiti disabilitati perché richiedono billing — verificato 2026-10-02 |
-| Vercel | Env server trusted presenti e corretti | `[VERIFY]` |
-| Vercel | Accessi team, MFA, log retention | `[VERIFY]` |
+| Vercel | Env server trusted nel progetto legacy | Non più verificabili nel progetto eliminato (08/12/2026); la revoca di eventuali credenziali esterne resta un controllo separato |
+| Vercel | Accessi team, MFA, log retention (storico) | Progetto `logbook` eliminato; policy/retention dei dati storici e accessi generali dell'account non attestati dalla cancellazione |
 | GitHub | Ruleset/required check exact-SHA | `[VERIFY]` |
 | Account amministrativi | MFA/2FA | `[VERIFY]` |
 

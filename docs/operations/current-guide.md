@@ -4,11 +4,19 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
-## CF-09 — ritiro del reauth sensibile Firebase non montato (candidato, 08/12/2026)
+## Vercel — progetto `logbook` eliminato (08/12/2026)
+
+**Provider:** il product owner conferma di aver eliminato il progetto dal team `gnfcreator`. Una nuova lettura Vercel dell'ID già censito `prj_5X9gQKN1vBmSKNuB7to2OwYCaNGV` restituisce **404 `Project not found`**, mentre in precedenza risultava `live: false`, con deployment bloccati/storici. Il progetto non è più una destinazione di deploy, un backend operativo o una possibilità di rollback. Il precedente stato di deployment `READY` appartiene al checkpoint antecedente alla cancellazione.
+
+**Repository:** le Function `api/*.ts` e i cron Vercel erano già stati ritirati dalla PR #1726. `vercel.json`, il preparatore statico e i test M7 restano come protezione contro una reintroduzione accidentale, non come contratto con un progetto live. I trasporti Firebase/Firestore/App Check residui, le Rules, le automazioni e i test di sicurezza devono essere verificati e ritirati separatamente solo dopo equivalenza.
+
+**Limiti:** l'assenza del progetto nel team interrogato non prova cancellazione dei log/copie presso il fornitore, revoca delle credenziali Firebase Admin/IAM usate in passato, né pulizia di callback/allowlist Kinde e Google o del DNS esterno. La KEK Cloudflare del Worker privato è un secret **distinto** da quello storico Vercel. Nessuna risorsa Cloudflare/Kinde/Firebase, dato utente o segreto è stato modificato da questo aggiornamento documentale. Fitness pubblico **NO-GO**; [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
+
+## CF-09 — ritiro del reauth sensibile Firebase non montato (PR #1729 integrata, 08/12/2026)
 
 Il solo export di `src/lib/auth/recentAuth.ts` (`reauthenticateForSensitiveAction` e la riesportazione di `isSensitiveReauthCancellation`) non ha chiamanti nel runtime guest/Kinde né negli adapter Cloudflare: i consumer erano esclusivamente il test unitario Firebase e un mock di import negativo nella suite impostazioni guest. Sono ritirati insieme il classificatore `src/lib/auth/reauthError.ts` e il test Firebase dedicato. Il mock guest è superfluo dopo il ritiro del target, mentre il mock di `src/lib/firebase` e i test di isolamento guest rimangono; il checker M7 impedisce la ricomparsa dei helper.
 
-Il flusso supportato di cancellazione account usa il boundary distinto `src/lib/auth/kindeCandidateAccountDeletion.ts`: avvio OAuth con `prompt=login`, `max_age=0`, state/nonce/PKCE vincolati, CSRF e verifica della sessione corrente. Le regressioni `src/lib/auth/kindeCandidateAccountDeletion.test.ts` preservano i casi avversi e sostituiscono il vecchio oracolo Firebase nella selezione di copertura critica. Non è stato aggiunto alcun fallback di autenticazione; il ritiro del codice di prova non autorizza endpoint o fitness Production. La prova CI/diff e l'eventuale merge sono separati dal GO.
+Il flusso supportato di cancellazione account usa il boundary distinto `src/lib/auth/kindeCandidateAccountDeletion.ts`: avvio OAuth con `prompt=login`, `max_age=0`, state/nonce/PKCE vincolati, CSRF e verifica della sessione corrente. Le regressioni `src/lib/auth/kindeCandidateAccountDeletion.test.ts` preservano i casi avversi e sostituiscono il vecchio oracolo Firebase nella selezione di copertura critica. Non è stato aggiunto alcun fallback di autenticazione; il ritiro del codice di prova non autorizza endpoint o fitness Production. La PR #1729 è integrata su `main` al commit `b59e8e93`; l'integrazione non è un GO fitness.
 
 ## CF-09 — ritiro lettore catalogo Firestore legacy (PR #1727 integrata, 08/12/2026)
 
@@ -24,7 +32,7 @@ L'audit degli export ha individuato dopo il taglio `api/` tre ingressi Firebase 
 
 **Sostituzione candidate, non deploy:** `cloudflare/api/consent-worker.mjs`, `cloudflare/auth/kinde-manual-deletion-http.mjs`, `cloudflare/auth/kinde-deletion-status.mjs` e `cloudflare/jobs/health-erasure-worker.mjs` con scheduler e Recovery indipendente coprono i rispettivi contratti nel candidato Kinde/D1. Lo scheduler è intenzionalmente **non schedulato** e richiede flag, pin Recovery e GO specifici; il frontend pubblico fitness rimane chiuso. I test obbligatori M7 su API e cron sono stati reindirizzati a prove reali di diniego dei vecchi percorsi, receipt-capability Kinde e scheduler fail-closed, senza cancellare i gate CI. Il vecchio smoke di compilazione Function è sostituito dal controllo eseguibile dei due confini e dei manifest privati.
 
-**Confine di sicurezza:** rimuovere i sorgenti su un branch non rimuove endpoint o dati di un eventuale vecchio deployment READY su Vercel. Il passaggio a utenti fitness pubblici richiede ancora prove Kinde/Auth, D1/Recovery, consenso, cifratura/chiavi, journal, offline/Safari, diritti, erasure e decisione GO. Un'opzione di shutdown/provider non è autorizzata qui. Le sezioni storiche sotto che descrivono `api/*` e cron Vercel sono checkpoint superati, non istruzioni eseguibili sul candidato.
+**Confine di sicurezza:** rimuovere i sorgenti su un branch non rimuove endpoint o dati di un eventuale vecchio deployment READY su Vercel. Il passaggio a utenti fitness pubblici richiede ancora prove Kinde/Auth, D1/Recovery, consenso, cifratura/chiavi, journal, offline/Safari, diritti, erasure e decisione GO. La PR #1726 non autorizzava operazioni provider; successivamente il PO ha eliminato il progetto Vercel (vedere la sezione aggiornata sopra). Le sezioni storiche sotto che descrivono `api/*` e cron Vercel sono checkpoint superati, non istruzioni eseguibili sul candidato.
 
 ## CF-09 — ritiro autorizzatore Firebase sanitario GET senza endpoint (PR #1726 integrata)
 

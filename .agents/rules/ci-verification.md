@@ -154,7 +154,7 @@ ${{ matrix.command }} 2>&1 | tee "verification-${{ matrix.id }}.log"
 
 `pipefail` preserva il codice di uscita non-zero del leaf chain; `2>&1` unisce stdout e stderr nel log. La matrice generale e gli otto job E2E non usano `continue-on-error`; un risultato E2E `success` richiede il successo di tutti gli shard. Ogni shard conserva un artefatto distinto con indice e SHA. Il job `Canonical Verification` **sulle PR** usa `needs: shards`, `needs: e2e` e `needs: codeql` e fallisce se uno qualunque dei tre risultati non è `success`. Sui push a `main`, la verifica distinta `Main Release Gate` attesta le prove della PR senza eseguire né dichiarare rieseguiti quei test; CodeQL controlla nuovamente il branch predefinito.
 
-- MUST: il check aggregato resta denominato esattamente `Canonical Verification` finché required checks/Vercel esterni dipendono da quel nome.
+- MUST: il check aggregato resta denominato esattamente `Canonical Verification` in quanto required check del ruleset GitHub: l'eliminazione di Vercel non cambia tale contratto.
 - MUST: nessun documento può affermare che “qualsiasi stderr” è automaticamente bloccante finché tale controllo non viene implementato.
 - SHOULD: warning inattesi, React `act(...)`, unhandled rejection e framework warning nelle suite candidate vanno corretti o spiegati; non sopprimerli indiscriminatamente per ottenere silenzio.
 
@@ -178,7 +178,7 @@ ${{ matrix.command }} 2>&1 | tee "verification-${{ matrix.id }}.log"
 - NOTE: eventuali check Snyk esterni restano supplementari. Un errore operativo come quota/limite raggiunto non equivale a una vulnerabilità rilevata e non sostituisce il risultato CodeQL.
 - NOTE: `npm audit --audit-level=high` è registry-dependent e può cambiare senza commit; resta bloccante nel workflow ma non fa parte della semantica deterministica del comando repository `verify:m8`.
 - VERIFY: required status checks/rulesets sono configurazione GitHub esterna; non dichiararli required senza leggere il ruleset effettivo.
-- VERIFY: Vercel Deployment Checks è configurazione esterna; non assumere che blocchi il deploy solo perché il job GitHub si chiama `Canonical Verification`.
+- NOTE: il progetto Vercel `logbook` è stato eliminato l'08/12/2026 (readback ID `404`). Nessun Vercel Deployment Check è una prova necessaria per questo progetto; restano bloccanti i gate GitHub/CodeQL e la catena Cloudflare effettiva.
 - MUST: non reintrodurre il workflow Firebase Hosting né il manifest di deploy del sito ritirato.
 
 - MUST: Firebase Firestore Production è un workflow separato, parte soltanto dopo lo stesso gate canonico su push a `main`, ricontrolla l'exact SHA e riconcilia sempre lo stato desiderato con il provider live; non usa il commit padre come proxy dell'ultimo stato distribuito.
@@ -188,7 +188,7 @@ Il read-back delle exemption single-field MUST usare la lista esplicita database
 Il confronto MUST tollerare l'omissione JSON di `usesAncestorConfig: false` prevista dalla serializzazione protobuf, ma deve continuare a rifiutare `usesAncestorConfig: true` e qualunque override con indici residui.
 - MUST: il deploy Firestore usa `--only firestore:rules,firestore:indexes`, non usa `--force`, autentica una identità WIF dedicata distinta dall'Hosting deployer e verifica il provider dopo la mutazione.
 - MUST: le action privilegiate dei workflow Cloudflare e Firestore sono pin-nate a commit SHA immutabili; il commento di versione serve solo alla manutenzione/Dependabot.
-- MUST: i branch di sviluppo non generano Vercel Preview (`vercel.json`); verifiche locali/CI non richiedono di abilitarle e non attestano Production.
+- MUST: non reintrodurre Vercel Preview o integrazioni Git per il progetto eliminato. Il guardrail `vercel.json` rimane nei test, ma verifiche locali/CI non attestano Cloudflare Production.
 - VERIFY: ruoli IAM Google Cloud e variabili/secret provisionati non sono dimostrati dalla configurazione repository se non esiste IaC/evidenza diretta.
 
 ## Acceptance
