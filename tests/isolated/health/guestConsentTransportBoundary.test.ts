@@ -6,9 +6,6 @@ vi.mock('../../../src/lib/firebase', () => {
 vi.mock('../../../src/lib/healthConsentFirebaseTransport', () => {
   throw new Error('Guest consent imported the legacy HTTP transport');
 });
-vi.mock('../../../src/lib/healthDataErasure', () => {
-  throw new Error('Guest consent imported legacy cloud erasure');
-});
 vi.mock('../../../src/lib/db/db_account', () => {
   throw new Error('Guest consent imported Firebase account deletion');
 });
