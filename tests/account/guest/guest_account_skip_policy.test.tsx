@@ -4,7 +4,7 @@ import { get } from 'idb-keyval';
 import { render, waitFor } from '@testing-library/react';
 import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
 import { DB } from '../../../src/lib/db';
-import { AuthProvider } from '../../../src/contexts/AuthContext';
+import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { initializeLocal, commitLocal, readLocal, markCloudIntegrityBlocked } from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';

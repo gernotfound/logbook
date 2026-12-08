@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider } from '../../../src/contexts/AuthContext';
+import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { auth, createUserWithEmailAndPassword, onAuthStateChanged, reload, sendEmailVerification, signInWithEmailAndPassword, signOut, validatePassword } from '../../../src/lib/firebase';
 import { DB } from '../../../src/lib/db';

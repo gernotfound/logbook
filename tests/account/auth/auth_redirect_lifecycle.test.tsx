@@ -2,7 +2,7 @@ import React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRedirectResult, signInWithPopup, signInWithRedirect } from 'firebase/auth';
-import { AuthProvider } from '../../../src/contexts/AuthContext';
+import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { safeHardReload } from '../../../src/lib/sync/safeReload';
 import { sessionStorageMock } from '../../setup';

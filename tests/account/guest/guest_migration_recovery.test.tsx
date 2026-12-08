@@ -6,7 +6,7 @@ import { get } from 'idb-keyval';
 
 import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
 import { DB } from '../../../src/lib/db';
-import { AuthProvider } from '../../../src/contexts/AuthContext';
+import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { UserDataSchema } from '../../../src/lib/schema';
 import * as localRepository from '../../../src/lib/sync/localRepository';

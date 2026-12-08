@@ -154,7 +154,7 @@ export const sessionStorageMock = storageMocks.sessionStorageMock;
 import { isActiveGuestSession, storageOwner } from '../src/lib/sync/session';
 import React from 'react';
 import { render, act } from '@testing-library/react';
-import { AuthProvider, readLegacyAuthenticatedIdentity, legacyJournalWriter } from '../src/contexts/AuthContext';
+import { AuthProvider, readLegacyAuthenticatedIdentity, legacyJournalWriter } from './fixtures/LegacyFirebaseAuthProvider';
 
 import { AuthContext, defaultAuthContext } from '../src/contexts/AuthContextDef';
 import { auth } from '../src/lib/firebase';

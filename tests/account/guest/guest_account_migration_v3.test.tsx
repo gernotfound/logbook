@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
 import { DB } from '../../../src/lib/db';
-import { AuthProvider } from '../../../src/contexts/AuthContext';
+import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { mergeUserData } from '../../../src/lib/merge';
 import { rootDocument } from '../../../src/lib/sync/documentProjection';

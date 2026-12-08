@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DB } from '../../src/lib/db';
 import { useAppStore } from '../../src/store/useAppStore';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { AuthProvider } from '../../src/contexts/AuthContext';
+import { AuthProvider } from '../fixtures/LegacyFirebaseAuthProvider';
 import { AuthContext } from '../../src/contexts/AuthContextDef';
 import { useContext } from 'react';
 import { auth } from '../../src/lib/firebase';

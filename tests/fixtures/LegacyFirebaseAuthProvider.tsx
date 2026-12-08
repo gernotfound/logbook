@@ -1,40 +1,40 @@
 import { useState, useEffect, useRef, useCallback, useMemo, ReactNode } from 'react';
 import { User } from 'firebase/auth';
-import { auth, onAuthStateChanged, signOut } from '../lib/firebase';
-import { DB } from '../lib/db';
-import { isAccountDeletionPending } from '../lib/sync/accountGate';
-import { useAppStore } from '../store/useAppStore';
-import { UserData } from '../types';
-import { AuthContext } from './AuthContextDef';
-import { LegacyGuestMigrationFailureGate } from '../components/UI/LegacyGuestMigrationFailureGate';
-import { installLegacyJournalWriter } from '../lib/sync/journalTransport';
+import { auth, onAuthStateChanged, signOut } from '../../src/lib/firebase';
+import { DB } from '../../src/lib/db';
+import { isAccountDeletionPending } from '../../src/lib/sync/accountGate';
+import { useAppStore } from '../../src/store/useAppStore';
+import { UserData } from '../../src/types';
+import { AuthContext } from '../../src/contexts/AuthContextDef';
+import { LegacyGuestMigrationFailureGate } from '../../src/components/UI/LegacyGuestMigrationFailureGate';
+import { installLegacyJournalWriter } from '../../src/lib/sync/journalTransport';
 
-import { useDialogStore } from '../store/useDialogStore';
-import { useEmailAuthActions } from './auth/useEmailAuthActions';
-import { useGoogleAuthActions } from './auth/useGoogleAuthActions';
-import { useGuestMigrationRetry } from './auth/useGuestMigrationRetry';
-import { GUEST_KEY, useGuestLogin } from './auth/useGuestLogin';
-import { logoutActiveGuestSession } from './auth/logoutActiveGuestSession';
-import { createAuthConsentLifecycleHandlers } from './auth/consentLifecycle';
-import { loadAndDrainAuthenticatedData } from './auth/loadAndDrainAuthenticatedData';
-import { captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, invalidateSession, isActiveGuestSession, isCurrentSession, userOwner } from '../lib/sync/session';
+import { useDialogStore } from '../../src/store/useDialogStore';
+import { useEmailAuthActions } from '../../src/contexts/auth/useEmailAuthActions';
+import { useGoogleAuthActions } from '../../src/contexts/auth/useGoogleAuthActions';
+import { useGuestMigrationRetry } from '../../src/contexts/auth/useGuestMigrationRetry';
+import { GUEST_KEY, useGuestLogin } from '../../src/contexts/auth/useGuestLogin';
+import { logoutActiveGuestSession } from '../../src/contexts/auth/logoutActiveGuestSession';
+import { createAuthConsentLifecycleHandlers } from '../../src/contexts/auth/consentLifecycle';
+import { loadAndDrainAuthenticatedData } from '../../src/contexts/auth/loadAndDrainAuthenticatedData';
+import { captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, invalidateSession, isActiveGuestSession, isCurrentSession, userOwner } from '../../src/lib/sync/session';
 import {
     BrowserStorageError,
     readBrowserValueStrict,
-} from '../lib/sync/browserStorage';
-import { attachAuthRedirectRecovery } from './auth/attachAuthRedirectRecovery';
-import { AWAITING_REDIRECT_KEY } from '../lib/auth/authRedirectMarker';
-import { prepareForReload } from '../lib/sync/reloadBarrier';
-import { prepareAuthenticatedLogout } from './auth/prepareAuthenticatedLogout';
-import { useUnverifiedLocalContinuation } from './auth/useUnverifiedLocalContinuation';
-import { bootstrapAuthenticatedSession } from './auth/bootstrapAuthenticatedSession';
-import { clearAuthenticatedOwnerHint } from '../lib/sync/authOwnerHint';
-import { cancelLocalVaultReadiness } from '../lib/sync/secureArchiveUnlockFlow';
-import { lockVault } from '../lib/sync/secureArchiveSession';
-import { authenticatedIdentitySource } from '../lib/sync/authenticatedIdentitySource';
+} from '../../src/lib/sync/browserStorage';
+import { attachAuthRedirectRecovery } from '../../src/contexts/auth/attachAuthRedirectRecovery';
+import { AWAITING_REDIRECT_KEY } from '../../src/lib/auth/authRedirectMarker';
+import { prepareForReload } from '../../src/lib/sync/reloadBarrier';
+import { prepareAuthenticatedLogout } from '../../src/contexts/auth/prepareAuthenticatedLogout';
+import { useUnverifiedLocalContinuation } from '../../src/contexts/auth/useUnverifiedLocalContinuation';
+import { bootstrapAuthenticatedSession } from '../../src/contexts/auth/bootstrapAuthenticatedSession';
+import { clearAuthenticatedOwnerHint } from '../../src/lib/sync/authOwnerHint';
+import { cancelLocalVaultReadiness } from '../../src/lib/sync/secureArchiveUnlockFlow';
+import { lockVault } from '../../src/lib/sync/secureArchiveSession';
+import { authenticatedIdentitySource } from '../../src/lib/sync/authenticatedIdentitySource';
 
-import { installLegacyHealthConsentIdentity } from '../lib/healthConsentLegacyIdentity';
-import { readGuestMigrationSyncRecovery, markGuestMigrationSyncRecovery, clearGuestMigrationSyncRecovery } from '../lib/auth/guestMigrationSyncRecovery';
+import { installLegacyHealthConsentIdentity } from '../../src/lib/healthConsentLegacyIdentity';
+import { readGuestMigrationSyncRecovery, markGuestMigrationSyncRecovery, clearGuestMigrationSyncRecovery } from '../../src/lib/auth/guestMigrationSyncRecovery';
 
 // These two legacy test-only callbacks belong to the unmounted provider rather
 // than standalone account adapters that could be imported by public code.
@@ -45,7 +45,7 @@ export const legacyJournalWriter = (data: UserData, revision?: number) =>
 // The legacy provider is test-only in the Kinde-first application. Importing
 // Firebase from a guest component must never install a Firebase UID as owner.
 const loadLegacyConsentTransport = async () =>
-    (await import('../lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent;
+    (await import('../../src/lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent;
 
 function isStoredGuest(): boolean {
     return readBrowserValueStrict(GUEST_KEY) === 'true' && readBrowserValueStrict(GUEST_REVOCATION_KEY) === null && isActiveGuestSession();
