@@ -32,8 +32,8 @@ export const DB = {
         return legacy.purgeAllLocalUserData(target);
     },
     async purgeCompletedAccountLocalData(owner: string): Promise<void> {
-        const { DB: legacy } = await import('./_dbBase');
-        return legacy.purgeCompletedAccountLocalData(owner);
+        const { purgeCompletedAccountLocalData } = await import('./db/completedAccountLocalPurge');
+        return purgeCompletedAccountLocalData(owner);
     },
     async secureLogOut(options?: Parameters<typeof LegacyDB.secureLogOut>[0]): Promise<void> {
         const { DB: legacy } = await import('./_dbBase');

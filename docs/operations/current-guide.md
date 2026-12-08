@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — purge locale account separato dal provider Firebase (branch candidato, 08/12/2026)
+
+La facciata `DB.purgeCompletedAccountLocalData()` usa ora un modulo locale separato da `_dbBase` e dall'SDK Firebase. Le verifiche owner, Web Lock, purge fence e cancellazione owner-scoped IndexedDB/chiavi sono le stesse di `db_account.ts`, che riesporta il modulo per mantenere l'oracolo M7. Questo adapter **non** prova da solo il completamento server: l'unico chiamante consentito dopo il ritiro Firebase resta un flusso che ha già verificato la ricevuta terminale Kinde/Recovery; la connessione UX/lifecycle sanitaria è ancora da implementare e collaudare. Nessun purge su dati Production è stato eseguito.
+
 ## CF-09 — guard E2E guest e messaggi cloud indipendenti dal provider (branch candidato, 08/12/2026)
 
 Il controllo della rete nella suite salute guest usa ora lo stesso predicate strict della suite di isolamento: da guest attivo, nessuna route privata same-origin `/api`, `/v1` o helper Firebase, né origin esterna, è ammessa durante revoca e recovery locale. I test registrano soltanto origin/path senza query OAuth e abortiscono le chiamate anche quando il server restituirebbe un errore simulato. Il percorso di ingresso signed-out Kinde è osservato separatamente prima che nasca il guest. La funzione `CloudDataIntegrityError` nel core condiviso ora nomina il documento corrotto senza attribuirlo a Firestore: il diniego rimane invariato anche per D1 e le regressioni verificano entrambi i casi. Il contratto Domain Operations distingue i due adapter senza reintrodurre un writer Firebase nel pubblico. Nessun cambio a protocolli, ciphertext, ACK, o capacità Production.
