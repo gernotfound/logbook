@@ -58,10 +58,7 @@ const dedicatedUnitFiles = [
   "tests/account/deletion/m7_account_deletion_fairness.test.ts",
   "tests/account/deletion/m7_account_deletion_retention.test.ts",
   "tests/account/deletion/m7_account_deletion_runner.test.ts",
-  "tests/account/deletion/m7_account_deletion_api.test.ts",
   "tests/account/deletion/m7_account_deletion_http_auth.test.ts",
-  "tests/account/deletion/m7_account_deletion_device.test.ts",
-  "tests/account/deletion/m7_account_deletion_cron.test.ts",
   "tests/domain/m8_domain_operations.test.ts"
 ];
 const standardVitest = readFileSync('vitest.config.ts', 'utf8');

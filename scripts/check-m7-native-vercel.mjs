@@ -12,11 +12,7 @@ const firestoreIndexes = JSON.parse(readFileSync('firestore.indexes.json', 'utf8
 const vite = readFileSync('vite.config.ts', 'utf8');
 const iconGenerator = readFileSync('scripts/resize_icons.mjs', 'utf8');
 const swSource = readFileSync('src/sw.ts', 'utf8');
-const accountApi = readFileSync('api/account-deletion.ts', 'utf8');
-const accountDeletionBudget = readFileSync('server/accountDeletion/budget.ts', 'utf8');
-const accountDeletionRunner = readFileSync('server/accountDeletion/runner.ts', 'utf8');
 const accountClient = readFileSync('src/lib/db/db_account.ts', 'utf8');
-const cronApi = readFileSync('api/account-deletion-cron.ts', 'utf8');
 const vercelBackendBuild = readFileSync('scripts/prepare-vercel-backend-static.mjs', 'utf8');
 
 const allDeps = { ...packageJson.dependencies, ...packageJson.devDependencies };
@@ -32,31 +28,18 @@ if (/workflow\/vite|nitro\/vite|\bnitro\s*\(/.test(vite)) failures.push('vite.co
 if (!swSource.includes("createHandlerBoundToURL('/index.html')") || !swSource.includes('new NavigationRoute(')) failures.push('service worker must route document navigations to the precached SPA shell');
 const navigationDenylist = swSource.match(/denylist:\s*\[([^\]]*)\]/)?.[1] ?? '';
 if (!navigationDenylist.includes("/^\\/__\\//")) failures.push('service worker SPA navigation fallback must exclude Firebase /__/ helpers');
-if (!packageJson.dependencies?.['firebase-admin']) failures.push('firebase-admin must be a runtime dependency for native Vercel Functions');
-if (packageJson.devDependencies?.['firebase-admin']) failures.push('firebase-admin must not remain dev-only');
 
-// Every native API must have an explicit, reviewed timeout. In Other-framework
-// projects, vercel.json is authoritative; a source-level maxDuration export alone
-// is not evidence of the deployed function configuration.
-const expectedFunctionDurations = {
-  'api/account-deletion-cron.ts': 300,
-  'api/account-deletion.ts': 300,
-  'api/health-consent.ts': 30,
-};
-const apiEntrypoints = readdirSync('api').filter(name => name.endsWith('.ts')).map(name => `api/${name}`).sort();
-const expectedEntrypoints = Object.keys(expectedFunctionDurations).sort();
-const configuredEntrypoints = Object.keys(vercel.functions ?? {}).sort();
-if (JSON.stringify(apiEntrypoints) !== JSON.stringify(expectedEntrypoints)) {
-  failures.push('Native Vercel API inventory changed without reviewing its execution budget');
+// Source retirement does not disable a past deployment; that requires
+// provider inventory and an explicitly authorized shutdown. Prevent new
+// entrypoints or schedules while Vercel Git deployment remains disabled.
+const apiEntrypoints = existsSync('api')
+  ? readdirSync('api').filter(name => /\.[cm]?[jt]sx?$/.test(name))
+  : [];
+if (apiEntrypoints.length !== 0 || Object.keys(vercel.functions ?? {}).length !== 0) {
+  failures.push('retired Vercel backend must not contain deployable native Functions');
 }
-if (JSON.stringify(configuredEntrypoints) !== JSON.stringify(expectedEntrypoints)) {
-  failures.push('Vercel Functions configuration must cover exactly the reviewed native API entrypoints');
-}
-for (const [path, maxDuration] of Object.entries(expectedFunctionDurations)) {
-  if (!existsSync(path)) failures.push(`missing native Vercel Function: ${path}`);
-  if (vercel.functions?.[path]?.maxDuration !== maxDuration) {
-    failures.push(`${path} must have maxDuration ${maxDuration}`);
-  }
+if (Array.isArray(vercel.crons) ? vercel.crons.length !== 0 : vercel.crons !== undefined) {
+  failures.push('retired Vercel backend must not schedule an account-deletion cron');
 }
 if (existsSync('api/account-deletion-device.ts')
   || vercel.functions?.['api/account-deletion-device.ts']
@@ -105,9 +88,8 @@ if (existsSync('api/account-sessions.ts') || vercel.functions?.['api/account-ses
 if (existsSync('api/account-activity.ts') || vercel.functions?.['api/account-activity.ts']) {
   failures.push('retired Firebase account activity endpoint must not reappear in Vercel Functions');
 }
-if (existsSync('server/accountInactivity.ts')
-  || /accountInactivity|ACCOUNT_INACTIVITY_(?:TRACKING|DELETION)_ENABLED|queueInactiveAccountDeletions/.test(cronApi)) {
-  failures.push('retired Firebase inactivity writer or scheduler must not reappear in the Vercel cron');
+if (existsSync('server/accountInactivity.ts')) {
+  failures.push('retired Firebase inactivity job writer must not reappear');
 }
 if (existsSync('api/legacy-service-worker.ts')) failures.push('pre-launch Vercel service-worker retirement endpoint must stay removed');
 if (vercel.functions?.['api/legacy-service-worker.ts']) failures.push('Vercel must not deploy the retired worker endpoint');
@@ -136,7 +118,7 @@ for (const marker of ["const outputDirectory = 'vercel-backend-static'", 'rmSync
 if (vercelBackendBuild.includes('npm run build') || vercelBackendBuild.includes('vite build') || vercel.outputDirectory === 'dist') {
   failures.push('Vercel backend deployment must never build or publish the Firebase/Vite frontend');
 }
-if (vercel.fluid !== true) failures.push('Vercel Fluid compute must be explicitly enabled to preserve the 300s Hobby function ceiling');
+if (vercel.fluid !== true) failures.push('Vercel paused project must retain its prior reviewed compute setting until provider retirement');
 
 // This deployment hosts only trusted APIs. Never forward its root to the
 // retired Firebase Hosting site; Cloudflare is the public frontend.
@@ -149,31 +131,10 @@ if (vercel.rewrites?.some(item => item.source === '/sw.js')
   failures.push('retired Vercel origin must not serve or configure pre-launch /sw.js');
 }
 
-const deletionCron = vercel.crons?.find(item => item.path === '/api/account-deletion-cron');
-if (!deletionCron) failures.push('missing daily account deletion recovery cron');
-else if (deletionCron.schedule !== '0 3 * * *') failures.push('account deletion recovery cron must run once daily at 03:00 UTC');
-
-const interactiveDeletionBudgetText = accountDeletionBudget.match(/ACCOUNT_DELETION_INTERACTIVE_BUDGET_MS\s*=\s*([0-9_]+)/)?.[1];
-const interactiveDeletionSafetyText = accountDeletionBudget.match(/ACCOUNT_DELETION_INTERACTIVE_SAFETY_BUFFER_MS\s*=\s*([0-9_]+)/)?.[1];
-const interactiveDeletionBudgetMs = interactiveDeletionBudgetText ? Number(interactiveDeletionBudgetText.replaceAll('_', '')) : NaN;
-const interactiveDeletionSafetyMs = interactiveDeletionSafetyText ? Number(interactiveDeletionSafetyText.replaceAll('_', '')) : NaN;
-if (interactiveDeletionBudgetMs !== 5_000) failures.push('interactive account deletion budget must remain bounded to 5s');
-if (!Number.isFinite(interactiveDeletionSafetyMs) || interactiveDeletionSafetyMs < 0 || interactiveDeletionSafetyMs >= interactiveDeletionBudgetMs) {
-  failures.push('interactive account deletion runner safety headroom must be non-negative and smaller than the 5s work budget');
-}
-if (!accountApi.includes('Date.now() + ACCOUNT_DELETION_INTERACTIVE_BUDGET_MS')
-  || !accountApi.includes('safetyBufferMs: ACCOUNT_DELETION_INTERACTIVE_SAFETY_BUFFER_MS')) {
-  failures.push('POST/GET account deletion must pass the canonical interactive work budget and runner headroom');
-}
-if (!accountDeletionRunner.includes('options.safetyBufferMs ?? ACCOUNT_DELETION_BACKGROUND_SAFETY_BUFFER_MS')) {
-  failures.push('account deletion runner must honor caller-specific safety headroom while retaining the background default');
-}
-if (!accountApi.includes('export async function POST') || !accountApi.includes('export async function GET')) failures.push('account deletion API must expose native POST and GET handlers');
 if (accountClient.includes("store/useAppStore")) failures.push('account deletion infrastructure must not import the Zustand store');
 if (!accountClient.includes('context.cancelPendingSyncs()') || !accountClient.includes('context.resetStore()')) {
   failures.push('account deletion infrastructure must receive application lifecycle callbacks through its context');
 }
-if (!cronApi.includes('CRON_SECRET')) failures.push('cron endpoint must require CRON_SECRET');
 if (Object.hasOwn(firebase, 'hosting')) failures.push('Retired Firebase Hosting configuration must not be reintroduced');
 if (existsSync('.github/workflows/firebase-hosting-production.yml')) failures.push('Retired Firebase Hosting workflow must not be reintroduced');
 const requiredFirestoreActionPins = [
@@ -345,9 +306,9 @@ if (existsSync('dist/manifest.webmanifest')) {
 }
 
 if (failures.length) {
-  console.error('M7 PWA and retained legacy backend contract failed:');
+  console.error('M7 PWA and retired Vercel source contract failed:');
   for (const failure of failures) console.error(`- ${failure}`);
   process.exit(1);
 }
 
-console.log('M7 PWA and retained legacy backend contract OK: mobile standalone manifest, SW precache, icons/scope, retired Hosting, disabled Vercel Git deployment, retained legacy API inventory and recovery contract.');
+console.log('M7 PWA and retired Vercel source contract OK: mobile standalone manifest, SW precache, icons/scope, retired Hosting, disabled Vercel Git deployment, no native Functions or cron in Git. Production retirement is independent.');
