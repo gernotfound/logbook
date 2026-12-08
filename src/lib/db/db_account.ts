@@ -32,7 +32,7 @@ export type AccountDeletionOutcome =
     | { status: 'complete' }
     | { status: 'pending'; message: string };
 
-export type AccountDeletionCompletionContext = {
+type AccountDeletionCompletionContext = {
     purgeAllLocalUserData: (owner: string) => Promise<void>;
     resetStore: () => void;
 };
