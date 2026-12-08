@@ -109,7 +109,7 @@ describe('retired Firebase withdrawn export fails closed; active reader remains 
     boundary.localStatus = 'active';
     boundary.controlRead.mockImplementationOnce(async () => {
       boundary.localStatus = 'withdrawn';
-      return { exists: () => true, data: () => ({ protocolVersion: 3, replicas: {} }) };
+      return { exists: () => true, data: () => ({ protocolVersion: 3, replicas: { s00: { lastSeq: 1 } } }) };
     });
     await expect(exportSnapshot()).rejects.toThrow('Consenso cambiato durante il backup');
     expect(boundary.cloudKey).toHaveBeenCalledTimes(1);
