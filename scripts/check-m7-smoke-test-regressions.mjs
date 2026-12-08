@@ -8,11 +8,11 @@ const valid = {
   outputDirectory: 'vercel-backend-static',
 };
 
-test('retired Vercel and private Cloudflare candidate smoke succeeds without provider access', async () => {
+void test('retired Vercel and private Cloudflare candidate smoke succeeds without provider access', async () => {
   await smokeRetiredVercelAndCloudflareCandidate();
 });
 
-test('native API, cron or Git auto-deploy reintroduction fails the retired-backend contract', () => {
+void test('native API, cron or Git auto-deploy reintroduction fails the retired-backend contract', () => {
   for (const candidate of [
     [{ ...valid, git: { deploymentEnabled: true } }, []],
     [{ ...valid, crons: [{ path: '/api/account-deletion-cron', schedule: '0 3 * * *' }] }, []],
@@ -23,6 +23,6 @@ test('native API, cron or Git auto-deploy reintroduction fails the retired-backe
   ]) assert.notDeepEqual(validateRetiredVercelConfig(candidate[0], candidate[1]), []);
 });
 
-test('a disabled empty Vercel project remains acceptable while remote retirement awaits separate consent', () => {
+void test('a disabled empty Vercel project remains acceptable while remote retirement awaits separate consent', () => {
   assert.deepEqual(validateRetiredVercelConfig(valid, []), []);
 });
