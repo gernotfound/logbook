@@ -99,7 +99,3 @@ beforeEach(async () => {
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-export const completeHealthProof = () => response(200, {
-    status: 'complete', complete: true, localPurgeAuthorized: true,
-});
-

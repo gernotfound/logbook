@@ -12,9 +12,6 @@
     },
     "api/health-consent.ts": {
       "maxDuration": 30
-    },
-    "api/health-data-erasure.ts": {
-      "maxDuration": 300
     }
   },
   "crons": [

@@ -42,7 +42,6 @@ const expectedFunctionDurations = {
   'api/account-deletion-cron.ts': 300,
   'api/account-deletion.ts': 300,
   'api/health-consent.ts': 30,
-  'api/health-data-erasure.ts': 300,
 };
 const apiEntrypoints = readdirSync('api').filter(name => name.endsWith('.ts')).map(name => `api/${name}`).sort();
 const expectedEntrypoints = Object.keys(expectedFunctionDurations).sort();
@@ -72,17 +71,11 @@ if (existsSync('src/components/AccountDeletionRecovery.tsx')
 if (existsSync('src/lib/healthConsentRecovery.ts')) {
   failures.push('retired unmounted Firebase consent-recovery orchestrator must not reappear');
 }
-const legacyErasureClient = readFileSync('src/lib/healthDataErasure.ts', 'utf8');
-const legacyErasureTransport = readFileSync('src/lib/healthDataErasureTransport.ts', 'utf8');
-if (/\brequestHealthDataErasure\b/.test(legacyErasureClient)
-  || /\bsendHealthDataErasure\b|\bPOST\b/.test(legacyErasureTransport)
-  || !legacyErasureTransport.includes("method: 'GET'")) {
-  failures.push('Firebase health-erasure client must remain receipt-read-only');
-}
-const legacyHealthErasureApi = readFileSync('api/health-data-erasure.ts', 'utf8');
-if (/\bcreateHealthDataErasureJob\b|\bverifyDeletionRequester\b|\binspectEmptyPostBody\b/.test(legacyHealthErasureApi)
-  || !legacyHealthErasureApi.includes('status: 405')) {
-  failures.push('retired Firebase manual health-erasure POST must not enqueue jobs');
+if (existsSync('api/health-data-erasure.ts')
+  || vercel.functions?.['api/health-data-erasure.ts']
+  || existsSync('src/lib/healthDataErasure.ts')
+  || existsSync('src/lib/healthDataErasureTransport.ts')) {
+  failures.push('retired Firebase health-erasure endpoint and browser clients must not reappear');
 }
 if (existsSync('api/health-consent-export.ts')
   || vercel.functions?.['api/health-consent-export.ts']
