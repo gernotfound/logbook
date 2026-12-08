@@ -20,11 +20,6 @@ vi.mock('../../../src/lib/sync/cloudAccountKeyAccess', () => ({
         issuedCloudKeys.push(key);
         return key;
     },
-    requireRightsExportAccountDataKey: async () => {
-        const key = new Uint8Array(32).fill(18);
-        issuedCloudKeys.push(key);
-        return key;
-    },
 }));
 vi.mock('firebase/firestore', () => ({
     doc: (_db: unknown, ...path: string[]) => path.join('/'), collection: (_db: unknown, ...path: string[]) => path.join('/'),

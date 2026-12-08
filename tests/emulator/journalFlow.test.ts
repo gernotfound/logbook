@@ -25,7 +25,6 @@ vi.mock('../../src/lib/healthConsent', async () => {
 });
 vi.mock('../../src/lib/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
-    requireRightsExportAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 import { DB as RealDB } from '../../src/lib/db';
 import { authenticatedIdentitySource } from '../../src/lib/sync/authenticatedIdentitySource';

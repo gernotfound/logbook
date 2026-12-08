@@ -71,6 +71,12 @@ if (existsSync('api/health-consent-export.ts')
   || existsSync('src/lib/db/withdrawnBackupTransport.ts')) {
   failures.push('retired Firebase withdrawn-health export transport must not reappear');
 }
+if (existsSync('src/lib/sync/cloudAccountKeyAccess.ts')) {
+  const legacyClient = readFileSync('src/lib/sync/cloudAccountKeyAccess.ts', 'utf8');
+  if (/requireRightsExportAccountDataKey|purpose=rights-export/.test(legacyClient)) {
+    failures.push('retired Firebase rights-export ADK bypass must not reappear in the legacy client');
+  }
+}
 if (existsSync('api/cloud-key.ts')
   || vercel.functions?.['api/cloud-key.ts']
   || existsSync('server/cloudKeys/accountDataKey.ts')

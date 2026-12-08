@@ -24,7 +24,7 @@ vi.mock('../../../src/lib/sync/session', () => ({
 }));
 
 import {
-  requireCloudAccountDataKey, requireRightsExportAccountDataKey,
+  requireCloudAccountDataKey,
   CloudKeyAccessUnavailableError,
 } from '../../../src/lib/sync/cloudAccountKeyAccess';
 
@@ -79,15 +79,16 @@ describe('online account-key access without a second device-persisted key', () =
     expect(first).toEqual(originalKey);
   });
 
-  it('gets an existing key for explicit rights export after withdrawal without normal sync privileges', async () => {
+  it('refuses post-withdrawal key issuance before App Check or HTTP, without a retired rights override', async () => {
     h.writable = false;
     const fetch = vi.fn(async () => Response.json(payload()));
     vi.stubGlobal('fetch', fetch);
     await expect(requireCloudAccountDataKey('owner-a', () => {}))
       .rejects.toBeInstanceOf(CloudKeyAccessUnavailableError);
-    expect(await requireRightsExportAccountDataKey('owner-a', () => {})).toEqual(originalKey);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect((fetch.mock.calls[0] as unknown as [string])[0]).toContain('?purpose=rights-export');
+    expect(h.init).not.toHaveBeenCalled();
+    expect(h.check).not.toHaveBeenCalled();
+    expect(h.user.getIdToken).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('blocks foreign accounts, unverified consent and HTTP denial before releasing an ADK', async () => {
