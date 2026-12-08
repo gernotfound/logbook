@@ -7,7 +7,7 @@
 
 ## Perimetro e fonti
 
-Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/backupSnapshot.ts`, `src/lib/backupDeviceRecovery.ts`, `src/lib/backupWorkoutRecovery.ts`, `src/lib/streamJsonImport.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
+Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/deviceBackupSnapshot.ts`, `src/lib/auth/kindeCandidatePortableBackup.ts`, `src/lib/backupDeviceRecovery.ts`, `src/lib/backupWorkoutRecovery.ts`, `src/lib/streamJsonImport.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
 
 **MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; la replica automatica dei dati business è il comportamento previsto per un account fitness autorizzato, **non una funzione pubblica già attiva** nel bootstrap Kinde identity-only. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
 
@@ -21,11 +21,11 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 
 ## Copertura e limiti dei percorsi
 
-**Ambito della tabella:** la scansione cloud `all` del backend Firebase è un contratto legacy isolato. L'endpoint di export Firebase dopo revoca è ritirato nel candidato CF-09: la relativa riga descrive ora il solo target rights-only Kinde/D1, distinto dal backup completo pre-revoca. Non sono disponibili come garanzia della PWA pubblica identity-only; il guest può avere esclusivamente copie locali. L'export di prove o ricevute non dimostra da solo un backup D1 ripristinabile.
+**Ambito della tabella:** la scansione cloud `all` del reader Firebase era un contratto legacy isolato, ora ritirato dalla sorgente CF-09. Il percorso account sostitutivo candidato è `kindeCandidatePortableBackup.ts` su Worker/D1, non un fallback Firestore. L'endpoint di export Firebase dopo revoca è ritirato nel candidato CF-09: la relativa riga descrive ora il solo target rights-only Kinde/D1, distinto dal backup completo pre-revoca. Non sono disponibili come garanzia della PWA pubblica identity-only; il guest può avere esclusivamente copie locali. L'export di prove o ricevute non dimostra da solo un backup D1 ripristinabile.
 
 | Percorso | Prova di completezza | Cosa non autorizza |
 |---|---|---|
-| Backup JSON ordinario | Scansione cloud `all`, envelope locale riletto, pending riapplicate e copertura dichiarata | Non è uno snapshot atomico fra dispositivi |
+| Backup JSON account Kinde (candidato) | Scansione cifrata D1 completa e verificata, envelope locale riletto, journal pending ricomposto e copertura Schema 3 dichiarata | Non è uno snapshot atomico fra dispositivi né una funzione fitness pubblica già attiva |
 | Recupero protetto con UI bloccata | Prove owner-scoped stabili; file marcato **parziale** | Non abilita hydration, upload o reimport automatico |
 | Export diritti dopo revoca Kinde (candidato) | Sessione e rights-only Worker, ADK esistente, verifica AEAD e checkpoint dei documenti **ancora disponibili** | Non riattiva fitness o sincronizzazione; non è un backup completo né ripristinabile; l'erasure può già aver rimosso documenti |
 | Import/restore business | Validazione lossless e commit con esito `SyncResult` | `local-pending` non è ACK cloud; witness grezzi non sono bozze portabili |
@@ -150,7 +150,7 @@ Nessun export, inclusi il backup portabile e le evidenze di replica ritirata,
 deve usare `sync` o provocare issuance, commit, ACK o mutazioni D1;
 l'assenza di ADK fa fallire integralmente la preparazione, preservando
 i dati originali. Il provisioning appartiene solo al bootstrap/sync trusted.
-Il nuovo `backupDeviceSnapshot.ts` riusa la lettura rigorosa dei record device dell'export Firebase, senza importare
+Il lettore `deviceBackupSnapshot.ts` riusa la lettura rigorosa dei record device dell'export Firebase, senza importare
 Firebase: l'envelope IndexedDB validato comprende business, baseline,
 journal in attesa e intenti D1, mentre localStorage conserva workout,
 timer, bozze e testimonianze tecniche raw ancora riconoscibili.

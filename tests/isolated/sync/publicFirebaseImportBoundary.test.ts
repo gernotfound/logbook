@@ -143,6 +143,22 @@ const CLOUDFLARE_ACCOUNT_ROOTS = [
 ] as const;
 
 describe('Kinde/Cloudflare candidate provider boundary', () => {
+    it('retired Firestore backup reader stays absent while real Kinde and guest backups remain discoverable', () => {
+        for (const path of ['src/lib/db/backupSnapshot.ts', 'src/lib/db/backupSnapshotLegacy.ts']) {
+            expect(existsSync(path), path).toBe(false);
+        }
+        for (const path of [
+            'src/lib/db/deviceBackupSnapshot.ts',
+            'src/lib/auth/kindeCandidatePortableBackup.ts',
+            'tests/isolated/portability/backupSnapshot_device.test.ts',
+            'tests/isolated/portability/backupSnapshot_evidence.test.ts',
+            'tests/isolated/sync/kindeOwnerBootstrap_backup.test.ts',
+            'tests/isolated/sync/kindeCandidateRestore.test.ts',
+        ]) {
+            expect(existsSync(path), path).toBe(true);
+        }
+    });
+
     it('follows static and dynamically emitted chunks without reaching Firebase or Vercel', () => {
         const result = inspectStaticGraph(CLOUDFLARE_ACCOUNT_ROOTS, true);
         expect(result.modules).toBeGreaterThan(35);

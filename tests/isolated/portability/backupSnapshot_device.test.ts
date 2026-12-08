@@ -1,36 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { backupSnapshotMocks, parse, initializeSealedLocal } from './backupSnapshotFixture';
+import { parse, initializeSealedLocal } from './deviceBackupSnapshotFixture';
 import { get } from 'idb-keyval';
-import { collectBackupSnapshot } from '../../../src/lib/db/backupSnapshot';
+
 import { createBackup, decodeImport } from '../../../src/lib/backup';
 import { readLocal } from '../../../src/lib/sync/localRepository';
 import { LocalVaultLockedError, lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { SEALED_LOCAL_PREFIX } from '../../../src/lib/sync/secureArchiveCipher';
 
-const { sdk, issuedCloudKeys } = backupSnapshotMocks;
-
-describe('Backup: key hygiene and device-only recovery', () => {
-it('wipes only owned cloud backup ADKs on success, failure and retry', async () => {
-    const base = parse({ profile: { height: '170', gender: 'M' } });
-    await initializeSealedLocal(base);
-    const complete = await collectBackupSnapshot(base, true);
-    expect(complete.coverage.scope).toBe('cloud-and-device');
-    expect(issuedCloudKeys).toHaveLength(1);
-    expect(issuedCloudKeys[0]).toEqual(new Uint8Array(32));
-
-    sdk.page.mockRejectedValueOnce(new Error('offline'));
-    await expect(collectBackupSnapshot(base, true)).rejects.toThrow('offline');
-    expect(issuedCloudKeys).toHaveLength(2);
-    expect(issuedCloudKeys[1]).toEqual(new Uint8Array(32));
-
-    const borrowed = new Uint8Array(32).fill(18);
-    await collectBackupSnapshot(base, true, 0, borrowed);
-    expect(borrowed).toEqual(new Uint8Array(32).fill(18));
-    // Even with a caller-provided buffer the rights/sync gate acquires a fresh key.
-    expect(issuedCloudKeys).toHaveLength(3);
-    expect(issuedCloudKeys[2]).toEqual(new Uint8Array(32));
-});
-
+describe('Backup: device-only recovery and schema validation', () => {
 
 it('persists a backup fixture as AEAD ciphertext and rejects access after vault lock', async () => {
     const data = parse({ profile: { height: '171' } });

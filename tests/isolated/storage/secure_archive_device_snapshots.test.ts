@@ -16,7 +16,7 @@ import { LocalVaultLockedError, lockAllVaults, lockVault, readVaultControl, vaul
 import { LocalCiphertextError, SEALED_LOCAL_PREFIX } from '../../../src/lib/sync/secureArchiveCipher';
 import { BrowserStorageError } from '../../../src/lib/sync/browserStorage';
 import { activateGuestSession, GUEST_SESSION_KEY, GUEST_REVOCATION_KEY } from '../../../src/lib/sync/session';
-import { collectBackupSnapshot } from '../../../src/lib/db/backupSnapshot';
+import { collectDeviceBackupSnapshot } from '../../../src/lib/db/deviceBackupSnapshot';
 
 import { owner, day, base, resetSecureArchiveMigrationFixture } from './secureArchiveMigrationFixture';
 
@@ -169,7 +169,7 @@ describe('device snapshots, legacy writers and backup', () => {
         const draft = '{"weight":"77"}';
         writeDeviceValue('workout', notes, 'guest');
         writeDeviceValue('draft:measurement:' + day, draft, 'guest');
-        const snapshot = await collectBackupSnapshot(data, false);
+        const snapshot = await collectDeviceBackupSnapshot(data);
         expect(snapshot.owner).toBe('guest');
         expect(snapshot.recovery.device).toMatchObject({
             workout: notes,

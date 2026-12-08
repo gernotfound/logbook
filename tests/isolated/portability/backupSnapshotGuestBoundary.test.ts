@@ -6,19 +6,6 @@ vi.mock('../../../src/lib/firebase', () => {
     throw new Error('Device-only backup must not initialize Firebase');
 });
 
-const legacyLoad = vi.hoisted(() => ({
-    opened: 0,
-    entered: null as null | (() => void),
-    wait: null as null | Promise<void>,
-    collect: vi.fn(),
-}));
-vi.mock('../../../src/lib/db/backupSnapshotLegacy', async () => {
-    legacyLoad.opened += 1;
-    legacyLoad.entered?.();
-    if (legacyLoad.wait) await legacyLoad.wait;
-    return { collectBackupSnapshot: legacyLoad.collect };
-});
-
 const readGate = vi.hoisted(() => ({
     entered: null as null | (() => void),
     wait: null as null | Promise<void>,
@@ -35,9 +22,7 @@ vi.mock('../../../src/lib/sync/localRepository', async importOriginal => {
     };
 });
 
-import { collectBackupSnapshot } from '../../../src/lib/db/backupSnapshot';
 import { collectDeviceBackupSnapshot } from '../../../src/lib/db/deviceBackupSnapshot';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { initializeLocal } from '../../../src/lib/sync/localRepository';
@@ -50,8 +35,6 @@ const data = UserDataSchema.parse({ profile: { height: '174' } });
 beforeEach(async () => {
     readGate.entered = null;
     readGate.wait = null;
-    legacyLoad.entered = null;
-    legacyLoad.wait = null;
     await clear();
     localStorage.clear();
     lockAllVaults();
@@ -108,35 +91,4 @@ describe('Device-only backup without Firebase', () => {
         await expect(pending).rejects.toThrow();
     });
 
-    it('rejects a cloud backup requested by a guest before loading the legacy reader', async () => {
-        expect(legacyLoad.opened).toBe(0);
-        await expect(collectBackupSnapshot(data, true)).rejects.toThrow('Un archivio guest non ha una copia cloud.');
-        expect(legacyLoad.opened).toBe(0);
-        expect(legacyLoad.collect).not.toHaveBeenCalled();
-    });
-
-    it('rejects a stale authenticated session while the cloud-only transport is loading', async () => {
-        expect(legacyLoad.opened).toBe(0);
-        let enter!: () => void;
-        let release!: () => void;
-        const entered = new Promise<void>(resolve => { enter = resolve; });
-        legacyLoad.wait = new Promise<void>(resolve => { release = resolve; });
-        legacyLoad.entered = enter;
-
-        localStorage.removeItem('logbook_is_guest');
-        let uid = 'test-a';
-        const dispose = authenticatedIdentitySource.install(() => ({ uid }));
-        try {
-            const pending = collectBackupSnapshot(data, true);
-            await entered;
-            uid = 'test-b';
-            release();
-
-            await expect(pending).rejects.toThrow('Sessione cambiata durante il backup.');
-            expect(legacyLoad.opened).toBe(1);
-            expect(legacyLoad.collect).not.toHaveBeenCalled();
-        } finally {
-            dispose();
-        }
-    });
 });
