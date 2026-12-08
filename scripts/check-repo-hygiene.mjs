@@ -86,7 +86,6 @@ const ignoredPaths = [
   'gha-creds-example.json',
   'node_modules/example/index.js',
   'dist/assets/example.js',
-  'vercel-backend-static/backend-only.txt',
   '.vercel/project.json',
   '.vercel/output/config.json',
   '.firebase/hosting.thelogbook.cache',

@@ -1,11 +1,11 @@
-# Configurazione Firebase e backend trusted — TheLogBook
+# Firebase/Firestore legacy — contratti di sicurezza ancora verificati
 
 **Quando leggere:** env client/server, App Check, Firestore Rules/indici, WIF, CSP, domini e deployment.
 **Non inferire:** permission-denied non discrimina Auth, Rules o App Check; Emulator, provider live e Production sono prove distinte.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato CF-09 (PR #1726 integrata, 08/12/2026):** i sorgenti di tutte le Function Vercel `api/*.ts` e il relativo cron sono ritirati da `main`. `vercel.json` conserva la sospensione Git e il build backend statico; restano i trasporti Firebase browser e il server/test storico, **non** funzionalità account fitness della PWA pubblica. Il workflow Firestore Production, Rules e indici non sono stati dismessi: non modificare dati o provider come conseguenza automatica del ritiro sorgenti. Il Worker erasure Kinde/D1 candidato non equivale a cron attivo o GO pubblico. Il progetto Vercel è stato poi eliminato dal PO, senza implicare dismissione di Firebase.
+**Stato CF-09 (PR #1726 integrata, 08/12/2026):** i sorgenti di tutte le Function Vercel `api/*.ts` e il relativo cron sono ritirati da `main`. i file di deployment Vercel sono eliminati, con controllo M7 contro la reintroduzione; restano i trasporti Firebase browser e il server/test storico, **non** funzionalità account fitness della PWA pubblica. Il workflow Firestore Production, Rules e indici non sono stati dismessi: non modificare dati o provider come conseguenza automatica del ritiro sorgenti. Il Worker erasure Kinde/D1 candidato non equivale a cron attivo o GO pubblico. Il progetto Vercel è stato poi eliminato dal PO, senza implicare dismissione di Firebase.
 
 **Perimetro corrente verificato nel repository (04/12/2026):** `src/main.tsx` monta guest locale e Kinde identity-only, mentre il frontend pubblico è definito in `cloudflare/wrangler.jsonc`. Gli header/CSP degli Static Assets Cloudflare sono nella sorgente `cloudflare/_headers`, copiata in `dist/_headers` da `scripts/build-cloudflare-assets.mjs`. `firebase.json` conserva soltanto Rules e indici Firestore; il workflow e la configurazione Hosting sono ritirati dal repository. Al readback GitHub antecedente alla rimozione, il workflow Hosting era `disabled_manually`; il workflow Cloudflare Static Assets era attivo. Gli stati del provider e le risposte HTTP richiedono comunque verifiche live separate. **Non riabilitare Hosting Firebase o modificare i provider su queste sole evidenze.**
 
@@ -81,42 +81,13 @@ I precedenti alias `VITE_RECAPTCHA_V3_SITE_KEY` e `VITE_RECAPTCHA_SITE_KEY` non 
 
 Leggere [Archivio e cifratura](secure-storage.md) per ADK, `CLOUD_ACCOUNT_KEK_V1`, envelope cloud e limiti della custodia; [Consenso salute](health-consent.md) per registro trusted, diritti e generazioni; [Telemetria e privacy](telemetry-and-privacy.md) per assenza di monitoraggio esterno degli errori client. Analytics non fa parte del runtime.
 
-## Server trusted — Firebase Admin
+## Firebase Admin — test e residui IAM
 
-`server/accountDeletion/firebaseAdmin.ts` richiede queste tre env quando inizializza Firebase Admin:
-
-- `FIREBASE_ADMIN_PROJECT_ID`
-- `FIREBASE_ADMIN_CLIENT_EMAIL`
-- `FIREBASE_ADMIN_PRIVATE_KEY`
-
-La private key supporta newline escaped (`\\n`) e viene normalizzata server-side.
-
-La Function Vercel `api/account-deletion-cron.ts`, **ritirata dai sorgenti** nella PR #1726, richiedeva inoltre:
-
-- `CRON_SECRET`
-
-`CRON_SECRET` era un requisito specifico del cron storico, la cui route rispondeva 503 in assenza del segreto. Il progetto Vercel è eliminato: non esiste una route cron da attivare o un secret da riprovisionare. Non è una variabile necessaria al bootstrap del client Vite.
-
-**MUST:** tutte queste credenziali/config server restano server-only, senza prefisso `VITE_`, e non devono essere inserite nel bundle client o committate con valori reali.
-
-**NOTE storica / VERIFY per l'inventario IAM:** il repository documenta i nomi richiesti dal vecchio backend, non i valori effettivi degli environment Vercel ormai eliminati né gli eventuali ruoli Google Cloud residui. La replay protection App Check richiedeva `firebaseappcheck.appCheckTokens.verify` all'identità Admin Vercel (`roles/firebaseappcheck.tokenVerifier` era un possibile ruolo minimo). Verificare eventuali identità ancora esistenti direttamente in Google Cloud/Firebase prima di autorizzarne la revoca; non riattribuire i permessi a un backend eliminato.
+`server/accountDeletion/firebaseAdmin.ts` usa `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL` e `FIREBASE_ADMIN_PRIVATE_KEY` soltanto nel contratto server legacy verificato dai test. Non predisporli per il backend attuale, non committare valori e non esporli con `VITE_`. Eventuali service account o ruoli Google Cloud ancora esistenti richiedono censimento presso Google e autorizzazione distinta per la revoca.
 
 ## Contratto `.env.example`
 
-`.env.example` documenta i boundary usando **solo placeholder non sensibili**:
-
-- configurazione client Firebase/App Check (`VITE_*`);
-- nomi delle env server trusted (`FIREBASE_ADMIN_*`, `CRON_SECRET`, `PUBLIC_APP_ORIGIN`, `PUBLIC_CANDIDATE_APP_ORIGIN`, `CLOUD_ACCOUNT_KEK_V1`);
-
-**NOTE storica, non eseguibile dopo il ritiro del provider:** `PUBLIC_CANDIDATE_APP_ORIGIN` era un origin HTTPS aggiuntivo consentito dal vecchio backend Vercel, con controlli CORS/Auth/App Check equivalenti. Il progetto è eliminato: non esiste più una sua allowlist da modificare. Non autorizzare l'origin legacy presso Kinde o Cloudflare senza un nuovo requisito verificato.
-
-La KEK è obbligatoria per il boundary cloud cifrato corrente, non per l'avvio locale del client. Un commento template non certifica provisioning o recuperabilità del secret.
-
-**MUST:** il template non contiene chiavi private, token, email reali, project identifier privati o altri valori di produzione. La presenza dei nomi server nel template serve soltanto a rendere esplicito il contratto runtime; i valori reali del vecchio backend erano conservati nel progetto ora eliminato; questo non prova la revoca delle credenziali esterne.
-
-**MUST:** non copiare una private key reale in `.env.example`, Markdown, issue, PR, fixture o codice client.
-
-**MUST:** `.env.production` non è un file di configurazione versionato. Production riceve i valori dal provider di deployment; CI/E2E usa valori sintetici espliciti quando necessari.
+Il template contiene placeholder Firebase/App Check necessari ai test isolati e riferimenti ai binding Cloudflare correnti. Non configurare endpoint, cron, chiavi o allowlist del provider eliminato. `CLOUD_ACCOUNT_KEK_V1` è server-only sul Worker privato e non va collocato nel template con un valore reale: la presenza di un commento non prova provisioning o recuperabilità.
 
 ## Firestore Security Rules
 
@@ -204,16 +175,13 @@ La verifica finale legge nuovamente Rules, indici e operation dal provider; le R
 
 Root app shell, `index.html`, manifest, service worker e Workbox devono essere esplicitamente revalidati/no-store; soltanto gli asset fingerprinted sotto `/assets/` sono immutable.
 
-**NOTE storica (progetto eliminato):** prima della dismissione era necessario distinguere il framework configurato nel progetto Vercel dall'output effettivo del deployment. Il `framework: null` dichiarato in `vercel.json` non prova da solo l'output Production, così come un'impostazione Vite nel dashboard non dimostra che il frontend sia stato pubblicato. Per modifiche al backend o al selettore deploy confrontare configurazione risolta, artefatti effettivamente serviti e comportamento HTTP autorizzato; non cambiare impostazioni sulla sola differenza nominale.
+## Guardrail del provider ritirato
 
-## Vercel — progetto eliminato; guardrail repository residuo
+Il progetto Vercel è eliminato: `scripts/retired-deployment-boundary.mjs` e il contratto PWA M7 rifiutano la ricomparsa di configurazioni e Function legacy; non rimane alcun output o script di deployment Vercel. Non reinstallare alcuna dipendenza infrastrutturale per eseguire le vecchie procedure. La verifica di eventuali IAM/credenziali Google avviene separatamente.
 
-`vercel.json` imposta `git.deploymentEnabled=false` per tutti i branch, incluso `main`. Il progetto legacy è stato eliminato dal PO; il readback del suo ID, nello stesso team, restituisce `404 Project not found` l'08/12/2026. La rimozione dell'`ignoreCommand` legacy non riattiva il deploy Git. `framework: null`, `fluid: true` e il preparatore di output statico rimangono guard contro la pubblicazione della PWA; i precedenti deployment READY sono un checkpoint pre-eliminazione, non un servizio disponibile.
-
-Non riattivare Vercel senza mandato specifico. Il selettore Git `scripts/vercel-ignore-build.mjs` è ritirato insieme all'`ignoreCommand`, perché il deployment Git è disabilitato. Il test M7 già obbligatorio `scripts/vercel-ignore-build-regressions.mjs` conserva il percorso storico ma verifica ora l'assenza del selettore, il blocco Git e l'output inerte, anziché invocare il vecchio deployment. Conservare il guardrail CI che rifiuta la reintroduzione di Function, cron, build frontend e selector legacy. Il progetto Vercel è già eliminato; la pulizia delle credenziali IAM esterne, di eventuali allowlist OAuth e dei residui Firebase richiede inventario e autorizzazioni distinte.
 ## Sicurezza HTTP
 
-Gli header degli Static Assets Cloudflare derivano da `cloudflare/_headers` durante `scripts/build-cloudflare-assets.mjs`. `vercel.json` è oggi soltanto un guardrail di repository contro la reintroduzione del backend Vercel eliminato; `firebase.json` disciplina soltanto Firestore. Verificare gateway, artefatto `_headers` e risposte effettivamente servite; non inferire lo stato dei provider dal repository.
+Gli header degli Static Assets Cloudflare derivano da `cloudflare/_headers` durante `scripts/build-cloudflare-assets.mjs`. il nuovo controllo M7 impedisce di reintrodurre il backend eliminato; `firebase.json` disciplina soltanto Firestore. Verificare gateway, artefatto `_headers` e risposte effettivamente servite; non inferire lo stato dei provider dal repository.
 
 ## File di credenziali
 

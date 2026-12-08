@@ -1,7 +1,7 @@
 # Analytics Cloudflare, gestione errori e privacy tecnica — TheLogBook
 
 **Quando leggere:** analytics di Cloudflare, metriche di prestazione/traffico, error handling, fallback Zod, storage, diagnostica e privacy.
-**Non inferire:** il ritiro dell'SDK di monitoraggio errori non elimina i log tecnici generati dai servizi Firebase e Vercel per le richieste necessarie all'app.
+**Non inferire:** il ritiro degli SDK di monitoraggio e di un provider non elimina automaticamente i suoi log storici; distinguere la retention dei fornitori dismessi dai log tecnici dei provider correnti.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto specializza i suoi invarianti senza ampliare autorizzazioni.
 

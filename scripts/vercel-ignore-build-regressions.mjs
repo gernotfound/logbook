@@ -1,54 +1,36 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import test from 'node:test';
-import { validateRetiredVercelConfig } from './check-m7-smoke-test.mjs';
+import { inspectRetiredDeploymentSources, retiredDeploymentFiles, validateRetiredDeploymentSources } from './retired-deployment-boundary.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const config = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
-const apiFiles = existsSync(join(root, 'api')) ? readdirSync(join(root, 'api')) : [];
-
-await test('Vercel Git selector stays retired while Function, cron and frontend builds remain disabled', () => {
-  assert.equal(config.git?.deploymentEnabled, false);
-  assert.equal(Object.hasOwn(config, 'ignoreCommand'), false);
-  assert.equal(existsSync(join(root, 'scripts/vercel-ignore-build.mjs')), false);
-  assert.deepEqual(validateRetiredVercelConfig(config, apiFiles), []);
-  assert.equal(config.framework, null);
-  assert.equal(config.buildCommand, 'node scripts/prepare-vercel-backend-static.mjs');
-  assert.equal(config.outputDirectory, 'vercel-backend-static');
-});
-
-await test('Vercel no-deploy guard rejects independent regressions, including a restored ignoreCommand', () => {
-  for (const candidate of [
-    { ...config, git: { deploymentEnabled: true } },
-    { ...config, ignoreCommand: 'node scripts/vercel-ignore-build.mjs' },
-    { ...config, functions: { 'api/account-deletion.ts': {} } },
-    { ...config, crons: [{ path: '/api/account-deletion-cron', schedule: '0 3 * * *' }] },
-    { ...config, buildCommand: 'vite build' },
-    { ...config, outputDirectory: 'dist' },
-  ]) {
-    assert.notDeepEqual(validateRetiredVercelConfig(candidate, []), []);
+void test('every retired deployment file is rejected independently', () => {
+  for (const path of retiredDeploymentFiles) {
+    assert.notDeepEqual(validateRetiredDeploymentSources([path], []), [], path);
   }
-  assert.notDeepEqual(validateRetiredVercelConfig(config, ['account-deletion.ts']), []);
+  assert.deepEqual(validateRetiredDeploymentSources([], []), []);
 });
 
-await test('a manually invoked Vercel build prepares only an inert placeholder, never a PWA', () => {
-  const cwd = mkdtempSync(join(tmpdir(), 'logbook-retired-vercel-build-'));
+void test('native API Functions remain forbidden even in nested api directories', () => {
+  for (const path of ['account-deletion.ts', 'health-consent.mjs', 'nested/erasure.tsx', 'nested/cron.js']) {
+    assert.notDeepEqual(validateRetiredDeploymentSources([], [path]), [], path);
+  }
+  assert.deepEqual(validateRetiredDeploymentSources([], ['README.md']), []);
+});
+
+void test('filesystem scanner detects nested legacy Function and restored manifest', () => {
+  const root = mkdtempSync(join(tmpdir(), 'logbook-retired-provider-'));
   try {
-    const script = join(root, 'scripts/prepare-vercel-backend-static.mjs');
-    const result = spawnSync(process.execPath, [script], { cwd, encoding: 'utf8' });
-    assert.equal(result.error, undefined);
-    assert.equal(result.status, 0, result.stderr);
-    const files = readdirSync(join(cwd, 'vercel-backend-static'));
-    assert.deepEqual(files, ['backend-only.txt']);
-    const placeholder = readFileSync(join(cwd, 'vercel-backend-static/backend-only.txt'), 'utf8');
-    assert.match(placeholder, /contains no Functions, cron or PWA assets/);
-    assert.equal(existsSync(join(cwd, 'dist/index.html')), false);
-    assert.equal(existsSync(join(cwd, 'api')), false);
+    assert.deepEqual(inspectRetiredDeploymentSources(root), []);
+    mkdirSync(join(root, 'api', 'nested'), { recursive: true });
+    writeFileSync(join(root, 'api', 'nested', 'cron.mjs'), 'export default {}');
+    assert.match(inspectRetiredDeploymentSources(root).join(' '), /api\/ Functions/);
+    writeFileSync(join(root, 'vercel.json'), '{}');
+    const findings = inspectRetiredDeploymentSources(root);
+    assert.ok(findings.some(issue => issue.includes('vercel.json')));
+    assert.ok(findings.some(issue => issue.includes('api/')));
   } finally {
-    rmSync(cwd, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 });

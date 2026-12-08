@@ -109,7 +109,7 @@ Obiettivo: moduli coesi, provider sostituibili, dipendenze chiare, senza livelli
 - **MUST:** dominio e trasformazioni pure indipendenti da React/Zustand/provider; adapter e orchestratori dipendono dai contratti applicativi. UI usa Domain Operations per mutazioni ordinarie, con eccezioni bulk/recovery documentate. Autorizzazione nel boundary trusted.
 - **MUST:** esplicitare input, output, errori, ownership, stato, epoch e prove di successo; validare input non fidati. Vietati side effect impliciti, singleton senza lifecycle definito e flag ambigui nei boundary critici.
 - **MUST:** una sola fonte autorevole per stato e mutazioni, evitando accessi indiscriminati allo store globale; async, logout, revoca, crash, retry e A→B→A non riutilizzano dati/permessi di owner o epoch precedenti.
-- **MUST:** sostituire Firebase/Vercel gradualmente con adapter mirati e parità dimostrata; niente doppi writer o fallback legacy permanenti. Rimuovere riferimenti/test obsoleti solo dopo equivalenza e recovery.
+- **MUST:** ritirare Firebase/Firestore/App Check con prove dei contratti Kinde/Workers/D1; niente doppi writer o fallback legacy. Non rimuovere invarianti e test senza copertura equivalente.
 - **MUST:** prima di refactoring esaminare dipendenze, side effect, failure path e test. La PR descrive ownership, contratti, regressioni e debito transitorio; l'estrazione di funzioni da sola non prova disaccoppiamento.
 - **SHOULD:** guardrail strutturali automatici solo quando verificabili, con test positivi/negativi, senza indebolire CI o sostituire revisione semantica.
 
@@ -155,7 +155,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** UI leggibile in system/light/dark, mobile e safe area; dialoghi tramite `GlobalDialog`/`useDialogStore`. Selettori Zustand stabili e nessuna mutazione dello store globale durante render/recovery React; `useRef(initialValue)` non è lazy initialization.
 - **MUST:** catalogo pubblico in sola lettura client; pubblicazioni reali richiedono input validi e conferma esplicita, senza automatismi legati alla release PWA. Fallback e rollback sono nel [Catalogo](.agents/rules/catalog-operations.md).
 
-**CF-09:** Function/cron Vercel ritirati in PR #1726; progetto eliminato 08/12/2026. Firebase/IAM da dismettere separatamente ([guida](docs/operations/current-guide.md)).
+**Vercel eliminato (readback 404, 08/12/2026): MUST NOT** riattivare, usare come fallback o deployare. Il controllo M7 rifiuta il ripristino di configurazioni e Function legacy. Firebase/Firestore/IAM da ritirare separatamente ([guida](docs/operations/current-guide.md)).
 
 ## Firebase/App Check legacy
 
@@ -165,13 +165,13 @@ Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilit
 
 ## Branch, versione e PR
 
-1. **MUST:** branch dedicato da `main` verificato; mai push diretto/bypass su `main` né integrazioni o deploy Vercel.
+1. **MUST:** branch dedicato da `main` verificato; mai push diretto/bypass su `main`.
 2. **MUST:** aprire una PR draft quando esiste un insieme coerente da verificare; mantenerla draft durante sviluppo, CI e correzioni. Renderla pronta solo dopo la validazione finale e nei limiti del mandato.
 3. **MUST:** prima del candidato finale includere il bump applicativo previsto per lo squash merge: da `MAJOR.MINOR.PATCH` a `MAJOR.(MINOR+1).0`, con i due campi root di `package-lock.json` coerenti. Calcolarlo dal vero main remoto; non incrementare per ogni commit intermedio.
 4. **MUST:** un merge concorrente richiede controllo del delta, ricalcolo della versione e rivalidazione del nuovo SHA. Non applicare bump dopo la CI o un'eventuale review né introdurre commit automatici su main.
 5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; non imporre review indipendenti supplementari per prassi e rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
 
-Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`. `vercel.json` resta un guardrail anti-deploy Git, non un provider attivo.
+Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`.
 
 ## Validazione, rilascio e conclusione
 
@@ -180,8 +180,8 @@ Gate locale: `npm run verify:m8`. **PR:** `Milestone Verification` exact-SHA con
 - **MUST:** registrare l'HEAD candidato prima delle verifiche. Ogni nuovo commit invalida test ed eventuali review del vecchio SHA; subset diagnostici non sostituiscono il gate.
 - **MUST:** non indebolire suite/no-skips, oracle, Emulator, lint/warning baseline, security check, workflow o protezioni GitHub.
 - **MUST:** i test normativi attraversano boundary reali e oracle indipendenti. Il consenso fra agenti non sostituisce evidenze eseguibili.
-- **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare Firestore/Vercel secondo il diff; motivare eventuali skip. Firebase Hosting resta disabilitato secondo il proprietario: **mai riattivarlo tramite CI** o deployarlo senza GO specifico.
-- **MUST:** non usare Production come sandbox distruttiva. L'ambiente Firebase/Vercel Test separato è dismesso; restano fixture locali, emulatori e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
+- **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare i provider ancora attivi secondo il diff; motivare eventuali skip. Firebase Hosting resta disabilitato secondo il proprietario: **mai riattivarlo tramite CI** o deployarlo senza GO specifico.
+- **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali, emulatori e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
 - **MUST:** distinguere risultato osservato, ipotesi, test locali, CI PR, merge, CI main, deploy, runtime, configurazioni esterne e rischi residui. Non dichiarare letto, testato o verificato ciò che non è stato osservato.
 - **MUST:** dichiarare COMPLETATO rispetto al perimetro autorizzato solo con analisi, soluzione, regressioni appropriate, gate obbligatori ed eventuali approvazioni effettivamente richieste, senza blocker noti. Se è richiesto il rilascio, servono anche merge, CI main e verifiche Production/runtime applicabili. Se il mandato termina al branch, dichiarare esplicitamente che non è integrato né rilasciato.
 - **MUST:** per blocchi o passaggio di chat preparare un HANDOFF con obiettivo, SHA main/branch, PR, diff, contratti, prove, ipotesi escluse e attività residue; non chiedere all'utente di ricostruire informazioni già disponibili. Un gate obbligatorio bloccato lascia il task PARZIALE/BLOCCATO e il branch preservato.

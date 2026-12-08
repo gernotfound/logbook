@@ -58,7 +58,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | [Checkpoint Cloudflare](operations/cloudflare-current-state.md) | Registro storico fermo alla 0022; la 0023 risulta applicata nel readback del 04/12/2026, riportato nella guida corrente | Ricostruzione delle prove senza confondere le date con lo stato presente |
 | [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery (#1063) |
 | [Decisione e prove di recupero D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove, nessun restore autorizzato | Restore sicuro e chiavi (#1063) |
-| [Runbook Cloudflare](operations/cloudflare-workers-migration.md) | Procedure di sicurezza e checkpoint datati, **non** SQL da ripetere; la 0023 risulta già applicata | Workers/D1, Auth, privacy e rollback, solo dopo nuovo preflight |
+| [Archivio migrazione Cloudflare](operations/cloudflare-workers-migration.md) | Checkpoint e procedure datate **non operative**; non usarli come guida corrente o SQL da ripetere | Consultare solo per ricostruire motivazioni e failure path; per le operazioni leggere la guida corrente e i contratti specialistici |
 | [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida con matrice G52–G56: test Chromium con due build dello stesso candidato, WebKit simulato; collaudi Safari/iOS fisici separati | UI pubblica/candidata, PWA update, accessibilità, browser e multi-dispositivo |
 | [Fattibilità piani Free](operations/cf00-free-capacity.md) | Modello e quote a checkpoint datato; capacità del fitness da dimostrare | Workers/D1/Kinde Free e gate B1–B5 |
 | [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Piano e condizioni di apertura del registro; non autorizzazione al rilascio | Preflight CF-03/08 e arresto sicuro |
@@ -104,4 +104,4 @@ Le guide [tests/README.md](../tests/README.md), [fuzz](../tests/fuzz/README.md),
 
 ## Attività pianificate
 
-Le attività future si gestiscono in [GitHub Issues](https://github.com/gernotfound/logbook/issues), non in file `ToDo.md` della root. L'ambiente Firebase/Vercel Test separato è stato **dismesso il 18 ottobre 2026**: la [issue #426](https://github.com/gernotfound/logbook/issues/426) è chiusa come non pianificata. Restano attivi i test locali/CI; non programmare collaudi cloud distruttivi su Production.
+Le attività future si gestiscono in [GitHub Issues](https://github.com/gernotfound/logbook/issues), non in file `ToDo.md` della root. L'ambiente remoto Test separato è stato **dismesso il 18 ottobre 2026**: la [issue #426](https://github.com/gernotfound/logbook/issues/426) è chiusa come non pianificata. Restano attivi i test locali/CI; non programmare collaudi cloud distruttivi su Production.

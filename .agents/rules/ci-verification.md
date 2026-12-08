@@ -115,7 +115,7 @@ Il gate verifica il candidato del branch; non autorizza merge o deploy. Se l'ute
 - MUST: l'immagine container Playwright usa un tag di versione esatto, mai `latest`, e `test:ci-contract` impedisce drift tra immagine e lockfile.
 - MUST: le suite M7 storiche ancora presenti che verificano i moduli server Firebase usano un Admin simulato, senza connessioni reali; la suite HTTP dedicata esercita invece il client Kinde effettivo, e i test Kinde/Workers/D1/Recovery usano fixture sintetiche fedeli ai rispettivi contratti.
 - MUST: il runner browser E2E usa la stessa configurazione Firebase/Vercel inerte del build pubblico; le suite legacy specifiche usano esclusivamente configurazioni sintetiche/isolate.
-- MUST: `FIREBASE_ADMIN_*` e `CRON_SECRET` restano configurazione runtime e non fixture CI.
+- MUST: non predisporre `CRON_SECRET` o credenziali Firebase Admin del backend eliminato nel target Kinde/Cloudflare; le suite legacy rimaste utilizzano fixture sintetiche senza chiamate live.
 
 ## Trigger
 
@@ -141,6 +141,7 @@ Il checker automatico M8 protegge direttamente i consumer sotto `src/hooks` e `s
 - MUST: `vite.config.ts` resta una configurazione Vite/PWA; Nitro e Workflow non fanno parte dell'architettura corrente.
 - MUST NOT: reintrodurre Function o cron Vercel per la cancellazione account: gli entrypoint sono stati ritirati da Git e il progetto è stato eliminato. Il percorso Kinde/D1/Recovery candidato mantiene prove di autenticazione recente, diniego, ricevuta, lease, retry e finalizzazione Kinde-last; lo scheduler CF-06 resta inattivo fino a GO specifico.
 - MUST: il contract PWA M7 continua a verificare service worker e manifest.
+- MUST: i due nomi storici dei leaf Node M7 restano come ingressi CI per preservare il confronto con la base; il primo importa esclusivamente il contratto PWA provider-neutral, il secondo contiene solo regressioni sull'assenza dei deployment ritirati. Non sono deploy o script da attivare sui provider.
 - MUST: eventuali modifiche future a `firestore.rules` richiedono test pertinenti e deploy Rules esplicito; il gate repository corrente usa l'emulator e **non** effettua il deploy delle Rules.
 
 ## Semantica del failure
@@ -188,7 +189,7 @@ Il read-back delle exemption single-field MUST usare la lista esplicita database
 Il confronto MUST tollerare l'omissione JSON di `usesAncestorConfig: false` prevista dalla serializzazione protobuf, ma deve continuare a rifiutare `usesAncestorConfig: true` e qualunque override con indici residui.
 - MUST: il deploy Firestore usa `--only firestore:rules,firestore:indexes`, non usa `--force`, autentica una identità WIF dedicata distinta dall'Hosting deployer e verifica il provider dopo la mutazione.
 - MUST: le action privilegiate dei workflow Cloudflare e Firestore sono pin-nate a commit SHA immutabili; il commento di versione serve solo alla manutenzione/Dependabot.
-- MUST: non reintrodurre Vercel Preview o integrazioni Git per il progetto eliminato. Il guardrail `vercel.json` rimane nei test, ma verifiche locali/CI non attestano Cloudflare Production.
+- MUST: non reintrodurre Vercel Preview o integrazioni Git per il progetto eliminato. Il test M7 controlla l'assenza dei sorgenti di deploy ritirati; verifiche locali/CI non attestano Cloudflare Production.
 - VERIFY: ruoli IAM Google Cloud e variabili/secret provisionati non sono dimostrati dalla configurazione repository se non esiste IaC/evidenza diretta.
 
 ## Acceptance
