@@ -7,7 +7,7 @@
 
 ## Struttura Firestore legacy — `global_catalog`
 
-**Perimetro:** questa collezione e le sue Security Rules sono il contratto dell'adapter [Firestore legacy](../../src/lib/catalog/firestoreCatalogAdapter.ts). Il [bootstrap pubblico](../../src/main.tsx) carica il catalogo soltanto da memoria, IndexedDB o seed tramite `getCachedCatalog()`; **non** avvia `syncGlobalCatalog()` né una lettura Firestore. Le regole seguenti restano verificate dai test del vecchio backend, non attestano una fonte remota attiva nella PWA guest/Kinde. La pubblicazione del catalogo Static Assets segue un contratto separato e non è attivata da questo documento.
+**Perimetro:** questa collezione e le sue Security Rules sono il contratto dell'adapter Firestore legacy (adapter ritirato nel candidato CF-09). Il [bootstrap pubblico](../../src/main.tsx) carica il catalogo soltanto da memoria, IndexedDB o seed tramite `getCachedCatalog()`; **non** avvia `syncStaticCatalog()` né una lettura Firestore. Le regole seguenti restano verificate dai test del vecchio backend, non attestano una fonte remota attiva nella PWA guest/Kinde. La pubblicazione del catalogo Static Assets segue un contratto separato e non è attivata da questo documento.
 
 Il manifest indica i documenti dati della versione pubblicata; `exercises_v1` e `foods_v1` sono anche i riferimenti nominali del seed bundled, non un fallback da imporre a ogni pubblicazione. La forma è:
 
@@ -27,7 +27,7 @@ I file `src/lib/catalog/seedExercises.json` e `src/lib/catalog/seedFoods.json` s
 
 ### Fallback offline
 
-`getCachedCatalog()` legge memoria e IndexedDB e, se non trova una cache valida, usa il seed locale **senza interrogare Firestore**. Solo il vecchio adapter `syncGlobalCatalog()` tenta la lettura di `global_catalog/manifest`: quando fallisce conserva il catalogo locale ottenuto da `getCachedCatalog()`. Con seed bundled vuoto e nessuna cache valida, il risultato contiene **array vuoti validi**, non un catalogo popolato. L'app non va in crash e i `customItems` dell'utente continuano a funzionare. Un'eccezione di lettura IndexedDB viene ritentata una volta; se fallisce nuovamente, il seed è soltanto un fallback temporaneo in memoria, senza sovrascrivere la cache esistente su disco. Un accesso successivo può riprovare a leggere la cache.
+`getCachedCatalog()` legge memoria e IndexedDB e, se non trova una cache valida, usa il seed locale **senza interrogare Firestore**. Nel candidato CF-09 il reader Firestore del manifest è stato ritirato: solo `syncStaticCatalog()` può tentare il refresh remoto, conservando la cache locale se l'asset manca, fallisce la verifica dei digest o scade il timeout. Con seed bundled vuoto e nessuna cache valida, il risultato contiene **array vuoti validi**, non un catalogo popolato. L'app non va in crash e i `customItems` dell'utente continuano a funzionare. Un'eccezione di lettura IndexedDB viene ritentata una volta; se fallisce nuovamente, il seed è soltanto un fallback temporaneo in memoria, senza sovrascrivere la cache esistente su disco. Un accesso successivo può riprovare a leggere la cache.
 
 ## Validazione degli input e preparazione del catalogo statico
 
@@ -51,28 +51,15 @@ pubblicazione di catalogo vuoto.
 
 Il numero del catalogo/manifest è indipendente dalla release PWA e non va incrementato per un bump di `package.json`. La sola versione non certifica una cache completa: il client confronta anche schema, riferimenti e conteggi. Il seed locale con versione `1.0.0` non impedisce il download di un manifest popolato con la stessa versione. Documenti mancanti, conteggi diversi e ID non validi/duplicati mantengono la cache precedente senza marcarla aggiornata; una successiva sincronizzazione può riprovare. I download concorrenti nello stesso contesto JavaScript condividono un'unica richiesta tramite `syncInFlight`; non è prevista una deduplicazione tra schede o dispositivi distinti.
 
-**Nel percorso account Firebase legacy**, durante `DB.loadCloudPayload()`, la verifica remota del catalogo e la lettura del documento root Firestore vengono avviate in parallelo. Prima di risolvere la libreria e pubblicare lo stato idratato, il caricamento attende l'esito del catalogo: quando sono arrivati nuovi esercizi/alimenti li usa immediatamente, evitando uno stato UI costruito da una cache precedente.
+**Nel percorso account Firebase legacy non montato**, `DB.loadCloudPayload()` avvia in parallelo il refresh del catalogo statico e la lettura del documento root Firestore. Prima di risolvere la libreria e pubblicare lo stato idratato, il caricamento attende l'esito del catalogo: quando sono arrivati nuovi esercizi/alimenti li usa immediatamente, evitando uno stato UI costruito da una cache precedente.
 Offline, in caso di timeout o errore remoto, usa il catalogo locale/seed; non scrive alcuna modifica di catalogo nel journal dell'utente. La modalità guest continua a utilizzare la cache locale senza avviare da sola letture Firestore, come previsto dalla policy di accesso ospite. I client già aperti verificano la freschezza durante le normali hydration (incluso il ritorno in foreground), senza listener realtime.
 `persisted: false` indica che l'aggiornamento remoto è disponibile in memoria ma il salvataggio IndexedDB è fallito; `updated: true` da solo non attesta durata dopo il riavvio. Gli omonimi con ID distinti restano visibili; su collisione di ID il custom locale ha precedenza. I test `guest_bootstrap_lifecycle` e `training_exercises_library_ui` verificano i percorsi guest e di ripristino esercizi con una cache persistita e memoria inizialmente vuota; non certificano invece il comportamento su dispositivi reali o tutte le gare multi-scheda.
 
-## Boundary catalogo locale e adapter remoto (18/11/2026)
+## Boundary catalogo locale e adapter statico (candidato CF-09, 08/12/2026)
 
-`src/lib/catalog/catalogService.ts` gestisce soltanto cache IndexedDB,
-memoria, seed bundled e validazione degli oggetti del catalogo, senza import
-Firebase né richieste HTTP. Le letture Firestore di manifest e documenti
-versionati restano temporaneamente isolate in
-`src/lib/catalog/firestoreCatalogAdapter.ts` e sono richiamate dal
-loader cloud legacy `src/lib/db.ts`. L'adapter mantiene timeout totale,
-coalescing, controllo degli ID e dei macronutrienti e pubblicazione
-di cache soltanto dopo la validazione; il fallback locale non inventa
-esercizi o alimenti se i seed bundled sono vuoti.
+`src/lib/catalog/catalogService.ts` resta limitato a memoria, IndexedDB, seed e validazione: non inizializza Firebase o il network. Il loader account Firebase storico `src/lib/cloudPayloadLegacy.ts` ora usa `src/lib/catalog/staticCatalogAdapter.ts` al posto del reader Firestore ritirato. Il refresh statico verifica provenienza same-origin, digest sui byte, tipo di risposta, dimensioni, conteggi, ID e macro; mantiene timeout totale e coalescing. Una cache locale non viene sostituita da un asset incompleto, da un errore o da un risultato dopo timeout. La lettura account root/mesi rimane per ora Firestore e non è il nuovo backend Kinde/D1.
 
-**MUST:** i test che verificano il loader cloud devono intercettare
-l'adapter remoto direttamente, senza fingere che il servizio cache
-esporti ancora `syncGlobalCatalog`; i test del guest e dell'offline
-non richiedono Firebase per la sola lettura del catalogo. Sostituire
-l'adapter con un'origine non-Firebase soltanto dopo aver verificato
-integrità e pubblicazione del catalogo nella nuova architettura.
+**MUST:** i test del loader devono intercettare il vero modulo `staticCatalogAdapter`, non simulare un'esportazione su `catalogService`. Le regressioni dell'adapter statico verificano anche il no-op e il fallback offline; quelle del loader conservano il controllo di lettura coerente prima della pubblicazione della libreria. La PWA pubblica continua a leggere soltanto il catalogo locale/seed. Asset reali non vuoti e contenuti con licenze approvate non sono attestati come distribuiti: non attivare il refresh nella UI pubblica senza le verifiche di pubblicazione seguenti.
 
 ## Candidato Static Assets Cloudflare — CF-04 (26/11/2026)
 
@@ -95,8 +82,7 @@ L'impronta rileva incoerenze fra manifest e file, **non** autentica
 crittograficamente chi ha pubblicato il manifest: il confine di fiducia
 resta la distribuzione della stessa origin sottoposta a review.
 Il formato non trasforma versioni di release PWA in versioni catalogo.
-L'adapter `src/lib/catalog/staticCatalogAdapter.ts` è un **candidato non
-montato**: legge `/catalog/manifest.json` senza cache HTTP e i documenti
+L'adapter `src/lib/catalog/staticCatalogAdapter.ts` è richiamato dal solo loader account Firebase legacy **non montato nella PWA pubblica**: legge `/catalog/manifest.json` senza cache HTTP e i documenti
 versionati dalla stessa origin senza credenziali, controlla nomi,
 impronte sui byte esatti, tipo di risposta, dimensioni, conteggi,
 identità e macronutrienti prima di aggiornare IndexedDB. Errori,
