@@ -153,6 +153,10 @@ export async function withKindeHostedPwa<T>(
                 ...(proxy && { proxy: { server: proxy.origin } }),
             });
             contexts.push(context);
+            if (guestTransfer) {
+                context.setDefaultTimeout(12_000);
+                context.setDefaultNavigationTimeout(12_000);
+            }
             await context.route('**/*', route => {
                 const request = route.request();
                 const url = new URL(request.url());
@@ -162,7 +166,9 @@ export async function withKindeHostedPwa<T>(
                 return isApp || isIssuer ? route.continue() : route.abort('blockedbyclient');
             });
             const page = await context.newPage();
-            await page.goto(guestTransfer ? ORIGIN : listening.origin);
+            await page.goto(guestTransfer ? ORIGIN : listening.origin, {
+                waitUntil: guestTransfer ? 'domcontentloaded' : 'load',
+            });
             return page;
         };
         const first = await createDevice();
