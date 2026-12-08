@@ -65,6 +65,10 @@ if (existsSync('api/account-deletion-device.ts')
   || existsSync('src/lib/deletionDeviceRecovery.ts')) {
   failures.push('retired Firebase device-recovery registry and client must not reappear');
 }
+if (existsSync('src/components/AccountDeletionRecovery.tsx')
+  || existsSync('src/lib/deletionRecoveryDiagnostics.ts')) {
+  failures.push('retired unmounted Firebase deletion-recovery UI and diagnostics must not reappear');
+}
 if (existsSync('api/health-consent-export.ts')
   || vercel.functions?.['api/health-consent-export.ts']
   || existsSync('server/healthConsent/export.ts')

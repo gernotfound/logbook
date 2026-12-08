@@ -124,7 +124,7 @@ Ora il reader Firebase viene installato unicamente dal vecchio `AuthProvider` **
 
 ## CF-03 · ingresso Kinde e lifecycle guest separati dal provider account Firebase (18/11/2026, v2.524.0 candidata)
 
-Il bootstrap della PWA monta `GuestOnlyAuthProvider`, che espone soltanto il guest locale protetto e nessun `currentUser` account. La UI Kinde rimane `identityOnly`, separata dai dati fitness; i metodi autenticati Firebase sono rifiutati. `AccountDeletionRecovery` relativo ai vecchi account non è più montato. Le regressioni controllano inizializzazione anonima, rifiuto comandi Firebase, revoca guest cross-tab e logout locale.
+Il bootstrap della PWA monta `GuestOnlyAuthProvider`, che espone soltanto il guest locale protetto e nessun `currentUser` account. La UI Kinde rimane `identityOnly`, separata dai dati fitness; i metodi autenticati Firebase sono rifiutati. `AccountDeletionRecovery` relativo ai vecchi account è stato rimosso dal codice, dopo aver verificato che era già non montato. Le regressioni controllano inizializzazione anonima, rifiuto comandi Firebase, revoca guest cross-tab e logout locale.
 
 Non confondere questo cambio con la rimozione degli SDK Firebase dal bundle: `db.ts`, `healthConsent.ts` e componenti di impostazioni importano ancora il provider; il lettore globale UID Firebase vive ancora nel modulo legacy. Finché questi percorsi non sono convertiti, non promettere nessuna richiesta Firebase per il guest. Kinde non ha ancora il lifecycle owner/vault/consenso/ADK/sync/rights/erasure collegato, il D1 sanitario non è pubblico e un account creato ora non può ancora usare le funzioni fitness. Questa fase non attiva la salute o modifica i provider live.
 
