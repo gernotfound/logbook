@@ -1,19 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '../fixtures';
-
-// The guest archive is strictly local. Static files from this preview origin
-// are allowed; neither same-origin APIs nor external hosts are dependencies.
-function forbiddenGuestRequest(rawUrl: string, appOrigin: string): boolean {
-  const url = new URL(rawUrl);
-  return url.origin !== appOrigin || /^\/(?:api|v1|__\/auth)(?:\/|$)/.test(url.pathname)
-    || /^\/assets\/firebase-[^/]+\.js$/.test(url.pathname);
-}
-
-// Keep query strings out of CI diagnostics: OAuth parameters may be sensitive.
-function requestDestination(rawUrl: string): string {
-  const url = new URL(rawUrl);
-  return url.origin + url.pathname;
-}
+import { forbiddenGuestRequest, requestDestination } from '../guestNetworkPolicy';
 
 test('guest network observer detects private routes and unlisted external hosts', () => {
   const origin = 'http://127.0.0.1:4173';
@@ -27,6 +14,8 @@ test('guest network observer detects private routes and unlisted external hosts'
   expect(forbiddenGuestRequest(origin + '/assets/firebase-auth-hash.js', origin)).toBe(true);
   expect(forbiddenGuestRequest(origin + '/assets/firebase-firestore-hash.js', origin)).toBe(true);
   expect(forbiddenGuestRequest(origin + '/assets/firebase-hash.js', origin)).toBe(true);
+  expect(forbiddenGuestRequest(origin + '/src/lib/firebase.ts', origin)).toBe(true);
+  expect(forbiddenGuestRequest(origin + '/src/lib/appCheck.ts', origin)).toBe(true);
   expect(forbiddenGuestRequest(origin + '/', origin)).toBe(false);
 });
 

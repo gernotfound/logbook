@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '../fixtures';
+import type { Request, Route } from '@playwright/test';
+import { forbiddenGuestRequest, requestDestination } from '../guestNetworkPolicy';
 
 test.use({ viewport: { width: 320, height: 850 } });
 
@@ -40,33 +42,43 @@ async function guestArchiveEntries(page: Page) {
   });
 }
 
-test('suspended guest consent is usable without requesting Firebase chunks or cloud endpoints', async ({ page }) => {
-  const legacyRequests: string[] = [];
-  page.on('request', request => {
-    const url = new URL(request.url());
-    const forbiddenSource = url.pathname.includes('/src/lib/firebase') || url.pathname.includes('/src/lib/appCheck');
-    const forbiddenBundle = url.pathname.includes('/assets/firebase-') && url.pathname.endsWith('.js');
-    const forbiddenProvider = url.hostname.endsWith('.googleapis.com')
-      && ['firebase', 'firestore', 'identitytoolkit', 'firebaseappcheck'].some(host => url.hostname.startsWith(host + '.'));
-    if (forbiddenSource || forbiddenBundle || forbiddenProvider) {
-      legacyRequests.push(url.pathname);
-    }
-  });
-
+test('suspended guest consent remains local without any private or external network requests', async ({ page, context }) => {
+  // Signed-out Kinde may check its session before guest activation. The guest
+  // boundary begins only after the confirmed guest session and covers reload.
   await enterGuestMode(page);
-  await page.evaluate(() => localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn'));
-  await page.reload();
+  const appOrigin = new URL(page.url()).origin;
+  const forbidden: string[] = [];
+  const onRequest = (request: Request) => {
+    if (forbiddenGuestRequest(request.url(), appOrigin)) forbidden.push(requestDestination(request.url()));
+  };
+  const blockPrivate = (route: Route) => {
+    const url = route.request().url();
+    if (forbiddenGuestRequest(url, appOrigin)) {
+      forbidden.push(requestDestination(url));
+      return route.abort('blockedbyclient');
+    }
+    return route.fallback();
+  };
+  context.on('request', onRequest);
+  await context.route('**/*', blockPrivate);
+  try {
+    await page.evaluate(() => localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn'));
+    await page.reload();
 
-  await expect(page.getByRole('region', { name: 'Cancellazione dei dati locali dopo la revoca' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Elimina dati di questo dispositivo' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Prepara backup JSON' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Esci dalla modalità locale' })).toBeVisible();
-  await page.getByRole('button', { name: 'Prepara backup JSON' }).click();
-  await expect(page.getByRole('link', { name: 'Scarica backup JSON' })).toHaveAttribute('href', /^blob:/);
-  await page.getByRole('button', { name: 'Elimina il download preparato' }).click();
-  await expect(page.getByRole('link', { name: 'Scarica backup JSON' })).toHaveCount(0);
-  await expect(page.getByRole('checkbox')).toHaveCount(0);
-  expect(legacyRequests).toEqual([]);
+    await expect(page.getByRole('region', { name: 'Cancellazione dei dati locali dopo la revoca' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Elimina dati di questo dispositivo' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Prepara backup JSON' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Esci dalla modalità locale' })).toBeVisible();
+    await page.getByRole('button', { name: 'Prepara backup JSON' }).click();
+    await expect(page.getByRole('link', { name: 'Scarica backup JSON' })).toHaveAttribute('href', /^blob:/);
+    await page.getByRole('button', { name: 'Elimina il download preparato' }).click();
+    await expect(page.getByRole('link', { name: 'Scarica backup JSON' })).toHaveCount(0);
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    expect(forbidden).toEqual([]);
+  } finally {
+    context.off('request', onRequest);
+    await context.unroute('**/*', blockPrivate);
+  }
 });
 
 for (const theme of ['light', 'dark'] as const) {
