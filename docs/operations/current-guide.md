@@ -4,6 +4,14 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## Vercel — progetto `logbook` eliminato (08/12/2026)
+
+**Provider:** il product owner conferma di aver eliminato il progetto dal team `gnfcreator`. Una nuova lettura Vercel dell'ID già censito `prj_5X9gQKN1vBmSKNuB7to2OwYCaNGV` restituisce **404 `Project not found`**, mentre in precedenza risultava `live: false`, con deployment bloccati/storici. Il progetto non è più una destinazione di deploy, un backend operativo o una possibilità di rollback. Il precedente stato di deployment `READY` appartiene al checkpoint antecedente alla cancellazione.
+
+**Repository:** le Function `api/*.ts` e i cron Vercel erano già stati ritirati dalla PR #1726. `vercel.json`, il preparatore statico e i test M7 restano come protezione contro una reintroduzione accidentale, non come contratto con un progetto live. I trasporti Firebase/Firestore/App Check residui, le Rules, le automazioni e i test di sicurezza devono essere verificati e ritirati separatamente solo dopo equivalenza.
+
+**Limiti:** l'assenza del progetto nel team interrogato non prova cancellazione dei log/copie presso il fornitore, revoca delle credenziali Firebase Admin/IAM usate in passato, né pulizia di callback/allowlist Kinde e Google o del DNS esterno. La KEK Cloudflare del Worker privato è un secret **distinto** da quello storico Vercel. Nessuna risorsa Cloudflare/Kinde/Firebase, dato utente o segreto è stato modificato da questo aggiornamento documentale. Fitness pubblico **NO-GO**; [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
+
 ## CF-09 — ritiro del reauth sensibile Firebase non montato (candidato, 08/12/2026)
 
 Il solo export di `src/lib/auth/recentAuth.ts` (`reauthenticateForSensitiveAction` e la riesportazione di `isSensitiveReauthCancellation`) non ha chiamanti nel runtime guest/Kinde né negli adapter Cloudflare: i consumer erano esclusivamente il test unitario Firebase e un mock di import negativo nella suite impostazioni guest. Sono ritirati insieme il classificatore `src/lib/auth/reauthError.ts` e il test Firebase dedicato. Il mock guest è superfluo dopo il ritiro del target, mentre il mock di `src/lib/firebase` e i test di isolamento guest rimangono; il checker M7 impedisce la ricomparsa dei helper.
