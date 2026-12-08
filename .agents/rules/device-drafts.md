@@ -223,7 +223,7 @@ seduta attiva, insieme al suo cronometro.
 
   I commit locali e le Domain Operations rifiutano il ripristino di un'identità già chiusa, anche se una tab sospesa tenta una nuova scrittura; un retry di `workout.complete` già durevole ritenta il delivery del journal senza riscrivere lo storico.
 
-  I metadati opzionali restano device-local e non vengono replicati in Firestore.
+  I metadati opzionali restano device-local e non devono entrare nella replica remota di alcun provider (Firestore legacy o D1 candidato); la loro eventuale presenza nei backup va valutata secondo il contratto di portabilità.
 
 ## Background e update
 
