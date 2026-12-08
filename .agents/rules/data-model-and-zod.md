@@ -138,7 +138,7 @@ Per ogni nuovo campo business del root cifrato Firestore verificare e aggiornare
 
 3. `src/lib/sync/documentProjection.ts` — `rootKeys`, projection e hydration root;
 
-4. `src/contexts/AuthContext.tsx` e `src/contexts/auth/bootstrapAuthenticatedSession.ts`, `loadAuthenticatedData.ts`, `migrateGuestAccount.ts` — orchestrazione, bootstrap/hydration e merge guest→account quando il campo partecipa a quei flussi;
+4. `tests/fixtures/LegacyFirebaseAuthProvider.tsx` e `src/contexts/auth/bootstrapAuthenticatedSession.ts`, `loadAuthenticatedData.ts`, `migrateGuestAccount.ts` — orchestrazione, bootstrap/hydration e merge guest→account quando il campo partecipa a quei flussi;
 
 5. `src/lib/db.ts` e moduli DB correlati — boundary Firestore;
 

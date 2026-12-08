@@ -221,7 +221,9 @@ describe('public guest static import closure', () => {
         expect(readFileSync('src/lib/sync/session.ts', 'utf8'))
             .not.toContain("from '../auth/guestMigrationSyncRecovery'");
         expect(app).not.toContain("import('./components/UI/LegacyGuestMigrationFailureGate')");
-        expect(readFileSync('src/contexts/AuthContext.tsx', 'utf8'))
+        // The entire Firebase provider is confined to tests, not src.
+        expect(existsSync('src/contexts/AuthContext.tsx')).toBe(false);
+        expect(readFileSync('tests/fixtures/LegacyFirebaseAuthProvider.tsx', 'utf8'))
             .toContain("import { LegacyGuestMigrationFailureGate }");
         // The test-only Firebase settings composition was retired rather than
         // left as a dormant public entry that still compiles Vercel chunks.
@@ -234,7 +236,7 @@ describe('public guest static import closure', () => {
             'src/lib/auth/revokeSessions.ts',
             'src/lib/auth/revokeSessions.test.ts',
         ]) expect(existsSync(path), path).toBe(false);
-        expect(readFileSync('src/contexts/AuthContext.tsx', 'utf8'))
+        expect(readFileSync('tests/fixtures/LegacyFirebaseAuthProvider.tsx', 'utf8'))
             .not.toContain('watchAuthenticatedAccountActivity');
     });
 

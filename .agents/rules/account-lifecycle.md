@@ -96,7 +96,7 @@ Il contratto completo è in [Storage e sync](storage-and-sync.md): flush, attiva
 
 ## Evidenze e fonti
 
-Fonti principali: `src/contexts/AuthContext.tsx` e `src/contexts/auth/` orchestrano il lifecycle; `src/lib/auth/` gestisce provenienza e marker; `src/lib/db/db_account.ts` e `src/lib/db/ownerLocalPurge.ts` sono boundary infrastrutturali; `server/accountDeletion/` e gli endpoint `api/account-deletion*` gestiscono il job trusted.
+Fonti principali: `tests/fixtures/LegacyFirebaseAuthProvider.tsx` e `src/contexts/auth/` orchestrano il lifecycle; `src/lib/auth/` gestisce provenienza e marker; `src/lib/db/db_account.ts` e `src/lib/db/ownerLocalPurge.ts` sono boundary infrastrutturali; `server/accountDeletion/` e gli endpoint `api/account-deletion*` gestiscono il job trusted.
 
 I test devono attraversare questi boundary secondo [Verification hardening](verification-hardening.md), con il gate [CI](ci-verification.md). Le configurazioni live sono prove separate.
 
