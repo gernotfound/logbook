@@ -59,6 +59,7 @@ const dedicatedUnitFiles = [
   "tests/account/deletion/m7_account_deletion_retention.test.ts",
   "tests/account/deletion/m7_account_deletion_runner.test.ts",
   "tests/account/deletion/m7_account_deletion_api.test.ts",
+  "tests/account/deletion/m7_account_deletion_http_auth.test.ts",
   "tests/account/deletion/m7_account_deletion_device.test.ts",
   "tests/account/deletion/m7_account_deletion_cron.test.ts",
   "tests/domain/m8_domain_operations.test.ts"
@@ -70,9 +71,13 @@ for (const path of ['tests/cloudflare/cf03-kinde-http-worker.node.mjs',
     failures.push('Kinde deletion replacement suite missing from M7: ' + path);
   }
 }
-if (existsSync('server/accountDeletion/httpAuth.ts')
-  || existsSync('tests/account/deletion/m7_account_deletion_http_auth.test.ts')) {
+if (existsSync('server/accountDeletion/httpAuth.ts')) {
   failures.push('Retired Firebase Admin HTTP authentication boundary must not reappear');
+}
+const kindeHttpM7 = readFileSync('tests/account/deletion/m7_account_deletion_http_auth.test.ts', 'utf8');
+if (!kindeHttpM7.includes("from '../../../src/lib/auth/kindeCandidateAccountDeletion'")
+  || kindeHttpM7.includes('firebase-admin') || kindeHttpM7.includes('server/accountDeletion/httpAuth')) {
+  failures.push('M7 HTTP authorization suite must exercise Kinde, not retired Firebase Admin');
 }
 const standardVitest = readFileSync('vitest.config.ts', 'utf8');
 const isolatedVitest = readFileSync('vitest.isolated.config.ts', 'utf8');
