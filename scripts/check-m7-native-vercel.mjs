@@ -99,6 +99,9 @@ if (existsSync('api/legacy-service-worker.ts')) failures.push('pre-launch Vercel
 if (vercel.functions?.['api/legacy-service-worker.ts']) failures.push('Vercel must not deploy the retired worker endpoint');
 if (vercel.git?.deploymentEnabled !== false) failures.push('Vercel Git automatic deployments must remain disabled for every branch while the legacy project is paused');
 if (Object.hasOwn(vercel, 'ignoreCommand')) failures.push('retired Vercel project must not retain an obsolete selective Git deployment hook');
+if (existsSync('src/lib/auth/recentAuth.ts') || existsSync('src/lib/auth/reauthError.ts')) {
+  failures.push('retired Firebase sensitive reauthentication helpers must not reappear');
+}
 if (existsSync('scripts/vercel-ignore-build.mjs')) {
   failures.push('retired Vercel selective Git deployment script must not remain in the repository');
 }

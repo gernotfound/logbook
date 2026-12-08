@@ -248,7 +248,7 @@ await test('critical coverage selection is invariant under functional test folde
     assert.equal(isCriticalTest('tests/account/auth/' + name), true, name + ' in auth folder');
     assert.equal(isCriticalTest('tests/account/deletion/' + name), true, name + ' in deletion folder');
   }
-  assert.equal(isCriticalTest('src/lib/auth/recentAuth.test.ts'), true);
+  assert.equal(isCriticalTest('src/lib/auth/kindeCandidateAccountDeletion.test.ts'), true);
   assert.equal(isCriticalTest('src/contexts/auth/session.test.tsx'), true);
   assert.equal(isCriticalTest('tests/isolated/auth_checkpoint_drain.test.ts'), false);
   assert.equal(isCriticalTest('tests/emulator/m7_account_deletion_api.test.ts'), false);

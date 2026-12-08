@@ -17,7 +17,6 @@ vi.mock('../../../src/store/useDialogStore', () => ({
     useDialogStore: (selector: (state: typeof ui) => unknown) => selector(ui),
 }));
 vi.mock('../../../src/lib/firebase', () => { throw new Error('Guest settings loaded Firebase'); });
-vi.mock('../../../src/lib/auth/recentAuth', () => { throw new Error('Guest settings loaded recent Auth'); });
 vi.mock('../../../src/lib/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
 vi.mock('../../../src/lib/db/backupSnapshot', () => { throw new Error('Public guest settings loaded the cloud backup facade'); });
