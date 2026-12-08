@@ -4,6 +4,15 @@ import { assertCloudBusinessPreserved, CloudDataIntegrityError } from '../../../
 import { UserProfileSchema } from '../../../src/lib/schemas/schema_profile';
 
 describe('business normalization integrity', () => {
+    it('reports the same owner-scoped corrupt document without naming a legacy provider', () => {
+        const error = new CloudDataIntegrityError('history_months/2026-11', ['history', '0', 'sets']);
+        expect(error.name).toBe('CloudDataIntegrityError');
+        expect(error.message).toContain('history_months/2026-11 (history.0.sets)');
+        expect(error.message).toContain('sincronizzazione bloccata');
+        expect(error.message).not.toContain('Firestore');
+        expect(error.message).not.toContain('D1');
+    });
+
     it.each([
         ['zero', '0', 0],
         ['negative integer', '-12', -12],

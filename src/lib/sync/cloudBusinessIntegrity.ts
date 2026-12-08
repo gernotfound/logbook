@@ -4,7 +4,7 @@ import { findLossyNormalization } from './businessNormalizationIntegrity';
 export class CloudDataIntegrityError extends Error {
     constructor(documentPath: string, fieldPath: string[]) {
         const location = fieldPath.length ? fieldPath.join('.') : 'root';
-        super(`Dati cloud non validi in Firestore ${documentPath || 'root'} (${location}): sincronizzazione bloccata per evitare una riscrittura distruttiva.`);
+        super(`Dati cloud non validi nel documento ${documentPath || 'root'} (${location}): sincronizzazione bloccata per evitare una riscrittura distruttiva.`);
         this.name = 'CloudDataIntegrityError';
     }
 }
