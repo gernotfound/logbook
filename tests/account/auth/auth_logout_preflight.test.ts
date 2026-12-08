@@ -4,7 +4,7 @@ import { auth } from '../../../src/lib/firebase';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { prepareAuthenticatedLogout } from '../../../src/contexts/auth/prepareAuthenticatedLogout';
+import { prepareAuthenticatedLogout } from '../../fixtures/firebaseAuth/prepareAuthenticatedLogout';
 import { invalidateSession } from '../../../src/lib/sync/session';
 
 const ownerUid = 'logout-preflight-owner';

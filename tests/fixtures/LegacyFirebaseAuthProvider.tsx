@@ -10,24 +10,24 @@ import { LegacyGuestMigrationFailureGate } from './LegacyGuestMigrationFailureGa
 import { installLegacyJournalWriter } from '../../src/lib/sync/journalTransport';
 
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { useEmailAuthActions } from '../../src/contexts/auth/useEmailAuthActions';
-import { useGoogleAuthActions } from '../../src/contexts/auth/useGoogleAuthActions';
-import { useGuestMigrationRetry } from '../../src/contexts/auth/useGuestMigrationRetry';
+import { useEmailAuthActions } from './firebaseAuth/useEmailAuthActions';
+import { useGoogleAuthActions } from './firebaseAuth/useGoogleAuthActions';
+import { useGuestMigrationRetry } from './firebaseAuth/useGuestMigrationRetry';
 import { GUEST_KEY, useGuestLogin } from '../../src/contexts/auth/useGuestLogin';
 import { logoutActiveGuestSession } from '../../src/contexts/auth/logoutActiveGuestSession';
-import { createAuthConsentLifecycleHandlers } from '../../src/contexts/auth/consentLifecycle';
-import { loadAndDrainAuthenticatedData } from '../../src/contexts/auth/loadAndDrainAuthenticatedData';
+import { createAuthConsentLifecycleHandlers } from './firebaseAuth/consentLifecycle';
+import { loadAndDrainAuthenticatedData } from './firebaseAuth/loadAndDrainAuthenticatedData';
 import { captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, invalidateSession, isActiveGuestSession, isCurrentSession, userOwner } from '../../src/lib/sync/session';
 import {
     BrowserStorageError,
     readBrowserValueStrict,
 } from '../../src/lib/sync/browserStorage';
-import { attachAuthRedirectRecovery } from '../../src/contexts/auth/attachAuthRedirectRecovery';
+import { attachAuthRedirectRecovery } from './firebaseAuth/attachAuthRedirectRecovery';
 import { AWAITING_REDIRECT_KEY } from '../../src/lib/auth/authRedirectMarker';
 import { prepareForReload } from '../../src/lib/sync/reloadBarrier';
-import { prepareAuthenticatedLogout } from '../../src/contexts/auth/prepareAuthenticatedLogout';
-import { useUnverifiedLocalContinuation } from '../../src/contexts/auth/useUnverifiedLocalContinuation';
-import { bootstrapAuthenticatedSession } from '../../src/contexts/auth/bootstrapAuthenticatedSession';
+import { prepareAuthenticatedLogout } from './firebaseAuth/prepareAuthenticatedLogout';
+import { useUnverifiedLocalContinuation } from './firebaseAuth/useUnverifiedLocalContinuation';
+import { bootstrapAuthenticatedSession } from './firebaseAuth/bootstrapAuthenticatedSession';
 import { clearAuthenticatedOwnerHint } from '../../src/lib/sync/authOwnerHint';
 import { cancelLocalVaultReadiness } from '../../src/lib/sync/secureArchiveUnlockFlow';
 import { lockVault } from '../../src/lib/sync/secureArchiveSession';

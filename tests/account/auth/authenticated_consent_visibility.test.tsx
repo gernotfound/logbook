@@ -28,7 +28,7 @@ it('removes an authenticated fitness view on another tab withdrawal before the t
     { prepareUnlockedTestArchive }, policy, { authenticatedIdentitySource }, { installLegacyHealthConsentIdentity },
   ] = await Promise.all([
     import('../../../src/App'), import('../../../src/contexts/AuthContextDef'),
-    import('../../../src/lib/db'), import('../../../src/contexts/auth/loadAuthenticatedData'),
+    import('../../../src/lib/db'), import('../../fixtures/firebaseAuth/loadAuthenticatedData'),
     import('../../../src/lib/firebase'), import('../../../src/lib/legalVersions'),
     import('../../../src/lib/schema'), import('../../../src/store/useAppStore'),
     import('../../../src/lib/sync/localRepository'), import('../../secureVaultFixture'),

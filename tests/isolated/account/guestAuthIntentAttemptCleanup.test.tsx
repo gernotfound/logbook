@@ -6,14 +6,14 @@ import {
 } from 'firebase/auth';
 import type { User, UserCredential } from 'firebase/auth';
 import { auth } from '../../../src/lib/firebase';
-import { useGoogleAuthActions } from '../../../src/contexts/auth/useGoogleAuthActions';
-import { useGuestMigrationRetry } from '../../../src/contexts/auth/useGuestMigrationRetry';
+import { useGoogleAuthActions } from '../../fixtures/firebaseAuth/useGoogleAuthActions';
+import { useGuestMigrationRetry } from '../../fixtures/firebaseAuth/useGuestMigrationRetry';
 import * as browserStorage from '../../../src/lib/sync/browserStorage';
 import * as safeReload from '../../../src/lib/sync/safeReload';
-import { useEmailAuthActions } from '../../../src/contexts/auth/useEmailAuthActions';
+import { useEmailAuthActions } from '../../fixtures/firebaseAuth/useEmailAuthActions';
 import { beginGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationIntent';
 import { markGuestMigrationSyncRecovery } from '../../../src/lib/auth/guestMigrationSyncRecovery';
-import { resumePersistedGuestMigration } from '../../../src/contexts/auth/resumePersistedGuestMigration';
+import { resumePersistedGuestMigration } from '../../fixtures/firebaseAuth/resumePersistedGuestMigration';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
@@ -300,7 +300,7 @@ describe('serialized guest migration intent belongs to an exact Auth attempt', (
     it('never reports journal-only recovery as success while a stale guest snapshot belongs to another owner', async () => {
         const { auth } = await import('../../../src/lib/firebase');
         const { UserDataSchema } = await import('../../../src/lib/schema');
-        const { useGuestMigrationRetry } = await import('../../../src/contexts/auth/useGuestMigrationRetry');
+        const { useGuestMigrationRetry } = await import('../../fixtures/firebaseAuth/useGuestMigrationRetry');
         const safeReload = await import('../../../src/lib/sync/safeReload');
         const journal = await import('../../../src/lib/sync/replicateJournal');
         const originalUser = auth.currentUser;

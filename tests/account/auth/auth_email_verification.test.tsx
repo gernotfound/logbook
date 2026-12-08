@@ -9,7 +9,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { idbStore } from '../../setup';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { UserDataSchema } from '../../../src/lib/schema';
-import { useUnverifiedLocalContinuation } from '../../../src/contexts/auth/useUnverifiedLocalContinuation';
+import { useUnverifiedLocalContinuation } from '../../fixtures/firebaseAuth/useUnverifiedLocalContinuation';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 const wrapper = ({ children }: { children: React.ReactNode }) => <AuthProvider>{children}</AuthProvider>;
 

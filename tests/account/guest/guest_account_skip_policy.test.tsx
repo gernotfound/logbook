@@ -13,7 +13,7 @@ import { beginGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationI
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults, LocalVaultLockedError } from '../../../src/lib/sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
-import { migrateGuestAccount } from '../../../src/contexts/auth/migrateGuestAccount';
+import { migrateGuestAccount } from '../../fixtures/firebaseAuth/migrateGuestAccount';
 import { isHealthConsentCloudWritable } from '../../../src/lib/healthConsent';
 import * as replicaProtocol from '../../../src/lib/sync/firebaseReplicaProtocol';
 import * as replicateModule from '../../../src/lib/sync/replicateJournal';

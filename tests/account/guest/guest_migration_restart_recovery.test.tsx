@@ -27,14 +27,14 @@ import * as localRepository from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { UserData } from '../../../src/types';
 import { beginGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationIntent';
-import { bootstrapAuthenticatedSession } from '../../../src/contexts/auth/bootstrapAuthenticatedSession';
+import { bootstrapAuthenticatedSession } from '../../fixtures/firebaseAuth/bootstrapAuthenticatedSession';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { saveWorkoutDeviceIntent } from '../../../src/lib/sync/workoutDeviceIntent';
 import { markGuestMigrationSyncRecovery } from '../../../src/lib/auth/guestMigrationSyncRecovery';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
-import { resumePersistedGuestMigration } from '../../../src/contexts/auth/resumePersistedGuestMigration';
+import { resumePersistedGuestMigration } from '../../fixtures/firebaseAuth/resumePersistedGuestMigration';
 
 const defaultRunTransaction = vi.mocked(runTransaction).getMockImplementation();
 

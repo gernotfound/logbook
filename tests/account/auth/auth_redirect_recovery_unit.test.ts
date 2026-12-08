@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invalidateSession } from '../../../src/lib/sync/session';
-import { attachAuthRedirectRecovery } from '../../../src/contexts/auth/attachAuthRedirectRecovery';
+import { attachAuthRedirectRecovery } from '../../fixtures/firebaseAuth/attachAuthRedirectRecovery';
 import { AWAITING_REDIRECT_KEY, readAuthRedirectAttempt, tryRemoveAuthRedirectMarker, writeAuthRedirectMarker } from '../../../src/lib/auth/authRedirectMarker';
 
 describe('isolated foreground redirect recovery', () => {
