@@ -25,6 +25,6 @@ export function validateRetiredDeploymentSources(presentFiles = [], apiEntries =
 export function inspectRetiredDeploymentSources(root = '.') {
   const present = retiredDeploymentFiles.filter(path => existsSync(join(root, path)));
   const apiDir = join(root, 'api');
-  const apiEntries = existsSync(apiDir) ? readdirSync(apiDir) : [];
+  const apiEntries = existsSync(apiDir) ? readdirSync(apiDir, { recursive: true }) : [];
   return validateRetiredDeploymentSources(present, apiEntries);
 }
