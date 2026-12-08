@@ -90,6 +90,12 @@ attiva e non muta job: da hash del cookie e lettura primaria restituisce
 soltanto `recorded` (intento), `processing` (richiesta + principal disabilitato
 e deny Recovery esatto) oppure `complete` (prova terminale SQL + deny Recovery
 esatto), più riferimento minimizzato e timestamp solo per `complete`.
+Il client candidato riceve a start un digest della capacità, privo di valore
+come credenziale. Prima della navigazione lo registra con l’owner autenticato.
+La finalizzazione locale richiede che la risposta terminale restituisca lo
+stesso digest dopo aver verificato il cookie e la prova D1/Recovery. Prima e
+durante la pulizia si ricontrollano assenza di sessione Kinde concorrente,
+stato guest e marker originale. Un errore conserva la prova locale per il retry.
 Per credenziale assente, corruzione o generazione Recovery diversa ritorna
 404/503 senza inferire erasure. Cookie perso/scaduto o cambio dispositivo
 richiedono supporto, non un purge locale. Dopo un DELETE Kinde dal quale

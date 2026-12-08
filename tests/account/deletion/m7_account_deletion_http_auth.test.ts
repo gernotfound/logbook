@@ -6,8 +6,12 @@ import {
 
 const CSRF = 'A'.repeat(43);
 const receipt = 'ab12ab12ab12ab12';
+const binding = receipt.repeat(4);
 const json = (body: Record<string, unknown>, status = 200) =>
-    Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+    Response.json(body, { status, headers: {
+        'cache-control': 'no-store',
+        ...(Object.hasOwn(body, 'authorizationUrl') && { 'x-logbook-deletion-receipt-binding': binding }),
+    } });
 
 function authorizationUrl(): string {
     const url = new URL('https://thelogbook.kinde.com/oauth2/auth');
@@ -54,7 +58,7 @@ describe('M7 HTTP authorization: Kinde account deletion, not Firebase Admin', ()
         vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
         const url = authorizationUrl();
         const send = vi.fn<typeof fetch>().mockResolvedValue(json({ authorizationUrl: url }));
-        await expect(requestDeletion(send)).resolves.toBe(url);
+        await expect(requestDeletion(send)).resolves.toEqual({ authorizationUrl: url, receiptBinding: binding });
         expect(send).toHaveBeenCalledExactlyOnceWith(
             '/api/auth/kinde/deletion/start',
             expect.objectContaining({

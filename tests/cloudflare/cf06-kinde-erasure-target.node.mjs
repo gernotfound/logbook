@@ -1167,7 +1167,17 @@ void test('full account sweep with a terminal health proof leaves headroom withi
     state: 'complete', receipt: intent.receiptHash.slice(0, 16),
     completedAtMs: complete.result.completedAtMs,
   });
+  assert.equal(terminal.headers.has('x-logbook-deletion-receipt-binding'), false);
   assert.equal((await readKindeDeletionStatus(statusRequest, db, recovery.db, 3)).status, 503);
+  statusRequest.headers.set('x-logbook-deletion-receipt-binding', intent.receiptHash);
+  const bound = await readKindeDeletionStatus(statusRequest, db, recovery.db, 2);
+  assert.equal(bound.status, 200);
+  assert.equal(bound.headers.get('x-logbook-deletion-receipt-binding'), intent.receiptHash);
+  assert.equal((await readKindeDeletionStatus(statusRequest, db, recovery.db, 3)).status, 503);
+  statusRequest.headers.set('x-logbook-deletion-receipt-binding', 'f'.repeat(64));
+  const substituted = await readKindeDeletionStatus(statusRequest, db, recovery.db, 2);
+  assert.equal(substituted.status, 404);
+  assert.equal(substituted.headers.has('x-logbook-deletion-receipt-binding'), false);
 });
 
 void test('a recovery generation change during Management lookup withholds DELETE and permits a fresh retry', async (t) => {

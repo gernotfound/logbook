@@ -142,7 +142,8 @@ function KindeAccountEntryView({
     const accountDeletion = candidateEnabled && candidateMode === 'fitness' && candidateLifecycleEnabled && (
         <Suspense fallback={null}>
             <KindeCandidateAccountDeletionPanel key={view.generation} sessionBusy={busy}
-                onStart={'principal' in view ? session.startCandidateAccountDeletion : undefined} />
+                onStart={'principal' in view ? session.startCandidateAccountDeletion : undefined}
+                onVerify={session.verifyCandidateAccountDeletion} />
         </Suspense>
     );
     const management = (

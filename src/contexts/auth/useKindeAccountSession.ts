@@ -819,16 +819,37 @@ export function useKindeAccountSession({
             if (!current()) throw new KindeCandidateBoundaryError();
             const prepared = await prepareForReload();
             if (!current() || !isReloadSessionCurrent(prepared)) throw new KindeCandidateBoundaryError();
-            const { requestKindeCandidateAccountDeletion } = await import('../../lib/auth/kindeCandidateAccountDeletion');
+            const { rememberKindeCandidateDeletion, requestKindeCandidateAccountDeletion } =
+                await import('../../lib/auth/kindeCandidateAccountDeletion');
             const authorization = await requestKindeCandidateAccountDeletion({
                 expectedCsrfToken: session.csrfToken, stillCurrent: current,
             });
             // A write may have begun while the gateway prepared OAuth.
             const navigationSession = await prepareForReload();
-            if (!current() || !isReloadSessionCurrent(navigationSession)) throw new KindeCandidateBoundaryError();
-            window.location.assign(authorization);
+            const mayNavigate = () => current() && isReloadSessionCurrent(navigationSession);
+            await rememberKindeCandidateDeletion(view.principal.uid, authorization.receiptBinding, mayNavigate);
+            if (!mayNavigate()) throw new KindeCandidateBoundaryError();
+            window.location.assign(authorization.authorizationUrl);
         } finally {
             busyRef.current = false;
+        }
+    };
+
+    const verifyCandidateAccountDeletion = async () => {
+        if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled || !canAct()) {
+            throw new KindeCandidateBoundaryError();
+        }
+        busyRef.current = true;
+        setBusy(true);
+        try {
+            const { readKindeCandidateDeletionReceipt, recoverKindeCandidateDeletion } =
+                await import('../../lib/auth/kindeCandidateAccountDeletion');
+            if (!viewIsCurrent()) throw new KindeCandidateBoundaryError();
+            if (view.phase === 'signed-out') return await recoverKindeCandidateDeletion({ stillCurrent: viewIsCurrent });
+            return { receipt: await readKindeCandidateDeletionReceipt(), localPurgePerformed: false };
+        } finally {
+            busyRef.current = false;
+            if (mounted.current) setBusy(false);
         }
     };
 
@@ -853,7 +874,7 @@ export function useKindeAccountSession({
         manageCandidateReplicaRetirement, manageCandidateReplicaCancellation,
         prepareCandidateBackup, prepareCandidateRetiredReplicaEvidence,
         restoreCandidateBackup,
-        withdrawCandidateConsent, reconcileCandidateWithdrawal, prepareCandidateRightsJson, startCandidateAccountDeletion,
+        withdrawCandidateConsent, reconcileCandidateWithdrawal, prepareCandidateRightsJson, startCandidateAccountDeletion, verifyCandidateAccountDeletion,
         retry: async () => { if (canAct()) await refresh(); },
     };
 }

@@ -6,10 +6,11 @@ const RECEIPT_COOKIE = '__Host-logbook_delete_receipt';
 const TOKEN = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const encoder = new TextEncoder();
 
-function response(status, body) {
+function response(status, body, binding = null) {
   return Response.json(body, { status, headers: {
     'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow',
+    ...(binding === null ? {} : { 'x-logbook-deletion-receipt-binding': binding }),
   } });
 }
 
@@ -46,6 +47,10 @@ export async function readKindeDeletionStatus(request, db, recoveryDb, expectedG
   try {
     const hash = await crypto.subtle.digest('SHA-256', encoder.encode(token));
     const receiptHash = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    const binding = request.headers.get('x-logbook-deletion-receipt-binding');
+    if (binding !== null && binding !== receiptHash) {
+      return response(404, { error: 'deletion-receipt-not-found' });
+    }
     const row = await db.withSession('first-primary').prepare(`
       SELECT i.*, p.status AS principal_status, p.auth_epoch AS principal_epoch,
         r.uid AS accepted_uid, r.receipt_hash AS accepted_receipt,
@@ -80,6 +85,6 @@ export async function readKindeDeletionStatus(request, db, recoveryDb, expectedG
       || row.principal_status !== 'deleted' || row.target_remaining !== 0) {
       throw new Error('invalid-completion');
     }
-    return response(200, { state: 'complete', receipt, completedAtMs: row.completed_at_ms });
+    return response(200, { state: 'complete', receipt, completedAtMs: row.completed_at_ms }, binding);
   } catch { return response(503, { error: 'deletion-status-unavailable' }); }
 }

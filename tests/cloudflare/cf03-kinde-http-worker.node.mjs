@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import frontend from '../../cloudflare/auth-proxy.mjs';
@@ -169,7 +170,10 @@ void test('candidate PWA starts dedicated deletion with CSRF and can read the re
     for (const cookie of cookies) assert.match(cookie, /Secure; HttpOnly; SameSite=Lax/);
     const [browserCookie, receiptCookie] = cookies.map(cookie => cookie.split(';')[0]);
     assert.match(receiptCookie, /^__Host-logbook_delete_receipt=/);
-    assert.equal(JSON.stringify(payload).includes(receiptCookie.split('=')[1]), false);
+    const capability = receiptCookie.split('=')[1];
+    const binding = createHash('sha256').update(capability).digest('hex');
+    assert.equal(prepared.headers.get('x-logbook-deletion-receipt-binding'), binding);
+    assert.equal(JSON.stringify(payload).includes(capability), false);
     assert.equal((await readDeletionStatus(f, receiptCookie)).status, 404);
 
     const callback = manualDeletionCallback(f, login, { authorize, browserCookie });
@@ -180,11 +184,15 @@ void test('candidate PWA starts dedicated deletion with CSRF and can read the re
     assert.match(await accepted.text(), /href="\/"[^>]*>Torna a TheLogBook/);
     assert.equal(accepted.headers.getSetCookie().length, 3);
     assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
-    const received = await frontend.fetch(new Request(ORIGIN + DELETION_STATUS, {
-      headers: { cookie: receiptCookie, 'sec-fetch-site': 'same-origin' },
+    const requestStatus = binding => frontend.fetch(new Request(ORIGIN + DELETION_STATUS, {
+      headers: { cookie: receiptCookie, 'sec-fetch-site': 'same-origin',
+        'x-logbook-deletion-receipt-binding': binding },
     }), gateway);
+    const received = await requestStatus(binding);
     assert.equal(received.status, 200);
     assert.equal((await received.json()).state, 'processing');
+    assert.equal(received.headers.has('x-logbook-deletion-receipt-binding'), false);
+    assert.equal((await requestStatus('f'.repeat(64))).status, 404);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
   } finally { f.close(); }
 });

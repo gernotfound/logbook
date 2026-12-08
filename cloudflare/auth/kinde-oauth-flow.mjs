@@ -493,9 +493,10 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       // browser tab from claiming the eventual deletion receipt. The same
       // random proof is bound to this OAuth state in the primary D1.
       const browser = randomSecret();
+      const browserHash = await digestHex(browser);
       const saved = await saveKindeDeletionAttempt(db, {
         uid: claims.uid, authEpoch: claims.fenceEpoch, sessionHash, nonce, verifier,
-        stateHash: await digestHex(state), browserHash: await digestHex(browser),
+        stateHash: await digestHex(state), browserHash,
       });
       if (!saved) return denied(403);
       const codeChallenge = await pkceChallenge(verifier);
@@ -507,9 +508,10 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       // strand the owner after their login session has been disabled.
       headers.append('Set-Cookie', DELETION_RECEIPT_COOKIE + '=' + browser +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3888000');
-      // The PWA sends the CSRF proof in a header. A fetch cannot read a
-      // cross-origin redirect, so return only the trusted authorization URL.
+      // The cookie is the capability. Its digest only lets the PWA record
+      // which authenticated local owner initiated this particular request.
       if (request.headers.get('accept') === 'application/json') {
+        headers.set('x-logbook-deletion-receipt-binding', browserHash);
         return Response.json({ authorizationUrl }, { headers });
       }
       headers.set('Location', authorizationUrl);

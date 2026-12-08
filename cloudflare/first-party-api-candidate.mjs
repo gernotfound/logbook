@@ -166,6 +166,10 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
     const transfer = request.headers.get('x-logbook-guest-transfer-intent');
     if (transfer !== null) headers.set('x-logbook-guest-transfer-intent', transfer);
   }
+  if (url.pathname === '/api/auth/kinde/deletion/status') {
+    const binding = request.headers.get('x-logbook-deletion-receipt-binding');
+    if (binding !== null) headers.set('x-logbook-deletion-receipt-binding', binding);
+  }
   if (enforcePilotAdmission && route.binding === 'D1_API' && requiresCandidatePilotAdmission(url.pathname)) {
     const rejected = await requireCandidatePilotWitness(request, env, service, url.pathname, headers);
     if (rejected) return rejected;

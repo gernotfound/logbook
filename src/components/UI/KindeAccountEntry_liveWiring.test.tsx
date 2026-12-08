@@ -204,7 +204,9 @@ describe('shared Kinde session → candidate account entry', () => {
 
         deletionNavigation.prepare.mockClear().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('write in progress'));
         deletionNavigation.isCurrent.mockReturnValue(true);
-        deletionNavigation.request.mockResolvedValue('https://thelogbook.kinde.com/oauth2/auth');
+        deletionNavigation.request.mockResolvedValue({
+            authorizationUrl: 'https://thelogbook.kinde.com/oauth2/auth', receiptBinding: 'a'.repeat(64),
+        });
         await expect(result.current.startCandidateAccountDeletion(true)).rejects.toThrow('write in progress');
         expect(deletionNavigation.prepare).toHaveBeenCalledTimes(2);
         expect(deletionNavigation.request).toHaveBeenCalledOnce();
