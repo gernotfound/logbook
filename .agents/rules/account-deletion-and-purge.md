@@ -36,6 +36,8 @@ La cancellazione autenticata è coordinata dal backend Vercel nativo e dal job a
 
 **Contratto Kinde distinto:** `/api/auth/kinde/deletion/status` usa il cookie HttpOnly di ricevuta e la prova D1 + Recovery indipendente, non il registro Firebase. Risposte `recorded`/`processing`, cookie assente, scaduto o da altro dispositivo non autorizzano purge locale; il ticket di 45 giorni non equivale al vecchio enrollment multi-device. Il candidato fitness resta **NO-GO** e richiede il proprio collaudo di recupero dopo logout/riavvio/dispositivi offline prima dell'apertura utenti.
 
+**Boundary HTTP dopo il ritiro:** `GET /api/account-deletion` respinge l'header storico `x-account-deletion-device` (HTTP 400), anche se accompagnato da una receipt sintatticamente valida. Solo `x-account-deletion-uid` + `x-account-deletion-receipt` superano il controllo degli input, seguito da App Check consumabile, confronto trusted della receipt e prova di status. Il `GET /api/health-data-erasure` è un diritto distinto: `verifyHealthErasureStatusRequester` verifica sessione Firebase non revocata e App Check limited-use, senza richiedere recent-auth; soltanto il `POST` distruttivo richiede autenticazione recente. Il nome precedente `verifyRecoveryRegistrationRequester` non deve riapparire: era condiviso dalla vecchia registrazione dispositivi ma ora non ha più quel chiamante.
+
 **Diagnostica ricevute Firebase isolata:** errori di marker, timeout di recupero e fallimenti di finalizzazione restano operazioni riconoscibili, con riepiloghi locali limitati e senza UID, token, stack o credenziali. Una mancanza di backend non è una ricevuta completa; la retention di 30 giorni non consente purge senza stato server `complete`.
 
 Flusso normativo:

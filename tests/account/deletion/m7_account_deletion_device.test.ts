@@ -41,12 +41,12 @@ import { RequestAuthError } from '../../../server/accountDeletion/httpAuth';
 
 const RECEIPT = 'R'.repeat(43);
 const DEVICE_PROOF = 'D'.repeat(43);
-const request = (receipt?: string) => new Request('https://backend.example/api/account-deletion', {
+const request = (receipt?: string, includeRetiredDevice = false) => new Request('https://backend.example/api/account-deletion', {
   method: 'GET',
   headers: {
     origin: 'https://thelogbook.web.app',
     'x-account-deletion-uid': 'synthetic-owner',
-    'x-account-deletion-device': DEVICE_PROOF,
+    ...(includeRetiredDevice ? { 'x-account-deletion-device': DEVICE_PROOF } : {}),
     ...(receipt === undefined ? {} : { 'x-account-deletion-receipt': receipt }),
   },
 });
@@ -66,7 +66,7 @@ describe('retired Firebase device recovery cannot bypass receipt-only deletion s
   });
 
   it('rejects a former device recovery header without a durable deletion receipt', async () => {
-    const response = await GET(request());
+    const response = await GET(request(undefined, true));
     expect(response.status).toBe(400);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(boundary.verifyStatusAppCheck).not.toHaveBeenCalled();
@@ -75,10 +75,20 @@ describe('retired Firebase device recovery cannot bypass receipt-only deletion s
   });
 
   it('rejects a malformed receipt even if the old device credential is well formed', async () => {
-    const response = await GET(request('invalid'));
+    const response = await GET(request('invalid', true));
     expect(response.status).toBe(400);
     expect(boundary.verifyStatusAppCheck).not.toHaveBeenCalled();
     expect(boundary.readAuthorizedDeletionJob).not.toHaveBeenCalled();
+  });
+
+  it('rejects a retired device credential even alongside a syntactically valid receipt', async () => {
+    const response = await GET(request(RECEIPT, true));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'Credenziale di recupero dispositivo non più supportata.' });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(boundary.verifyStatusAppCheck).not.toHaveBeenCalled();
+    expect(boundary.readAuthorizedDeletionJob).not.toHaveBeenCalled();
+    expect(boundary.progressAndReadStatus).not.toHaveBeenCalled();
   });
 
   it('does not report a deleted owner without an authorized receipt-backed job', async () => {
@@ -90,7 +100,7 @@ describe('retired Firebase device recovery cannot bypass receipt-only deletion s
     expect(boundary.progressAndReadStatus).not.toHaveBeenCalled();
   });
 
-  it('cannot bypass App Check with a former device recovery credential', async () => {
+  it('cannot bypass App Check through the remaining receipt-only recovery path', async () => {
     boundary.verifyStatusAppCheck.mockRejectedValueOnce(new RequestAuthError('App Check invalid.', 403));
     const response = await GET(request(RECEIPT));
     expect(response.status).toBe(403);
