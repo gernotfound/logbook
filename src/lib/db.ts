@@ -28,8 +28,8 @@ export const DB = {
             const { purgeGuestLocalData } = await import('./db/guestLocalPurge');
             return purgeGuestLocalData();
         }
-        const { DB: legacy } = await import('./_dbBase');
-        return legacy.purgeAllLocalUserData(target);
+        const { purgeAllLocalUserData } = await import('./db/ordinaryAccountLocalPurge');
+        return purgeAllLocalUserData(target);
     },
     async purgeCompletedAccountLocalData(owner: string): Promise<void> {
         const { purgeCompletedAccountLocalData } = await import('./db/completedAccountLocalPurge');

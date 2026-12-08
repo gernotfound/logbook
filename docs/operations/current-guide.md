@@ -6,6 +6,8 @@
 
 ## CF-09 — purge locale account separato dal provider Firebase (branch candidato, 08/12/2026)
 
+Anche il purge ordinario di un owner account non richiede più il caricamento di `_dbBase`: i gate legacy sono stati estratti insieme alla funzione in `ordinaryAccountLocalPurge.ts`. Esiti di revoca sospesi, journal non sincronizzato e archivio di integrità cloud bloccato impediscono ancora la cancellazione. Il logout legacy riusa i medesimi helper, preservando il contratto senza raddoppiare i writer.
+
 La facciata `DB.purgeCompletedAccountLocalData()` usa ora un modulo locale separato da `_dbBase` e dall'SDK Firebase. Le verifiche owner, Web Lock, purge fence e cancellazione owner-scoped IndexedDB/chiavi sono le stesse di `db_account.ts`, che riesporta il modulo per mantenere l'oracolo M7. Questo adapter **non** prova da solo il completamento server: l'unico chiamante consentito dopo il ritiro Firebase resta un flusso che ha già verificato la ricevuta terminale Kinde/Recovery; la connessione UX/lifecycle sanitaria è ancora da implementare e collaudare. Nessun purge su dati Production è stato eseguito.
 
 ## CF-09 — guard E2E guest e messaggi cloud indipendenti dal provider (branch candidato, 08/12/2026)
