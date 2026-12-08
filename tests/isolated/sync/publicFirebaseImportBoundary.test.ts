@@ -176,6 +176,21 @@ describe('Kinde/Cloudflare candidate provider boundary', () => {
 });
 
 describe('public guest static import closure', () => {
+    it('keeps guest consent, journal, session, DB facade and auth types free of eager Firebase imports', () => {
+        // The authenticated DB facade may load its legacy transport only after
+        // an explicit non-guest dispatch; its eager dependency graph remains local.
+        const result = inspectStaticGraph([
+            'src/lib/guestHealthConsent.ts',
+            'src/lib/sync/guestJournalStatus.ts',
+            'src/lib/sync/journalTransport.ts',
+            'src/lib/sync/session.ts',
+            'src/lib/db.ts',
+            'src/contexts/AuthContextDef.ts',
+        ]);
+        expect(result.modules).toBeGreaterThan(15);
+        expect(result.violations).toEqual([]);
+    });
+
     it('never initializes Firebase or App Check through any eagerly loaded guest entrypoint', () => {
         const result = inspectStaticGraph(ROOTS);
         expect(result.modules).toBeGreaterThan(50);

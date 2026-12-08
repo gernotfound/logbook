@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { clear } from 'idb-keyval';
+import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../src/lib/firebase', () => {
@@ -9,6 +9,7 @@ vi.mock('../../../src/lib/firebase', () => {
 const readGate = vi.hoisted(() => ({
     entered: null as null | (() => void),
     wait: null as null | Promise<void>,
+    failure: null as null | Error,
 }));
 vi.mock('../../../src/lib/sync/localArchiveBootstrap', async importOriginal => {
     const original = await importOriginal<typeof import('../../../src/lib/sync/localArchiveBootstrap')>();
@@ -17,6 +18,7 @@ vi.mock('../../../src/lib/sync/localArchiveBootstrap', async importOriginal => {
         readLocal: async (owner: string) => {
             readGate.entered?.();
             if (readGate.wait) await readGate.wait;
+            if (readGate.failure) throw readGate.failure;
             return original.readLocal(owner);
         },
     };
@@ -26,8 +28,10 @@ import { DB } from '../../../src/lib/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
-import { activateGuestSession, GUEST_SESSION_KEY, revokeGuestSession } from '../../../src/lib/sync/session';
-import { initializeLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession, revokeGuestSession } from '../../../src/lib/sync/session';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
+import { saveOwnerJournal } from '../../../src/lib/sync/journalTransport';
+import { initializeLocal, readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { getGuestHealthConsentStatus, markGuestHealthConsentWithdrawn } from '../../../src/lib/guestHealthConsent';
 
 const initialData = UserDataSchema.parse({ profile: { height: '175' } });
@@ -35,6 +39,7 @@ const initialData = UserDataSchema.parse({ profile: { height: '175' } });
 beforeEach(async () => {
     readGate.entered = null;
     readGate.wait = null;
+    readGate.failure = null;
     await clear();
     localStorage.clear();
     lockAllVaults();
@@ -89,4 +94,58 @@ describe('Guest journal status without Firebase', () => {
 
         expect(await saving).toMatchObject({ ok: false, status: 'failed' });
     });
+    it('routes the actual store journal entry through the encrypted guest archive and local consent gate', async () => {
+        await initializeLocal('guest', initialData);
+        expect(await saveOwnerJournal(initialData)).toEqual({ ok: true, status: 'synced' });
+        markGuestHealthConsentWithdrawn();
+        expect(await saveOwnerJournal(initialData)).toMatchObject({ ok: false, status: 'local-pending' });
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
+    });
+
+    it('refuses to open the guest archive for a stale snapshot even when the guest is still active', async () => {
+        await initializeLocal('guest', initialData);
+        const snapshot = captureSession();
+        invalidateSession();
+        const entered = vi.fn();
+        readGate.entered = entered;
+        expect(await evaluateGuestJournal(snapshot)).toMatchObject({ ok: false, status: 'failed' });
+        expect(entered).not.toHaveBeenCalled();
+        readGate.entered = null;
+        expect(await saveOwnerJournal(initialData)).toEqual({ ok: true, status: 'synced' });
+    });
+
+    it('never reports an ACK when IndexedDB fails to read a durable guest archive', async () => {
+        await initializeLocal('guest', initialData);
+        const failure = new Error('IndexedDB read failure');
+        readGate.failure = failure;
+        const outcome = await DB.saveUserData(initialData);
+        expect(outcome).toMatchObject({ ok: false, status: 'failed', error: failure });
+        // The failure is not an empty archive or permission to reinitialize it.
+        readGate.failure = null;
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
+    });
+
+    it('does not accept an archive read from a guest generation replaced by another tab', async () => {
+        await initializeLocal('guest', initialData);
+        let entered!: () => void;
+        let release!: () => void;
+        const started = new Promise<void>(resolve => { entered = resolve; });
+        readGate.wait = new Promise<void>(resolve => { release = resolve; });
+        readGate.entered = entered;
+
+        const saving = DB.saveUserData(initialData);
+        await started;
+        const encryptedBefore = await get('logbook:v2:guest');
+        expect(encryptedBefore).toEqual(expect.any(String));
+        localStorage.setItem(GUEST_SESSION_KEY, 'replacement-by-other-tab');
+        release();
+
+        expect(await saving).toMatchObject({ ok: false, status: 'failed' });
+        readGate.wait = null;
+        // The revoked realm must lose the ability to decrypt its vault,
+        // but an aborted read must not destroy the protected durable bytes.
+        await expect(readLocal('guest')).rejects.toMatchObject({ code: 'local-vault-locked' });
+        expect(await get('logbook:v2:guest')).toEqual(encryptedBefore);
+    });
+
 });
