@@ -4,6 +4,12 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro del reauth sensibile Firebase non montato (candidato, 08/12/2026)
+
+Il solo export di `src/lib/auth/recentAuth.ts` (`reauthenticateForSensitiveAction` e la riesportazione di `isSensitiveReauthCancellation`) non ha chiamanti nel runtime guest/Kinde né negli adapter Cloudflare: i consumer erano esclusivamente il test unitario Firebase e un mock di import negativo nella suite impostazioni guest. Sono ritirati insieme il classificatore `src/lib/auth/reauthError.ts` e il test Firebase dedicato. Il mock guest è superfluo dopo il ritiro del target, mentre il mock di `src/lib/firebase` e i test di isolamento guest rimangono; il checker M7 impedisce la ricomparsa dei helper.
+
+Il flusso supportato di cancellazione account usa il boundary distinto `src/lib/auth/kindeCandidateAccountDeletion.ts`: avvio OAuth con `prompt=login`, `max_age=0`, state/nonce/PKCE vincolati, CSRF e verifica della sessione corrente. Le regressioni `src/lib/auth/kindeCandidateAccountDeletion.test.ts` preservano i casi avversi e sostituiscono il vecchio oracolo Firebase nella selezione di copertura critica. Non è stato aggiunto alcun fallback di autenticazione; il ritiro del codice di prova non autorizza endpoint o fitness Production. La prova CI/diff e l'eventuale merge sono separati dal GO.
+
 ## CF-09 — ritiro lettore catalogo Firestore legacy (PR #1727 integrata, 08/12/2026)
 
 L'unico uso applicativo di `src/lib/catalog/firestoreCatalogAdapter.ts` era il loader account Firebase `cloudPayloadLegacy.ts`, non montato nella PWA pubblica guest/Kinde identity-only. La PR #1727 sostituisce quel refresh con `syncStaticCatalog()` su Static Assets first-party: digest SHA-256 per i documenti, timeout condiviso, ID/macronutrienti verificati, conservazione della cache offline e aggiornamento prima della pubblicazione di un'istantanea idratata. Restano regressioni contro risposte obsolescenti, payload corrotti, timeout, fallimento rete e salvataggio non durevole. Il loader legacy usa ancora Firestore per root/mesi, non è diventato un writer D1. La PWA pubblica non effettua refresh statico e non sono attestati asset catalogo reali pubblicati: l'attivazione richiede prove distinte, nessun GO implicito.
