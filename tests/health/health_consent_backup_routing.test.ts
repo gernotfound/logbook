@@ -105,6 +105,30 @@ describe('retired Firebase withdrawn export fails closed; active reader remains 
     expect(boundary.directRootRead).not.toHaveBeenCalled();
   });
 
+  it('refuses a revocation after ADK acquisition and the initial control read, before root fetch', async () => {
+    boundary.localStatus = 'active';
+    boundary.controlRead.mockImplementationOnce(async () => {
+      boundary.localStatus = 'withdrawn';
+      return { exists: () => true, data: () => ({ protocolVersion: 3, replicas: {} }) };
+    });
+    await expect(exportSnapshot()).rejects.toThrow('Consenso cambiato durante il backup');
+    expect(boundary.cloudKey).toHaveBeenCalledTimes(1);
+    expect(boundary.controlRead).toHaveBeenCalledTimes(1);
+    expect(boundary.directRootRead).not.toHaveBeenCalled();
+  });
+
+  it('refuses a revocation after the root fetch, before cloud pagination or export', async () => {
+    boundary.localStatus = 'active';
+    boundary.directRootRead.mockImplementationOnce(async () => {
+      boundary.localStatus = 'withdrawn';
+      return { exists: () => true, data: () => ({}) };
+    });
+    await expect(exportSnapshot()).rejects.toThrow('Consenso cambiato durante il backup');
+    expect(boundary.cloudKey).toHaveBeenCalledTimes(1);
+    expect(boundary.controlRead).toHaveBeenCalledTimes(1);
+    expect(boundary.directRootRead).toHaveBeenCalledTimes(1);
+  });
+
   it('never sends a cloud request when a local consent marker is corrupt', async () => {
     boundary.localStatus = 'error';
     await expect(exportSnapshot()).rejects.toThrow('Stato del consenso non verificabile');
