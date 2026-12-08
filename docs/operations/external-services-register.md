@@ -2,6 +2,8 @@
 
 **Decisione PO 06/12/2026 — perimetro corrente:** rollback storico D1 completo/selettivo ritirato, inclusi replay post-bookmark e barriera specifica. Le prove e indicazioni datate relative al ripristino rimangono storiche, non lavori da riprendere. Restano protezioni indipendenti, custodia KEK, continuità essenziale e gate fitness. Fonte: [CF-08](cloudflare-d1-recovery.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
+**Ritiro sorgenti (08/12/2026, PR #1726 non integrata):** nessuna Function Vercel rimane nel candidato Git e `vercel.json` non dichiara più cron. Il file rimane per preservare `git.deploymentEnabled=false` e impedire che il vecchio origin venga usato come frontend. Questo non cancella i deployment storici READY, né conclude la dismissione del progetto/provider. L'eventuale disattivazione Vercel, Firebase Auth/Firestore/indici, cron remoti o dati richiede inventario provider e permesso specifico separato.
+
 > **Registro di evidenze e decisioni dei fornitori, non inventario live.** I checkpoint rimangono datati; il rilascio/ledger più recente verificato è nella [guida corrente](current-guide.md) e il lavoro residuo nella [#1063](https://github.com/gernotfound/logbook/issues/1063). Una configurazione precedente al fresh start o alla `0023` non va riutilizzata per operare. La provenienza è mantenuta nelle PR/run e nel [registro Cloudflare](cloudflare-current-state.md); non duplicare ogni aggiornamento in tutti e tre i documenti.
 
 

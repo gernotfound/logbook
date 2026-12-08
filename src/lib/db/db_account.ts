@@ -1,4 +1,4 @@
-import { isLocalPurgeIncomplete, isLocalPurgePending } from '../sync/localPurgeFence';
+import { isLocalPurgePending } from '../sync/localPurgeFence';
 import { purgeOwnerLocalData } from './ownerLocalPurge';
 import { assertPurgeIdentitySafe } from './ownerPurgeIdentityFence';
 import { purgeGuestLocalData } from './guestLocalPurge';
@@ -32,7 +32,7 @@ export type AccountDeletionOutcome =
     | { status: 'complete' }
     | { status: 'pending'; message: string };
 
-export type AccountDeletionCompletionContext = {
+type AccountDeletionCompletionContext = {
     purgeAllLocalUserData: (owner: string) => Promise<void>;
     resetStore: () => void;
 };
@@ -135,52 +135,6 @@ class UnsyncedLogoutError extends Error {
         super('Logout sospeso: alcune modifiche sono ancora salvate solo sul dispositivo. Attendi la sincronizzazione o scegli esplicitamente di perderle.');
         this.name = 'UnsyncedLogoutError';
     }
-}
-
-/**
- * Data-only erasure: caller MUST have an authenticated, server-confirmed
- * `health_data_erasures/{uid}.status=complete` response for this exact owner.
- * Unlike ordinary logout, old pending changes are deliberately discarded:
- * the user requested erasure and the cloud revision has advanced to fence them.
- * This boundary does NOT delete Firebase Auth.
- */
-export async function purgeCompletedHealthDataLocal(owner: string): Promise<void> {
-    if (!owner.startsWith('user:')) throw new Error('Cancellazione dati: proprietario account richiesto.');
-    const session = captureSession();
-    if (session.owner !== owner || !isCurrentSession(session)) {
-        throw new Error('Sessione non attribuibile al proprietario della cancellazione.');
-    }
-    // Verify inside the infrastructure boundary, not just in the UI caller.
-    // A stale complete receipt must not purge data added in a later consent cycle.
-    const { assertCurrentHealthDataErasureCompleted } = await import('../healthDataErasure');
-    await assertCurrentHealthDataErasureCompleted(owner.slice('user:'.length));
-    if (!isCurrentSession(session)) {
-        throw new Error('Il consenso o la sessione sono cambiati prima della pulizia.');
-    }
-    // If interrupted, preserve the existing purge fence and resume its cleanup.
-    // Re-check the same session INSIDE the owner's exclusive lock, just before
-    // fencing every writer and erasing the durable local bytes.
-    return purgeOwnerLocalData(owner, isLocalPurgeIncomplete(owner), {
-        preflight: async () => {
-            if (!isCurrentSession(session)) throw new Error('Sessione cambiata prima della pulizia locale.');
-            if (isAccountDeletionPending(owner)) throw new Error('Cancellazione account concorrente in corso.');
-            // The first trusted proof can go stale while another tab owns the
-            // vault lock. Revalidate the consent epoch under the lock before
-            // installing the destructive, durable fence. A resumed purge is
-            // already fenced; it keeps its initial proof above.
-            await assertCurrentHealthDataErasureCompleted(owner.slice('user:'.length));
-            if (!isCurrentSession(session)) throw new Error('Sessione cambiata prima della pulizia locale.');
-            if (isAccountDeletionPending(owner)) throw new Error('Cancellazione account concorrente in corso.');
-        },
-        afterFence: async () => {
-            if (!isCurrentSession(session)) throw new Error('Sessione cambiata prima della pulizia locale.');
-            assertPurgeIdentitySafe(owner, true);
-        },
-        // Session comparison reads consent markers that this purge itself
-        // removes. After its initial trusted proofs, enforce owner identity
-        // instead; the durable purge fence prevents a new local consent write.
-        assertStillSafe: () => assertPurgeIdentitySafe(owner, true),
-    });
 }
 
 /** Sign-out and purge share one owner lock, with a persistent writer fence. */

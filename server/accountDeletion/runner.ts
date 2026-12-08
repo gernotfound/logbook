@@ -13,11 +13,10 @@ import {
   markVerifying,
   NonRetryableDeletionError,
   parkDeletion,
-  readDeletionStatus,
   revokeAccountAccess,
   verifyNoAccountResidue,
 } from './jobStore.js';
-import { PRIVATE_ACCOUNT_COLLECTIONS, type AccountDeletionPublicStatus } from './types.js';
+import { PRIVATE_ACCOUNT_COLLECTIONS } from './types.js';
 
 export type DeletionRunOptions = {
   leaseOwner?: string;
@@ -119,16 +118,3 @@ export async function processAccountDeletion(
   }
 }
 
-export async function progressAndReadStatus(
-  uid: string,
-  receiptToken: string,
-  deadlineMs: number,
-  options: DeletionRunOptions = {},
-): Promise<AccountDeletionPublicStatus | null> {
-  const before = await readDeletionStatus(uid, receiptToken);
-  if (!before) return null;
-  if (before.status === 'complete' || (before.status === 'failed' && before.retryable === false)) return before;
-
-  await processAccountDeletion(uid, deadlineMs, options);
-  return readDeletionStatus(uid, receiptToken);
-}

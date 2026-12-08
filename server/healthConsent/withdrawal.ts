@@ -5,7 +5,7 @@ import { queueHealthDataErasureInTransaction } from './erasure.js';
 
 const CONSENT_COLLECTION = 'health_consent_withdrawals';
 
-export class HealthConsentRevisionConflictError extends Error {
+class HealthConsentRevisionConflictError extends Error {
   constructor() { super('Una scelta più recente ha sostituito questa revoca. Serve una nuova conferma.'); this.name = 'HealthConsentRevisionConflictError'; }
 }
 
@@ -120,7 +120,7 @@ export type ExplicitConsentAcceptance = {
   termsVersion: string;
 };
 
-export function validateExplicitAcceptance(value: unknown): asserts value is ExplicitConsentAcceptance {
+function validateExplicitAcceptance(value: unknown): asserts value is ExplicitConsentAcceptance {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Consenso esplicito mancante.');
   const input = value as Record<string, unknown>;
   if (input.acceptedTerms !== true || input.acceptedHealthData !== true
@@ -130,48 +130,6 @@ export function validateExplicitAcceptance(value: unknown): asserts value is Exp
   }
 }
 
-
-/**
- * First consent is a server-authenticated, explicit one-time transition.
- * A client-controlled users/{uid}.legalConsent field is never evidence.
- * Revision 1 makes all later withdrawals/reacceptances use the same CAS
- * and stale-epoch fencing already used by the established protocol.
- */
-export async function recordInitialHealthConsentAcceptance(
-  uid: string, acceptance: ExplicitConsentAcceptance,
-): Promise<HealthConsentState> {
-  validUid(uid);
-  validateExplicitAcceptance(acceptance);
-  const db = adminDb();
-  return db.runTransaction(async tx => {
-    const deletion = db.collection('account_deletions').doc(uid);
-    const consent = consentRef(uid);
-    const [job, previousSnap] = await Promise.all([tx.get(deletion), tx.get(consent)]);
-    if (job.exists) throw new Error('Cancellazione account in corso.');
-    const previous = previousSnap.data();
-    if (previousSnap.exists) {
-      assertTrustedConsentRecord(uid, previous);
-      // Retry only the same first acceptance. A later withdrawal must not be
-      // silently overturned by a delayed registration POST.
-      if (previous?.status === 'active'
-        && previous.revision === 1
-        && previous.privacyVersion === acceptance.privacyVersion
-        && previous.termsVersion === acceptance.termsVersion
-        && typeof previous.acceptedAt === 'string') {
-        return { status: 'active', revision: 1, acceptedAt: previous.acceptedAt };
-      }
-      throw new HealthConsentRevisionConflictError();
-    }
-    const now = Timestamp.now();
-    const acceptedAt = now.toDate().toISOString();
-    tx.create(consent, {
-      uid, status: 'active', revision: 1, acceptedAt, updatedAt: now,
-      privacyVersion: acceptance.privacyVersion,
-      termsVersion: acceptance.termsVersion,
-    });
-    return { status: 'active', revision: 1, acceptedAt };
-  });
-}
 
 /** Re-consent is explicit, server-authenticated and monotonic; no client may edit the marker. */
 export async function recordHealthConsentReacceptance(

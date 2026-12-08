@@ -15,7 +15,6 @@ import {
   verifyDeletionRequester,
   verifyHealthConsentRequester,
   requireVerifiedHealthConsentWrite,
-  verifyHealthErasureStatusRequester,
   verifyStatusAppCheck,
 } from '../../../server/accountDeletion/httpAuth';
 
@@ -63,14 +62,14 @@ describe('M7 App Check replay protection for account deletion', () => {
     expect(admin.verifyToken).toHaveBeenCalledWith('limited-use-app-check', { consume: true });
   });
 
-  it('fails closed for missing email claims while preserving deletion and health-erasure status rights', async () => {
+  it('fails closed for missing email claims while preserving consent withdrawal and account deletion rights', async () => {
     admin.verifyIdToken.mockResolvedValue({
       uid: 'user-a', auth_time: Math.floor(Date.now() / 1000),
     });
     const identity = await verifyHealthConsentRequester(requesterRequest());
     expect(identity.emailVerified).toBe(false);
     expect(() => requireVerifiedHealthConsentWrite(identity)).toThrow(RequestAuthError);
-    await expect(verifyHealthErasureStatusRequester(requesterRequest())).resolves.toEqual({ uid: 'user-a' });
+    await expect(verifyHealthConsentRequester(requesterRequest())).resolves.toEqual({ uid: 'user-a', emailVerified: false });
     await expect(verifyDeletionRequester(requesterRequest())).resolves.toEqual({ uid: 'user-a' });
   });
 
@@ -81,7 +80,7 @@ describe('M7 App Check replay protection for account deletion', () => {
     await expect(verifyHealthConsentRequester(missingAttestation)).rejects.toMatchObject({
       name: 'RequestAuthError', status: 403,
     });
-    await expect(verifyHealthErasureStatusRequester(missingAttestation)).rejects.toMatchObject({
+    await expect(verifyHealthConsentRequester(missingAttestation)).rejects.toMatchObject({
       name: 'RequestAuthError', status: 403,
     });
     await expect(verifyDeletionRequester(missingAttestation)).rejects.toMatchObject({
@@ -111,7 +110,7 @@ describe('M7 App Check replay protection for account deletion', () => {
 
   it('still verifies revocation after a valid App Check token and never leaks Auth errors', async () => {
     admin.verifyIdToken.mockRejectedValueOnce(new Error('sensitive firebase auth detail'));
-    await expect(verifyHealthErasureStatusRequester(requesterRequest())).rejects.toMatchObject({
+    await expect(verifyHealthConsentRequester(requesterRequest())).rejects.toMatchObject({
       name: 'RequestAuthError',
       status: 401,
       message: 'Sessione non valida o revocata. Effettua nuovamente il login.',
@@ -137,12 +136,14 @@ describe('M7 App Check replay protection for account deletion', () => {
     }))).rejects.toBeInstanceOf(RequestAuthError);
   });
 
-  it('allows health-erasure status reads without recent login but only with a non-revoked owner', async () => {
+  it('allows consent status/withdraw rights without recent login but only with a non-revoked owner', async () => {
     admin.verifyIdToken.mockResolvedValueOnce({
       uid: 'user-a',
       auth_time: Math.floor(Date.now() / 1000) - 86_400,
     });
-    await expect(verifyHealthErasureStatusRequester(requesterRequest())).resolves.toEqual({ uid: 'user-a' });
+    const status = await verifyHealthConsentRequester(requesterRequest());
+    expect(status).toEqual({ uid: 'user-a', emailVerified: false });
+    expect(() => requireVerifiedHealthConsentWrite(status)).toThrow('Indirizzo email non verificato.');
     expect(admin.verifyIdToken).toHaveBeenCalledWith('id-token', true);
     expect(admin.verifyToken).toHaveBeenCalledWith('limited-use-app-check', { consume: true });
   });

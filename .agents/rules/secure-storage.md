@@ -21,7 +21,7 @@
 | Archivio device per owner | DEK casuale wrappata con CryptoKey AES-GCM non esportabile in IndexedDB | `secureArchiveKeys.ts`, `secureArchiveSession.ts`, `secureArchiveControlRecovery.ts` |
 | Local Envelope e record device | XChaCha20-Poly1305 sincrono, chiave device sbloccata | `secureArchiveCipher.ts`, `secureArchiveRepository.ts`, `deviceStorage.ts` |
 | Documenti business cloud Firebase legacy | ADK casuale per UID, acquisita online e non persistita nel browser | `cloudAccountKeyAccess.ts`, `cloudDocumentCipher.ts` |
-| Custodia ADK legacy Firebase/Vercel (emittente ritirato dal repository, PR #1725) | AES-256-GCM Node con KEK server-only v1 (contratto storico, non endpoint attivo nel candidato) | Vecchi `server/cloudKeys/accountKeyEnvelope.ts` e `accountDataKey.ts` rimossi; rimangono cleanup e Rules Firestore |
+| Custodia ADK legacy Firebase/Vercel (emittente ritirato dal repository, PR #1725) | AES-256-GCM Node con KEK server-only v1 (contratto storico, non endpoint attivo nel codice corrente) | Vecchi `server/cloudKeys/accountKeyEnvelope.ts` e `accountDataKey.ts` rimossi; rimangono cleanup e Rules Firestore |
 | Custodia ADK candidata Workers/D1 (fitness pubblico non attivo) | AES-256-GCM WebCrypto su ADK casuale e KEK secret v1 dedicata; registro D1 immutabile per consenso | `cloudflare/api/cloud-key-crypto.mjs`, `cloud-key-store.mjs`, migration `0007_cloud_key_custody.sql` |
 
 I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o recovery code aggiuntivo nella UX ordinaria; i gate di identità e consenso (Firebase/guest nel legacy, Kinde/D1 nel candidato) non sono materiale crittografico.

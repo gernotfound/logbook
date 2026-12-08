@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from '@babel/parser';
@@ -6,6 +6,7 @@ import { parse } from '@babel/parser';
 // This is a boundary check, not a substitute for Firebase's provider policy.
 function sourcesUnder(directory: string): string[] {
   const paths: string[] = [];
+  if (!existsSync(directory)) return paths;
   for (const item of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, item.name);
     if (item.isDirectory()) paths.push(...sourcesUnder(path));

@@ -36,7 +36,7 @@ export type PublicErasureStatus = {
   error?: string;
 };
 
-export class HealthDataErasureConflict extends Error {
+class HealthDataErasureConflict extends Error {
   constructor(message = 'La revoca deve essere confermata prima della cancellazione dei dati.') {
     super(message);
     this.name = 'HealthDataErasureConflict';
@@ -130,34 +130,6 @@ export function queueHealthDataErasureInTransaction(
     uid, consentRevision, status: 'requested', attempts: 0, requestedAt: now, updatedAt: now,
   };
   tx.set(jobRef(uid), next);
-}
-
-export async function createHealthDataErasureJob(uid: string): Promise<void> {
-  validUid(uid);
-  const db = adminDb();
-  const ref = jobRef(uid);
-  await db.runTransaction(async tx => {
-    const deletion = db.collection('account_deletions').doc(uid);
-    const [consent, job, accountDeletion] = await Promise.all([
-      tx.get(consentRef(uid)), tx.get(ref), tx.get(deletion),
-    ]);
-    if (accountDeletion.exists) throw new HealthDataErasureConflict('Cancellazione account già in corso.');
-    const state = consent.data();
-    if (!state || state.uid !== uid || state.status !== 'withdrawn' || !isPositiveRevision(state.revision)) {
-      throw new HealthDataErasureConflict();
-    }
-    // Completion already advanced the consent epoch. Never enqueue another
-    // erasure for it, with or without its expiring job receipt.
-    if (isPositiveRevision(state.erasedBeforeRevision)
-        && state.revision === state.erasedBeforeRevision + 1) {
-      const previous = job.data();
-      if (!job.exists || (previous?.uid === uid && previous.status === 'complete'
-          && previous.consentRevision === state.erasedBeforeRevision
-          && previous.completedRevision === state.revision)) return;
-      throw new HealthDataErasureConflict('Una cancellazione precedente non è riconciliata.');
-    }
-    queueHealthDataErasureInTransaction(tx, uid, state.revision, job.data());
-  });
 }
 
 function requireLease(job: Job | undefined, leaseOwner: string, uid: string): Job {
@@ -329,27 +301,6 @@ export async function processHealthDataErasure(uid: string, deadlineMs: number):
     } catch { /* Preserve lease and original failure for recovery. */ }
     return 'failed';
   }
-}
-
-export async function listRecoverableHealthErasures(limitCount = 12): Promise<string[]> {
-  const boundedLimit = Math.max(1, Math.min(50, Math.floor(limitCount)));
-  const db = adminDb().collection(JOB_COLLECTION);
-  const [active, failed] = await Promise.all([
-    db.where('status', 'in', ['requested', 'deleting', 'verifying'])
-      .orderBy('updatedAt', 'asc').limit(boundedLimit).get(),
-    db.where('status', '==', 'failed').where('retryable', '==', true)
-      .orderBy('updatedAt', 'asc').limit(boundedLimit).get(),
-  ]);
-  // Order globally by oldest work, not alphabetic UID. A large retryable
-  // population must not indefinitely starve later account requests.
-  const unique = new Map<string, { id: string; updatedAt: number }>();
-  for (const item of [...active.docs, ...failed.docs]) {
-    const updatedAt = (item.data().updatedAt as Timestamp | undefined)?.toMillis?.() ?? 0;
-    unique.set(item.id, { id: item.id, updatedAt });
-  }
-  return [...unique.values()]
-    .sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id))
-    .slice(0, boundedLimit).map(item => item.id);
 }
 
 /** Keep only 30 days of the full receipt; the minimal erasure epoch remains in consent evidence. */

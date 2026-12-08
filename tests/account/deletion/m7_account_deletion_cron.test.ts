@@ -1,70 +1,34 @@
-import { afterEach, beforeEach, describe, vi } from 'vitest';
-import { registerCronAccessCases } from './cronAccessCases';
-import { registerCronHealthCases } from './cronHealthCases';
-import { registerCronAccountCases } from './cronAccountCases';
-import { registerCronRetentionCases } from './cronRetentionCases';
+import { describe, expect, it, vi } from 'vitest';
+import erasureWorker from '../../../cloudflare/jobs/health-erasure-worker.mjs';
 
-const store = vi.hoisted(() => ({
-  listRecoverableDeletionJobs: vi.fn(),
-}));
-const runner = vi.hoisted(() => ({
-  processAccountDeletion: vi.fn(),
-}));
-const retention = vi.hoisted(() => ({
-  ACCOUNT_DELETION_RETENTION_PAGE_SIZE: 400,
-  purgeExpiredCompletedDeletionJobs: vi.fn(),
-}));
-const healthErasure = vi.hoisted(() => ({
-  listRecoverableHealthErasures: vi.fn(),
-  processHealthDataErasure: vi.fn(),
-  purgeExpiredCompletedHealthErasures: vi.fn(),
-}));
+describe('Cloudflare scheduled erasure stays paused until independently authorized', () => {
+  const db = () => ({ withSession: vi.fn(), prepare: vi.fn() });
 
-vi.mock('../../../server/accountDeletion/jobStore', () => store);
-vi.mock('../../../server/accountDeletion/runner', () => runner);
-vi.mock('../../../server/accountDeletion/retention', () => retention);
-vi.mock('../../../server/healthConsent/erasure', () => healthErasure);
-
-import { GET } from '../../../api/account-deletion-cron';
-
-function request(secret?: string): Request {
-  return new Request('https://example.test/api/account-deletion-cron', {
-    headers: secret ? { authorization: `Bearer ${secret}` } : undefined,
+  it.each([
+    ['no opt-in', {}],
+    ['noncanonical opt-in', { CF06_ERASURE_RUN_ENABLED: 'true' }],
+    ['provider lane without separate opt-in', {
+      CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'account-provider',
+    }],
+    ['missing generation pin', {
+      CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'health',
+    }],
+    ['malformed generation pin', {
+      CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'health',
+      CF06_RECOVERY_GENERATION: '01',
+    }],
+    ['unsupported lane', {
+      CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'unknown',
+      CF06_RECOVERY_GENERATION: '1',
+    }],
+  ])('%s never reads or mutates either D1', async (_title, vars) => {
+    const app = db();
+    const recovery = db();
+    expect(await erasureWorker.scheduled(null, { ...vars, DB: app, RECOVERY_DB: recovery }))
+      .toEqual({ outcome: 'paused' });
+    expect(app.withSession).not.toHaveBeenCalled();
+    expect(app.prepare).not.toHaveBeenCalled();
+    expect(recovery.withSession).not.toHaveBeenCalled();
+    expect(recovery.prepare).not.toHaveBeenCalled();
   });
-}
-
-const sharedCronFixture = { store, runner, retention, healthErasure, GET, request };
-export type CronRecoveryTestContext = typeof sharedCronFixture;
-
-describe('M7 daily account deletion recovery cron', () => {
-  const originalSecret = process.env.CRON_SECRET;
-  const originalTracking = process.env.ACCOUNT_INACTIVITY_TRACKING_ENABLED;
-  const originalDeletion = process.env.ACCOUNT_INACTIVITY_DELETION_ENABLED;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    delete process.env.CRON_SECRET;
-    delete process.env.ACCOUNT_INACTIVITY_TRACKING_ENABLED;
-    delete process.env.ACCOUNT_INACTIVITY_DELETION_ENABLED;
-    store.listRecoverableDeletionJobs.mockResolvedValue([{ uid: 'a' }, { uid: 'b' }]);
-    runner.processAccountDeletion.mockResolvedValue('complete');
-    healthErasure.listRecoverableHealthErasures.mockResolvedValue([]);
-    healthErasure.processHealthDataErasure.mockResolvedValue('complete');
-    healthErasure.purgeExpiredCompletedHealthErasures.mockResolvedValue(0);
-    retention.purgeExpiredCompletedDeletionJobs.mockResolvedValue(0);
-  });
-
-  afterEach(() => {
-    if (originalSecret === undefined) delete process.env.CRON_SECRET;
-    else process.env.CRON_SECRET = originalSecret;
-    if (originalTracking === undefined) delete process.env.ACCOUNT_INACTIVITY_TRACKING_ENABLED;
-    else process.env.ACCOUNT_INACTIVITY_TRACKING_ENABLED = originalTracking;
-    if (originalDeletion === undefined) delete process.env.ACCOUNT_INACTIVITY_DELETION_ENABLED;
-    else process.env.ACCOUNT_INACTIVITY_DELETION_ENABLED = originalDeletion;
-  });
-
-  registerCronAccessCases(sharedCronFixture);
-  registerCronHealthCases(sharedCronFixture);
-  registerCronAccountCases(sharedCronFixture);
-  registerCronRetentionCases(sharedCronFixture);
 });

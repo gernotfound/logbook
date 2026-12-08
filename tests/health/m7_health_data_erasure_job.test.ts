@@ -13,16 +13,16 @@ vi.mock('../../server/accountDeletion/firebaseAdmin', async () => {
   return makeHealthErasureAdminMock(fixture);
 });
 
-import { createHealthDataErasureJob, processHealthDataErasure, readHealthDataErasureStatus } from '../../server/healthConsent/erasure';
+import { processHealthDataErasure, readHealthDataErasureStatus } from '../../server/healthConsent/erasure';
 import { readHealthConsentState, recordHealthConsentReacceptance, recordHealthConsentWithdrawal } from '../../server/healthConsent/withdrawal';
 import { LEGAL_VERSIONS } from '../../src/lib/legalVersions';
-import { resetHealthErasureFixture, consentPath, markerPath } from './healthErasureJobFixture';
+import { resetHealthErasureFixture, enqueueRevokedHealthErasureJob, consentPath, markerPath } from './healthErasureJobFixture';
 
 beforeEach(() => resetHealthErasureFixture(fixture));
 
 describe('trusted data-only erasure worker', () => {
   it('deletes only the requested owner business data, keeps Auth/consent and advances the epoch', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('complete');
     expect(await readHealthDataErasureStatus('a')).toMatchObject({ status: 'complete', complete: true, localPurgeAuthorized: true });
     expect(fixture.records.has('users/a')).toBe(false);
@@ -34,7 +34,7 @@ describe('trusted data-only erasure worker', () => {
     expect(fixture.records.get(consentPath('a'))).toMatchObject({
       status: 'withdrawn', revision: 4, erasedBeforeRevision: 3,
     });
-    await createHealthDataErasureJob('a');
+    expect(await recordHealthConsentWithdrawal('a', 3)).toEqual({ status: 'withdrawn', revision: 4 });
     expect(await readHealthDataErasureStatus('a')).toMatchObject({ complete: true });
     expect(fixture.records.get(consentPath('a'))?.revision).toBe(4);
   });
@@ -43,7 +43,7 @@ describe('trusted data-only erasure worker', () => {
     fixture.records.delete('users/a/history_months/2026-09');
     fixture.records.delete('users/a/nutrition_months/2026-09');
     fixture.records.delete('users/a/sync_control/state');
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     const transactionsBefore = fixture.transactionCount;
 
     expect(await processHealthDataErasure('a', Date.now() + 30_000)).toBe('complete');
@@ -58,7 +58,7 @@ describe('trusted data-only erasure worker', () => {
     ['noninteger attempts', { attempts: 'invalid' }],
     ['negative attempts', { attempts: -1 }],
   ])('rejects a malformed %s before acquiring a destructive lease', async (_label, patch) => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     Object.assign(fixture.records.get(markerPath('a'))!, patch);
 
     await expect(processHealthDataErasure('a', Date.now() + 30_000)).rejects.toThrow('Job cancellazione non valido.');
@@ -68,7 +68,7 @@ describe('trusted data-only erasure worker', () => {
   });
 
   it('never retries a failed job unless retryability is explicitly authorized', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     const job = fixture.records.get(markerPath('a'))!;
     job.status = 'failed';
     delete job.retryable;
@@ -81,7 +81,7 @@ describe('trusted data-only erasure worker', () => {
 
   it.each(['active-consent', 'wrong-revision'] as const)(
     'refuses destructive work when the queued consent has %s', async scenario => {
-      await createHealthDataErasureJob('a');
+      await enqueueRevokedHealthErasureJob(fixture, 'a');
       const consent = fixture.records.get(consentPath('a'))!;
       if (scenario === 'active-consent') consent.status = 'active';
       else consent.revision = 4;
@@ -97,7 +97,7 @@ describe('trusted data-only erasure worker', () => {
   );
 
   it('does not delete data when a queued erasure no longer belongs to its consent owner', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     fixture.records.get(consentPath('a'))!.uid = 'other-account';
 
     expect(await processHealthDataErasure('a', Date.now() + 30_000)).toBe('failed');
@@ -111,7 +111,7 @@ describe('trusted data-only erasure worker', () => {
   });
 
   it('preserves the cloud key if consent ownership changes during a leased erasure', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     let onEntered!: () => void;
     let allowResume!: () => void;
     const entered = new Promise<void>(resolve => { onEntered = resolve; });
@@ -133,7 +133,7 @@ describe('trusted data-only erasure worker', () => {
 
   it('fails closed on an unknown nested collection and preserves the wrapped key', async () => {
     fixture.records.set('users/a/unrecognized_records/one', { data: 'unexpected' });
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('failed');
     expect(await readHealthDataErasureStatus('a')).toMatchObject({
       status: 'failed', complete: false, localPurgeAuthorized: false,
@@ -148,7 +148,7 @@ describe('trusted data-only erasure worker', () => {
     ['unknown', 'users/a/undocumented/ghost/deep/secret'],
   ])('fails closed when %s subcollections outlive missing parent documents', async (_kind, residualPath) => {
     fixture.records.set(residualPath, { medical: 'retained for inspection' });
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
 
     expect(await processHealthDataErasure('a', Date.now() + 30_000)).toBe('failed');
     expect(await readHealthDataErasureStatus('a')).toMatchObject({
@@ -160,7 +160,7 @@ describe('trusted data-only erasure worker', () => {
   });
 
   it('keeps local purge blocked when a completed erasure still has an unexpected ADK residue', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('complete');
     expect((await readHealthDataErasureStatus('a'))?.localPurgeAuthorized).toBe(true);
     fixture.records.get(consentPath('a'))!.uid = 'other-owner';
@@ -174,7 +174,7 @@ describe('trusted data-only erasure worker', () => {
   });
 
   it('fences stale reacceptance and supports a later independently withdrawn data generation', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('complete');
     const acceptance = {
       acceptedTerms: true as const, acceptedHealthData: true as const,
@@ -188,7 +188,6 @@ describe('trusted data-only erasure worker', () => {
     });
     await recordHealthConsentWithdrawal('a', 5);
     fixture.records.set('users/a', { profile: { height: 165 } });
-    await createHealthDataErasureJob('a');
     expect(fixture.records.get(markerPath('a'))).toMatchObject({ status: 'requested', consentRevision: 6 });
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('complete');
     expect(fixture.records.get(consentPath('a'))).toMatchObject({ status: 'withdrawn', revision: 7 });

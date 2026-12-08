@@ -54,13 +54,6 @@ async function verifyAuthenticatedRequester(request: Request): Promise<DecodedId
   }
 }
 
-// A rights/status read must not require recent Auth (unlike the destructive
-// POST), but must still consume App Check and verify the non-revoked owner.
-export async function verifyHealthErasureStatusRequester(request: Request): Promise<{ uid: string }> {
-  const decoded = await verifyAuthenticatedRequester(request);
-  return { uid: decoded.uid };
-}
-
 // Verify once with a consumable App Check token; return the verified-email claim
 // for action-specific authorization without consuming a second token.
 export async function verifyHealthConsentRequester(request: Request): Promise<{ uid: string; emailVerified: boolean }> {

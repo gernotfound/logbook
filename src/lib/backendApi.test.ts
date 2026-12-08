@@ -23,38 +23,6 @@ describe('trusted backend API origin', () => {
     expect(() => trustedBackendUrl('/api/account-deletion')).toThrow('Backend trusted non configurato.');
   });
 
-  it('does not send health-erasure HTTP requests when backend configuration is missing', async () => {
-    vi.stubEnv('VITE_ACCOUNT_DELETION_API_ORIGIN', '');
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    const { sendHealthDataErasure } = await import('./healthDataErasureTransport');
-    await expect(sendHealthDataErasure('POST', {
-      authorization: 'Bearer dummy-token',
-      'x-firebase-appcheck': 'dummy-app-check',
-    })).rejects.toThrow('Backend trusted non configurato.');
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('sends health-erasure requests to the explicitly configured origin', async () => {
-    vi.stubEnv('VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://backend.example.test/');
-    const body = { status: 'pending' };
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => body,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const { sendHealthDataErasure } = await import('./healthDataErasureTransport');
-    await expect(sendHealthDataErasure('POST', {
-      authorization: 'Bearer dummy-token',
-      'x-firebase-appcheck': 'dummy-app-check',
-    })).resolves.toEqual(body);
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://backend.example.test/api/health-data-erasure',
-      expect.objectContaining({ method: 'POST', cache: 'no-store' }),
-    );
-  });
-
   it('prefers the configured origin and strips one trailing slash', async () => {
     vi.stubEnv('VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://backend.example.test/');
     const { BACKEND_API_ORIGIN, trustedBackendUrl } = await import('./backendApi');
@@ -79,11 +47,6 @@ describe('trusted backend API origin', () => {
     expect(BACKEND_API_ORIGIN).toBe('');
     expect(() => trustedBackendUrl('/api/account-deletion')).toThrow('Backend trusted non configurato.');
 
-    const { sendHealthDataErasure } = await import('./healthDataErasureTransport');
-    await expect(sendHealthDataErasure('POST', {
-      authorization: 'Bearer dummy-token',
-      'x-firebase-appcheck': 'dummy-app-check',
-    })).rejects.toThrow('Backend trusted non configurato.');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -3,26 +3,8 @@
   "git": {
     "deploymentEnabled": false
   },
-  "functions": {
-    "api/account-deletion-cron.ts": {
-      "maxDuration": 300
-    },
-    "api/account-deletion.ts": {
-      "maxDuration": 300
-    },
-    "api/health-consent.ts": {
-      "maxDuration": 30
-    },
-    "api/health-data-erasure.ts": {
-      "maxDuration": 300
-    }
-  },
-  "crons": [
-    {
-      "path": "/api/account-deletion-cron",
-      "schedule": "0 3 * * *"
-    }
-  ],
+  "functions": {},
+  "crons": [],
   "fluid": true,
   "framework": null,
   "ignoreCommand": "node scripts/vercel-ignore-build.mjs",

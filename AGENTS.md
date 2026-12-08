@@ -155,6 +155,8 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** UI leggibile in system/light/dark, mobile e safe area; dialoghi tramite `GlobalDialog`/`useDialogStore`. Selettori Zustand stabili e nessuna mutazione dello store globale durante render/recovery React; `useRef(initialValue)` non è lazy initialization.
 - **MUST:** catalogo pubblico in sola lettura client; pubblicazioni reali richiedono input validi e conferma esplicita, senza automatismi legati alla release PWA. Fallback e rollback sono nel [Catalogo](.agents/rules/catalog-operations.md).
 
+**CF-09:** Function Vercel ritirate dal branch; provider live separato ([guida](docs/operations/current-guide.md)).
+
 ## Firebase/App Check legacy
 
 Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilitato dal PO; workflow/config ritirati, non reintrodurli. Dismissione provider distinta.
@@ -169,7 +171,7 @@ Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilit
 4. **MUST:** un merge concorrente richiede controllo del delta, ricalcolo della versione e rivalidazione del nuovo SHA. Non applicare bump dopo la CI o un'eventuale review né introdurre commit automatici su main.
 5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; non imporre review indipendenti supplementari per prassi e rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
 
-Il bump applicativo non modifica schema/protocollo, catalogo o `LEGAL_VERSIONS`. Il selettore backend Vercel resta nel repository come contratto transitorio, ma il progetto `logbook` è sospeso e `vercel.json` vieta gli auto-deploy Git su ogni branch, incluso `main`; un bump non autorizza né riattiva Vercel.
+Il bump applicativo non modifica schema, catalogo o `LEGAL_VERSIONS`. Il selettore Vercel resta transitorio: `vercel.json` vieta ogni deploy Git e il bump non riattiva il provider.
 
 ## Validazione, rilascio e conclusione
 

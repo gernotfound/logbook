@@ -1,59 +1,46 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { validateErasureCandidate } from './check-cloudflare-erasure-candidate.mjs';
+import { validateIsolatedWorkers } from './check-cloudflare-api-isolation.mjs';
+import erasureWorker from '../cloudflare/jobs/health-erasure-worker.mjs';
+import { routeCandidateFirstPartyApi } from '../cloudflare/first-party-api-candidate.mjs';
 
-const npxCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-const workDirectory = mkdtempSync(join(process.cwd(), '.smoke-test-'));
-// Keep the compiler argument relative so Windows shell invocation supports workspace paths with spaces.
-const compiledDirectory = join(basename(workDirectory), 'dist');
-const runnerPath = join(workDirectory, 'runner.mjs');
+export function validateRetiredVercelConfig(vercel, files) {
+  const failures = [];
+  if (vercel?.git?.deploymentEnabled !== false) failures.push('Vercel Git must remain disabled');
+  if ((vercel?.crons ?? []).length !== 0) failures.push('Vercel cron must remain absent');
+  if (Object.keys(vercel?.functions ?? {}).length !== 0 || files.some(name => /\.[cm]?[jt]sx?$/.test(name))) {
+    failures.push('Vercel API Function must remain absent');
+  }
+  if (vercel?.outputDirectory !== 'vercel-backend-static'
+    || vercel?.buildCommand !== 'node scripts/prepare-vercel-backend-static.mjs') {
+    failures.push('paused Vercel backend must not publish the PWA');
+  }
+  return failures;
+}
 
-const runnerScript = [
-  "import { GET as getDeletion } from './dist/api/account-deletion.js';",
-  "import { GET as getConsent } from './dist/api/health-consent.js';",
-  "import { GET as getCron } from './dist/api/account-deletion-cron.js';",
-  '',
-  'async function run() {',
-  // Exercise the authorization boundary with well-formed selectors; invalid
-  // selectors are now rejected earlier and deliberately return 400/404.
-  "  const req1 = new Request('https://example.test/api/account-deletion', { headers: { origin: 'https://thelogbook.web.app', 'x-account-deletion-uid': 'smoke-user', 'x-account-deletion-receipt': 'A'.repeat(43) } });",
-  '  const res1 = await getDeletion(req1);',
-  "  if (res1.status !== 403) throw new Error('Expected 403 on /api/account-deletion, got ' + res1.status);",
-  '',
-  "  const consentReq = new Request('https://example.test/api/health-consent', { headers: { origin: 'https://untrusted.invalid' } });",
-  '  const consentRes = await getConsent(consentReq);',
-  "  if (consentRes.status !== 403) throw new Error('Expected 403 on /api/health-consent from foreign origin, got ' + consentRes.status);",
-  '',
-  "  const req2 = new Request('https://example.test/api/account-deletion-cron');",
-  '  const res2 = await getCron(req2);',
-  "  if (res2.status !== 401 && res2.status !== 503) throw new Error('Expected 401 or 503 on cron, got ' + res2.status);",
-  '}',
-  '',
-  'run().catch(error => {',
-  '  console.error(error);',
-  '  process.exit(1);',
-  '});',
-  '',
-].join('\n');
+export async function smokeRetiredVercelAndCloudflareCandidate() {
+  const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
+  const apiFiles = existsSync('api') ? readdirSync('api') : [];
+  const failures = validateRetiredVercelConfig(vercel, apiFiles);
+  const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
+  const gate = JSON.parse(readFileSync('cloudflare/auth/wrangler.isolated.jsonc', 'utf8'));
+  const erasure = JSON.parse(readFileSync('cloudflare/jobs/wrangler.isolated.jsonc', 'utf8'));
+  failures.push(...validateIsolatedWorkers(api, gate));
+  failures.push(...validateErasureCandidate(erasure, api));
+  const paused = await erasureWorker.scheduled(null, {});
+  if (paused?.outcome !== 'paused') failures.push('unscheduled erasure candidate must start paused');
+  const response = await routeCandidateFirstPartyApi(
+    new Request('https://thelogbook.me/api/account-deletion', { method: 'POST',
+      headers: { origin: 'https://thelogbook.me' } }),
+    { APP_ORIGIN: 'https://thelogbook.me' },
+  );
+  if (response.status !== 404) failures.push('legacy deletion route must not be forwarded to Cloudflare');
+  if (failures.length) throw new Error(failures.join('; '));
+}
 
-let phase = 'compile';
-try {
-  console.log('Compiling server functions to JS for smoke test...');
-  execFileSync(npxCommand, ['tsc', '--project', 'tsconfig.m7-server.json', '--outDir', compiledDirectory, '--noEmit', 'false'], {
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
-
-  phase = 'run';
-  writeFileSync(runnerPath, runnerScript);
-  console.log('Running compiled JS functions with require(ESM) disabled to match the Vercel dependency boundary...');
-  execFileSync('node', ['--no-require-module', runnerPath], { stdio: 'inherit' });
-  console.log('M7 smoke test passed: Vercel Functions loaded and returned controlled application responses.');
-} catch {
-  console.error(phase === 'compile'
-    ? 'Failed to compile functions for smoke test'
-    : 'M7 smoke test failed: Could not load or execute compiled Vercel Functions at the Vercel-compatible module boundary.');
-  process.exitCode = 1;
-} finally {
-  rmSync(workDirectory, { recursive: true, force: true });
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await smokeRetiredVercelAndCloudflareCandidate();
+  console.log('M7 smoke: no deployable Vercel backend, Cloudflare erasure candidate private and paused, legacy HTTP denied.');
 }
