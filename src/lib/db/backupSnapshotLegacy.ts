@@ -16,13 +16,13 @@ import type { UserData } from '../../types';
 import type { BackupCoverage } from '../backup';
 import equal from 'fast-deep-equal';
 import { sameCloudControlState } from '../sync/cloudReadConsistency';
-import { currentHealthConsentStatus } from '../healthConsent';
+import { currentHealthConsentStatus, getVerifiedHealthConsentRevision } from '../healthConsent';
 import { requireCompleteHistoryMonthDocument, requireCompleteNutritionMonthDocument } from '../sync/monthlyIntegrity';
 
 export async function collectBackupSnapshot(fallback: UserData, includeCloud: boolean, consistencyAttempt = 0, accountKey?: Uint8Array) {
     const session = captureSession();
     const cloudUser = includeCloud && session.owner !== 'guest' ? auth.currentUser : null;
-    let cloudConsentCheckRequired = false;
+    let expectedCloudConsentRevision: number | undefined;
     const assertCurrent = () => {
         if (!isCurrentSession(session)) throw new Error('Sessione cambiata durante il backup.');
         // Auth may replace the User object for a new login to the same UID
@@ -34,8 +34,12 @@ export async function collectBackupSnapshot(fallback: UserData, includeCloud: bo
         }
         // Once the cloud export starts, a mid-scan withdrawal/reacceptance
         // invalidates its authorization even when UID and auth epoch are stable.
-        if (cloudConsentCheckRequired && currentHealthConsentStatus(session.owner.slice(5)) !== 'active') {
-            throw new Error('Consenso cambiato durante il backup: esportazione cloud sospesa.');
+        if (expectedCloudConsentRevision !== undefined) {
+            const uid = session.owner.slice(5);
+            if (currentHealthConsentStatus(uid) !== 'active'
+                || getVerifiedHealthConsentRevision(uid) !== expectedCloudConsentRevision) {
+                throw new Error('Consenso cambiato durante il backup: esportazione cloud sospesa.');
+            }
         }
     };
     const coverage: BackupCoverage = { scope: 'device', months: [] };
@@ -90,7 +94,10 @@ export async function collectBackupSnapshot(fallback: UserData, includeCloud: bo
         if (localConsent !== 'active') {
             throw new Error('Esportazione Firebase dopo revoca non disponibile. I dati locali sono conservati; non è consentita una lettura Firestore diretta.');
         }
-        cloudConsentCheckRequired = true;
+        // The key issuer verifies the revision only until it returns ADK bytes.
+        // Retain that generation fence throughout the entire paginated export:
+        // withdrawn -> reaccepted may look active again on the same Auth UID.
+        expectedCloudConsentRevision = getVerifiedHealthConsentRevision(uid);
         coverage.readStartedAt = new Date().toISOString();
         assertCurrent();
         acquiredCloudKey = await requireCloudAccountDataKey(uid, assertCurrent);

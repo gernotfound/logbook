@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const boundary = vi.hoisted(() => ({
   localStatus: 'reaccepting' as string,
+  consentRevision: 1,
+  onlineVerified: true,
   cloudKey: vi.fn(async () => new Uint8Array(32).fill(17)),
   // Replica-control reads bracket every direct full-cloud backup scan.
   controlRead: vi.fn(async () => ({
@@ -23,6 +25,12 @@ const boundary = vi.hoisted(() => ({
 
 vi.mock('../../src/lib/healthConsent', () => ({
   currentHealthConsentStatus: () => boundary.localStatus,
+  getVerifiedHealthConsentRevision: () => {
+    if (boundary.localStatus !== 'active' || !boundary.onlineVerified) {
+      throw new Error('Consenso non verificato per questa sessione.');
+    }
+    return boundary.consentRevision;
+  },
 }));
 vi.mock('../../src/lib/firebase', () => ({
   auth: { currentUser: { uid: 'consent-export-user' } },
@@ -63,6 +71,8 @@ import { sealCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 beforeEach(() => {
   vi.clearAllMocks();
   boundary.localStatus = 'reaccepting';
+  boundary.consentRevision = 1;
+  boundary.onlineVerified = true;
   boundary.cloudKey.mockImplementation(async () => {
     if (boundary.localStatus !== 'active') throw new Error('Consenso locale non verificato per il cloud.');
     return new Uint8Array(32).fill(17);
@@ -127,6 +137,40 @@ describe('retired Firebase withdrawn export fails closed; active reader remains 
     expect(boundary.cloudKey).toHaveBeenCalledTimes(1);
     expect(boundary.controlRead).toHaveBeenCalledTimes(1);
     expect(boundary.directRootRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a withdrawn-and-reaccepted generation change even if the status returns to active', async () => {
+    boundary.localStatus = 'active';
+    boundary.controlRead.mockImplementationOnce(async () => {
+      // The same owner and Auth epoch now have an active but different
+      // server-confirmed consent generation: an old ADK cannot authorize it.
+      boundary.consentRevision = 2;
+      return { exists: () => true, data: () => ({ protocolVersion: 3, replicas: { s00: { lastSeq: 1 } } }) };
+    });
+    await expect(exportSnapshot()).rejects.toThrow('Consenso cambiato durante il backup');
+    expect(boundary.cloudKey).toHaveBeenCalledTimes(1);
+    expect(boundary.controlRead).toHaveBeenCalledTimes(1);
+    expect(boundary.directRootRead).not.toHaveBeenCalled();
+  });
+
+  it('refuses a missing online consent proof before acquiring any cloud key', async () => {
+    boundary.localStatus = 'active';
+    boundary.onlineVerified = false;
+    await expect(exportSnapshot()).rejects.toThrow('Consenso non verificato per questa sessione.');
+    expect(boundary.cloudKey).not.toHaveBeenCalled();
+    expect(boundary.controlRead).not.toHaveBeenCalled();
+    expect(boundary.directRootRead).not.toHaveBeenCalled();
+  });
+
+  it('refuses a lost online consent proof during a cloud read before decoding the root', async () => {
+    boundary.localStatus = 'active';
+    boundary.controlRead.mockImplementationOnce(async () => {
+      boundary.onlineVerified = false;
+      return { exists: () => true, data: () => ({ protocolVersion: 3, replicas: { s00: { lastSeq: 1 } } }) };
+    });
+    await expect(exportSnapshot()).rejects.toThrow('Consenso non verificato per questa sessione.');
+    expect(boundary.cloudKey).toHaveBeenCalledTimes(1);
+    expect(boundary.directRootRead).not.toHaveBeenCalled();
   });
 
   it('never sends a cloud request when a local consent marker is corrupt', async () => {
