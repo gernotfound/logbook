@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import type { OutgoingHttpHeaders } from 'node:http';
+import { createServer, type OutgoingHttpHeaders } from 'node:http';
+import { createConnection } from 'node:net';
 import api from '../../cloudflare/api/worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import {
@@ -10,6 +11,44 @@ import { buildClient, startHttpsFixture } from './kindeReplicaFixture';
 const entry = '/kinde-account-app.mjs';
 const stylesheet = '/kinde-account-app.css';
 type OAuthStatus = { route: 'start' | 'callback'; status: number };
+
+async function startGuestTransferProxy(app: string, issuer: string) {
+    // Preserve canonical browser origins and real HTTP redirects without ever
+    // opening a connection to either virtual host or any other destination.
+    const ports = new Map([
+        [new URL(ORIGIN).hostname + ':443', Number(new URL(app).port)],
+        [new URL(ISSUER).hostname + ':443', Number(new URL(issuer).port)],
+    ]);
+    const proxy = createServer((_request, response) => { response.writeHead(403).end(); });
+    proxy.on('connect', (request, browserSocket, head) => {
+        const port = ports.get(request.url ?? '');
+        if (!port) {
+            browserSocket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+            return;
+        }
+        const loopback = createConnection({ host: '127.0.0.1', port }, () => {
+            browserSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+            if (head.length) loopback.write(head);
+            browserSocket.pipe(loopback).pipe(browserSocket);
+        });
+        browserSocket.on('error', () => loopback.destroy());
+        browserSocket.on('close', () => loopback.destroy());
+        loopback.on('error', () => browserSocket.destroy());
+        loopback.on('close', () => browserSocket.destroy());
+    });
+    await new Promise<void>((resolve, reject) => {
+        proxy.once('error', reject);
+        proxy.listen(0, '127.0.0.1', resolve);
+    });
+    const address = proxy.address();
+    if (!address || typeof address === 'string') throw new Error('Missing local guest transfer proxy');
+    return {
+        origin: 'http://127.0.0.1:' + address.port,
+        close: () => new Promise<void>((resolve, reject) => {
+            proxy.close(error => { if (error) reject(error); else resolve(); });
+        }),
+    };
+}
 
 // The browser navigates through the real first-party gateway and Worker.
 // Only TLS loopback is forwarded to an actual network server.
@@ -29,6 +68,7 @@ export async function withKindeHostedPwa<T>(
     type TlsFixture = Awaited<ReturnType<typeof startHttpsFixture>>;
     let server: TlsFixture | undefined;
     let issuerServer: TlsFixture | undefined;
+    let proxy: Awaited<ReturnType<typeof startGuestTransferProxy>> | undefined;
     try {
         // Use an actual second TLS origin for the hosted redirect. A synthetic
         // origin fulfilled by Playwright does not exercise browser navigation.
@@ -99,27 +139,20 @@ export async function withKindeHostedPwa<T>(
             outgoing.writeHead(response.status, outgoingHeaders).end(Buffer.from(await response.arrayBuffer()));
         });
 
+        if (guestTransfer) proxy = await startGuestTransferProxy(listening.origin, issuerListening.origin);
         const createDevice = async () => {
             const context = await browser.newContext({
                 serviceWorkers: 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
+                ...(proxy && { proxy: { server: proxy.origin } }),
             });
             contexts.push(context);
-            await context.route('**/*', async route => {
+            await context.route('**/*', route => {
                 const request = route.request();
                 const url = new URL(request.url());
                 const isApp = url.origin === (guestTransfer ? ORIGIN : listening.origin);
                 const isIssuer = url.origin === (guestTransfer ? ISSUER : browserIssuer.origin)
                     && url.pathname === '/oauth2/auth' && request.isNavigationRequest();
-                if (!isApp && !isIssuer) return route.abort('blockedbyclient');
-                if (!guestTransfer) return route.continue();
-                // The guest client checks portless app and issuer origins, including
-                // the callback URL in the worker's JSON. The virtual hosts are never
-                // contacted: keep browser origins and forward only to loopback TLS.
-                const target = new URL(url.pathname + url.search, isApp ? listening.origin : issuerListening.origin);
-                const response = await route.fetch({
-                    url: target.href, headers: await request.allHeaders(), maxRedirects: 0,
-                });
-                return route.fulfill({ response });
+                return isApp || isIssuer ? route.continue() : route.abort('blockedbyclient');
             });
             const page = await context.newPage();
             await page.goto(guestTransfer ? ORIGIN : listening.origin);
@@ -141,7 +174,7 @@ export async function withKindeHostedPwa<T>(
     } finally {
         try { await Promise.all(contexts.map(context => context.close())); }
         finally {
-            try { await Promise.all([server?.close(), issuerServer?.close()]); }
+            try { await Promise.all([server?.close(), issuerServer?.close(), proxy?.close()]); }
             finally { provider.close(); }
         }
     }
