@@ -1,4 +1,4 @@
-import { isLocalPurgeIncomplete, isLocalPurgePending } from '../sync/localPurgeFence';
+import { isLocalPurgePending } from '../sync/localPurgeFence';
 import { purgeOwnerLocalData } from './ownerLocalPurge';
 import { assertPurgeIdentitySafe } from './ownerPurgeIdentityFence';
 import { purgeGuestLocalData } from './guestLocalPurge';
