@@ -3,7 +3,6 @@
   "entry": [
     "public/appearance.js",
     "scripts/prepare-vercel-backend-static.mjs",
-    "scripts/vercel-ignore-build.mjs",
     "tests/emulator/setup.ts",
     "vitest.emulator.config.ts",
     "src/sw.ts",

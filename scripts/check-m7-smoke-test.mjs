@@ -10,6 +10,7 @@ export function validateRetiredVercelConfig(vercel, files) {
   const failures = [];
   if (vercel?.git?.deploymentEnabled !== false) failures.push('Vercel Git must remain disabled');
   if ((vercel?.crons ?? []).length !== 0) failures.push('Vercel cron must remain absent');
+  if (Object.hasOwn(vercel ?? {}, 'ignoreCommand')) failures.push('Vercel selective Git deployment hook must remain retired');
   if (Object.keys(vercel?.functions ?? {}).length !== 0 || files.some(name => /\.[cm]?[jt]sx?$/.test(name))) {
     failures.push('Vercel API Function must remain absent');
   }
