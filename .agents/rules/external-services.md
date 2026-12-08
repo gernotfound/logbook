@@ -1,6 +1,6 @@
 # Servizi esterni e configurazione fuori repository
 
-**Quando leggere:** GitHub/ruleset, Firebase, Google Cloud, Vercel, Snyk, IAM, domini e dismissioni.
+**Quando leggere:** GitHub/ruleset, Cloudflare/Kinde, Firebase, Google Cloud, IAM, domini e dismissioni.
 **Non inferire:** configurazione nel repository, CI e deploy riusciti non certificano da soli quote, permessi o stato runtime del provider.
 
 Questa regola disciplina i sistemi esterni la cui configurazione effettiva non è rappresentata integralmente dal repository Git.
@@ -25,7 +25,7 @@ Ogni affermazione live va riletta presso il provider competente. [Registro](../.
 ## Fonte di verità
 
 - **MUST:** codice/config repository e stato del provider esterno sono fonti di verità separate. Non dedurre la configurazione live dal solo repository.
-- **MUST:** prima di cambiare un'integrazione esterna, verificare quando possibile lo stato live nel sistema competente: GitHub, Vercel, Firebase/Google Cloud, Snyk o Google Search Console.
+- **MUST:** prima di cambiare un'integrazione esterna, verificare quando possibile lo stato live nel sistema competente: GitHub, Cloudflare/Kinde, Firebase/Google Cloud, Snyk o Google Search Console.
 - **MUST:** quando cambia materialmente un'impostazione esterna, aggiornare nello stesso task il registro dei servizi oppure indicare esplicitamente perché non può ancora essere aggiornato.
 - **MUST:** distinguere gli stati `ACTIVE`, `LEGACY`, `OPTIONAL`, `EXTERNAL-ONLY` e `VERIFY-LIVE`. Un'impostazione riportata storicamente non prova lo stato runtime corrente.
 
@@ -48,7 +48,7 @@ Il repository è pubblico.
 - **MUST:** origin e domini di deployment ritirati vengono rimossi dalla configurazione applicativa e dalle allowlist esterne quando non sono più necessari.
 - **MUST:** non mantenere autorizzato un vecchio origin per sola compatibilità storica se nessun runtime reale lo usa.
 - **MUST:** il ritiro di un origin che ha ospitato una PWA deve considerare anche i Service Worker già installati: un redirect HTTP del root non basta se un worker legacy può ancora servire l'app shell dalla propria cache.
-- **MUST (fresh start):** non mantenere Service Worker di ritiro per installazioni pre-lancio inesistenti. Il progetto Vercel eliminato non è una strategia di rollback; non autorizzare vecchi origin in Kinde/Cloudflare senza una necessità verificata.
+- **MUST (fresh start):** non mantenere Service Worker di ritiro per installazioni pre-lancio inesistenti. Nessun provider eliminato è un fallback di rollback; non autorizzare vecchi origin in Kinde/Cloudflare senza una necessità verificata.
 - **MUST:** prima di eliminare una funzione generica di portabilità, dimostrare che sia specifica del provider ritirato. Il supporto generico a base path/subpath non è automaticamente codice legacy di deployment.
 - **VERIFY:** restrizioni referrer API key, origin/redirect OAuth, domini autorizzati Firebase Auth, domini reCAPTCHA/Fraud Defense e proprietà Search Console sono stato esterno.
 
@@ -65,12 +65,10 @@ Firebase Hosting, Firebase Authentication, Firestore, Firebase Admin e App Check
 - **NOTE (T3):** il collegamento email/password tramite REST diretto a Firebase Identity Toolkit era esclusivo della scheda account legacy, ritirata dal frontend Kinde-first. Non ripristinarlo come fallback. Gli altri percorsi Firebase/App Check e le API trusted legacy mantengono i rispettivi gate finché non è verificata la parità Workers/D1.
 
 
-### Vercel — progetto legacy eliminato (08/12/2026)
+### Divieto di riattivare il provider eliminato
 
-- Il PO ha eliminato il progetto `logbook` del team `gnfcreator`. Il readback Vercel per l'ID precedentemente censito restituisce `404 not_found` / `Project not found` l'08/12/2026. Il precedente stato `live:false` e i deployment storici erano prove **prima** dell'eliminazione, non endpoint attivi da usare come fallback. Il readback non certifica retention dei dati/log né revoca di credenziali IAM o callback OAuth di servizi terzi.
-- `vercel.json` mantiene `git.deploymentEnabled=false`, output inerte, nessuna Function/cron e il controllo M7: sono guardrail di repository contro la reintroduzione, non un'integrazione con un progetto provider esistente.
-- Non riattivare il vecchio backend né distribuire frontend Vite su Vercel. Prima di rimuovere codice e test, verificare quali contratti non sono ancora stati convertiti e collaudati in Workers.
-- Le credenziali server-only non devono mai usare prefisso `VITE_`.
+Il progetto Vercel `logbook` è stato eliminato dal PO; readback del suo ID `404 Project not found` (08/12/2026). **MUST NOT** ricrearlo o usarlo per deploy/rollback. `vercel.json` e M7 sono guardrail di repository, non un backend esistente. Eventuali credenziali/IAM Google e allowlist OAuth sono risorse distinte da censire presso i rispettivi provider prima di interventi autorizzati.
+
 ### GitHub / CodeQL / Snyk
 
 - GitHub è la fonte di verità per repository, PR/ruleset e CI canonica.

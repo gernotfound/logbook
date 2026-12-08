@@ -1,4 +1,4 @@
-// Public client configuration for the trusted Vercel backend.
+// Legacy origin validation for isolated tests; never a Cloudflare/Kinde API fallback.
 // An invalid origin must fail closed before any caller sends authenticated data.
 function validatedBackendOrigin(configured: string): string {
   const value = configured.trim();
