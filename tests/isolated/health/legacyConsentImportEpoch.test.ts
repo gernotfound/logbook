@@ -17,7 +17,7 @@ vi.mock('../../../src/lib/healthConsentFirebaseTransport', async () => {
   };
 });
 
-import { readHealthConsentServerStatus } from '../../../src/lib/healthConsent';
+import { readActiveHealthConsentRevision } from '../../../src/lib/healthConsent';
 import { installLegacyHealthConsentIdentity } from '../../../src/lib/healthConsentLegacyIdentity';
 import { invalidateSession } from '../../../src/lib/sync/session';
 
@@ -51,7 +51,7 @@ describe('Legacy transport lazy-load session fence', () => {
     transport.entered = entered;
     transport.wait = new Promise<void>(resolve => { release = resolve; });
     try {
-      const pending = readHealthConsentServerStatus(actor);
+      const pending = readActiveHealthConsentRevision(actor);
       await loading;
       current = other;
       invalidateSession();

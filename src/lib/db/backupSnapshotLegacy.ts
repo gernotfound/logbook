@@ -1,5 +1,5 @@
 import { collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy, query, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
-import { auth, getDb, ensureAppCheck } from '../firebase';
+import { auth, getDb } from '../firebase';
 import { captureSession, isCurrentSession } from '../sync/session';
 import { readLocal } from '../sync/localRepository';
 import { readStableDeviceRecovery } from '../backupDeviceSnapshot';
@@ -16,7 +16,7 @@ import type { UserData } from '../../types';
 import type { BackupCoverage } from '../backup';
 import equal from 'fast-deep-equal';
 import { sameCloudControlState } from '../sync/cloudReadConsistency';
-import { currentHealthConsentStatus, readHealthConsentServerStatus } from '../healthConsent';
+import { currentHealthConsentStatus } from '../healthConsent';
 import { requireCompleteHistoryMonthDocument, requireCompleteNutritionMonthDocument } from '../sync/monthlyIntegrity';
 
 export async function collectBackupSnapshot(fallback: UserData, includeCloud: boolean, consistencyAttempt = 0, accountKey?: Uint8Array) {
@@ -72,27 +72,20 @@ export async function collectBackupSnapshot(fallback: UserData, includeCloud: bo
 
     let cloud: UserData | undefined;
     if (includeCloud && session.owner !== 'guest') {
-        // No local-only reacceptance exists. A malformed or unverifiable
-        // consent marker cannot be used to select either cloud export path.
-        if (currentHealthConsentStatus(session.owner.slice(5)) === 'error') {
+        const uid = session.owner.slice(5);
+        const localConsent = currentHealthConsentStatus(uid);
+        if (localConsent === 'error') {
             throw new Error('Stato del consenso non verificabile: esportazione cloud sospesa. Esporta una copia locale.');
         }
-        coverage.readStartedAt = new Date().toISOString();
-        await ensureAppCheck();
-        assertCurrent();
-        const uid = session.owner.slice(5);
-        if (currentHealthConsentStatus(uid) !== 'active') {
-            // The withdrawn Firebase export is retired. A local suspended
-            // marker can lag another device, so only a new trusted active
-            // readback can authorize the existing Firestore reader.
-            const user = auth.currentUser;
-            if (!user || user.uid !== uid) throw new Error('Account cambiato durante esportazione.');
-            const serverStatus = await readHealthConsentServerStatus(user);
-            assertCurrent();
-            if (serverStatus !== 'active') {
-                throw new Error('Esportazione Firebase dopo revoca non disponibile. I dati locali sono conservati; non è consentita una lettura Firestore diretta.');
-            }
+        // A server-side reacceptance on another device cannot silently
+        // reauthorize a locally withdrawn, pending or stale generation.
+        // The retired Admin export has no fallback. Do not initialize App Check
+        // or contact Firebase while this device is suspended.
+        if (localConsent !== 'active') {
+            throw new Error('Esportazione Firebase dopo revoca non disponibile. I dati locali sono conservati; non è consentita una lettura Firestore diretta.');
         }
+        coverage.readStartedAt = new Date().toISOString();
+        assertCurrent();
         acquiredCloudKey = await requireCloudAccountDataKey(uid, assertCurrent);
         effectiveCloudKey = acquiredCloudKey;
         assertCurrent();

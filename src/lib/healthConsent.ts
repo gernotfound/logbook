@@ -216,12 +216,6 @@ export async function registerInitialHealthConsent(user: LegacyAuthenticatedPrin
   return accepted.acceptedAt;
 }
 
-/** Export is permitted in suspended mode, but the Admin-only transport is
- * permitted only when the server is actually withdrawn. */
-export async function readHealthConsentServerStatus(user: LegacyAuthenticatedPrincipal): Promise<ServerStatus['status']> {
-  return (await serverRequest(user, 'GET')).status;
-}
-
 /** Read the live generation for a separate, user-confirmed pending-data recovery. */
 export async function readActiveHealthConsentRevision(user: LegacyAuthenticatedPrincipal): Promise<{ revision: number; erasedBeforeRevision?: number }> {
   const state = await serverRequest(user, 'GET');

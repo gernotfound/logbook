@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const boundary = vi.hoisted(() => ({
   localStatus: 'reaccepting' as string,
-  serverStatus: 'withdrawn' as string,
-  serverRead: vi.fn(async () => 'withdrawn' as string),
   cloudKey: vi.fn(async () => new Uint8Array(32).fill(17)),
   // Replica-control reads bracket every direct full-cloud backup scan.
   controlRead: vi.fn(async () => ({
@@ -25,7 +23,6 @@ const boundary = vi.hoisted(() => ({
 
 vi.mock('../../src/lib/healthConsent', () => ({
   currentHealthConsentStatus: () => boundary.localStatus,
-  readHealthConsentServerStatus: boundary.serverRead,
 }));
 vi.mock('../../src/lib/firebase', () => ({
   auth: { currentUser: { uid: 'consent-export-user' } },
@@ -59,14 +56,17 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import { collectBackupSnapshot } from '../../src/lib/db/backupSnapshot';
+import { ensureAppCheck } from '../../src/lib/firebase';
 import { UserDataSchema } from '../../src/lib/schema';
 import { sealCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 
 beforeEach(() => {
   vi.clearAllMocks();
   boundary.localStatus = 'reaccepting';
-  boundary.serverStatus = 'withdrawn';
-  boundary.serverRead.mockImplementation(async () => boundary.serverStatus);
+  boundary.cloudKey.mockImplementation(async () => {
+    if (boundary.localStatus !== 'active') throw new Error('Consenso locale non verificato per il cloud.');
+    return new Uint8Array(32).fill(17);
+  });
   boundary.directRootRead.mockImplementation(async () => ({
     exists: () => true,
     data: () => sealCloudDocument(new Uint8Array(32).fill(17), 'consent-export-user', '',
@@ -81,40 +81,33 @@ beforeEach(() => {
 const exportSnapshot = () => collectBackupSnapshot(UserDataSchema.parse({}), true);
 
 describe('retired Firebase withdrawn export fails closed; active reader remains fenced', () => {
-  it.each(['withdrawn', 'unregistered', 'pending'] as const)(
-    'refuses a legacy rights backup at server status %s without Firestore reads or key issuance',
+  it.each(['withdrawn', 'unregistered', 'pending', 'reaccepting', 'stale-request', 'recovery-required', 'erasure-required'] as const)(
+    'refuses a suspended local %s generation before App Check, keys or Firestore reads',
     async status => {
-      boundary.serverStatus = status;
+      boundary.localStatus = status;
       await expect(exportSnapshot()).rejects.toThrow('Esportazione Firebase dopo revoca non disponibile');
-      expect(boundary.serverRead).toHaveBeenCalledTimes(1);
+      expect(ensureAppCheck).not.toHaveBeenCalled();
       expect(boundary.cloudKey).not.toHaveBeenCalled();
       expect(boundary.directRootRead).not.toHaveBeenCalled();
       expect(boundary.controlRead).not.toHaveBeenCalled();
     },
   );
 
-  it('refuses a stale-request when the server has withdrawn even if the local state was previously active', async () => {
-    boundary.localStatus = 'stale-request';
-    boundary.serverStatus = 'withdrawn';
-    await expect(exportSnapshot()).rejects.toThrow('Esportazione Firebase dopo revoca non disponibile');
-    expect(boundary.cloudKey).not.toHaveBeenCalled();
-    expect(boundary.directRootRead).not.toHaveBeenCalled();
-  });
-
-  it('uses the ordinary Firestore reader only after a new active server-consent proof', async () => {
-    boundary.serverStatus = 'active';
-    const snapshot = await exportSnapshot();
-    expect(snapshot.coverage.scope).toBe('cloud-and-device');
-    expect(boundary.serverRead).toHaveBeenCalledTimes(1);
+  it('rejects a withdrawal raced against cloud-key acquisition before any Firestore scan', async () => {
+    boundary.localStatus = 'active';
+    boundary.cloudKey.mockImplementationOnce(async () => {
+      boundary.localStatus = 'withdrawn';
+      throw new Error('Consenso locale non verificato per il cloud.');
+    });
+    await expect(exportSnapshot()).rejects.toThrow('Consenso locale non verificato per il cloud.');
     expect(boundary.cloudKey).toHaveBeenCalledTimes(1);
-    expect(boundary.directRootRead).toHaveBeenCalledTimes(1);
-    expect(boundary.controlRead).toHaveBeenCalledTimes(2);
+    expect(boundary.controlRead).not.toHaveBeenCalled();
+    expect(boundary.directRootRead).not.toHaveBeenCalled();
   });
 
   it('never sends a cloud request when a local consent marker is corrupt', async () => {
     boundary.localStatus = 'error';
     await expect(exportSnapshot()).rejects.toThrow('Stato del consenso non verificabile');
-    expect(boundary.serverRead).not.toHaveBeenCalled();
     expect(boundary.cloudKey).not.toHaveBeenCalled();
     expect(boundary.directRootRead).not.toHaveBeenCalled();
   });
@@ -134,11 +127,10 @@ describe('retired Firebase withdrawn export fails closed; active reader remains 
     expect(boundary.controlRead).toHaveBeenCalledTimes(1);
   });
 
-  it('allows the legacy active path only under its existing Firestore Rules, without an Admin-export fallback', async () => {
+  it('allows the isolated active reader only with local consent and its key guard, without an Admin-export fallback', async () => {
     boundary.localStatus = 'active';
     const snapshot = await exportSnapshot();
     expect(snapshot.coverage.scope).toBe('cloud-and-device');
-    expect(boundary.serverRead).not.toHaveBeenCalled();
     expect(boundary.cloudKey).toHaveBeenCalledTimes(1);
     expect(boundary.directRootRead).toHaveBeenCalledTimes(1);
     expect(boundary.controlRead).toHaveBeenCalledTimes(2);
