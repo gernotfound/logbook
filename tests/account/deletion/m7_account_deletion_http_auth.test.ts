@@ -1,161 +1,137 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const admin = vi.hoisted(() => ({
-  verifyIdToken: vi.fn(),
-  verifyToken: vi.fn(),
-}));
-
-vi.mock('../../../server/accountDeletion/firebaseAdmin', () => ({
-  adminAuth: () => ({ verifyIdToken: admin.verifyIdToken }),
-  adminAppCheck: () => ({ verifyToken: admin.verifyToken }),
-}));
-
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  RequestAuthError,
-  verifyDeletionRequester,
-  verifyHealthConsentRequester,
-  requireVerifiedHealthConsentWrite,
-  verifyStatusAppCheck,
-} from '../../../server/accountDeletion/httpAuth';
+    readKindeCandidateDeletionReceipt,
+    requestKindeCandidateAccountDeletion,
+} from '../../../src/lib/auth/kindeCandidateAccountDeletion';
 
-function requesterRequest(): Request {
-  return new Request('https://backend.example/api/account-deletion', {
-    headers: {
-      authorization: 'Bearer id-token',
-      'x-firebase-appcheck': 'limited-use-app-check',
-    },
-  });
+const CSRF = 'A'.repeat(43);
+const receipt = 'ab12ab12ab12ab12';
+const json = (body: Record<string, unknown>, status = 200) =>
+    Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+
+function authorizationUrl(): string {
+    const url = new URL('https://thelogbook.kinde.com/oauth2/auth');
+    url.search = new URLSearchParams({
+        response_type: 'code',
+        client_id: 'synthetic-client-id',
+        redirect_uri: 'https://thelogbook.me/api/auth/kinde/deletion/callback',
+        scope: 'openid email profile',
+        audience: 'https://thelogbook.kinde.com/api',
+        state: 'A'.repeat(43),
+        nonce: 'Q'.repeat(42) + 'A',
+        code_challenge: 'Y'.repeat(42) + 'A',
+        code_challenge_method: 'S256',
+        prompt: 'login',
+        max_age: '0',
+    }).toString();
+    return url.href;
 }
 
-describe('M7 App Check replay protection for account deletion', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    admin.verifyIdToken.mockResolvedValue({
-      uid: 'user-a',
-      email_verified: true,
-      auth_time: Math.floor(Date.now() / 1000),
+function requestDeletion(send: typeof fetch, browserCookies: () => string = () => '__Host-logbook_csrf=' + CSRF,
+    stillCurrent: () => boolean = () => true, expectedCsrfToken = CSRF) {
+    return requestKindeCandidateAccountDeletion({
+        send, browserCookies, stillCurrent, expectedCsrfToken,
     });
-    admin.verifyToken.mockResolvedValue({ alreadyConsumed: false });
-  });
+}
 
-  it('verifies revocation and consumes a limited-use App Check token', async () => {
-    await expect(verifyDeletionRequester(requesterRequest())).resolves.toEqual({ uid: 'user-a' });
-    expect(admin.verifyIdToken).toHaveBeenCalledWith('id-token', true);
-    expect(admin.verifyToken).toHaveBeenCalledWith('limited-use-app-check', { consume: true });
-    expect(admin.verifyToken.mock.invocationCallOrder[0])
-      .toBeLessThan(admin.verifyIdToken.mock.invocationCallOrder[0]);
-  });
+afterEach(() => vi.unstubAllGlobals());
 
-  it('verifies identity and exposes the email claim for action-specific consent authorization', async () => {
-    const verified = await verifyHealthConsentRequester(requesterRequest());
-    expect(verified).toEqual({ uid: 'user-a', emailVerified: true });
-    expect(() => requireVerifiedHealthConsentWrite(verified)).not.toThrow();
-    admin.verifyIdToken.mockResolvedValueOnce({
-      uid: 'user-a', email_verified: false,
-      auth_time: Math.floor(Date.now() / 1000),
+describe('M7 HTTP authorization: Kinde account deletion, not Firebase Admin', () => {
+    it('requires the current same-origin CSRF proof before any network request', async () => {
+        const send = vi.fn<typeof fetch>();
+        await expect(requestDeletion(send, () => '')).rejects.toThrow();
+        await expect(requestDeletion(send, () => '__Host-logbook_csrf=' + CSRF, () => false))
+            .rejects.toThrow();
+        await expect(requestDeletion(send, () => '__Host-logbook_csrf=' + CSRF, () => true, 'B'.repeat(43)))
+            .rejects.toThrow();
+        await expect(requestDeletion(send, () =>
+            '__Host-logbook_csrf=' + CSRF + '; __Host-logbook_csrf=' + CSRF))
+            .rejects.toThrow();
+        expect(send).not.toHaveBeenCalled();
     });
-    const unverified = await verifyHealthConsentRequester(requesterRequest());
-    expect(unverified).toEqual({ uid: 'user-a', emailVerified: false });
-    expect(() => requireVerifiedHealthConsentWrite(unverified)).toThrow(RequestAuthError);
-    expect(() => requireVerifiedHealthConsentWrite(unverified)).toThrow('Indirizzo email non verificato.');
-    expect(admin.verifyIdToken).toHaveBeenCalledWith('id-token', true);
-    expect(admin.verifyToken).toHaveBeenCalledWith('limited-use-app-check', { consume: true });
-  });
 
-  it('fails closed for missing email claims while preserving consent withdrawal and account deletion rights', async () => {
-    admin.verifyIdToken.mockResolvedValue({
-      uid: 'user-a', auth_time: Math.floor(Date.now() / 1000),
+    it('starts only the dedicated one-use Kinde reauthentication flow', async () => {
+        vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
+        const url = authorizationUrl();
+        const send = vi.fn<typeof fetch>().mockResolvedValue(json({ authorizationUrl: url }));
+        await expect(requestDeletion(send)).resolves.toBe(url);
+        expect(send).toHaveBeenCalledExactlyOnceWith(
+            '/api/auth/kinde/deletion/start',
+            expect.objectContaining({
+                method: 'POST', credentials: 'same-origin', mode: 'same-origin',
+                redirect: 'error', cache: 'no-store',
+                headers: { Accept: 'application/json', 'X-CSRF-Token': CSRF },
+            }),
+        );
+        expect(send.mock.calls[0]?.[1]?.body).toBeUndefined();
+        const target = new URL(url);
+        expect(target.searchParams.get('max_age')).toBe('0');
+        expect(target.searchParams.get('prompt')).toBe('login');
+        expect(target.searchParams.get('code_challenge_method')).toBe('S256');
     });
-    const identity = await verifyHealthConsentRequester(requesterRequest());
-    expect(identity.emailVerified).toBe(false);
-    expect(() => requireVerifiedHealthConsentWrite(identity)).toThrow(RequestAuthError);
-    await expect(verifyHealthConsentRequester(requesterRequest())).resolves.toEqual({ uid: 'user-a', emailVerified: false });
-    await expect(verifyDeletionRequester(requesterRequest())).resolves.toEqual({ uid: 'user-a' });
-  });
 
-  it('denies missing App Check headers before revocation-checked Firebase Auth reads', async () => {
-    const missingAttestation = new Request('https://backend.example/api/health-data-erasure', {
-      headers: { authorization: 'Bearer valid-id-token' },
+    it('rejects denied responses, extra fields and altered OAuth origin or freshness', async () => {
+        vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
+        for (const status of [401, 403, 429, 503]) {
+            await expect(requestDeletion(async () => json({ error: 'unavailable' }, status)))
+                .rejects.toThrow();
+        }
+        await expect(requestDeletion(async () => json({
+            authorizationUrl: authorizationUrl(), unexpected: 'extra',
+        }))).rejects.toThrow();
+        for (const [field, value] of [
+            ['prompt', 'none'],
+            ['max_age', '600'],
+            ['code_challenge_method', 'plain'],
+            ['redirect_uri', 'https://other.invalid/callback'],
+        ]) {
+            const modified = new URL(authorizationUrl());
+            modified.searchParams.set(field, value);
+            await expect(requestDeletion(async () => json({ authorizationUrl: modified.href })))
+                .rejects.toThrow();
+        }
+        const foreign = new URL(authorizationUrl());
+        foreign.hostname = 'other.invalid';
+        await expect(requestDeletion(async () => json({ authorizationUrl: foreign.href })))
+            .rejects.toThrow();
     });
-    await expect(verifyHealthConsentRequester(missingAttestation)).rejects.toMatchObject({
-      name: 'RequestAuthError', status: 403,
-    });
-    await expect(verifyHealthConsentRequester(missingAttestation)).rejects.toMatchObject({
-      name: 'RequestAuthError', status: 403,
-    });
-    await expect(verifyDeletionRequester(missingAttestation)).rejects.toMatchObject({
-      name: 'RequestAuthError', status: 403,
-    });
-    expect(admin.verifyIdToken).not.toHaveBeenCalled();
-    expect(admin.verifyToken).not.toHaveBeenCalled();
-  });
 
-  it('rejects an already consumed App Check token before consulting Auth', async () => {
-    admin.verifyToken.mockResolvedValueOnce({ alreadyConsumed: true });
-    await expect(verifyDeletionRequester(requesterRequest())).rejects.toMatchObject({
-      name: 'RequestAuthError',
-      status: 403,
+    it('never promotes an in-flight reply after the browser session has changed', async () => {
+        vi.stubGlobal('window', { location: { origin: 'https://thelogbook.me' } });
+        let cookies = '__Host-logbook_csrf=' + CSRF;
+        let current = true;
+        await expect(requestDeletion(async () => {
+            cookies = '__Host-logbook_csrf=' + 'B'.repeat(43);
+            return json({ authorizationUrl: authorizationUrl() });
+        }, () => cookies)).rejects.toThrow();
+        cookies = '__Host-logbook_csrf=' + CSRF;
+        await expect(requestDeletion(async () => {
+            current = false;
+            return json({ authorizationUrl: authorizationUrl() });
+        }, () => cookies, () => current)).rejects.toThrow();
     });
-    expect(admin.verifyIdToken).not.toHaveBeenCalled();
-  });
 
-  it('rejects a failed App Check verification without consuming Firebase Auth reads', async () => {
-    admin.verifyToken.mockRejectedValueOnce(new Error('invalid limited-use attestation'));
-    await expect(verifyHealthConsentRequester(requesterRequest())).rejects.toMatchObject({
-      name: 'RequestAuthError',
-      status: 403,
+    it('accepts only actual receipt states and never invents completion from absence', async () => {
+        await expect(readKindeCandidateDeletionReceipt(async () =>
+            json({ error: 'deletion-receipt-not-found' }, 404)))
+            .resolves.toEqual({ state: 'not-found' });
+        for (const state of ['recorded', 'processing'] as const) {
+            await expect(readKindeCandidateDeletionReceipt(async () => json({ state, receipt })))
+                .resolves.toEqual({ state, receipt });
+        }
+        await expect(readKindeCandidateDeletionReceipt(async () =>
+            json({ state: 'complete', receipt, completedAtMs: 125 })))
+            .resolves.toEqual({ state: 'complete', receipt, completedAtMs: 125 });
+        for (const [body, status] of [
+            [{ state: 'complete', receipt }, 200],
+            [{ state: 'complete', receipt, completedAtMs: -1 }, 200],
+            [{ state: 'complete', receipt, completedAtMs: 125 }, 503],
+            [{ state: 'processing', receipt, completedAtMs: 125 }, 200],
+            [{ error: 'not-found' }, 404],
+            [{ state: 'complete', receipt: 'wrong', completedAtMs: 125 }, 200],
+        ] as const) {
+            await expect(readKindeCandidateDeletionReceipt(async () => json(body, status)))
+                .rejects.toThrow();
+        }
     });
-    expect(admin.verifyIdToken).not.toHaveBeenCalled();
-  });
-
-  it('still verifies revocation after a valid App Check token and never leaks Auth errors', async () => {
-    admin.verifyIdToken.mockRejectedValueOnce(new Error('sensitive firebase auth detail'));
-    await expect(verifyHealthConsentRequester(requesterRequest())).rejects.toMatchObject({
-      name: 'RequestAuthError',
-      status: 401,
-      message: 'Sessione non valida o revocata. Effettua nuovamente il login.',
-    });
-    expect(admin.verifyToken).toHaveBeenCalledExactlyOnceWith('limited-use-app-check', { consume: true });
-    expect(admin.verifyIdToken).toHaveBeenCalledExactlyOnceWith('id-token', true);
-    expect(admin.verifyToken.mock.invocationCallOrder[0])
-      .toBeLessThan(admin.verifyIdToken.mock.invocationCallOrder[0]);
-  });
-
-  it('uses the same one-time verification for status/recovery calls without Firebase Auth', async () => {
-    await expect(verifyStatusAppCheck(new Request('https://backend.example/status', {
-      headers: { 'x-firebase-appcheck': 'limited-use-status-token' },
-    }))).resolves.toBeUndefined();
-    expect(admin.verifyToken).toHaveBeenCalledWith('limited-use-status-token', { consume: true });
-    expect(admin.verifyIdToken).not.toHaveBeenCalled();
-  });
-
-  it('fails closed when the App Check verifier is unavailable', async () => {
-    admin.verifyToken.mockRejectedValueOnce(new Error('upstream unavailable'));
-    await expect(verifyStatusAppCheck(new Request('https://backend.example/status', {
-      headers: { 'x-firebase-appcheck': 'limited-use-status-token' },
-    }))).rejects.toBeInstanceOf(RequestAuthError);
-  });
-
-  it('allows consent status/withdraw rights without recent login but only with a non-revoked owner', async () => {
-    admin.verifyIdToken.mockResolvedValueOnce({
-      uid: 'user-a',
-      auth_time: Math.floor(Date.now() / 1000) - 86_400,
-    });
-    const status = await verifyHealthConsentRequester(requesterRequest());
-    expect(status).toEqual({ uid: 'user-a', emailVerified: false });
-    expect(() => requireVerifiedHealthConsentWrite(status)).toThrow('Indirizzo email non verificato.');
-    expect(admin.verifyIdToken).toHaveBeenCalledWith('id-token', true);
-    expect(admin.verifyToken).toHaveBeenCalledWith('limited-use-app-check', { consume: true });
-  });
-
-  it('rejects stale authentication for the destructive deletion request even with valid one-time App Check', async () => {
-    admin.verifyIdToken.mockResolvedValueOnce({
-      uid: 'user-a',
-      auth_time: Math.floor(Date.now() / 1000) - 301,
-    });
-    await expect(verifyDeletionRequester(requesterRequest())).rejects.toMatchObject({
-      name: 'RequestAuthError',
-      status: 401,
-    });
-  });
 });

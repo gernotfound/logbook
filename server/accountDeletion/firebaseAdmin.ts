@@ -1,5 +1,4 @@
 import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getAppCheck } from 'firebase-admin/app-check';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -31,6 +30,3 @@ export function adminDb() {
   return getFirestore(getAdminApp());
 }
 
-export function adminAppCheck() {
-  return getAppCheck(getAdminApp());
-}
