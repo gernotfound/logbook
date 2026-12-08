@@ -64,6 +64,24 @@ const dedicatedUnitFiles = [
   "tests/account/deletion/m7_account_deletion_cron.test.ts",
   "tests/domain/m8_domain_operations.test.ts"
 ];
+// The required M7 leaf now exercises the current Kinde HTTP boundary, not
+// a simulated Firebase Admin endpoint. Both independent Node suites remain
+// mandatory for private OAuth/deletion and D1/Recovery authorization.
+const kindeHttpM7 = readFileSync('tests/account/deletion/m7_account_deletion_http_auth.test.ts', 'utf8');
+if (!kindeHttpM7.includes("from '../../../src/lib/auth/kindeCandidateAccountDeletion'")
+    || kindeHttpM7.includes("server/accountDeletion/httpAuth")
+    || kindeHttpM7.includes("firebase-admin")) {
+  failures.push('M7 HTTP authorization leaf must exercise Kinde, not retired Firebase Admin');
+}
+for (const path of ['tests/cloudflare/cf03-kinde-http-worker.node.mjs',
+  'tests/cloudflare/cf06-kinde-erasure-target.node.mjs']) {
+  if (!packageJson.scripts?.['test:pwa:m7']?.includes(path)) {
+    failures.push('Kinde/Recovery verification missing from M7: ' + path);
+  }
+}
+if (existsSync('server/accountDeletion/httpAuth.ts')) {
+  failures.push('retired Firebase Admin HTTP authorization helper must not reappear');
+}
 const standardVitest = readFileSync('vitest.config.ts', 'utf8');
 const isolatedVitest = readFileSync('vitest.isolated.config.ts', 'utf8');
 const dedicatedBlock = standardVitest.match(/const dedicatedSuiteExclusions = process\.env\.npm_lifecycle_event === 'test' \? \[([\s\S]*?)\] : \[\];/);
