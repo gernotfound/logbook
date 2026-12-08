@@ -3,6 +3,16 @@ import { getDocFromServer, writeBatch } from 'firebase/firestore';
 
 vi.unmock('../../../src/lib/db');
 
+// This legacy hydration fixture has no published static catalog. Read the
+// existing durable catalog through the same provider-independent cache path,
+// without teaching the test harness that arbitrary network requests succeed.
+vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
+    syncStaticCatalog: vi.fn(async () => {
+        const { getCachedCatalog } = await import('../../../src/lib/catalog/catalogService');
+        return { catalog: await getCachedCatalog(), updated: false };
+    }),
+}));
+
 import { ConsentedTestDB as DB, openTestCloudBusiness } from '../../testUtils';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
