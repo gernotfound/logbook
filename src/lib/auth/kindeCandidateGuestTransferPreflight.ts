@@ -62,7 +62,7 @@ export async function assertGuestTransferSessionWitness(
         throw new KindeCandidateBoundaryError(response.status);
     }
     const proof = await readKindeCandidateJson(response, signal);
-    if (!proof || typeof proof !== 'object' || Array.isArray(proof)
+    if (!fence.stillCurrent() || !proof || typeof proof !== 'object' || Array.isArray(proof)
         || Object.keys(proof).sort().join(',') !== 'fenceEpoch,status,uid'
         || (proof as Record<string, unknown>).status !== 'matched'
         || (proof as Record<string, unknown>).uid !== principal.uid

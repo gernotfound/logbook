@@ -56,10 +56,12 @@ function browser(
 ) {
     const storage = createLocalStorage();
     const commits: { body: unknown; status: number }[] = [];
+    const requests: string[] = [];
     const env = { ...fixture.env, APP_ORIGIN: ORIGIN };
     let quotaExhausted = false;
     const send: typeof fetch = async (input, init) => {
         const path = String(input);
+        requests.push(path);
         const headers = new Headers(init?.headers);
         headers.set('origin', ORIGIN);
         headers.set('sec-fetch-site', 'same-origin');
@@ -87,6 +89,7 @@ function browser(
         }),
         setQuotaExhausted: (value: boolean) => { quotaExhausted = value; },
         commits,
+        requests,
     };
 }
 
@@ -164,6 +167,78 @@ it('rebases a quota-blocked Kinde edit over a second device commit and acknowled
         b.select();
         expect((await realmB.refresh()).data.profile).toMatchObject(merged);
         expect((await readSealedArchive())?.replica?.replicaId).toBe(replicaB);
+        expect(fixture.count('sync_receipts', uid)).toBe(2);
+    } finally {
+        fixture.close();
+    }
+});
+
+it('recovers offline encrypted edits after a cold restart and a second-device commit without duplicate ACK', async () => {
+    const connectivity = { online: true };
+    vi.stubGlobal('navigator', {
+        get onLine() { return connectivity.online; },
+        locks: { request: async (_name: string, _options: unknown, work: () => Promise<unknown>) => work() },
+    });
+    const fixture = await createCloudKeyHttpFixture([uid]);
+    try {
+        await fixture.consent(uid);
+        const [sessionCookie, csrfCookie] = (await issueVerifiedSession(fixture.db, uid)).setCookies
+            .map((value: string) => value.split(';')[0]);
+        const a = browser('offline-a', fixture.sessions.get(uid), fixture);
+        const b = browser('online-b', {
+            cookies: sessionCookie + '; ' + csrfCookie, csrf: csrfCookie.split('=')[1],
+        }, fixture);
+
+        b.select();
+        const realmB = await b.open();
+        a.select();
+        const realmA = await a.open();
+        const networkBefore = a.requests.length;
+        connectivity.online = false;
+        expect(await realmA.submit({ type: 'profile.patch', patch: { height: '183' } }))
+            .toEqual({ kind: 'local-pending', pendingCount: 1 });
+        expect(await realmA.submit({ type: 'profile.patch', patch: { height: '184' } }))
+            .toEqual({ kind: 'local-pending', pendingCount: 2 });
+        expect(a.requests).toHaveLength(networkBefore);
+        expect(a.commits).toHaveLength(0);
+        expect(realmA.snapshot()?.data.profile?.height).toBe('184');
+        const encrypted = await get<string>('logbook:v2:' + owner);
+        expect(encrypted).toMatch(/^tlb-sealed:v1:/);
+        expect(encrypted).not.toContain('"height"');
+        const pending = await readSealedArchive();
+        expect(pending?.pending).toHaveLength(2);
+        expect(pending?.cloudflareDelivery).toBeUndefined();
+        expect(fixture.count('sync_receipts', uid)).toBe(0);
+
+        // A recreated realm must not use a previous document's trusted permit
+        // while offline. The original owner ciphertext and causal journal
+        // must survive a complete loss of in-memory vault grants.
+        realmA.close();
+        lockAllVaults();
+        const sealedBeforeRestart = await get<string>('logbook:v2:' + owner);
+        await expect(a.open()).rejects.toThrow();
+        expect(a.requests).toHaveLength(networkBefore);
+        expect(await get<string>('logbook:v2:' + owner)).toBe(sealedBeforeRestart);
+
+        connectivity.online = true;
+        b.select();
+        expect(await realmB.submit({ type: 'profile.patch', patch: { neck: '37' } }))
+            .toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+        expect(fixture.count('sync_receipts', uid)).toBe(1);
+
+        a.select();
+        const recoveredRealmA = await a.open();
+        expect(recoveredRealmA.snapshot()?.data.profile).toMatchObject({ height: '184', neck: '37' });
+        expect((await readSealedArchive())?.pending).toEqual([]);
+        expect((await readSealedArchive())?.cloudflareDelivery).toBeUndefined();
+        expect(a.commits.every(entry => entry.status === 200)).toBe(true);
+        expect(a.commits).toHaveLength(1);
+        expect(fixture.count('sync_receipts', uid)).toBe(2);
+
+        expect((await recoveredRealmA.refresh()).data.profile).toMatchObject({ height: '184', neck: '37' });
+        expect(a.commits).toHaveLength(1);
+        b.select();
+        expect((await realmB.refresh()).data.profile).toMatchObject({ height: '184', neck: '37' });
         expect(fixture.count('sync_receipts', uid)).toBe(2);
     } finally {
         fixture.close();
