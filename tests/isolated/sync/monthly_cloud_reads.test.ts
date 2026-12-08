@@ -197,7 +197,7 @@ describe('monthly Firestore read boundaries', () => {
             '2026-05-03': { date: '2026-05-03', weight: 'corrupted' },
         }));
         await expect(loadNutritionMonths(owner, ['2026-05'], data, documents, TEST_ADK))
-            .rejects.toThrow('Dati cloud non validi in Firestore nutrition_months/2026-05');
+            .rejects.toThrow('Dati cloud non validi nel documento nutrition_months/2026-05');
         expect(data.nutrition).toEqual({});
         expect(documents.size).toBe(0);
 

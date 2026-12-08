@@ -300,7 +300,7 @@ it('blocks lossy full-month normalizations but permits safe numeric conversions'
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
         await expect(DB.loadCloudPayload({ allMonths: true, cloudKey: TEST_ADK }))
-            .rejects.toThrow('Dati cloud non validi in Firestore nutrition_months/2024-01');
+            .rejects.toThrow('Dati cloud non validi nel documento nutrition_months/2024-01');
         weight = '72.5';
         const recovered = await DB.loadCloudPayload({ allMonths: true, cloudKey: TEST_ADK });
         expect(recovered?.data.nutrition?.['2024-01-11']?.weight).toBe(72.5);
@@ -320,7 +320,7 @@ it('rejects malformed root collections without publishing sanitized partial user
     }));
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-        await expect(DB.loadCloudPayload({ cloudKey: TEST_ADK })).rejects.toThrow('Dati cloud non validi in Firestore root (routines)');
+        await expect(DB.loadCloudPayload({ cloudKey: TEST_ADK })).rejects.toThrow('Dati cloud non validi nel documento root (routines)');
         routines = [{ id: 'routine-1', name: 'Valid routine', exercises: [] }];
         const result = await DB.loadCloudPayload({ cloudKey: TEST_ADK });
         expect(result?.data.routines?.map(routine => routine.id)).toEqual(['routine-1']);
@@ -356,7 +356,7 @@ it('does not silently clear a remote active workout with an invalid identity', a
     });
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-        await expect(DB.loadCloudPayload({ cloudKey: TEST_ADK })).rejects.toThrow('Dati cloud non validi in Firestore root (activeWorkout)');
+        await expect(DB.loadCloudPayload({ cloudKey: TEST_ADK })).rejects.toThrow('Dati cloud non validi nel documento root (activeWorkout)');
     } finally {
         consoleError.mockRestore();
     }
