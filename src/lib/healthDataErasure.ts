@@ -1,12 +1,8 @@
-import { sendHealthDataErasure } from './healthDataErasureTransport';
+import { fetchHealthDataErasureReceipt } from './healthDataErasureTransport';
 import type { User } from 'firebase/auth';
 import { auth, ensureAppCheck } from './firebase';
 import { getLimitedUseAppCheckToken } from './appCheck';
 import { captureSession, isCurrentSession } from './sync/session';
-
-export type HealthDataErasureOutcome =
-  | { status: 'complete'; complete: true }
-  | { status: 'requested' | 'deleting' | 'verifying' | 'failed'; complete: false; retryable?: boolean; error?: string };
 
 // Acquiring fresh credentials is separate from the owner/session guard:
 // callers must revalidate the captured session before dispatching HTTP.
@@ -16,28 +12,6 @@ async function erasureRequestHeaders(user: User): Promise<{ authorization: strin
   if (!token) throw new Error('Verifica App Check non disponibile.');
   const idToken = await user.getIdToken(true);
   return { authorization: 'Bearer ' + idToken, 'x-firebase-appcheck': token };
-}
-
-export async function requestHealthDataErasure(user: User): Promise<HealthDataErasureOutcome> {
-  const session = captureSession();
-  if (session.owner !== 'user:' + user.uid || auth.currentUser?.uid !== user.uid) {
-    throw new Error('Sessione diversa da quella che ha richiesto la cancellazione.');
-  }
-  const headers = await erasureRequestHeaders(user);
-  if (!isCurrentSession(session) || auth.currentUser?.uid !== user.uid) {
-    throw new Error('Sessione cambiata. Verifica se la cancellazione è già stata avviata.');
-  }
-  const result = await sendHealthDataErasure('POST', headers);
-  if (!result || typeof result !== 'object') throw new Error('Stato cancellazione non verificabile.');
-  const record = result as Partial<HealthDataErasureOutcome>;
-  if (record.status === 'complete' && record.complete === true) return { status: 'complete', complete: true };
-  if ((record.status === 'requested' || record.status === 'deleting' || record.status === 'verifying' || record.status === 'failed')
-      && record.complete === false) {
-    return { status: record.status, complete: false,
-      ...(record.retryable !== undefined ? { retryable: record.retryable } : {}),
-      ...(record.error !== undefined ? { error: record.error } : {}) };
-  }
-  throw new Error('Stato cancellazione ricevuto non valido.');
 }
 
 /**
@@ -54,7 +28,7 @@ export async function assertCurrentHealthDataErasureCompleted(uid: string): Prom
   if (!isCurrentSession(session) || auth.currentUser?.uid !== uid) {
     throw new Error('Sessione cambiata prima della pulizia locale.');
   }
-  const value = await sendHealthDataErasure('GET', headers);
+  const value = await fetchHealthDataErasureReceipt(headers);
   if (!value || typeof value !== 'object'
     || (value as { status?: unknown }).status !== 'complete'
     || (value as { complete?: unknown }).complete !== true

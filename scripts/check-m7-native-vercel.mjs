@@ -69,6 +69,16 @@ if (existsSync('src/components/AccountDeletionRecovery.tsx')
   || existsSync('src/lib/deletionRecoveryDiagnostics.ts')) {
   failures.push('retired unmounted Firebase deletion-recovery UI and diagnostics must not reappear');
 }
+if (existsSync('src/lib/healthConsentRecovery.ts')) {
+  failures.push('retired unmounted Firebase consent-recovery orchestrator must not reappear');
+}
+const legacyErasureClient = readFileSync('src/lib/healthDataErasure.ts', 'utf8');
+const legacyErasureTransport = readFileSync('src/lib/healthDataErasureTransport.ts', 'utf8');
+if (/\brequestHealthDataErasure\b/.test(legacyErasureClient)
+  || /\bsendHealthDataErasure\b|\bPOST\b/.test(legacyErasureTransport)
+  || !legacyErasureTransport.includes("method: 'GET'")) {
+  failures.push('Firebase health-erasure client must remain receipt-read-only');
+}
 if (existsSync('api/health-consent-export.ts')
   || vercel.functions?.['api/health-consent-export.ts']
   || existsSync('server/healthConsent/export.ts')

@@ -27,8 +27,8 @@ describe('trusted backend API origin', () => {
     vi.stubEnv('VITE_ACCOUNT_DELETION_API_ORIGIN', '');
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const { sendHealthDataErasure } = await import('./healthDataErasureTransport');
-    await expect(sendHealthDataErasure('POST', {
+    const { fetchHealthDataErasureReceipt } = await import('./healthDataErasureTransport');
+    await expect(fetchHealthDataErasureReceipt({
       authorization: 'Bearer dummy-token',
       'x-firebase-appcheck': 'dummy-app-check',
     })).rejects.toThrow('Backend trusted non configurato.');
@@ -44,14 +44,14 @@ describe('trusted backend API origin', () => {
       json: async () => body,
     });
     vi.stubGlobal('fetch', fetchMock);
-    const { sendHealthDataErasure } = await import('./healthDataErasureTransport');
-    await expect(sendHealthDataErasure('POST', {
+    const { fetchHealthDataErasureReceipt } = await import('./healthDataErasureTransport');
+    await expect(fetchHealthDataErasureReceipt({
       authorization: 'Bearer dummy-token',
       'x-firebase-appcheck': 'dummy-app-check',
     })).resolves.toEqual(body);
     expect(fetchMock).toHaveBeenCalledWith(
       'https://backend.example.test/api/health-data-erasure',
-      expect.objectContaining({ method: 'POST', cache: 'no-store' }),
+      expect.objectContaining({ method: 'GET', cache: 'no-store' }),
     );
   });
 
@@ -79,8 +79,8 @@ describe('trusted backend API origin', () => {
     expect(BACKEND_API_ORIGIN).toBe('');
     expect(() => trustedBackendUrl('/api/account-deletion')).toThrow('Backend trusted non configurato.');
 
-    const { sendHealthDataErasure } = await import('./healthDataErasureTransport');
-    await expect(sendHealthDataErasure('POST', {
+    const { fetchHealthDataErasureReceipt } = await import('./healthDataErasureTransport');
+    await expect(fetchHealthDataErasureReceipt({
       authorization: 'Bearer dummy-token',
       'x-firebase-appcheck': 'dummy-app-check',
     })).rejects.toThrow('Backend trusted non configurato.');

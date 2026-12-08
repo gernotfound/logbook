@@ -17,7 +17,7 @@ vi.mock('../../src/lib/sync/session', () => ({
   isCurrentSession: () => state.current,
 }));
 
-import { assertCurrentHealthDataErasureCompleted, requestHealthDataErasure } from '../../src/lib/healthDataErasure';
+import { assertCurrentHealthDataErasureCompleted } from '../../src/lib/healthDataErasure';
 
 const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json' },
@@ -55,15 +55,15 @@ describe('trusted health data erasure client proof', () => {
     await expect(assertCurrentHealthDataErasureCompleted('other')).rejects.toThrow('Proprietario');
     expect(fetch).not.toHaveBeenCalled();
     state.current = false;
-    await expect(requestHealthDataErasure(state.currentUser as never)).rejects.toThrow();
+    await expect(assertCurrentHealthDataErasureCompleted('owner')).rejects.toThrow('Proprietario');
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('preserves the server error without accepting a failed POST as a successful erasure', async () => {
+  it('never sends a destructive POST when the trusted GET is unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: 'Backend indisponibile.' }, 503)));
-    await expect(requestHealthDataErasure(state.currentUser as never)).rejects.toThrow('Backend indisponibile.');
+    await expect(assertCurrentHealthDataErasureCompleted('owner')).rejects.toThrow('Non è stato possibile verificare');
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/health-data-erasure'),
-      expect.objectContaining({ method: 'POST', cache: 'no-store' }));
+      expect.objectContaining({ method: 'GET', cache: 'no-store' }));
   });
 
   it('rejects an unavailable proof GET before parsing an untrusted error body', async () => {
@@ -76,7 +76,7 @@ describe('trusted health data erasure client proof', () => {
       state.current = false;
       return 'valid-token';
     });
-    await expect(requestHealthDataErasure(state.currentUser as never)).rejects.toThrow('Sessione cambiata');
+    await expect(assertCurrentHealthDataErasureCompleted('owner')).rejects.toThrow('Sessione cambiata');
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -84,7 +84,28 @@ describe('trusted health data erasure client proof', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({
       status: 'deleting', complete: false, localPurgeAuthorized: false,
     }, 202)));
-    expect(await requestHealthDataErasure(state.currentUser as never)).toMatchObject({ status: 'deleting', complete: false });
+    await expect(assertCurrentHealthDataErasureCompleted('owner')).rejects.toThrow('non è verificata');
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/health-data-erasure'),
+      expect.objectContaining({ method: 'GET' }));
+  });
+  it('fails closed if the owner epoch changes during receipt body parsing', async () => {
+    const receipt = response({ status: 'complete', complete: true, localPurgeAuthorized: true });
+    vi.spyOn(receipt, 'json').mockImplementation(async () => {
+      state.current = false;
+      return { status: 'complete', complete: true, localPurgeAuthorized: true };
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => receipt));
+    await expect(assertCurrentHealthDataErasureCompleted('owner')).rejects.toThrow('Sessione cambiata');
+  });
+
+  it.each([
+    { status: 'complete', complete: false, localPurgeAuthorized: true },
+    { status: 'complete', complete: true, localPurgeAuthorized: false },
+    { status: 'deleting', complete: true, localPurgeAuthorized: true },
+    { status: 'complete', complete: true },
+    null,
+  ])('does not authorize local purge with an invalid receipt %j', async value => {
+    vi.stubGlobal('fetch', vi.fn(async () => response(value)));
     await expect(assertCurrentHealthDataErasureCompleted('owner')).rejects.toThrow('non è verificata');
   });
 });
