@@ -2,6 +2,8 @@
 
 **Stato e autorità:** ADR architetturale per la separazione fra dominio, UI e adapter/provider; non prova il cutover o la disponibilità fitness pubblica. Le invarianti operative restano in [AGENTS.md](../../AGENTS.md) e nei [contratti specialistici](../../.agents/rules/); le prove e i GO correnti sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063) e nella [guida operativa](../operations/current-guide.md). La sezione del 28/11 conserva una proposta di sequenza **alla data del checkpoint**, non determina la prossima PR da realizzare oggi.
 
+**Confine di sorgente CF-09 (PR #1726, candidato non integrato):** nessuna Function Vercel `api/*.ts` o cron nel branch. Consenso, cancellazione e scheduled erasure Kinde hanno boundary privati distinti nel codice Cloudflare, ma non hanno il GO per eseguire il fitness in Production: ritiro del trasporto Firebase non implica attivazione del successore. Il sottosistema legacy Firebase ancora presente nei `server/` e nei test preserva oracoli storici, non definisce API pubblicabili. L'inventario dei deployment Vercel e il loro eventuale shutdown rimangono separati dalla pulizia Git. Le annotazioni precedenti che parlano di tre/quattro Function sono fotografie di fasi ormai superate sul candidato, non prescrizioni di ripristino.
+
 ## Convergenza progressiva della shell (28/11/2026)
 
 Il percorso candidato Kinde dispone ora di una navigazione a sezioni

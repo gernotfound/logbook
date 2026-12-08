@@ -4,6 +4,8 @@
 
 **Perimetro (ricognizione 01/12/2026):** il primo protocollo qui sotto riguarda il **candidato Kinde/Workers/D1**, non il fitness già distribuito. Il pubblico resta **identity-only**: né la presenza del binding `D1_API` né i test del candidato attestano il suo GO. La successiva appendice conserva la procedura **Firebase/Firestore storica** per tracciabilità e non deve essere eseguita sui nuovi account. Fonti tecniche autorevoli: [regole Cloudflare consenso](../../.agents/rules/health-cloudflare-candidate.md), [erasure account](../../.agents/rules/account-cf06-erasure.md) e [stato operativo](../operations/cloudflare-current-state.md).
 
+**Cutover di codice CF-09, PR #1726 (08/12/2026, solo branch):** le API Vercel per consenso e cancellazione e il cron sono ritirati dal repository, insieme alla precedente GET erasure. Restano come riferimento tecnico storico, non come risorsa di produzione garantita. Il percorso Kinde/D1 di revoca con job e scheduled erasure è candidato privato, non attivo nel runtime fitness pubblico; la conservazione delle prove e le autorizzazioni per erasure reali sono obblighi distinti. Una cancellazione del codice non equivale a erasure effettiva dei dati o a dismissione del provider.
+
 ## Percorso di revoca sanitaria Kinde/D1 — candidato, non rilasciato
 
 | Fase | Invariante richiesto al candidato | Prova non ancora sostituibile da CI |

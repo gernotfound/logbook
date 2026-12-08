@@ -4,6 +4,14 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro coordinato delle quattro Function Vercel in Git (PR #1726, candidato 08/12/2026)
+
+**Codice sul solo branch draft:** dopo il taglio della Function sanitaria, anche `api/health-consent.ts`, `api/account-deletion.ts` e `api/account-deletion-cron.ts` sono stati ritirati insieme. `vercel.json` ha `functions: {}`, `crons: []` e mantiene `git.deploymentEnabled: false`, il build isolato e il blocco dell'origin legacy. Non sono state create API sostitutive finte né instradati account Kinde verso Firebase. La PWA pubblica già usa guest e Kinde identity-only; eventuali percorsi Firebase conservati nel repository e nei test **non** hanno più un servizio Vercel futuro garantito da questi sorgenti.
+
+**Sostituzione candidate, non deploy:** `cloudflare/api/consent-worker.mjs`, `cloudflare/auth/kinde-manual-deletion-http.mjs`, `cloudflare/auth/kinde-deletion-status.mjs` e `cloudflare/jobs/health-erasure-worker.mjs` con scheduler e Recovery indipendente coprono i rispettivi contratti nel candidato Kinde/D1. Lo scheduler è intenzionalmente **non schedulato** e richiede flag, pin Recovery e GO specifici; il frontend pubblico fitness rimane chiuso. I test obbligatori M7 su API e cron sono stati reindirizzati a prove reali di diniego dei vecchi percorsi, receipt-capability Kinde e scheduler fail-closed, senza cancellare i gate CI. Il vecchio smoke di compilazione Function è sostituito dal controllo eseguibile dei due confini e dei manifest privati.
+
+**Confine di sicurezza:** rimuovere i sorgenti su un branch non rimuove endpoint o dati di un eventuale vecchio deployment READY su Vercel. Il passaggio a utenti fitness pubblici richiede ancora prove Kinde/Auth, D1/Recovery, consenso, cifratura/chiavi, journal, offline/Safari, diritti, erasure e decisione GO. Un'opzione di shutdown/provider non è autorizzata qui. Le sezioni storiche sotto che descrivono `api/*` e cron Vercel sono checkpoint superati, non istruzioni eseguibili sul candidato.
+
 ## CF-09 — ritiro autorizzatore Firebase sanitario GET senza endpoint (PR #1726, candidato)
 
 Il vecchio `verifyHealthErasureStatusRequester` in `server/accountDeletion/httpAuth.ts` aveva solo la route `GET /api/health-data-erasure` come consumer applicativo, ora ritirata. Eliminato l'helper distinto senza indebolire `verifyAuthenticatedRequester`, `verifyHealthConsentRequester` (lettura/revoca senza recent-auth, App Check consumato, sessione non revocata) o `verifyDeletionRequester` (cancellazione account con recent-auth). Le regressioni proteggono ora direttamente i due confini rimasti, compreso il diniego App Check e la lettura di consenso dopo un login non recente.

@@ -155,6 +155,8 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** UI leggibile in system/light/dark, mobile e safe area; dialoghi tramite `GlobalDialog`/`useDialogStore`. Selettori Zustand stabili e nessuna mutazione dello store globale durante render/recovery React; `useRef(initialValue)` non è lazy initialization.
 - **MUST:** catalogo pubblico in sola lettura client; pubblicazioni reali richiedono input validi e conferma esplicita, senza automatismi legati alla release PWA. Fallback e rollback sono nel [Catalogo](.agents/rules/catalog-operations.md).
 
+**Taglio sorgente CF-09 (candidato draft PR #1726, 08/12/2026):** le quattro Function Vercel del repository, incluso il cron Firebase, sono state ritirate dal branch in un unico intervento. `vercel.json` rimane con Git deployment disabilitato e senza Function/cron per evitare riattivazioni accidentali; non prova che una vecchia distribuzione Vercel sia stata dismessa. Il frontend pubblico guest/Kinde identity-only rimane invariato; il Worker Cloudflare per consenso/erasure Kinde-D1 è candidato **non pubblicato/abilitato per fitness**. Il codice Firebase client, il sottosistema server legacy di test, le Rules e i gate Firestore restano finché la migrazione completa e le eventuali dismissioni provider non siano dimostrate e autorizzate. Non trattare la rimozione delle Function come GO sanitario o come cancellazione di job/provider live.
+
 ## Firebase/App Check legacy
 
 Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilitato dal PO; workflow/config ritirati, non reintrodurli. Dismissione provider distinta.
