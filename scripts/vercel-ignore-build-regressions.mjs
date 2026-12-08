@@ -25,7 +25,7 @@ void test('filesystem scanner detects nested legacy Function and restored manife
     assert.deepEqual(inspectRetiredDeploymentSources(root), []);
     mkdirSync(join(root, 'api', 'nested'), { recursive: true });
     writeFileSync(join(root, 'api', 'nested', 'cron.mjs'), 'export default {}');
-    assert.match(inspectRetiredDeploymentSources(root).join(' '), /root api\\/ namespace/);
+    assert.match(inspectRetiredDeploymentSources(root).join(' '), /root api\/ namespace/);
     writeFileSync(join(root, 'vercel.json'), '{}');
     const findings = inspectRetiredDeploymentSources(root);
     assert.ok(findings.some(issue => issue.includes('vercel.json')));
