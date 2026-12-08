@@ -79,6 +79,11 @@ if (/\brequestHealthDataErasure\b/.test(legacyErasureClient)
   || !legacyErasureTransport.includes("method: 'GET'")) {
   failures.push('Firebase health-erasure client must remain receipt-read-only');
 }
+const legacyHealthErasureApi = readFileSync('api/health-data-erasure.ts', 'utf8');
+if (/\bcreateHealthDataErasureJob\b|\bverifyDeletionRequester\b|\binspectEmptyPostBody\b/.test(legacyHealthErasureApi)
+  || !legacyHealthErasureApi.includes('status: 405')) {
+  failures.push('retired Firebase manual health-erasure POST must not enqueue jobs');
+}
 if (existsSync('api/health-consent-export.ts')
   || vercel.functions?.['api/health-consent-export.ts']
   || existsSync('server/healthConsent/export.ts')

@@ -1,42 +1,21 @@
-import { RequestAuthError, verifyDeletionRequester, verifyHealthErasureStatusRequester } from '../server/accountDeletion/httpAuth.js';
+import { RequestAuthError, verifyHealthErasureStatusRequester } from '../server/accountDeletion/httpAuth.js';
 import { accountDeletionCorsHeaders, requireAccountDeletionOrigin } from '../server/accountDeletion/cors.js';
 import {
-  createHealthDataErasureJob, processHealthDataErasure, readHealthDataErasureStatus,
+  processHealthDataErasure, readHealthDataErasureStatus,
   HealthDataErasureConflict,
 } from '../server/healthConsent/erasure.js';
 
 export const maxDuration = 300;
 const HEADERS = 'authorization, content-type, x-firebase-appcheck';
 
-// This destructive endpoint accepts no client payload or operation selector.
-// Empty request streams are valid, but incomplete streams cannot enqueue work.
-async function inspectEmptyPostBody(request: Request): Promise<'empty' | 'payload' | 'incomplete'> {
-  const length = request.headers.get('content-length');
-  if (length !== null && (!/^\d+$/.test(length) || Number(length) > 0)) return 'payload';
-  if (!request.body) return 'empty';
-
-  const reader = request.body.getReader();
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<null>(resolve => {
-    timeout = setTimeout(() => resolve(null), 2_000);
-  });
-  try {
-    for (let emptyChunks = 0; emptyChunks < 16; emptyChunks++) {
-      const part = await Promise.race([reader.read(), deadline]);
-      if (part === null) return 'incomplete';
-      if (part.done) return 'empty';
-      if (part.value.byteLength > 0) return 'payload';
-    }
-    return 'incomplete';
-  } finally {
-    if (timeout !== undefined) clearTimeout(timeout);
-    void reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-}
-const cors = (origin: string | null) => ({
-  ...accountDeletionCorsHeaders(origin, HEADERS), 'cache-control': 'no-store',
-});
+const cors = (origin: string | null) => {
+  const headers = accountDeletionCorsHeaders(origin, HEADERS);
+  return {
+    ...headers,
+    ...(headers['access-control-allow-origin'] ? { 'access-control-allow-methods': 'GET, OPTIONS' } : {}),
+    'cache-control': 'no-store',
+  };
+};
 
 function verifiedErasureResponse(
   status: NonNullable<Awaited<ReturnType<typeof readHealthDataErasureStatus>>>,
@@ -70,28 +49,15 @@ export async function OPTIONS(request: Request): Promise<Response> {
   } catch (error) { return errorResponse(error, origin); }
 }
 
+// The retired manual Firebase erasure entrypoint must not enqueue new jobs.
+// Consent withdrawal still starts the durable job atomically; GET only reads
+// and advances an already-authorized job.
 export async function POST(request: Request): Promise<Response> {
   const origin = request.headers.get('origin');
   try {
     requireAccountDeletionOrigin(request);
-    if (new URL(request.url).search !== '') {
-      return Response.json({ error: 'Parametri cancellazione non previsti.' }, { status: 400, headers: cors(origin) });
-    }
-    const body = await inspectEmptyPostBody(request);
-    if (body === 'payload') {
-      return Response.json({ error: 'La cancellazione non accetta dati da inviare.' }, { status: 400, headers: cors(origin) });
-    }
-    if (body === 'incomplete') {
-      return Response.json({ error: 'Lettura della richiesta scaduta. Riprova.' }, { status: 408, headers: cors(origin) });
-    }
-    // Recent Firebase Auth and consumed limited-use App Check required.
-    // The UID always comes from the verified ID token.
-    const { uid } = await verifyDeletionRequester(request);
-    await createHealthDataErasureJob(uid);
-    await processHealthDataErasure(uid, Date.now() + 5_000);
-    const result = await readHealthDataErasureStatus(uid);
-    if (!result) throw new Error('Job non reperibile dopo creazione.');
-    return verifiedErasureResponse(result, origin);
+    return Response.json({ error: 'Metodo non disponibile.' },
+      { status: 405, headers: { ...cors(origin), allow: 'GET, OPTIONS' } });
   } catch (error) { return errorResponse(error, origin); }
 }
 
