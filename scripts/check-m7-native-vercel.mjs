@@ -114,8 +114,8 @@ if (vercelBackendBuild.includes('npm run build') || vercelBackendBuild.includes(
 }
 if (vercel.fluid !== true) failures.push('Vercel paused project must retain its prior reviewed compute setting until provider retirement');
 
-// This deployment hosts only trusted APIs. Never forward its root to the
-// retired Firebase Hosting site; Cloudflare is the public frontend.
+// A historical Vercel deployment may still be reachable. Its root must not
+// redirect to retired Firebase Hosting or publish the Cloudflare PWA.
 if (vercel.redirects?.some(item => item.source === '/' || item.destination?.includes('thelogbook.web.app'))) {
   failures.push('Backend-only Vercel must not redirect to the retired Firebase frontend');
 }
