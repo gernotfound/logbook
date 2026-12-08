@@ -155,7 +155,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** UI leggibile in system/light/dark, mobile e safe area; dialoghi tramite `GlobalDialog`/`useDialogStore`. Selettori Zustand stabili e nessuna mutazione dello store globale durante render/recovery React; `useRef(initialValue)` non è lazy initialization.
 - **MUST:** catalogo pubblico in sola lettura client; pubblicazioni reali richiedono input validi e conferma esplicita, senza automatismi legati alla release PWA. Fallback e rollback sono nel [Catalogo](.agents/rules/catalog-operations.md).
 
-**Provider ritirato:** il progetto Vercel è eliminato (readback 404, 08/12/2026). **MUST NOT** ricrearlo, eseguirvi deploy o utilizzarlo come fallback. `vercel.json` e M7 sono solo guardrail anti-reintroduzione. Firebase/Firestore e IAM richiedono un ritiro distinto ([guida](docs/operations/current-guide.md)).
+**Vercel eliminato (readback 404, 08/12/2026): MUST NOT** riattivare, usare come fallback o deployare. `vercel.json` e M7 sono guardrail anti-reintroduzione. Firebase/Firestore/IAM da ritirare separatamente ([guida](docs/operations/current-guide.md)).
 
 ## Firebase/App Check legacy
 
@@ -165,13 +165,13 @@ Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilit
 
 ## Branch, versione e PR
 
-1. **MUST:** branch dedicato da `main` verificato; mai push diretto/bypass su `main` né integrazioni o deploy Vercel.
+1. **MUST:** branch dedicato da `main` verificato; mai push diretto/bypass su `main`.
 2. **MUST:** aprire una PR draft quando esiste un insieme coerente da verificare; mantenerla draft durante sviluppo, CI e correzioni. Renderla pronta solo dopo la validazione finale e nei limiti del mandato.
 3. **MUST:** prima del candidato finale includere il bump applicativo previsto per lo squash merge: da `MAJOR.MINOR.PATCH` a `MAJOR.(MINOR+1).0`, con i due campi root di `package-lock.json` coerenti. Calcolarlo dal vero main remoto; non incrementare per ogni commit intermedio.
 4. **MUST:** un merge concorrente richiede controllo del delta, ricalcolo della versione e rivalidazione del nuovo SHA. Non applicare bump dopo la CI o un'eventuale review né introdurre commit automatici su main.
 5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; non imporre review indipendenti supplementari per prassi e rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
 
-Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`. `vercel.json` resta un guardrail anti-deploy Git, non un provider attivo.
+Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`.
 
 ## Validazione, rilascio e conclusione
 
