@@ -1,10 +1,10 @@
 import type { RefObject } from 'react';
 import type { UserCredential } from 'firebase/auth';
 import { auth, getRedirectResult } from '../../../src/lib/firebase';
-import { readAuthRedirectAttempt, readAuthRedirectMarker, tryRemoveAuthRedirectMarker } from '../../../src/lib/auth/authRedirectMarker';
-import { captureAuthAttemptGuard } from '../../../src/lib/auth/authAttemptGuard';
+import { readAuthRedirectAttempt, readAuthRedirectMarker, tryRemoveAuthRedirectMarker } from './authRedirectMarker';
+import { captureAuthAttemptGuard } from './authAttemptGuard';
 import { safeHardReload } from '../../../src/lib/sync/safeReload';
-import { confirmGuestMigrationCredential, readGuestMigrationTabReceipt, rejectGuestMigrationAuthWaiters } from '../../../src/lib/auth/guestMigrationIntent';
+import { confirmGuestMigrationCredential, readGuestMigrationTabReceipt, rejectGuestMigrationAuthWaiters } from './guestMigrationIntent';
 
 type RedirectRecoveryEnvironment = {
     visibility: () => DocumentVisibilityState;

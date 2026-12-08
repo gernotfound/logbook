@@ -162,7 +162,7 @@ import { auth } from '../src/lib/firebase';
 import { authenticatedIdentitySource } from '../src/lib/sync/authenticatedIdentitySource';
 import { installLegacyJournalWriter } from '../src/lib/sync/journalTransport';
 
-import { readGuestMigrationSyncRecovery } from '../src/lib/auth/guestMigrationSyncRecovery';
+import { readGuestMigrationSyncRecovery } from './fixtures/firebaseAuth/guestMigrationSyncRecovery';
 import { useAppStore } from '../src/store/useAppStore';
 import type { UserData } from '../src/types';
 

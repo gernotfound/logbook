@@ -13,7 +13,7 @@ import * as localRepository from '../../../src/lib/sync/localRepository';
 import { activateGuestSession, GUEST_SESSION_KEY, storageOwner } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { UserData } from '../../../src/types';
-import { beginGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationIntent';
+import { beginGuestMigrationIntent } from '../../fixtures/firebaseAuth/guestMigrationIntent';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 

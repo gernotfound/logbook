@@ -3,7 +3,7 @@ import type { User } from 'firebase/auth';
 import type { UserData } from '../../../src/types';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
-import { bindGuestMigrationIntentToUser, clearGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationIntent';
+import { bindGuestMigrationIntentToUser, clearGuestMigrationIntent } from './guestMigrationIntent';
 import { readBrowserValueStrict, removeBrowserValue } from '../../../src/lib/sync/browserStorage';
 import { isLegalConsentRequiredError } from '../../../src/lib/sync/replicateJournal';
 import { migrateGuestAccount } from './migrateGuestAccount';

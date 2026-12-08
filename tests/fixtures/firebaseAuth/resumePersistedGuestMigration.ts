@@ -8,7 +8,7 @@ import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutS
 import { recoverWorkoutDeviceIntent } from '../../../src/lib/sync/workoutDeviceIntent';
 import { readBrowserValueStrict, removeBrowserValue } from '../../../src/lib/sync/browserStorage';
 import { GUEST_SESSION_KEY } from '../../../src/lib/sync/sessionKeys';
-import { readGuestMigrationSyncWitness } from '../../../src/lib/auth/guestMigrationSyncRecovery';
+import { readGuestMigrationSyncWitness } from './guestMigrationSyncRecovery';
 import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
 import type { UserData } from '../../../src/types';
 

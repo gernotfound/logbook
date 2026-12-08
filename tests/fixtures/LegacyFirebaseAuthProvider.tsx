@@ -23,7 +23,7 @@ import {
     readBrowserValueStrict,
 } from '../../src/lib/sync/browserStorage';
 import { attachAuthRedirectRecovery } from './firebaseAuth/attachAuthRedirectRecovery';
-import { AWAITING_REDIRECT_KEY } from '../../src/lib/auth/authRedirectMarker';
+import { AWAITING_REDIRECT_KEY } from './firebaseAuth/authRedirectMarker';
 import { prepareForReload } from '../../src/lib/sync/reloadBarrier';
 import { prepareAuthenticatedLogout } from './firebaseAuth/prepareAuthenticatedLogout';
 import { useUnverifiedLocalContinuation } from './firebaseAuth/useUnverifiedLocalContinuation';
@@ -34,7 +34,7 @@ import { lockVault } from '../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../src/lib/sync/authenticatedIdentitySource';
 
 import { installLegacyHealthConsentIdentity } from '../../src/lib/healthConsentLegacyIdentity';
-import { readGuestMigrationSyncRecovery, markGuestMigrationSyncRecovery, clearGuestMigrationSyncRecovery } from '../../src/lib/auth/guestMigrationSyncRecovery';
+import { readGuestMigrationSyncRecovery, markGuestMigrationSyncRecovery, clearGuestMigrationSyncRecovery } from './firebaseAuth/guestMigrationSyncRecovery';
 
 import { readLegacyAuthenticatedIdentity, legacyJournalWriter } from './legacyAuthCallbacks';
 

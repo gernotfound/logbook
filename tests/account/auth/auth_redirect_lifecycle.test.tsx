@@ -7,7 +7,7 @@ import { useAuth } from '../../../src/hooks/useAuth';
 import { safeHardReload } from '../../../src/lib/sync/safeReload';
 import { sessionStorageMock } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { writeAuthRedirectMarker } from '../../../src/lib/auth/authRedirectMarker';
+import { writeAuthRedirectMarker } from '../../fixtures/firebaseAuth/authRedirectMarker';
 
 vi.mock('../../../src/lib/sync/safeReload', () => ({
   safeHardReload: vi.fn().mockResolvedValue(undefined),

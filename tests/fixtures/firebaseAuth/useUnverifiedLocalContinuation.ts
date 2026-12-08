@@ -1,7 +1,7 @@
 import { useCallback, type RefObject } from 'react';
 import { auth, signOut } from '../../../src/lib/firebase';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { captureAuthAttemptGuard } from '../../../src/lib/auth/authAttemptGuard';
+import { captureAuthAttemptGuard } from './authAttemptGuard';
 import { prepareForReload } from '../../../src/lib/sync/reloadBarrier';
 import { lockVault } from '../../../src/lib/sync/secureArchiveSession';
 import { userOwner } from '../../../src/lib/sync/session';
