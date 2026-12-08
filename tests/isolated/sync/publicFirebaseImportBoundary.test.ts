@@ -241,6 +241,123 @@ describe('public guest static import closure', () => {
             .not.toContain('watchAuthenticatedAccountActivity');
     });
 
+
+    it('does not reintroduce Firebase Auth entrypoints into supported client source', () => {
+        // These historical account flows remain test fixtures until their
+        // security invariants have equivalent Kinde/D1 coverage.
+        const retired = [
+                  [
+                            "src/contexts/AuthContext.tsx",
+                            "tests/fixtures/LegacyFirebaseAuthProvider.tsx"
+                  ],
+                  [
+                            "src/components/UI/LegacyGuestMigrationFailureGate.tsx",
+                            "tests/fixtures/LegacyGuestMigrationFailureGate.tsx"
+                  ],
+                  [
+                            "src/contexts/auth/attachAuthRedirectRecovery.ts",
+                            "tests/fixtures/firebaseAuth/attachAuthRedirectRecovery.ts"
+                  ],
+                  [
+                            "src/contexts/auth/bootstrapAuthenticatedSession.ts",
+                            "tests/fixtures/firebaseAuth/bootstrapAuthenticatedSession.ts"
+                  ],
+                  [
+                            "src/contexts/auth/consentLifecycle.ts",
+                            "tests/fixtures/firebaseAuth/consentLifecycle.ts"
+                  ],
+                  [
+                            "src/contexts/auth/googlePopup.ts",
+                            "tests/fixtures/firebaseAuth/googlePopup.ts"
+                  ],
+                  [
+                            "src/contexts/auth/googlePopup.test.ts",
+                            "tests/fixtures/firebaseAuth/googlePopup.test.ts"
+                  ],
+                  [
+                            "src/contexts/auth/guardAuthenticatedBootstrap.ts",
+                            "tests/fixtures/firebaseAuth/guardAuthenticatedBootstrap.ts"
+                  ],
+                  [
+                            "src/contexts/auth/loadAndDrainAuthenticatedData.ts",
+                            "tests/fixtures/firebaseAuth/loadAndDrainAuthenticatedData.ts"
+                  ],
+                  [
+                            "src/contexts/auth/loadAuthenticatedData.ts",
+                            "tests/fixtures/firebaseAuth/loadAuthenticatedData.ts"
+                  ],
+                  [
+                            "src/contexts/auth/migrateGuestAccount.ts",
+                            "tests/fixtures/firebaseAuth/migrateGuestAccount.ts"
+                  ],
+                  [
+                            "src/contexts/auth/prepareAuthenticatedLogout.ts",
+                            "tests/fixtures/firebaseAuth/prepareAuthenticatedLogout.ts"
+                  ],
+                  [
+                            "src/contexts/auth/resumePersistedGuestMigration.ts",
+                            "tests/fixtures/firebaseAuth/resumePersistedGuestMigration.ts"
+                  ],
+                  [
+                            "src/contexts/auth/startInitialGuestMigration.ts",
+                            "tests/fixtures/firebaseAuth/startInitialGuestMigration.ts"
+                  ],
+                  [
+                            "src/contexts/auth/useEmailAuthActions.ts",
+                            "tests/fixtures/firebaseAuth/useEmailAuthActions.ts"
+                  ],
+                  [
+                            "src/contexts/auth/useGoogleAuthActions.ts",
+                            "tests/fixtures/firebaseAuth/useGoogleAuthActions.ts"
+                  ],
+                  [
+                            "src/contexts/auth/useGuestMigrationRetry.ts",
+                            "tests/fixtures/firebaseAuth/useGuestMigrationRetry.ts"
+                  ],
+                  [
+                            "src/contexts/auth/useUnverifiedLocalContinuation.ts",
+                            "tests/fixtures/firebaseAuth/useUnverifiedLocalContinuation.ts"
+                  ],
+                  [
+                            "src/lib/auth/authAttemptGuard.ts",
+                            "tests/fixtures/firebaseAuth/authAttemptGuard.ts"
+                  ],
+                  [
+                            "src/lib/auth/authRedirectMarker.ts",
+                            "tests/fixtures/firebaseAuth/authRedirectMarker.ts"
+                  ],
+                  [
+                            "src/lib/auth/emailAuthError.ts",
+                            "tests/fixtures/firebaseAuth/emailAuthError.ts"
+                  ],
+                  [
+                            "src/lib/auth/guestMigrationIntent.ts",
+                            "tests/fixtures/firebaseAuth/guestMigrationIntent.ts"
+                  ],
+                  [
+                            "src/lib/auth/guestMigrationSyncRecovery.ts",
+                            "tests/fixtures/firebaseAuth/guestMigrationSyncRecovery.ts"
+                  ],
+                  [
+                            "src/lib/auth/passwordPolicy.ts",
+                            "tests/fixtures/firebaseAuth/passwordPolicy.ts"
+                  ],
+                  [
+                            "src/lib/auth/passwordPolicy.test.ts",
+                            "tests/fixtures/firebaseAuth/passwordPolicy.test.ts"
+                  ]
+        ] as const;
+        for (const [source, fixture] of retired) {
+            expect(existsSync(source), source).toBe(false);
+            expect(existsSync(fixture), fixture).toBe(true);
+        }
+        for (const source of [
+            'src/contexts/auth/legacyIdentityReader.ts',
+            'src/contexts/auth/legacyJournalWriter.ts',
+        ]) expect(existsSync(source), source).toBe(false);
+        expect(existsSync('tests/fixtures/legacyAuthCallbacks.ts')).toBe(true);
+    });
+
     it('keeps shared guest/auth and consent types independent of Firebase User', () => {
         for (const path of [
             'src/contexts/AuthContextDef.ts',

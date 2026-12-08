@@ -272,6 +272,63 @@ await test('blocks removal of a leaf from the canonical verification chain', t =
   mustFail(run(ctx), /Mandatory verification leaf removed/);
 });
 
+
+function retiredProviderFixture(t) {
+  const ctx = fixture(t);
+  save(ctx.root, 'scripts/check-m7-pwa-contract.mjs', 'export const pwaCheck = true;\n');
+  save(ctx.root, 'scripts/check-m7-native-vercel.mjs',
+    "// Keep the verified CI leaf name; the actual PWA contract is provider-neutral.\nimport './check-m7-pwa-contract.mjs';\n");
+  save(ctx.root, 'scripts/vercel-ignore-build-regressions.mjs',
+    "import { strict as assert } from 'node:assert';\nimport { test } from 'node:test';\nvoid test('cron', () => {\n  const env = '';\n  assert.doesNotMatch(env, /^CRON_SECRET\\\\s*=/m);\n});\n");
+  const pkg = read(ctx.root, 'package.json');
+  pkg.scripts['test:pwa:m7'] = 'node scripts/check-m7-native-vercel.mjs && node --test scripts/vercel-ignore-build-regressions.mjs';
+  pkg.scripts['verify:m8'] += ' && npm run test:pwa:m7';
+  save(ctx.root, 'package.json', pkg);
+  commit(ctx.root);
+  return { ...ctx, base: git(ctx.root, 'rev-parse', 'HEAD') };
+}
+
+function retireProviderFixture(ctx, { keepOldTest = false, changeChecker = false, weakenTest = false } = {}) {
+  rmSync(join(ctx.root, 'scripts/check-m7-native-vercel.mjs'));
+  const previous = readFileSync(join(ctx.root, 'scripts/vercel-ignore-build-regressions.mjs'), 'utf8');
+  const corrected = previous
+    .replace("/^CRON_SECRET\\\\s*=/m", "/^CRON_SECRET\\s*=/m")
+    .replace("  assert.doesNotMatch(env, /^CRON_SECRET\\s*=/m);", "  assert.doesNotMatch(env, /^CRON_SECRET\\s*=/m);\n  assert.match('CRON_SECRET = retired', /^CRON_SECRET\\s*=/m);");
+  save(ctx.root, 'scripts/retired-deployment-boundary-regressions.mjs',
+    weakenTest ? corrected.replace('  assert.match(', '  // assert.match(') : corrected);
+  if (!keepOldTest) rmSync(join(ctx.root, 'scripts/vercel-ignore-build-regressions.mjs'));
+  if (changeChecker) save(ctx.root, 'scripts/check-m7-pwa-contract.mjs', 'export const pwaCheck = false;\n');
+  const pkg = read(ctx.root, 'package.json');
+  pkg.scripts['test:pwa:m7'] = 'node scripts/check-m7-pwa-contract.mjs && node --test scripts/retired-deployment-boundary-regressions.mjs';
+  save(ctx.root, 'package.json', pkg);
+  commit(ctx.root);
+}
+
+await test('accepts verified direct PWA invocation and retained anti-reintroduction suite', t => {
+  const ctx = retiredProviderFixture(t);
+  retireProviderFixture(ctx);
+  const result = run(ctx);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+await test('rejects copied retired provider suite without removing its old entrypoint', t => {
+  const ctx = retiredProviderFixture(t);
+  retireProviderFixture(ctx, { keepOldTest: true });
+  mustFail(run(ctx), /Mandatory verification leaf removed/);
+});
+
+await test('rejects changed PWA checker during retirement of its wrapper', t => {
+  const ctx = retiredProviderFixture(t);
+  retireProviderFixture(ctx, { changeChecker: true });
+  mustFail(run(ctx), /Mandatory verification leaf removed/);
+});
+
+await test('rejects weakened anti-reintroduction assertions after renaming', t => {
+  const ctx = retiredProviderFixture(t);
+  retireProviderFixture(ctx, { weakenTest: true });
+  mustFail(run(ctx), /Mandatory verification leaf removed/);
+});
+
 function dedicatedLeafFixture(t) {
   const ctx = fixture(t);
   save(ctx.root, 'tests/m7_account_deletion_api.test.ts', "import { it, expect } from 'vitest';\nit('checks the deletion API', () => expect(1).toBe(1));\n");
