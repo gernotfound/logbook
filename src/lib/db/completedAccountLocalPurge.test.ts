@@ -20,8 +20,7 @@ import { purgeCompletedAccountLocalData } from './completedAccountLocalPurge';
 beforeEach(() => { vi.clearAllMocks(); });
 describe('provider-independent completed account local purge', () => {
     it('never purges a guest or an invalid account owner', async () => {
-        for (const owner of ['guest', '', 'user:']) {
-            if (owner === 'user:') continue; // An empty UID is rejected by the lower owner fence.
+        for (const owner of ['guest', '', 'other:uid']) {
             await expect(purgeCompletedAccountLocalData(owner)).rejects.toThrow();
         }
         expect(boundary.purge).not.toHaveBeenCalled();
