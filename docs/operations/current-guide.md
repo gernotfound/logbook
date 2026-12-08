@@ -4,7 +4,7 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
-## CF-09 — ritiro observer Firebase di cancellazione non montato (branch 08/12/2026)
+## CF-09 — ritiro observer Firebase di cancellazione non montato (PR draft #1726, candidato 08/12/2026)
 
 Verifica dei chiamanti: `AccountDeletionRecovery.tsx` non aveva ingressi nel bootstrap guest/Kinde e veniva importato soltanto dalla propria suite React. `deletionRecoveryDiagnostics.ts` era usato soltanto da quell'observer e dalla relativa suite. Eliminati i due moduli e i due test che esercitavano esclusivamente la UI non supportata; aggiornato il gate M7 contro la reintroduzione e l'inventario dei test critici. `resumeAccountDeletion`, marker e ricevute owner-scoped, controllo server `complete`, fallimento chiuso su marker corrotti e test di cancellazione effettiva restano presenti; nessuna pulizia remota o locale è stata eseguita. La cancellazione Kinde/Workers/D1 non utilizza questi componenti. Questo intervento **non** dimostra equivalenza funzionale globale, rilascio o GO fitness.
 
