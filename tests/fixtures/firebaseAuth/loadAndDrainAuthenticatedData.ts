@@ -1,11 +1,11 @@
-import { auth } from '../../lib/firebase';
-import { captureSessionForOwner, isCurrentSession, userOwner } from '../../lib/sync/session';
-import { useAppStore } from '../../store/useAppStore';
+import { auth } from '../../../src/lib/firebase';
+import { captureSessionForOwner, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
+import { useAppStore } from '../../../src/store/useAppStore';
 import { loadAuthenticatedData } from './loadAuthenticatedData';
 
 type DrainEnvironment = {
     load: typeof loadAuthenticatedData;
-    readLocal: typeof import('../../lib/sync/localRepository')['readLocal'];
+    readLocal: typeof import('../../../src/lib/sync/localRepository')['readLocal'];
     flush: () => Promise<unknown>;
     currentUid: () => string | null;
     isOnline: () => boolean;
@@ -13,7 +13,7 @@ type DrainEnvironment = {
 
 const productionEnvironment: DrainEnvironment = {
     load: loadAuthenticatedData,
-    readLocal: async owner => (await import('../../lib/sync/localRepository')).readLocal(owner),
+    readLocal: async owner => (await import('../../../src/lib/sync/localRepository')).readLocal(owner),
     flush: () => useAppStore.getState().flushPendingSyncs(),
     currentUid: () => auth.currentUser?.uid ?? null,
     isOnline: () => typeof navigator === 'undefined' || navigator.onLine,

@@ -1,6 +1,6 @@
-import { readBrowserValueStrict, removeBrowserValue, writeBrowserJson } from '../sync/browserStorage';
-import { GUEST_SESSION_KEY } from '../sync/sessionKeys';
-import { userOwner } from '../sync/owner';
+import { readBrowserValueStrict, removeBrowserValue, writeBrowserJson } from '../../../src/lib/sync/browserStorage';
+import { GUEST_SESSION_KEY } from '../../../src/lib/sync/sessionKeys';
+import { userOwner } from '../../../src/lib/sync/owner';
 
 // Both the UID and the precise guest generation belong to this handoff.
 // The random attempt id prevents a stale retry for the same UID from

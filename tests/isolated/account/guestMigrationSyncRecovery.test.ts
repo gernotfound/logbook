@@ -4,7 +4,7 @@ import {
     guestMigrationSyncRecoveryKey, readGuestMigrationSyncRecovery,
     readGuestMigrationSyncWitness, markGuestMigrationSyncRecovery,
     clearGuestMigrationSyncRecovery,
-} from '../../../src/lib/auth/guestMigrationSyncRecovery';
+} from '../../fixtures/firebaseAuth/guestMigrationSyncRecovery';
 import { GUEST_SESSION_KEY } from '../../../src/lib/sync/sessionKeys';
 
 describe('owner-scoped guest migration sync recovery', () => {

@@ -87,10 +87,10 @@ export const trialCases = {
   },
   "password-policy": {
     "mutate": [
-      "src/lib/auth/passwordPolicy.ts"
+      "tests/fixtures/firebaseAuth/passwordPolicy.ts"
     ],
     "testFiles": [
-      "src/lib/auth/passwordPolicy.test.ts"
+      "tests/fixtures/firebaseAuth/passwordPolicy.test.ts"
     ]
   },
   "sync-batching": {

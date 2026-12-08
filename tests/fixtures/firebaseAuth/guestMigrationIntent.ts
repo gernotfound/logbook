@@ -1,7 +1,7 @@
 import type { User, UserCredential } from 'firebase/auth';
-import { readBrowserValueStrict, removeBrowserValue, writeBrowserJson } from '../sync/browserStorage';
-import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
-import type { GuestMigrationPolicy } from '../../contexts/AuthContextDef';
+import { readBrowserValueStrict, removeBrowserValue, writeBrowserJson } from '../../../src/lib/sync/browserStorage';
+import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
+import type { GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef';
 
 // The shared record is a reservation, not proof that this tab initiated Auth.
 // Session storage survives a Google redirect / verification reload but does not

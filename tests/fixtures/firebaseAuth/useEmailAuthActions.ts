@@ -1,14 +1,14 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload } from '../../lib/firebase';
-import { useAppStore } from '../../store/useAppStore';
-import { captureSession, isCurrentSession } from '../../lib/sync/session';
-import { validatePasswordAgainstPolicy } from '../../lib/auth/passwordPolicy';
-import { describeEmailAuthError } from '../../lib/auth/emailAuthError';
-import { beginGuestMigrationIntent, clearGuestMigrationIntent, confirmGuestMigrationCredential, rejectGuestMigrationAuthWaiters } from '../../lib/auth/guestMigrationIntent';
-import { captureAuthAttemptGuard } from '../../lib/auth/authAttemptGuard';
-import { safeHardReload } from '../../lib/sync/safeReload';
-import type { UserData } from '../../types';
-import type { EmailVerificationRefreshResult, EmailVerificationSendResult, GuestMigrationPolicy } from '../AuthContextDef';
+import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload } from '../../../src/lib/firebase';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { captureSession, isCurrentSession } from '../../../src/lib/sync/session';
+import { validatePasswordAgainstPolicy } from './passwordPolicy';
+import { describeEmailAuthError } from './emailAuthError';
+import { beginGuestMigrationIntent, clearGuestMigrationIntent, confirmGuestMigrationCredential, rejectGuestMigrationAuthWaiters } from './guestMigrationIntent';
+import { captureAuthAttemptGuard } from './authAttemptGuard';
+import { safeHardReload } from '../../../src/lib/sync/safeReload';
+import type { UserData } from '../../../src/types';
+import type { EmailVerificationRefreshResult, EmailVerificationSendResult, GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef';
 
 type EmailAuthDependencies = {
     isGuestActiveStrict: () => boolean;

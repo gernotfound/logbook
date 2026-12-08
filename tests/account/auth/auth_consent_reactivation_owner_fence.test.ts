@@ -4,7 +4,7 @@ import { auth } from '../../../src/lib/firebase';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import { refreshHealthConsent } from '../../../src/lib/healthConsent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { createAuthConsentLifecycleHandlers } from '../../../src/contexts/auth/consentLifecycle';
+import { createAuthConsentLifecycleHandlers } from '../../fixtures/firebaseAuth/consentLifecycle';
 
 type LifecycleOptions = Partial<Pick<Parameters<typeof createAuthConsentLifecycleHandlers>[0],
   'isMounted' | 'isBootstrapInFlight'>>;

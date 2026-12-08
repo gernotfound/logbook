@@ -1,21 +1,21 @@
 import type { User } from 'firebase/auth';
-import type { GuestMigrationPolicy } from '../AuthContextDef';
-import type { SyncResult, UserData } from '../../types';
-import { DB } from '../../lib/db';
-import { isHealthConsentCloudWritable } from '../../lib/healthConsent';
-import { getDb } from '../../lib/firebase';
-import { UserDataSchema } from '../../lib/schema';
-import { hasUserData, mergeUserData } from '../../lib/merge';
-import { useAppStore } from '../../store/useAppStore';
-import { getCachedCatalog } from '../../lib/catalog/catalogService';
-import { replicateJournal } from '../../lib/sync/replicateJournal';
-import { requireCloudAccountDataKey } from '../../lib/sync/cloudAccountKeyAccess';
-import { captureSession, isCurrentSession, userOwner } from '../../lib/sync/session';
-import { markTabSnapshotClean } from '../../lib/sync/tabSnapshotCausality';
-import { getResolvedDefaultUserData } from './defaultUserData';
-import { checkpointFromCloudDocuments } from '../../lib/sync/replicaProtocol';
-import { claimReplicaCheckpoint, retireExpiredReplicas } from '../../lib/sync/firebaseReplicaProtocol';
-import { IncompleteCloudSnapshotError, type LocalEnvelope } from '../../lib/sync/localRepository';
+import type { GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef';
+import type { SyncResult, UserData } from '../../../src/types';
+import { DB } from '../../../src/lib/db';
+import { isHealthConsentCloudWritable } from '../../../src/lib/healthConsent';
+import { getDb } from '../../../src/lib/firebase';
+import { UserDataSchema } from '../../../src/lib/schema';
+import { hasUserData, mergeUserData } from '../../../src/lib/merge';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { getCachedCatalog } from '../../../src/lib/catalog/catalogService';
+import { replicateJournal } from '../../../src/lib/sync/replicateJournal';
+import { requireCloudAccountDataKey } from '../../../src/lib/sync/cloudAccountKeyAccess';
+import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
+import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
+import { getResolvedDefaultUserData } from '../../../src/contexts/auth/defaultUserData';
+import { checkpointFromCloudDocuments } from '../../../src/lib/sync/replicaProtocol';
+import { claimReplicaCheckpoint, retireExpiredReplicas } from '../../../src/lib/sync/firebaseReplicaProtocol';
+import { IncompleteCloudSnapshotError, type LocalEnvelope } from '../../../src/lib/sync/localRepository';
 
 class StaleGuestMigrationError extends Error {
     constructor() {
@@ -70,7 +70,7 @@ export async function migrateGuestAccount({ user, guestData, policy, setUserData
             return;
         }
         try {
-            const { readLocal } = await import('../../lib/sync/localRepository');
+            const { readLocal } = await import('../../../src/lib/sync/localRepository');
             assertCurrent();
             const preserved = await readLocal(user.uid);
             assertCurrent();
@@ -93,7 +93,7 @@ export async function migrateGuestAccount({ user, guestData, policy, setUserData
         setSyncing(true);
         cloudKey = await requireCloudAccountDataKey(user.uid, assertCloudAllowed);
         assertCloudAllowed();
-        const { hydrateLocal, commitLocal, readLocal } = await import('../../lib/sync/localRepository');
+        const { hydrateLocal, commitLocal, readLocal } = await import('../../../src/lib/sync/localRepository');
         assertCloudAllowed();
         // A fence installed during this scan invalidates its recovery evidence.
         // Never adopt a newer token returned by hydration after the read.
@@ -109,7 +109,7 @@ export async function migrateGuestAccount({ user, guestData, policy, setUserData
         const guestHasData = hasUserData(guestData);
         const prepareReplica = async (hydrated: LocalEnvelope): Promise<LocalEnvelope> => {
             assertCloudAllowed();
-            const { adoptReplicaCheckpoint, completeCloudIntegrityRecovery } = await import('../../lib/sync/localRepository');
+            const { adoptReplicaCheckpoint, completeCloudIntegrityRecovery } = await import('../../../src/lib/sync/localRepository');
             await retireExpiredReplicas(getDb(), user.uid, Date.now(), cloudAllowed);
             assertCloudAllowed();
             const checkpoint = checkpointFromCloudDocuments(cloudPayload?.cloudDocuments ?? new Map());
@@ -148,7 +148,7 @@ export async function migrateGuestAccount({ user, guestData, policy, setUserData
         // guest intentionally skips the transfer. Hydration is not cloud ACK.
         const finishWithoutGuestMerge = async (): Promise<SyncResult> => {
             await markLocalReady();
-            const { readLocal } = await import('../../lib/sync/localRepository');
+            const { readLocal } = await import('../../../src/lib/sync/localRepository');
             const beforeReplay = await readLocal(user.uid);
             assertCurrent();
             if (!beforeReplay) throw new Error('Archivio autenticato non disponibile dopo hydration.');
@@ -213,7 +213,7 @@ export async function migrateGuestAccount({ user, guestData, policy, setUserData
             || ['CloudDataIntegrityError', 'LegacyVersionError', 'FutureVersionError', 'ZodError'].includes(
                 error instanceof Error ? error.name : '',
             )) {
-            const { markCloudIntegrityBlocked, readLocal } = await import('../../lib/sync/localRepository');
+            const { markCloudIntegrityBlocked, readLocal } = await import('../../../src/lib/sync/localRepository');
             try {
                 if (await readLocal(user.uid)) {
                     assertCurrent();

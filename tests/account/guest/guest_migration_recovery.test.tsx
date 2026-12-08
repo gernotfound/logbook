@@ -6,14 +6,14 @@ import { get } from 'idb-keyval';
 
 import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
 import { DB } from '../../../src/lib/db';
-import { AuthProvider } from '../../../src/contexts/AuthContext';
+import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { UserDataSchema } from '../../../src/lib/schema';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { activateGuestSession, GUEST_SESSION_KEY, storageOwner } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { UserData } from '../../../src/types';
-import { beginGuestMigrationIntent } from '../../../src/lib/auth/guestMigrationIntent';
+import { beginGuestMigrationIntent } from '../../fixtures/firebaseAuth/guestMigrationIntent';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 

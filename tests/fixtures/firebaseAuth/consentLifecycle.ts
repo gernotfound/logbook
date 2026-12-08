@@ -1,10 +1,10 @@
 import type { User } from 'firebase/auth';
-import { auth, getDb, waitForPendingWrites } from '../../lib/firebase';
-import { isAccountDeletionPending } from '../../lib/sync/accountGate';
-import { refreshHealthConsent, isHealthConsentWritable, suspendHealthConsentCloudAccess } from '../../lib/healthConsent';
-import { useAppStore } from '../../store/useAppStore';
-import { isVaultUnlocked } from '../../lib/sync/secureArchiveSession';
-import { captureSession, isCurrentSession, userOwner } from '../../lib/sync/session';
+import { auth, getDb, waitForPendingWrites } from '../../../src/lib/firebase';
+import { isAccountDeletionPending } from '../../../src/lib/sync/accountGate';
+import { refreshHealthConsent, isHealthConsentWritable, suspendHealthConsentCloudAccess } from '../../../src/lib/healthConsent';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
+import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
 
 type ConsentLifecycleDependencies = {
     isMounted: () => boolean;

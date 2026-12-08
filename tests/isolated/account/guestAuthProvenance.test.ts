@@ -7,7 +7,7 @@ import {
     clearGuestMigrationIntent,
     confirmGuestMigrationCredential,
     rejectGuestMigrationAuthWaiters,
-} from '../../../src/lib/auth/guestMigrationIntent';
+} from '../../fixtures/firebaseAuth/guestMigrationIntent';
 
 const KEY = 'guest_migration_intent_v1';
 const user = { uid: 'same-account', email: 'same@example.test', providerData: [
@@ -118,7 +118,7 @@ describe('Auth result provenance for guest-to-account decisions', () => {
         // New realm, but the localStorage reservation and sessionStorage receipt
         // still exist (the same circumstance as reload or a duplicated tab).
         vi.resetModules();
-        const restarted = await import('../../../src/lib/auth/guestMigrationIntent');
+        const restarted = await import('../../fixtures/firebaseAuth/guestMigrationIntent');
         vi.useFakeTimers();
         const outcome = restarted.bindGuestMigrationIntentToUser(user)
             .then(() => 'unsafe-accepted', error => (error as Error).message);

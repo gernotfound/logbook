@@ -1,9 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { User } from 'firebase/auth';
-import { beginHealthConsentVerification } from '../../lib/healthConsent';
-import { rememberAuthenticatedOwner } from '../../lib/sync/authOwnerHint';
-import { userOwner } from '../../lib/sync/session';
-import { useAppStore } from '../../store/useAppStore';
+import { beginHealthConsentVerification } from '../../../src/lib/healthConsent';
+import { rememberAuthenticatedOwner } from '../../../src/lib/sync/authOwnerHint';
+import { userOwner } from '../../../src/lib/sync/session';
+import { useAppStore } from '../../../src/store/useAppStore';
 
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type BootstrapGateDependencies = {

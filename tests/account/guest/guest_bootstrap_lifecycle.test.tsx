@@ -5,7 +5,7 @@ import { registerLegacyGuestAuthTransitionCases } from './legacyGuestAuthTransit
 import { registerLegacyGuestPurgeRecoveryCases } from './legacyGuestPurgeRecoveryCases';
 import { describe, expect, beforeEach, afterEach, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
-import { AuthProvider } from '../../../src/contexts/AuthContext';
+import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { DB } from '../../../src/lib/db';
 import { purgeAllLocalUserData as purgeRealLocalUserData } from '../../../src/lib/db/db_account';
 import { useAuth } from '../../../src/hooks/useAuth';

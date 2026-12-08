@@ -9,7 +9,7 @@ let leases = 0;
 let epoch = 0;
 
 /**
- * The old Firebase writer belongs exclusively to a mounted AuthProvider.
+ * The old Firebase writer is owned solely by the test-only legacy AuthProvider.
  * Never load it from the shared Zustand sync slice used by guest and Kinde.
  */
 export function installLegacyJournalWriter(next: LegacyWriter): () => void {

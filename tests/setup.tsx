@@ -154,14 +154,15 @@ export const sessionStorageMock = storageMocks.sessionStorageMock;
 import { isActiveGuestSession, storageOwner } from '../src/lib/sync/session';
 import React from 'react';
 import { render, act } from '@testing-library/react';
-import { AuthProvider } from '../src/contexts/AuthContext';
-import { readLegacyAuthenticatedIdentity } from '../src/contexts/auth/legacyIdentityReader';
+import { AuthProvider } from './fixtures/LegacyFirebaseAuthProvider';
+import { readLegacyAuthenticatedIdentity, legacyJournalWriter } from './fixtures/legacyAuthCallbacks';
+
 import { AuthContext, defaultAuthContext } from '../src/contexts/AuthContextDef';
 import { auth } from '../src/lib/firebase';
 import { authenticatedIdentitySource } from '../src/lib/sync/authenticatedIdentitySource';
 import { installLegacyJournalWriter } from '../src/lib/sync/journalTransport';
-import { legacyJournalWriter } from '../src/contexts/auth/legacyJournalWriter';
-import { readGuestMigrationSyncRecovery } from '../src/lib/auth/guestMigrationSyncRecovery';
+
+import { readGuestMigrationSyncRecovery } from './fixtures/firebaseAuth/guestMigrationSyncRecovery';
 import { useAppStore } from '../src/store/useAppStore';
 import type { UserData } from '../src/types';
 

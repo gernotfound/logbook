@@ -1,14 +1,14 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { User } from 'firebase/auth';
-import type { UserData } from '../../types';
-import { useAppStore } from '../../store/useAppStore';
-import { draftRegistry } from '../../lib/utils/draftRegistry';
-import { bindGuestMigrationIntentToUser, clearGuestMigrationIntent } from '../../lib/auth/guestMigrationIntent';
-import { readBrowserValueStrict, removeBrowserValue } from '../../lib/sync/browserStorage';
-import { isLegalConsentRequiredError } from '../../lib/sync/replicateJournal';
+import type { UserData } from '../../../src/types';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
+import { bindGuestMigrationIntentToUser, clearGuestMigrationIntent } from './guestMigrationIntent';
+import { readBrowserValueStrict, removeBrowserValue } from '../../../src/lib/sync/browserStorage';
+import { isLegalConsentRequiredError } from '../../../src/lib/sync/replicateJournal';
 import { migrateGuestAccount } from './migrateGuestAccount';
-import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
-import type { GuestMigrationPolicy } from '../AuthContextDef';
+import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
+import type { GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef';
 
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type InitialMigrationDependencies = {

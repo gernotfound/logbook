@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from 'firebase/auth';
 import { auth } from '../../../src/lib/firebase';
 import { invalidateSession } from '../../../src/lib/sync/session';
-import { loadAndDrainAuthenticatedData } from '../../../src/contexts/auth/loadAndDrainAuthenticatedData';
-import type { loadAuthenticatedData } from '../../../src/contexts/auth/loadAuthenticatedData';
+import { loadAndDrainAuthenticatedData } from '../../fixtures/firebaseAuth/loadAndDrainAuthenticatedData';
+import type { loadAuthenticatedData } from '../../fixtures/firebaseAuth/loadAuthenticatedData';
 
 const mocks = {
     load: vi.fn<typeof loadAuthenticatedData>(),

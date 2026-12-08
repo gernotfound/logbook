@@ -1,9 +1,9 @@
-import { auth } from '../../lib/firebase';
-import { useAppStore } from '../../store/useAppStore';
-import { useDialogStore } from '../../store/useDialogStore';
-import { captureSession, isCurrentSession, userOwner } from '../../lib/sync/session';
-import { classifySyncFailure } from '../../lib/sync/syncFailure';
-import { SyncTimeoutError } from '../../lib/db/db_core';
+import { auth } from '../../../src/lib/firebase';
+import { useAppStore } from '../../../src/store/useAppStore';
+import { useDialogStore } from '../../../src/store/useDialogStore';
+import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
+import { classifySyncFailure } from '../../../src/lib/sync/syncFailure';
+import { SyncTimeoutError } from '../../../src/lib/db/db_core';
 
 const LOGOUT_SYNC_CHECK_TIMEOUT_MS = 5000;
 
@@ -27,7 +27,7 @@ export async function prepareAuthenticatedLogout(
     // Refresh the latter after any async boundary that can change this decision.
     const readDurablePending = async (): Promise<boolean | null> => {
         try {
-            const { readLocal } = await import('../../lib/sync/localRepository');
+            const { readLocal } = await import('../../../src/lib/sync/localRepository');
             const envelope = await readLocal(userOwner(initialUid));
             if (!stillCurrent()) return null;
             if (envelope?.cloudIntegrityFence) {
@@ -54,7 +54,7 @@ export async function prepareAuthenticatedLogout(
     if (!isSafe) {
         try {
             const { waitForPendingWrites } = await import('firebase/firestore');
-            const { getDb } = await import('../../lib/firebase');
+            const { getDb } = await import('../../../src/lib/firebase');
 
             const timeoutPromise = new Promise((_, reject) => setTimeout(
                 () => reject(new SyncTimeoutError('Controllo sincronizzazione logout scaduto')),
@@ -101,7 +101,7 @@ export async function prepareAuthenticatedLogout(
 
         if (action === 'export') {
             try {
-                const { Exporter } = await import('../../lib/export');
+                const { Exporter } = await import('../../../src/lib/export');
                 if (!stillCurrent()) return null;
                 const currentState = useAppStore.getState().userData;
                 if (!currentState) throw new Error('Nessuna copia corrente in memoria.');

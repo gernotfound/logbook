@@ -75,7 +75,7 @@ export async function loadModules() {
         await import('../../../src/lib/sync/authenticatedIdentitySource');
     authenticatedIdentitySource.install(() => authState.currentUser);
     const [{ loadAuthenticatedData }, { readLocal, initializeLocal, commitDomainOperations }, { invalidateSession }, { createAndMigrateVault }] = await Promise.all([
-        import('../../../src/contexts/auth/loadAuthenticatedData'),
+        import('../../fixtures/firebaseAuth/loadAuthenticatedData'),
         import('../../../src/lib/sync/localRepository'),
         import('../../../src/lib/sync/session'),
         import('../../../src/lib/sync/secureArchiveMigration'),
