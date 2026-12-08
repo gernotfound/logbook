@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro degli ingressi server Firebase rimasti senza chiamanti (PR #1726, candidato)
+
+L'audit degli export ha individuato dopo il taglio `api/` tre ingressi Firebase ormai solo storici: il progress/readback HTTP account `progressAndReadStatus`, l'accettazione iniziale `recordInitialHealthConsentAcceptance` e la scansione cron `listRecoverableHealthErasures`. Eliminati dal codice candidato. Gli helper UID, retention budget, validator di accettazione e classi errore usati ancora *dentro* il server rimangono, ma non sono più API pubbliche. Restano le transazioni di revoca/riaccettazione server, il runner e la verifica di erasure/retention testati come invarianti storici. Non sostituire i loro test con sole risposte HTTP artificiali né dichiararli un servizio attivo.
+
 ## CF-09 — ritiro coordinato delle quattro Function Vercel in Git (PR #1726, candidato 08/12/2026)
 
 **Codice sul solo branch draft:** dopo il taglio della Function sanitaria, anche `api/health-consent.ts`, `api/account-deletion.ts` e `api/account-deletion-cron.ts` sono stati ritirati insieme. `vercel.json` ha `functions: {}`, `crons: []` e mantiene `git.deploymentEnabled: false`, il build isolato e il blocco dell'origin legacy. Non sono state create API sostitutive finte né instradati account Kinde verso Firebase. La PWA pubblica già usa guest e Kinde identity-only; eventuali percorsi Firebase conservati nel repository e nei test **non** hanno più un servizio Vercel futuro garantito da questi sorgenti.

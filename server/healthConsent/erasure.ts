@@ -36,7 +36,7 @@ export type PublicErasureStatus = {
   error?: string;
 };
 
-export class HealthDataErasureConflict extends Error {
+class HealthDataErasureConflict extends Error {
   constructor(message = 'La revoca deve essere confermata prima della cancellazione dei dati.') {
     super(message);
     this.name = 'HealthDataErasureConflict';
@@ -301,27 +301,6 @@ export async function processHealthDataErasure(uid: string, deadlineMs: number):
     } catch { /* Preserve lease and original failure for recovery. */ }
     return 'failed';
   }
-}
-
-export async function listRecoverableHealthErasures(limitCount = 12): Promise<string[]> {
-  const boundedLimit = Math.max(1, Math.min(50, Math.floor(limitCount)));
-  const db = adminDb().collection(JOB_COLLECTION);
-  const [active, failed] = await Promise.all([
-    db.where('status', 'in', ['requested', 'deleting', 'verifying'])
-      .orderBy('updatedAt', 'asc').limit(boundedLimit).get(),
-    db.where('status', '==', 'failed').where('retryable', '==', true)
-      .orderBy('updatedAt', 'asc').limit(boundedLimit).get(),
-  ]);
-  // Order globally by oldest work, not alphabetic UID. A large retryable
-  // population must not indefinitely starve later account requests.
-  const unique = new Map<string, { id: string; updatedAt: number }>();
-  for (const item of [...active.docs, ...failed.docs]) {
-    const updatedAt = (item.data().updatedAt as Timestamp | undefined)?.toMillis?.() ?? 0;
-    unique.set(item.id, { id: item.id, updatedAt });
-  }
-  return [...unique.values()]
-    .sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id))
-    .slice(0, boundedLimit).map(item => item.id);
 }
 
 /** Keep only 30 days of the full receipt; the minimal erasure epoch remains in consent evidence. */

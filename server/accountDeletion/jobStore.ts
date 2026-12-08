@@ -63,7 +63,7 @@ export function validateReceipt(receipt: unknown): string {
   return receipt;
 }
 
-export function validateUid(uid: unknown): string {
+function validateUid(uid: unknown): string {
   if (typeof uid !== 'string' || uid.length < 1 || uid.length > 128 || uid.includes('/')) {
     throw new Error('Identificativo account non valido.');
   }

@@ -8,7 +8,7 @@ const RETENTION_SAFETY_BUFFER_MS = 8_000;
 const INELIGIBLE_RECEIPT_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const ACCOUNT_DELETION_COMPLETED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-export const ACCOUNT_DELETION_RETENTION_PAGE_SIZE = 400;
+const ACCOUNT_DELETION_RETENTION_PAGE_SIZE = 400;
 
 /** Ephemeral pagination state for a single cron run; no user data is persisted. */
 export interface AccountDeletionRetentionPage {
