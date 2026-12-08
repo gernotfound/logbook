@@ -13,7 +13,7 @@ createRoot(root).render(
     <React.StrictMode>
         <ErrorBoundary>
             <GuestOnlyAuthProvider>
-                <KindeAccountSessionProvider mode="fitness">
+                <KindeAccountSessionProvider mode="fitness" guestTransferIssuerOrigin="https://synthetic-kinde.example">
                     <App />
                 </KindeAccountSessionProvider>
             </GuestOnlyAuthProvider>

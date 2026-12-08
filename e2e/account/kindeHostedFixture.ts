@@ -20,6 +20,7 @@ export async function withKindeHostedPwa<T>(
         tokenExchanges: () => number; receipts: () => number; oauthStatuses: readonly OAuthStatus[];
         setSubject: (subject: string) => void;
     }) => Promise<T>,
+    { guestTransfer = false }: { guestTransfer?: boolean } = {},
 ): Promise<T> {
     const client = await buildClient('account-app');
     const provider = await createKindeHttpFixture();
@@ -37,7 +38,7 @@ export async function withKindeHostedPwa<T>(
                 outgoing.writeHead(404).end();
                 return;
             }
-            const location = provider.authorizeBrowser(url, server.origin);
+            const location = provider.authorizeBrowser(url, guestTransfer ? ORIGIN : server.origin);
             outgoing.writeHead(303, { Location: location, 'Cache-Control': 'no-store' }).end();
         });
         const browserIssuer = new URL(issuerListening.origin);
@@ -87,7 +88,7 @@ export async function withKindeHostedPwa<T>(
             const cookies = response.headers.getSetCookie();
             if (cookies.length > 0) outgoingHeaders['set-cookie'] = cookies;
             const location = response.headers.get('location');
-            if (location) {
+            if (location && !guestTransfer) {
                 const target = new URL(location, ORIGIN);
                 if (target.origin === ORIGIN) {
                     outgoingHeaders.location = new URL(target.pathname + target.search, origin).href;
@@ -103,16 +104,25 @@ export async function withKindeHostedPwa<T>(
                 serviceWorkers: 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
             });
             contexts.push(context);
-            await context.route('**/*', route => {
+            await context.route('**/*', async route => {
                 const request = route.request();
                 const url = new URL(request.url());
-                const permitted = url.origin === listening.origin
-                    || (url.origin === browserIssuer.origin && url.pathname === '/oauth2/auth'
-                        && request.isNavigationRequest());
-                return permitted ? route.continue() : route.abort('blockedbyclient');
+                const isApp = url.origin === (guestTransfer ? ORIGIN : listening.origin);
+                const isIssuer = url.origin === (guestTransfer ? ISSUER : browserIssuer.origin)
+                    && url.pathname === '/oauth2/auth' && request.isNavigationRequest();
+                if (!isApp && !isIssuer) return route.abort('blockedbyclient');
+                if (!guestTransfer) return route.continue();
+                // The guest client checks portless app and issuer origins, including
+                // the callback URL in the worker's JSON. The virtual hosts are never
+                // contacted: keep browser origins and forward only to loopback TLS.
+                const target = new URL(url.pathname + url.search, isApp ? listening.origin : issuerListening.origin);
+                const response = await route.fetch({
+                    url: target.href, headers: await request.allHeaders(), maxRedirects: 0,
+                });
+                return route.fulfill({ response });
             });
             const page = await context.newPage();
-            await page.goto(listening.origin);
+            await page.goto(guestTransfer ? ORIGIN : listening.origin);
             return page;
         };
         const first = await createDevice();

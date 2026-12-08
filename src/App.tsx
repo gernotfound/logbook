@@ -80,7 +80,8 @@ function App() {
 
 function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
   const { currentUser, loading, isGuest, guestMigrationStatus, retryGuestMigration, legacyGuestMigrationRecovery, emailVerificationRequired, loginAsGuest } = useAuth();
-  const kindeFitnessCandidate = useSharedKindeAccountSession()?.mode === 'fitness';
+  const kindeSession = useSharedKindeAccountSession();
+  const kindeFitnessCandidate = kindeSession?.mode === 'fitness';
   const healthConsentStatus = useSyncExternalStore(subscribeHealthConsent, () => currentUser ? currentHealthConsentStatus(currentUser.uid) : isGuest ? getGuestHealthConsentStatus() : currentHealthConsentStatus(undefined), () => 'checking' as const);
   useEffect(() => {
     if (!currentUser || isGuest || emailVerificationRequired) return;
@@ -334,7 +335,8 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
       {showConsentOverlay && <ConsentOverlay />}
       {guestLoginOverlayVisible && (
         <div id="auth-overlay" style={{ zIndex: 10001 }}>
-          <GuestKindeTransitionGate onClose={closeGuestLogin} />
+          <GuestKindeTransitionGate onClose={closeGuestLogin}
+            candidateIssuerOrigin={kindeFitnessCandidate ? kindeSession.guestTransferIssuerOrigin : undefined} />
         </div>
       )}
       {isGuest && <GuestBanner onLogin={openGuestLogin} />}

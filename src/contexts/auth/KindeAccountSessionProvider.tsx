@@ -5,8 +5,10 @@ import { KindeAccountSessionContext, type KindeAccountMode } from './kindeAccoun
 
 /** One observer for either view; selecting the account flow is not a grant.
  * Its fitness realm still needs verified consent, owner, vault and replica. */
-export function KindeAccountSessionProvider({ children, mode = 'identity' }: {
-    children: ReactNode; mode?: KindeAccountMode;
+export function KindeAccountSessionProvider({
+    children, mode = 'identity', guestTransferIssuerOrigin,
+}: {
+    children: ReactNode; mode?: KindeAccountMode; guestTransferIssuerOrigin?: string;
 }) {
     const { isGuest } = useAuth();
     const identityOnly = mode === 'identity';
@@ -18,7 +20,9 @@ export function KindeAccountSessionProvider({ children, mode = 'identity' }: {
         candidateActivityEnabled: !identityOnly,
     });
     return (
-        <KindeAccountSessionContext.Provider value={{ ...session, mode }}>
+        <KindeAccountSessionContext.Provider value={{
+            ...session, mode, guestTransferIssuerOrigin: identityOnly ? undefined : guestTransferIssuerOrigin,
+        }}>
             {children}
         </KindeAccountSessionContext.Provider>
     );
