@@ -33,14 +33,14 @@ describe('Firebase health-erasure legacy receipt API', () => {
   });
 
   it.each([
-    ['empty POST', request('POST')],
-    ['query-selector POST', new Request('https://backend.example/api/health-data-erasure?uid=other', {
+    { label: 'empty POST', input: request('POST') },
+    { label: 'query-selector POST', input: new Request('https://backend.example/api/health-data-erasure?uid=other', {
       method: 'POST', headers: { origin: 'https://thelogbook.web.app' },
-    })],
-    ['payload POST', new Request('https://backend.example/api/health-data-erasure', {
+    }) },
+    { label: 'payload POST', input: new Request('https://backend.example/api/health-data-erasure', {
       method: 'POST', headers: { origin: 'https://thelogbook.web.app' }, body: '{"action":"purge"}',
-    })],
-  ])('retired %s returns 405 before identity, storage or job work', async (_label, input) => {
+    }) },
+  ])('retired $label returns 405 before identity, storage or job work', async ({ input }) => {
     const response = await POST(input);
     expect(response.status).toBe(405);
     expect(response.headers.get('cache-control')).toBe('no-store');
