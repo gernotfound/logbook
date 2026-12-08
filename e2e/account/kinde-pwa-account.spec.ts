@@ -193,7 +193,6 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await transition.getByRole('button', { name: 'Prepara copia cifrata per il nuovo account' }).click();
             await transition.getByRole('button', { name: 'Verifica le due copie cifrate' }).click();
             await transition.getByRole('button', { name: 'Passa all’account conservando i dati ospite' }).click();
-            await transition.getByRole('button', { name: 'Ricarica per continuare nell’account' }).click();
         });
 
         await test.step('Confirm D1 transfer and verify both profiles', async () => {
