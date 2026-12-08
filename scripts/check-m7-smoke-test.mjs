@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { listRetiredApiEntries } from './retired-provider-api-surface.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { validateErasureCandidate } from './check-cloudflare-erasure-candidate.mjs';
@@ -14,7 +15,7 @@ export function validateRetiredProviderSource({
   if (hasConfig) failures.push('Vercel configuration must remain absent');
   if (hasBuildPreparer) failures.push('Vercel backend build must remain absent');
   if (hasGitSelector) failures.push('Vercel Git selector must remain absent');
-  if (apiFiles.some(name => /\.[cm]?[jt]sx?$/.test(name))) {
+  if (apiFiles.some(name => name.startsWith('@symlink:') || /\.[cm]?[jt]sx?$/.test(name))) {
     failures.push('Vercel API Functions must remain absent');
   }
   return failures;
@@ -25,7 +26,7 @@ export async function smokeRetiredProviderAndCloudflareCandidate() {
     hasConfig: existsSync('vercel.json'),
     hasBuildPreparer: existsSync('scripts/prepare-vercel-backend-static.mjs'),
     hasGitSelector: existsSync('scripts/vercel-ignore-build.mjs'),
-    apiFiles: existsSync('api') ? readdirSync('api') : [],
+    apiFiles: listRetiredApiEntries(),
   });
   const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
   const gate = JSON.parse(readFileSync('cloudflare/auth/wrangler.isolated.jsonc', 'utf8'));

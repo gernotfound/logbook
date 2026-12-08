@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
+import { listRetiredApiEntries } from './retired-provider-api-surface.mjs';
 
 const failures = [];
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -30,10 +31,10 @@ if (!navigationDenylist.includes("/^\\/__\\//")) failures.push('service worker S
 // The deleted Vercel project cannot be used as rollback. Reject any new
 // deployable source or platform configuration instead of preserving an inert
 // build as though the provider still existed.
-const apiEntrypoints = existsSync('api')
-  ? readdirSync('api').filter(name => /\.[cm]?[jt]sx?$/.test(name))
-  : [];
-if (apiEntrypoints.length !== 0) failures.push('retired provider must not regain API Functions');
+const apiEntrypoints = listRetiredApiEntries();
+if (apiEntrypoints.some(name => name.startsWith('@symlink:') || /\.[cm]?[jt]sx?$/.test(name))) {
+  failures.push('retired provider must not regain API Functions or symlinked routes');
+}
 for (const path of ['vercel.json', 'scripts/prepare-vercel-backend-static.mjs']) {
   if (existsSync(path)) failures.push('retired Vercel build configuration reintroduced: ' + path);
 }

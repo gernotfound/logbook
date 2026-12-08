@@ -11,6 +11,8 @@ void test('each independently restored Vercel source fails the retirement contra
     { hasGitSelector: true },
     { apiFiles: ['account-deletion.ts'] }, { apiFiles: ['health-consent.ts'] },
     { apiFiles: ['account-deletion-cron.js'] },
+    { apiFiles: ['nested/handler.ts'] },
+    { apiFiles: ['@symlink:handlers'] },
   ];
   for (const candidate of originals) {
     assert.notDeepEqual(validateRetiredProviderSource(candidate), [], JSON.stringify(candidate));
