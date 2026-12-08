@@ -7,7 +7,7 @@
 - **Contatto privacy dichiarato:** thelogbook.privacy@gmail.com. Il PO ne ha confermato il funzionamento il 5/11/2026; non è verificato il monitoraggio regolare, il presidio sostitutivo né il ciclo di cancellazione delle email. La casella è **Gmail consumer**, non un servizio con DPA Google Workspace attestato.
 - **Confine pubblico osservato nel repository:** pagine e gateway Kinde **identity-only**. Funzioni fitness cloud, consenso trusted D1, export rights-only e cancellazione Kinde-last sono candidati senza GO integrato. Non rappresentare le capacità di codice, CI o test locali come esiti Production.
 - **Guest:** archivio locale gestito sul dispositivo; distinguere capacità effettive di esportazione e cancellazione del dispositivo dall'assistenza del titolare. Non affermare di poter leggere o cancellare da remoto un archivio guest.
-- **Legacy:** i percorsi Firebase/Firestore/Vercel ancora presenti nel codice non definiscono la procedura del nuovo servizio; eventuali dati legacy richiederebbero inventario e mandato separati, non una migrazione automatica.
+- **Legacy:** il codice Firebase/Firestore legacy e gli endpoint del provider eliminato non definiscono la procedura del nuovo servizio; eventuali residui remoti richiedono inventario e mandato separati, non una migrazione automatica.
 
 ## Ricezione, apertura e scadenze
 
