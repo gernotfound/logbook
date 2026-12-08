@@ -165,3 +165,17 @@ export function resetHealthErasureFixture(fixture: HealthErasureMockFixture): vo
   fixture.records.set('users/b', { profile: { height: 180 } });
   fixture.records.set('users/b/history_months/2026-09', { history: [5] });
 }
+
+// Exercise the production transaction writer instead of the retired standalone
+// Firebase manual job creator. The mock commits the staged job atomically.
+export async function enqueueRevokedHealthErasureJob(fixture: HealthErasureMockFixture, uid: string): Promise<void> {
+  const consent = fixture.records.get(consentPath(uid));
+  if (consent?.status !== 'withdrawn' || !Number.isSafeInteger(consent.revision) || (consent.revision as number) < 1) {
+    throw new Error('Revoca sanitaria non attestata nella fixture.');
+  }
+  const { queueHealthDataErasureInTransaction } = await import('../../server/healthConsent/erasure');
+  const db = makeHealthErasureAdminMock(fixture).adminDb();
+  await db.runTransaction(async tx => {
+    queueHealthDataErasureInTransaction(tx as never, uid, consent.revision as number, fixture.records.get(markerPath(uid)));
+  });
+}

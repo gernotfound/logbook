@@ -4,6 +4,10 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+## CF-09 — ritiro del writer manuale erasure Firebase dopo la Function (PR #1726, candidato)
+
+Il server legacy `server/healthConsent/erasure.ts` conteneva ancora `createHealthDataErasureJob` per l'ormai ritirata POST manuale. Non vi sono più chiamanti applicativi: la revoca `recordHealthConsentWithdrawal` accoda il job tramite `queueHealthDataErasureInTransaction` nella stessa transazione in cui modifica il consenso. Il writer separato è stato rimosso; le suite erasure, lease e retention ora preparano il job tramite il vero accodatore transazionale, conservando i test su errore, retry, stati corrotti, ownership, retention e ricevute. Questo intervento sul codice non altera eventuali Functions già distribuite.
+
 ## CF-09 — ritiro integrale endpoint erasure legacy senza chiamanti (PR #1726, candidato)
 
 Audit diretto: il solo chiamante di `purgeCompletedHealthDataLocal` era la suite isolata legacy, non la PWA guest/Kinde. La verifica locale di receipt su `healthDataErasure.ts`/trasporto GET non ha altri ingressi. Nel candidato sono ritirati `api/health-data-erasure.ts`, i due moduli browser, il metodo inutilizzato di `db_account.ts` e i test esclusivamente dedicati. Conservate le prove cross-owner e di resume purge nel test isolato, i test di revoca e job Firestore lato server e quelli Kinde/D1. In Vercel non sarà più registrata questa Function dopo un'eventuale distribuzione autorizzata; eliminare codice in branch non modifica route/provider live. La revoca legacy in `api/health-consent.ts` accoda ancora erasure atomicamente, mentre l'endpoint per consultare lo status non esiste più nel candidato: percorsi Firebase pre-lancio non devono essere riattivati. La verifica di equivalenza Kinde/D1 e il GO Production restano separati.

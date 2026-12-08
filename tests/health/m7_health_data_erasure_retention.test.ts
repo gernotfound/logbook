@@ -14,16 +14,16 @@ vi.mock('../../server/accountDeletion/firebaseAdmin', async () => {
 });
 
 import { Timestamp } from 'firebase-admin/firestore';
-import { createHealthDataErasureJob, processHealthDataErasure, readHealthDataErasureStatus, purgeExpiredCompletedHealthErasures } from '../../server/healthConsent/erasure';
+import { processHealthDataErasure, readHealthDataErasureStatus, purgeExpiredCompletedHealthErasures } from '../../server/healthConsent/erasure';
 import { recordHealthConsentReacceptance, recordHealthConsentWithdrawal } from '../../server/healthConsent/withdrawal';
 import { LEGAL_VERSIONS } from '../../src/lib/legalVersions';
-import { resetHealthErasureFixture, consentPath, markerPath } from './healthErasureJobFixture';
+import { resetHealthErasureFixture, enqueueRevokedHealthErasureJob, consentPath, markerPath } from './healthErasureJobFixture';
 
 beforeEach(() => resetHealthErasureFixture(fixture));
 
 describe('trusted data-only erasure receipt retention', () => {
   it('retires a completed receipt only after its erasure epoch is durably attested', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('complete');
     const job = fixture.records.get(markerPath('a'))!;
     job.purgeAfter = Timestamp.fromMillis(Date.now() - 1);
@@ -42,7 +42,7 @@ describe('trusted data-only erasure receipt retention', () => {
     'foreign-consent-owner', 'missing-completion-epoch',
     'inconsistent-completion-epoch', 'consent-before-completion',
   ] as const)('preserves a receipt when retention proof has %s', async scenario => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30_000)).toBe('complete');
     const job = fixture.records.get(markerPath('a'))!;
     const consent = fixture.records.get(consentPath('a'))!;
@@ -72,7 +72,7 @@ describe('trusted data-only erasure receipt retention', () => {
     'orphaned-account-key', 'invalid-consent-status', 'active-without-new-epoch',
     'active-without-acceptance-proof',
   ] as const)('preserves an expired receipt with %s until the trusted state is repaired', async scenario => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30_000)).toBe('complete');
     const consent = fixture.records.get(consentPath('a'))!;
     const validConsent = { ...consent };
@@ -102,7 +102,7 @@ describe('trusted data-only erasure receipt retention', () => {
   });
 
   it('retires an old completed receipt after a newer explicit consent', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30_000)).toBe('complete');
     await recordHealthConsentReacceptance('a', {
       acceptedTerms: true, acceptedHealthData: true,
@@ -118,7 +118,7 @@ describe('trusted data-only erasure receipt retention', () => {
   });
 
   it('recovers owner-scoped completion proof after the 30-day receipt expires and never reenqueues it', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30_000)).toBe('complete');
     fixture.records.get(markerPath('a'))!.purgeAfter = Timestamp.fromMillis(Date.now() - 1);
     expect(await purgeExpiredCompletedHealthErasures(Date.now() + 30_000)).toBe(1);
@@ -126,9 +126,8 @@ describe('trusted data-only erasure receipt retention', () => {
     expect(await readHealthDataErasureStatus('a')).toEqual({
       status: 'complete', complete: true, localPurgeAuthorized: true,
     });
-    await createHealthDataErasureJob('a');
-    expect(fixture.records.has(markerPath('a'))).toBe(false);
     expect(await recordHealthConsentWithdrawal('a', 3)).toEqual({ status: 'withdrawn', revision: 4 });
+    expect(fixture.records.has(markerPath('a'))).toBe(false);
     expect(fixture.records.has(markerPath('a'))).toBe(false);
     expect(fixture.records.get(consentPath('a'))).toMatchObject({
       uid: 'a', status: 'withdrawn', revision: 4, erasedBeforeRevision: 3,
@@ -136,7 +135,7 @@ describe('trusted data-only erasure receipt retention', () => {
   });
 
   it('rejects expired completion proof with a foreign owner, unexpected key or new consent cycle', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30_000)).toBe('complete');
     fixture.records.get(markerPath('a'))!.purgeAfter = Timestamp.fromMillis(Date.now() - 1);
     expect(await purgeExpiredCompletedHealthErasures(Date.now() + 30_000)).toBe(1);
@@ -250,7 +249,7 @@ describe('trusted data-only erasure receipt retention', () => {
   });
 
   it('never authorizes local purge using a receipt from a prior reaccepted generation', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('complete');
     const acceptance = {
       acceptedTerms: true as const, acceptedHealthData: true as const,

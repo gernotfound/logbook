@@ -13,24 +13,24 @@ vi.mock('../../server/accountDeletion/firebaseAdmin', async () => {
   return makeHealthErasureAdminMock(fixture);
 });
 
-import { createHealthDataErasureJob, processHealthDataErasure, readHealthDataErasureStatus } from '../../server/healthConsent/erasure';
-import { resetHealthErasureFixture, consentPath, markerPath } from './healthErasureJobFixture';
+import { queueHealthDataErasureInTransaction, processHealthDataErasure, readHealthDataErasureStatus } from '../../server/healthConsent/erasure';
+import { resetHealthErasureFixture, enqueueRevokedHealthErasureJob, consentPath, markerPath } from './healthErasureJobFixture';
 
 beforeEach(() => resetHealthErasureFixture(fixture));
 
 describe('trusted data-only erasure lease and interrupted recovery', () => {
-  it('denies new requests while consent is active or full account deletion is pending', async () => {
-    fixture.records.get(consentPath('a'))!.status = 'active';
-    await expect(createHealthDataErasureJob('a')).rejects.toThrow('revoca');
-    expect(fixture.records.has(markerPath('a'))).toBe(false);
-    fixture.records.get(consentPath('a'))!.status = 'withdrawn';
-    fixture.records.set('account_deletions/a', { uid: 'a', status: 'requested' });
-    await expect(createHealthDataErasureJob('a')).rejects.toThrow('account');
+  it('rejects invalid or foreign generation before the revocation transaction can queue a job', () => {
+    const tx = { set: vi.fn() };
+    expect(() => queueHealthDataErasureInTransaction(tx as never, 'a', 0, undefined)).toThrow('Revisione');
+    expect(() => queueHealthDataErasureInTransaction(tx as never, 'a', 3, {
+      uid: 'other', consentRevision: 3, status: 'requested',
+    })).toThrow('Stato cancellazione precedente');
+    expect(tx.set).not.toHaveBeenCalled();
     expect(fixture.records.has(markerPath('a'))).toBe(false);
   });
 
   it('retains the job and resumes after an interrupted page read', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     fixture.failQueryOnce = 'users/a/history_months';
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('failed');
     expect(await readHealthDataErasureStatus('a')).toMatchObject({ status: 'failed', retryable: true });
@@ -48,7 +48,7 @@ describe('trusted data-only erasure lease and interrupted recovery', () => {
   });
 
   it('permits only one destructive worker to hold the lease while page reads are in flight', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     let onEntered!: () => void;
     let allowResume!: () => void;
     const entered = new Promise<void>(resolve => { onEntered = resolve; });
@@ -67,7 +67,7 @@ describe('trusted data-only erasure lease and interrupted recovery', () => {
   });
 
   it('does not delete anything when the worker deadline is already exhausted', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 500)).toBe('pending');
     expect(fixture.records.has('users/a/history_months/2026-09')).toBe(true);
     expect(fixture.records.get(markerPath('a'))).toMatchObject({ status: 'requested' });
@@ -75,7 +75,7 @@ describe('trusted data-only erasure lease and interrupted recovery', () => {
   });
 
   it('fences page deletion if the leased job is reassigned to a foreign UID', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     let onEntered!: () => void;
     let allowResume!: () => void;
     const entered = new Promise<void>(resolve => { onEntered = resolve; });
@@ -93,7 +93,7 @@ describe('trusted data-only erasure lease and interrupted recovery', () => {
   });
 
   it('never completes or deletes a page after losing its worker lease', async () => {
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     let onEntered!: () => void;
     let allowResume!: () => void;
     const entered = new Promise<void>(resolve => { onEntered = resolve; });
@@ -115,7 +115,7 @@ describe('trusted data-only erasure lease and interrupted recovery', () => {
 
   it('never claims success when an unknown private collection still exists', async () => {
     fixture.records.set('users/a/unexpected_private/secret', { content: 'must not silently drop' });
-    await createHealthDataErasureJob('a');
+    await enqueueRevokedHealthErasureJob(fixture, 'a');
     expect(await processHealthDataErasure('a', Date.now() + 30000)).toBe('failed');
     expect(await readHealthDataErasureStatus('a')).toMatchObject({
       status: 'failed', complete: false, retryable: false,

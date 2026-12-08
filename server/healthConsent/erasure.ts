@@ -132,34 +132,6 @@ export function queueHealthDataErasureInTransaction(
   tx.set(jobRef(uid), next);
 }
 
-export async function createHealthDataErasureJob(uid: string): Promise<void> {
-  validUid(uid);
-  const db = adminDb();
-  const ref = jobRef(uid);
-  await db.runTransaction(async tx => {
-    const deletion = db.collection('account_deletions').doc(uid);
-    const [consent, job, accountDeletion] = await Promise.all([
-      tx.get(consentRef(uid)), tx.get(ref), tx.get(deletion),
-    ]);
-    if (accountDeletion.exists) throw new HealthDataErasureConflict('Cancellazione account già in corso.');
-    const state = consent.data();
-    if (!state || state.uid !== uid || state.status !== 'withdrawn' || !isPositiveRevision(state.revision)) {
-      throw new HealthDataErasureConflict();
-    }
-    // Completion already advanced the consent epoch. Never enqueue another
-    // erasure for it, with or without its expiring job receipt.
-    if (isPositiveRevision(state.erasedBeforeRevision)
-        && state.revision === state.erasedBeforeRevision + 1) {
-      const previous = job.data();
-      if (!job.exists || (previous?.uid === uid && previous.status === 'complete'
-          && previous.consentRevision === state.erasedBeforeRevision
-          && previous.completedRevision === state.revision)) return;
-      throw new HealthDataErasureConflict('Una cancellazione precedente non è riconciliata.');
-    }
-    queueHealthDataErasureInTransaction(tx, uid, state.revision, job.data());
-  });
-}
-
 function requireLease(job: Job | undefined, leaseOwner: string, uid: string): Job {
   // A mutated owner must never satisfy the lease protecting another UID's data.
   if (!job || job.uid !== uid || job.status === 'complete' || job.leaseOwner !== leaseOwner

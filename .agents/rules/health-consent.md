@@ -8,6 +8,8 @@
 
 **Stato:** le sezioni Cloudflare sono candidate; quelle Firebase/Firestore descrivono il trasporto legacy e non concedono un account fitness Kinde. Per il rilascio verificato e le prove recenti usare la [guida operativa](../../docs/operations/current-guide.md); il [quadro Cloudflare](../../docs/operations/cloudflare-current-state.md) è un registro cronologico, non l'inventario live.
 
+**Candidato CF-09 — accodamento esclusivo:** ritirato anche `createHealthDataErasureJob`, il writer manuale della POST non più presente. La sola creazione server applicativa del job sanitario Firebase avviene mediante `queueHealthDataErasureInTransaction` dentro `recordHealthConsentWithdrawal`; la preparazione delle fixture esercita lo stesso writer, non replica una seconda implementazione. Il worker/cron mantengono ripresa e retention dei job già accodati. Questa pulizia riguarda il repository candidato, non è un censimento o una dismissione dei job remoti.
+
 **Candidato CF-09 (PR #1726, branch non integrato):** `api/health-data-erasure.ts`, `healthDataErasure.ts` e `healthDataErasureTransport.ts` vengono ritirati con l'ultimo ingresso applicativo `purgeCompletedHealthDataLocal`, non montato nella PWA pubblica. Il server Firebase può ancora accodare il job tramite la revoca atomica in `api/health-consent.ts` e processarlo nel cron legacy; non scambiare l'assenza dell'endpoint di consultazione per un erasure completato. La prova equivalente Kinde/D1 è nel candidato CF-05/06 e nei suoi test, non una conferma di deploy. Le procedure e le norme storiche sul GET `/api/health-data-erasure` sotto descrivono il sistema precedente e non possono essere invocate nella PWA attuale.
 
 ## Percorso Cloudflare candidato
