@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parse, initializeSealedLocal, copyDeviceStorage, stubConcurrentStorage } from './backupSnapshotFixture';
-import { collectBackupSnapshot, hasDeviceRecoveryBackupSource } from '../../../src/lib/db/backupSnapshot';
+import { parse, initializeSealedLocal, copyDeviceStorage, stubConcurrentStorage } from './deviceBackupSnapshotFixture';
+import { collectDeviceBackupSnapshot, hasDeviceRecoveryBackupSource } from '../../../src/lib/db/deviceBackupSnapshot';
 import { createBackup, decodeImport } from '../../../src/lib/backup';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { SEALED_LOCAL_PREFIX } from '../../../src/lib/sync/secureArchiveCipher';
@@ -25,7 +25,7 @@ it('exports only allowlisted recovery device data and excludes account-deletion 
     localStorage.setItem('logbook:v2:user:a:account-deletion', '{"receiptToken":"super-secret-receipt"}');
     localStorage.setItem('logbook:v2:user:a:storage_marker', '{"timestamp":1}');
 
-    const backup = await collectBackupSnapshot(data, false);
+    const backup = await collectDeviceBackupSnapshot(data);
     expect(backup.recovery.device).toEqual({
         workout: '{"id":"w1"}',
         'draft:measurement:2026-10-04': '{"weight":"80"}',
@@ -56,7 +56,7 @@ it('aborts instead of exporting a stale value if another tab changes a witness d
             return value;
         },
     });
-    await expect(collectBackupSnapshot(parse({}), false))
+    await expect(collectDeviceBackupSnapshot(parse({})))
         .rejects.toThrow('I valori di recupero sono cambiati');
     expect(changed).toBe(true);
     expect(values.get(key)?.startsWith(SEALED_LOCAL_PREFIX)).toBe(true);
@@ -83,7 +83,7 @@ it('aborts instead of omitting a newly added independent witness mid-export', as
             return value;
         },
     });
-    await expect(collectBackupSnapshot(parse({}), false))
+    await expect(collectDeviceBackupSnapshot(parse({})))
         .rejects.toThrow('Le copie di recupero sono cambiate');
     expect(added).toBe(true);
     expect(values.get(first)?.startsWith(SEALED_LOCAL_PREFIX)).toBe(true);
@@ -109,7 +109,7 @@ it('aborts if a witness disappears during collection instead of reporting a comp
             return value;
         },
     });
-    await expect(collectBackupSnapshot(parse({}), false))
+    await expect(collectDeviceBackupSnapshot(parse({})))
         .rejects.toThrow('Le copie di recupero sono cambiate');
     expect(removed).toBe(true);
     expect(values.has(key)).toBe(false);
@@ -171,7 +171,7 @@ it('rejects duplicate index observations rather than exporting only one of two p
     expect(values.size).toBeGreaterThanOrEqual(3);
 
     shifting = false;
-    const backup = await collectBackupSnapshot(parse({}), false);
+    const backup = await collectDeviceBackupSnapshot(parse({}));
     expect(Object.keys(backup.recovery.device)).toEqual([firstName, secondName]);
 });
 
@@ -190,7 +190,7 @@ it('retains a crash-only private workout witness in an explicit partial backup w
     stubConcurrentStorage(values);
     expect(hasDeviceRecoveryBackupSource('user:a')).toBe(true);
 
-    const backup = await collectBackupSnapshot(parse({}), false);
+    const backup = await collectDeviceBackupSnapshot(parse({}));
     expect(backup.coverage.scope).toBe('device');
     expect(backup.recovery.envelope).toBeUndefined();
     expect(backup.recovery.device).toEqual({ [key]: source });

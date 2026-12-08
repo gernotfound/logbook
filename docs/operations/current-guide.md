@@ -12,6 +12,10 @@
 
 **Limiti:** l'assenza del progetto nel team interrogato non prova cancellazione dei log/copie presso il fornitore, revoca delle credenziali Firebase Admin/IAM usate in passato, né pulizia di callback/allowlist Kinde e Google o del DNS esterno. La KEK Cloudflare del Worker privato è un secret **distinto** da quello storico Vercel. Nessuna risorsa Cloudflare/Kinde/Firebase, dato utente o segreto è stato modificato da questo aggiornamento documentale. Fitness pubblico **NO-GO**; [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 
+## CF-09 — ritiro del backup cloud Firestore non montato (branch candidato, 08/12/2026)
+
+L'inventario dei chiamanti ha trovato `backupSnapshot.ts` e `backupSnapshotLegacy.ts` invocati soltanto dalle suite legacy; la PWA guest usa direttamente `deviceBackupSnapshot.ts` e il candidato account Kinde usa `kindeCandidatePortableBackup.ts`. Il candidato ritira il reader Firestore e le prove limitate alla sua implementazione, conservando i test di backup locale (witness cifrati, storage concorrente, inventario stabile, formato/import) e i test Kinde/Workers/D1 del backup Schema 3 completo, delle chiavi e del restore. Il confine statico impedisce il ritorno del reader Firebase. Non modifica formati supportati, consenso, journal, chiavi o pubblico; il backup account Kinde resta **candidato non autorizzato al GO**.
+
 ## CF-09 — ritiro del reauth sensibile Firebase non montato (PR #1729 integrata, 08/12/2026)
 
 Il solo export di `src/lib/auth/recentAuth.ts` (`reauthenticateForSensitiveAction` e la riesportazione di `isSensitiveReauthCancellation`) non ha chiamanti nel runtime guest/Kinde né negli adapter Cloudflare: i consumer erano esclusivamente il test unitario Firebase e un mock di import negativo nella suite impostazioni guest. Sono ritirati insieme il classificatore `src/lib/auth/reauthError.ts` e il test Firebase dedicato. Il mock guest è superfluo dopo il ritiro del target, mentre il mock di `src/lib/firebase` e i test di isolamento guest rimangono; il checker M7 impedisce la ricomparsa dei helper.

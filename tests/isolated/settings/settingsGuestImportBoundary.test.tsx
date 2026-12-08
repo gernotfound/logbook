@@ -19,8 +19,6 @@ vi.mock('../../../src/store/useDialogStore', () => ({
 vi.mock('../../../src/lib/firebase', () => { throw new Error('Guest settings loaded Firebase'); });
 vi.mock('../../../src/lib/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
-vi.mock('../../../src/lib/db/backupSnapshot', () => { throw new Error('Public guest settings loaded the cloud backup facade'); });
-vi.mock('../../../src/lib/db/backupSnapshotLegacy', () => { throw new Error('Public guest settings loaded Firestore backup'); });
 
 import { useGuestSettings } from '../../../src/hooks/useGuestSettings';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
