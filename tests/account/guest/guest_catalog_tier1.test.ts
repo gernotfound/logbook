@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get as idbGet } from 'idb-keyval';
-import { getDoc } from 'firebase/firestore';
+import { createHash } from 'node:crypto';
 
 vi.unmock('../../../src/lib/db');
 import { TestDB as DB } from '../../testUtils';
@@ -12,7 +12,7 @@ import {
     getInMemoryCatalog,
     CATALOG_CACHE_KEY
 } from '../../../src/lib/catalog/catalogService';
-import { syncGlobalCatalog } from '../../../src/lib/catalog/firestoreCatalogAdapter';
+import { syncStaticCatalog } from '../../../src/lib/catalog/staticCatalogAdapter';
 import {
     resolveEffectiveExercises,
     resolveEffectiveFoods
@@ -20,8 +20,39 @@ import {
 import { useAppStore } from '../../../src/store/useAppStore';
 import { idbStore } from '../../setup';
 
+function arrangeStaticCatalog(exercises: unknown[], foods: unknown[], version: string) {
+    const document = (items: unknown[]) => JSON.stringify({ items });
+    const payload = { exercises: document(exercises), foods: document(foods) };
+    const digest = (body: string) => createHash('sha256').update(body).digest('hex');
+    const hashes = { exercises: digest(payload.exercises), foods: digest(payload.foods) };
+    const manifest = {
+        version, schemaVersion: 1, updatedAt: '2026-12-08T09:00:00.000Z',
+        docRefs: {
+            exercises: 'exercises_' + version + '_' + hashes.exercises + '.json',
+            foods: 'foods_' + version + '_' + hashes.foods + '.json',
+        },
+        itemCounts: { exercises: exercises.length, foods: foods.length },
+        digests: hashes,
+    };
+    const mapping = new Map([
+        ['/catalog/manifest.json', JSON.stringify(manifest)],
+        ['/catalog/' + manifest.docRefs.exercises, payload.exercises],
+        ['/catalog/' + manifest.docRefs.foods, payload.foods],
+    ]);
+    const fetchMock = vi.fn(async (url: string) => {
+        const body = mapping.get(url);
+        return new Response(body ?? '{}', {
+            status: body === undefined ? 404 : 200,
+            headers: { 'content-type': 'application/json' },
+        });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return { manifest, fetchMock };
+}
+
 describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
     beforeEach(async () => {
+        vi.unstubAllGlobals();
         vi.clearAllMocks();
         localStorage.clear();
         for (const key in idbStore) {
@@ -152,7 +183,10 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             expect(visibleExercises.length).toBeGreaterThan(0);
             expect(visibleFoods.length).toBeGreaterThan(0);
 
-            // Step 2: Same-process cached snapshot. Cold IndexedDB reopens are verified by catalogIntegrity.test.ts.
+            // Step 2: A verified static manifest with these exact immutable files
+            // already exists in the local cache; another hydration must not reset it.
+            const { manifest, fetchMock } = arrangeStaticCatalog(stage1Catalog.exercises, stage1Catalog.foods, '1.0.0');
+            stage1Catalog.manifest = manifest;
             await saveCatalogToCache(stage1Catalog);
             const stage2Catalog = await getCachedCatalog();
             visibleExercises = resolveEffectiveExercises(stage2Catalog.exercises);
@@ -162,21 +196,10 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
                 stage1Catalog.foods.map((food: { id: string; kcal: number }) => [food.id, food.kcal])
             );
 
-            // Step 3: Remote Sync with same version (0 extra reads, no empty flash)
-            const mockDb: any = { type: 'firestore_mock' };
-            vi.mocked(getDoc).mockResolvedValueOnce({
-                exists: () => true,
-                data: () => ({
-                    version: '1.0.0',
-                    schemaVersion: 1,
-                    updatedAt: '2026-08-22T00:00:00.000Z',
-                    docRefs: { exercises: 'exercises_v1', foods: 'foods_v1' },
-                    itemCounts: { exercises: stage1Catalog.exercises.length, foods: stage1Catalog.foods.length }
-                })
-            } as any);
-
-            const syncResult = await syncGlobalCatalog(mockDb);
-            expect(syncResult.updated).toBe(false); // Same version -> fast no-op
+            // Step 3: Same immutable refs: only the manifest is read, no empty flash.
+            const syncResult = await syncStaticCatalog();
+            expect(syncResult.updated).toBe(false);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
 
             visibleExercises = resolveEffectiveExercises(syncResult.catalog.exercises);
             visibleFoods = resolveEffectiveFoods(syncResult.catalog.foods);
@@ -196,31 +219,10 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
                 { id: 'new-remote-ex-999', name: 'Bulgarian Split Squat Smith', muscles: ['quads'], trackingType: 'weight_reps' as const, isDefault: true }
             ];
 
-            const mockDb: any = { type: 'firestore_mock' };
-
-            // 1. Manifest snapshot
-            vi.mocked(getDoc).mockResolvedValueOnce({
-                exists: () => true,
-                data: () => ({
-                    version: '1.1.0',
-                    schemaVersion: 1,
-                    updatedAt: '2026-08-23T12:00:00.000Z',
-                    docRefs: { exercises: 'exercises_v2', foods: 'foods_v2' },
-                    itemCounts: { exercises: updatedExercises.length, foods: initialCatalog.foods.length }
-                })
-            } as any);
-
-            // 2. Exercises doc snapshot & Foods doc snapshot
-            vi.mocked(getDoc).mockResolvedValueOnce({
-                exists: () => true,
-                data: () => ({ items: updatedExercises })
-            } as any);
-            vi.mocked(getDoc).mockResolvedValueOnce({
-                exists: () => true,
-                data: () => ({ items: initialCatalog.foods })
-            } as any);
-
-            const syncResult = await syncGlobalCatalog(mockDb);
+            const updatedFoods = [{ id: 'static-food-1', name: 'Riso', kcal: 125, pro: 3, carbs: 27, fat: 0.3 }];
+            const { fetchMock } = arrangeStaticCatalog(updatedExercises, updatedFoods, '1.1.0');
+            const syncResult = await syncStaticCatalog();
+            expect(fetchMock).toHaveBeenCalledTimes(3);
             expect(syncResult.updated).toBe(true);
             expect(syncResult.catalog.manifest.version).toBe('1.1.0');
             expect(syncResult.catalog.exercises.length).toBe(initialCatalog.exercises.length + 1);
