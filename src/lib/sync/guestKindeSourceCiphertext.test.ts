@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 
 describe('guest→Kinde account-side ciphertext observation (no guest key opening)', () => {
-    it('authenticates the original witness against stable framed ciphertext without writing', async () => {
+    it('matches the original digest against stable framed ciphertext without writing', async () => {
         const original = sealedGuest('175');
         await set(GUEST_KEY, original);
         const digest = await readGuestKindeSourceCiphertextDigest();
