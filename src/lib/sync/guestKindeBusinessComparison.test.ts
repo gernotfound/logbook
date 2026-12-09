@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import type { CachedGlobalCatalog, UserData } from '../../types';
+import { UserDataSchema } from '../schema';
+import { compareKindeGuestBusinessSnapshots } from './guestKindeBusinessComparison';
+
+const catalog = { exercises: [], foods: [] } as unknown as CachedGlobalCatalog;
+const snapshot = (patch: Partial<UserData> = {}): UserData =>
+    UserDataSchema.parse({ ...patch }) as UserData;
+const workout = (id: string, date: string, routineName = 'Prova') => ({
+    id, date, routineName, exercises: [],
+});
+const day = (date: string, kcal: number) => ({
+    date, kcal, carbs: 0, pro: 0, fat: 0,
+    meals: [], supplementsIntake: [], cardioSessions: [],
+});
+
+describe('guest→Kinde read-only business evidence (no writer / no cutover)', () => {
+    it('does not count the independent guest legal consent as account business', () => {
+        const original = snapshot();
+        const current = snapshot({
+            legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                acceptedAt: '2026-12-09T08:00:00.000Z',
+                privacyVersion: 'guest', termsVersion: 'guest' },
+        });
+        expect(compareKindeGuestBusinessSnapshots(original, current, catalog)).toEqual({
+            kind: 'business-identical', rootFieldsChanged: 0,
+            workouts: { additions: 0, edits: 0, removals: 0 },
+            nutritionDays: { additions: 0, edits: 0, removals: 0 },
+            unclassifiedChanges: false,
+        });
+        expect(current.legalConsent).toBeDefined();
+    });
+
+    it('classifies added, edited, deleted and moved workouts by stable ID across months', () => {
+        const before = snapshot({
+            history: [
+                workout('session-moved', '2026-10-25'),
+                workout('session-edited', '2026-11-02'),
+                workout('session-deleted', '2026-11-03'),
+            ],
+        });
+        const after = snapshot({
+            history: [
+                workout('session-moved', '2026-12-01'),
+                workout('session-edited', '2026-11-02', 'Cambiato'),
+                workout('session-new', '2026-12-04'),
+            ],
+        });
+        const originalJson = JSON.stringify(before);
+        const changedJson = JSON.stringify(after);
+        const result = compareKindeGuestBusinessSnapshots(before, after, catalog);
+        expect(result).toMatchObject({
+            kind: 'business-different', rootFieldsChanged: 0,
+            workouts: { additions: 1, edits: 2, removals: 1 },
+            nutritionDays: { additions: 0, edits: 0, removals: 0 },
+            unclassifiedChanges: false,
+        });
+        expect(JSON.stringify(before)).toBe(originalJson);
+        expect(JSON.stringify(after)).toBe(changedJson);
+    });
+
+    it('counts nutrition days and general business changes separately without declaring a merge', () => {
+        const before = snapshot({
+            profile: { height: '175' },
+            nutrition: {
+                '2026-10-01': day('2026-10-01', 1800),
+                '2026-11-01': day('2026-11-01', 1800),
+            },
+        });
+        const after = snapshot({
+            profile: { height: '177' },
+            nutrition: {
+                '2026-11-01': day('2026-11-01', 2000),
+                '2026-12-01': day('2026-12-01', 1900),
+            },
+        });
+        const result = compareKindeGuestBusinessSnapshots(before, after, catalog);
+        expect(result).toMatchObject({
+            kind: 'business-different', rootFieldsChanged: 1,
+            workouts: { additions: 0, edits: 0, removals: 0 },
+            nutritionDays: { additions: 1, edits: 1, removals: 1 },
+            unclassifiedChanges: false,
+        });
+    });
+
+    it('preserves the original and refuses duplicate history identities across monthly shards', () => {
+        const original = snapshot({ history: [workout('shared-id', '2026-10-01')] });
+        const current = snapshot({ history: [
+            workout('shared-id', '2026-10-01'),
+            workout('shared-id', '2026-11-01'),
+        ] });
+        // UserDataSchema deliberately quarantines duplicate IDs; the
+        // comparison must not silently attest those dropped rows.
+        expect(current.history?.length).toBe(1);
+        expect(compareKindeGuestBusinessSnapshots(original, current, catalog))
+            .toMatchObject({ kind: 'business-identical' });
+    });
+
+    it('refuses lossy or unclassified transformations instead of presenting a false match', () => {
+        const before = snapshot();
+        const damaged = { ...before, profile: { height: '170', hips: '90' } } as UserData;
+        expect(() => compareKindeGuestBusinessSnapshots(before, damaged, catalog))
+            .toThrow(/non confrontabili senza perdita/);
+
+        const unknown = { ...before,
+            pendingConflicts: { nutritionPlanning: { unexpected: 'unverified' } },
+        } as unknown as UserData;
+        expect(() => compareKindeGuestBusinessSnapshots(before, unknown, catalog))
+            .toThrow(/non confrontabili senza perdita/);
+    });
+});
