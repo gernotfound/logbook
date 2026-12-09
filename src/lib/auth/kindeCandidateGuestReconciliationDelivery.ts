@@ -100,7 +100,8 @@ export async function resumeGuestKindeReconciliationBatch({
         const wanted = projectDocuments(saved.data, catalog);
         const baseline = projectDocuments(saved.baseline, catalog);
         const durable = saved.syncMetaByDocument;
-        if (!equal(wanted, baseline) || checkpoint.documents.size !== Object.keys(durable).length
+        if (wanted.size !== baseline.size || [...wanted].some(([path, value]) => !equal(value, baseline.get(path)))
+            || checkpoint.documents.size !== Object.keys(durable).length
             || [...wanted.keys()].some(path => !checkpoint.documents.has(path))) throw new KindeCandidateBoundaryError();
         for (const [path, document] of checkpoint.documents) {
             const target = wanted.get(path) ?? {};

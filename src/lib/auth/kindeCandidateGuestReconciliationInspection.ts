@@ -43,6 +43,7 @@ export type GuestKindeReconciliationObservation = Readonly<{
     currentD1Checkpoint?: GuestKindeCurrentCheckpointProof;
     savedD1Checkpoint?: GuestKindeCurrentCheckpointProof;
     reconciliationBatch?: GuestKindeReconciliationBatch;
+    reconciliationReadbackCurrent?: true;
 }>;
 
 /**
@@ -217,7 +218,8 @@ export async function inspectKindeGuestReconciliationCandidate({
                 return { kind: 'guest-business-comparison-observed',
                     guestCiphertextMatchesEscrow: digestBefore === escrow.guestCiphertextDigest,
                     comparison, localAccountComparison,
-                    reconciliationBatch: result.guestKindeReconciliationBatch };
+                    reconciliationBatch: result.guestKindeReconciliationBatch,
+                    reconciliationReadbackCurrent: true };
             }
             let controlBefore: CloudReplicaControlSnapshot | null = null;
             let currentD1Checkpoint: GuestKindeCurrentCheckpointProof | undefined;

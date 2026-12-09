@@ -492,7 +492,9 @@ export function KindeCandidateGuestTransitionGate({
                             {businessComparison.reconciliationBatch && (
                                 <>
                                     <p role="status">{businessComparison.reconciliationBatch.verifiedRevision !== undefined
-                                        ? 'Modifiche confermate con ricevuta D1 e rilettura completa. Le copie originali restano protette.'
+                                        ? (businessComparison.reconciliationReadbackCurrent
+                                            ? 'Modifiche confermate con ricevuta D1 e rilettura completa. Le copie originali restano protette.'
+                                            : 'Precedente rilettura D1 salvata nel vault: da riconfermare. Le copie originali restano protette.')
                                         : businessComparison.reconciliationBatch.receiptRevision !== undefined
                                             ? 'Ricevuta D1 salvata; rilettura completa da riconfermare.'
                                             : 'Modifiche preparate nel journal cifrato. Nessun nuovo invio D1 confermato.'}</p>

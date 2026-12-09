@@ -1,4 +1,8 @@
 import 'fake-indexeddb/auto';
+import equal from 'fast-deep-equal';
+import type { CloudReplicaBatch } from '../sync/cloudReplicaTransport';
+import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
+import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import * as transportModule from '../sync/cloudReplicaTransport';
 import { get, set } from 'idb-keyval';
 import { prepareEncryptedDocumentChanges } from '../sync/cloudMergeEngine';
@@ -388,6 +392,98 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(account.baseline).toEqual(f.priorAccount.baseline);
         } finally { accountGrant.release(); }
         expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get(guestKey)).toBe(f.lateGuestCopy);
+        expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+    });
+
+    it('recovers the exact new receipt after a lost response and independently verifies the full D1 readback', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const initial = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        const documents = new Map(f.committed.documents.map(item => [
+            item.path, { ...item, revision: f.control.revision },
+        ]));
+        let committed: CloudReplicaBatch | undefined;
+        let allowReceipt = false;
+        let revision = f.control.revision;
+        let lastSeq = f.committed.lastSeq;
+        f.controlRead.mockImplementation(async () => ({
+            ...f.control, revision, replicas: { s00: { ...f.control.replicas.s00, lastSeq } },
+        }));
+        f.receipt.mockImplementation(async batch => committed && equal(committed, batch) && allowReceipt
+            ? { revision, lastSeq } : null);
+        f.commit.mockImplementationOnce(async (batch, csrf) => {
+            expect(csrf).toBe(cookie().split('=')[1]);
+            expect(batch.expectedRevision).toBe(revision);
+            expect(batch.lastSeq).toBe(lastSeq + 1);
+            committed = structuredClone(batch);
+            revision++;
+            lastSeq = batch.lastSeq;
+            for (const item of batch.documents) documents.set(item.path, { ...item, revision });
+            throw new Error('Synthetic response lost after D1 commit');
+        });
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...initial,
+            scanAll: vi.fn().mockImplementation(async () => ({ revision, fenceEpoch: 1, consentRevision: 1,
+                documents: [...documents.values()] })),
+        });
+        const guestGrant = await unlockVaultForOwner('guest');
+        const request = { stillCurrent: () => true, browserCookies: cookie };
+        let batchId = '';
+        try {
+            const observed = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+            });
+            const staged = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+                stageForCheckpointDigest: observed.currentD1Checkpoint!.checkpointDigest,
+            });
+            batchId = staged.reconciliationBatch!.batchId;
+            await expect(inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+            })).rejects.toThrow('Synthetic response lost');
+        } finally { guestGrant.release(); }
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        const adk = new Uint8Array(32).fill(37);
+        try {
+            const saved = (await readLocal(OWNER))!;
+            expect(saved.guestKindeD1Acknowledgement).toEqual(f.priorAccount.guestKindeD1Acknowledgement);
+            expect(saved.cloudflareDelivery?.batch).toEqual(committed);
+            expect(saved.pending.length).toBeGreaterThan(0);
+            expect(saved.guestKindeReconciliationBatch?.receiptRevision).toBeUndefined();
+            await expect(resumeCloudflareDelivery(OWNER, adk, initial, cookie().split('=')[1], () => true))
+                .rejects.toThrow(/percorso esplicito dedicato/);
+        } finally { adk.fill(0); accountGrant.release(); }
+        lockAllVaults();
+        allowReceipt = true;
+        const reloaded = await unlockVaultForOwner('guest');
+        try {
+            const result = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+            });
+            expect(result.reconciliationReadbackCurrent).toBe(true);
+            expect(result.reconciliationBatch).toMatchObject({
+                batchId, receiptRevision: revision, verifiedRevision: revision,
+            });
+            const historical = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 2),
+            });
+            expect(historical.reconciliationReadbackCurrent).toBeUndefined();
+            expect(historical.reconciliationBatch).toEqual(result.reconciliationBatch);
+        } finally { reloaded.release(); }
+        const finalGrant = await unlockVaultForOwner(OWNER);
+        try {
+            const saved = (await readLocal(OWNER))!;
+            expect(saved.guestKindeD1Acknowledgement).toEqual(f.priorAccount.guestKindeD1Acknowledgement);
+            expect(saved.pending).toEqual([]);
+            expect(saved.cloudflareDelivery).toBeUndefined();
+            expect(saved.data.profile?.height).toBe('184');
+            expect(saved.baseline.profile?.height).toBe('184');
+            expect(saved.guestKindeCompletion).toBeUndefined();
+            const decoded = readAccountCloudDocument(documents.get('')!.document,
+                'synthetic readback', principal.uid, '', new Uint8Array(32).fill(37));
+            expect(decoded.business.profile).toMatchObject({ height: '184' });
+        } finally { finalGrant.release(); }
+        expect(f.commit).toHaveBeenCalledTimes(2);
         expect(await get(guestKey)).toBe(f.lateGuestCopy);
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
