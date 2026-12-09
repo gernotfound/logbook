@@ -542,11 +542,36 @@ describe('Kinde candidate guest D1 progress gate', () => {
         mount();
         fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
         expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
+        expect(screen.getByText(/3 documenti/)).toBeTruthy();
+        expect(screen.getByText(/4 non verificati/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(await get(GUEST_KEY)).toBe(guest);
         expect(await get(ESCROW_KEY)).toBe(escrow);
         expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+    });
+
+    it('reports the complete D1 proof for the original escrow without claiming late guest edits were imported', async () => {
+        const guest = 'tlb-sealed:v1:guest-resealed-after-ack';
+        const escrow = 'tlb-sealed:v1:escrow-original-account-owned';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, escrow);
+        vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValueOnce({
+            kind: 'account-readback-confirmed-guest-diverged', revision: 6,
+            documentCount: 11,
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/rilettura cifrata completa su Cloudflare/)).toBeTruthy();
+        expect(screen.getByText(/11 documenti della copia originale/)).toBeTruthy();
+        expect(screen.getByText(/modifiche successive/)).toBeTruthy();
+        expect(screen.queryByText(/rilettura completa non è ancora dimostrata/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe(guest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
     });
 
     it('holds the account editor closed if durable D1 finalization is not verified', async () => {
