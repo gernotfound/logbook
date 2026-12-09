@@ -16,7 +16,10 @@ import {
     type KindeGuestTransferReservationState,
 } from '../../lib/auth/kindeCandidateGuestTransferIntent';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
-import { recoverKindeGuestTransferTabExplicitly } from '../../lib/auth/kindeCandidateGuestTransferRecovery';
+import {
+    recoverKindeGuestTransferTabExplicitly,
+    retryOriginalKindeGuestRegistrationOAuth,
+} from '../../lib/auth/kindeCandidateGuestTransferRecovery';
 
 type Reservation = KindeGuestTransferReservationState | { kind: 'unreadable' };
 
@@ -276,6 +279,16 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
+    const retryOriginalRegistration = () => {
+        void run(async current => {
+            await retryOriginalKindeGuestRegistrationOAuth({
+                issuerOrigin, stillCurrent: current,
+            });
+            // A successful restart navigates to Kinde with a fresh server
+            // state. The original guest reservation remains unchanged.
+        });
+    };
+
     const cancel = () => {
         void run(async current => {
             const state = inspectKindeGuestTransferReservation();
@@ -382,10 +395,21 @@ export function KindeCandidateGuestTransitionGate({
                     senza cancellare i dati ospite.</p>
             )}
             {!needsReload && (foreign || expired) && (
-                <button className="btn btn-primary" type="button" disabled={busy}
-                    onClick={recoverOriginalAttempt}>
-                    Riprendi la registrazione verificando Kinde
-                </button>
+                <>
+                    <button className="btn btn-primary" type="button" disabled={busy}
+                        onClick={recoverOriginalAttempt}>
+                        Riprendi la registrazione verificando Kinde
+                    </button>
+                    <p role="status">Se non esiste più una sessione Kinde valida,
+                        puoi ripetere l’accesso presso Kinde con il tentativo originale.
+                        Non viene creata una nuova prenotazione ospite. Il server
+                        accetterà soltanto l’identità associata alla prima registrazione;
+                        una sessione revocata o scaduta può impedire il recupero.</p>
+                    <button className="btn" type="button" disabled={busy}
+                        onClick={retryOriginalRegistration}>
+                        Riprova Kinde con la registrazione originale
+                    </button>
+                </>
             )}
             {!needsReload && (own || foreign) && (
                 <>
