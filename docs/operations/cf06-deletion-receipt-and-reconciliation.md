@@ -64,8 +64,9 @@ autorizza per deduzione il successivo step di scrittura.
    sintetica, l'assenza di dati di prova e la conservazione delle prove
    autorizzate; disabilitare eventuali trigger/permessi temporanei, sigillare
    Recovery solo secondo il protocollo monotono, verificare le due D1 e
-   i Worker e aggiornare [quadro operativo](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md)
-   e [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
+   i Worker, conservare nella PR/issue le prove con SHA, run, readback e data
+   secondo la [guida operativa](current-guide.md#dove-conservare-le-prove),
+   quindi aggiornare [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
 
 **Checkpoint storico del 30/11/2026 (schema 21/5 superato dalla 0022 del 02/12), dopo il
 [workflow #46453035339](https://github.com/gernotfound/logbook/actions/runs/46453035339):**
