@@ -1061,6 +1061,16 @@ allenamenti e giornate nutrizionali, variazioni negli altri campi e
 differenze non classificabili. Una scheda precedente può avere aggiornato
 l'archivio senza rispettare i fence moderni: il confronto è quindi
 diagnostico, non identifica una nuova sequenza causale autorizzata.
+Quando esiste un archivio account locale collegato da un testimone
+`guestKindeImport` al medesimo escrow, il confronto diagnostico valuta
+anche la terza copia: differenze guest senza collisioni **locali**,
+valori già presenti nell'account e conflitti sulle medesime identità
+business. Le sezioni root vengono confrontate atomicamente; modifiche
+non rappresentabili o nascoste dalla proiezione restano non classificabili.
+L'account locale viene riletto dopo l'ultima verifica Kinde: una
+modifica concorrente invalida il confronto. L'assenza di collisioni
+locali non certifica la copia cloud né la causalità.
+
 Il confronto dei record non sostituisce la distinta rilettura AEAD D1 e
 non emette operazioni, ACK, import o commit. Identità duplicate, sorgente
 con normalizzazione distruttiva, consenso assente e mutazioni concorrenti
@@ -1078,9 +1088,10 @@ presenza di veri conflitti business; niente risigillatura implicita,
 doppio writer, CRDT parallelo o cancellazione di copie. Questo
 incremento non finge di avere risolto tali conflitti.
 
-La PR #1755 è integrata in `main`, mentre la classificazione post-ACK
-è candidata nel branch corrente. Né il merge storico né la CI sostituiscono
-il collaudo D1/Kinde reale e il GO fitness del product owner.
+La PR #1755 è integrata in `main`. La classificazione post-ACK
+resta parte del percorso fitness candidato, non del flusso pubblico
+identity-only. Né i merge né la CI sostituiscono il collaudo D1/Kinde
+reale e il GO fitness del product owner.
 
 ### CF-03 — import locale account+journal (candidato, non montato)
 
