@@ -283,7 +283,7 @@ export async function inspectKindeGuestImportD1Readback({
             documentCount: observation.checkpoint.documents.size,
         };
     } catch (error) {
-        if (readback.guestConsentLost() && scoped()) {
+        if (readback.guestConsentLostWhileCurrent()) {
             return { kind: 'guest-source-consent-unavailable' };
         }
         throw error;

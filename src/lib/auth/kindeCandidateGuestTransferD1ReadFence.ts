@@ -15,5 +15,11 @@ export function createGuestKindeD1ReadFence(stillCurrent: () => boolean, send: t
         if (!current()) throw new KindeCandidateBoundaryError();
         return send(input, init);
     };
-    return { current, send: guardedSend, guestConsentLost: () => guestConsentLost };
+    const guestConsentLostWhileCurrent = () => guestConsentLost && stillCurrent();
+    const throwIfGuestConsentLost = () => {
+        if (guestConsentLostWhileCurrent()) {
+            throw new Error('Consenso salute ospite revocato o non leggibile: trasferimento bloccato.');
+        }
+    };
+    return { current, send: guardedSend, guestConsentLostWhileCurrent, throwIfGuestConsentLost };
 }

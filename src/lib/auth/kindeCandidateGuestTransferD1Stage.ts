@@ -207,6 +207,9 @@ export async function stageKindeGuestImportD1Batch({
             throw new KindeCandidateBoundaryError();
         }
         return { kind: 'staged', batchId, pendingCount: operations.length };
+    } catch (error) {
+        readback.throwIfGuestConsentLost();
+        throw error;
     } finally {
         accountKey?.fill(0);
         grant.release();
@@ -366,6 +369,9 @@ export async function stageNextKindeGuestImportD1Batch({
             throw new KindeCandidateBoundaryError();
         }
         return { kind: 'staged', batchId, pendingCount: operations.length };
+    } catch (error) {
+        readback.throwIfGuestConsentLost();
+        throw error;
     } finally {
         accountKey?.fill(0);
         grant.release();

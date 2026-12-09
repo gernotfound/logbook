@@ -158,6 +158,9 @@ export async function inspectKindeGuestImportD1Preflight({
             kind: 'ready-to-prepare', checkpointRevision: control.revision,
             pendingCount: initial.pending.length,
         };
+    } catch (error) {
+        readback.throwIfGuestConsentLost();
+        throw error;
     } finally {
         grant.release();
     }

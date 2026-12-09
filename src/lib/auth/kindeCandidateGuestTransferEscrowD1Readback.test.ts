@@ -306,7 +306,8 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
             await expect(inspectKindeGuestImportD1Readback(request)).resolves
                 .toEqual({ kind: 'guest-source-consent-unavailable' });
         } else {
-            await expect(stageNextKindeGuestImportD1Batch(request)).rejects.toThrow();
+            await expect(stageNextKindeGuestImportD1Batch(request)).rejects
+                .toThrow(/Consenso salute ospite revocato/);
         }
         expect(sendPage).toHaveBeenCalledOnce();
         expect(f.controlRead).toHaveBeenCalledTimes(step === 'readback' ? 1 : 3);
