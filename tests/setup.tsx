@@ -158,7 +158,7 @@ import { AuthProvider } from './fixtures/LegacyFirebaseAuthProvider';
 import { readLegacyAuthenticatedIdentity, legacyJournalWriter } from './fixtures/legacyAuthCallbacks';
 
 import { AuthContext, defaultAuthContext } from '../src/contexts/AuthContextDef';
-import { auth } from '../src/lib/firebase';
+import { auth } from './fixtures/firebaseReplica/firebase';
 import { authenticatedIdentitySource } from '../src/lib/sync/authenticatedIdentitySource';
 import { installLegacyJournalWriter } from '../src/lib/sync/journalTransport';
 

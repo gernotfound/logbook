@@ -6,7 +6,7 @@ import { CloudReplicaTransportError } from './cloudReplicaTransport';
 import { CloudCiphertextError, sealCloudDocument } from './cloudDocumentCipher';
 import type { SyncMeta } from './semanticProjection/contracts';
 
-vi.mock('../firebase', () => {
+vi.mock('../../../tests/fixtures/firebaseReplica/firebase', () => {
     throw Error('Kinde D1 checkpoint must not initialize the Firebase SDK');
 });
 

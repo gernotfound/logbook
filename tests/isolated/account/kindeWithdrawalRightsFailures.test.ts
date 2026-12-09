@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../src/lib/firebase', () => {
+vi.mock('../../fixtures/firebaseReplica/firebase', () => {
     throw Error('Kinde rights and withdrawal must not import Firebase');
 });
 

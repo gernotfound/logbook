@@ -17,8 +17,8 @@ import { markAccountDeletion, isAccountDeletionPending } from '../../../src/lib/
 import { beginGuestMigrationIntent } from '../../fixtures/firebaseAuth/guestMigrationIntent';
 
 // Mock firebase auth
-vi.mock('../../../src/lib/firebase', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/lib/firebase')>('../../../src/lib/firebase');
+vi.mock('../../fixtures/firebaseReplica/firebase', async () => {
+    const actual = await vi.importActual<typeof import('../../fixtures/firebaseReplica/firebase')>('../../fixtures/firebaseReplica/firebase');
     return {
         ...actual,
         // Share the exact Auth instance already used by session.ts. An

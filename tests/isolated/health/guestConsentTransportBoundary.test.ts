@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../src/lib/firebase', () => {
+vi.mock('../../fixtures/firebaseReplica/firebase', () => {
   throw new Error('Guest consent imported Firebase');
 });
-vi.mock('../../../src/lib/healthConsentFirebaseTransport', () => {
+vi.mock('../../fixtures/firebaseReplica/healthConsentFirebaseTransport', () => {
   throw new Error('Guest consent imported the legacy HTTP transport');
 });
 vi.mock('../../fixtures/firebaseReplica/db/db_account', () => {

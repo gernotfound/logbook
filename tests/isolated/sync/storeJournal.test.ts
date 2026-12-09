@@ -5,7 +5,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { installLegacyJournalWriter } from '../../../src/lib/sync/journalTransport';
 const sdk = vi.hoisted(() => ({ auth: { currentUser: { uid: 'A' } as { uid: string } | null }, save: vi.fn() }));
-vi.mock('../../../src/lib/firebase', () => ({ auth: sdk.auth }));
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ auth: sdk.auth }));
 vi.mock('../../fixtures/firebaseReplica/db', () => ({ DB: { saveUserData: sdk.save } }));
 // This suite exercises sync/reconciliation under an authenticated account
 // with a current consent epoch. Revocation and epoch boundaries have their

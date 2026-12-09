@@ -10,13 +10,13 @@ const boundary = vi.hoisted(() => ({
     fetch: vi.fn(),
 }));
 
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: boundary.auth,
     getDb: () => ({}),
     ensureAppCheck: async () => {},
     waitForPendingWrites: vi.fn(),
 }));
-vi.mock('../../../src/lib/appCheck', () => ({ getLimitedUseAppCheckToken: boundary.appCheck }));
+vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: boundary.appCheck }));
 vi.mock('../../fixtures/firebaseReplica/sync/replicateJournal', () => ({ waitForJournalIdle: vi.fn() }));
 
 import { AccountDeletionReceiptNotFoundError, finalizeCompletedDeletionForUid, resumeAccountDeletion } from '../../fixtures/firebaseReplica/db/db_account';

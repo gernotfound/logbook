@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
 import { render, waitFor } from '@testing-library/react';
-import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
 import { DB } from '../../fixtures/firebaseReplica/db';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { UserDataSchema } from '../../../src/lib/schema';

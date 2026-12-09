@@ -1,4 +1,4 @@
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../firebaseReplica/firebase';
 import { captureSession, isCurrentSession } from '../../../src/lib/sync/session';
 
 /** Only for the pre-result/error phase: a successful sign-in changes Auth itself. */

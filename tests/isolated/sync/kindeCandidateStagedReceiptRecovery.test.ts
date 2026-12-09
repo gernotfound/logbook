@@ -15,7 +15,7 @@ import type { CachedGlobalCatalog, UserData } from '../../../src/types';
 
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogSource.read }));
-vi.mock('../../../src/lib/firebase', () => { throw Error('Kinde receipt recovery must not load Firebase'); });
+vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw Error('Kinde receipt recovery must not load Firebase'); });
 const accountKeySource = vi.hoisted(() => ({ acquire: vi.fn() }));
 vi.mock('../../../src/lib/sync/cloudflareAccountKeyCandidate', () => ({
     acquireCloudflareAccountKeyCandidate: accountKeySource.acquire,

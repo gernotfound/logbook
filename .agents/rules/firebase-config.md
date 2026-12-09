@@ -9,7 +9,7 @@
 
 **Perimetro corrente verificato nel repository (04/12/2026):** `src/main.tsx` monta guest locale e Kinde identity-only, mentre il frontend pubblico è definito in `cloudflare/wrangler.jsonc`. Gli header/CSP degli Static Assets Cloudflare sono nella sorgente `cloudflare/_headers`, copiata in `dist/_headers` da `scripts/build-cloudflare-assets.mjs`. `firebase.json` conserva soltanto Rules e indici Firestore; il workflow e la configurazione Hosting sono ritirati dal repository. Al readback GitHub antecedente alla rimozione, il workflow Hosting era `disabled_manually`; il workflow Cloudflare Static Assets era attivo. Gli stati del provider e le risposte HTTP richiedono comunque verifiche live separate. **Non riabilitare Hosting Firebase o modificare i provider su queste sole evidenze.**
 
-**Applicabilità verificata nel codice al 05/12/2026:** `src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`, non `AuthProvider` Firebase; quest'ultimo resta nel repository per i percorsi legacy e i test. Il fail-fast delle quattro env sotto descritto avviene **quando viene importato** `src/lib/firebase.ts`: non è un obbligo di login Firebase o di inizializzazione dell'SDK nel normale bootstrap guest/Kinde. `scripts/build-cloudflare-assets.mjs` impone tutte le env Firebase client e App Check vuote: l'import accidentale fallisce prima di inizializzare il provider. Le fixture specifiche legacy conservano valori sintetici. Conservare guardrail e test finché referenziati, senza ricreare registrazioni Firebase o migrazioni di utenti pre-lancio. I deploy/provider sono verifiche distinte dal codice.
+**Applicabilità verificata nel codice al 05/12/2026:** `src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`, non `AuthProvider` Firebase; quest'ultimo resta nel repository per i percorsi legacy e i test. Il fail-fast delle quattro env sotto descritto avviene **quando viene importato** `tests/fixtures/firebaseReplica/firebase.ts`: non è un obbligo di login Firebase o di inizializzazione dell'SDK nel normale bootstrap guest/Kinde. `scripts/build-cloudflare-assets.mjs` impone tutte le env Firebase client e App Check vuote: l'import accidentale fallisce prima di inizializzare il provider. Le fixture specifiche legacy conservano valori sintetici. Conservare guardrail e test finché referenziati, senza ricreare registrazioni Firebase o migrazioni di utenti pre-lancio. I deploy/provider sono verifiche distinte dal codice.
 
 ## Stato transitorio Hosting — 12/11/2026
 
@@ -31,7 +31,7 @@ Non trattare tutte le variabili Firebase/App Check/Admin come un unico blocco ob
 
 ### Client Firebase — fail-fast minimo
 
-`src/lib/firebase.ts` controlla **quando il modulo viene importato** quattro variabili Firebase Web obbligatorie. Se una manca o è vuota, l'import fallisce con `Error` prima di `initializeApp`. Questo non avvia Firebase durante il bootstrap pubblico guest/Kinde, che non importa il provider legacy.
+`tests/fixtures/firebaseReplica/firebase.ts` controlla **quando il modulo viene importato** quattro variabili Firebase Web obbligatorie. Se una manca o è vuota, l'import fallisce con `Error` prima di `initializeApp`. Questo non avvia Firebase durante il bootstrap pubblico guest/Kinde, che non importa il provider legacy.
 
 | Variabile | Stato corrente | Note |
 |---|---|---|
@@ -42,7 +42,7 @@ Non trattare tutte le variabili Firebase/App Check/Admin come un unico blocco ob
 
 Realtime Database, Firebase Storage e Cloud Messaging non sono importati dal runtime: `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_STORAGE_BUCKET` e `VITE_FIREBASE_MESSAGING_SENDER_ID` sono ritirati dal contratto client.
 
-`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione dei soli trasporti legacy Vercel. Il build Cloudflare impone origin vuoto e disabilita `VITE_ACCOUNT_INACTIVITY_TRACKING`, anche se valori preesistenti sono presenti nell'ambiente; la CSP pubblica non autorizza Vercel. `src/lib/backendApi.ts` valida l'origin nei test e nei percorsi legacy conservati: **MUST NOT** ripiegare su un host hardcoded, né inviare richieste se manca la configurazione. Il deploy e lo smoke live sono prove separate.
+`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione dei soli trasporti legacy Vercel. Il build Cloudflare impone origin vuoto e disabilita `VITE_ACCOUNT_INACTIVITY_TRACKING`, anche se valori preesistenti sono presenti nell'ambiente; la CSP pubblica non autorizza Vercel. `tests/fixtures/firebaseReplica/backendApi.ts` valida l'origin nei test e nei percorsi legacy conservati: **MUST NOT** ripiegare su un host hardcoded, né inviare richieste se manca la configurazione. Il deploy e lo smoke live sono prove separate.
 
 **MUST:** l'accesso Vite alle env client resta statico (`import.meta.env.VITE_FIREBASE_API_KEY` ecc.). Non sostituirlo con `import.meta.env[key]`.
 
@@ -57,8 +57,8 @@ Il lifecycle supportato è **server-mediated**: il job trusted elimina dati e ch
 Google Cloud può presentare reCAPTCHA Enterprise dentro il prodotto più ampio **Fraud Defense**. Nel contratto TheLogBook corrente non esiste una seconda integrazione applicativa Fraud Defense: il client usa esclusivamente `ReCaptchaEnterpriseProvider` tramite Firebase App Check. Non dichiarare attive funzioni Account/SMS/Transaction defense o API assessment dirette senza evidenza live e codice corrispondente.
 
 - **Provider:** `ReCaptchaEnterpriseProvider` (NON `ReCaptchaV3Provider`).
-- **Bootstrap provider:** `src/lib/firebase.ts` inizializza il provider App Check prima di inizializzare Firestore. L'acquisizione del token resta asincrona e distinta dal bootstrap del provider.
-- **Stato:** `src/lib/appCheck.ts` distingue provider non inizializzato, disabled, unsupported, provider-ready, token-ready, token-error ed errore di inizializzazione.
+- **Bootstrap provider:** `tests/fixtures/firebaseReplica/firebase.ts` inizializza il provider App Check prima di inizializzare Firestore. L'acquisizione del token resta asincrona e distinta dal bootstrap del provider.
+- **Stato:** `tests/fixtures/firebaseReplica/appCheck.ts` distingue provider non inizializzato, disabled, unsupported, provider-ready, token-ready, token-error ed errore di inizializzazione.
 
 Un provider senza token non è considerato App Check attivo.
 - **Support check:** manuale su runtime browser (`window.crypto`, `window.fetch`).

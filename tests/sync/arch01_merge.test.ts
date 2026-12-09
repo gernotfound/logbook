@@ -6,7 +6,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { AuthProvider } from '../fixtures/LegacyFirebaseAuthProvider';
 import { AuthContext } from '../../src/contexts/AuthContextDef';
 import { useContext } from 'react';
-import { auth } from '../../src/lib/firebase';
+import { auth } from '../fixtures/firebaseReplica/firebase';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import type { UserData } from '../../src/types';
 

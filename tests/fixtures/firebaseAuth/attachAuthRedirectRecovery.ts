@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import type { UserCredential } from 'firebase/auth';
-import { auth, getRedirectResult } from '../../../src/lib/firebase';
+import { auth, getRedirectResult } from '../firebaseReplica/firebase';
 import { readAuthRedirectAttempt, readAuthRedirectMarker, tryRemoveAuthRedirectMarker } from './authRedirectMarker';
 import { captureAuthAttemptGuard } from './authAttemptGuard';
 import { safeHardReload } from '../../../src/lib/sync/safeReload';

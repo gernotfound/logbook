@@ -8,7 +8,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { isVaultUnlocked, readVaultControl } from '../../../src/lib/sync/secureArchiveSession';
 import { purgeGuestLocalData } from '../../../src/lib/db/guestLocalPurge';
-import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
 
 vi.mock('../../../src/lib/db/guestLocalPurge', () => ({ purgeGuestLocalData: vi.fn(async () => {}) }));
 import { releaseLegacyTestIdentityReader } from '../../setup';

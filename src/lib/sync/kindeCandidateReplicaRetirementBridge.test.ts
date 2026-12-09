@@ -7,7 +7,7 @@ const adapters = vi.hoisted(() => ({
     provision: vi.fn(), unlock: vi.fn(), hydrate: vi.fn(), readLocal: vi.fn(),
     inspect: vi.fn(), stage: vi.fn(), resume: vi.fn(), transport: vi.fn(),
 }));
-vi.mock('../firebase', () => { throw Error('Candidate retirement must not load Firebase'); });
+vi.mock('../../../tests/fixtures/firebaseReplica/firebase', () => { throw Error('Candidate retirement must not load Firebase'); });
 vi.mock('./secureArchiveMigration', () => ({ createAndMigrateVault: adapters.provision }));
 vi.mock('./secureArchiveSession', () => ({ unlockVaultForOwner: adapters.unlock }));
 vi.mock('./kindeCandidateArchiveHydration', () => ({ hydrateKindeCandidateArchive: adapters.hydrate }));

@@ -12,7 +12,7 @@ const adapters = vi.hoisted(() => ({
     verifyCheckpoint: vi.fn(), stage: vi.fn(), resume: vi.fn(),
 }));
 
-vi.mock('../firebase', () => {
+vi.mock('../../../tests/fixtures/firebaseReplica/firebase', () => {
     throw Error('A Kinde candidate claim must never initialize Firebase');
 });
 vi.mock('./localArchiveBootstrap', () => ({ readLocal: adapters.readLocal }));

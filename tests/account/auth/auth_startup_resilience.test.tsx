@@ -5,7 +5,7 @@ import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { DB } from '../../fixtures/firebaseReplica/db';
-import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
 import { refreshHealthConsent, suspendHealthConsentCloudAccess } from '../../../src/lib/healthConsent';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { UserDataSchema } from '../../../src/lib/schema';

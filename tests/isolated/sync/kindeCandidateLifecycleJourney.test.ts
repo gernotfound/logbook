@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../src/lib/firebase', () => {
+vi.mock('../../fixtures/firebaseReplica/firebase', () => {
     throw Error('CF-05 Kinde lifecycle cannot initialize Firebase');
 });
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));

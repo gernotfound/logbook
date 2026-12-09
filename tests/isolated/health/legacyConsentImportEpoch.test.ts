@@ -6,7 +6,7 @@ const transport = vi.hoisted(() => ({
   wait: null as null | Promise<void>,
   calls: 0,
 }));
-vi.mock('../../../src/lib/healthConsentFirebaseTransport', async () => {
+vi.mock('../../fixtures/firebaseReplica/healthConsentFirebaseTransport', async () => {
   transport.entered?.();
   if (transport.wait) await transport.wait;
   return {
@@ -44,7 +44,7 @@ describe('Legacy transport lazy-load session fence', () => {
     const other = { uid: 'another-account' } as User;
     let current: User | null = actor;
     const dispose = installLegacyHealthConsentIdentity(() => current, async () =>
-      (await import('../../../src/lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent);
+      (await import('../../fixtures/firebaseReplica/healthConsentFirebaseTransport')).requestFirebaseHealthConsent);
     let entered!: () => void;
     let release!: () => void;
     const loading = new Promise<void>(resolve => { entered = resolve; });

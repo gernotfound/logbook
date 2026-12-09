@@ -36,7 +36,7 @@ import { fieldKey } from '../../../src/lib/sync/semanticProjection/metadata';
 
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogSource.read }));
-vi.mock('../../../src/lib/firebase', () => { throw Error('Recovery preflight must not load Firebase'); });
+vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw Error('Recovery preflight must not load Firebase'); });
 
 const uid = 'k_' + 'A'.repeat(43);
 const owner = `user:${uid}`;

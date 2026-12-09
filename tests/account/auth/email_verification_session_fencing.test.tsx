@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from 'firebase/auth';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
-import { auth, onAuthStateChanged, reload, sendEmailVerification, signOut, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged, reload, sendEmailVerification, signOut, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../../fixtures/firebaseReplica/firebase';
 import { DB } from '../../fixtures/firebaseReplica/db';
 import { captureSession } from '../../../src/lib/sync/session';
 import { UserDataSchema } from '../../../src/lib/schema';

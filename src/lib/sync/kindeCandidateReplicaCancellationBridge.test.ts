@@ -8,7 +8,7 @@ import {
 const mocks = vi.hoisted(() => ({
     unlock: vi.fn(), readLocal: vi.fn(), cancel: vi.fn(), transport: vi.fn(),
 }));
-vi.mock('../firebase', () => { throw Error('Candidate cancellation must not load Firebase'); });
+vi.mock('../../../tests/fixtures/firebaseReplica/firebase', () => { throw Error('Candidate cancellation must not load Firebase'); });
 vi.mock('./secureArchiveSession', () => ({ unlockVaultForOwner: mocks.unlock }));
 vi.mock('./localArchiveBootstrap', () => ({ readLocal: mocks.readLocal }));
 vi.mock('./cloudReplicaMutationCancellation', () => ({ cancelCloudflareReplicaMutation: mocks.cancel }));

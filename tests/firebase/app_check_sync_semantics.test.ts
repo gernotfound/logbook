@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AppCheckLimitedUseTokenError } from '../../src/lib/appCheck';
+import { AppCheckLimitedUseTokenError } from '../fixtures/firebaseReplica/appCheck';
 import { SyncTimeoutError } from '../../src/lib/db/db_core';
 import { classifySyncFailure } from '../../src/lib/sync/syncFailure';
 

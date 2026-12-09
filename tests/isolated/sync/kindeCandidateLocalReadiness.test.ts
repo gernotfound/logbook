@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../src/lib/firebase', () => {
+vi.mock('../../fixtures/firebaseReplica/firebase', () => {
     throw Error('Kinde readiness must not initialize the Firebase account runtime');
 });
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));

@@ -3,7 +3,7 @@ import { clearAuthenticatedOwnerHint, readAuthenticatedOwnerHint, rememberAuthen
 import { storageOwner } from '../../../src/lib/sync/session';
 import { normalizeStorageOwner, userOwner } from '../../../src/lib/sync/owner';
 import { assertNoLocalPurge } from '../../../src/lib/sync/localPurgeFence';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 
 describe('Authenticated owner identity and local purge fencing', () => {
     beforeEach(() => {

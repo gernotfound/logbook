@@ -15,7 +15,7 @@ import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveReposito
 
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogSource.read }));
-vi.mock('../../../src/lib/firebase', () => { throw Error('Offline inspection must not load Firebase'); });
+vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw Error('Offline inspection must not load Firebase'); });
 vi.mock('../../../src/lib/sync/cloudflareAccountKeyCandidate', () => { throw Error('Offline inspection must not acquire ADK'); });
 
 const uid = 'k_' + 'A'.repeat(43);

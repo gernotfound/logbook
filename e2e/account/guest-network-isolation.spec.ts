@@ -16,6 +16,7 @@ test('guest network observer detects private routes and unlisted external hosts'
   expect(forbiddenGuestRequest(origin + '/assets/firebase-hash.js', origin)).toBe(true);
   expect(forbiddenGuestRequest(origin + '/src/lib/firebase.ts', origin)).toBe(true);
   expect(forbiddenGuestRequest(origin + '/src/lib/appCheck.ts', origin)).toBe(true);
+  expect(forbiddenGuestRequest(origin + '/tests/fixtures/firebaseReplica/firebase.ts', origin)).toBe(true);
   expect(forbiddenGuestRequest(origin + '/', origin)).toBe(false);
 });
 

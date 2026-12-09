@@ -13,7 +13,7 @@ import { idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: {
         currentUser: { uid: 'test-user-id', email: 'test@example.com' },
         signOut: vi.fn().mockResolvedValue(undefined),

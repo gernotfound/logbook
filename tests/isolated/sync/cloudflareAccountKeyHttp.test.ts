@@ -10,7 +10,7 @@ import { acquireCloudflareAccountKeyCandidate } from '../../../src/lib/sync/clou
 import { CloudKeyAccessUnavailableError } from '../../../src/lib/sync/cloudAccountKeyMaterial';
 import { CloudCiphertextError, openCloudDocument, sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 
-vi.mock('../../../src/lib/firebase', () => { throw new Error('Workers key access must not initialize Firebase'); });
+vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw new Error('Workers key access must not initialize Firebase'); });
 
 const A = 'k_' + 'a'.repeat(43);
 const B = 'k_' + 'b'.repeat(43);

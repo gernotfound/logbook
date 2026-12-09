@@ -24,7 +24,7 @@ const catalog = vi.hoisted(() => ({
     cachedAt: 0,
 }));
 
-vi.mock('../../src/lib/firebase', () => ({
+vi.mock('../fixtures/firebaseReplica/firebase', () => ({
     auth: remote.auth,
     getDb: () => ({}),
     ensureAppCheck: async () => {},

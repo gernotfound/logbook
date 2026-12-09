@@ -5,7 +5,7 @@ import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecov
 import { purgeOwnerLocalData } from '../../../src/lib/db/ownerLocalPurge';
 
 vi.mock('../../../src/lib/db/ownerLocalPurge', () => ({ purgeOwnerLocalData: vi.fn() }));
-vi.mock('../../../src/lib/firebase', () => {
+vi.mock('../../fixtures/firebaseReplica/firebase', () => {
     throw new Error('Guest purge must not import Firebase');
 });
 

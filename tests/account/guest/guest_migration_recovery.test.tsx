@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
 
-import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
 import { DB } from '../../fixtures/firebaseReplica/db';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';

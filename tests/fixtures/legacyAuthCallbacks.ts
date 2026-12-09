@@ -1,4 +1,4 @@
-import { auth } from '../../src/lib/firebase';
+import { auth } from './firebaseReplica/firebase';
 import { DB } from './firebaseReplica/db';
 import type { UserData } from '../../src/types';
 

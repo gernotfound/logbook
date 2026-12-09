@@ -1,5 +1,5 @@
 import { useCallback, type RefObject } from 'react';
-import { auth, provider, signInWithPopup, signInWithRedirect } from '../../../src/lib/firebase';
+import { auth, provider, signInWithPopup, signInWithRedirect } from '../firebaseReplica/firebase';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { AWAITING_REDIRECT_KEY, isCurrentAuthRedirectAttempt, writeAuthRedirectMarker, tryRemoveAuthRedirectMarker } from './authRedirectMarker';
 import { beginGuestMigrationIntent, clearGuestMigrationIntent, confirmGuestMigrationCredential, rejectGuestMigrationAuthWaiters } from './guestMigrationIntent';

@@ -15,7 +15,7 @@ vi.mock('../../../src/lib/sync/secureArchiveMigration', () => ({
 }));
 vi.mock('../../../src/lib/db/localPurgeRecovery', () => ({ resumeInterruptedLocalPurge: vi.fn() }));
 vi.mock('../../fixtures/firebaseReplica/db/db_account', () => { throw new Error('Vault readiness must not load legacy account code'); });
-vi.mock('../../../src/lib/firebase', () => { throw new Error('Vault readiness must not import Firebase'); });
+vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw new Error('Vault readiness must not import Firebase'); });
 
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { beginLocalPurge, markLocalPurgeComplete } from '../../../src/lib/sync/localPurgeFence';

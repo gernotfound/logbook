@@ -1,4 +1,4 @@
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../firebaseReplica/firebase';
 import { captureSessionForOwner, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { loadAuthenticatedData } from './loadAuthenticatedData';

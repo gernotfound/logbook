@@ -1,4 +1,4 @@
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../firebaseReplica/firebase';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';
@@ -54,7 +54,7 @@ export async function prepareAuthenticatedLogout(
     if (!isSafe) {
         try {
             const { waitForPendingWrites } = await import('firebase/firestore');
-            const { getDb } = await import('../../../src/lib/firebase');
+            const { getDb } = await import('../firebaseReplica/firebase');
 
             const timeoutPromise = new Promise((_, reject) => setTimeout(
                 () => reject(new SyncTimeoutError('Controllo sincronizzazione logout scaduto')),

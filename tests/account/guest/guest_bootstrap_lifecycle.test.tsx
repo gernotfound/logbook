@@ -1,4 +1,4 @@
-import { auth, onAuthStateChanged, signOut } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged, signOut } from '../../fixtures/firebaseReplica/firebase';
 import React from 'react';
 import { registerLegacyGuestBootstrapCatalogCases } from './legacyGuestBootstrapCatalogCases';
 import { registerLegacyGuestAuthTransitionCases } from './legacyGuestAuthTransitionCases';

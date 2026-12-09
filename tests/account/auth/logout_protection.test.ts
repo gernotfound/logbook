@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { waitForPendingWrites } from 'firebase/firestore';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
-import { auth, onAuthStateChanged, signOut } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged, signOut } from '../../fixtures/firebaseReplica/firebase';
 import { DB } from '../../fixtures/firebaseReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { useDialogStore } from '../../../src/store/useDialogStore';

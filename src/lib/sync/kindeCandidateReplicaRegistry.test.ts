@@ -3,7 +3,7 @@ import { LEGAL_VERSIONS } from '../legalVersions';
 import { KindeCandidateBoundaryError } from '../auth/kindeCandidateClient';
 import { inspectKindeCandidateReplicaRegistry } from './kindeCandidateReplicaRegistry';
 
-vi.mock('../firebase', () => {
+vi.mock('../../../tests/fixtures/firebaseReplica/firebase', () => {
     throw Error('Read-only Kinde replica registry must not load Firebase');
 });
 vi.mock('./secureArchiveRepository', () => {

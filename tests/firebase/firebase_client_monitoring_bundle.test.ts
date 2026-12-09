@@ -106,6 +106,10 @@ it.each([
   sourceAtRepoRoot('server/accountDeletion/nested/cleanup.mjs'),
   sourceAtRepoRoot('api/deletion/legacy.ts'),
   sourceAtRepoRoot('src/lib/db.ts?rollup-module'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/firebase.ts'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/appCheck.ts'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/backendApi.ts'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/healthConsentFirebaseTransport.ts'),
   sourceAtRepoRoot('tests/fixtures/firebaseReplica/db.ts'),
   sourceAtRepoRoot('tests/fixtures/firebaseReplica/db/db_training.ts'),
   sourceAtRepoRoot('tests/fixtures/firebaseReplica/sync/replicateJournal.ts?rollup-module'),
@@ -199,6 +203,6 @@ it('allows inert guest consent identity injection but not the Firebase transport
     sourceAtRepoRoot('src/lib/healthConsentLegacyIdentity.ts'),
   ])).not.toThrow();
   expect(() => assertNoRetiredPublicProviders([
-    sourceAtRepoRoot('src/lib/healthConsentFirebaseTransport.ts'),
+    sourceAtRepoRoot('tests/fixtures/firebaseReplica/healthConsentFirebaseTransport.ts'),
   ])).toThrow(/Firebase\/Vercel module forbidden/);
 });

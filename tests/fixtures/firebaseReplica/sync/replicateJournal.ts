@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 import { isHealthConsentWritable, isHealthConsentCloudWritable, getVerifiedHealthConsentRevision } from '../../../../src/lib/healthConsent';
 import { needsLegalUpdate } from '../../../../src/lib/legalVersions';
-import { auth, getDb, ensureAppCheck, waitForPendingWrites } from '../../../../src/lib/firebase';
+import { auth, getDb, ensureAppCheck, waitForPendingWrites } from '../firebase';
 import type { UserData, SyncResult } from '../../../../src/types';
 import { readLocal, acknowledgeThrough, ensureBoundedPendingSequences, markReplicaCheckpointRequired } from '../../../../src/lib/sync/localRepository';
 import { captureSession, isCurrentSession } from '../../../../src/lib/sync/session';

@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
 import type { UserData } from '../../../src/types';
-vi.mock('../../../src/lib/appCheck', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../src/lib/appCheck')>(),
+vi.mock('../../fixtures/firebaseReplica/appCheck', async importOriginal => ({
+  ...await importOriginal<typeof import('../../fixtures/firebaseReplica/appCheck')>(),
   getLimitedUseAppCheckToken: vi.fn(async () => 'synthetic-limited-use-token'),
 }));
 vi.unmock('../../../src/lib/healthConsent');
@@ -29,7 +29,7 @@ it('removes an authenticated fitness view on another tab withdrawal before the t
   ] = await Promise.all([
     import('../../../src/App'), import('../../../src/contexts/AuthContextDef'),
     import('../../fixtures/firebaseReplica/db'), import('../../fixtures/firebaseAuth/loadAuthenticatedData'),
-    import('../../../src/lib/firebase'), import('../../../src/lib/legalVersions'),
+    import('../../fixtures/firebaseReplica/firebase'), import('../../../src/lib/legalVersions'),
     import('../../../src/lib/schema'), import('../../../src/store/useAppStore'),
     import('../../../src/lib/sync/localRepository'), import('../../secureVaultFixture'),
     import('../../../src/lib/healthConsent'),
@@ -46,7 +46,7 @@ it('removes an authenticated fitness view on another tab withdrawal before the t
   // resetModules creates a fresh source with no active provider.
   const releaseIdentity = authenticatedIdentitySource.install(() => auth.currentUser);
   const releaseConsentIdentity = installLegacyHealthConsentIdentity(() => auth.currentUser, async () =>
-    (await import('../../../src/lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent);
+    (await import('../../fixtures/firebaseReplica/healthConsentFirebaseTransport')).requestFirebaseHealthConsent);
   const owner = 'user:' + actor.uid;
   await prepareUnlockedTestArchive(owner);
   const base = UserDataSchema.parse({

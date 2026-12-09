@@ -8,11 +8,11 @@ const remote = vi.hoisted(() => ({
     apply: vi.fn(), check: vi.fn(),
     auth: { currentUser: { uid: 'a', getIdToken: vi.fn(async () => 'id-token') } },
 }));
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: remote.auth, getDb: () => ({}), ensureAppCheck: async () => {},
     waitForPendingWrites: async () => {},
 }));
-vi.mock('../../../src/lib/appCheck', () => ({ getLimitedUseAppCheckToken: remote.check }));
+vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: remote.check }));
 vi.mock('../../../src/lib/healthConsent', async () => {
     const actual = await vi.importActual<typeof import('../../../src/lib/healthConsent')>('../../../src/lib/healthConsent');
     const writable = (owner: string) => owner === 'user:' + remote.auth.currentUser.uid;

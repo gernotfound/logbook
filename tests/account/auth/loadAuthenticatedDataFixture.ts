@@ -14,7 +14,7 @@ const storeState = vi.hoisted(() => ({
     current: { userData: { profile: { height: '170' } } as UserData | null, localWorkout: null as any, localPersistenceBlocked: false },
 }));
 
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: authState,
     getDb: vi.fn(() => ({})),
 }));

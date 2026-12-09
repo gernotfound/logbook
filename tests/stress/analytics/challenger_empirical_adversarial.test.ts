@@ -16,7 +16,7 @@ import { ConsentedTestDB as DB, openTestCloudBusiness, openTestCloudDocument, se
 
 import type { UserData } from '../../../src/types';
 
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: {
         currentUser: { uid: 'test-user-id' },
         signOut: vi.fn().mockResolvedValue(undefined),
@@ -30,7 +30,7 @@ vi.mock('../../../src/lib/firebase', () => ({
 
 vi.mock('../../../src/lib/sync/session', async () => {
     const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');
-    const { auth } = await import('../../../src/lib/firebase');
+    const { auth } = await import('../../fixtures/firebaseReplica/firebase');
     return {
         ...actual,
         storageOwner: () => auth.currentUser?.uid ? `user:${auth.currentUser.uid}` : 'guest',
@@ -310,7 +310,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
         });
 
         it('1.7: Safely handles unauthenticated calls without throwing or updating lastSavedStateStr', async () => {
-            const { auth } = await import('../../../src/lib/firebase');
+            const { auth } = await import('../../fixtures/firebaseReplica/firebase');
             const originalUser = auth.currentUser;
             (auth as any).currentUser = null;
             try {

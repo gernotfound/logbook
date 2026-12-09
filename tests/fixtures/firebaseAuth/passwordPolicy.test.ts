@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { validatePassword } from '../../../src/lib/firebase';
+import { validatePassword } from '../firebaseReplica/firebase';
 import {
     getPasswordRequirements, loadPasswordRuleConfig, MIN_NEW_PASSWORD_LENGTH,
     PASSWORD_POLICY_SUMMARY, validatePasswordAgainstPolicy,

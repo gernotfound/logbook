@@ -6,7 +6,8 @@ export function forbiddenGuestRequest(rawUrl: string, appOrigin: string): boolea
     || /^\/(?:api|v1|__\/auth)(?:\/|$)/.test(url.pathname)
     || /^\/assets\/firebase-[^/]+\.js$/.test(url.pathname)
     || url.pathname.startsWith('/src/lib/firebase')
-    || url.pathname.startsWith('/src/lib/appCheck');
+    || url.pathname.startsWith('/src/lib/appCheck')
+    || url.pathname.startsWith('/tests/fixtures/firebaseReplica/');
 }
 
 // Never disclose OAuth query parameters in diagnostics.

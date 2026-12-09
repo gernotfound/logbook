@@ -8,10 +8,10 @@ const h = vi.hoisted(() => ({
   writable: true,
   epoch: 'epoch-1',
 }));
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
   auth: { currentUser: h.user }, ensureAppCheck: h.init,
 }));
-vi.mock('../../../src/lib/appCheck', () => ({ getLimitedUseAppCheckToken: h.check }));
+vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: h.check }));
 vi.mock('../../../src/lib/healthConsent', () => ({
   getVerifiedHealthConsentRevision: () => h.revision,
   isHealthConsentCloudWritable: () => h.writable,

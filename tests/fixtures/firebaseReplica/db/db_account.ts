@@ -6,7 +6,7 @@ import {
     type ServerDeletionStatus,
 } from './accountDeletionTransport';
 export { AccountDeletionReceiptNotFoundError } from './accountDeletionTransport';
-import { auth, getDb, waitForPendingWrites, signOut } from '../../../../src/lib/firebase';
+import { auth, getDb, waitForPendingWrites, signOut } from '../firebase';
 
 
 
