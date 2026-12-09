@@ -152,6 +152,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
                 nutritionDays: { additions: 0, edits: 0, removals: 1 },
                 unclassifiedChanges: false,
             },
+            localAccountComparison: null,
         });
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
             reservation = { kind: 'absent' };
@@ -173,6 +174,31 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(screen.queryByRole('button', { name: 'Passa all’account conservando i dati ospite' })).toBeNull();
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
+    it('labels local collisions as diagnostic, never as recovered D1 changes', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(inspectKindeGuestReconciliationCandidate).mockResolvedValueOnce({
+            kind: 'guest-business-comparison-observed',
+            guestCiphertextMatchesEscrow: false,
+            comparison: {
+                kind: 'business-different', rootFieldsChanged: 0,
+                workouts: { additions: 1, edits: 1, removals: 0 },
+                nutritionDays: { additions: 0, edits: 0, removals: 0 },
+                unclassifiedChanges: false,
+            },
+            localAccountComparison: {
+                kind: 'local-conflicts', independentGuestChanges: 1,
+                alreadyPresentLocally: 0, conflictingGuestChanges: 1,
+            },
+        });
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
+        expect(await screen.findByText(/Confronto con la copia locale dell’account/)).toBeTruthy();
+        expect(screen.getByText(/in conflitto: /)).toBeTruthy();
+        expect(screen.getByText(/non verifica la copia D1/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /unisci|recupera modifiche/i })).toBeNull();
     });
 
     it('invalidates an old comparison on a new tab-focus lease', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
-import { compareKindeGuestBusinessSnapshots } from './guestKindeBusinessComparison';
+import { compareKindeGuestBusinessSnapshots, compareKindeGuestBusinessWithLocalAccount } from './guestKindeBusinessComparison';
 
 const catalog: CachedGlobalCatalog = {
     manifest: {
@@ -139,5 +139,100 @@ describe('guest→Kinde read-only business evidence (no writer / no cutover)', (
             .toMatchObject({
                 kind: 'business-different', unclassifiedChanges: true,
             });
+    });
+});
+
+
+describe('guest→Kinde three-way local collision assessment (never a cloud merge)', () => {
+    it('separates guest-only additions from same-identity concurrent account edits and deletions', () => {
+        const original = snapshot({
+            profile: { height: '175' },
+            history: [workout('shared', '2026-10-01')],
+            nutrition: { '2026-10-01': day('2026-10-01', 1800) },
+        });
+        const guest = snapshot({
+            profile: { height: '176' },
+            history: [
+                workout('shared', '2026-10-01', 'Guest edit'),
+                workout('guest-new', '2026-11-02'),
+            ],
+            nutrition: {},
+        });
+        const account = snapshot({
+            profile: { height: '180' },
+            history: [workout('shared', '2026-10-01', 'Account edit')],
+            nutrition: { '2026-10-01': day('2026-10-01', 2100) },
+        });
+        const before = [original, guest, account].map(value => JSON.stringify(value));
+        expect(compareKindeGuestBusinessWithLocalAccount(original, guest, account, catalog))
+            .toEqual({
+                kind: 'local-conflicts',
+                independentGuestChanges: 1,
+                alreadyPresentLocally: 0,
+                conflictingGuestChanges: 3,
+            });
+        expect([original, guest, account].map(value => JSON.stringify(value))).toEqual(before);
+    });
+
+    it('recognizes a moved workout by stable ID without treating it as delete plus add', () => {
+        const original = snapshot({ history: [workout('moved', '2026-10-01')] });
+        const guest = snapshot({ history: [workout('moved', '2026-11-01')] });
+        expect(compareKindeGuestBusinessWithLocalAccount(original, guest, original, catalog))
+            .toEqual({
+                kind: 'local-no-collisions',
+                independentGuestChanges: 1,
+                alreadyPresentLocally: 0,
+                conflictingGuestChanges: 0,
+            });
+    });
+
+    it('recognizes a convergent account edit without staging duplicate guest operations', () => {
+        const original = snapshot({ nutrition: { '2026-10-01': day('2026-10-01', 1800) } });
+        const edited = snapshot({ nutrition: { '2026-10-01': day('2026-10-01', 2100) } });
+        expect(compareKindeGuestBusinessWithLocalAccount(original, edited, edited, catalog))
+            .toEqual({
+                kind: 'local-no-collisions',
+                independentGuestChanges: 0,
+                alreadyPresentLocally: 1,
+                conflictingGuestChanges: 0,
+            });
+    });
+
+    it('does not classify independent account-only edits as guest replay candidates', () => {
+        const original = snapshot({ profile: { height: '175' } });
+        const account = snapshot({ profile: { height: '177' } });
+        expect(compareKindeGuestBusinessWithLocalAccount(original, original, account, catalog))
+            .toEqual({
+                kind: 'local-no-collisions',
+                independentGuestChanges: 0,
+                alreadyPresentLocally: 0,
+                conflictingGuestChanges: 0,
+            });
+    });
+
+    it('fails closed on unprojected metadata even alongside unrelated guest additions', () => {
+        const original = snapshot();
+        const guest = snapshot({ history: [workout('new', '2026-12-01')] });
+        const account = {
+            ...original,
+            pendingConflicts: { nutritionPlanning: { unexpected: 'unverified' } },
+        } as unknown as UserData;
+        expect(compareKindeGuestBusinessWithLocalAccount(original, guest, account, catalog))
+            .toEqual({
+                kind: 'unclassified',
+                independentGuestChanges: 1,
+                alreadyPresentLocally: 0,
+                conflictingGuestChanges: 0,
+            });
+    });
+
+    it('rejects duplicate entities and lossy normalization before offering any local count', () => {
+        const original = snapshot({ history: [workout('duplicate', '2026-10-01')] });
+        const changed = { ...original, history: [
+            workout('duplicate', '2026-10-01'), workout('duplicate', '2026-11-01'),
+        ] } as UserData;
+        expect(() => compareKindeGuestBusinessWithLocalAccount(
+            original, changed, original, catalog,
+        )).toThrow(/non confrontabili senza perdita/);
     });
 });

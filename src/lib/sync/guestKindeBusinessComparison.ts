@@ -123,3 +123,72 @@ export function compareKindeGuestBusinessSnapshots(
             classifiedChanges === 0 || hiddenTopLevel || hiddenHistory || hiddenNutrition),
     };
 }
+
+
+export type GuestKindeLocalBusinessReconciliation = Readonly<{
+    kind: 'local-no-collisions' | 'local-conflicts' | 'unclassified';
+    independentGuestChanges: number;
+    alreadyPresentLocally: number;
+    conflictingGuestChanges: number;
+}>;
+
+/**
+ * Three-way BUSINESS observation, never a causal replay decision. A field
+ * untouched in the local account can still have changed on D1 or another
+ * device. Even "local-no-collisions" cannot authorize a journal write, ACK,
+ * cloud cutover or guest purge without a new authenticated D1 checkpoint.
+ *
+ * Root fields are atomic: disjoint nested edits to the same profile or plan
+ * are treated as conflicts until an explicit business policy exists.
+ */
+export function compareKindeGuestBusinessWithLocalAccount(
+    original: UserData,
+    currentGuest: UserData,
+    localAccount: UserData,
+    catalog: CachedGlobalCatalog,
+): GuestKindeLocalBusinessReconciliation {
+    const guestComparison = compareKindeGuestBusinessSnapshots(original, currentGuest, catalog);
+    const accountComparison = compareKindeGuestBusinessSnapshots(original, localAccount, catalog);
+    const base = projectDocuments(businessOnly(original), catalog);
+    const guest = projectDocuments(businessOnly(currentGuest), catalog);
+    const account = projectDocuments(businessOnly(localAccount), catalog);
+    const changes = {
+        independentGuestChanges: 0,
+        alreadyPresentLocally: 0,
+        conflictingGuestChanges: 0,
+    };
+    const classify = (before: unknown, afterGuest: unknown, afterAccount: unknown) => {
+        if (equal(before, afterGuest)) return;
+        if (equal(before, afterAccount)) changes.independentGuestChanges++;
+        else if (equal(afterGuest, afterAccount)) changes.alreadyPresentLocally++;
+        else changes.conflictingGuestChanges++;
+    };
+    const baseRoot = base.get('') ?? {};
+    const guestRoot = guest.get('') ?? {};
+    const accountRoot = account.get('') ?? {};
+    const rootFields = new Set([
+        ...Object.keys(baseRoot), ...Object.keys(guestRoot), ...Object.keys(accountRoot),
+    ]);
+    for (const key of rootFields) {
+        if (key !== 'legalConsent') {
+            classify(baseRoot[key], guestRoot[key], accountRoot[key]);
+        }
+    }
+    for (const prefix of ['history_months/', 'nutrition_months/'] as const) {
+        const before = indexedEntities(base, prefix);
+        const afterGuest = indexedEntities(guest, prefix);
+        const afterAccount = indexedEntities(account, prefix);
+        const ids = new Set([...before.keys(), ...afterGuest.keys()]);
+        for (const id of ids) {
+            classify(before.get(id), afterGuest.get(id), afterAccount.get(id));
+        }
+    }
+    const unclassified = guestComparison.unclassifiedChanges
+        || accountComparison.unclassifiedChanges;
+    return {
+        kind: unclassified ? 'unclassified'
+            : changes.conflictingGuestChanges > 0 ? 'local-conflicts'
+                : 'local-no-collisions',
+        ...changes,
+    };
+}

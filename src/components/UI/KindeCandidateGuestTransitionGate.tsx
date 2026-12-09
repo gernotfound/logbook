@@ -446,6 +446,23 @@ export function KindeCandidateGuestTransitionGate({
                             {businessComparison.comparison.unclassifiedChanges && (
                                 <p role="alert">Ci sono anche differenze non classificabili con sicurezza.</p>
                             )}
+                            {businessComparison.localAccountComparison && (
+                                <p role={businessComparison.localAccountComparison.kind === 'local-no-collisions'
+                                    ? 'status' : 'alert'}>
+                                    Confronto con la copia locale dell’account: modifiche ospite senza
+                                    collisioni locali visibili: {' '}
+                                    {businessComparison.localAccountComparison.independentGuestChanges};
+                                    {' '}già presenti nell’account: {' '}
+                                    {businessComparison.localAccountComparison.alreadyPresentLocally};
+                                    {' '}in conflitto: {' '}
+                                    {businessComparison.localAccountComparison.conflictingGuestChanges}.
+                                    {businessComparison.localAccountComparison.kind === 'unclassified'
+                                        ? ' Altre differenze non sono classificabili con sicurezza.'
+                                        : null}
+                                    {' '}Questa osservazione non verifica la copia D1, la causalità
+                                    né autorizza il recupero dei dati.
+                                </p>
+                            )}
                             <p>{businessComparison.guestCiphertextMatchesEscrow
                                 ? 'Il ciphertext ospite coincide con la copia originale.'
                                 : 'Il ciphertext ospite è diverso dalla copia originale.'}

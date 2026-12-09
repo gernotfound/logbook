@@ -6,8 +6,10 @@ import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { isGuestKindeTransferHealthConsentClear,
     readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
-import { compareKindeGuestBusinessSnapshots,
-    type GuestKindeBusinessComparison } from '../sync/guestKindeBusinessComparison';
+import { compareKindeGuestBusinessSnapshots, compareKindeGuestBusinessWithLocalAccount,
+    type GuestKindeBusinessComparison, type GuestKindeLocalBusinessReconciliation,
+} from '../sync/guestKindeBusinessComparison';
+import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { userOwner } from '../sync/owner';
@@ -21,6 +23,7 @@ export type GuestKindeReconciliationObservation = Readonly<{
     kind: 'guest-business-comparison-observed';
     guestCiphertextMatchesEscrow: boolean;
     comparison: GuestKindeBusinessComparison;
+    localAccountComparison: GuestKindeLocalBusinessReconciliation | null;
 }>;
 
 /**
@@ -101,6 +104,21 @@ export async function inspectKindeGuestReconciliationCandidate({
             const comparison = compareKindeGuestBusinessSnapshots(
                 escrow.data, source.data, catalog,
             );
+            const accountArchive = await readLocal(owner);
+            if (!scoped()) throw new KindeCandidateBoundaryError();
+            const linkedImport = accountArchive?.guestKindeImport;
+            if (linkedImport && (!sameGuestKindeImport(linkedImport, importRecordForEscrow(escrow))
+                || accountArchive.consentRevision !== first.principal.healthConsentRevision
+                || !equal(accountArchive.data.legalConsent, first.legalConsent)
+                || accountArchive.cloudIntegrityFence)) {
+                throw new KindeCandidateBoundaryError();
+            }
+            // Only a locally linked import may be compared. Absence of that
+            // witness is not evidence that the D1 destination is empty.
+            const localAccountComparison = linkedImport
+                ? compareKindeGuestBusinessWithLocalAccount(
+                    escrow.data, source.data, accountArchive.data, catalog,
+                ) : null;
             const last = await readKindeCandidateAccess({
                 stillCurrent: scoped, send, browserCookies,
             });
@@ -112,6 +130,7 @@ export async function inspectKindeGuestReconciliationCandidate({
             const latestSource = await readLocal('guest');
             const digestAfter = await readGuestKindeSourceCiphertextDigest();
             const latestEscrow = await readGuestKindeAccountEscrow(owner);
+            const latestAccount = await readLocal(owner);
             const latestIntent = inspectKindeGuestTransferReservation();
             if (!scoped() || !guestCurrent()
                 || latestIntent.kind !== 'own-tab' || latestIntent.expired
@@ -119,6 +138,7 @@ export async function inspectKindeGuestReconciliationCandidate({
                 || !equal(latestSource, source)
                 || digestAfter !== digestBefore
                 || !equal(latestEscrow, escrow)
+                || !equal(latestAccount, accountArchive)
                 || !equal(readVaultControl('guest'), guestVault)
                 || requireUnlockedLocalKey('guest') !== guestKey) {
                 throw new KindeCandidateBoundaryError();
@@ -134,6 +154,7 @@ export async function inspectKindeGuestReconciliationCandidate({
                 guestCiphertextMatchesEscrow:
                     digestBefore === escrow.guestCiphertextDigest,
                 comparison,
+                localAccountComparison,
             };
         } finally {
             grant.release();
