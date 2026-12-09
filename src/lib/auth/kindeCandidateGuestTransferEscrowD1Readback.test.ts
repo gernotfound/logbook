@@ -5,7 +5,9 @@ import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import * as checkpointBridge from '../sync/kindeCandidateCheckpointBridge';
+import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
+import { stageNextKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Stage';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { parseSyncMeta } from '../sync/semanticProjection';
 import equal from 'fast-deep-equal';
@@ -17,7 +19,9 @@ import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCi
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
-import { registerKindeGuestEscrowFixture, OWNER, ESCROW_KEY, cookie, guestKey, principal, mockedAccess, preparedGuestD1Readback, preparedGuestPartialD1Readback } from './kindeCandidateGuestTransferAccountEscrowFixture';
+import { registerKindeGuestEscrowFixture, OWNER, ESCROW_KEY, cookie, guestKey, principal, mockedAccess, preparedGuestD1Readback, preparedGuestPartialD1Readback, reply } from './kindeCandidateGuestTransferAccountEscrowFixture';
+
+const createScanTransport = createCloudflareReplicaTransport;
 
 registerKindeGuestEscrowFixture();
 
@@ -261,6 +265,57 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
         expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
         expect(f.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['readback', 'next stage'])('stops paginated D1 %s when guest consent is withdrawn after the first page', async (step) => {
+        const f = step === 'readback' ? await preparedGuestD1Readback()
+            : await preparedGuestPartialD1Readback();
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        const accountAccess = mockedAccess(false, 4);
+        const paths = ['', ...Array.from({ length: 7 }, (_, index) =>
+            'history_months/2026-0' + (index + 1))];
+        const sendPage = vi.fn(async (): Promise<Response> => {
+            if (sendPage.mock.calls.length === 1) {
+                localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+                return reply({
+                    revision: f.control.revision, fenceEpoch: principal.fenceEpoch,
+                    consentRevision: principal.healthConsentRevision, complete: false,
+                    nextAfter: paths.at(-1), documents: paths.map(path => ({
+                        path, revision: f.control.revision, document: { _sealed: {} },
+                    })),
+                });
+            }
+            return reply({
+                revision: f.control.revision, fenceEpoch: principal.fenceEpoch,
+                consentRevision: principal.healthConsentRevision, complete: true,
+                nextAfter: null, documents: [],
+            });
+        });
+        const send: typeof fetch = (route, init) => route === '/v1/sync/scan'
+            ? sendPage() : accountAccess(route, init);
+        const checkpoint = vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint);
+        if (step === 'next stage') checkpoint.mockResolvedValueOnce(f.observation);
+        checkpoint.mockImplementationOnce(async ({ send: readbackSend }) => {
+            await createScanTransport(readbackSend).scanAll();
+            return f.observation;
+        });
+
+        const request = { expected: principal, stillCurrent: () => true, browserCookies: cookie, send };
+        if (step === 'readback') {
+            await expect(inspectKindeGuestImportD1Readback(request)).resolves
+                .toEqual({ kind: 'guest-source-consent-unavailable' });
+        } else {
+            await expect(stageNextKindeGuestImportD1Batch(request)).rejects
+                .toThrow(/Consenso salute ospite revocato/);
+        }
+        expect(sendPage).toHaveBeenCalledOnce();
+        expect(f.controlRead).toHaveBeenCalledTimes(step === 'readback' ? 1 : 3);
+        expect(accountAccess).toHaveBeenCalledTimes(step === 'readback' ? 3 : 9);
+        expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
 
     it('does not open a health-D1 readback when guest consent was already withdrawn', async () => {

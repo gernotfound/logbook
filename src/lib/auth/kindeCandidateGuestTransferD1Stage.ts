@@ -5,6 +5,7 @@ import { getCachedCatalog } from '../catalog/catalogService';
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
+import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import {
     assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear,
@@ -105,6 +106,7 @@ export async function stageKindeGuestImportD1Batch({
     const grant = await unlockVaultForOwner(owner, current);
     const scoped = () => current() && grant.isCurrent();
     const requireScoped = () => { if (!scoped()) throw new KindeCandidateBoundaryError(); };
+    const readback = createGuestKindeD1ReadFence(scoped, send);
     let accountKey: Uint8Array | undefined;
     try {
         requireScoped();
@@ -134,7 +136,7 @@ export async function stageKindeGuestImportD1Batch({
             || initial.pending.length !== preflight.pendingCount) {
             return { kind: 'reconciliation-required' };
         }
-        const transport = createCloudflareReplicaTransport(send);
+        const transport = createCloudflareReplicaTransport(readback.send);
         const control = await transport.control();
         requireScoped();
         const replica = initial.replica;
@@ -151,7 +153,9 @@ export async function stageKindeGuestImportD1Batch({
             return { kind: 'reconciliation-required' };
         }
         const again = await transport.control();
-        const after = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        const after = await readKindeCandidateAccess({
+            ...request, stillCurrent: readback.current, send: readback.send,
+        });
         requireScoped();
         const latest = await readLocal(owner);
         await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
@@ -165,11 +169,13 @@ export async function stageKindeGuestImportD1Batch({
         accountKey = await acquireCloudflareAccountKeyCandidate({
             expected: { uid: expected.uid, fenceEpoch: expected.fenceEpoch,
                 consentRevision: expected.healthConsentRevision },
-            purpose: 'recovery-inspect', stillCurrent: scoped,
-            csrfToken: () => fence.csrfToken, send,
+            purpose: 'recovery-inspect', stillCurrent: readback.current,
+            csrfToken: () => fence.csrfToken, send: readback.send,
         });
         requireScoped();
-        const final = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        const final = await readKindeCandidateAccess({
+            ...request, stillCurrent: readback.current, send: readback.send,
+        });
         requireScoped();
         const checked = await readLocal(owner);
         await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
@@ -201,6 +207,9 @@ export async function stageKindeGuestImportD1Batch({
             throw new KindeCandidateBoundaryError();
         }
         return { kind: 'staged', batchId, pendingCount: operations.length };
+    } catch (error) {
+        readback.throwIfGuestConsentLost();
+        throw error;
     } finally {
         accountKey?.fill(0);
         grant.release();
@@ -244,6 +253,7 @@ export async function stageNextKindeGuestImportD1Batch({
     const requireScoped = () => {
         if (!scoped()) throw new KindeCandidateBoundaryError();
     };
+    const readback = createGuestKindeD1ReadFence(scoped, send);
     let accountKey: Uint8Array | undefined;
     try {
         requireScoped();
@@ -268,7 +278,7 @@ export async function stageNextKindeGuestImportD1Batch({
             return { kind: 'reconciliation-required' };
         }
         await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-        const transport = createCloudflareReplicaTransport(send);
+        const transport = createCloudflareReplicaTransport(readback.send);
         const control = await transport.control();
         requireScoped();
         if (control.revision !== ack.revision
@@ -279,8 +289,8 @@ export async function stageNextKindeGuestImportD1Batch({
         // Reprove the entire already-ACKed prefix against the account
         // snapshot that THIS staging operation will compare in its IDB CAS.
         const observed = await inspectKindeCandidateCloudCheckpoint({
-            expected, stillCurrent: scoped, send, browserCookies,
-            keyPurpose: 'recovery-inspect',
+            expected, stillCurrent: readback.current, send: readback.send,
+            browserCookies, keyPurpose: 'recovery-inspect',
         });
         requireScoped();
         const source = UserDataSchema.parse({
@@ -311,7 +321,9 @@ export async function stageNextKindeGuestImportD1Batch({
             return { kind: 'reconciliation-required' };
         }
         const again = await transport.control();
-        const after = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        const after = await readKindeCandidateAccess({
+            ...request, stillCurrent: readback.current, send: readback.send,
+        });
         requireScoped();
         const latest = await readLocal(owner);
         await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
@@ -323,11 +335,13 @@ export async function stageNextKindeGuestImportD1Batch({
         accountKey = await acquireCloudflareAccountKeyCandidate({
             expected: { uid: expected.uid, fenceEpoch: expected.fenceEpoch,
                 consentRevision: expected.healthConsentRevision },
-            purpose: 'recovery-inspect', stillCurrent: scoped,
-            csrfToken: () => fence.csrfToken, send,
+            purpose: 'recovery-inspect', stillCurrent: readback.current,
+            csrfToken: () => fence.csrfToken, send: readback.send,
         });
         requireScoped();
-        const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        const last = await readKindeCandidateAccess({
+            ...request, stillCurrent: readback.current, send: readback.send,
+        });
         requireScoped();
         const checked = await readLocal(owner);
         await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
@@ -355,6 +369,9 @@ export async function stageNextKindeGuestImportD1Batch({
             throw new KindeCandidateBoundaryError();
         }
         return { kind: 'staged', batchId, pendingCount: operations.length };
+    } catch (error) {
+        readback.throwIfGuestConsentLost();
+        throw error;
     } finally {
         accountKey?.fill(0);
         grant.release();

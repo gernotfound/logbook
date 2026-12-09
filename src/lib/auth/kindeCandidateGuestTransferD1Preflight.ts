@@ -6,6 +6,7 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
 import { sameGuestKindeImport, importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
+import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { assertKindeGuestImportJournalExact } from '../sync/kindeGuestImportJournalIntegrity';
@@ -64,6 +65,7 @@ export async function inspectKindeGuestImportD1Preflight({
     const grant = await unlockVaultForOwner(owner, current);
     const scoped = () => current() && grant.isCurrent();
     const requireScoped = () => { if (!scoped()) throw new KindeCandidateBoundaryError(); };
+    const readback = createGuestKindeD1ReadFence(scoped, send);
     try {
         requireScoped();
         const escrow = await readGuestKindeAccountEscrow(owner);
@@ -103,7 +105,7 @@ export async function inspectKindeGuestImportD1Preflight({
         }
         await assertKindeGuestImportJournalExact(initial, scoped);
         requireScoped();
-        const transport = createCloudflareReplicaTransport(send);
+        const transport = createCloudflareReplicaTransport(readback.send);
         const control = await transport.control();
         requireScoped();
         const member = control.replicas[initial.replica.slot];
@@ -120,8 +122,8 @@ export async function inspectKindeGuestImportD1Preflight({
             return { kind: 'reconciliation-required' };
         }
         const observation = await inspectKindeCandidateCloudCheckpoint({
-            expected, stillCurrent: scoped, send, browserCookies,
-            keyPurpose: 'recovery-inspect',
+            expected, stillCurrent: readback.current, send: readback.send,
+            browserCookies, keyPurpose: 'recovery-inspect',
         });
         requireScoped();
         if (!equal(observation.legalConsent, first.legalConsent)
@@ -133,7 +135,9 @@ export async function inspectKindeGuestImportD1Preflight({
             return { kind: 'reconciliation-required' };
         }
         const again = await transport.control();
-        const after = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        const after = await readKindeCandidateAccess({
+            ...request, stillCurrent: readback.current, send: readback.send,
+        });
         requireScoped();
         const latest = await readLocal(owner);
         await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
@@ -154,6 +158,9 @@ export async function inspectKindeGuestImportD1Preflight({
             kind: 'ready-to-prepare', checkpointRevision: control.revision,
             pendingCount: initial.pending.length,
         };
+    } catch (error) {
+        readback.throwIfGuestConsentLost();
+        throw error;
     } finally {
         grant.release();
     }

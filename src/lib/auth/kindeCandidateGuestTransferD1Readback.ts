@@ -1,14 +1,12 @@
 import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
+import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { UserDataSchema } from '../schema';
 import { sanitizeDocumentValues } from '../utils/object';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
-import {
-    isGuestKindeTransferHealthConsentClear,
-    readGuestKindeSourceCiphertextDigest,
-} from '../sync/guestKindeSourceCiphertext';
+import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import type { AuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
@@ -182,6 +180,7 @@ export async function inspectKindeGuestImportD1Readback({
     const requireScoped = () => {
         if (!scoped()) throw new KindeCandidateBoundaryError();
     };
+    const readback = createGuestKindeD1ReadFence(scoped, send);
     try {
         requireScoped();
         const escrow = await readGuestKindeAccountEscrow(owner);
@@ -203,36 +202,34 @@ export async function inspectKindeGuestImportD1Readback({
         if (ack.fenceEpoch !== expected.fenceEpoch || ack.consentRevision !== expected.healthConsentRevision) {
             throw new KindeCandidateBoundaryError();
         }
-        const source = UserDataSchema.parse({
-            ...structuredClone(escrow.data), legalConsent: first.legalConsent,
-        }) as UserData;
-        if (!isGuestKindeTransferHealthConsentClear()) {
+        if (!readback.current()) {
             requireScoped();
             return { kind: 'guest-source-consent-unavailable' };
         }
+        const source = UserDataSchema.parse({
+            ...structuredClone(escrow.data), legalConsent: first.legalConsent,
+        }) as UserData;
         const guestDigestBefore = await readGuestKindeSourceCiphertextDigest();
         const catalog = await getCachedCatalog();
         requireScoped();
-        if (!isGuestKindeTransferHealthConsentClear()) {
+        if (!readback.current()) {
             return { kind: 'guest-source-consent-unavailable' };
         }
-        const transport = createCloudflareReplicaTransport(send);
+        const transport = createCloudflareReplicaTransport(readback.send);
         const control = await transport.control();
         requireScoped();
+        if (!readback.current()) {
+            return { kind: 'guest-source-consent-unavailable' };
+        }
         if (control.uid !== expected.uid
             || control.revision !== ack.revision
             || control.fenceEpoch !== expected.fenceEpoch
             || control.consentRevision !== expected.healthConsentRevision) {
             return { kind: 'reconciliation-required' };
         }
-        if (!isGuestKindeTransferHealthConsentClear()) {
-            // Do not start a new ADK-authenticated health document scan after
-            // another tab revokes guest consent while reading D1 control.
-            return { kind: 'guest-source-consent-unavailable' };
-        }
         const observation = await inspectKindeCandidateCloudCheckpoint({
-            expected, stillCurrent: scoped, send, browserCookies,
-            keyPurpose: 'recovery-inspect',
+            expected, stillCurrent: readback.current, send: readback.send,
+            browserCookies, keyPurpose: 'recovery-inspect',
         });
         requireScoped();
         if (!equal(observation.principal, expected)
@@ -240,24 +237,27 @@ export async function inspectKindeGuestImportD1Readback({
             throw new KindeCandidateBoundaryError();
         }
         const again = await transport.control();
-        const last = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
+        const last = await readKindeCandidateAccess({
+            ...request, send: readback.send, stillCurrent: readback.current,
+        });
         requireScoped();
         if (last.kind !== 'consent-confirmed' || !equal(last.principal, expected)
             || !equal(last.legalConsent, first.legalConsent)) {
             throw new KindeCandidateBoundaryError();
+        }
+        if (!readback.current()) {
+            return { kind: 'guest-source-consent-unavailable' };
         }
         // Observe local witnesses after the final network wait, not before it.
         // This is still a snapshot, not an atomic lock across D1 and the device.
         const guestDigestAfter = await readGuestKindeSourceCiphertextDigest();
         const afterLocal = await readLocal(owner);
         requireScoped();
+        if (!readback.current()) {
+            return { kind: 'guest-source-consent-unavailable' };
+        }
         if (!equal(control, again) || !equal(local, afterLocal)) {
             return { kind: 'reconciliation-required' };
-        }
-        if (!isGuestKindeTransferHealthConsentClear()) {
-            // A revocation after the D1 scan cannot be mistaken for an
-            // independently proven edit of the guest archive.
-            return { kind: 'guest-source-consent-unavailable' };
         }
         const intact = guestDigestBefore === escrow.guestCiphertextDigest
             && guestDigestAfter === escrow.guestCiphertextDigest;
@@ -282,6 +282,11 @@ export async function inspectKindeGuestImportD1Readback({
             revision: ack.revision,
             documentCount: observation.checkpoint.documents.size,
         };
+    } catch (error) {
+        if (readback.guestConsentLostWhileCurrent()) {
+            return { kind: 'guest-source-consent-unavailable' };
+        }
+        throw error;
     } finally {
         grant.release();
     }
