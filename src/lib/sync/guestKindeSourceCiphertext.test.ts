@@ -46,6 +46,7 @@ describe('guest→Kinde account-side ciphertext observation (no guest key openin
         ['broken payload', 'tlb-sealed:v1:bad'],
         ['invalid nonce', 'tlb-sealed:v1:invalid.*'],
         ['invalid authentication tag', 'tlb-sealed:v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.AA'],
+        ['noncanonical base64url', 'tlb-sealed:v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.' + 'A'.repeat(22) + 'B'],
     ] as const)('rejects %s without classifying data corruption as an edit', async (_label, payload) => {
         const original = sealedGuest('175');
         await set(GUEST_KEY, original);
