@@ -294,11 +294,12 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
-    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string) => {
+    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string, resumeForBatchId?: string) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
                 stillCurrent: current, verifyCurrentD1Checkpoint,
                 ...(stageForCheckpointDigest ? { stageForCheckpointDigest } : {}),
+                ...(resumeForBatchId ? { resumeForBatchId } : {}),
             });
             if (current()) setBusinessComparison(observation);
         });
@@ -489,8 +490,18 @@ export function KindeCandidateGuestTransitionGate({
                                 </button>
                             )}
                             {businessComparison.reconciliationBatch && (
-                                <p role="status">Modifiche preparate nel journal cifrato. Nessun nuovo invio D1 confermato.
-                                    Le copie originali restano protette.</p>
+                                <>
+                                    <p role="status">{businessComparison.reconciliationBatch.verifiedRevision !== undefined
+                                        ? 'Modifiche confermate con ricevuta D1 e rilettura completa. Le copie originali restano protette.'
+                                        : businessComparison.reconciliationBatch.receiptRevision !== undefined
+                                            ? 'Ricevuta D1 salvata; rilettura completa da riconfermare.'
+                                            : 'Modifiche preparate nel journal cifrato. Nessun nuovo invio D1 confermato.'}</p>
+                                    <button className="btn" type="button" disabled={busy}
+                                        onClick={() => inspectBusiness(false, undefined, businessComparison.reconciliationBatch!.batchId)}>
+                                        {businessComparison.reconciliationBatch.verifiedRevision !== undefined
+                                            ? 'Riconferma le modifiche su D1' : 'Riprendi la sincronizzazione delle modifiche'}
+                                    </button>
+                                </>
                             )}
                             {businessComparison.localAccountComparison && (
                                 <p role={businessComparison.localAccountComparison.kind === 'local-no-collisions'

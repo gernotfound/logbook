@@ -1,0 +1,124 @@
+import equal from 'fast-deep-equal';
+import type { CachedGlobalCatalog, LegalConsent } from '../../types';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
+import { validateLocalEnvelope } from '../sync/localEnvelopeValidation';
+import { readLocal } from '../sync/localArchiveBootstrap';
+import { updateArchiveRecord } from '../sync/secureArchiveRepository';
+import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
+import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
+import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
+import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
+import { guestKindeProofDigest } from '../sync/guestKindeReconciliationProof';
+import { normalizeGuestImportReadbackBusiness } from '../sync/guestKindeImportBusinessEquivalence';
+import { projectDocuments } from '../sync/documentProjection';
+import { parseSyncMeta } from '../sync/semanticProjection';
+import { KindeCandidateBoundaryError } from './kindeCandidateClient';
+
+/**
+ * Caller holds the guest lifecycle lock and both authenticated device
+ * capabilities. This path never rotates a batch: a real receipt retires the
+ * exact immutable journal, but is not sufficient to declare readback success.
+ */
+export async function resumeGuestKindeReconciliationBatch({
+    account, catalog, legalConsent, csrfToken, send, current, assertWitnesses, verifyAccess,
+}: {
+    account: LocalEnvelope;
+    catalog: CachedGlobalCatalog;
+    legalConsent: LegalConsent;
+    csrfToken: string;
+    send: typeof fetch;
+    current: () => boolean;
+    assertWitnesses: (expected: LocalEnvelope) => Promise<void>;
+    verifyAccess: () => Promise<void>;
+}): Promise<LocalEnvelope> {
+    const marker = account.guestKindeReconciliationBatch;
+    const original = account.guestKindeD1Acknowledgement;
+    const proof = account.guestKindeReconciliationProof;
+    const replica = account.replica;
+    if (!current() || !marker || !original || !proof?.currentCheckpoint || !replica
+        || account.cloudIntegrityFence || account.cloudflareReplicaClaim
+        || account.cloudflareReplicaRetirement || account.cloudflareReplicaCancellation
+        || !equal(account.data.legalConsent, legalConsent)) throw new KindeCandidateBoundaryError();
+    const owner = account.owner;
+    const transport = createCloudflareReplicaTransport(send);
+    const adk = await acquireCloudflareAccountKeyCandidate({
+        expected: { uid: original.uid, fenceEpoch: original.fenceEpoch,
+            consentRevision: original.consentRevision },
+        purpose: 'recovery-inspect', stillCurrent: current, csrfToken: () => csrfToken, send,
+    });
+    try {
+        const scan = async (revision: number, lastSeq: number, newSubmission: boolean) => {
+            const before = await transport.control();
+            const member = before.replicas[replica.slot];
+            if (!current() || before.uid !== original.uid || before.revision !== revision
+                || before.fenceEpoch !== original.fenceEpoch || before.consentRevision !== original.consentRevision
+                || !member || member.status !== 'active' || member.replicaId !== replica.replicaId
+                || member.generation !== replica.generation || member.lastSeq !== lastSeq
+                || (newSubmission && (member.leaseUntilMs !== replica.leaseUntilMs
+                    || member.checkpointAtMs !== replica.checkpointAtMs || member.leaseUntilMs <= Date.now()))) {
+                throw new KindeCandidateBoundaryError();
+            }
+            const checkpoint = await readAuthenticatedCloudflareCheckpoint(
+                () => transport.scanAll(64 * 1024 * 1024), original.uid, adk, original.consentRevision, current,
+            );
+            await verifyAccess();
+            const after = await transport.control();
+            if (!current() || !equal(before, after) || checkpoint.revision !== revision
+                || checkpoint.fenceEpoch !== original.fenceEpoch) throw new KindeCandidateBoundaryError();
+            return checkpoint;
+        };
+        let saved = account;
+        if (marker.receiptRevision === undefined) {
+            const delivery = account.cloudflareDelivery;
+            if (!delivery || delivery.batch.batchId !== marker.batchId) throw new KindeCandidateBoundaryError();
+            await assertWitnesses(account);
+            const outcome = await resumeCloudflareDelivery(owner, adk, transport, csrfToken, current,
+                legalConsent, {
+                    expectedFenceEpoch: original.fenceEpoch, reconciliationBatchId: marker.batchId,
+                    beforeCommit: async batch => {
+                        if (!equal(batch, delivery.batch)) throw new KindeCandidateBoundaryError();
+                        const checkpoint = await scan(marker.baseRevision, original.lastSeq, true);
+                        const digest = await guestKindeProofDigest(JSON.stringify(
+                            [...checkpoint.documents.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
+                        ));
+                        if (digest !== proof.currentCheckpoint!.checkpointDigest) throw new KindeCandidateBoundaryError();
+                        await assertWitnesses(account);
+                    },
+                });
+            if (outcome !== 'acknowledged') throw new KindeCandidateBoundaryError();
+            const local = await readLocal(owner);
+            if (!local || !equal(local.guestKindeD1Acknowledgement, original)
+                || local.guestKindeReconciliationBatch?.receiptRevision !== marker.baseRevision + 1
+                || local.guestKindeReconciliationBatch?.batchId !== marker.batchId
+                || local.pending.length || local.cloudflareDelivery) throw new KindeCandidateBoundaryError();
+            saved = local;
+        }
+        // Every resume, including after a lost response or reload, requires an
+        // independent complete scan to distinguish an ACK from recovery success.
+        const receiptRevision = saved.guestKindeReconciliationBatch!.receiptRevision!;
+        const checkpoint = await scan(receiptRevision, marker.lastSeq, false);
+        const wanted = projectDocuments(saved.data, catalog);
+        const baseline = projectDocuments(saved.baseline, catalog);
+        const durable = saved.syncMetaByDocument;
+        if (!equal(wanted, baseline) || checkpoint.documents.size !== Object.keys(durable).length
+            || [...wanted.keys()].some(path => !checkpoint.documents.has(path))) throw new KindeCandidateBoundaryError();
+        for (const [path, document] of checkpoint.documents) {
+            const target = wanted.get(path) ?? {};
+            if (!equal(parseSyncMeta(document.sync), durable[path])
+                || !equal(normalizeGuestImportReadbackBusiness(path, document.business, target), target)) {
+                throw new KindeCandidateBoundaryError();
+            }
+        }
+        await assertWitnesses(saved);
+        if (saved.guestKindeReconciliationBatch!.verifiedRevision === receiptRevision) return saved;
+        const next = { ...saved, revision: saved.revision + 1,
+            guestKindeReconciliationBatch: { ...saved.guestKindeReconciliationBatch!, verifiedRevision: receiptRevision } };
+        if (!Number.isSafeInteger(next.revision)) throw new KindeCandidateBoundaryError();
+        await updateArchiveRecord<LocalEnvelope>(owner, raw => {
+            if (!current() || !equal(validateLocalEnvelope(raw, owner), saved)) throw new KindeCandidateBoundaryError();
+            return next;
+        });
+        await assertWitnesses(next);
+        return next;
+    } finally { adk.fill(0); }
+}

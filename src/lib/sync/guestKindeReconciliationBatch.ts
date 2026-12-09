@@ -20,6 +20,7 @@ export type GuestKindeReconciliationBatch = Readonly<{
     baseRevision: number;
     lastSeq: number;
     receiptRevision?: number;
+    verifiedRevision?: number;
 }>;
 
 export function parseGuestKindeReconciliationBatch(raw: unknown, local: LocalEnvelope): GuestKindeReconciliationBatch {
@@ -29,8 +30,12 @@ export function parseGuestKindeReconciliationBatch(raw: unknown, local: LocalEnv
     const ack = local.guestKindeD1Acknowledgement;
     const proof = local.guestKindeReconciliationProof;
     const delivery = local.cloudflareDelivery;
-    if (Object.keys(value).sort().join(',') !== (value.receiptRevision === undefined
-        ? 'baseRevision,batchId,format,lastSeq' : 'baseRevision,batchId,format,lastSeq,receiptRevision')
+    const keys = ['baseRevision', 'batchId', 'format', 'lastSeq',
+        ...(value.receiptRevision !== undefined ? ['receiptRevision'] : []),
+        ...(value.verifiedRevision !== undefined ? ['verifiedRevision'] : [])].sort().join(',');
+    if (Object.keys(value).sort().join(',') !== keys
+        || (value.verifiedRevision !== undefined && (value.receiptRevision === undefined
+            || value.verifiedRevision !== value.receiptRevision))
         || value.format !== 1 || typeof value.batchId !== 'string'
         || !/^[A-Za-z0-9_-]{16,128}$/.test(value.batchId)
         || !local.guestKindeImport || !ack || !proof || proof.coverage !== 'complete'

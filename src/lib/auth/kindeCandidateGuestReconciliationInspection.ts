@@ -8,6 +8,7 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
+import { resumeGuestKindeReconciliationBatch } from './kindeCandidateGuestReconciliationDelivery';
 import { prepareGuestKindeReconciliationBatch, type GuestKindeReconciliationBatch } from '../sync/guestKindeReconciliationBatch';
 import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
@@ -56,7 +57,7 @@ export type GuestKindeReconciliationObservation = Readonly<{
  */
 export async function inspectKindeGuestReconciliationCandidate({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
-    verifyCurrentD1Checkpoint = false, stageForCheckpointDigest,
+    verifyCurrentD1Checkpoint = false, stageForCheckpointDigest, resumeForBatchId,
 }: {
     stillCurrent: () => boolean;
     send?: typeof fetch;
@@ -65,9 +66,12 @@ export async function inspectKindeGuestReconciliationCandidate({
     verifyCurrentD1Checkpoint?: boolean;
     /** A separate explicit confirmation of the displayed, freshly rechecked checkpoint. */
     stageForCheckpointDigest?: string;
+    resumeForBatchId?: string;
 }): Promise<GuestKindeReconciliationObservation> {
     if (stageForCheckpointDigest !== undefined && (!verifyCurrentD1Checkpoint
         || !/^[0-9a-f]{64}$/.test(stageForCheckpointDigest))) throw new KindeCandidateBoundaryError();
+    if (resumeForBatchId !== undefined && (verifyCurrentD1Checkpoint || stageForCheckpointDigest !== undefined
+        || !/^[A-Za-z0-9_-]{16,128}$/.test(resumeForBatchId))) throw new KindeCandidateBoundaryError();
     const guest = captureSession();
     const guestCurrent = () => stillCurrent() && guest.owner === 'guest'
         && isCurrentSession(guest) && isActiveGuestSession()
@@ -171,8 +175,50 @@ export async function inspectKindeGuestReconciliationCandidate({
             }
 
             const readback = createGuestKindeD1ReadFence(scoped, send);
-            const checked = verifyCurrentD1Checkpoint ? readback.current : scoped;
-            const checkedSend = verifyCurrentD1Checkpoint ? readback.send : send;
+            const checked = verifyCurrentD1Checkpoint || resumeForBatchId !== undefined ? readback.current : scoped;
+            const checkedSend = verifyCurrentD1Checkpoint || resumeForBatchId !== undefined ? readback.send : send;
+            const batch = accountArchive?.guestKindeReconciliationBatch;
+            let batchAvailable = false;
+            if (batch && proof && accountArchive && linkedImport) {
+                escrowCiphertext = await get<unknown>(escrowKey);
+                batchAvailable = typeof escrowCiphertext === 'string'
+                    && proof.guestCiphertextDigest === digestBefore
+                    && await guestKindeProofDigest(escrowCiphertext) === proof.escrowCiphertextDigest
+                    && await guestKindeProofDigest(fence.csrfToken) === proof.sessionDigest;
+            }
+            if (resumeForBatchId !== undefined) {
+                if (!batchAvailable || !batch || !accountArchive || batch.batchId !== resumeForBatchId
+                    || !proof || !checked()) throw new KindeCandidateBoundaryError();
+                const current = () => checked()
+                    && equal(inspectKindeGuestTransferReservation(), reservation)
+                    && equal(readVaultControl('guest'), guestVault)
+                    && requireUnlockedLocalKey('guest') === guestKey;
+                const assertWitnesses = async (expected: LocalEnvelope) => {
+                    if (!current() || !equal(await readLocal('guest'), source)
+                        || await readGuestKindeSourceCiphertextDigest() !== digestBefore
+                        || await get<unknown>(escrowKey) !== escrowCiphertext
+                        || !equal(await readGuestKindeAccountEscrow(owner), escrow)
+                        || !equal(await readLocal(owner), validateLocalEnvelope(expected, owner))
+                        || !current()) throw new KindeCandidateBoundaryError();
+                };
+                const verifyAccess = async () => {
+                    const last = await readKindeCandidateAccess({
+                        stillCurrent: current, send: checkedSend, browserCookies,
+                    });
+                    if (!current() || last.kind !== 'consent-confirmed'
+                        || !equal(last.principal, first.principal)
+                        || !equal(last.legalConsent, first.legalConsent)) throw new KindeCandidateBoundaryError();
+                };
+                await verifyAccess();
+                const result = await resumeGuestKindeReconciliationBatch({
+                    account: accountArchive, catalog, legalConsent: first.legalConsent, csrfToken: fence.csrfToken,
+                    send: checkedSend, current, assertWitnesses, verifyAccess,
+                });
+                return { kind: 'guest-business-comparison-observed',
+                    guestCiphertextMatchesEscrow: digestBefore === escrow.guestCiphertextDigest,
+                    comparison, localAccountComparison,
+                    reconciliationBatch: result.guestKindeReconciliationBatch };
+            }
             let controlBefore: CloudReplicaControlSnapshot | null = null;
             let currentD1Checkpoint: GuestKindeCurrentCheckpointProof | undefined;
             let stagedAccount: LocalEnvelope | undefined;
@@ -326,8 +372,9 @@ export async function inspectKindeGuestReconciliationCandidate({
                 comparison,
                 localAccountComparison,
                 ...(historicalD1Readback && !stagedAccount ? { historicalD1Readback } : {}),
-                ...((stagedAccount ?? accountArchive)?.guestKindeReconciliationBatch
-                    ? { reconciliationBatch: (stagedAccount ?? accountArchive)!.guestKindeReconciliationBatch } : {}),
+                ...(stagedAccount?.guestKindeReconciliationBatch
+                    ? { reconciliationBatch: stagedAccount.guestKindeReconciliationBatch }
+                    : batchAvailable && batch ? { reconciliationBatch: batch } : {}),
                 ...(!stagedAccount && currentD1Checkpoint ? { currentD1Checkpoint }
                     : savedD1Checkpoint ? { savedD1Checkpoint } : {}),
             };

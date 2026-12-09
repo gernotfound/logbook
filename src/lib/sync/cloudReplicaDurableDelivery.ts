@@ -100,6 +100,7 @@ async function reconcileStoredCloudflareDelivery(
     retryCommit?: (batch: CloudReplicaBatch) => Promise<unknown>,
     expectedFenceEpoch?: number,
     beforeCommit?: (batch: CloudReplicaBatch) => Promise<void>,
+    reconciliationBatchId?: string,
 ): Promise<'idle' | 'unconfirmed' | 'acknowledged'> {
     const { owner, uid } = checkedOwner(ownerInput);
     current(guard);
@@ -113,8 +114,14 @@ async function reconcileStoredCloudflareDelivery(
         throw new Error('Barriera cloud presente: consegna D1 sospesa e journal preservato.');
     }
     const intent = local.cloudflareDelivery;
-    if (local.guestKindeReconciliationBatch) {
-        throw new Error('Batch di riconciliazione guest: richiesto il percorso esplicito dedicato.');
+    const reconciliation = local.guestKindeReconciliationBatch;
+    if (reconciliationBatchId !== undefined || reconciliation) {
+        if (!reconciliation || reconciliation.receiptRevision !== undefined
+            || reconciliation.batchId !== reconciliationBatchId
+            || intent?.batch.batchId !== reconciliationBatchId
+            || !trustedLegalConsent || expectedFenceEpoch === undefined || !beforeCommit) {
+            throw new Error('Batch di riconciliazione guest: richiesto il percorso esplicito dedicato.');
+        }
     }
     if (!intent) return 'idle';
     // A historical receipt proves the old commit, but cannot carry its Auth
@@ -175,7 +182,9 @@ async function reconcileStoredCloudflareDelivery(
     current(guard);
     await acknowledgeThrough(owner, lastSeq, remote, months, syncMeta, {
         operations: delivered, replica: intent.replica,
-        ...(local.guestKindeImport && !local.guestKindeCompletion
+        ...(reconciliation ? { guestReconciliationReceipt: { batchId: intent.batch.batchId,
+            revision: confirmed.revision, lastSeq: confirmed.lastSeq } } : {}),
+        ...(local.guestKindeImport && !local.guestKindeCompletion && !reconciliation
             ? { guestKindeD1Acknowledgement: guestKindeD1AcknowledgementFromReceipt(local.guestKindeImport, intent.batch, confirmed) }
             : {}),
         cloudflareBatchId: intent.batch.batchId,
@@ -211,12 +220,13 @@ export async function resumeCloudflareDelivery(
     csrfToken: string,
     guard: SessionGuard,
     trustedLegalConsent?: LegalConsent,
-    options?: Readonly<{ expectedFenceEpoch?: number; beforeCommit?: (batch: CloudReplicaBatch) => Promise<void> }>,
+    options?: Readonly<{ expectedFenceEpoch?: number; beforeCommit?: (batch: CloudReplicaBatch) => Promise<void>;
+        reconciliationBatchId?: string }>,
 ): Promise<'idle' | 'acknowledged'> {
     if (!csrfToken) throw new Error('Sessione D1 mancante: journal preservato.');
     const result = await reconcileStoredCloudflareDelivery(ownerInput, accountKey, transport, guard,
         trustedLegalConsent, batch => transport.commit(batch, csrfToken), options?.expectedFenceEpoch,
-        options?.beforeCommit);
+        options?.beforeCommit, options?.reconciliationBatchId);
     if (result === 'unconfirmed') throw new Error('Ricevuta D1 non confermata: journal preservato.');
     return result;
 }
