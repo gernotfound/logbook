@@ -5,7 +5,7 @@
 
 Questa regola disciplina i sistemi esterni la cui configurazione effettiva non è rappresentata integralmente dal repository Git.
 
-Le decisioni storiche dei fornitori sono nel `docs/operations/external-services-register.md`; per il processo corrente leggere la [guida breve](../../docs/operations/current-guide.md). Schema, binding, schedule e deploy effettivi richiedono sempre verifica del provider, non un checkpoint precedente. Un deploy Worker non applica automaticamente migrazioni D1. I workflow dei database di prova ritirati e il bootstrap una tantum sono stati rimossi. Il workflow `cloudflare-d1-production-migrations.yml` è manuale e main-only: al controllo del 04/12/2026 è pinnato alla sola migrazione additiva `0023` dell'applicativa Production, con SQL e manifest esatti, gate exact-SHA, preflight e readback separato delle due D1 Production. La D1 Recovery non deve ricevere alcuna scrittura da questo workflow. Il file non prova attivazione, permessi o GO a scritture; ogni migrazione successiva richiede revisione esplicita dei pin e dei gate prima di rendere di nuovo operativo lo stesso workflow. Il nome storico `isolated` dei Worker non autorizza nuove D1 di prova né scritture reali.
+Il perimetro e le fonti dei provider sono nel [registro servizi](../../docs/operations/external-services-register.md); gli eventi datati sono nelle PR/Git. Per il processo corrente leggere la [guida breve](../../docs/operations/current-guide.md). Schema, binding, schedule e deploy effettivi richiedono sempre verifica del provider, non un checkpoint precedente. Un deploy Worker non applica automaticamente migrazioni D1. I workflow dei database di prova ritirati e il bootstrap una tantum sono stati rimossi. Il workflow `cloudflare-d1-production-migrations.yml` è manuale e main-only: al controllo del 04/12/2026 è pinnato alla sola migrazione additiva `0023` dell'applicativa Production, con SQL e manifest esatti, gate exact-SHA, preflight e readback separato delle due D1 Production. La D1 Recovery non deve ricevere alcuna scrittura da questo workflow. Il file non prova attivazione, permessi o GO a scritture; ogni migrazione successiva richiede revisione esplicita dei pin e dei gate prima di rendere di nuovo operativo lo stesso workflow. Il nome storico `isolated` dei Worker non autorizza nuove D1 di prova né scritture reali.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
@@ -113,7 +113,7 @@ Prima di sostituire, rimuovere o riconfigurare materialmente un servizio esterno
 4. identificare assunzioni su quota/free tier e comportamento in failure;
 5. aggiornare codice/config/test;
 6. aggiornare questa regola se cambia un invariante;
-7. aggiornare `docs/operations/external-services-register.md` con motivo della decisione e data di verifica.
+7. se cambia il perimetro stabile dei fornitori, aggiornare `docs/operations/external-services-register.md`; conservare motivo, data e prove dei singoli interventi nella PR/issue, non nel registro come checkpoint ripetuti.
 
 ## Documenti collegati
 
