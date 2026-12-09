@@ -7,6 +7,10 @@ import { KindeCandidateGuestImportProgressGate } from './KindeCandidateGuestImpo
 import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
 import {
+    finalizeKindeGuestEmptyRegistrationCandidate,
+    inspectKindeGuestEmptyRegistrationLocal,
+} from '../../lib/auth/kindeCandidateGuestEmptyRegistration';
+import {
     finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal,
 } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
@@ -15,6 +19,10 @@ import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAcco
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
     runKindeGuestImportD1Candidate: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestEmptyRegistration', () => ({
+    finalizeKindeGuestEmptyRegistrationCandidate: vi.fn(),
+    inspectKindeGuestEmptyRegistrationLocal: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateGuestTransferAccountEscrow', () => ({
     stageKindeGuestAccountBusinessImport: vi.fn(),
@@ -61,6 +69,8 @@ beforeEach(async () => {
     vi.mocked(isVaultUnlocked).mockReturnValue(false);
     vi.mocked(readLocal).mockResolvedValue(undefined);
     vi.mocked(stageKindeGuestAccountBusinessImport).mockResolvedValue('staged-locally');
+    vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate).mockResolvedValue('business-import-required');
+    vi.mocked(inspectKindeGuestEmptyRegistrationLocal).mockResolvedValue(null);
     vi.mocked(finalizeKindeGuestImportCandidate).mockResolvedValue({
         kind: 'account-import-finalized-guest-preserved', documentCount: 3,
     });
@@ -79,6 +89,54 @@ afterEach(() => {
 });
 
 describe('Kinde candidate guest D1 progress gate', () => {
+    it('finishes a new registration after a data-free guest visit without staging business or inventing D1 receipts', async () => {
+        const guest = 'tlb-sealed:v1:original-guest-unchanged';
+        const escrow = 'tlb-sealed:v1:empty-source-escrow';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, escrow);
+        vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate)
+            .mockResolvedValue('empty-guest-registration-verified');
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+        expect(finalizeKindeGuestEmptyRegistrationCandidate).toHaveBeenCalledTimes(1);
+        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe(guest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
+    });
+
+    it('recovers the separately authenticated no-import marker after a reload', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
+        await set(ESCROW_KEY, 'tlb-sealed:v1:original-empty-escrow');
+        await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:account-archive');
+        vi.mocked(inspectKindeGuestEmptyRegistrationLocal).mockResolvedValue({
+            format: 1, uid: UID, intentId: 'a'.repeat(32), sourceDigest: 'b'.repeat(64),
+            guestGeneration: 'c'.repeat(32), guestCiphertextDigest: 'd'.repeat(64),
+            consentRevision: 1, fenceEpoch: 1, verifiedAt: new Date().toISOString(),
+        });
+        mount();
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+        expect(inspectKindeGuestEmptyRegistrationLocal).toHaveBeenCalledTimes(1);
+        expect(inspectKindeGuestImportCompletionLocal).not.toHaveBeenCalled();
+        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the editor locked when empty guest verification fails', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
+        await set(ESCROW_KEY, 'tlb-sealed:v1:empty-escrow');
+        vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate).mockRejectedValue(
+            new Error('D1 historical journal is not pristine'));
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBeDefined();
+    });
+
     it('does not contact D1 or block an account with no escrow', async () => {
         mount();
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
@@ -105,6 +163,27 @@ describe('Kinde candidate guest D1 progress gate', () => {
             expect(unlockVaultForOwner).toHaveBeenCalledOnce();
         },
     );
+
+    it('does not open a no-import registration if its original sealed escrow is missing', async () => {
+        const ownerBytes = 'tlb-sealed:v1:empty-registration-account';
+        await set('logbook:v2:' + OWNER, ownerBytes);
+        vi.mocked(readLocal).mockResolvedValue({
+            owner: OWNER,
+            guestKindeEmptyRegistration: {
+                format: 1, uid: UID, intentId: 'a'.repeat(32),
+                sourceDigest: 'b'.repeat(64), guestGeneration: 'c'.repeat(32),
+                guestCiphertextDigest: 'd'.repeat(64), consentRevision: 1,
+                fenceEpoch: 1, verifiedAt: new Date().toISOString(),
+            },
+        } as unknown as Awaited<ReturnType<typeof readLocal>>);
+        mount();
+        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get('logbook:v2:' + OWNER)).toBe(ownerBytes);
+        expect(inspectKindeGuestEmptyRegistrationLocal).not.toHaveBeenCalled();
+        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+    });
 
     it('accepts a verified ordinary account without escrow and does not rotate its unlocked vault', async () => {
         await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:ordinary-account');
@@ -376,6 +455,46 @@ describe('Kinde candidate guest D1 progress gate', () => {
             expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
         },
     );
+
+    it('blocks another send when a genuine D1 batch ACK is saved but the guest source changes before readback', async () => {
+        const originalGuest = 'tlb-sealed:v1:guest-changed-after-ack';
+        const sealedEscrow = 'tlb-sealed:v1:original-ciphertext-escrow';
+        await set(GUEST_KEY, originalGuest);
+        await set(ESCROW_KEY, sealedEscrow);
+        vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValueOnce({
+            kind: 'account-batch-acknowledged-guest-diverged',
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
+        expect(screen.getByText(/rilettura completa/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
+    });
+
+    it('blocks automatic re-send when the guest changed after an authenticated D1 prefix', async () => {
+        const guest = 'tlb-sealed:v1:guest-changed-after-prefix';
+        const escrow = 'tlb-sealed:v1:original-guest-copy';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, escrow);
+        vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValueOnce({
+            kind: 'account-prefix-confirmed-guest-diverged', revision: 4,
+            confirmedDocumentCount: 3, remainingDocumentCount: 4,
+            remainingBatchCount: 1,
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe(guest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+    });
 
     it('holds the account editor closed if durable D1 finalization is not verified', async () => {
         const guest = 'tlb-sealed:v1:preserved-guest';

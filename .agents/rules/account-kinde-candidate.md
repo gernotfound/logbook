@@ -975,6 +975,61 @@ post-revoca NON sono montati in questo incremento. L'eventuale
 attivazione runtime richiede verifica del lifecycle completo,
 consenso, rights/erasure, browser/provider e KEK indipendente.
 
+### CF-03 — recupero della scheda e ospite senza dati (PR #1755, candidato)
+
+Un ospite che ha esplorato la PWA senza creare dati deve potersi
+registrare normalmente. Il ramo candidato non deve fabbricare journal
+di importazione, batch D1 o ACK: dopo escrow AEAD e prova del ciphertext
+ospite invariato, `finalizeKindeGuestEmptyRegistrationCandidate()`
+richiede sessione/consenso account fidati, account locale privo di
+business/journal/storia causale e checkpoint D1/registro repliche
+autenticati e senza operazioni precedenti. Registra soltanto
+`guestKindeEmptyRegistration` nell'envelope cifrato dell'account,
+distinto da `guestKindeImport`, `guestKindeD1Acknowledgement` e
+`guestKindeCompletion`; non elimina il guest. Il recupero del
+testimone verifica owner, escrow, sorgente e consenso corrente.
+Gli ospiti con veri dati business usano esclusivamente il percorso
+ordinario con ricevute D1 reali.
+
+Se la scheda originale non conserva più il tab receipt, il recupero
+`recoverKindeGuestTransferTabExplicitly()` richiede un gesto esplicito,
+la generazione guest originale, la sorgente/copia cifrata immutata,
+due letture della stessa identità email-verificata e la corrispondenza
+`/api/auth/kinde/transfer/status` **della sessione Kinde corrente**
+con l'ID originale. Soltanto tale prova può ripristinare il suggerimento
+di scheda o rinnovarne la scadenza locale: non esegue un nuovo OAuth,
+non adotta account preesistenti e non trasferisce alcun dato.
+Quando la sessione originale non è disponibile,
+`retryOriginalKindeGuestRegistrationOAuth()` consente un **nuovo gesto
+esplicito** sulla *stessa* prenotazione, senza sovrascriverla: verifica
+generazione, vault, handoff eventuale, sorgente e ciphertext, richiede
+una nuova state/nonce/PKCE al Worker già esistente e naviga solo verso
+l'issuer Kinde configurato. Una callback OIDC indipendente resta
+obbligatoria; il server accetta soltanto il binding immutabile del nuovo
+account registrato con quell'intento. Non inventare login, ricevute o
+import sulla base del solo URL ottenuto. Il protocollo server rifiuta
+la rotazione di sessioni guest già **revocate o scadute**; il riavvio
+OAuth non aggira questo blocco e non è attestato funzionante in quei
+casi. Dopo una callback valida, la perdita del tab receipt richiede
+comunque `recoverKindeGuestTransferTabExplicitly()` con la sessione
+nuovamente comprovata. Non considerare tab receipt o timestamp prove
+di login/consenso. Un'assenza dell'escrow con marker account
+`guestKindeEmptyRegistration` preservato blocca gli editor: i dati
+mancanti non sono un account ordinario vuoto.
+Una sorgente guest divergente dopo ACK parziali richiede ancora
+riconciliazione verificabile: non esiste cutover implicito e il
+guest rimane conservato. L'orchestratore distingue l'ACK D1
+(`account-batch-acknowledged-guest-diverged`) dalla successiva
+rilettura AEAD completa: se il ciphertext guest diverge durante la
+consegna, la UI ferma il retry automatico e non promuove un ACK
+a prova di recuperabilità. L'escrow, il guest e gli ACK autentici
+restano intatti finché una riconciliazione autorizzabile non li
+confronta.
+
+Il codice è sul branch della PR draft #1755, non è integrato in
+`main`, non sblocca il fitness pubblico e richiede gate exact-SHA
+più collaudo Kinde/D1 reale prima del GO.
+
 ### CF-03 — import locale account+journal (candidato, non montato)
 
 Dopo l'escrow, `stageKindeGuestAccountBusinessImport()` ammette soltanto

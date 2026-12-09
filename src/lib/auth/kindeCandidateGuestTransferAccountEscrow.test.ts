@@ -14,6 +14,10 @@ import { deliverKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1D
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
 import { runKindeGuestImportD1Candidate } from './kindeCandidateGuestTransferD1Orchestrator';
 import { finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal } from './kindeCandidateGuestTransferCompletion';
+import {
+    finalizeKindeGuestEmptyRegistrationCandidate,
+    inspectKindeGuestEmptyRegistrationLocal,
+} from './kindeCandidateGuestEmptyRegistration';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { cancelKindeGuestTransferSafely } from './kindeCandidateGuestTransferCancellation';
@@ -54,6 +58,7 @@ import {
 } from '../sync/guestKindeAccountEscrowRecord';
 import { stageGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
+import { emptyRegistrationForEscrow } from '../sync/guestKindeEmptyRegistrationRecord';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
 import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
@@ -61,7 +66,14 @@ import * as archiveRepository from '../sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { useAppStore } from '../../store/useAppStore';
 import { inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
-import { reserveKindeGuestTransferIntent } from './kindeCandidateGuestTransferIntent';
+import {
+    inspectKindeGuestTransferReservation, reserveKindeGuestTransferIntent,
+    readKindeGuestTransferIntentForOwnTab,
+} from './kindeCandidateGuestTransferIntent';
+import {
+    recoverKindeGuestTransferTabExplicitly,
+    retryOriginalKindeGuestRegistrationOAuth,
+} from './kindeCandidateGuestTransferRecovery';
 import {
     stageKindeGuestTransferHandoff, retireStagedKindeGuestHandoffExplicitly,
 } from './kindeCandidateGuestTransferHandoff';
@@ -191,6 +203,18 @@ async function stageGuestMarker() {
         browserCookies: cookie, stillCurrent: () => true,
     });
     return intent;
+}
+async function emptyGuestBusinessFixture() {
+    const empty = UserDataSchema.parse({}) as UserData;
+    const before = (await readLocal('guest'))!;
+    await updateArchiveRecord<LocalEnvelope>('guest', original => {
+        if (!original || original.revision !== before.revision) {
+            throw new Error('Guest fixture changed');
+        }
+        return { ...original, data: empty, baseline: empty,
+            revision: original.revision + 1 };
+    });
+    useAppStore.setState({ userData: empty, dataOwner: 'guest' });
 }
 const escrowRequest = () => ({
     stillCurrent: () => true, browserCookies: cookie,
@@ -515,6 +539,292 @@ async function preparedGuestD1Orchestration(extraGuestMonths = 10) {
         }));
     return { ...fixture, documents, receipts };
 }
+
+describe('original guest→Kinde OAuth attempt: explicit lost-tab recovery', () => {
+    function serverBoundOriginalSession() {
+        const routes = [
+            '/api/auth/session', '/api/auth/session',
+            '/api/auth/kinde/transfer/status',
+            '/api/auth/session', '/api/auth/session',
+        ];
+        return vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            if (route !== routes.shift() || !init || init.method !== 'POST'
+                || init.credentials !== 'same-origin' || init.cache !== 'no-store'
+                || init.redirect !== 'error') {
+                throw new Error('Unexpected non-read-only OAuth recovery request');
+            }
+            if (route === '/api/auth/kinde/transfer/status') {
+                return reply({ status: 'matched', uid: UID, fenceEpoch: 1 });
+            }
+            return reply({ authenticated: true, uid: UID,
+                emailVerified: true, fenceEpoch: 1, healthConsentRevision: 1 });
+        });
+    }
+
+    it('retries the same original registration after a staged handoff and a lost tab, without touching either archive', async () => {
+        const original = await stageGuestMarker();
+        const guestBytes = await get(guestKey);
+        const guestRecord = await readLocal('guest');
+        const reservation = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        const issuerOrigin = 'https://issuer.example';
+        const appOrigin = 'https://thelogbook.me';
+        const authorize = new URL(issuerOrigin + '/oauth2/auth');
+        for (const [field, value] of Object.entries({
+            response_type: 'code', client_id: 'candidate-client',
+            redirect_uri: appOrigin + '/api/auth/kinde/callback',
+            scope: 'openid email profile', audience: 'https://api.example',
+            state: 'A'.repeat(43), nonce: 'B'.repeat(43),
+            code_challenge: 'C'.repeat(43),
+            code_challenge_method: 'S256', prompt: 'create',
+        })) authorize.searchParams.set(field, value);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            expect(route).toBe('/api/auth/kinde/register');
+            expect(init).toMatchObject({
+                method: 'POST', credentials: 'same-origin',
+                redirect: 'error', cache: 'no-store',
+            });
+            expect(new Headers(init?.headers).get('x-logbook-guest-transfer-intent')).toBe(original.id);
+            return reply({ authorizationUrl: authorize.href });
+        });
+        const navigate = vi.fn<(url: string) => void>();
+        await expect(retryOriginalKindeGuestRegistrationOAuth({
+            issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
+        })).resolves.toBeUndefined();
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(authorize.href);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect((await readLocal('guest'))).toEqual(guestRecord);
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(reservation);
+        expect(inspectKindeGuestTransferReservation().kind).toBe('other-tab');
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+    });
+
+    it('re-attaches a lost tab hint to the original live server-bound session, without starting OAuth', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const original = await reserveKindeGuestTransferIntent(source, 'register');
+        const guestBytes = await get(guestKey);
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        expect(inspectKindeGuestTransferReservation().kind).toBe('other-tab');
+        const send = serverBoundOriginalSession();
+        const resumed = await recoverKindeGuestTransferTabExplicitly({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        });
+        expect(resumed).toEqual(original);
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(original);
+        expect(send).toHaveBeenCalledTimes(5);
+        expect(send.mock.calls[2][1]).toMatchObject({
+            headers: expect.objectContaining({
+                'X-Logbook-Guest-Transfer-Intent': original.id,
+            }),
+        });
+        expect(await get(guestKey)).toBe(guestBytes);
+        // Original handoff can now continue with its existing server proofs.
+        await stageKindeGuestTransferHandoff({
+            source, intent: original, send: mockedAccess(true),
+            browserCookies: cookie, stillCurrent: () => true,
+        });
+        expect((await readLocal('guest'))?.guestKindeHandoff?.intentId).toBe(original.id);
+    });
+
+    it('recovers the original staged guest marker without rewriting it', async () => {
+        const original = await stageGuestMarker();
+        const guestBytes = await get(guestKey);
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        await expect(recoverKindeGuestTransferTabExplicitly({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: serverBoundOriginalSession(),
+        })).resolves.toEqual(original);
+        expect(readKindeGuestTransferIntentForOwnTab()).toEqual(original);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect((await readLocal('guest'))?.guestKindeHandoff?.intentId).toBe(original.id);
+    });
+
+    it('renews an expired navigation hint only after a fresh server-bound proof', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const original = await reserveKindeGuestTransferIntent(source, 'register');
+        localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', JSON.stringify({
+            ...original, startedAt: Date.now() - 3 * 24 * 60 * 60 * 1000,
+        }));
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        expect(inspectKindeGuestTransferReservation()).toMatchObject({ expired: true });
+        const recovered = await recoverKindeGuestTransferTabExplicitly({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: serverBoundOriginalSession(),
+        });
+        expect(recovered.id).toBe(original.id);
+        expect(recovered.source).toEqual(original.source);
+        expect(recovered.startedAt).toBeGreaterThan(original.startedAt);
+        expect(inspectKindeGuestTransferReservation()).toMatchObject({
+            kind: 'own-tab', expired: false,
+        });
+    });
+
+    it('fails closed without a matching server session and does not adopt the other tab', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        const trusted = serverBoundOriginalSession();
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            const response = await trusted(route, init);
+            if (route === '/api/auth/kinde/transfer/status') {
+                return reply({ status: 'matched', uid: 'k_' + 'B'.repeat(43), fenceEpoch: 1 });
+            }
+            return response;
+        });
+        const guestBytes = await get(guestKey);
+        await expect(recoverKindeGuestTransferTabExplicitly({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(inspectKindeGuestTransferReservation().kind).toBe('other-tab');
+        expect(await get(guestKey)).toBe(guestBytes);
+    });
+
+    it('refuses a concurrent guest edit and leaves the original reservation in place', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        const originalGuest = await readLocal('guest');
+        const trusted = serverBoundOriginalSession();
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            const response = await trusted(route, init);
+            if (route === '/api/auth/kinde/transfer/status') {
+                await updateArchiveRecord<LocalEnvelope>('guest', current => {
+                    if (!current) throw new Error('No guest');
+                    return { ...current, revision: current.revision + 1 };
+                });
+            }
+            return response;
+        });
+        await expect(recoverKindeGuestTransferTabExplicitly({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(inspectKindeGuestTransferReservation().kind).toBe('other-tab');
+        expect((await readLocal('guest'))?.revision).toBe(originalGuest!.revision + 1);
+    });
+});
+
+describe('empty guest → Kinde: no-import candidate (genuine boundary fixtures)', () => {
+    async function prepareNoBusinessGuest() {
+        await emptyGuestBusinessFixture();
+        return preparedGuestD1Batch({ skipBusinessImport: true, skipBatchStage: true });
+    }
+
+    it('authenticates empty guest + clean D1 and saves an independent marker, not a receipt', async () => {
+        const f = await prepareNoBusinessGuest();
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        const result = await finalizeKindeGuestEmptyRegistrationCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect(result).toBe('empty-guest-registration-verified');
+        const ownerVault = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeEmptyRegistration).toMatchObject({
+                uid: UID, intentId: f.escrow.handoff.intentId,
+                sourceDigest: f.escrow.handoff.sourceDigest,
+                guestCiphertextDigest: f.escrow.guestCiphertextDigest,
+            });
+            expect(local.guestKindeImport).toBeUndefined();
+            expect(local.guestKindeD1Acknowledgement).toBeUndefined();
+            expect(local.guestKindeCompletion).toBeUndefined();
+            expect(local.pending).toEqual([]);
+            expect(local.actorSeq).toBe(0);
+        } finally { ownerVault.release(); }
+        expect(await inspectKindeGuestEmptyRegistrationLocal({
+            expected: principal, stillCurrent: () => true,
+        })).toMatchObject({
+            intentId: f.escrow.handoff.intentId,
+        });
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        expect(f.controlRead).toHaveBeenCalledTimes(2);
+        expect(f.commit).not.toHaveBeenCalled();
+        expect(f.receipt).not.toHaveBeenCalled();
+    });
+
+    it('resumes an already sealed empty registration without another D1 control read', async () => {
+        const f = await prepareNoBusinessGuest();
+        const request = () => ({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect(await finalizeKindeGuestEmptyRegistrationCandidate(request()))
+            .toBe('empty-guest-registration-verified');
+        const copy = await get('logbook:v2:' + OWNER);
+        f.controlRead.mockClear();
+        expect(await finalizeKindeGuestEmptyRegistrationCandidate(request()))
+            .toBe('empty-guest-registration-verified');
+        expect(await get('logbook:v2:' + OWNER)).toBe(copy);
+        expect(f.controlRead).not.toHaveBeenCalled();
+        expect(f.commit).not.toHaveBeenCalled();
+    });
+
+    it('does not retire the source escrow if the owner vault already holds a no-import registration marker', async () => {
+        await emptyGuestBusinessFixture();
+        const intent = await stageGuestMarker();
+        const staged = await stageKindeGuestAccountEscrow(escrowRequest());
+        const accountGrant = await createAndMigrateVault(OWNER);
+        try {
+            await initializeLocal(OWNER, UserDataSchema.parse({}) as UserData);
+            await updateArchiveRecord<LocalEnvelope>(OWNER, record => {
+                if (!record) throw new Error('Account vault missing');
+                return { ...record,
+                    guestKindeEmptyRegistration: emptyRegistrationForEscrow(staged) };
+            });
+        } finally { accountGrant.release(); }
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        await expect(retireKindeGuestAccountEscrowExplicitly({
+            intentId: intent.id, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow(/Registrazione guest già confermata/);
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        expect((await readLocal('guest'))?.guestKindeHandoff?.intentId).toBe(intent.id);
+    });
+
+    it('fails closed on a previously used D1 replica even when no business is visible', async () => {
+        const f = await prepareNoBusinessGuest();
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        f.controlRead.mockResolvedValue({
+            ...f.control,
+            replicas: { s00: { ...f.control.replicas.s00, lastSeq: 1 } },
+        });
+        await expect(finalizeKindeGuestEmptyRegistrationCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        const ownerVault = await unlockVaultForOwner(OWNER);
+        try {
+            expect((await readLocal(OWNER))?.guestKindeEmptyRegistration).toBeUndefined();
+        } finally { ownerVault.release(); }
+        expect(f.commit).not.toHaveBeenCalled();
+    });
+
+    it('rejects a dirty account journal instead of treating it as pristine', async () => {
+        const f = await prepareNoBusinessGuest();
+        const originalGuest = await get(guestKey);
+        const ownerVault = await unlockVaultForOwner(OWNER);
+        try {
+            await updateArchiveRecord<LocalEnvelope>(OWNER, raw => {
+                if (!raw) throw new Error('Missing account');
+                return { ...raw, actorSeq: 1, clock: { s00: 1 }, revision: raw.revision + 1 };
+            });
+        } finally { ownerVault.release(); }
+        await expect(finalizeKindeGuestEmptyRegistrationCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(f.controlRead).not.toHaveBeenCalled();
+    });
+});
 
 describe('guest→Kinde escrow: local preparation, cutover and recovery (candidate only)', () => {
     it('rejects a login reservation before staging an owner escrow', async () => {
@@ -2947,6 +3257,32 @@ describe('guest→Kinde escrow: orchestration, retry and session fencing (candid
         expect(fixture.commit).toHaveBeenCalledTimes(2);
         expect(fixture.receipts.size).toBe(2);
         expect(await get(guestKey)).toBe(fixture.guestCopy);
+    });
+
+    it('distinguishes a genuine first D1 batch ACK from complete readback when the guest changes during commit', async () => {
+        const fixture = await preparedGuestD1Orchestration();
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        const commit = fixture.commit.getMockImplementation()!;
+        fixture.commit.mockImplementationOnce(async (batch: CloudReplicaBatch, csrf: string) => {
+            const receipt = await commit(batch, csrf);
+            await set(guestKey, 'tlb-sealed:v1:concurrent-guest-after-first-ack');
+            return receipt;
+        });
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toEqual({ kind: 'account-batch-acknowledged-guest-diverged' });
+        expect(fixture.commit).toHaveBeenCalledTimes(1);
+        expect(fixture.receipts.size).toBe(1);
+        expect(await get(guestKey)).not.toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeD1Acknowledgement).toBeDefined();
+            expect(local.guestKindeCompletion).toBeUndefined();
+        } finally { grant.release(); }
     });
 
     it('does not send further prefixes after another tab changed the guest source', async () => {

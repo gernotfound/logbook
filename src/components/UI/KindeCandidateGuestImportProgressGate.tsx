@@ -4,6 +4,10 @@ import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccount
 import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
 import {
+    finalizeKindeGuestEmptyRegistrationCandidate,
+    inspectKindeGuestEmptyRegistrationLocal,
+} from '../../lib/auth/kindeCandidateGuestEmptyRegistration';
+import {
     finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal,
 } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
@@ -14,7 +18,8 @@ import { userOwner } from '../../lib/sync/owner';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
-type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-complete' | 'guest-handoff-unresolved'
+type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-complete'
+    | 'account-no-import-required' | 'guest-handoff-unresolved'
     | 'guest-archive-unresolved' | 'unreadable';
 
 // Each invocation is receipt-first and capped independently. Re-enter only
@@ -110,7 +115,7 @@ export function KindeCandidateGuestImportProgressGate({
                                 throw new Error('Archivio account cambiato durante la verifica.');
                             }
                             if (local.guestKindeImport || local.guestKindeD1Acknowledgement
-                                || local.guestKindeCompletion) {
+                                || local.guestKindeCompletion || local.guestKindeEmptyRegistration) {
                                 completed.current = false;
                                 setPresence('unreadable');
                                 return;
@@ -151,7 +156,19 @@ export function KindeCandidateGuestImportProgressGate({
                         healthConsentRevision: observed.principal.healthConsentRevision,
                     };
                     const originalGeneration = observed.generation;
-                    const marker = await inspectKindeGuestImportCompletionLocal({
+                    const noImport = await inspectKindeGuestEmptyRegistrationLocal({
+                        expected: pinned,
+                        stillCurrent: () => {
+                            const fresh = latestSession.current.view;
+                            return alive && active.current && ticket === probe
+                                && fresh.phase === 'consent-confirmed'
+                                && fresh.generation === originalGeneration
+                                && fresh.principal.uid === pinned.uid
+                                && fresh.principal.fenceEpoch === pinned.fenceEpoch
+                                && fresh.principal.healthConsentRevision === pinned.healthConsentRevision;
+                        },
+                    });
+                    const marker = noImport ? null : await inspectKindeGuestImportCompletionLocal({
                         expected: pinned,
                         stillCurrent: () => {
                             const fresh = latestSession.current.view;
@@ -164,8 +181,9 @@ export function KindeCandidateGuestImportProgressGate({
                         },
                     });
                     if (!alive || ticket !== probe) return;
-                    completed.current = Boolean(marker);
-                    setPresence(marker ? 'account-import-complete' : 'escrow-present');
+                    completed.current = Boolean(noImport || marker);
+                    setPresence(noImport ? 'account-no-import-required'
+                        : marker ? 'account-import-complete' : 'escrow-present');
                 }
             } catch {
                 if (alive && ticket === probe) {
@@ -259,6 +277,16 @@ export function KindeCandidateGuestImportProgressGate({
                     || (ready.replicaOutcome !== 'adopted' && ready.replicaOutcome !== 'already-active')) {
                     throw new Error('Archivio account non ancora pronto.');
                 }
+                setStep('Controllo della copia ospite e dell’eventuale trasferimento…');
+                const empty = await finalizeKindeGuestEmptyRegistrationCandidate({
+                    expected: pinned, stillCurrent: current,
+                });
+                if (!current()) throw new Error('Sessione cambiata.');
+                if (empty === 'empty-guest-registration-verified') {
+                    completed.current = true;
+                    setPresence('account-no-import-required');
+                    return;
+                }
                 setStep('Registrazione cifrata dei progressi sul dispositivo…');
                 await stageKindeGuestAccountBusinessImport({ expected: pinned, stillCurrent: current });
                 if (!current()) throw new Error('Sessione cambiata.');
@@ -333,7 +361,12 @@ export function KindeCandidateGuestImportProgressGate({
         });
     };
 
-    if (presence === 'absent' || presence === 'account-import-complete') return <>{children}</>;
+    const guestSourceDiverged = outcome?.kind === 'account-prefix-confirmed-guest-diverged'
+        || outcome?.kind === 'account-readback-confirmed-guest-diverged'
+        || outcome?.kind === 'account-batch-acknowledged-guest-diverged';
+
+    if (presence === 'absent' || presence === 'account-import-complete'
+        || presence === 'account-no-import-required') return <>{children}</>;
     return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
         <h3>Trasferimento ospite → account</h3>
         <p>La copia ospite rimane sul dispositivo. Nessun dato verrà eliminato
@@ -368,12 +401,23 @@ export function KindeCandidateGuestImportProgressGate({
                     su Cloudflare; ne restano {outcome.remainingDocumentCount}.
                     La verifica parziale non completa il trasferimento.</p>
             )}
-            {outcome && outcome.kind !== 'account-readback-confirmed-guest-intact'
+            {guestSourceDiverged && (
+                <p role="alert">La copia ospite è cambiata rispetto a quella
+                    preparata per il trasferimento. Il journal conserva
+                    ricevute Cloudflare autentiche, ma la rilettura completa
+                    non è ancora dimostrata. Non è sicuro completare o ripetere
+                    automaticamente l’importazione: occorre riconciliare
+                    le copie prima di proseguire. Né il guest né l’account
+                    verranno eliminati o sovrascritti.</p>
+            )}
+            {outcome && !guestSourceDiverged
+                && outcome.kind !== 'account-readback-confirmed-guest-intact'
                 && outcome.kind !== 'account-prefix-confirmed-guest-intact' && (
                 <p role="alert">È necessaria una riconciliazione o una verifica ulteriore.
                     Nessuna conclusione o pulizia dei dati è autorizzata.</p>
             )}
-            {outcome?.kind !== 'account-readback-confirmed-guest-intact' && (
+            {outcome?.kind !== 'account-readback-confirmed-guest-intact'
+                && !guestSourceDiverged && (
                 <button type="button" className="btn btn-primary" disabled={busy}
                     onClick={resume}>Riprendi e verifica su Cloudflare</button>
             )}
