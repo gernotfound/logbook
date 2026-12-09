@@ -46,6 +46,38 @@ Un file >= 12 KB è una **voce di screening**, non automaticamente un monolite. 
 - 21.217 byte, 458 righe; `useBufferedEditorDraft` da riga 113 a 387 concentra persistenza, recovery, evidence/session fencing e stato UI. Ci sono inoltre due componenti pubblici e percorsi scoped/fallback.
 - Verificare `bufferedDraftWriterIntent`, IndexedDB, chiamanti workout e test di recovery prima di estrarre logiche o eliminare il fallback.
 
+## Seconda passata — moduli e test (9 dicembre 2026)
+
+### Refactoring CRITICAL: Domain Operations
+
+- `src/lib/sync/domainOperations/reducer.ts`: dal file di 576 righe al dispatcher di 95 righe; `applyOne` continua a validare ogni operazione con `UserDataSchema.parse`, conservando l'ordine dei batch e il copy-on-write.
+- `nutritionOperations.ts` (230 righe): nutrizione, misurazioni, attività, cardio, integratori e piano nutrizionale.
+- `trainingOperations.ts` (261 righe): routine, cicli, storia e sessioni attive.
+- `libraryCatalogOperations.ts` (125 righe): esercizi, alimenti personali e override/visibilità del catalogo. `profile.patch` e `legal-consent.set` restano nel dispatcher.
+- **Confronto statico verificato con il `main` base:** le 53 varianti di `DomainOperation` restano nel dispatcher; i corpi delle 51 varianti estratte corrispondono byte per byte ai blocchi originali; parsing finale, branch default fail-closed e ordinamento dei batch sono conservati. Non si dichiara equivalenza runtime prima della CI exact-SHA.
+- La quantità totale di righe è aumentata per interfacce/import e type guard, non per nuove funzionalità. Il guadagno atteso è separazione delle responsabilità e ownership; **nessun benchmark di prestazioni** eseguito.
+
+### Refactoring della suite fitness account
+
+- `tests/isolated/sync/kindeCandidateFitnessRealm.test.ts`: 1.407 righe originali e 37 casi `it`/`it.each`, con un unico `describe` e setup globale. Ora sei gruppi per bozza workout/ciclo, cardio/passi, draft editor, sync/offline, ACK/expiry, revoca/reload. I 37 casi e le relative asserzioni restano invariati. I hook top-level e le fixture non sono stati duplicati.
+- Questa è una riorganizzazione *interna* per facilità di navigazione; non riduce il peso del singolo file né prova che eventuali future estrazioni siano sicure. La suite va verificata nel runner isolato e nel gate CI.
+
+### Screening approfondito di altre suite voluminose
+
+- `tests/isolated/sync/retiredReplicaRecoveryPreflight.test.ts`: 1.684 righe, 64 test e cinque blocchi `describe`. Già raggruppato per decisioni, coverage di trasferimento, bozze, handoff e preflight; non spezzare senza controllare fixture e oracle.
+- `src/lib/auth/kindeCandidateGuestTransferSource.test.ts`: 1.350 righe, 62 test e quattro gruppi su source, preflight, OAuth e handoff. Confini già segnalati; da verificare se gli scenari condividano realmente fixture invarianti.
+- `e2e/account/kinde-replica-recovery.spec.ts`: 1.189 righe e 25 test browser su replica, sincronizzazione e recupero; un eventuale spostamento deve preservare shard Playwright, test discovery ed esercizio degli stessi boundary.
+- `tests/cloudflare/cf03-kinde-http-worker.node.mjs`: 1.170 righe, 35 test nativi su login, OAuth e cancellazione; candidato prioritario a separare i contratti, ma schema D1, fixture e runner esplicito richiedono analisi prima di modificare.
+- `tests/cloudflare/cf02-api-isolation.node.mjs`: 684 righe, 24 test nativi che coprono anche la catena workflow/deploy; da considerare come suite di verifica dei confini CI, non come codice applicativo monolitico per sola lunghezza.
+
+I numeri e i raggruppamenti di queste cinque suite derivano dalla lettura delle loro dichiarazioni di test, **non** equivalgono a un audit semantico completo di tutte le asserzioni.
+
+### Stato dei gate
+
+- Il commit candidato del primo refactoring test (SHA `c25ab18a373e83e46878de617b28776240138a52`) aveva `Milestone Verification = success` su GitHub.
+- I commit successivi di questo branch (nuovi moduli reducer e riordino della suite fitness) **invalidano** quella verifica come prova sul candidato attuale: richiedono un nuovo esito CI exact-SHA, CodeQL e `Canonical Verification`.
+- Nessun deploy o merge autorizzato; non modificare dati o provider reali.
+
 ## Elenco completo dei candidati dimensionali (inclusi i test)
 
 Legenda: `[x]` = prima revisione strutturale effettuata; `[ ]` = audit semantico ancora da avviare. `CONFIRMATO` significa monolite strutturale riconosciuto; `RIESAMINATO` non significa modifica necessaria. Dimensione in byte da GitHub.
