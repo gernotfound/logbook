@@ -210,8 +210,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
 
-    it('rejects a foreign owner or a regressed D1 control revision', async () => {
-        for (const invalid of ['foreign-owner', 'regressed-revision'] as const) {
+    it.each(['foreign-owner', 'regressed-revision'] as const)(
+        'rejects a %s in the current D1 control', async invalid => {
             const f = await divergentAccount();
             await reopenKindeGuestViewForReconciliation(f.request);
             const bytes = await Promise.all([
@@ -232,8 +232,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(await Promise.all([
                 get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
             ])).toEqual(bytes);
-        }
-    });
+        },
+    );
 
     it('rejects control changes between the two read-only reads', async () => {
         const f = await divergentAccount();
