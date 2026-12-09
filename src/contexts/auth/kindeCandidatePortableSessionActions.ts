@@ -1,3 +1,4 @@
+import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import type { restoreKindeCandidateBackup } from '../../lib/auth/kindeCandidateRestore';
 import { requireConsentedKindeCandidateAction, type KindeSessionActionContext } from './kindeSessionActionContext';
 
