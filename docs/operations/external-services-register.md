@@ -17,7 +17,7 @@
 
 ## Vincoli da non perdere
 
-- Il frontend pubblico espone guest e Kinde **identity-only**; la presenza di `D1_API` o di Worker privati non autorizza il fitness account o le route sanitarie. Il **GO resta negato** fino ai controlli richiesti dal proprietario.
+- Il frontend pubblico espone guest e Kinde **identity-only**; la presenza di `D1_API` o di Worker privati non autorizza il fitness account o le route sanitarie. Il PO ha autorizzato l'obiettivo beta pubblica il 09/12/2026; il **gate tecnico** resta chiuso fino alle prove richieste. Consultare #1063 per il progresso effettivo.
 - Dati salute cifrati e chiavi device/cloud indipendenti; niente salute in chiaro su server, nessun ACK presunto, nessuna cancellazione Kinde prima dell'attestazione server. Recovery D1 non è un backup generale né un ambiente di test.
 - DNS, OAuth/posta Production, IAM, credenziali, segreti, dati live, billing, dismissioni e restore richiedono autorizzazioni specifiche. La documentazione non sostituisce un readback provider.
 - Cloudflare Web Analytics/RUM **non deve iniettare script** nella PWA: eventuale `auto_install` o tracking deve rimanere disattivo e lo smoke byte-esatto controlla il documento pubblico. La precedente configurazione osservata non attesta quella live.

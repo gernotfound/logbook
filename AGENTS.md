@@ -132,6 +132,10 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 **PO 06/12:** no rollback storico D1; [CF-08](.agents/rules/backup-and-portability.md).
 
+**Decisione PO 09/12/2026 — beta pubblica:** autorizzato l'obiettivo di apertura anche del fitness, con sviluppo e collaudo sulla versione pubblicata. Il GO di prodotto non equivale a readiness tecnica né amplia i permessi specifici per dati, segreti, IAM, Recovery o operazioni irreversibili. Finché i gate di sicurezza pertinenti non sono soddisfatti, mantenere la barriera runtime; terminare l'eccezione fresh start all'effettiva apertura agli utenti reali. [Stato e criteri #1063](https://github.com/gernotfound/logbook/issues/1063).
+
+**Recovery pin (PO 09/12/2026):** chiave Ed25519 dedicata generata e copia indipendente dichiarata custodita; pin iniziale generazione 2 firmato e verificato. Non ripetere generazione, firma o richiesta dei token per routine. [Procedura e gate residui](docs/operations/cf03-recovery-identity-rollout.md). Custodia e continuità del registro restano prove distinte.
+
 **SEC-1C (PO 05/12/2026):** KEK esterna già verificata dal custode. **Non ripetere** per routine/nuove chat/C3 parziale né chiedere token. Riaprire solo per eventi invalidanti e nuovo GO PO. Dichiarazione ≠ prova live/GO fitness. [Registro](docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia).
 
 

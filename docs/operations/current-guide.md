@@ -4,6 +4,8 @@
 
 [La #1063](https://github.com/gernotfound/logbook/issues/1063) raccoglie lavori attivi, blocchi, criteri di accettazione e decisioni del product owner. [AGENTS.md](../../AGENTS.md) e i contratti specialistici governano il processo e gli invarianti.
 
+**Beta pubblica (decisione PO 09/12/2026):** GO di prodotto accordato, distinto dalla readiness effettiva. Per Recovery riprendere dal [pin già preparato e dai gate residui](cf03-recovery-identity-rollout.md), senza ripetere la custodia KEK o la cerimonia Ed25519. Nessuna apertura delle route sanitarie o modifica critica finché non soddisfa i rispettivi gate.
+
 ## CF-09 — replica Firestore confinata alle fixture
 
 La facciata DB legacy, la lettura Firestore di root e shard, il writer del journal, il registro repliche, l’accesso alla chiave Firebase e l’orchestrazione legacy della cancellazione sono sotto `tests/fixtures/firebaseReplica/` e sono esercitati dalle suite storiche. Il build e i test di grafo vietano gli import delle fixture dal client. Il journal guest e le primitive condivise restano in `src`. Il percorso di replica candidato continua a usare Workers/D1. Le verifiche Firestore Rules e il workflow di riconciliazione restano nel loro ciclo corrente.
