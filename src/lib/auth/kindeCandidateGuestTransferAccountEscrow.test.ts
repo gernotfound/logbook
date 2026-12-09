@@ -70,7 +70,10 @@ import {
     inspectKindeGuestTransferReservation, reserveKindeGuestTransferIntent,
     readKindeGuestTransferIntentForOwnTab,
 } from './kindeCandidateGuestTransferIntent';
-import { recoverKindeGuestTransferTabExplicitly } from './kindeCandidateGuestTransferRecovery';
+import {
+    recoverKindeGuestTransferTabExplicitly,
+    retryOriginalKindeGuestRegistrationOAuth,
+} from './kindeCandidateGuestTransferRecovery';
 import {
     stageKindeGuestTransferHandoff, retireStagedKindeGuestHandoffExplicitly,
 } from './kindeCandidateGuestTransferHandoff';
@@ -557,6 +560,45 @@ describe('original guest→Kinde OAuth attempt: explicit lost-tab recovery', () 
                 emailVerified: true, fenceEpoch: 1, healthConsentRevision: 1 });
         });
     }
+
+    it('retries the same original registration after a staged handoff and a lost tab, without touching either archive', async () => {
+        const original = await stageGuestMarker();
+        const guestBytes = await get(guestKey);
+        const guestRecord = await readLocal('guest');
+        const reservation = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        const issuerOrigin = 'https://issuer.example';
+        const appOrigin = 'https://thelogbook.me';
+        const authorize = new URL(issuerOrigin + '/oauth2/auth');
+        for (const [field, value] of Object.entries({
+            response_type: 'code', client_id: 'candidate-client',
+            redirect_uri: appOrigin + '/api/auth/kinde/callback',
+            scope: 'openid email profile', audience: 'https://api.example',
+            state: 'A'.repeat(43), nonce: 'B'.repeat(43),
+            code_challenge: 'C'.repeat(43),
+            code_challenge_method: 'S256', prompt: 'create',
+        })) authorize.searchParams.set(field, value);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            expect(route).toBe('/api/auth/kinde/register');
+            expect(init).toMatchObject({
+                method: 'POST', credentials: 'same-origin',
+                redirect: 'error', cache: 'no-store',
+            });
+            expect(new Headers(init?.headers).get('x-logbook-guest-transfer-intent')).toBe(original.id);
+            return reply({ authorizationUrl: authorize.href });
+        });
+        const navigate = vi.fn<(url: string) => void>();
+        await expect(retryOriginalKindeGuestRegistrationOAuth({
+            issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
+        })).resolves.toBeUndefined();
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(authorize.href);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect((await readLocal('guest'))).toEqual(guestRecord);
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(reservation);
+        expect(inspectKindeGuestTransferReservation().kind).toBe('other-tab');
+        expect(await get(ESCROW_KEY)).toBeUndefined();
+    });
 
     it('re-attaches a lost tab hint to the original live server-bound session, without starting OAuth', async () => {
         const source = await inspectKindeGuestTransferSource();
