@@ -2524,6 +2524,28 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
         })).toEqual({ kind: 'reconciliation-required' });
     });
 
+    it('does not start a health-D1 scan when guest consent is withdrawn during primary control read', async () => {
+        const f = await preparedGuestD1Readback();
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        f.controlRead.mockImplementationOnce(async () => {
+            localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            return f.control;
+        });
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint).mockClear();
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 1),
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
+        expect(f.controlRead).toHaveBeenCalledOnce();
+        expect(checkpointBridge.inspectKindeCandidateCloudCheckpoint).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).toHaveBeenCalledTimes(1);
+    });
+
     it('does not open a health-D1 readback when guest consent was already withdrawn', async () => {
         const f = await preparedGuestD1Readback();
         const guestBytes = await get(guestKey);
