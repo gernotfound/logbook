@@ -4,7 +4,7 @@ import { UserDataSchema } from '../schema';
 import { findLossyNormalization } from './businessNormalizationIntegrity';
 import { projectDocuments } from './documentProjection';
 
-export type GuestBusinessChanges = {
+type GuestBusinessChanges = {
     additions: number;
     edits: number;
     removals: number;
