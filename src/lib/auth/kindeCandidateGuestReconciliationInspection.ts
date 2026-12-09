@@ -6,6 +6,8 @@ import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readKindeCandidateAccess } from './kindeCandidateClient';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
+import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
+import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import {
     guestKindeAccountBasisDigest, guestKindeProofDigest, reconciliationProofMatchesAcknowledgement,
     type GuestKindeReconciliationProof,
@@ -31,6 +33,7 @@ export type GuestKindeReconciliationObservation = Readonly<{
     comparison: GuestKindeBusinessComparison;
     localAccountComparison: GuestKindeLocalBusinessReconciliation | null;
     historicalD1Readback?: Pick<GuestKindeReconciliationProof, 'd1Revision' | 'coverage'>;
+    currentD1Control?: Readonly<{ revision: number; advancedSinceReadback: boolean }>;
 }>;
 
 /**
@@ -44,10 +47,13 @@ export type GuestKindeReconciliationObservation = Readonly<{
  */
 export async function inspectKindeGuestReconciliationCandidate({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
+    verifyCurrentD1Control = false,
 }: {
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
+    /** A separate explicit read; it never validates D1 document contents. */
+    verifyCurrentD1Control?: boolean;
 }): Promise<GuestKindeReconciliationObservation> {
     const guest = captureSession();
     const guestCurrent = () => stillCurrent() && guest.owner === 'guest'
@@ -149,6 +155,24 @@ export async function inspectKindeGuestReconciliationCandidate({
                 }
             }
 
+            // A control-only check can reject a stale historical revision,
+            // but never proves cloud documents or permits causal replay.
+            let controlBefore: CloudReplicaControlSnapshot | null = null;
+            const controlTransport = verifyCurrentD1Control
+                ? createCloudflareReplicaTransport(
+                    createGuestKindeD1ReadFence(scoped, send).send,
+                ) : null;
+            if (controlTransport) {
+                if (!historicalD1Readback) throw new KindeCandidateBoundaryError();
+                controlBefore = await controlTransport.control();
+                if (!scoped() || controlBefore.uid !== first.principal.uid
+                    || controlBefore.fenceEpoch !== first.principal.fenceEpoch
+                    || controlBefore.consentRevision !== first.principal.healthConsentRevision
+                    || controlBefore.revision < historicalD1Readback.d1Revision) {
+                    throw new KindeCandidateBoundaryError();
+                }
+            }
+
             const last = await readKindeCandidateAccess({
                 stillCurrent: scoped, send, browserCookies,
             });
@@ -156,6 +180,12 @@ export async function inspectKindeGuestReconciliationCandidate({
                 || !equal(last.principal, first.principal)
                 || !equal(last.legalConsent, first.legalConsent)) {
                 throw new KindeCandidateBoundaryError();
+            }
+            if (controlTransport && controlBefore) {
+                const controlAfter = await controlTransport.control();
+                if (!scoped() || !equal(controlAfter, controlBefore)) {
+                    throw new KindeCandidateBoundaryError();
+                }
             }
             const latestSource = await readLocal('guest');
             const digestAfter = await readGuestKindeSourceCiphertextDigest();
@@ -189,6 +219,10 @@ export async function inspectKindeGuestReconciliationCandidate({
                 comparison,
                 localAccountComparison,
                 ...(historicalD1Readback ? { historicalD1Readback } : {}),
+                ...(controlBefore && historicalD1Readback ? { currentD1Control: {
+                    revision: controlBefore.revision,
+                    advancedSinceReadback: controlBefore.revision !== historicalD1Readback.d1Revision,
+                } } : {}),
             };
         } finally {
             grant.release();
