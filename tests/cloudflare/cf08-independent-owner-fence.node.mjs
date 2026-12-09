@@ -451,6 +451,39 @@ void test('an obsolete database image loses a second owner session despite uncha
   }
 });
 
+void test('CF-08 limitation: an intact older Recovery image can match the pin but lack a later irreversible denial', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-recovery-image-'));
+  const ledger = new DatabaseSync(join(dir, 'current.sqlite'));
+  const snapshot = join(dir, 'before-denial.sqlite');
+  let older;
+  t.after(() => {
+    older?.close();
+    ledger.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  applyCurrentD1RecoverySchema(ledger);
+  ledger.exec("UPDATE recovery_control SET mode='open', generation=2");
+  const uid = await deriveKindeOwnerId('https://synthetic-tenant.kinde.com', 'kp_recovery-image');
+  const current = new D1Sqlite(ledger);
+  assert.equal(await requireIndependentAccountAccess(current, uid, 2), 2);
+  ledger.prepare('VACUUM INTO ?').run(snapshot);
+  ledger.prepare('INSERT INTO recovery_account_erasure_denials (uid,intent_digest) VALUES (?,?)')
+    .run(uid, '9'.repeat(64));
+  await rejected(requireIndependentAccountAccess(current, uid, 2));
+
+  // This is a counterexample to readiness inferred from a pin or an integrity
+  // check, not a supported restore flow. The runtime cannot infer a decision
+  // absent from the entire independent registry at the same generation.
+  older = new DatabaseSync(snapshot, { readOnly: true });
+  assert.equal(older.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  assert.equal(older.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 0);
+  assert.equal(ledger.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 1);
+  assert.equal(await requireIndependentAccountAccess(new D1Sqlite(older), uid, 2), 2);
+  // A separately advanced pin detects an obsolete generation, unlike a
+  // snapshot missing decisions within the unchanged generation.
+  await rejected(requireIndependentAccountAccess(new D1Sqlite(older), uid, 3));
+});
+
 void test('independent runtime deny survives an obsolete identity-only account image and provider erasure', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-account-'));
   const app = new DatabaseSync(':memory:');
