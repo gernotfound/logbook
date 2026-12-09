@@ -2,7 +2,7 @@
 // must be deliberately enabled in the frontend Worker configuration after GO.
 // Never fall back to Static Assets for recognized API paths.
 import { edgeOAuthRateBucket, edgeSessionRateKey, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
 import { KINDE_DELETION_WEBHOOK_PATH, MAX_KINDE_WEBHOOK_BYTES } from './auth/kinde-deletion-webhook.mjs';
 
 const KINDE_ROUTES = new Map([
@@ -56,7 +56,7 @@ function permittedRoute(path) {
 // An edge route must never be enough to grant fitness. The service binding
 // must return the exact 204 pilot witness after checking the *current* Kinde
 // session and independent Recovery. No document body is sent during preflight.
-async function requireCandidatePilotWitness(request, env, service, path, headers) {
+async function requireCandidateAdmissionWitness(request, env, service, path, headers, admissionPath) {
   const pilotHeaders = new Headers();
   for (const key of ['origin', 'cookie', 'x-csrf-token', 'sec-fetch-site']) {
     const value = headers.get(key);
@@ -77,7 +77,7 @@ async function requireCandidatePilotWitness(request, env, service, path, headers
   });
   try {
     const witness = await Promise.race([
-      service.fetch(new Request(env.APP_ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH, {
+      service.fetch(new Request(env.APP_ORIGIN + admissionPath, {
         method: 'POST', headers: pilotHeaders, redirect: 'manual', signal: controller.signal,
       })),
       deadline,
@@ -114,7 +114,7 @@ async function requireCandidatePilotWitness(request, env, service, path, headers
  * Redirects are handled by the browser, never followed by this Worker with
  * cookies, and unrecognized paths cannot be rewritten to the SPA shell.
  */
-async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimit = false, enforcePilotAdmission = false } = {}) {
+async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimit = false, admission = null } = {}) {
   let url;
   try { url = new URL(request.url); } catch { return denied(404); }
   const route = permittedRoute(url.pathname);
@@ -170,15 +170,16 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
     const binding = request.headers.get('x-logbook-deletion-receipt-binding');
     if (binding !== null) headers.set('x-logbook-deletion-receipt-binding', binding);
   }
-  if (enforcePilotAdmission && route.binding === 'D1_API' && requiresCandidatePilotAdmission(url.pathname)) {
-    const rejected = await requireCandidatePilotWitness(request, env, service, url.pathname, headers);
+  if (admission && route.binding === 'D1_API' && requiresCandidatePilotAdmission(url.pathname)) {
+    const rejected = await requireCandidateAdmissionWitness(request, env, service, url.pathname, headers,
+      admission === PUBLIC_FITNESS_RECHECK_VALUE ? PUBLIC_FITNESS_ATTESTATION_PATH : CANDIDATE_PILOT_ATTESTATION_PATH);
     if (rejected) return rejected;
     // The preflight is not a lasting grant. The private D1 handler must
     // independently recheck session, consent and Recovery on the real request.
     if (request.bodyUsed || request.signal.aborted) return denied(503);
     // Do not forward any browser-supplied version of this marker. It creates
     // only an obligation to check AuthGate again at D1, never authorization.
-    headers.set(CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE);
+    headers.set(CANDIDATE_PILOT_RECHECK_HEADER, admission);
   }
   let response;
   try {
@@ -214,19 +215,28 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
 /**
  * Private synthetic candidate transport used by internal isolated fixtures.
  * It cannot publish routes: the sole deployed frontend entrypoint uses the
- * strict pilot-admitted variant below and still hard-404s fitness.
+ * strict public-admission variant below and still hard-404s fitness.
  */
 export function routeCandidateFirstPartyApi(request, env, options = {}) {
   return routeFirstPartyCandidate(request, env, {
     enforcePublicSessionLimit: options.enforcePublicSessionLimit === true,
-    enforcePilotAdmission: false,
+    admission: null,
   });
 }
 
-/** The only permissible router for a future public fitness ingress. */
+/** Owner-only transport for synthetic pilot regressions, not public ingress. */
 export function routePilotAdmittedFirstPartyApi(request, env, options = {}) {
   return routeFirstPartyCandidate(request, env, {
     enforcePublicSessionLimit: options.enforcePublicSessionLimit === true,
-    enforcePilotAdmission: true,
+    admission: CANDIDATE_PILOT_RECHECK_VALUE,
+  });
+}
+
+/** Public account admission uses a version-distinct private witness; routing
+ * remains closed in auth-proxy until the coordinated functional cutover. */
+export function routePublicFitnessFirstPartyApi(request, env, options = {}) {
+  return routeFirstPartyCandidate(request, env, {
+    enforcePublicSessionLimit: options.enforcePublicSessionLimit === true,
+    admission: PUBLIC_FITNESS_RECHECK_VALUE,
   });
 }

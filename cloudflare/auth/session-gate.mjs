@@ -2,7 +2,7 @@
 // Only a future trusted Auth issuer may create/revoke these sessions.
 // This Worker has no public route and cannot mint an identity on request.
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { requirePinnedIdentityRecoveryAccess } from '../recovery/account-erasure-denials.mjs';
 
 export const SESSION_COOKIE = '__Host-logbook_session';
@@ -64,13 +64,18 @@ function equalHash(left, right) {
 async function authorize(request, env) {
   const url = new URL(request.url);
   const pilot = url.pathname === CANDIDATE_PILOT_ATTESTATION_PATH;
-  // Private service-binding callers can fold the initial pilot proof into
-  // identity authorization; public headers never reach this interface.
+  const publicFitness = url.pathname === PUBLIC_FITNESS_ATTESTATION_PATH;
+  const witness = pilot || publicFitness;
+  // Private service-binding callers can fold admission into identity
+  // authorization. A v2 witness has a distinct path and version from v1.
   const initialPilot = request.headers.get('x-logbook-private-initial-pilot');
-  if (initialPilot !== null && initialPilot !== 'v1') return json({ error: 'unauthorized' }, 403);
-  const verifyPilot = pilot || initialPilot === 'v1';
+  if (initialPilot !== null && (witness || ![CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_RECHECK_VALUE].includes(initialPilot))) {
+    return json({ error: 'unauthorized' }, 403);
+  }
+  const verifyPilot = witness || initialPilot !== null;
+  const publicAdmission = publicFitness || initialPilot === PUBLIC_FITNESS_RECHECK_VALUE;
   if (request.method !== 'POST' || url.origin !== 'https://auth-gate.internal'
-    || (url.pathname !== '/__internal/authorize' && !pilot) || url.search !== ''
+    || (url.pathname !== '/__internal/authorize' && !witness) || url.search !== ''
     || request.body !== null) return json({ error: 'not-found' }, 404);
   if (typeof env.API_ORIGIN !== 'string' || !/^https:\/\/[^/]+$/.test(env.API_ORIGIN)
     || request.headers.get('origin') !== env.API_ORIGIN
@@ -169,31 +174,40 @@ async function authorize(request, env) {
     return json({ error: 'csrf-required' }, 403);
   }
   if (verifyPilot) {
-    // This endpoint is private-only and deliberately has no public caller
-    // until C0–C5 pass. A browser header, account name or open D1 route alone
-    // cannot grant access: the owner comes from the current D1 session.
-    const expected = env.CF07_PILOT_OWNER_SHA256;
-    if (env.CF07_PILOT_ACCESS !== 'enabled'
-      || env.CF08_IDENTITY_RECOVERY_FENCE !== 'enabled'
-      || !KINDE_UID.test(row.uid) || !HASH.test(expected ?? '')) {
+    // Admission never substitutes for the session, legal and Recovery
+    // proofs. The public mode does not require an owner digest; it accepts
+    // only a current verified Kinde owner, not a caller-supplied UID.
+    if (env.CF08_IDENTITY_RECOVERY_FENCE !== 'enabled' || !KINDE_UID.test(row.uid)) {
       return json({ error: 'pilot-unavailable' }, 503);
     }
-    const digest = await crypto.subtle.digest('SHA-256',
-      new TextEncoder().encode(PILOT_UID_CONTEXT + row.uid));
-    const actual = Array.from(new Uint8Array(digest),
-      byte => byte.toString(16).padStart(2, '0')).join('');
-    if (!equalHash(actual, expected)) {
-      // The private D1 pilot flow historically reports a failed pilot
-      // attestation as unavailable, not as a revoked account session.
-      return initialPilot === 'v1'
-        ? json({ error: 'pilot-unavailable' }, 503)
-        : json({ error: 'unauthorized' }, 403);
+    if (publicAdmission) {
+      if (env.CF07_PUBLIC_FITNESS_ACCESS !== 'enabled'
+        || env.CF07_PILOT_ACCESS !== undefined || env.CF07_PILOT_OWNER_SHA256 !== undefined
+        || typeof env.CF06_RECOVERY_GENERATION !== 'string'
+        || Number(env.CF06_RECOVERY_GENERATION) < 2) {
+        return json({ error: 'public-admission-unavailable' }, 503);
+      }
+    } else {
+      const expected = env.CF07_PILOT_OWNER_SHA256;
+      if (env.CF07_PUBLIC_FITNESS_ACCESS !== undefined || env.CF07_PILOT_ACCESS !== 'enabled'
+        || !HASH.test(expected ?? '')) {
+        return json({ error: 'pilot-unavailable' }, 503);
+      }
+      const digest = await crypto.subtle.digest('SHA-256',
+        new TextEncoder().encode(PILOT_UID_CONTEXT + row.uid));
+      const actual = Array.from(new Uint8Array(digest),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+      if (!equalHash(actual, expected)) {
+        return initialPilot === CANDIDATE_PILOT_RECHECK_VALUE
+          ? json({ error: 'pilot-unavailable' }, 503)
+          : json({ error: 'unauthorized' }, 403);
+      }
     }
   }
   // With the opt-in enabled, a restored active principal/session cannot
   // bypass a terminal erasure decision in the independent Recovery D1.
   await requirePinnedIdentityRecoveryAccess(env, row.uid);
-  if (pilot) {
+  if (witness) {
     // An attestation is not a session grant or an ACK; never return UID,
     // a token digest or a redirect to a future edge caller.
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });

@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import api from '../../cloudflare/api/worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
-import { routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE } from '../../cloudflare/api-route-policy.mjs';
+import { routePilotAdmittedFirstPartyApi, routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_ATTESTATION_PATH } from '../../cloudflare/api-route-policy.mjs';
 import { attempt, replica } from './cf02-documents-fixture.mjs';
 import { createCloudKeyHttpFixture, ORIGIN, SYNC, RIGHTS, ACCEPT } from './cloud-key-http-fixture.mjs';
 
@@ -625,4 +625,64 @@ void test('pilot preflight cannot return 204 when client aborts during successfu
   });
   assert.equal(response.status, 503, 'disconnect and a 204 response are not a lasting grant');
   assert.equal(calls, 1);
+});
+
+void test('public admission supports distinct verified Kinde owners without pilot digests; mixed rollout and revocation fail closed', async () => {
+  const f = await createCloudKeyHttpFixture([uid, other]);
+  try {
+    const seen = [];
+    const gateway = {
+      APP_ORIGIN: ORIGIN,
+      D1_API: { fetch: req => { seen.push(new URL(req.url).pathname); return api.fetch(req, f.env); } },
+    };
+    const through = (owner, route, body, overrides = {}) => {
+      const session = f.sessions.get(owner);
+      return routePublicFitnessFirstPartyApi(new Request(ORIGIN + route, {
+        method: 'POST', headers: {
+          origin: ORIGIN, cookie: session.cookies, 'x-csrf-token': session.csrf,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...overrides,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }), gateway);
+    };
+    // An older private gate with a valid pilot digest must not attest v2.
+    enablePilot(f);
+    assert.equal((await through(uid, '/v1/consent/initial', ACCEPT)).status, 503);
+    assert.deepEqual(seen, [PUBLIC_FITNESS_ATTESTATION_PATH]);
+    assert.equal(f.count('health_consent_acceptances', uid), 0);
+    delete f.gateEnv.CF07_PILOT_ACCESS;
+    delete f.gateEnv.CF07_PILOT_OWNER_SHA256;
+    delete f.env.CF07_PILOT_ACCESS;
+    f.env.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
+    assert.equal((await through(uid, '/v1/consent/initial', ACCEPT)).status, 503);
+    f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
+    assert.equal((await through(uid, '/v1/sync/control', {})).status, 401,
+      'public admission still requires active consent');
+    assert.equal((await through(uid, '/v1/consent/initial', ACCEPT, { 'x-csrf-token': 'invalid' })).status, 403);
+    assert.equal((await through(uid, '/v1/consent/initial', ACCEPT, { cookie: '' })).status, 401);
+    for (const owner of [uid, other]) {
+      const consent = await through(owner, '/v1/consent/initial', ACCEPT, {
+        [CANDIDATE_PILOT_RECHECK_HEADER]: 'v1',
+      });
+      assert.equal(consent.status, 200);
+      const key = await through(owner, SYNC);
+      assert.equal(key.status, 200);
+      assert.equal((await key.json()).uid, owner);
+      const control = await through(owner, '/v1/sync/control', {});
+      assert.equal(control.status, 200);
+      assert.equal((await control.json()).uid, owner);
+      assert.equal(f.count('cloud_key_issuance', owner), 1);
+    }
+    // A configured v2 private API cannot bypass admission when unstamped.
+    f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
+    assert.equal((await f.call(uid, '/v1/sync/control', { body: {} })).response.status, 503);
+    f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
+    f.registry.prepare('INSERT INTO recovery_account_erasure_denials (uid,intent_digest) VALUES (?,?)')
+      .run(uid, '9'.repeat(64));
+    assert.equal((await through(uid, SYNC)).status, 503);
+    assert.equal((await through(other, '/v1/sync/control', {})).status, 200);
+    f.registry.exec("UPDATE recovery_control SET mode='open',generation=3 WHERE singleton=1");
+    assert.equal((await through(other, '/v1/sync/control', {})).status, 503);
+  } finally { f.close(); }
 });
