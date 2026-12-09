@@ -16,6 +16,7 @@ import {
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
+import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
     runKindeGuestImportD1Candidate: vi.fn(),
@@ -63,6 +64,9 @@ function mount(session = getSession()) {
 }
 
 beforeEach(async () => {
+    // Clear queued one-time return values as well as calls. A previous test's
+    // unconsumed D1 receipt/error must never determine the next test's result.
+    vi.resetAllMocks();
     await clear();
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'false');
@@ -474,6 +478,55 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
         expect(await get(GUEST_KEY)).toBe(originalGuest);
         expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
+    });
+
+    it('does not offer another D1 import when the encrypted guest is missing or corrupted after ACK', async () => {
+        const originalGuest = 'tlb-sealed:v1:guest-unreadable';
+        const sealedEscrow = 'tlb-sealed:v1:escrow-unchanged';
+        const accountBytes = 'tlb-sealed:v1:account-ack-unchanged';
+        await set(GUEST_KEY, originalGuest);
+        await set(ESCROW_KEY, sealedEscrow);
+        await set('logbook:v2:' + OWNER, accountBytes);
+        vi.mocked(readLocal).mockResolvedValue({
+            owner: OWNER, guestKindeImport: { intentId: 'original-guest-intent' },
+        } as unknown as Awaited<ReturnType<typeof readLocal>>);
+        vi.mocked(runKindeGuestImportD1Candidate).mockRejectedValueOnce(new LocalCiphertextError());
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+    });
+
+    it('keeps guest and account copies intact, with retry disabled when guest consent cannot be confirmed after D1 ACK', async () => {
+        const originalGuest = 'tlb-sealed:v1:guest-retained-after-withdrawal';
+        const sealedEscrow = 'tlb-sealed:v1:original-guest-owner-escrow';
+        const accountBytes = 'tlb-sealed:v1:account-ack-retained';
+        await set(GUEST_KEY, originalGuest);
+        await set(ESCROW_KEY, sealedEscrow);
+        await set('logbook:v2:' + OWNER, accountBytes);
+        vi.mocked(readLocal).mockResolvedValue({
+            owner: OWNER, guestKindeImport: { intentId: 'original-guest-intent' },
+        } as unknown as Awaited<ReturnType<typeof readLocal>>);
+        vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValueOnce({
+            kind: 'guest-source-consent-unavailable',
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/consenso sanitario della modalità ospite/)).toBeTruthy();
+        expect(screen.queryByText(/La copia ospite è cambiata/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
     });
 
     it('blocks automatic re-send when the guest changed after an authenticated D1 prefix', async () => {

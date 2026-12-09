@@ -2208,7 +2208,7 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
         expect(await deliverKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 3),
-        })).toBe('account-acknowledged-guest-diverged');
+        })).toBe('account-acknowledged-guest-consent-unavailable');
         expect(f.commit).not.toHaveBeenCalled();
         expect(f.receipt).toHaveBeenCalledOnce();
         const after = await unlockVaultForOwner(OWNER);
@@ -2219,6 +2219,34 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
             expect(local.cloudflareDelivery).toBeUndefined();
         } finally { after.release(); }
         expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
+    it('never classifies a missing guest ciphertext as a verified divergence after recovering an original D1 receipt', async () => {
+        const f = await preparedGuestD1Batch();
+        const originalAccount = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            f.server.committed = structuredClone(local.cloudflareDelivery!.batch);
+        } finally { grant.release(); }
+        await del(guestKey);
+        await expect(deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 3),
+        })).rejects.toThrow();
+        expect(f.commit).not.toHaveBeenCalled();
+        expect(f.receipt).toHaveBeenCalledOnce();
+        const after = await unlockVaultForOwner(OWNER);
+        try {
+            const saved = (await readLocal(OWNER))!;
+            expect(saved.guestKindeD1Acknowledgement?.batchId).toBe(f.server.committed!.batchId);
+            expect(saved.cloudflareDelivery).toBeUndefined();
+            expect(saved.guestKindeCompletion).toBeUndefined();
+        } finally { after.release(); }
+        expect(await get('logbook:v2:' + OWNER)).not.toBe(originalAccount);
+        expect(await get(guestKey)).toBeUndefined();
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
 
     it('distinguishes an edit of guest during remote commit from a completed owner transfer', async () => {
@@ -2376,8 +2404,7 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
         expect(await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
         })).toMatchObject({
-            kind: partial ? 'account-prefix-confirmed-guest-diverged' : 'account-readback-confirmed-guest-diverged',
-            revision: f.committed.expectedRevision + 1,
+            kind: 'guest-source-consent-unavailable',
         });
         expect(send).toHaveBeenCalledTimes(6);
         expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
@@ -2495,6 +2522,47 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
         })).toEqual({ kind: 'reconciliation-required' });
+    });
+
+    it('does not start a health-D1 scan when guest consent is withdrawn during primary control read', async () => {
+        const f = await preparedGuestD1Readback();
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        f.controlRead.mockImplementationOnce(async () => {
+            localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            return f.control;
+        });
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint).mockClear();
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 1),
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
+        expect(f.controlRead).toHaveBeenCalledOnce();
+        expect(checkpointBridge.inspectKindeCandidateCloudCheckpoint).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not open a health-D1 readback when guest consent was already withdrawn', async () => {
+        const f = await preparedGuestD1Readback();
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        f.controlRead.mockClear();
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint).mockClear();
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 1),
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
+        expect(f.controlRead).not.toHaveBeenCalled();
+        expect(checkpointBridge.inspectKindeCandidateCloudCheckpoint).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
 
     it('reports changed guest ciphertext without erasing a verified account copy', async () => {
@@ -2903,17 +2971,14 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
         expect(await get(guestKey)).toBe(f.guestCopy);
     });
 
-    it('treats guest consent withdrawal as divergence after a valid prefix ACK', async () => {
+    it('blocks another prefix after withdrawal without calling the existing D1 receipt a guest edit', async () => {
         const f = await preparedGuestPartialD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
         localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
         expect(await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
-        })).toMatchObject({
-            kind: 'account-prefix-confirmed-guest-diverged',
-            revision: f.committed.expectedRevision + 1,
-        });
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
         expect(await stageNextKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -3257,6 +3322,32 @@ describe('guest→Kinde escrow: orchestration, retry and session fencing (candid
         expect(fixture.commit).toHaveBeenCalledTimes(2);
         expect(fixture.receipts.size).toBe(2);
         expect(await get(guestKey)).toBe(fixture.guestCopy);
+    });
+
+    it('retains the first real D1 ACK when guest consent is withdrawn during delivery, without reporting an edit', async () => {
+        const fixture = await preparedGuestD1Orchestration();
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        const commit = fixture.commit.getMockImplementation()!;
+        fixture.commit.mockImplementationOnce(async (batch: CloudReplicaBatch, csrf: string) => {
+            const receipt = await commit(batch, csrf);
+            localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            return receipt;
+        });
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
+        expect(fixture.commit).toHaveBeenCalledTimes(1);
+        expect(fixture.receipts.size).toBe(1);
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeD1Acknowledgement).toBeDefined();
+            expect(local.guestKindeCompletion).toBeUndefined();
+        } finally { grant.release(); }
     });
 
     it('distinguishes a genuine first D1 batch ACK from complete readback when the guest changes during commit', async () => {
