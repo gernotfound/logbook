@@ -13,6 +13,7 @@ import {
     inspectKindeGuestTransferReservation,
 } from '../../lib/auth/kindeCandidateGuestTransferIntent';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
+import { recoverKindeGuestTransferTabExplicitly } from '../../lib/auth/kindeCandidateGuestTransferRecovery';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGuestTransferHandoff';
@@ -34,6 +35,9 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferIntent', () => ({
  
 }));
 
+vi.mock('../../lib/auth/kindeCandidateGuestTransferRecovery', () => ({
+    recoverKindeGuestTransferTabExplicitly: vi.fn(),
+}));
 vi.mock('../../lib/auth/kindeCandidateGuestTransferCancellation', () => ({
     cancelKindeGuestTransferSafely: vi.fn(),
 }));
@@ -128,6 +132,10 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             kind: 'account-mode-selected-guest-preserved', reloadRequired: true,
             uid: 'k_' + 'A'.repeat(43), intentId: intent.id,
         });
+        vi.mocked(recoverKindeGuestTransferTabExplicitly).mockImplementation(async () => {
+            reservation = { kind: 'own-tab', intent, expired: false };
+            return intent;
+        });
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
             reservation = { kind: 'absent' };
         });
@@ -217,6 +225,37 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         expect(await screen.findByText(/Completa o verifica queste operazioni/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
+    it('recovers a lost-tab reservation only after an explicit server-bound action', async () => {
+        reservation = { kind: 'other-tab', intent, expired: false };
+        mount();
+        await candidateDialog();
+        expect(recoverKindeGuestTransferTabExplicitly).not.toHaveBeenCalled();
+        expect(inspectKindeGuestTransferOAuthReturn).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', {
+            name: 'Riprendi la registrazione verificando Kinde',
+        }));
+        await waitFor(() => expect(recoverKindeGuestTransferTabExplicitly).toHaveBeenCalledTimes(1));
+        expect(await screen.findByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeTruthy();
+        expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
+    it('preserves a lost receipt if the matching Kinde session cannot be proved', async () => {
+        reservation = { kind: 'other-tab', intent, expired: true };
+        vi.mocked(recoverKindeGuestTransferTabExplicitly).mockRejectedValueOnce(
+            new Error('Current Kinde session is not the original OAuth registration'),
+        );
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', {
+            name: 'Riprendi la registrazione verificando Kinde',
+        }));
+        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo di un’altra scheda' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeNull();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
