@@ -27,7 +27,6 @@ import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransfer
 
 const INTENT_KEY = 'logbook:v2:guest:kinde-transfer-intent';
 const TAB_RECEIPT_KEY = 'logbook:kinde-guest-transfer-tab-intent';
-const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 type Input = {
     stillCurrent: () => boolean;
