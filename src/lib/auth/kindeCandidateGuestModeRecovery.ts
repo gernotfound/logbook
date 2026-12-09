@@ -1,23 +1,50 @@
 import equal from 'fast-deep-equal';
-import { get } from 'idb-keyval';
+import { get, getMany } from 'idb-keyval';
 import { useAppStore } from '../../store/useAppStore';
 import { findPendingAccountDeletion } from '../sync/accountGate';
 import { readBrowserValueStrict, writeBrowserValue } from '../sync/browserStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { isGuestKindeTransferHealthConsentClear } from '../sync/guestKindeSourceCiphertext';
+import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
+import type { GuestKindeHandoffRecord } from '../sync/guestKindeHandoffRecord';
+import { userOwner } from '../sync/owner';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { SEALED_LOCAL_PREFIX } from '../sync/secureArchiveCipher';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { lockVault, readVaultControl } from '../sync/secureArchiveSession';
+import { lockVault, readVaultControl, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import {
     activateGuestSession, captureSession, GUEST_REVOCATION_KEY,
     GUEST_SESSION_KEY, invalidateSession, isActiveGuestSession, isCurrentSession,
 } from '../sync/session';
 import { computeKindeGuestHandoffSourceDigest } from './kindeCandidateGuestTransferHandoff';
-import { readKindeGuestTransferIntentForModeRecovery } from './kindeCandidateGuestTransferIntent';
+import { readKindeGuestTransferIntentForModeRecovery,
+    type KindeGuestTransferIntent } from './kindeCandidateGuestTransferIntent';
+import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError } from './kindeCandidateClient';
+import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
+import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
+import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 
 const GUEST = 'logbook:v2:guest';
 const MAX_GUEST_CIPHERTEXT_LENGTH = 64 * 1024 * 1024;
+
+type GuestModeRecovery = Readonly<{
+    kind: 'original-guest-mode-restored-reload-required';
+    generation: string;
+    intentId: string;
+}>;
+
+type DivergentGuestProof = {
+    handoff: GuestKindeHandoffRecord;
+    accountKey: string;
+    accountBytes: string;
+    escrowKey: string;
+    escrowBytes: string;
+};
+
+type PrepareDivergentGuest = (
+    intent: KindeGuestTransferIntent, current: () => boolean,
+) => Promise<DivergentGuestProof>;
 
 /**
  * Candidate ONLY: recover the ORIGINAL guest view after an interrupted mode
@@ -32,11 +59,58 @@ const MAX_GUEST_CIPHERTEXT_LENGTH = 64 * 1024 * 1024;
  */
 export async function reopenOriginalKindeGuestViewCandidate({
     stillCurrent = () => true,
-}: { stillCurrent?: () => boolean } = {}): Promise<Readonly<{
-    kind: 'original-guest-mode-restored-reload-required';
-    generation: string;
-    intentId: string;
-}>> {
+}: { stillCurrent?: () => boolean } = {}): Promise<GuestModeRecovery> {
+    return reopenGuestView(stillCurrent);
+}
+
+/**
+ * Explicit recovery after a verified import prefix. Only the original guest
+ * mode is reopened, with the reservation and handoff still freezing writes.
+ * A local ACK or a cached UI result is insufficient to prepare this route.
+ */
+export async function reopenKindeGuestViewForReconciliation({
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: Parameters<typeof inspectKindeGuestImportD1Readback>[0]): Promise<GuestModeRecovery> {
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    return reopenGuestView(fence.stillCurrent, async (intent, modeCurrent) => {
+        const owner = userOwner(expected.uid);
+        const accountKey = 'logbook:v2:' + owner;
+        const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+        const [accountBytes, escrowBytes] = await getMany<unknown>([accountKey, escrowKey]);
+        if (!modeCurrent() || typeof accountBytes !== 'string'
+            || typeof escrowBytes !== 'string') throw new KindeCandidateBoundaryError();
+        const readback = createGuestKindeD1ReadFence(modeCurrent, send);
+        const proof = await inspectKindeGuestImportD1Readback({
+            expected, stillCurrent: readback.current, send: readback.send, browserCookies,
+        });
+        if (proof.kind !== 'account-prefix-confirmed-guest-diverged'
+            && proof.kind !== 'account-readback-confirmed-guest-diverged') {
+            throw new KindeCandidateBoundaryError();
+        }
+        await assertGuestTransferSessionWitness(intent, expected,
+            { ...fence, stillCurrent: readback.current }, readback.send);
+        const grant = await unlockVaultForOwner(owner, readback.current);
+        try {
+            const escrow = await readGuestKindeAccountEscrow(owner);
+            const account = await readLocal(owner);
+            if (!readback.current() || !grant.isCurrent() || !escrow || !account
+                || !account.guestKindeD1Acknowledgement
+                || escrow.handoff.intentId !== intent.id
+                || escrow.uid !== expected.uid
+                || account.guestKindeD1Acknowledgement.intentId !== intent.id
+                || account.guestKindeD1Acknowledgement.revision !== proof.revision) {
+                throw new KindeCandidateBoundaryError();
+            }
+            return { handoff: escrow.handoff, accountKey, accountBytes, escrowKey, escrowBytes };
+        } finally {
+            grant.release();
+        }
+    });
+}
+
+async function reopenGuestView(
+    stillCurrent: () => boolean, prepareDivergent?: PrepareDivergentGuest,
+): Promise<GuestModeRecovery> {
     return withGuestLifecycleLock(async () => {
         const accountModeCurrent = () => stillCurrent()
             && readBrowserValueStrict('logbook_is_guest') === 'false'
@@ -70,6 +144,19 @@ export async function reopenOriginalKindeGuestViewCandidate({
             throw new Error('Archivio o sessione ospite non verificabili: nessun ripristino.');
         }
 
+        const divergent = prepareDivergent
+            ? await prepareDivergent(intent, accountModeCurrent) : null;
+        const sameArchives = async () => {
+            if (!divergent) return (await get<unknown>(GUEST)) === raw;
+            const latest = await getMany<unknown>([GUEST, divergent.accountKey, divergent.escrowKey]);
+            return equal(latest, [raw, divergent.accountBytes, divergent.escrowBytes]);
+        };
+        if (divergent && (!(await sameArchives()) || !accountModeCurrent() || !ramIsEmpty()
+            || readBrowserValueStrict(GUEST_SESSION_KEY) !== generation
+            || !equal(readKindeGuestTransferIntentForModeRecovery(), intent))) {
+            throw new KindeCandidateBoundaryError();
+        }
+
         // If this single-key write completes and the process crashes, main.tsx
         // will authenticate the original guest key before showing any health
         // data; no new generation is created. If verification fails here,
@@ -88,7 +175,8 @@ export async function reopenOriginalKindeGuestViewCandidate({
                 && findPendingAccountDeletion() === null
                 && equal(readKindeGuestTransferIntentForModeRecovery(), intent);
             if (!current()) throw new Error('Generazione ospite non più attiva.');
-            grant = await createAndMigrateVault('guest', current);
+            grant = divergent ? await unlockVaultForOwner('guest', current)
+                : await createAndMigrateVault('guest', current);
             if (!current() || !grant.isCurrent()) {
                 throw new Error('Chiave ospite non più attiva.');
             }
@@ -100,20 +188,25 @@ export async function reopenOriginalKindeGuestViewCandidate({
                 || marker.guestGeneration !== generation
                 || marker.vaultEpoch !== control.epoch
                 || marker.guestConsentMarker !== (session.consentMarker ?? null)
-                || marker.stagedRevision !== local.revision
+                || (divergent
+                    ? local.revision <= marker.stagedRevision || !equal(marker, divergent.handoff)
+                    : marker.stagedRevision !== local.revision)
                 || marker.intentId !== intent.id
                 || marker.sourceRevision !== intent.source.sourceRevision
                 || marker.vaultEpoch !== intent.source.vaultEpoch
                 || marker.guestConsentMarker !== intent.source.guestConsentMarker) {
                 throw new Error('Trasferimento ospite non autenticabile.');
             }
-            const digest = await computeKindeGuestHandoffSourceDigest(
+
+            // An advanced archive is authenticated against the original
+            // handoff and stable ciphertext, not the digest of old business.
+            const intactOriginal = divergent !== null || await computeKindeGuestHandoffSourceDigest(
                 local, marker.sourceRevision,
-            );
+            ) === marker.sourceDigest;
             const last = await readLocal('guest');
-            const finalRaw = await get<unknown>(GUEST);
-            if (!current() || !grant.isCurrent() || digest !== marker.sourceDigest
-                || !equal(last, local) || finalRaw !== raw
+            const archivesStillMatch = await sameArchives();
+            if (!current() || !grant.isCurrent() || !intactOriginal
+                || !equal(last, local) || !archivesStillMatch
                 || !equal(control, readVaultControl('guest'))
                 || !equal(readKindeGuestTransferIntentForModeRecovery(), intent)
                 // Never clear data loaded or edited while the async vault

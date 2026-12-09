@@ -1050,6 +1050,18 @@ alla copia ospite. Nessuno dei tre risultati autorizza a sbloccare
 gli editor, ripetere l'importazione, correggere silenziosamente la
 sorgente o cancellare le copie.
 
+**Ritorno alla copia guest divergente in sola lettura:** il pulsante
+candidato dalla schermata account richiede una nuova rilettura D1
+AEAD del prefisso o della copia originale completa e la verifica
+Worker della sessione legata all’intento originale. Prima e dopo il
+cambio di modalità, archivio account, escrow e guest cifrati devono
+essere rimasti identici a quelli osservati dalla stessa operazione.
+Il vault guest autentica il marker originale e una revisione locale
+maggiore. Il ritorno usa la stessa generazione, conserva la
+prenotazione e mantiene bloccati gli editor. Dopo il reload il
+confronto resta in sola lettura. Qualsiasi riconciliazione richiede
+una nuova prova D1 prima di preparare scritture.
+
 **Confronto business read-only nella vista guest originale:** il percorso
 `inspectKindeGuestReconciliationCandidate()` richiede la generazione guest
 ancora valida, prenotazione `register` della scheda originale non scaduta,

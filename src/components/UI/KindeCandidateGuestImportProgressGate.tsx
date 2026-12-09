@@ -3,6 +3,7 @@ import { get } from 'idb-keyval';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
+import { reopenKindeGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import {
     finalizeKindeGuestEmptyRegistrationCandidate,
     inspectKindeGuestEmptyRegistrationLocal,
@@ -34,8 +35,8 @@ const MAX_AUTO_RESUME_ROUNDS = 8;
  * No pending guest escrow may fall through to the ordinary fitness editor.
  */
 export function KindeCandidateGuestImportProgressGate({
-    session, management, children,
-}: { session: Session; management: ReactNode; children: ReactNode }) {
+    session, management, children, reloadDocument = () => window.location.reload(),
+}: { session: Session; management: ReactNode; children: ReactNode; reloadDocument?: () => void }) {
     const view = session.view;
     const principal = view.phase === 'consent-confirmed' ? view.principal : null;
     const owner = principal ? userOwner(principal.uid) : null;
@@ -43,6 +44,8 @@ export function KindeCandidateGuestImportProgressGate({
     const [busy, setBusy] = useState(false);
     const [step, setStep] = useState<string | null>(null);
     const [failed, setFailed] = useState(false);
+    const [guestReloadRequired, setGuestReloadRequired] = useState(false);
+    const guestReopened = useRef(false);
     const [outcome, setOutcome] = useState<KindeGuestImportD1RunOutcome | null>(null);
     const active = useRef(false);
     const running = useRef(false);
@@ -194,7 +197,7 @@ export function KindeCandidateGuestImportProgressGate({
             }
         };
         const recheck = () => {
-            if (!alive || completed.current) {
+            if (!alive || completed.current || guestReopened.current) {
                 // A finished import is now owned by the account lifecycle.
                 // Re-unlocking its vault on focus would revoke the active
                 // fitness editor's device-key capability. Account consent,
@@ -230,8 +233,10 @@ export function KindeCandidateGuestImportProgressGate({
         };
     }, [owner, view.generation]);
 
-    const resume = () => {
-        if (running.current || !principal || !owner || presence !== 'escrow-present') return;
+    const run = (action: 'resume' | 'guest-recovery') => {
+        if (running.current || guestReopened.current || !principal || !owner
+            || presence !== 'escrow-present'
+            || (action === 'guest-recovery' && !guestSourceDiverged)) return;
         const pinned = {
             uid: principal.uid,
             fenceEpoch: principal.fenceEpoch,
@@ -252,10 +257,19 @@ export function KindeCandidateGuestImportProgressGate({
         running.current = true;
         setBusy(true);
         setFailed(false);
-        setOutcome(null);
+        if (action === 'resume') setOutcome(null);
         setStep('Verifica dell’account e delle copie cifrate…');
         void (async () => {
             if (!current()) throw new Error('Sessione cambiata.');
+            if (action === 'guest-recovery') {
+                await reopenKindeGuestViewForReconciliation({
+                    expected: pinned, stillCurrent: current,
+                });
+                guestReopened.current = true;
+                if (active.current) setGuestReloadRequired(true);
+                reloadDocument();
+                return;
+            }
             // Resume the original guest-specific journal directly. Generic
             // account hydration must never replay or overwrite a staged import.
             const localRaw = await get<unknown>('logbook:v2:' + owner);
@@ -375,6 +389,14 @@ export function KindeCandidateGuestImportProgressGate({
         || outcome?.kind === 'account-batch-acknowledged-guest-diverged';
     const guestConsentUnavailable = outcome?.kind === 'guest-source-consent-unavailable';
 
+    if (guestReloadRequired) {
+        return <section aria-label="Ripresa della copia ospite">
+            <p role="status">Ricarica la scheda per consultare la copia ospite in sola lettura.</p>
+            <button type="button" className="btn btn-primary" onClick={reloadDocument}>
+                Ricarica nella modalità ospite
+            </button>
+        </section>;
+    }
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
     return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
@@ -449,10 +471,16 @@ export function KindeCandidateGuestImportProgressGate({
                 <p role="alert">È necessaria una riconciliazione o una verifica ulteriore.
                     Nessuna conclusione o pulizia dei dati è autorizzata.</p>
             )}
+            {guestSourceDiverged && (
+                <button type="button" className="btn btn-primary" disabled={busy}
+                    onClick={() => run('guest-recovery')}>
+                    Torna alla copia ospite per confrontare i dati
+                </button>
+            )}
             {outcome?.kind !== 'account-readback-confirmed-guest-intact'
                 && !guestSourceDiverged && !guestConsentUnavailable && (
                 <button type="button" className="btn btn-primary" disabled={busy}
-                    onClick={resume}>Riprendi e verifica su Cloudflare</button>
+                    onClick={() => run('resume')}>Riprendi e verifica su Cloudflare</button>
             )}
         </>}
         {management}

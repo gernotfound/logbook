@@ -320,12 +320,14 @@ function queueIdbTransaction<T>(work: () => T): Promise<T> {
 
 // IndexedDB clones both stored and retrieved values. Without this isolation,
 // an updater that mutates its input and throws could change the mock's data.
+function cloneIdbValue<T>(key: IDBValidKey): T | undefined {
+  const storageKey = String(key);
+  return Object.prototype.hasOwnProperty.call(idbStore, storageKey)
+    ? structuredClone(idbStore[storageKey]) as T : undefined;
+}
+
 export function readMockIdbValue<T = unknown>(key: IDBValidKey): Promise<T | undefined> {
-  return queueIdbTransaction(() => {
-    const storageKey = String(key);
-    return Object.prototype.hasOwnProperty.call(idbStore, storageKey)
-      ? structuredClone(idbStore[storageKey]) as T : undefined;
-  });
+  return queueIdbTransaction(() => cloneIdbValue<T>(key));
 }
 beforeEach(() => {
   idbTransactionTail = Promise.resolve();
@@ -335,6 +337,9 @@ beforeEach(() => {
 });
 vi.mock('idb-keyval', () => ({
   get: vi.fn(readMockIdbValue),
+  getMany: vi.fn((keys: IDBValidKey[]) =>
+    queueIdbTransaction(() => keys.map(key => cloneIdbValue(key)))),
+
   set: vi.fn((key: string, value: any) => queueIdbTransaction(() => {
     idbStore[key] = structuredClone(value);
   })),
