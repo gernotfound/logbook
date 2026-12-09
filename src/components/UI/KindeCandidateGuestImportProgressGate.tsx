@@ -422,8 +422,8 @@ export function KindeCandidateGuestImportProgressGate({
                 <p role="alert">La copia ospite è cambiata rispetto a quella
                     preparata per il trasferimento. La rilettura cifrata D1
                     ha verificato {outcome.confirmedDocumentCount} documenti
-                    dell’originale; ne restano {outcome.remainingDocumentCount}
-                    non verificati. Non è possibile completare né riprendere
+                    dell’originale; ne restano {outcome.remainingDocumentCount} non verificati.
+                    Non è possibile completare né riprendere
                     automaticamente l’importazione. Entrambe le copie restano conservate.</p>
             )}
             {outcome?.kind === 'account-readback-confirmed-guest-diverged' && (
