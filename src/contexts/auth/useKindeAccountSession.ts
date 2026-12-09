@@ -9,9 +9,9 @@ import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidat
 import {
     withKindeCandidateActionLock, type KindeSessionActionContext, type KindeSessionView as View,
 } from './kindeSessionActionContext';
-import { createKindeCandidateReplicaSessionActions } from './kindeCandidateReplicaSessionActions';
-import { createKindeCandidatePortableSessionActions } from './kindeCandidatePortableSessionActions';
-import { createKindeCandidateLifecycleSessionActions } from './kindeCandidateLifecycleSessionActions';
+import { useKindeCandidateReplicaSessionActions } from './kindeCandidateReplicaSessionActions';
+import { useKindeCandidatePortableSessionActions } from './kindeCandidatePortableSessionActions';
+import { useKindeCandidateLifecycleSessionActions } from './kindeCandidateLifecycleSessionActions';
 
 type Decision = Parameters<typeof acceptKindeCandidateInitialConsent>[0]['decision'];
 type PresenceFence = ReturnType<typeof captureKindeCandidatePresenceFence>;
@@ -252,9 +252,9 @@ export function useKindeAccountSession({
         view, identityOnly, candidatePreparationEnabled, candidateLifecycleEnabled,
         canAct, viewIsCurrent, getObserved: () => observed.current, runCandidate, refresh,
     };
-    const replicaActions = createKindeCandidateReplicaSessionActions(candidateContext);
-    const portableActions = createKindeCandidatePortableSessionActions(candidateContext);
-    const lifecycleActions = createKindeCandidateLifecycleSessionActions(candidateContext);
+    const replicaActions = useKindeCandidateReplicaSessionActions(candidateContext);
+    const portableActions = useKindeCandidatePortableSessionActions(candidateContext);
+    const lifecycleActions = useKindeCandidateLifecycleSessionActions(candidateContext);
 
     const logout = async () => {
         if (!('principal' in view)) return;

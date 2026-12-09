@@ -4,7 +4,7 @@ import type {
 } from '../../lib/auth/kindeCandidateWithdrawal';
 import type { KindeSessionActionContext } from './kindeSessionActionContext';
 
-export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionActionContext) {
+export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionActionContext) {
     const { view, identityOnly, candidatePreparationEnabled, candidateLifecycleEnabled,
         canAct, viewIsCurrent, getObserved, runCandidate, refresh } = ctx;
 

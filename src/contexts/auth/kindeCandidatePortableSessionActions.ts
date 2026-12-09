@@ -3,7 +3,7 @@ import { requireConsentedKindeCandidateAction, type KindeSessionActionContext } 
 
 type CandidateRestoreResult = Awaited<ReturnType<typeof restoreKindeCandidateBackup>>;
 
-export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActionContext) {
+export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionContext) {
     const { runCandidate } = ctx;
 
     /**

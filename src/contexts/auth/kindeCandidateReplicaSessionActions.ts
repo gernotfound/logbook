@@ -16,7 +16,7 @@ type CandidateRetirementOutcome = Awaited<ReturnType<typeof import('../../lib/sy
 type CandidatePendingMutation = Awaited<ReturnType<typeof import('../../lib/sync/kindeCandidateReplicaCancellationBridge').inspectKindeCandidatePendingReplicaMutation>>;
 type CandidateCancellationOutcome = Awaited<ReturnType<typeof import('../../lib/sync/kindeCandidateReplicaCancellationBridge').cancelKindeCandidatePendingReplicaMutation>>;
 
-export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActionContext) {
+export function useKindeCandidateReplicaSessionActions(ctx: KindeSessionActionContext) {
     const { view, candidatePreparationEnabled, canAct, viewIsCurrent, getObserved, runCandidate } = ctx;
 
     /**
