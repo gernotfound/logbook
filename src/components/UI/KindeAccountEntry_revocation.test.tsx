@@ -7,7 +7,10 @@ import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { prepareKindeCandidatePortableBackupJson } from '../../lib/auth/kindeCandidatePortableBackup';
-import { withdrawKindeCandidateHealthConsent, reconcileKindeCandidateWithdrawal } from '../../lib/auth/kindeCandidateWithdrawal';
+import {
+    finalizeKindeCandidateHealthLocalErasure,
+    withdrawKindeCandidateHealthConsent, reconcileKindeCandidateWithdrawal,
+} from '../../lib/auth/kindeCandidateWithdrawal';
 import { prepareKindeCandidateRightsJson } from '../../lib/auth/kindeCandidateRightsExport';
 
 describe('Kinde candidate entry: backup, revocation and rights', () => {
@@ -239,7 +242,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
     });
 
 
-    it('shows read-only reconciliation after terminal SQL erasure and never offers another withdrawal', async () => {
+    it('separates read-only reconciliation and explicit device cleanup after terminal SQL erasure', async () => {
         localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'pending:1');
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             kind: 'email-verified', principal: { ...principal, healthConsentRevision: 2 },
@@ -267,6 +270,14 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         });
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
         expect(prepareKindeCandidateRightsJson).not.toHaveBeenCalled();
+        expect(finalizeKindeCandidateHealthLocalErasure).not.toHaveBeenCalled();
+        vi.mocked(finalizeKindeCandidateHealthLocalErasure).mockResolvedValueOnce(undefined);
+        fireEvent.click(await screen.findByRole('button', { name: 'Rimuovi i dati sanitari da questo dispositivo' }));
+        expect(await screen.findByText(/I dati sanitari di questo account sono stati rimossi/)).toBeDefined();
+        expect(finalizeKindeCandidateHealthLocalErasure).toHaveBeenCalledWith({
+            expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
+            stillCurrent: expect.any(Function),
+        });
     });
 
     it('permits explicit withdrawal even after email verification is lost, without granting a backup vault', async () => {

@@ -168,6 +168,27 @@ backup resta necessario il guard esterno anti-resurrection CF-08.
 Questi percorsi restano candidati finché Auth/consenso/chiavi e revoca
 sono collaudati sul runtime pubblico previsto.
 
+## Pulizia verificata dell’archivio sanitario locale candidato
+
+Il controllo della revoca rimane in sola lettura. Il gesto distinto
+«Rimuovi i dati sanitari da questo dispositivo» è disponibile nel candidato
+con identità Kinde corrente in generazione terminale. Prima della pulizia,
+anche al retry, il client ricontrolla sotto il lock esclusivo dell’archivio
+`/api/auth/session` e `/v1/consent/status` per lo stesso UID, cookie CSRF ed
+epoch del principal. Il solo `withdrawn` della generazione originale mantiene
+l’archivio. Nella generazione terminale la prova D1 primaria più Recovery
+autorizza il fence durevole e la pulizia dell’archivio sanitario owner-scoped.
+Il marker `health-consent-withdrawal` e la sessione Kinde rimangono validi.
+Le copie di altri account e dell’ospite sono escluse.
+
+Un’interruzione mantiene il fence sanitario, che richiede lo stesso percorso
+trusted per riprendere. La ripresa generica di un purge account non elimina
+quell’archivio. Solo una cancellazione account con propria prova terminale
+può sostituire il fence sanitario. Il browser verifica anche la rimozione
+delle chiavi, senza dichiarare rimozione da altri dispositivi. La
+riaccettazione richiede un protocollo trusted distinto di nuova
+generazione. Il percorso pubblico resta identity-only.
+
 ## Prova legale trusted per il bootstrap Kinde cifrato (18/11/2026, candidato)
 
 Il lettore `readKindeCandidateAccess()` conserva i campi `acceptedAt`, versione

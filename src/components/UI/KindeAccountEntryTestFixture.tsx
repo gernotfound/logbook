@@ -51,6 +51,7 @@ vi.mock(import('../../lib/auth/kindeCandidateWithdrawal'), async importOriginal 
     ...await importOriginal(),
     withdrawKindeCandidateHealthConsent: vi.fn(),
     reconcileKindeCandidateWithdrawal: vi.fn(),
+    finalizeKindeCandidateHealthLocalErasure: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateRightsExport', () => ({
     prepareKindeCandidateRightsJson: vi.fn(),

@@ -5,8 +5,12 @@ import {
 import { readKindeCandidateIdentity } from './kindeCandidateIdentity';
 import { readBrowserValueStrict, writeBrowserValue } from '../sync/browserStorage';
 import { userOwner } from '../sync/owner';
+import { isAccountDeletionPending } from '../sync/accountGate';
+import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
+import { assertPurgeIdentitySafe } from '../db/ownerPurgeIdentityFence';
 
 type Principal = { uid: string; fenceEpoch: number; healthConsentRevision: 1 };
+type TrustedWithdrawalState = 'active' | 'withdrawn' | 'erasure-complete';
 type WithdrawalProof = { kind: 'withdrawal-recorded'; deletionStatus: 'pending' | 'processing' };
 
 export type KindeCandidateWithdrawalMarker = 'none' | 'staged' | 'pending' | 'withdrawn' | 'invalid';
@@ -55,7 +59,7 @@ function originalConsentingPrincipal(expected: Readonly<Principal>): boolean {
 async function readWithdrawalState(
     expected: Principal, send: typeof fetch, current: () => boolean,
     browserCookies: () => string, csrf: string, allowTerminal = false,
-): Promise<'active' | 'withdrawn'> {
+): Promise<TrustedWithdrawalState> {
     const confirmIdentity = async () => {
         const identity = await readKindeCandidateIdentity({
             send, stillCurrent: current, browserCookies,
@@ -94,7 +98,7 @@ async function readWithdrawalState(
         || typeof state.fenceEpoch !== 'number' || !Number.isSafeInteger(state.fenceEpoch)) {
         throw new KindeCandidateBoundaryError();
     }
-    let result: 'active' | 'withdrawn';
+    let result: TrustedWithdrawalState;
     if (state.status === 'active') {
         if (identityRevision !== 1 || state.fenceEpoch !== expected.fenceEpoch
             || !parseKindeConsentProof(state)) {
@@ -111,7 +115,7 @@ async function readWithdrawalState(
             || (terminal && (!allowTerminal || identityRevision !== 2))) {
             throw new KindeCandidateBoundaryError();
         }
-        result = 'withdrawn';
+        result = terminal ? 'erasure-complete' : 'withdrawn';
     } else {
         throw new KindeCandidateBoundaryError();
     }
@@ -299,4 +303,50 @@ export async function reconcileKindeCandidateWithdrawal({
         }
     }
     return { kind: 'withdrawal-proven' };
+}
+
+/** Verify terminal health erasure again under the archive lock before removing this device's data. */
+export async function finalizeKindeCandidateHealthLocalErasure({
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    expected: Readonly<Principal>;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<void> {
+    if (!originalConsentingPrincipal(expected)) throw new KindeCandidateBoundaryError();
+    const owner = userOwner(expected.uid);
+    const marker = `logbook:v2:${owner}:health-consent-withdrawal`;
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const checkIdentity = () => {
+        if (!fence.stillCurrent() || isAccountDeletionPending(owner)
+            || (readBrowserValueStrict('logbook_is_guest') ?? 'false') !== 'false') {
+            throw new KindeCandidateBoundaryError();
+        }
+        assertPurgeIdentitySafe(owner, true);
+    };
+    const assertStillSafe = () => {
+        checkIdentity();
+        if (readBrowserValueStrict(marker) !== 'withdrawn') throw new KindeCandidateBoundaryError();
+    };
+    await purgeOwnerLocalData(owner, false, {
+        preflight: async () => {
+            checkIdentity();
+            const before = readKindeCandidateWithdrawalMarker(expected.uid);
+            if (before === 'invalid') throw new KindeCandidateBoundaryError();
+            const status = await readWithdrawalState(
+                expected, send, fence.stillCurrent, browserCookies, fence.csrfToken, true,
+            );
+            checkIdentity();
+            const after = readKindeCandidateWithdrawalMarker(expected.uid);
+            if (status !== 'erasure-complete' || (after !== before && after !== 'withdrawn')) {
+                throw new KindeCandidateBoundaryError();
+            }
+            if (after !== 'withdrawn') writeBrowserValue(marker, 'withdrawn');
+            assertStillSafe();
+        },
+        afterFence: async () => { assertStillSafe(); },
+        assertStillSafe,
+    }, 'health');
+    assertStillSafe();
 }
