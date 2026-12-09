@@ -115,7 +115,7 @@ export function KindeCandidateGuestImportProgressGate({
                                 throw new Error('Archivio account cambiato durante la verifica.');
                             }
                             if (local.guestKindeImport || local.guestKindeD1Acknowledgement
-                                || local.guestKindeCompletion) {
+                                || local.guestKindeCompletion || local.guestKindeEmptyRegistration) {
                                 completed.current = false;
                                 setPresence('unreadable');
                                 return;
