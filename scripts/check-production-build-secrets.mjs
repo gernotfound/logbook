@@ -26,6 +26,7 @@ export function checkProductionBuildSecrets(cloudflare, firestore) {
       'CLOUDFLARE_ACCOUNT_ID', 'LOGBOOK_RECOVERY_RELEASE_GENERATION',
       'LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION', 'LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI',
       'LOGBOOK_RECOVERY_MINIMUM_GENERATION',
+      'LOGBOOK_PUBLIC_FITNESS_ADMISSION',
     ]);
     const deploySecrets = new Set(['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_WORKERS_READ_TOKEN', 'CLOUDFLARE_D1_READ_TOKEN']);
     const bindings = section => [...section.matchAll(/\$\{\{\s*(vars|secrets)\.([A-Z][A-Z0-9_]*)\s*\}\}/g)];
@@ -65,6 +66,17 @@ export function checkProductionBuildSecrets(cloudflare, firestore) {
     const attest = deploy.indexOf('      - name: Attest private Worker bindings and Recovery release state');
     const lease = deploy.indexOf('      - name: Confirm exact-main lease immediately before publishing');
     const publish = deploy.indexOf('      - name: Deploy Workers Static Assets on thelogbook.me');
+    // The admission expectation is a release-check input, not a build or
+    // Wrangler configuration flag. Do not let it escape that single step.
+    const admissionBinding = 'LOGBOOK_PUBLIC_FITNESS_ADMISSION: ${{ vars.LOGBOOK_PUBLIC_FITNESS_ADMISSION }}';
+    const admissionStep = deploy.slice(attest, lease);
+    const nextStep = admissionStep.indexOf('\n      - name:', 1);
+    const exactAttest = nextStep < 0 ? admissionStep : admissionStep.slice(0, nextStep);
+    if (deploy.split('LOGBOOK_PUBLIC_FITNESS_ADMISSION').length !== 3 ||
+        !exactAttest.includes('          ' + admissionBinding + '\n') ||
+        !exactAttest.includes('run: node scripts/check-cloudflare-release-recovery.mjs frontend')) {
+      issues.push('Cloudflare: public fitness admission expectation must be scoped to release attestation');
+    }
     if (download < 0 || attest <= download || lease <= attest || publish <= lease ||
         !deploy.slice(lease, publish).includes('test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"') ||
         !deploy.slice(lease, publish).includes("test \"$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')\" = \"${EXPECTED_SHA}\"")) {
