@@ -1018,7 +1018,13 @@ di login/consenso. Un'assenza dell'escrow con marker account
 mancanti non sono un account ordinario vuoto.
 Una sorgente guest divergente dopo ACK parziali richiede ancora
 riconciliazione verificabile: non esiste cutover implicito e il
-guest rimane conservato.
+guest rimane conservato. L'orchestratore distingue l'ACK D1
+(`account-batch-acknowledged-guest-diverged`) dalla successiva
+rilettura AEAD completa: se il ciphertext guest diverge durante la
+consegna, la UI ferma il retry automatico e non promuove un ACK
+a prova di recuperabilità. L'escrow, il guest e gli ACK autentici
+restano intatti finché una riconciliazione autorizzabile non li
+confronta.
 
 Il codice è sul branch della PR draft #1755, non è integrato in
 `main`, non sblocca il fitness pubblico e richiede gate exact-SHA
