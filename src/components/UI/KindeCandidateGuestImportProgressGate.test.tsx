@@ -164,6 +164,27 @@ describe('Kinde candidate guest D1 progress gate', () => {
         },
     );
 
+    it('does not open a no-import registration if its original sealed escrow is missing', async () => {
+        const ownerBytes = 'tlb-sealed:v1:empty-registration-account';
+        await set('logbook:v2:' + OWNER, ownerBytes);
+        vi.mocked(readLocal).mockResolvedValue({
+            owner: OWNER,
+            guestKindeEmptyRegistration: {
+                format: 1, uid: UID, intentId: 'a'.repeat(32),
+                sourceDigest: 'b'.repeat(64), guestGeneration: 'c'.repeat(32),
+                guestCiphertextDigest: 'd'.repeat(64), consentRevision: 1,
+                fenceEpoch: 1, verifiedAt: new Date().toISOString(),
+            },
+        } as unknown as Awaited<ReturnType<typeof readLocal>>);
+        mount();
+        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get('logbook:v2:' + OWNER)).toBe(ownerBytes);
+        expect(inspectKindeGuestEmptyRegistrationLocal).not.toHaveBeenCalled();
+        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+    });
+
     it('accepts a verified ordinary account without escrow and does not rotate its unlocked vault', async () => {
         await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:ordinary-account');
         vi.mocked(readLocal).mockResolvedValue({
