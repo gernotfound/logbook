@@ -128,7 +128,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 **Runtime e migrazione:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde identity-only; fitness account candidato nei Worker privati, NO-GO. Il binding `D1_API` (readback 30/11) non abilita `/v1/*`. Firebase/Firestore/App Check restano nel legacy e nei test; protezioni ritirabili solo dopo parità Kinde/Workers/D1 verificata. Vercel `logbook` eliminato il 08/12/2026 (PO + readback `404`): non è backend né rollback. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
 
-**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti, verificare i provider e trattare i checkpoint datati del [runbook](docs/operations/cloudflare-workers-migration.md) come evidenze storiche, non come stato live.
+**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Le vecchie istruzioni di migrazione sono conservate nella cronologia Git/PR, non sono runbook attivi né prove dello stato live.
 
 **PO 06/12:** no rollback storico D1; [CF-08](.agents/rules/backup-and-portability.md).
 
