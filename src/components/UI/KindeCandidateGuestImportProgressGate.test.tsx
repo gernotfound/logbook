@@ -16,6 +16,7 @@ import {
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
+import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
     runKindeGuestImportD1Candidate: vi.fn(),
@@ -474,6 +475,26 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
         expect(await get(GUEST_KEY)).toBe(originalGuest);
         expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
+    });
+
+    it('does not offer another D1 import when the encrypted guest is missing or corrupted after ACK', async () => {
+        const originalGuest = 'tlb-sealed:v1:guest-unreadable';
+        const sealedEscrow = 'tlb-sealed:v1:escrow-unchanged';
+        const accountBytes = 'tlb-sealed:v1:account-ack-unchanged';
+        await set(GUEST_KEY, originalGuest);
+        await set(ESCROW_KEY, sealedEscrow);
+        await set('logbook:v2:' + OWNER, accountBytes);
+        vi.mocked(runKindeGuestImportD1Candidate).mockRejectedValueOnce(new LocalCiphertextError());
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
     });
 
     it('keeps guest and account copies intact, with retry disabled when guest consent cannot be confirmed after D1 ACK', async () => {
