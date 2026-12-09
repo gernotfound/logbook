@@ -3,6 +3,9 @@ import { get, set } from 'idb-keyval';
 import { describe, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
+import { updateArchiveRecord } from '../sync/secureArchiveRepository';
+import { inspectKindeGuestReconciliationCandidate } from './kindeCandidateGuestReconciliationInspection';
 import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { assertGuestTransferDeviceWriteAllowed } from '../sync/guestKindeTransferMutationFence';
 import { isActiveGuestSession } from '../sync/session';
@@ -20,6 +23,10 @@ async function divergentAccount(partial = false) {
     await set(guestKey, f.lateGuestCopy);
     const accountBytes = await get('logbook:v2:' + OWNER);
     const escrowBytes = await get(ESCROW_KEY);
+    const grant = await unlockVaultForOwner(OWNER);
+    const priorAccount = await readLocal(OWNER);
+    grant.release();
+    if (!priorAccount) throw new Error('Missing fixture account');
     const access = mockedAccess(false, 2);
     const witness = vi.fn(async () => reply({
         status: 'matched', uid: principal.uid, fenceEpoch: principal.fenceEpoch,
@@ -30,7 +37,7 @@ async function divergentAccount(partial = false) {
             .toBe(f.escrow.handoff.intentId);
         return witness();
     };
-    return { ...f, accountBytes, escrowBytes, witness, request: {
+    return { ...f, accountBytes, escrowBytes, priorAccount, witness, request: {
         expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
     } };
 }
@@ -58,12 +65,86 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         try {
             expect((await readLocal('guest'))?.data.profile?.height).toBe('184');
             expect(() => assertGuestTransferDeviceWriteAllowed('guest')).toThrow();
+            const access = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie, send: mockedAccess(true, 2),
+            });
+            expect(access.historicalD1Readback).toEqual({
+                d1Revision: f.control.revision, coverage: partial ? 'prefix' : 'complete',
+            });
         } finally {
             grant.release();
         }
+
         expect(await get(guestKey)).toBe(f.lateGuestCopy);
-        expect(await get('logbook:v2:' + OWNER)).toBe(f.accountBytes);
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            expect(await readLocal(OWNER)).toEqual({
+                ...f.priorAccount, revision: f.priorAccount.revision + 1,
+                guestKindeReconciliationProof: expect.objectContaining({
+                    intentId: f.escrow.handoff.intentId,
+                    d1Revision: f.control.revision,
+                    coverage: partial ? 'prefix' : 'complete',
+                }),
+            });
+        } finally {
+            accountGrant.release();
+        }
+    });
+
+    it('drops the historical readback after the same account receives a different session', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const guestGrant = await unlockVaultForOwner('guest');
+        try {
+            const comparison = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: () => '__Host-logbook_csrf=' + 'I'.repeat(43),
+                send: mockedAccess(true, 2),
+            });
+            expect(comparison.historicalD1Readback).toBeUndefined();
+            expect(comparison.guestCiphertextMatchesEscrow).toBe(false);
+        } finally {
+            guestGrant.release();
+        }
+    });
+
+    it('drops the historical readback when account business changes at the same local revision', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            await updateArchiveRecord<LocalEnvelope>(OWNER, saved => {
+                if (!saved) throw new Error('Missing fixture account');
+                return { ...saved, data: { ...saved.data, profile: { ...saved.data.profile, height: '185' } } };
+            });
+        } finally {
+            accountGrant.release();
+        }
+        const guestGrant = await unlockVaultForOwner('guest');
+        try {
+            const comparison = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie, send: mockedAccess(true, 2),
+            });
+            expect(comparison.historicalD1Readback).toBeUndefined();
+        } finally {
+            guestGrant.release();
+        }
+    });
+
+    it('drops the historical readback when the guest ciphertext is replaced', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        await set(guestKey, f.guestCopy);
+        const guestGrant = await unlockVaultForOwner('guest');
+        try {
+            const comparison = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie, send: mockedAccess(true, 2),
+            });
+            expect(comparison.historicalD1Readback).toBeUndefined();
+            expect(comparison.guestCiphertextMatchesEscrow).toBe(true);
+        } finally {
+            guestGrant.release();
+        }
     });
 
     it('does not restore the guest using an old ACK after the D1 checkpoint has advanced', async () => {

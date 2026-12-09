@@ -10,6 +10,13 @@ import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscr
 import type { GuestKindeHandoffRecord } from '../sync/guestKindeHandoffRecord';
 import { userOwner } from '../sync/owner';
 import { readLocal } from '../sync/localArchiveBootstrap';
+import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
+import { validateLocalEnvelope, type LocalEnvelope } from '../sync/localEnvelopeValidation';
+import { updateArchiveRecord } from '../sync/secureArchiveRepository';
+import {
+    guestKindeAccountBasisDigest, guestKindeProofDigest, parseGuestKindeReconciliationProof,
+    type GuestKindeReconciliationProof,
+} from '../sync/guestKindeReconciliationProof';
 import { SEALED_LOCAL_PREFIX } from '../sync/secureArchiveCipher';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockVault, readVaultControl, unlockVaultForOwner } from '../sync/secureArchiveSession';
@@ -43,7 +50,7 @@ type DivergentGuestProof = {
 };
 
 type PrepareDivergentGuest = (
-    intent: KindeGuestTransferIntent, current: () => boolean,
+    intent: KindeGuestTransferIntent, guestBytes: string, current: () => boolean,
 ) => Promise<DivergentGuestProof>;
 
 /**
@@ -72,14 +79,17 @@ export async function reopenKindeGuestViewForReconciliation({
     expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
 }: Parameters<typeof inspectKindeGuestImportD1Readback>[0]): Promise<GuestModeRecovery> {
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
-    return reopenGuestView(fence.stillCurrent, async (intent, modeCurrent) => {
+    return reopenGuestView(fence.stillCurrent, async (intent, guestBytes, modeCurrent) => {
         const owner = userOwner(expected.uid);
         const accountKey = 'logbook:v2:' + owner;
         const escrowKey = guestKindeAccountEscrowStorageKey(owner);
         const [accountBytes, escrowBytes] = await getMany<unknown>([accountKey, escrowKey]);
         if (!modeCurrent() || typeof accountBytes !== 'string'
             || typeof escrowBytes !== 'string') throw new KindeCandidateBoundaryError();
-        const readback = createGuestKindeD1ReadFence(modeCurrent, send);
+        const readback = createGuestKindeD1ReadFence(
+            () => modeCurrent() && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision),
+            send,
+        );
         const proof = await inspectKindeGuestImportD1Readback({
             expected, stillCurrent: readback.current, send: readback.send, browserCookies,
         });
@@ -93,19 +103,77 @@ export async function reopenKindeGuestViewForReconciliation({
         try {
             const escrow = await readGuestKindeAccountEscrow(owner);
             const account = await readLocal(owner);
-            if (!readback.current() || !grant.isCurrent() || !escrow || !account
-                || !account.guestKindeD1Acknowledgement
-                || escrow.handoff.intentId !== intent.id
-                || escrow.uid !== expected.uid
-                || account.guestKindeD1Acknowledgement.intentId !== intent.id
-                || account.guestKindeD1Acknowledgement.revision !== proof.revision) {
+            const ack = account?.guestKindeD1Acknowledgement;
+            if (!readback.current() || !grant.isCurrent() || !escrow || !account || !ack
+                || escrow.handoff.intentId !== intent.id || escrow.uid !== expected.uid
+                || ack.intentId !== intent.id || ack.revision !== proof.revision) {
                 throw new KindeCandidateBoundaryError();
             }
-            return { handoff: escrow.handoff, accountKey, accountBytes, escrowKey, escrowBytes };
+            const current = () => readback.current() && grant.isCurrent();
+            const snapshot = await storeGuestReadbackProof({
+                owner, account, guestBytes, accountKey, accountBytes, escrowKey, escrowBytes,
+                current, csrfToken: fence.csrfToken,
+                coverage: proof.kind === 'account-prefix-confirmed-guest-diverged' ? 'prefix' : 'complete',
+                uid: expected.uid, intentId: intent.id, batchId: ack.batchId, d1Revision: ack.revision,
+            });
+            return { handoff: escrow.handoff, accountKey, accountBytes: snapshot, escrowKey, escrowBytes };
         } finally {
             grant.release();
         }
     });
+}
+
+async function storeGuestReadbackProof({
+    owner, account, guestBytes, accountKey, accountBytes, escrowKey, escrowBytes, current,
+    csrfToken, coverage, uid, intentId, batchId, d1Revision,
+}: Pick<GuestKindeReconciliationProof, 'uid' | 'intentId' | 'batchId' | 'd1Revision' | 'coverage'> & {
+    owner: string;
+    account: LocalEnvelope;
+    guestBytes: string;
+    accountKey: string;
+    accountBytes: string;
+    escrowKey: string;
+    escrowBytes: string;
+    current: () => boolean;
+    csrfToken: string;
+}): Promise<string> {
+    const [guestCiphertextDigest, escrowCiphertextDigest, sessionDigest, existingBasis] = await Promise.all([
+        guestKindeProofDigest(guestBytes), guestKindeProofDigest(escrowBytes),
+        guestKindeProofDigest(csrfToken), guestKindeAccountBasisDigest(account),
+    ]);
+    const candidate = {
+        format: 1 as const, uid, intentId, batchId, d1Revision, coverage,
+        guestCiphertextDigest, escrowCiphertextDigest, sessionDigest,
+        accountRevision: account.revision, accountDigest: existingBasis,
+    };
+    const reused = equal(account.guestKindeReconciliationProof, candidate);
+    const revision = reused ? account.revision : account.revision + 1;
+    const evidence = parseGuestKindeReconciliationProof({
+        ...candidate, accountRevision: revision,
+        accountDigest: reused ? existingBasis : await guestKindeAccountBasisDigest(account, revision),
+    }, owner);
+
+    const archiveKeys = [GUEST, accountKey, escrowKey];
+    if (!equal(await getMany<unknown>(archiveKeys), [guestBytes, accountBytes, escrowBytes])
+        || !current()) throw new KindeCandidateBoundaryError();
+    if (reused) return accountBytes;
+    await updateArchiveRecord<LocalEnvelope>(owner, raw => {
+        if (!current() || !raw || !equal(validateLocalEnvelope(raw, owner), account)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        // Only append historical observation metadata. The import, receipts,
+        // pending journal and business data retain their exact prior meaning.
+        return { ...raw, revision, guestKindeReconciliationProof: evidence };
+    });
+
+    const [guest, accountAfter, escrow] = await getMany<unknown>(archiveKeys);
+    const saved = await readLocal(owner);
+    if (!equal(await getMany<unknown>(archiveKeys), [guest, accountAfter, escrow])
+        || !current() || guest !== guestBytes || escrow !== escrowBytes || typeof accountAfter !== 'string'
+        || !equal(saved, { ...account, revision, guestKindeReconciliationProof: evidence })) {
+        throw new KindeCandidateBoundaryError();
+    }
+    return accountAfter;
 }
 
 async function reopenGuestView(
@@ -145,7 +213,7 @@ async function reopenGuestView(
         }
 
         const divergent = prepareDivergent
-            ? await prepareDivergent(intent, accountModeCurrent) : null;
+            ? await prepareDivergent(intent, raw, accountModeCurrent) : null;
         const sameArchives = async () => {
             if (!divergent) return (await get<unknown>(GUEST)) === raw;
             const latest = await getMany<unknown>([GUEST, divergent.accountKey, divergent.escrowKey]);

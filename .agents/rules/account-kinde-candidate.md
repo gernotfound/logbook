@@ -1058,9 +1058,15 @@ cambio di modalità, archivio account, escrow e guest cifrati devono
 essere rimasti identici a quelli osservati dalla stessa operazione.
 Il vault guest autentica il marker originale e una revisione locale
 maggiore. Il ritorno usa la stessa generazione, conserva la
-prenotazione e mantiene bloccati gli editor. Dopo il reload il
-confronto resta in sola lettura. Qualsiasi riconciliazione richiede
-una nuova prova D1 prima di preparare scritture.
+prenotazione e mantiene bloccati gli editor. Prima del ritorno
+registra nell’envelope account cifrato la rilettura storica legata
+all’intento originale, alla ricevuta D1 e alle impronte di guest,
+escrow, stato account e sessione. Il commit locale confronta
+l’archivio account per intero senza alterare dati, journal o ricevute.
+Dopo il reload il confronto mostra la revisione osservata solo se
+le stesse prove corrispondono ancora. La rilettura storica può essere
+parziale e non autorizza replay o scritture. Qualsiasi riconciliazione
+richiede una nuova verifica sulla primaria D1.
 
 **Confronto business read-only nella vista guest originale:** il percorso
 `inspectKindeGuestReconciliationCandidate()` richiede la generazione guest

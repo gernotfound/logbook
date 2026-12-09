@@ -17,6 +17,8 @@ import { parseRetiredReplicaTransferDraft, type RetiredReplicaTransferDraft } fr
 import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './guestKindeHandoffRecord';
 import { parseGuestKindeAccountImportRecord, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
+import { parseGuestKindeReconciliationProof,
+    type GuestKindeReconciliationProof } from './guestKindeReconciliationProof';
 import { parseGuestKindeAccountCompletion, type GuestKindeAccountCompletion } from './guestKindeAccountCompletionRecord';
 import { parseGuestKindeEmptyRegistrationRecord, type GuestKindeEmptyRegistrationRecord } from './guestKindeEmptyRegistrationRecord';
 import {
@@ -58,6 +60,8 @@ interface LocalEnvelopeV5 {
     guestKindeImport?: GuestKindeAccountImportRecord;
     // Durable D1 hash-bound receipt plus local ACK, never a guest purge grant.
     guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement;
+    // Historical readback for a later comparison of the same encrypted copies.
+    guestKindeReconciliationProof?: GuestKindeReconciliationProof;
     // Account-only proof of a complete D1 readback. The guest remains frozen.
     guestKindeCompletion?: GuestKindeAccountCompletion;
     // Distinct from an import receipt: the guest had no business to import.
@@ -236,6 +240,8 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
     const guestKindeD1Acknowledgement = record.guestKindeD1Acknowledgement === undefined
         ? undefined : parseGuestKindeD1Acknowledgement(
             record.guestKindeD1Acknowledgement, canonicalOwner, guestKindeImport);
+    const guestKindeReconciliationProof = record.guestKindeReconciliationProof === undefined
+        ? undefined : parseGuestKindeReconciliationProof(record.guestKindeReconciliationProof, canonicalOwner);
     const guestKindeCompletion = record.guestKindeCompletion === undefined
         ? undefined : parseGuestKindeAccountCompletion(
             record.guestKindeCompletion, canonicalOwner,
@@ -244,7 +250,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ? undefined : parseGuestKindeEmptyRegistrationRecord(
             record.guestKindeEmptyRegistration, canonicalOwner);
     if (guestKindeEmptyRegistration && (guestKindeImport || guestKindeD1Acknowledgement
-        || guestKindeCompletion || guestKindeHandoff)) {
+        || guestKindeReconciliationProof || guestKindeCompletion || guestKindeHandoff)) {
         throw new Error('Registrazione guest senza importazione incompatibile con un trasferimento.');
     }
     const originalGuestReplica = Boolean(guestKindeD1Acknowledgement && replica
@@ -297,6 +303,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ...(guestKindeHandoff ? { guestKindeHandoff } : {}),
         ...(guestKindeImport ? { guestKindeImport } : {}),
         ...(guestKindeD1Acknowledgement ? { guestKindeD1Acknowledgement } : {}),
+        ...(guestKindeReconciliationProof ? { guestKindeReconciliationProof } : {}),
         ...(guestKindeCompletion ? { guestKindeCompletion } : {}),
         ...(guestKindeEmptyRegistration ? { guestKindeEmptyRegistration } : {}),
         revision: record.revision,
