@@ -57,16 +57,17 @@ describe('shared Kinde candidate action lock', () => {
 });
 
 describe('consent-confirmed Kinde action preflight', () => {
+    const principal = {
+        uid: 'k_' + 'A'.repeat(43), emailVerified: true,
+        fenceEpoch: 5, healthConsentRevision: 1,
+    };
     const make = () => {
         let sessionCurrent = true;
         const observed = { csrfToken: 'csrf-token', stillCurrent: () => sessionCurrent };
         const ctx: KindeSessionActionContext = {
             view: {
                 phase: 'consent-confirmed', generation: 1,
-                principal: {
-                    uid: 'k_' + 'A'.repeat(43), emailVerified: true,
-                    fenceEpoch: 5, healthConsentRevision: 1,
-                },
+                principal: { ...principal },
             },
             identityOnly: false, candidatePreparationEnabled: true, candidateLifecycleEnabled: false,
             canAct: () => true, viewIsCurrent: () => true,
@@ -95,12 +96,11 @@ describe('consent-confirmed Kinde action preflight', () => {
             ctx => ({ ...ctx, getObserved: () => null }),
             ctx => ({ ...ctx, getObserved: () => ({ csrfToken: null, stillCurrent: () => true }) }),
             ctx => ({ ...ctx, getObserved: () => ({ csrfToken: 'csrf-token', stillCurrent: () => false }) }),
-            ctx => ({ ...ctx, view: { ...ctx.view, phase: 'consent-required',
-                principal: (ctx.view as Extract<KindeSessionActionContext['view'], { phase: 'consent-confirmed' }>).principal } }),
-            ctx => ({ ...ctx, view: { ...ctx.view, phase: 'consent-confirmed',
-                principal: { ...(ctx.view as Extract<KindeSessionActionContext['view'], { phase: 'consent-confirmed' }>).principal, emailVerified: false } } }),
-            ctx => ({ ...ctx, view: { ...ctx.view, phase: 'consent-confirmed',
-                principal: { ...(ctx.view as Extract<KindeSessionActionContext['view'], { phase: 'consent-confirmed' }>).principal, healthConsentRevision: 0 } } }),
+            ctx => ({ ...ctx, view: { phase: 'consent-required', generation: 1, principal } }),
+            ctx => ({ ...ctx, view: { phase: 'consent-confirmed', generation: 1,
+                principal: { ...principal, emailVerified: false } } }),
+            ctx => ({ ...ctx, view: { phase: 'consent-confirmed', generation: 1,
+                principal: { ...principal, healthConsentRevision: 0 } } }),
         ];
         for (const change of cases) {
             const { ctx } = make();
