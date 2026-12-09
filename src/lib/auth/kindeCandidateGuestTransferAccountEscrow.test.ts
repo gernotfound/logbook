@@ -201,6 +201,18 @@ async function stageGuestMarker() {
     });
     return intent;
 }
+async function emptyGuestBusinessFixture() {
+    const empty = UserDataSchema.parse({}) as UserData;
+    const before = (await readLocal('guest'))!;
+    await updateArchiveRecord<LocalEnvelope>('guest', original => {
+        if (!original || original.revision !== before.revision) {
+            throw new Error('Guest fixture changed');
+        }
+        return { ...original, data: empty, baseline: empty,
+            revision: original.revision + 1 };
+    });
+    useAppStore.setState({ userData: empty, dataOwner: 'guest' });
+}
 const escrowRequest = () => ({
     stillCurrent: () => true, browserCookies: cookie,
     send: mockedAccess(true, 2),
@@ -652,16 +664,7 @@ describe('original guest→Kinde OAuth attempt: explicit lost-tab recovery', () 
 
 describe('empty guest → Kinde: no-import candidate (genuine boundary fixtures)', () => {
     async function prepareNoBusinessGuest() {
-        const empty = UserDataSchema.parse({}) as UserData;
-        const before = (await readLocal('guest'))!;
-        await updateArchiveRecord<LocalEnvelope>('guest', original => {
-            if (!original || original.revision !== before.revision) {
-                throw new Error('Guest fixture changed');
-            }
-            return { ...original, data: empty, baseline: empty,
-                revision: original.revision + 1 };
-        });
-        useAppStore.setState({ userData: empty, dataOwner: 'guest' });
+        await emptyGuestBusinessFixture();
         return preparedGuestD1Batch({ skipBusinessImport: true, skipBatchStage: true });
     }
 
@@ -718,6 +721,7 @@ describe('empty guest → Kinde: no-import candidate (genuine boundary fixtures)
     });
 
     it('does not retire the source escrow if the owner vault already holds a no-import registration marker', async () => {
+        await emptyGuestBusinessFixture();
         const intent = await stageGuestMarker();
         const staged = await stageKindeGuestAccountEscrow(escrowRequest());
         const accountGrant = await createAndMigrateVault(OWNER);
