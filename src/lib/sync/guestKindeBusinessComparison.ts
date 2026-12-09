@@ -84,20 +84,41 @@ export function compareKindeGuestBusinessSnapshots(
     const rootFieldsChanged = [...new Set([...Object.keys(oldRoot), ...Object.keys(newRoot)])]
         .filter(key => key !== 'legalConsent'
             && !equal(oldRoot[key], newRoot[key])).length;
-    const workouts = countChanges(
-        indexedEntities(source, 'history_months/'),
-        indexedEntities(candidate, 'history_months/'),
-    );
-    const nutritionDays = countChanges(
-        indexedEntities(source, 'nutrition_months/'),
-        indexedEntities(candidate, 'nutrition_months/'),
-    );
+    const oldWorkouts = indexedEntities(source, 'history_months/');
+    const newWorkouts = indexedEntities(candidate, 'history_months/');
+    const oldNutrition = indexedEntities(source, 'nutrition_months/');
+    const newNutrition = indexedEntities(candidate, 'nutrition_months/');
+    const workouts = countChanges(oldWorkouts, newWorkouts);
+    const nutritionDays = countChanges(oldNutrition, newNutrition);
     const classifiedChanges = rootFieldsChanged + workouts.additions + workouts.edits
         + workouts.removals + nutritionDays.additions + nutritionDays.edits
         + nutritionDays.removals;
+
+    // Projection deliberately omits fields such as pendingConflicts and
+    // normalizes catalog-visible root values. A difference hidden by that
+    // projection must remain visible alongside other, classifiable edits.
+    const allFields = new Set([...Object.keys(before), ...Object.keys(after)]);
+    const projectedFields = new Set([...Object.keys(oldRoot), ...Object.keys(newRoot),
+        'history', 'nutrition', 'legalConsent']);
+    const hiddenTopLevel = [...allFields].some(key =>
+        !equal(before[key as keyof UserData], after[key as keyof UserData])
+        && (!projectedFields.has(key) || equal(oldRoot[key], newRoot[key])));
+    const oldHistory = new Map((before.history ?? []).map(item => [String(item.id), item]));
+    const newHistory = new Map((after.history ?? []).map(item => [String(item.id), item]));
+    const oldOrder = [...oldHistory.keys()].filter(id => newHistory.has(id));
+    const newOrder = [...newHistory.keys()].filter(id => oldHistory.has(id));
+    const hiddenHistory = !equal(oldOrder, newOrder)
+        || [...oldHistory].some(([id, value]) => newHistory.has(id)
+            && !equal(value, newHistory.get(id))
+            && equal(oldWorkouts.get(id), newWorkouts.get(id)));
+    const hiddenNutrition = Object.entries(before.nutrition ?? {}).some(([date, value]) =>
+        Object.hasOwn(after.nutrition ?? {}, date)
+        && !equal(value, after.nutrition?.[date])
+        && equal(oldNutrition.get(date), newNutrition.get(date)));
     return {
         kind: identical ? 'business-identical' : 'business-different',
         rootFieldsChanged, workouts, nutritionDays,
-        unclassifiedChanges: !identical && classifiedChanges === 0,
+        unclassifiedChanges: !identical && (
+            classifiedChanges === 0 || hiddenTopLevel || hiddenHistory || hiddenNutrition),
     };
 }
