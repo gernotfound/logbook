@@ -244,11 +244,11 @@ void test('real email-proof removal requires a new epoch and denies the original
     assert.deepEqual(f.sqlite.prepare('SELECT * FROM auth_sessions WHERE uid=?').get(verified.uid), before);
     assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
     await assert.rejects(issueVerifiedSession(f.db, verified.uid));
-    assert.equal(f.sqlite.preparegisterRecoveryFenceTests();
-
-allback, f.env)).status, 400, 'callback remains one-use');
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
   } finally { f.close(); }
 });
+
+registerRecoveryFenceTests();
 
 void test('session status fails closed for revoked, expired, superseded or disabled accounts', async () => {
   // Backdate issuance and expiry together: issued_at+1 may still be in the
