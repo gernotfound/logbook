@@ -24,6 +24,7 @@ import {
     inspectKindeGuestTransferSource,
 } from './kindeCandidateGuestTransferSource';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
+import { requestOriginalKindeGuestRegistrationOAuth } from './kindeCandidateGuestTransferStart';
 
 const INTENT_KEY = 'logbook:v2:guest:kinde-transfer-intent';
 const TAB_RECEIPT_KEY = 'logbook:kinde-guest-transfer-tab-intent';
@@ -164,4 +165,78 @@ export async function recoverKindeGuestTransferTabExplicitly({
             throw error;
         }
     });
+}
+
+/**
+ * Start a FRESH hosted OAuth callback for the SAME persisted registration.
+ * The existing Worker proves the immutable guest-registration binding again
+ * before issuing a session. No new local guest intent, session claim, guest
+ * import, D1 fitness write, or data cleanup is performed here. If Kinde
+ * cannot reissue an account session, the original guest remains frozen.
+ */
+export async function retryOriginalKindeGuestRegistrationOAuth({
+    stillCurrent, issuerOrigin, send = fetch,
+    appOrigin = window.location.origin,
+    navigate = url => window.location.assign(url),
+}: Input & {
+    issuerOrigin: string;
+    appOrigin?: string;
+    navigate?: (url: string) => void;
+}): Promise<void> {
+    const guest = captureSession();
+    const current = () => stillCurrent() && guest.owner === 'guest'
+        && isCurrentSession(guest) && isActiveGuestSession()
+        && isGuestKindeTransferHealthConsentClear();
+    if (!current()) throw new KindeCandidateBoundaryError();
+    const reservation = inspectKindeGuestTransferReservation();
+    if (reservation.kind === 'absent' || reservation.intent.mode !== 'register'
+        || reservation.kind === 'own-tab' && !reservation.expired) {
+        throw new KindeCandidateBoundaryError();
+    }
+    const original = reservation.intent;
+    const vault = readVaultControl('guest');
+    const key = requireUnlockedLocalKey('guest');
+    const staged = await inspectStagedKindeGuestHandoff(current);
+    if (!current() || staged.kind === 'staged' && (
+        staged.source !== 'intact'
+        || staged.record.intentId !== original.id
+        || staged.record.guestGeneration !== original.source.guestGeneration
+        || staged.record.sourceRevision !== original.source.sourceRevision
+        || staged.record.vaultEpoch !== original.source.vaultEpoch
+        || staged.record.guestConsentMarker !== original.source.guestConsentMarker)) {
+        throw new KindeCandidateBoundaryError();
+    }
+    const source = staged.kind === 'absent'
+        ? await inspectKindeGuestTransferSource(current) : null;
+    const guestRecord = await readLocal('guest');
+    const digest = await readGuestKindeSourceCiphertextDigest();
+    if (!current() || !vault || vault.phase !== 'active'
+        || vault.epoch !== original.source.vaultEpoch
+        || !guestRecord || requireUnlockedLocalKey('guest') !== key
+        || source && !equal(source.witness, original.source)
+        || staged.kind === 'staged' && !equal(guestRecord.guestKindeHandoff, staged.record)) {
+        throw new KindeCandidateBoundaryError();
+    }
+    if (source) await assertKindeGuestTransferSourceStillIntact(source, current);
+    const authorizationUrl = await requestOriginalKindeGuestRegistrationOAuth({
+        intent: original, issuerOrigin, stillCurrent: current,
+        send, appOrigin,
+    });
+
+    await withGuestLifecycleLock(async () => {
+        if (!current()) throw new KindeCandidateBoundaryError();
+        const latest = inspectKindeGuestTransferReservation();
+        const after = await readLocal('guest');
+        const afterDigest = await readGuestKindeSourceCiphertextDigest();
+        if (!current() || latest.kind === 'absent'
+            || !equal(latest.intent, original)
+            || !equal(after, guestRecord) || afterDigest !== digest
+            || !equal(readVaultControl('guest'), vault)
+            || requireUnlockedLocalKey('guest') !== key
+            || !isGuestKindeTransferHealthConsentClear()) {
+            throw new KindeCandidateBoundaryError();
+        }
+    });
+    if (!current()) throw new KindeCandidateBoundaryError();
+    navigate(authorizationUrl);
 }
