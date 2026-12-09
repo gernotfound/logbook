@@ -998,11 +998,24 @@ due letture della stessa identità email-verificata e la corrispondenza
 `/api/auth/kinde/transfer/status` **della sessione Kinde corrente**
 con l'ID originale. Soltanto tale prova può ripristinare il suggerimento
 di scheda o rinnovarne la scadenza locale: non esegue un nuovo OAuth,
-non adotta account preesistenti e non trasferisce alcun dato. Se
-cookie/sessione Kinde sono scaduti o revocati, il percorso rimane
-bloccato: la riemissione tramite callback originale e i controlli
-server-side restano un gate distinto, non aggirabile dal client.
-Non considerare tab receipt o timestamp prove di login/consenso.
+non adotta account preesistenti e non trasferisce alcun dato.
+Quando la sessione originale non è disponibile,
+`retryOriginalKindeGuestRegistrationOAuth()` consente un **nuovo gesto
+esplicito** sulla *stessa* prenotazione, senza sovrascriverla: verifica
+generazione, vault, handoff eventuale, sorgente e ciphertext, richiede
+una nuova state/nonce/PKCE al Worker già esistente e naviga solo verso
+l'issuer Kinde configurato. Una callback OIDC indipendente resta
+obbligatoria; il server accetta soltanto il binding immutabile del nuovo
+account registrato con quell'intento. Non inventare login, ricevute o
+import sulla base del solo URL ottenuto. Il protocollo server rifiuta
+la rotazione di sessioni guest già **revocate o scadute**; il riavvio
+OAuth non aggira questo blocco e non è attestato funzionante in quei
+casi. Dopo una callback valida, la perdita del tab receipt richiede
+comunque `recoverKindeGuestTransferTabExplicitly()` con la sessione
+nuovamente comprovata. Non considerare tab receipt o timestamp prove
+di login/consenso. Un'assenza dell'escrow con marker account
+`guestKindeEmptyRegistration` preservato blocca gli editor: i dati
+mancanti non sono un account ordinario vuoto.
 Una sorgente guest divergente dopo ACK parziali richiede ancora
 riconciliazione verificabile: non esiste cutover implicito e il
 guest rimane conservato.
