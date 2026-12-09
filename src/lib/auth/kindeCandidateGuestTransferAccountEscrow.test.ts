@@ -516,7 +516,7 @@ async function preparedGuestD1Orchestration(extraGuestMonths = 10) {
     return { ...fixture, documents, receipts };
 }
 
-describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
+describe('guest→Kinde escrow: local preparation, cutover and recovery (candidate only)', () => {
     it('rejects a login reservation before staging an owner escrow', async () => {
         await stageGuestMarker();
         const guestBefore = await get(guestKey);
@@ -1097,6 +1097,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(ESCROW_KEY)).toBe(corrupt);
     });
 
+});
+
+describe('guest→Kinde escrow: cancellation and source preservation (candidate only)', () => {
     it('freezes guest edits while handoff exists and rejects a withdrawn guest consent', async () => {
         await stageGuestMarker();
         const retained = await get(guestKey);
@@ -1232,6 +1235,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect((await readLocal('guest'))?.guestKindeHandoff?.intentId).toBe(intent.id);
     });
 
+});
+
+describe('guest→Kinde escrow: local owner journal import (candidate only)', () => {
     it('saves guest business+journal on the signed account after mode switch and retries without duplicate dots', async () => {
         await stageGuestMarker();
         const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
@@ -1468,6 +1474,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         } finally { grant.release(); }
     });
 
+});
+
+describe('guest→Kinde escrow: D1 preflight and batch staging (candidate only)', () => {
     it('preflights the first guest D1 batch with stable owner-scoped control, no writes or ACK', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
@@ -1749,6 +1758,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(guestKey)).toMatch(/^tlb-sealed:v1:/);
     });
 
+});
+
+describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidate only)', () => {
     it('sends only the exact persisted guest batch and saves its D1 receipt with the account ACK', async () => {
         const { escrow, guestCopy, server, commit, receipt } = await preparedGuestD1Batch();
         const result = await deliverKindeGuestImportD1Batch({
@@ -1952,6 +1964,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         expect(await get(guestKey)).toBe(guestCopy);
     });
 
+});
+
+describe('guest→Kinde escrow: authenticated D1 readback and integrity (candidate only)', () => {
     it('independently reads AEAD-confirmed D1 business and causal metadata after ACK', async () => {
         const { guestCopy, committed, documents, controlRead, observation } = await preparedGuestD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
@@ -2299,6 +2314,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
         })).toEqual({ kind: 'reconciliation-required' });
     });
 
+});
+
+describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candidate only)', () => {
     it('classifies a valid guest import above eight documents without staging partial D1 ciphertext', async () => {
         const fixture = await preparedGuestD1Batch({
             extraGuestMonths: 10, skipBatchStage: true,
@@ -2817,6 +2835,9 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
     });
 
 
+});
+
+describe('guest→Kinde escrow: orchestration, retry and session fencing (candidate only)', () => {
     it('orchestrates all guest D1 prefixes with real local journal ACK and complete AEAD readback', async () => {
         const fixture = await preparedGuestD1Orchestration();
         const progressKinds: string[] = [];
@@ -3079,6 +3100,8 @@ describe('guest→Kinde owner-vault encrypted escrow (candidate only)', () => {
     });
 
 
+});
+
 async function readCompletionFixture() {
     const grant = await unlockVaultForOwner(OWNER);
     try {
@@ -3089,6 +3112,7 @@ async function readCompletionFixture() {
     } finally { grant.release(); }
 }
 
+describe('guest→Kinde escrow: finalization after complete D1 ACK (candidate only)', () => {
     it('rejects a second-tab account revision change between complete D1 scan and finalization CAS', async () => {
         const fixture = await preparedGuestD1Orchestration();
         expect(await runKindeGuestImportD1Candidate({
