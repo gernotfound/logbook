@@ -180,4 +180,108 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get('logbook:v2:' + OWNER)).toBe(f.accountBytes);
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
+    it.each([false, true])('reads stable D1 control without treating matching revision as a document proof (advanced=%s)', async (advanced) => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        const revision = f.control.revision + (advanced ? 1 : 0);
+        f.controlRead.mockResolvedValue({ ...f.control, revision });
+        const grant = await unlockVaultForOwner('guest');
+        try {
+            const observed = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Control: true,
+            });
+            expect(observed.historicalD1Readback).toMatchObject({
+                d1Revision: f.control.revision, coverage: 'complete',
+            });
+            expect(observed.currentD1Control).toEqual({
+                revision, advancedSinceReadback: advanced,
+            });
+        } finally {
+            grant.release();
+        }
+        expect(f.controlRead).toHaveBeenCalledTimes(4);
+        expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+    });
+
+    it('rejects a foreign owner or a regressed D1 control revision', async () => {
+        for (const invalid of ['foreign-owner', 'regressed-revision'] as const) {
+            const f = await divergentAccount();
+            await reopenKindeGuestViewForReconciliation(f.request);
+            const bytes = await Promise.all([
+                get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
+            ]);
+            f.controlRead.mockResolvedValue(invalid === 'foreign-owner'
+                ? { ...f.control, uid: 'k_' + 'B'.repeat(43) }
+                : { ...f.control, revision: f.control.revision - 1 });
+            const grant = await unlockVaultForOwner('guest');
+            try {
+                await expect(inspectKindeGuestReconciliationCandidate({
+                    stillCurrent: () => true, browserCookies: cookie,
+                    send: mockedAccess(true, 2), verifyCurrentD1Control: true,
+                })).rejects.toThrow();
+            } finally {
+                grant.release();
+            }
+            expect(await Promise.all([
+                get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
+            ])).toEqual(bytes);
+        }
+    });
+
+    it('rejects control changes between the two read-only reads', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const bytes = await Promise.all([
+            get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
+        ]);
+        f.controlRead.mockResolvedValueOnce(f.control)
+            .mockResolvedValueOnce({ ...f.control, revision: f.control.revision + 1 });
+        const grant = await unlockVaultForOwner('guest');
+        try {
+            await expect(inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Control: true,
+            })).rejects.toThrow();
+        } finally {
+            grant.release();
+        }
+        expect(await Promise.all([
+            get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
+        ])).toEqual(bytes);
+    });
+
+    it('refuses to inspect current D1 if the persisted historical witness no longer matches', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            await updateArchiveRecord<LocalEnvelope>(OWNER, saved => {
+                if (!saved) throw new Error('Missing fixture account');
+                return { ...saved, data: {
+                    ...saved.data, profile: { ...saved.data.profile, height: '185' },
+                } };
+            });
+        } finally {
+            accountGrant.release();
+        }
+        const guestGrant = await unlockVaultForOwner('guest');
+        try {
+            await expect(inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Control: true,
+            })).rejects.toThrow();
+        } finally {
+            guestGrant.release();
+        }
+        // Only the two reads made by the original D1 proof are present.
+        expect(f.controlRead).toHaveBeenCalledTimes(2);
+    });
+
 });
