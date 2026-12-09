@@ -102,7 +102,7 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "e2e/account/kinde-history-delete.spec.ts",6700,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "e2e/account/kinde-history-edit.spec.ts",2934,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "e2e/account/kinde-pwa-account.spec.ts",17434,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"e2e/account/kinde-replica-recovery.spec.ts",69103,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"e2e/account/kinde-replica-recovery.spec.ts",69103,test_or_fixture,size_candidate,structure_screened,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "e2e/account/kinde-routine-delete.spec.ts",3324,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "e2e/account/kinde-training-cycles.spec.ts",10086,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "e2e/account/kinde-workout-session.spec.ts",6225,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -542,7 +542,7 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "src/lib/auth/kindeCandidateGuestModeRecovery.ts",7715,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestOwnerModeHandoff.ts",8546,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestOwnerSwitchPreflight.ts",8458,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"src/lib/auth/kindeCandidateGuestTransferAccountEscrow.test.ts",183958,test_or_fixture,size_candidate,initial_review,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/lib/auth/kindeCandidateGuestTransferAccountEscrow.test.ts",183958,test_or_fixture,size_candidate,refactored_candidate,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestTransferAccountEscrow.ts",24239,implementation_or_tooling,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestTransferCancellation.ts",3698,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestTransferCollision.test.ts",5646,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -559,7 +559,7 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "src/lib/auth/kindeCandidateGuestTransferIntent.ts",14348,implementation_or_tooling,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestTransferPreflight.test.ts",3476,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestTransferPreflight.ts",6947,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"src/lib/auth/kindeCandidateGuestTransferSource.test.ts",73321,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/lib/auth/kindeCandidateGuestTransferSource.test.ts",73321,test_or_fixture,size_candidate,structure_screened,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestTransferSource.ts",7829,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateGuestTransferStart.ts",5784,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/auth/kindeCandidateHistoryWorkoutDraft.ts",5971,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -757,7 +757,10 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "src/lib/sync/domainOperations.ts",281,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/domainOperations/compiler.ts",7426,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/domainOperations/contracts.ts",4895,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"src/lib/sync/domainOperations/reducer.ts",32164,implementation_or_tooling,size_candidate,initial_review,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/lib/sync/domainOperations/libraryCatalogOperations.ts",6830,implementation_or_tooling,branch_added,refactored_candidate,branch:REFR-monolith-audit-20261209
+"src/lib/sync/domainOperations/nutritionOperations.ts",11626,implementation_or_tooling,branch_added,refactored_candidate,branch:REFR-monolith-audit-20261209
+"src/lib/sync/domainOperations/reducer.ts",32164,implementation_or_tooling,size_candidate,refactored_candidate,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/lib/sync/domainOperations/trainingOperations.ts",14978,implementation_or_tooling,branch_added,refactored_candidate,branch:REFR-monolith-audit-20261209
 "src/lib/sync/domainOperations/validation.ts",4151,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/guestJournalStatus.ts",1954,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/guestKindeAccountCompletionRecord.ts",3303,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -987,7 +990,7 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "tests/cloudflare/cf00-feasibility.node.mjs",16232,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf00-workerd-local.mjs",5735,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf02-adk-write-fence.node.mjs",32349,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"tests/cloudflare/cf02-api-isolation.node.mjs",41639,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"tests/cloudflare/cf02-api-isolation.node.mjs",41639,test_or_fixture,size_candidate,structure_screened,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf02-documents-fixture.mjs",6887,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf02-documents-http.node.mjs",9762,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf02-documents-retirement.node.mjs",12201,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -1004,7 +1007,7 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "tests/cloudflare/cf03-guest-registration-0023-migration.node.mjs",8258,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf03-guest-registration-recovery.node.mjs",13114,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf03-kinde-http-worker-integration.node.mjs",32321,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"tests/cloudflare/cf03-kinde-http-worker.node.mjs",61888,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"tests/cloudflare/cf03-kinde-http-worker.node.mjs",61888,test_or_fixture,size_candidate,structure_screened,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf03-kinde-live-diagnostic.node.mjs",8093,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf03-kinde-login-proof.node.mjs",23473,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf03-kinde-oauth-failures.node.mjs",8156,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -1270,7 +1273,7 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "tests/isolated/sync/journalRetry.test.ts",13614,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/journalTransportProvider.test.ts",4794,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/kindeCandidateDeviceContinuity.test.ts",12027,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"tests/isolated/sync/kindeCandidateFitnessRealm.test.ts",80711,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"tests/isolated/sync/kindeCandidateFitnessRealm.test.ts",80711,test_or_fixture,size_candidate,refactored_candidate,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/kindeCandidateImportBoundary.test.ts",1830,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/kindeCandidateJournalBridge.test.ts",11863,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/kindeCandidateLifecycleJourney.test.ts",24048,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -1307,7 +1310,7 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "tests/isolated/sync/publicFirebaseImportBoundary.test.ts",19905,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/reloadSuspendedConsent.test.ts",3382,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/replicaProtocol.test.ts",6299,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"tests/isolated/sync/retiredReplicaRecoveryPreflight.test.ts",107925,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"tests/isolated/sync/retiredReplicaRecoveryPreflight.test.ts",107925,test_or_fixture,size_candidate,structure_screened,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/routineSaveIntent.test.ts",6852,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/storeJournal.test.ts",22570,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/isolated/sync/syncBatching.test.ts",17126,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
