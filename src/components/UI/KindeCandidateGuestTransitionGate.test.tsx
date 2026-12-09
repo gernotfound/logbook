@@ -207,6 +207,19 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
+    it('explains unresolved guest drafts without starting OAuth or discarding the archive', async () => {
+        vi.mocked(inspectKindeGuestTransferSource).mockRejectedValueOnce(
+            new Error('Archivio ospite con dati o recuperi ancora da gestire: nessun trasferimento.'),
+        );
+        mount();
+        await candidateDialog();
+        confirmAdultForRegistration();
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
+        expect(await screen.findByText(/Completa o verifica queste operazioni/)).toBeTruthy();
+        expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
     it('never mounts the candidate without an explicitly configured trusted issuer', () => {
         mount(null);
         expect(screen.getByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeTruthy();
