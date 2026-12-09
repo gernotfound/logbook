@@ -16,7 +16,7 @@ DELETE o apertura Recovery. Non riutilizzare account o UID già presenti.
 
 **Checkpoint storico Production 29–30/11/2026 (non inventario live):** il Worker temporaneo
 `thelogbook-cf06-health-erasure-test-isolated` e le vecchie D1 di prova
-sono **dismessi** (censimento in [quadro operativo](../../docs/operations/cloudflare-current-state.md));
+sono **dismessi** (censimento in [quadro operativo](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md));
 restano due D1 Production, applicativa e Recovery separata. Recovery era
 `sealed`/generazione 1 nel checkpoint citato, da riverificare
 prima di qualsiasi operazione. Per l'ultimo checkpoint documentale usare la
