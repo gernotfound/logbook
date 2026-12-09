@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import frontend from '../../cloudflare/auth-proxy.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
-import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
-import { fixture, ORIGIN, ISSUER, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptance } from './kinde-http-worker-fixture.mjs';
+import { fixture, ORIGIN, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptance } from './kinde-http-worker-fixture.mjs';
 import { registerManualDeletionHttpTests } from './kinde-http-worker-manual-deletion-cases.mjs';
 import { registerRecoveryFenceTests } from './kinde-http-worker-recovery-fence-cases.mjs';
 
