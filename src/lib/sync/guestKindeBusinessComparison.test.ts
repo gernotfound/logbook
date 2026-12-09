@@ -97,6 +97,25 @@ describe('guest→Kinde read-only business evidence (no writer / no cutover)', (
         expect(current.history).toHaveLength(2);
     });
 
+    it('reports an unclassified change alongside counted additions when older tabs reorder history', () => {
+        const original = snapshot({ history: [
+            workout('first', '2026-10-01'),
+            workout('second', '2026-10-02'),
+        ] });
+        const current = snapshot({ history: [
+            workout('second', '2026-10-02'),
+            workout('first', '2026-10-01'),
+            workout('new', '2026-10-03'),
+        ] });
+        const result = compareKindeGuestBusinessSnapshots(original, current, catalog);
+        expect(result).toMatchObject({
+            kind: 'business-different', rootFieldsChanged: 0,
+            workouts: { additions: 1, edits: 0, removals: 0 },
+            unclassifiedChanges: true,
+        });
+        expect(original.history?.[0]?.id).toBe('first');
+    });
+
     it('refuses lossy or unclassified transformations instead of presenting a false match', () => {
         const before = snapshot();
         const damaged = { ...before, profile: { height: '170', hips: '90' } } as UserData;
