@@ -203,6 +203,13 @@ export function validateUpgradeShardAssignment(shards) {
   return failures;
 }
 
+export function validateKindeReplicaSafariCoverage(browserFiles, safariTests) {
+  const required = browserFiles.filter(file => /^e2e\/account\/kinde-replica-[a-z-]+\.spec\.ts$/.test(file));
+  const included = new Set(safariTests.map(test => test.split(' › ')[0]));
+  return required.filter(file => !included.has(file))
+    .map(file => 'Playwright Mobile Safari missing Kinde replica suite: ' + file);
+}
+
 export function normalizePlaywrightLocation(location) {
   const normalized = location.replaceAll('\\', '/');
   return (normalized.startsWith('e2e/') ? '' : 'e2e/') + normalized;
@@ -292,6 +299,7 @@ async function verify() {
     failures.push(...compareAssignments(full, shards, 'Playwright ' + project));
     if (project === 'chromium') failures.push(...validateUpgradeShardAssignment(shards));
   }
+  failures.push(...validateKindeReplicaSafariCoverage(browserFiles, projectListings['mobile-safari']));
   const browserSeen = [...new Set(Object.values(projectListings).flat().map(test => test.split(' › ')[0]))];
   const browserMissing = browserFiles.filter(file => !browserSeen.includes(file));
   const browserUnexpected = browserSeen.filter(file => !browserFiles.includes(file));
