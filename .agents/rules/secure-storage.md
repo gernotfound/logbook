@@ -6,7 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** le integrazioni Cloudflare fitness sono candidate e i trasporti Firebase citati sono legacy. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); il [quadro Cloudflare](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md) conserva checkpoint datati e non certifica il provider corrente.
+**Stato:** le integrazioni Cloudflare fitness sono candidate e i trasporti Firebase citati sono legacy. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); i checkpoint storici delle PR/Git non certificano lo stato del provider corrente.
 
 ### Kinde — provisioning device vault dopo consenso trusted (18/11/2026, candidato)
 
