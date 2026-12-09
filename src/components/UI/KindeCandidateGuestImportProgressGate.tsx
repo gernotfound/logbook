@@ -361,6 +361,9 @@ export function KindeCandidateGuestImportProgressGate({
         });
     };
 
+    const guestSourceDiverged = outcome?.kind === 'account-prefix-confirmed-guest-diverged'
+        || outcome?.kind === 'account-readback-confirmed-guest-diverged';
+
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
     return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
@@ -397,12 +400,22 @@ export function KindeCandidateGuestImportProgressGate({
                     su Cloudflare; ne restano {outcome.remainingDocumentCount}.
                     La verifica parziale non completa il trasferimento.</p>
             )}
-            {outcome && outcome.kind !== 'account-readback-confirmed-guest-intact'
+            {guestSourceDiverged && (
+                <p role="alert">La copia ospite è cambiata rispetto a quella
+                    preparata per il trasferimento. Cloudflare conserva dati
+                    già verificati, ma non è sicuro completare o ripetere
+                    automaticamente l’importazione: occorre riconciliare
+                    le copie prima di proseguire. Né il guest né l’account
+                    verranno eliminati o sovrascritti.</p>
+            )}
+            {outcome && !guestSourceDiverged
+                && outcome.kind !== 'account-readback-confirmed-guest-intact'
                 && outcome.kind !== 'account-prefix-confirmed-guest-intact' && (
                 <p role="alert">È necessaria una riconciliazione o una verifica ulteriore.
                     Nessuna conclusione o pulizia dei dati è autorizzata.</p>
             )}
-            {outcome?.kind !== 'account-readback-confirmed-guest-intact' && (
+            {outcome?.kind !== 'account-readback-confirmed-guest-intact'
+                && !guestSourceDiverged && (
                 <button type="button" className="btn btn-primary" disabled={busy}
                     onClick={resume}>Riprendi e verifica su Cloudflare</button>
             )}
