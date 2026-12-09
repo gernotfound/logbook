@@ -599,6 +599,97 @@ describe('original guest vs account escrow: read-only business reconciliation', 
         expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
     });
 
+    async function prepareLinkedAccountForLocalComparison(escrow: Awaited<ReturnType<typeof stageKindeGuestAccountEscrow>>) {
+        const legalConsent = {
+            hasAcceptedTerms: true, hasAcceptedHealthData: true,
+            acceptedAt: signedConsent.acceptedAt,
+            privacyVersion: LEGAL_VERSIONS.privacy,
+            termsVersion: LEGAL_VERSIONS.terms,
+        };
+        const key = await createAndMigrateVault(OWNER);
+        try {
+            const account = UserDataSchema.parse({
+                ...seed(), profile: { height: '190' }, legalConsent,
+            }) as UserData;
+            await initializeLocal(OWNER, account);
+            await updateArchiveRecord<LocalEnvelope>(OWNER, raw => {
+                if (!raw) throw new Error('Missing synthetic account archive');
+                return {
+                    ...raw, consentRevision: 1,
+                    guestKindeImport: importRecordForEscrow(escrow),
+                };
+            });
+        } finally { key.release(); }
+        await unlockVaultForOwner('guest');
+    }
+
+    it('classifies only a linked local account; real guest changes and ciphertext remain untouched', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        await prepareLinkedAccountForLocalComparison(escrow);
+        const guest = (await readLocal('guest'))!;
+        const modified = UserDataSchema.parse({
+            ...guest.data,
+            profile: { height: '184' },
+            history: [...guest.data.history ?? [], {
+                id: 'later', date: '2026-12-02',
+                routineName: 'Altra scheda', exercises: [],
+            }],
+        }) as UserData;
+        const guestBytes = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey, {
+            ...guest, data: modified, baseline: modified, revision: guest.revision + 1,
+        });
+        await set(guestKey, guestBytes);
+        const escrowBytes = await get(ESCROW_KEY);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const outcome = await inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedAccess(true, 2),
+        });
+        expect(outcome).toMatchObject({
+            kind: 'guest-business-comparison-observed',
+            guestCiphertextMatchesEscrow: false,
+            comparison: { workouts: { additions: 1, edits: 0, removals: 0 } },
+            localAccountComparison: {
+                kind: 'local-conflicts',
+                independentGuestChanges: 1,
+                alreadyPresentLocally: 0,
+                conflictingGuestChanges: 1,
+            },
+        });
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+    });
+
+    it('fails closed if a second tab changes the linked account while the final Kinde proof is pending', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        await prepareLinkedAccountForLocalComparison(escrow);
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        const originalSend = mockedAccess(true, 2);
+        let requests = 0;
+        const send = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+            requests++;
+            if (requests === 5) {
+                // Between the first account AEAD read and the final one:
+                // a concurrent account tab commits a new encrypted envelope.
+                await updateArchiveRecord<LocalEnvelope>(OWNER, raw => {
+                    if (!raw) throw new Error('Missing synthetic account archive');
+                    return { ...raw, revision: raw.revision + 1 };
+                });
+            }
+            return originalSend(url, init);
+        });
+        await expect(inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(requests).toBe(7);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+    });
+
     it('rejects stale/foreign Kinde status and never returns business differences', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
