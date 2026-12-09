@@ -15,7 +15,10 @@ import { readKindeCandidateIdentity } from './kindeCandidateIdentity';
 import {
     inspectKindeGuestTransferReservation, type KindeGuestTransferIntent,
 } from './kindeCandidateGuestTransferIntent';
-import { inspectStagedKindeGuestHandoff } from './kindeCandidateGuestTransferHandoff';
+import {
+    computeKindeGuestHandoffSourceDigest,
+    inspectStagedKindeGuestHandoff,
+} from './kindeCandidateGuestTransferHandoff';
 import {
     assertKindeGuestTransferSourceStillIntact,
     inspectKindeGuestTransferSource,
@@ -79,12 +82,22 @@ export async function recoverKindeGuestTransferTabExplicitly({
     const originalKey = requireUnlockedLocalKey('guest');
     const originalArchive = await readLocal('guest');
     const digest = await readGuestKindeSourceCiphertextDigest();
+    const stagedDigest = staged.kind === 'staged'
+        ? await computeKindeGuestHandoffSourceDigest(
+            originalArchive!, original.source.sourceRevision,
+        ) : null;
     if (!guestCurrent() || !originalArchive
         || originalVault?.phase !== 'active'
         || originalVault.epoch !== original.source.vaultEpoch
         || originalKey !== requireUnlockedLocalKey('guest')
         || (staged.kind === 'staged'
-            && !equal(originalArchive.guestKindeHandoff, staged.record))) {
+            ? originalArchive.revision !== staged.record.stagedRevision
+                || stagedDigest !== staged.record.sourceDigest
+                || !equal(originalArchive.guestKindeHandoff, staged.record)
+            : originalArchive.revision !== original.source.sourceRevision
+                || originalArchive.guestKindeHandoff !== undefined
+                || !source || !equal({ ...originalArchive.data, legalConsent: undefined },
+                    { ...source.data, legalConsent: undefined }))) {
         throw new KindeCandidateBoundaryError();
     }
 
@@ -127,10 +140,9 @@ export async function recoverKindeGuestTransferTabExplicitly({
         // If a valid 24h receipt was lost, only the tab hint is restored.
         // If it expired, renew only the timestamp while preserving the SAME
         // intent ID/source bound to the active server-side OAuth session.
-        const elapsed = Date.now() - original.startedAt;
         const refreshed = latest.expired
             ? { ...original, startedAt: Date.now() } : original;
-        if (elapsed < 0 && !latest.expired || !Number.isSafeInteger(refreshed.startedAt)) {
+        if (!Number.isSafeInteger(refreshed.startedAt)) {
             throw new KindeCandidateBoundaryError();
         }
         const previous = sessionStorage.getItem(TAB_RECEIPT_KEY);
