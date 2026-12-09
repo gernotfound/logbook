@@ -1,7 +1,7 @@
 import { CURRENT_SYNC_PROTOCOL } from '../../schemaEvolution';
 import { setOwnDataProperty } from '../../utils/object';
 import type { DocumentData } from '../documentProjection';
-import type { SemanticOperation, SyncMeta } from './contracts';
+import type { FieldStamp, SemanticOperation, StampLike, SyncMeta } from './contracts';
 import { coversVectorClock, fieldKey, mergeVectors } from './metadata';
 import { resolveIdentity } from './policy';
 import { applyWinnerToDocument, normalizeDomainData, readSemanticValue } from './applyDocument';
