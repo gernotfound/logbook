@@ -33,7 +33,11 @@ const PRIOR_LEGAL_BINDINGS = [
 // require an independently authorized provider readback, not a broader
 // deployment credential with permission to execute remote SQL.
 export async function verifyPrivateWorkerBindings({ account, bearer, request = fetch,
-  allowPriorPair = false, allowPriorLegal = allowPriorPair, identityRecovery = undefined }) {
+  allowPriorPair = false, allowPriorLegal = allowPriorPair, identityRecovery = undefined,
+  publicFitnessAdmission = false }) {
+  assert.ok(typeof publicFitnessAdmission === 'boolean'
+    && (!publicFitnessAdmission || identityRecovery?.phase === 'armed'),
+    'public fitness admission requires armed Recovery');
   assert.ok(identityRecovery === undefined || !allowPriorPair,
     'identity Recovery phase requires strict current bindings');
   const recoveryExpectation = expectedIdentityRecoveryBindings(identityRecovery, 'auth-gate');
@@ -60,7 +64,7 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
   for (const name of [GATE_NAME, DATA_WORKER_NAME]) {
     assert.ok(!domains.some(domain => domain.service === name), name + ': public custom domain attached');
     const workerRead = path => read('/workers/scripts/' + name + path);
-    const bindings = name === GATE_NAME && identityRecovery !== undefined
+    const bindings = (name === GATE_NAME && identityRecovery !== undefined) || publicFitnessAdmission
       ? await readActiveIdentityBindings(workerRead)
       : (await workerRead('/settings'))?.bindings;
     assert.ok(Array.isArray(bindings), name + ': Worker bindings inventory missing');
@@ -74,12 +78,16 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
     const hasRecovery = bindings.some(binding => binding.name === 'RECOVERY_DB');
     const expectedNames = [
       ...LEGAL_BINDINGS.map(([key]) => key), 'DB',
+      ...(publicFitnessAdmission ? ['CF07_PUBLIC_FITNESS_ACCESS'] : []),
       ...(name === DATA_WORKER_NAME ? ['AUTH_GATE', 'CLOUD_ACCOUNT_KEK_V1', 'RECOVERY_DB']
         : ['API_RATE_LIMITER', ...(hasRecovery || !allowPriorPair ? ['RECOVERY_DB'] : []),
           ...recoveryExpectation.map(([key]) => key)]),
     ].sort();
     assert.deepEqual(bindings.map(binding => binding.name).sort(), expectedNames,
       name + ': missing, duplicated or unapproved binding');
+    if (publicFitnessAdmission) {
+      verifyIdentityRecoveryBindings(bindings, [['CF07_PUBLIC_FITNESS_ACCESS', 'enabled']], name);
+    }
     const legalSets = allowPriorLegal ? [LEGAL_BINDINGS, PRIOR_LEGAL_BINDINGS] : [LEGAL_BINDINGS];
     assert.ok(legalSets.some(legal => legal.every(([key, value]) => {
       const binding = bindings.find(item => item.name === key);

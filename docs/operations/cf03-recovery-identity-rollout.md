@@ -66,6 +66,8 @@ e flag attesi e D1 Recovery `open` alla generazione approvata. Il preflight
 API può vedere la versione legale precedente prevista mantenendo pin, flag e
 UUID D1 rigorosi.
 
+Per il confine account v2, il gate di rilascio richiede inoltre una configurazione esplicita indipendente `LOGBOOK_PUBLIC_FITNESS_ADMISSION=enabled` (variabile GitHub); è ammessa solo nella fase `armed` con pin firmato e minimo separato. Il readback deve vedere `CF07_PUBLIC_FITNESS_ACCESS=enabled` su entrambe le versioni attive al 100% di API e AuthGate, senza vecchi flag owner-only. Configurazione mista o inattesa blocca il rilascio. La stessa aspettativa può essere passata ai controlli operatore della fase armed. Ometterla conserva il percorso chiuso. Non è un'abilitazione del frontend né autorizza a scrivere variabili o aprire Recovery.
+
 Input parziali, una fase intermedia o uno stato incoerente fermano il rilascio.
 Durante B/C usare i readback dell'operatore con i permessi specifici della
 fase. Un normale rilascio conserva pin e flag esterni. L'unseal e il

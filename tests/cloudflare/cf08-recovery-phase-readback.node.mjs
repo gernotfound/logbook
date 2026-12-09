@@ -243,7 +243,8 @@ function signedReleaseEnv(generation = '2') {
 
 function releaseProvider({ control = opened, lastControl = control, gateFlag = true,
   kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '1.2.6',
-  gateDb = appDb, omitKindeSecret = false, credential = 'synthetic-worker-read' } = {}) {
+  gateDb = appDb, omitKindeSecret = false, credential = 'synthetic-worker-read',
+  apiAdmission = [], gateAdmission = [], apiActiveAdmission = apiAdmission } = {}) {
   const calls = [];
   let queryCount = 0;
   const text = (name, value) => ({ name, type: 'plain_text', text: value });
@@ -263,9 +264,9 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
   ];
   const bindings = {
     [apiWorker]: [...legal(apiLegalVersion), db(appDb), recoveryDb,
-      service, secret('CLOUD_ACCOUNT_KEK_V1')],
+      service, secret('CLOUD_ACCOUNT_KEK_V1'), ...apiAdmission],
     [gateWorker]: [...legal(apiLegalVersion), db(gateDb), recoveryDb,
-      limiter('API_RATE_LIMITER', '31003'), ...recoveryBindings(pin, gateFlag)],
+      limiter('API_RATE_LIMITER', '31003'), ...recoveryBindings(pin, gateFlag), ...gateAdmission],
     [kindeWorker]: [db(appDb), recoveryDb, service, text('APP_ORIGIN', 'https://thelogbook.me'),
       limiter('AUTH_RATE_LIMITER', '31004'), ...recoveryBindings(kindePin, kindeFlag),
       ...['KINDE_ISSUER', 'KINDE_CLIENT_ID', 'KINDE_CLIENT_SECRET',
@@ -297,7 +298,9 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
       settings: { bindings: bindings[worker] },
       deployments: { deployments: [{ id: deploymentId,
         versions: [{ version_id: activeVersionId, percentage: 100 }] }] },
-      ['versions/' + activeVersionId]: { id: activeVersionId, resources: { bindings: bindings[worker] } },
+      ['versions/' + activeVersionId]: { id: activeVersionId, resources: { bindings: worker === apiWorker
+        ? [...bindings[worker].filter(binding => !apiAdmission.includes(binding)), ...apiActiveAdmission]
+        : bindings[worker] } },
       subdomain: { enabled: false, previews_enabled: false },
       schedules: { schedules: [] },
     };
@@ -429,4 +432,54 @@ void test('normal release rejects partial rollout, drift and OAuth loss even dur
     env: signedReleaseEnv(), request });
   await assert.rejects(verifyReleaseRecovery({ target: 'api',
     env: signedReleaseEnv(), request }), /legal version mismatch/);
+});
+
+void test('public admission release requires both active v2 flags, signed armed Recovery and no pilot', async () => {
+  const enabled = { name: 'CF07_PUBLIC_FITNESS_ACCESS', type: 'plain_text', text: 'enabled' };
+  const env = { ...signedReleaseEnv(), LOGBOOK_PUBLIC_FITNESS_ADMISSION: 'enabled' };
+  const both = { apiAdmission: [enabled], gateAdmission: [enabled] };
+  for (const [target, beforeWorkerDeploy] of [
+    ['api', true], ['api', false], ['kinde', true], ['kinde', false], ['frontend', false],
+  ]) {
+    const { request, calls } = releaseProvider(both);
+    assert.deepEqual(await verifyReleaseRecovery({ target, beforeWorkerDeploy, env, request }),
+      { phase: 'armed', readback: 'recovery-d1-and-workers' });
+    assert.ok(calls.some(path => path.endsWith(apiWorker + '/versions/' + activeVersionId)));
+    assert.equal(calls.filter(path => path.endsWith(apiWorker + '/deployments')).length, 2);
+  }
+  for (const change of [
+    { ...both, apiActiveAdmission: [] },
+    { ...both, gateAdmission: [] },
+    { ...both, apiAdmission: [{ ...enabled, text: 'disabled' }] },
+    { ...both, gateAdmission: [{ ...enabled, type: 'secret_text' }] },
+    { ...both, gateAdmission: [enabled, enabled] },
+    { ...both, apiAdmission: [enabled, { name: 'CF07_PILOT_ACCESS', type: 'plain_text', text: 'enabled' }] },
+    { ...both, control: sealed },
+    { ...both, gateFlag: false },
+  ]) {
+    const { request } = releaseProvider(change);
+    await assert.rejects(verifyReleaseRecovery({ target: 'frontend', env, request }));
+  }
+  await assert.rejects(verifyReleaseRecovery({
+    target: 'frontend', env: signedReleaseEnv(), request: releaseProvider(both).request,
+  }), /binding/);
+  for (const invalid of [
+    { ...standardEnv, LOGBOOK_PUBLIC_FITNESS_ADMISSION: 'enabled' },
+    { ...env, LOGBOOK_PUBLIC_FITNESS_ADMISSION: 'true' },
+    { ...env, LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: '' },
+  ]) {
+    const { request, calls } = releaseProvider(both);
+    await assert.rejects(verifyReleaseRecovery({ target: 'frontend', env: invalid, request }));
+    assert.deepEqual(calls, []);
+  }
+});
+
+void test('all release checks receive the explicit public admission expectation', () => {
+  for (const file of ['cloudflare-api-isolated.yml', 'cloudflare-kinde-private.yml', 'cloudflare-candidate.yml']) {
+    const source = readFileSync(new URL('../../.github/workflows/' + file, import.meta.url), 'utf8');
+    const configCount = source.split('LOGBOOK_RECOVERY_RELEASE_GENERATION:').length - 1;
+    const expectationCount = source.split('LOGBOOK_PUBLIC_FITNESS_ADMISSION: ${{ vars.LOGBOOK_PUBLIC_FITNESS_ADMISSION }}').length - 1;
+    assert.ok(configCount > 0);
+    assert.equal(expectationCount, configCount);
+  }
 });
