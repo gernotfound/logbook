@@ -101,8 +101,8 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
     });
 
     it('never sends a pending import after the ciphertext guest changes', async () => {
-        const { commit, ciphertext, guestCopy } = await preparedGuestD1Batch();
-        await set(guestKey, 'tlb-sealed:v1:modified-after-import');
+        const { commit, ciphertext, guestCopy, lateGuestCopy } = await preparedGuestD1Batch();
+        await set(guestKey, lateGuestCopy);
         await expect(deliverKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 4),
@@ -123,7 +123,7 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
                 if (change === 'consent') {
                     localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
                 } else {
-                    await set(guestKey, 'tlb-sealed:v1:guest-resealed-during-final-access');
+                    await set(guestKey, f.lateGuestCopy);
                 }
             }
             return response;
@@ -138,7 +138,7 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
         expect(await get('logbook:v2:' + OWNER)).toBe(f.ciphertext);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
         expect(await get(guestKey)).toBe(change === 'consent'
-            ? f.guestCopy : 'tlb-sealed:v1:guest-resealed-during-final-access');
+            ? f.guestCopy : f.lateGuestCopy);
     });
 
     it('recovers the exact existing receipt even after guest consent withdrawal without resending', async () => {
@@ -194,11 +194,11 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
     });
 
     it('distinguishes an edit of guest during remote commit from a completed owner transfer', async () => {
-        const { commit, guestCopy } = await preparedGuestD1Batch();
+        const { commit, guestCopy, lateGuestCopy } = await preparedGuestD1Batch();
         const originalCommit = commit.getMockImplementation()!;
         commit.mockImplementationOnce(async (batch: CloudReplicaBatch, csrf: string) => {
             const result = await originalCommit(batch, csrf);
-            await set(guestKey, 'tlb-sealed:v1:guest-resealed-during-commit');
+            await set(guestKey, lateGuestCopy);
             return result;
         });
         expect(await deliverKindeGuestImportD1Batch({

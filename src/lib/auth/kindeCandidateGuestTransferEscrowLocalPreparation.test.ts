@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { get, set } from 'idb-keyval';
+import { del, get, set } from 'idb-keyval';
 import { describe, expect, it, vi } from 'vitest';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
@@ -14,7 +14,7 @@ import * as guestSource from '../sync/guestKindeSourceCiphertext';
 import * as browserStorage from '../sync/browserStorage';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
-import { sealLocalJson } from '../sync/secureArchiveCipher';
+import { LocalCiphertextError, sealLocalJson } from '../sync/secureArchiveCipher';
 import { captureSession, GUEST_SESSION_KEY, invalidateSession, isActiveGuestSession } from '../sync/session';
 import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
 import * as tabSnapshot from '../sync/tabSnapshotCausality';
@@ -86,6 +86,72 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         });
         expect(await get(ESCROW_KEY)).toBe(saved);
         expect(await get(guestKey)).toMatch(/^tlb-sealed:v1:/);
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+    });
+
+
+    it.each([
+        ['missing', false],
+        ['malformed', true],
+    ] as const)('rejects a %s original guest archive after owner switch without misreporting a valid edit', async (_label, malformed) => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const escrowBytes = await get(ESCROW_KEY);
+        const originalGuest = await get(guestKey);
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        if (malformed) await set(guestKey, 'tlb-sealed:v1:invalid');
+        else await del(guestKey);
+        const expectedBytes = await get(guestKey);
+        await expect(inspectKindeGuestAccountEscrow({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toBeInstanceOf(LocalCiphertextError);
+        expect(await get(guestKey)).toBe(expectedBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(expectedBytes).not.toBe(originalGuest);
+    });
+
+    it('does not present withdrawn guest consent as a recoverable late edit in account mode', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        await expect(inspectKindeGuestAccountEscrow({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow(/non verificabile/);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+    });
+
+    it('only observes an authenticated late guest edit after owner switch, never replaces escrow', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const before = (await readLocal('guest'))!;
+        const edited = { ...before.data, profile: { ...before.data.profile, height: '184' } };
+        const changed = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey, {
+            ...before, data: edited, baseline: edited, revision: before.revision + 1,
+        });
+        const escrowBytes = await get(ESCROW_KEY);
+        lockAllVaults();
+        localStorage.setItem('logbook_is_guest', 'false');
+        invalidateSession();
+        await set(guestKey, changed);
+        const observed = await inspectKindeGuestAccountEscrow({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        expect(observed).toMatchObject({
+            kind: 'sealed-account-escrow', source: 'changed-requires-new-choice',
+        });
+        expect(await get(guestKey)).toBe(changed);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
         expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
     });
 

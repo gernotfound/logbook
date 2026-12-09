@@ -283,9 +283,9 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
     });
 
     it('reports changed guest ciphertext without erasing a verified account copy', async () => {
-        const { committed, documents, guestCopy } = await preparedGuestD1Readback();
+        const { committed, documents, guestCopy, lateGuestCopy } = await preparedGuestD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
-        await set(guestKey, 'tlb-sealed:v1:changed-after-ack');
+        await set(guestKey, lateGuestCopy);
         expect(await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -345,11 +345,11 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
     });
 
     it('detects a guest update occurring while the complete remote scan is running', async () => {
-        const { observation, guestCopy } = await preparedGuestD1Readback();
+        const { observation, guestCopy, lateGuestCopy } = await preparedGuestD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
         vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
             .mockImplementationOnce(async () => {
-                await set(guestKey, 'tlb-sealed:v1:guest-resealed-during-scan');
+                await set(guestKey, lateGuestCopy);
                 return observation;
             });
         expect(await inspectKindeGuestImportD1Readback({

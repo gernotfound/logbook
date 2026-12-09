@@ -17,7 +17,8 @@ import { stageKindeGuestImportD1Batch, stageNextKindeGuestImportD1Batch } from '
 import { boundedPendingTransactionBatch } from '../sync/syncBatching';
 import { stageCloudflareDelivery, resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
+import { lockAllVaults, unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
+import { sealLocalJson } from '../sync/secureArchiveCipher';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../sync/session';
 import { userOwner } from '../sync/owner';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
@@ -200,6 +201,18 @@ export async function preparedGuestD1Batch({
     await stageGuestMarker();
     const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
     const guestCopy = await get(guestKey);
+    const originalGuest = (await readLocal('guest'))!;
+    // Model a pre-fence tab that persisted a real authenticated guest edit,
+    // not a malformed ciphertext stub rejected at the decoder boundary.
+    const lateBusiness = {
+        ...originalGuest.data,
+        profile: { ...originalGuest.data.profile, height: '184' },
+    };
+    const lateGuestCopy = sealLocalJson(
+        requireUnlockedLocalKey('guest'), 'guest', guestKey,
+        { ...originalGuest, data: lateBusiness, baseline: lateBusiness,
+            revision: originalGuest.revision + 1 },
+    );
     lockAllVaults();
     localStorage.setItem('logbook_is_guest', 'false');
     invalidateSession();
@@ -270,7 +283,7 @@ export async function preparedGuestD1Batch({
             browserCookies: cookie, send: mockedAccess(false, 5),
         })).toMatchObject({ kind: 'staged' });
     }
-    return { escrow, guestCopy, control, controlRead, remoteRead,
+    return { escrow, guestCopy, lateGuestCopy, control, controlRead, remoteRead,
         server, commit, receipt, ciphertext: await get('logbook:v2:' + OWNER) };
 }
 

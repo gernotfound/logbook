@@ -1,5 +1,5 @@
 import { get } from 'idb-keyval';
-import { LocalCiphertextError, SEALED_LOCAL_PREFIX } from './secureArchiveCipher';
+import { assertWellFormedLocalCiphertext, LocalCiphertextError } from './secureArchiveCipher';
 import { readBrowserValueStrict } from './browserStorage';
 import { assertNoGuestDeviceRecoveryCopies } from './guestKindeTransferMutationFence';
 
@@ -21,8 +21,12 @@ export function isGuestKindeTransferHealthConsentClear(): boolean {
 export async function readGuestKindeSourceCiphertextDigest(): Promise<string> {
     assertNoGuestDeviceRecoveryCopies();
     const raw = await get<unknown>(GUEST_ARCHIVE);
-    if (typeof raw !== 'string' || !raw.startsWith(SEALED_LOCAL_PREFIX)
-        || raw.length > MAX_CIPHERTEXT_LENGTH) throw new LocalCiphertextError();
+    if (typeof raw !== 'string' || raw.length > MAX_CIPHERTEXT_LENGTH) {
+        throw new LocalCiphertextError();
+    }
+    // A changed but malformed payload is NOT a valid late business edit.
+    // The guest key is not available here, so framing is not AEAD proof.
+    assertWellFormedLocalCiphertext(raw);
     const hash = new Uint8Array(await crypto.subtle.digest(
         'SHA-256', new TextEncoder().encode(raw),
     ));
@@ -33,6 +37,29 @@ export async function readGuestKindeSourceCiphertextDigest(): Promise<string> {
     }
     assertNoGuestDeviceRecoveryCopies();
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Account-side observation of the original guest: only a stable formatted
+ * ciphertext mismatch is eligible for explicit re-choice, never a new write.
+ * No AEAD authentication, import or cloud proof can follow from this result.
+ */
+export async function inspectGuestKindeSourceCiphertextStatus(
+    expected: string, current: () => boolean,
+): Promise<'intact' | 'changed-requires-new-choice'> {
+    if (!current() || !/^[0-9a-f]{64}$/.test(expected)
+        || !isGuestKindeTransferHealthConsentClear()) {
+        throw new Error('Sorgente guest non verificabile: copie cifrate preservate.');
+    }
+    const before = await readGuestKindeSourceCiphertextDigest();
+    if (!current() || !isGuestKindeTransferHealthConsentClear()) {
+        throw new Error('Consenso o sessione ospite non verificabile: originali preservati.');
+    }
+    const after = await readGuestKindeSourceCiphertextDigest();
+    if (!current() || !isGuestKindeTransferHealthConsentClear() || before !== after) {
+        throw new Error('Sorgente guest instabile durante il controllo: originali preservati.');
+    }
+    return before === expected ? 'intact' : 'changed-requires-new-choice';
 }
 
 export async function assertGuestKindeSourceCiphertextUnchanged(

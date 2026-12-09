@@ -250,7 +250,7 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
 
     it('reports a guest mutation separately from the independently confirmed D1 prefix', async () => {
         const f = await preparedGuestPartialD1Readback();
-        await set(guestKey, 'tlb-sealed:v1:guest-resealed-after-first-batch');
+        await set(guestKey, f.lateGuestCopy);
         const result = await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -493,7 +493,7 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
     it('does not send the second batch if guest changed after its ciphertext was staged', async () => {
         const f = await preparedGuestNextD1Staging();
         const accountBytes = await get('logbook:v2:' + OWNER);
-        await set(guestKey, 'tlb-sealed:v1:guest-resealed-before-second-commit');
+        await set(guestKey, f.lateGuestCopy);
         await expect(deliverKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -534,7 +534,7 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
         })).toEqual({ kind: 'reconciliation-required' });
         expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
         f.controlRead.mockResolvedValue(f.control);
-        await set(guestKey, 'tlb-sealed:v1:guest-mutated-after-ACK');
+        await set(guestKey, f.lateGuestCopy);
         expect(await stageNextKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),

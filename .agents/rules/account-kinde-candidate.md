@@ -1077,6 +1077,17 @@ con normalizzazione distruttiva, consenso assente e mutazioni concorrenti
 falliscono chiusi. **Nessun risultato abilita la fusione automatica** o
 può reimportare i documenti già ACK da D1.
 
+**Riapertura dell'escrow dall'account:** `inspectKindeGuestAccountEscrow()`
+non interpreta più qualunque errore della sorgente come una modifica
+dell'ospite. L'osservazione della differenza richiede consenso guest ancora
+verificabile, lease/sessione account validi e due digest stabili dei byte
+IndexedDB con struttura cifrata valida. Archivio assente/malformato, lettura
+fallita, revoca e modifica concorrente interrompono il controllo: nessuna
+scelta di nuova importazione può derivare da tale errore. La validazione
+della struttura **non** prova l'AEAD senza la chiave guest; una differenza
+di byte è soltanto un'indicazione diagnostica e non autorizza replay,
+sostituzione dell'escrow o eliminazione delle copie.
+
 **Policy per una futura riconciliazione:** i due insiemi cifrati non
 sono un merge di array con precedenza ospite: l'account contiene già
 operazioni causali/ACK D1 su uno snapshot escrow immutabile. Il vecchio

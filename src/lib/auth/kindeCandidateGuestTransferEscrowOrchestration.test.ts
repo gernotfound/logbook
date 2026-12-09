@@ -156,7 +156,7 @@ describe('guest→Kinde escrow: orchestration, retry and session fencing (candid
         const commit = fixture.commit.getMockImplementation()!;
         fixture.commit.mockImplementationOnce(async (batch: CloudReplicaBatch, csrf: string) => {
             const receipt = await commit(batch, csrf);
-            await set(guestKey, 'tlb-sealed:v1:concurrent-guest-after-first-ack');
+            await set(guestKey, fixture.lateGuestCopy);
             return receipt;
         });
         expect(await runKindeGuestImportD1Candidate({
@@ -182,7 +182,7 @@ describe('guest→Kinde escrow: orchestration, retry and session fencing (candid
             browserCookies: cookie, send: mockedAccess(false, 40), maxBatches: 1,
         })).toMatchObject({ kind: 'account-prefix-confirmed-guest-intact' });
         const accountBytes = await get('logbook:v2:' + OWNER);
-        await set(guestKey, 'tlb-sealed:v1:guest-resealed-by-other-tab');
+        await set(guestKey, fixture.lateGuestCopy);
         expect(await runKindeGuestImportD1Candidate({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 20),

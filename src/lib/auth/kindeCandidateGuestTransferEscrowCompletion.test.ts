@@ -358,7 +358,7 @@ describe('guest→Kinde escrow: finalization after complete D1 ACK (candidate on
             browserCookies: cookie, send: mockedAccess(false, 60),
         })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
         const bytes = await get('logbook:v2:' + OWNER);
-        await set(guestKey, 'tlb-sealed:v1:guest-replaced-after-readback');
+        await set(guestKey, f.lateGuestCopy);
         await expect(finalizeKindeGuestImportCandidate({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 6),
