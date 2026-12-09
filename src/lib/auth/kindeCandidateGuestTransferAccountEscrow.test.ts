@@ -716,6 +716,31 @@ describe('empty guest → Kinde: no-import candidate (genuine boundary fixtures)
         expect(f.commit).not.toHaveBeenCalled();
     });
 
+    it('cannot delete the escrow after completing a no-business registration and reopening guest', async () => {
+        const f = await prepareNoBusinessGuest();
+        await finalizeKindeGuestEmptyRegistrationCandidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        });
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        const originalAccount = await get('logbook:v2:' + OWNER);
+        useAppStore.getState().resetStore({ force: true });
+        await expect(reopenOriginalKindeGuestViewCandidate()).resolves.toMatchObject({
+            kind: 'original-guest-mode-restored-reload-required',
+            intentId: f.escrow.handoff.intentId,
+        });
+        await expect(retireKindeGuestAccountEscrowExplicitly({
+            intentId: f.escrow.handoff.intentId,
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedAccess(false, 2),
+        })).rejects.toThrow(/Registrazione guest già confermata/);
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        expect(await get('logbook:v2:' + OWNER)).toBe(originalAccount);
+        expect(f.commit).not.toHaveBeenCalled();
+    });
+
     it('fails closed on a previously used D1 replica even when no business is visible', async () => {
         const f = await prepareNoBusinessGuest();
         const originalGuest = await get(guestKey);
