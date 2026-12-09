@@ -80,7 +80,7 @@ export async function stageCloudflareReplicaClaim(
     await updateArchiveRecord<unknown>(owner, raw => {
         current(guard);
         const local = validateLocalEnvelope(raw, owner);
-        if (!local || local.cloudIntegrityFence || local.cloudflareDelivery || local.cloudflareReplicaClaim
+        if (!local || local.guestKindeReconciliationBatch || local.cloudIntegrityFence || local.cloudflareDelivery || local.cloudflareReplicaClaim
             || local.cloudflareReplicaRetirement || local.consentRevision !== control.consentRevision
             || (expectedLocalRevision !== undefined && local.revision !== expectedLocalRevision)) {
             throw new Error('Claim D1 non installabile: archivio, consenso o sync non coerenti.');

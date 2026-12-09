@@ -249,7 +249,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
             record.guestKindeCompletion, canonicalOwner,
             guestKindeImport, guestKindeD1Acknowledgement);
     const reconciledCompletion = guestKindeCompletion?.reconciliation;
-    if (reconciledCompletion && (!guestKindeReconciliationProof
+    if (reconciledCompletion && (!guestKindeCompletion || !guestKindeReconciliationProof
         || guestKindeReconciliationProof.coverage !== 'complete'
         || guestKindeReconciliationProof.uid !== guestKindeCompletion.uid
         || guestKindeReconciliationProof.intentId !== guestKindeCompletion.intentId

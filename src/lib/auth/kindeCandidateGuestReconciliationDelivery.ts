@@ -40,6 +40,7 @@ export async function resumeGuestKindeReconciliationBatch({
         || account.cloudIntegrityFence || account.cloudflareReplicaClaim
         || account.cloudflareReplicaRetirement || account.cloudflareReplicaCancellation
         || account.actorSeq !== marker.lastSeq || account.actorId !== original.replica.slot
+        || replica.slot !== original.replica.slot || account.consentRevision !== original.consentRevision
         || replica.replicaId !== original.replica.replicaId || replica.generation !== original.replica.generation
         || (marker.receiptRevision !== undefined && (account.pending.length || account.cloudflareDelivery))
         || !equal(account.data.legalConsent, legalConsent)) throw new KindeCandidateBoundaryError();

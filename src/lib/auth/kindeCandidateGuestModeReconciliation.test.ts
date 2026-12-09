@@ -18,6 +18,7 @@ import { assertGuestTransferDeviceWriteAllowed } from '../sync/guestKindeTransfe
 import { captureSession, isActiveGuestSession } from '../sync/session';
 import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
 import { inspectKindeGuestImportCompletionLocal } from './kindeCandidateGuestTransferCompletion';
+import { advanceLocalConsentRevisionIfClean } from '../sync/localConsentReconciliation';
 import { reopenKindeGuestViewForReconciliation,
     reopenOriginalKindeGuestViewCandidate } from './kindeCandidateGuestModeRecovery';
 import { registerKindeGuestEscrowFixture, OWNER, ESCROW_KEY, cookie, guestKey,
@@ -481,6 +482,10 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(saved.data.profile?.height).toBe('184');
             expect(saved.baseline.profile?.height).toBe('184');
             expect(saved.guestKindeCompletion).toBeUndefined();
+            const beforeConsent = await get('logbook:v2:' + OWNER);
+            expect(await advanceLocalConsentRevisionIfClean(OWNER, 2, () => true)).toBe(false);
+            expect(await get('logbook:v2:' + OWNER)).toBe(beforeConsent);
+            expect(await readLocal(OWNER)).toEqual(saved);
             const decoded = readAccountCloudDocument(documents.get('')!.document,
                 'synthetic readback', principal.uid, '', new Uint8Array(32).fill(37));
             expect(decoded.business.profile).toMatchObject({ height: '184' });
