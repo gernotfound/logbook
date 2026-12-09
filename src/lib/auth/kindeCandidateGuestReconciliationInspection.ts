@@ -1,0 +1,142 @@
+import equal from 'fast-deep-equal';
+import { getCachedCatalog } from '../catalog/catalogService';
+import { accountLocallySafe } from './kindeCandidateGuestTransferAccountEscrow';
+import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    readKindeCandidateAccess } from './kindeCandidateClient';
+import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { isGuestKindeTransferHealthConsentClear,
+    readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
+import { compareKindeGuestBusinessSnapshots,
+    type GuestKindeBusinessComparison } from '../sync/guestKindeBusinessComparison';
+import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
+import { readLocal } from '../sync/localArchiveBootstrap';
+import { userOwner } from '../sync/owner';
+import { readVaultControl, requireUnlockedLocalKey,
+    unlockVaultForOwner } from '../sync/secureArchiveSession';
+import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
+import { inspectKindeGuestTransferReservation } from './kindeCandidateGuestTransferIntent';
+import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
+
+export type GuestKindeReconciliationObservation = Readonly<{
+    kind: 'guest-business-comparison-observed';
+    guestCiphertextMatchesEscrow: boolean;
+    comparison: GuestKindeBusinessComparison;
+}>;
+
+/**
+ * Diagnostic ONLY, called after explicitly restoring the original guest
+ * session. The source and account escrow have independent device keys; both
+ * require their own owner-bound AEAD read, while the Worker must prove that
+ * the current Kinde session owns the original OAuth registration intent.
+ *
+ * The guest Web Lock plus two readbacks fence updated tabs, not old app code.
+ * This never stages semantic operations, writes D1 or promotes a D1 receipt.
+ */
+export async function inspectKindeGuestReconciliationCandidate({
+    stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<GuestKindeReconciliationObservation> {
+    const guest = captureSession();
+    const guestCurrent = () => stillCurrent() && guest.owner === 'guest'
+        && isCurrentSession(guest) && isActiveGuestSession()
+        && isGuestKindeTransferHealthConsentClear();
+    if (!guestCurrent()) throw new KindeCandidateBoundaryError();
+    return withGuestLifecycleLock(async () => {
+        if (!guestCurrent()) throw new KindeCandidateBoundaryError();
+        const reservation = inspectKindeGuestTransferReservation();
+        if (reservation.kind !== 'own-tab' || reservation.expired
+            || reservation.intent.mode !== 'register') {
+            throw new KindeCandidateBoundaryError();
+        }
+        const originalIntent = reservation.intent;
+        const guestVault = readVaultControl('guest');
+        const guestKey = requireUnlockedLocalKey('guest');
+        const source = await readLocal('guest');
+        const marker = source?.guestKindeHandoff;
+        if (!guestCurrent() || !guestVault || guestVault.phase !== 'active'
+            || !source || !marker || marker.intentId !== originalIntent.id
+            || marker.guestGeneration !== originalIntent.source.guestGeneration
+            || marker.guestGeneration !== guest.guestSessionId
+            || marker.sourceRevision !== originalIntent.source.sourceRevision
+            || marker.vaultEpoch !== guestVault.epoch
+            || marker.vaultEpoch !== originalIntent.source.vaultEpoch
+            || marker.guestConsentMarker !== originalIntent.source.guestConsentMarker
+            || source.revision < marker.stagedRevision
+            || !equal(source.guestKindeHandoff, marker)) {
+            throw new KindeCandidateBoundaryError();
+        }
+        const digestBefore = await readGuestKindeSourceCiphertextDigest();
+        const fence = captureKindeCandidateSessionFence({
+            stillCurrent: guestCurrent, browserCookies,
+        });
+        const first = await readKindeCandidateAccess({
+            stillCurrent: fence.stillCurrent, send, browserCookies,
+        });
+        if (!fence.stillCurrent() || first.kind !== 'consent-confirmed'
+            || first.principal.uid !== marker.targetUid
+            || first.principal.fenceEpoch !== marker.fenceEpoch
+            || first.principal.healthConsentRevision !== marker.consentRevision) {
+            throw new KindeCandidateBoundaryError();
+        }
+        await assertGuestTransferSessionWitness(originalIntent, first.principal, fence, send);
+        const owner = userOwner(first.principal.uid);
+        const accountCurrent = () => fence.stillCurrent()
+            && accountLocallySafe(owner, first.principal.healthConsentRevision);
+        if (!accountCurrent()) throw new KindeCandidateBoundaryError();
+        // Read-only unlock: no creation/rotation of account vault or business.
+        const grant = await unlockVaultForOwner(owner, accountCurrent);
+        const scoped = () => accountCurrent() && grant.isCurrent();
+        try {
+            if (!scoped()) throw new KindeCandidateBoundaryError();
+            const escrow = await readGuestKindeAccountEscrow(owner);
+            if (!scoped() || !escrow || escrow.uid !== first.principal.uid
+                || !equal(escrow.handoff, marker)) {
+                throw new KindeCandidateBoundaryError();
+            }
+            const catalog = await getCachedCatalog();
+            if (!scoped()) throw new KindeCandidateBoundaryError();
+            const comparison = compareKindeGuestBusinessSnapshots(
+                escrow.data, source.data, catalog,
+            );
+            const last = await readKindeCandidateAccess({
+                stillCurrent: scoped, send, browserCookies,
+            });
+            if (!scoped() || last.kind !== 'consent-confirmed'
+                || !equal(last.principal, first.principal)
+                || !equal(last.legalConsent, first.legalConsent)) {
+                throw new KindeCandidateBoundaryError();
+            }
+            const latestSource = await readLocal('guest');
+            const digestAfter = await readGuestKindeSourceCiphertextDigest();
+            const latestEscrow = await readGuestKindeAccountEscrow(owner);
+            const latestIntent = inspectKindeGuestTransferReservation();
+            if (!scoped() || !guestCurrent()
+                || latestIntent.kind !== 'own-tab' || latestIntent.expired
+                || !equal(latestIntent.intent, originalIntent)
+                || !equal(latestSource, source)
+                || digestAfter !== digestBefore
+                || !equal(latestEscrow, escrow)
+                || !equal(readVaultControl('guest'), guestVault)
+                || requireUnlockedLocalKey('guest') !== guestKey) {
+                throw new KindeCandidateBoundaryError();
+            }
+            if (digestBefore === escrow.guestCiphertextDigest
+                && comparison.kind !== 'business-identical') {
+                // Inconsistent AEAD/escrow provenance, not a conflict that
+                // can be resolved by preferring either writer.
+                throw new KindeCandidateBoundaryError();
+            }
+            return {
+                kind: 'guest-business-comparison-observed',
+                guestCiphertextMatchesEscrow:
+                    digestBefore === escrow.guestCiphertextDigest,
+                comparison,
+            };
+        } finally {
+            grant.release();
+        }
+    });
+}
