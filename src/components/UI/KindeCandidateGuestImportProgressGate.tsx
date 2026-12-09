@@ -4,6 +4,10 @@ import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccount
 import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
 import {
+    finalizeKindeGuestEmptyRegistrationCandidate,
+    inspectKindeGuestEmptyRegistrationLocal,
+} from '../../lib/auth/kindeCandidateGuestEmptyRegistration';
+import {
     finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal,
 } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
@@ -14,7 +18,8 @@ import { userOwner } from '../../lib/sync/owner';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
-type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-complete' | 'guest-handoff-unresolved'
+type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-complete'
+    | 'account-no-import-required' | 'guest-handoff-unresolved'
     | 'guest-archive-unresolved' | 'unreadable';
 
 // Each invocation is receipt-first and capped independently. Re-enter only
@@ -151,7 +156,19 @@ export function KindeCandidateGuestImportProgressGate({
                         healthConsentRevision: observed.principal.healthConsentRevision,
                     };
                     const originalGeneration = observed.generation;
-                    const marker = await inspectKindeGuestImportCompletionLocal({
+                    const noImport = await inspectKindeGuestEmptyRegistrationLocal({
+                        expected: pinned,
+                        stillCurrent: () => {
+                            const fresh = latestSession.current.view;
+                            return alive && active.current && ticket === probe
+                                && fresh.phase === 'consent-confirmed'
+                                && fresh.generation === originalGeneration
+                                && fresh.principal.uid === pinned.uid
+                                && fresh.principal.fenceEpoch === pinned.fenceEpoch
+                                && fresh.principal.healthConsentRevision === pinned.healthConsentRevision;
+                        },
+                    });
+                    const marker = noImport ? null : await inspectKindeGuestImportCompletionLocal({
                         expected: pinned,
                         stillCurrent: () => {
                             const fresh = latestSession.current.view;
@@ -164,8 +181,9 @@ export function KindeCandidateGuestImportProgressGate({
                         },
                     });
                     if (!alive || ticket !== probe) return;
-                    completed.current = Boolean(marker);
-                    setPresence(marker ? 'account-import-complete' : 'escrow-present');
+                    completed.current = Boolean(noImport || marker);
+                    setPresence(noImport ? 'account-no-import-required'
+                        : marker ? 'account-import-complete' : 'escrow-present');
                 }
             } catch {
                 if (alive && ticket === probe) {
@@ -259,6 +277,16 @@ export function KindeCandidateGuestImportProgressGate({
                     || (ready.replicaOutcome !== 'adopted' && ready.replicaOutcome !== 'already-active')) {
                     throw new Error('Archivio account non ancora pronto.');
                 }
+                setStep('Controllo della copia ospite e dell’eventuale trasferimento…');
+                const empty = await finalizeKindeGuestEmptyRegistrationCandidate({
+                    expected: pinned, stillCurrent: current,
+                });
+                if (!current()) throw new Error('Sessione cambiata.');
+                if (empty === 'empty-guest-registration-verified') {
+                    completed.current = true;
+                    setPresence('account-no-import-required');
+                    return;
+                }
                 setStep('Registrazione cifrata dei progressi sul dispositivo…');
                 await stageKindeGuestAccountBusinessImport({ expected: pinned, stillCurrent: current });
                 if (!current()) throw new Error('Sessione cambiata.');
@@ -333,7 +361,8 @@ export function KindeCandidateGuestImportProgressGate({
         });
     };
 
-    if (presence === 'absent' || presence === 'account-import-complete') return <>{children}</>;
+    if (presence === 'absent' || presence === 'account-import-complete'
+        || presence === 'account-no-import-required') return <>{children}</>;
     return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
         <h3>Trasferimento ospite → account</h3>
         <p>La copia ospite rimane sul dispositivo. Nessun dato verrà eliminato
