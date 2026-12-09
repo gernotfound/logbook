@@ -251,6 +251,18 @@ async function preparedGuestD1Batch({
     await stageGuestMarker();
     const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
     const guestCopy = await get(guestKey);
+    const originalGuest = (await readLocal('guest'))!;
+    // Simulate an older tab with a REAL owner-authenticated ciphertext and
+    // independent business edit, not a malformed prefix-only test stub.
+    const lateBusiness = {
+        ...originalGuest.data,
+        profile: { ...originalGuest.data.profile, height: '184' },
+    };
+    const lateGuestCopy = sealLocalJson(
+        requireUnlockedLocalKey('guest'), 'guest', guestKey,
+        { ...originalGuest, data: lateBusiness, baseline: lateBusiness,
+            revision: originalGuest.revision + 1 },
+    );
     lockAllVaults();
     localStorage.setItem('logbook_is_guest', 'false');
     invalidateSession();
@@ -321,7 +333,7 @@ async function preparedGuestD1Batch({
             browserCookies: cookie, send: mockedAccess(false, 5),
         })).toMatchObject({ kind: 'staged' });
     }
-    return { escrow, guestCopy, control, controlRead, remoteRead,
+    return { escrow, guestCopy, lateGuestCopy, control, controlRead, remoteRead,
         server, commit, receipt, ciphertext: await get('logbook:v2:' + OWNER) };
 }
 
@@ -2354,8 +2366,8 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
     });
 
     it('never sends a pending import after the ciphertext guest changes', async () => {
-        const { commit, ciphertext, guestCopy } = await preparedGuestD1Batch();
-        await set(guestKey, 'tlb-sealed:v1:modified-after-import');
+        const { commit, ciphertext, guestCopy, lateGuestCopy } = await preparedGuestD1Batch();
+        await set(guestKey, lateGuestCopy);
         await expect(deliverKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 4),
@@ -2376,7 +2388,7 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
                 if (change === 'consent') {
                     localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
                 } else {
-                    await set(guestKey, 'tlb-sealed:v1:guest-resealed-during-final-access');
+                    await set(guestKey, f.lateGuestCopy);
                 }
             }
             return response;
@@ -2391,7 +2403,7 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
         expect(await get('logbook:v2:' + OWNER)).toBe(f.ciphertext);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
         expect(await get(guestKey)).toBe(change === 'consent'
-            ? f.guestCopy : 'tlb-sealed:v1:guest-resealed-during-final-access');
+            ? f.guestCopy : f.lateGuestCopy);
     });
 
     it('recovers the exact existing receipt even after guest consent withdrawal without resending', async () => {
@@ -2447,11 +2459,11 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
     });
 
     it('distinguishes an edit of guest during remote commit from a completed owner transfer', async () => {
-        const { commit, guestCopy } = await preparedGuestD1Batch();
+        const { commit, guestCopy, lateGuestCopy } = await preparedGuestD1Batch();
         const originalCommit = commit.getMockImplementation()!;
         commit.mockImplementationOnce(async (batch: CloudReplicaBatch, csrf: string) => {
             const result = await originalCommit(batch, csrf);
-            await set(guestKey, 'tlb-sealed:v1:guest-resealed-during-commit');
+            await set(guestKey, lateGuestCopy);
             return result;
         });
         expect(await deliverKindeGuestImportD1Batch({
@@ -2763,9 +2775,9 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
     });
 
     it('reports changed guest ciphertext without erasing a verified account copy', async () => {
-        const { committed, documents, guestCopy } = await preparedGuestD1Readback();
+        const { committed, documents, guestCopy, lateGuestCopy } = await preparedGuestD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
-        await set(guestKey, 'tlb-sealed:v1:changed-after-ack');
+        await set(guestKey, lateGuestCopy);
         expect(await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -2825,11 +2837,11 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
     });
 
     it('detects a guest update occurring while the complete remote scan is running', async () => {
-        const { observation, guestCopy } = await preparedGuestD1Readback();
+        const { observation, guestCopy, lateGuestCopy } = await preparedGuestD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
         vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint)
             .mockImplementationOnce(async () => {
-                await set(guestKey, 'tlb-sealed:v1:guest-resealed-during-scan');
+                await set(guestKey, lateGuestCopy);
                 return observation;
             });
         expect(await inspectKindeGuestImportD1Readback({
@@ -3112,7 +3124,7 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
 
     it('reports a guest mutation separately from the independently confirmed D1 prefix', async () => {
         const f = await preparedGuestPartialD1Readback();
-        await set(guestKey, 'tlb-sealed:v1:guest-resealed-after-first-batch');
+        await set(guestKey, f.lateGuestCopy);
         const result = await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -3355,7 +3367,7 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
     it('does not send the second batch if guest changed after its ciphertext was staged', async () => {
         const f = await preparedGuestNextD1Staging();
         const accountBytes = await get('logbook:v2:' + OWNER);
-        await set(guestKey, 'tlb-sealed:v1:guest-resealed-before-second-commit');
+        await set(guestKey, f.lateGuestCopy);
         await expect(deliverKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -3396,7 +3408,7 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
         })).toEqual({ kind: 'reconciliation-required' });
         expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
         f.controlRead.mockResolvedValue(f.control);
-        await set(guestKey, 'tlb-sealed:v1:guest-mutated-after-ACK');
+        await set(guestKey, f.lateGuestCopy);
         expect(await stageNextKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -3554,7 +3566,7 @@ describe('guest→Kinde escrow: orchestration, retry and session fencing (candid
         const commit = fixture.commit.getMockImplementation()!;
         fixture.commit.mockImplementationOnce(async (batch: CloudReplicaBatch, csrf: string) => {
             const receipt = await commit(batch, csrf);
-            await set(guestKey, 'tlb-sealed:v1:concurrent-guest-after-first-ack');
+            await set(guestKey, fixture.lateGuestCopy);
             return receipt;
         });
         expect(await runKindeGuestImportD1Candidate({
@@ -3580,7 +3592,7 @@ describe('guest→Kinde escrow: orchestration, retry and session fencing (candid
             browserCookies: cookie, send: mockedAccess(false, 40), maxBatches: 1,
         })).toMatchObject({ kind: 'account-prefix-confirmed-guest-intact' });
         const accountBytes = await get('logbook:v2:' + OWNER);
-        await set(guestKey, 'tlb-sealed:v1:guest-resealed-by-other-tab');
+        await set(guestKey, fixture.lateGuestCopy);
         expect(await runKindeGuestImportD1Candidate({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 20),
@@ -4074,7 +4086,7 @@ describe('guest→Kinde escrow: finalization after complete D1 ACK (candidate on
             browserCookies: cookie, send: mockedAccess(false, 60),
         })).toMatchObject({ kind: 'account-readback-confirmed-guest-intact' });
         const bytes = await get('logbook:v2:' + OWNER);
-        await set(guestKey, 'tlb-sealed:v1:guest-replaced-after-readback');
+        await set(guestKey, f.lateGuestCopy);
         await expect(finalizeKindeGuestImportCandidate({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 6),
