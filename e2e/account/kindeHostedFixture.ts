@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { createServer, type OutgoingHttpHeaders } from 'node:http';
 import { createConnection, type Socket } from 'node:net';
 import api from '../../cloudflare/api/worker.mjs';
+import healthErasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import {
     CALLBACK, ISSUER, ORIGIN, START, fixture as createKindeHttpFixture,
@@ -65,6 +66,7 @@ export async function withKindeHostedPwa<T>(
         first: Page; second: Page; sessions: () => number;
         tokenExchanges: () => number; receipts: () => number; oauthStatuses: readonly OAuthStatus[];
         setSubject: (subject: string) => void;
+        finishHealthErasure: () => Promise<void>;
     }) => Promise<T>,
     { guestTransfer = false }: { guestTransfer?: boolean } = {},
 ): Promise<T> {
@@ -183,6 +185,29 @@ export async function withKindeHostedPwa<T>(
             sessions: () => countRows('auth_sessions'),
             receipts: () => countRows('sync_receipts'),
             setSubject: provider.setSubject,
+            finishHealthErasure: async () => {
+                const jobs = provider.sqlite.prepare('SELECT uid FROM health_erasure_jobs').all();
+                if (jobs.length !== 1 || typeof jobs[0]?.uid !== 'string') {
+                    throw new Error('Expected exactly one synthetic health erasure job');
+                }
+                const expireLease = provider.sqlite.prepare(
+                    "UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=? AND status='processing'",
+                );
+                const env = {
+                    ...provider.env, CF06_ERASURE_RUN_ENABLED: 'enabled',
+                    CF06_ERASURE_RUN_MODE: 'health', CF06_RECOVERY_GENERATION: '2',
+                };
+                for (let step = 0; step < 24; step++) {
+                    const result = await healthErasureWorker.scheduled({}, env);
+                    if (result.outcome === 'complete') return;
+                    if (result.outcome !== 'progress' && result.outcome !== 'awaiting-keys') {
+                        throw new Error('Synthetic health erasure stopped with ' + result.outcome);
+                    }
+                    // Advance the lease only in this test's disposable application D1.
+                    expireLease.run(Date.now() - 1_000, jobs[0].uid);
+                }
+                throw new Error('Synthetic health erasure did not reach a terminal receipt');
+            },
         });
     } finally {
         try { await proxy?.close(); }
