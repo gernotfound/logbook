@@ -163,8 +163,9 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(resume);
         const continueButton = await screen.findByRole('button', { name: /Continua nell’account dopo la verifica/ });
         expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[3]?.[0]).toMatchObject({
-            resumeForBatchId: batch.batchId, selectAccountAfterReadback: false,
+            resumeForBatchId: batch.batchId, verifyCurrentD1Checkpoint: false,
         });
+        expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[3]?.[0].selectAccountAfterReadback).toBeUndefined();
         expect(reload).not.toHaveBeenCalled();
         fireEvent.click(continueButton);
         await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
