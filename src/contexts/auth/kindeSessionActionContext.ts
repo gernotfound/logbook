@@ -1,5 +1,5 @@
 import type { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
-import type { captureKindeCandidatePresenceFence } from '../../lib/auth/kindeCandidateClient';
+import { KindeCandidateBoundaryError, type captureKindeCandidatePresenceFence } from '../../lib/auth/kindeCandidateClient';
 
 type Status = 'checking' | 'signed-out' | 'guest-blocked';
 type AccountStatus = 'email-unverified' | 'identity-verified' | 'consent-required'
@@ -43,4 +43,26 @@ export async function withKindeCandidateActionLock<T>(
         busyRef.current = false;
         if (publishBusy && mounted.current) setBusy(false);
     }
+}
+
+/** One shared preflight for consent-confirmed replica and portability actions.
+ * Rights after withdrawal, initial consent and identity-only preparation
+ * intentionally have different contracts and must not use this guard.
+ */
+export function requireConsentedKindeCandidateAction(ctx: KindeSessionActionContext) {
+    const { view } = ctx;
+    if (ctx.identityOnly || !ctx.candidatePreparationEnabled || !ctx.canAct()
+        || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
+        || view.principal.healthConsentRevision < 1) {
+        throw new KindeCandidateBoundaryError();
+    }
+    const session = ctx.getObserved();
+    if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
+    const current = () => ctx.viewIsCurrent() && session.stillCurrent();
+    const expected = {
+        uid: view.principal.uid,
+        fenceEpoch: view.principal.fenceEpoch,
+        healthConsentRevision: view.principal.healthConsentRevision,
+    };
+    return { expected, current };
 }

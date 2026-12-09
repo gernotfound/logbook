@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { withKindeCandidateActionLock } from '../../../src/contexts/auth/kindeSessionActionContext';
+import { requireConsentedKindeCandidateAction, withKindeCandidateActionLock,
+    type KindeSessionActionContext } from '../../../src/contexts/auth/kindeSessionActionContext';
+import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 
 describe('shared Kinde candidate action lock', () => {
     it('holds the lock synchronously through an awaited candidate operation', async () => {
@@ -51,5 +53,59 @@ describe('shared Kinde candidate action lock', () => {
         });
         expect(busyRef.current).toBe(false);
         expect(setBusy.mock.calls).toEqual([[true]]);
+    });
+});
+
+describe('consent-confirmed Kinde action preflight', () => {
+    const make = () => {
+        let sessionCurrent = true;
+        const observed = { csrfToken: 'csrf-token', stillCurrent: () => sessionCurrent };
+        const ctx: KindeSessionActionContext = {
+            view: {
+                phase: 'consent-confirmed', generation: 1,
+                principal: {
+                    uid: 'k_' + 'A'.repeat(43), emailVerified: true,
+                    fenceEpoch: 5, healthConsentRevision: 1,
+                },
+            },
+            identityOnly: false, candidatePreparationEnabled: true, candidateLifecycleEnabled: false,
+            canAct: () => true, viewIsCurrent: () => true,
+            getObserved: () => observed,
+            runCandidate: async action => action(), refresh: async () => {},
+        };
+        return { ctx, observed, setCurrent: (next: boolean) => { sessionCurrent = next; } };
+    };
+
+    it('captures exact owner and rejects a session that changes after the preflight', () => {
+        const { ctx, setCurrent } = make();
+        const result = requireConsentedKindeCandidateAction(ctx);
+        expect(result.expected).toEqual({
+            uid: 'k_' + 'A'.repeat(43), fenceEpoch: 5, healthConsentRevision: 1,
+        });
+        expect(result.current()).toBe(true);
+        setCurrent(false);
+        expect(result.current()).toBe(false);
+    });
+
+    it('fails closed for public identity, inactive consent, unverified email or missing session witness', () => {
+        const cases: Array<(ctx: KindeSessionActionContext) => KindeSessionActionContext> = [
+            ctx => ({ ...ctx, identityOnly: true }),
+            ctx => ({ ...ctx, candidatePreparationEnabled: false }),
+            ctx => ({ ...ctx, canAct: () => false }),
+            ctx => ({ ...ctx, getObserved: () => null }),
+            ctx => ({ ...ctx, getObserved: () => ({ csrfToken: null, stillCurrent: () => true }) }),
+            ctx => ({ ...ctx, getObserved: () => ({ csrfToken: 'csrf-token', stillCurrent: () => false }) }),
+            ctx => ({ ...ctx, view: { ...ctx.view, phase: 'consent-required',
+                principal: (ctx.view as Extract<KindeSessionActionContext['view'], { phase: 'consent-confirmed' }>).principal } }),
+            ctx => ({ ...ctx, view: { ...ctx.view, phase: 'consent-confirmed',
+                principal: { ...(ctx.view as Extract<KindeSessionActionContext['view'], { phase: 'consent-confirmed' }>).principal, emailVerified: false } } }),
+            ctx => ({ ...ctx, view: { ...ctx.view, phase: 'consent-confirmed',
+                principal: { ...(ctx.view as Extract<KindeSessionActionContext['view'], { phase: 'consent-confirmed' }>).principal, healthConsentRevision: 0 } } }),
+        ];
+        for (const change of cases) {
+            const { ctx } = make();
+            expect(() => requireConsentedKindeCandidateAction(change(ctx)))
+                .toThrow(KindeCandidateBoundaryError);
+        }
     });
 });

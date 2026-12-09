@@ -1,11 +1,10 @@
-import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import type { restoreKindeCandidateBackup } from '../../lib/auth/kindeCandidateRestore';
-import type { KindeSessionActionContext } from './kindeSessionActionContext';
+import { requireConsentedKindeCandidateAction, type KindeSessionActionContext } from './kindeSessionActionContext';
 
 type CandidateRestoreResult = Awaited<ReturnType<typeof restoreKindeCandidateBackup>>;
 
 export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActionContext) {
-    const { view, identityOnly, candidatePreparationEnabled, canAct, viewIsCurrent, getObserved, runCandidate } = ctx;
+    const { runCandidate } = ctx;
 
     /**
      * Candidate-only explicit export. Unlock an already provisioned device
@@ -16,20 +15,8 @@ export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActi
     const prepareCandidateBackup = async (): Promise<{
         url: string; filename: string; isCurrent: () => boolean; dispose: () => void;
     }> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed'
-            || !view.principal.emailVerified || view.principal.healthConsentRevision < 1) {
-            throw new KindeCandidateBoundaryError();
-        }
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const expected = {
-            uid: view.principal.uid,
-            fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         const owner = 'user:' + expected.uid;
-        const current = () => viewIsCurrent() && session.stillCurrent();
         return runCandidate(async () => {
             // Neither import nor read is performed in the public identity-only
             // module graph. A missing vault is NOT permission to provision one.
@@ -66,16 +53,7 @@ export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActi
 
     /** Retired-device evidence is optional and never replaces a recovery ACK. */
     const prepareCandidateRetiredReplicaEvidence = async () => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
-        const current = () => viewIsCurrent() && session.stillCurrent();
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const [{ prepareKindeCandidateRetiredReplicaEvidenceJson },
                 { createKindeCandidatePreparedJson }, { isKindeAccountLocalFitnessClear }] = await Promise.all([
@@ -100,18 +78,7 @@ export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActi
      * Neither a local commit nor an ambiguous D1 response is a cloud ACK.
      */
     const restoreCandidateBackup = async (backup: unknown): Promise<CandidateRestoreResult> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) {
-            throw new KindeCandidateBoundaryError();
-        }
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
-        const current = () => viewIsCurrent() && session.stillCurrent();
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const { restoreKindeCandidateBackup } = await import('../../lib/auth/kindeCandidateRestore');
             if (!current()) throw new KindeCandidateBoundaryError();

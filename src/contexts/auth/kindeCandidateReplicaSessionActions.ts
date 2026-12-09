@@ -1,6 +1,6 @@
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import type { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBootstrap';
-import type { KindeSessionActionContext } from './kindeSessionActionContext';
+import { requireConsentedKindeCandidateAction, type KindeSessionActionContext } from './kindeSessionActionContext';
 
 type CandidatePreparationResult = Awaited<ReturnType<typeof prepareKindeCandidateOwner>>;
 type CandidateReplicaRegistryResult = Awaited<ReturnType<typeof import('../../lib/sync/kindeCandidateReplicaRegistry').inspectKindeCandidateReplicaRegistry>>;
@@ -17,7 +17,7 @@ type CandidatePendingMutation = Awaited<ReturnType<typeof import('../../lib/sync
 type CandidateCancellationOutcome = Awaited<ReturnType<typeof import('../../lib/sync/kindeCandidateReplicaCancellationBridge').cancelKindeCandidatePendingReplicaMutation>>;
 
 export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActionContext) {
-    const { view, identityOnly, candidatePreparationEnabled, canAct, viewIsCurrent, getObserved, runCandidate } = ctx;
+    const { view, candidatePreparationEnabled, canAct, viewIsCurrent, getObserved, runCandidate } = ctx;
 
     /**
      * Explicit candidate-only handoff from the observed Kinde session to the
@@ -57,18 +57,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
 
     /** Read-only membership inspection stays available before a replica claim. */
     const inspectCandidateReplicas = async (): Promise<CandidateReplicaRegistryResult> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) {
-            throw new KindeCandidateBoundaryError();
-        }
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const { inspectKindeCandidateReplicaRegistry } = await import('../../lib/sync/kindeCandidateReplicaRegistry');
             if (!current()) throw new KindeCandidateBoundaryError();
@@ -80,16 +69,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
 
     /** Inspect old offline operations without requesting a replica or acquiring an ADK. */
     const inspectCandidateOfflineReplicaJournal = async (): Promise<CandidateOfflineReplicaJournalResult> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const { inspectKindeCandidateOfflineReplicaJournal } = await import('../../lib/sync/kindeCandidateOfflineReplicaJournal');
             if (!current()) throw new KindeCandidateBoundaryError();
@@ -101,16 +81,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
 
     /** Read the old journal against an authenticated full D1 scan; no claim, provisioning or ACK. */
     const inspectCandidateRetiredReplicaPreflight = async (): Promise<CandidateRetiredReplicaPreflightResult> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const { inspectKindeCandidateRetiredReplicaWithExistingKey } = await import('../../lib/sync/kindeCandidateRetiredReplicaReadOnly');
             if (!current()) throw new KindeCandidateBoundaryError();
@@ -122,16 +93,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
 
     /** Save historical alternatives locally, never a new writer or a cloud ACK. */
     const preserveCandidateRetiredReplicaConflicts = async (): Promise<CandidateRetiredConflictPreservationResult> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const { preserveKindeCandidateRetiredReplicaConflicts } =
                 await import('../../lib/sync/kindeCandidateRetiredReplicaConflictRecovery');
@@ -144,16 +106,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
 
     /** Owner-vault-only proposal after authenticated recovery scans; never cloud delivery. */
     const preserveCandidateRetiredReplicaTransferDraft = async (): Promise<CandidateRetiredTransferDraftResult> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const { preserveKindeCandidateRetiredReplicaTransferDraft } =
                 await import('../../lib/sync/kindeCandidateRetiredReplicaTransferDraft');
@@ -168,16 +121,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
     const inspectCandidateRetiredConflictDecisions = async (
         selection?: CandidateRetiredConflictSelection,
     ): Promise<CandidateRetiredConflictDecisionResult> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const { inspectOrChooseKindeCandidateRetiredConflicts } =
                 await import('../../lib/sync/kindeCandidateRetiredConflictDecisionBridge');
@@ -192,16 +136,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
 
     /** Receipt-only recovery cannot create a new writer or re-send an old batch. */
     const recoverCandidateStagedReceipt = async (): Promise<CandidateStagedReceiptResult> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const { recoverKindeCandidateStagedReceipt } = await import('../../lib/sync/kindeCandidateStagedReceiptRecovery');
             if (!current()) throw new KindeCandidateBoundaryError();
@@ -213,16 +148,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
 
     /** Explicit, isolated maintenance only; no public fitness grant or ACK. */
     const manageCandidateReplicaRetirement = async (witness?: CandidateRetirementWitness): Promise<CandidateRetirementOutcome> => {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const bridge = await import('../../lib/sync/kindeCandidateReplicaRetirementBridge');
             if (!current()) throw new KindeCandidateBoundaryError();
@@ -238,16 +164,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
     async function manageCandidateReplicaCancellation(): Promise<CandidatePendingMutation>;
     async function manageCandidateReplicaCancellation(mutationId: string): Promise<CandidateCancellationOutcome>;
     async function manageCandidateReplicaCancellation(mutationId?: string): Promise<CandidatePendingMutation | CandidateCancellationOutcome> {
-        if (identityOnly || !candidatePreparationEnabled || !canAct()
-            || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
-            || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = getObserved();
-        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const current = () => viewIsCurrent() && session.stillCurrent();
-        const expected = {
-            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: view.principal.healthConsentRevision,
-        };
+        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         return runCandidate(async () => {
             const bridge = await import('../../lib/sync/kindeCandidateReplicaCancellationBridge');
             if (!current()) throw new KindeCandidateBoundaryError();
