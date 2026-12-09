@@ -111,7 +111,7 @@ non autorizza il fitness pubblico.
 
 ## Infrastruttura Cloudflare — readback del 04/12/2026 (checkpoint, non GO)
 
-**Solo evidenza storica:** al 04/12 il frontend e tre Worker privati risultavano separati, con binding D1 applicativa/Recovery distinti e ingressi fitness ancora chiusi; il ledger D1 era 23/5. La topologia e le limitazioni dell'attestazione sono conservate nel [censimento CF-00](cf00-free-capacity.md) e nel [registro Cloudflare](cloudflare-current-state.md). Prima di qualsiasi intervento verificare nuovamente Worker, DNS, binding, schema/ledger, Recovery e permessi sul provider: nessun checkpoint storico autorizza migrazioni, pubblicazioni o GO.
+**Solo evidenza storica:** al 04/12 il frontend e tre Worker privati risultavano separati, con binding D1 applicativa/Recovery distinti e ingressi fitness ancora chiusi; il ledger D1 era 23/5. La topologia e le limitazioni dell'attestazione sono conservate nel [censimento CF-00](cf00-free-capacity.md) e nel [storico Cloudflare nel Git](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md). Prima di qualsiasi intervento verificare nuovamente Worker, DNS, binding, schema/ledger, Recovery e permessi sul provider: nessun checkpoint storico autorizza migrazioni, pubblicazioni o GO.
 
 ## Semplificazioni integrate nel codice candidato — 04/12/2026
 
@@ -149,7 +149,7 @@ post-bookmark o ripristinabilità Production. Non riaprire SEC-1C.
 
 **Residui Firebase/Vercel e script:** Le impostazioni guest e la schermata di consenso locale sono separate dalla UI account Firebase; l'export locale ha un lettore device-only, con rifiuto delle richieste cloud guest. Il contratto condiviso di sanificazione dei documenti non è più denominato Firestore.  il [censimento tecnico e i criteri di eliminazione nell'ADR-4](../architecture/cloudflare-provider-seams.md#inventario-dei-residui-storici--gruppo-i-codice-github-05122026) distinguono codice test-only, test e script ancora usati dalla CI, workflow Production, configurazioni Firebase/App Check/Vercel escluse dal build Cloudflare e host legacy esclusi dalla CSP e procedure datate. Prima di ritirare una risorsa, consultare anche [regola servizi](../../.agents/rules/external-services.md) e il provider competente: l'assenza del percorso Firebase dal bootstrap pubblico non equivale a dismissione di Firestore o dei suoi workflow.
 
-Le sezioni datate in [quadro Cloudflare](cloudflare-current-state.md), [registro fornitori](external-services-register.md), [runbook di migrazione](cloudflare-workers-migration.md), [setup Kinde](kinde-auth-setup.md) e [contratti API](../../cloudflare/api/README.md) descrivono **lo stato del rispettivo checkpoint**, non il presente. In particolare i vecchi valori D1 `21/5` e `22/5`, le PR allora «draft» poi integrate e le route allora non montate non sono precondizioni ancora aperte. Conservare le evidenze storiche quando servono a spiegare una decisione o un failure path; non copiarle in più registri. La fonte per il progresso è la [#1063](https://github.com/gernotfound/logbook/issues/1063); per agire sono sempre necessari il nuovo SHA di `main` e i readback dei provider competenti.
+I precedenti registri Cloudflare e il runbook di migrazione sono stati rimossi dall'albero corrente perché composti principalmente da checkpoint storici; restano consultabili nella [cronologia del registro](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md) e nel [vecchio runbook](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-workers-migration.md). La [guida Kinde](kinde-auth-setup.md), il [registro servizi](external-services-register.md) e i [contratti API](../../cloudflare/api/README.md) contengono solo i riferimenti stabili. I valori D1 e le PR datate non sono precondizioni correnti: per agire verificare sempre il nuovo SHA di `main` e i provider competenti; attività e GO nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 ## Come riprendere un lavoro
 
@@ -279,8 +279,8 @@ La PR conserva diff, SHA, CI e prove del singolo intervento. Una chat coordina g
 
 | Attività | Fonte |
 |---|---|
-| Rilascio, readback e rollback | [Verifica CI](../../.agents/rules/ci-verification.md) e [runbook Cloudflare](cloudflare-workers-migration.md) |
+| Rilascio, readback e rollback | [Verifica CI](../../.agents/rules/ci-verification.md) e [servizi esterni](../../.agents/rules/external-services.md) |
 | Kinde e posta | [Setup Kinde](kinde-auth-setup.md) |
 | Recovery e cancellazione | [Recovery D1](cloudflare-d1-recovery.md), [rollout sui Worker](cf03-recovery-identity-rollout.md) e [CF-06](../../.agents/rules/account-cf06-erasure.md) |
 | Quote e capacità | [Fattibilità Free](cf00-free-capacity.md) |
-| Provenienza di una prova datata | [Checkpoint Cloudflare](cloudflare-current-state.md) e [registro servizi](external-services-register.md) |
+| Provenienza di una prova datata | [cronologia Git del registro Cloudflare](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md) e [registro servizi](external-services-register.md) |
