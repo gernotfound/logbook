@@ -5,9 +5,9 @@ import type { useKindeAccountSession } from '../../../src/contexts/auth/useKinde
 import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { releaseLegacyTestIdentityReader } from '../../setup';
 
-export const uid = 'k_' + 'U'.repeat(43);
+const uid = 'k_' + 'U'.repeat(43);
 export const owner = 'user:' + uid;
-export const principal = { uid, fenceEpoch: 1, healthConsentRevision: 1, emailVerified: true };
+const principal = { uid, fenceEpoch: 1, healthConsentRevision: 1, emailVerified: true };
 export const snapshot: KindeCandidateFitnessSnapshot = {
     owner,
     principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
