@@ -294,14 +294,16 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
-    const inspectOriginalBusiness = () => {
+    const inspectBusiness = (verifyCurrentD1Control: boolean) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
-                stillCurrent: current,
+                stillCurrent: current, verifyCurrentD1Control,
             });
             if (current()) setBusinessComparison(observation);
         });
     };
+    const inspectOriginalBusiness = () => inspectBusiness(false);
+    const inspectCurrentD1Control = () => inspectBusiness(true);
 
     const cancel = () => {
         void run(async current => {
@@ -447,10 +449,25 @@ export function KindeCandidateGuestTransitionGate({
                                 <p role="alert">Ci sono anche differenze non classificabili con sicurezza.</p>
                             )}
                             {businessComparison.historicalD1Readback && (
-                                <p>Per queste copie una rilettura D1 precedente ha verificato la revisione {businessComparison.historicalD1Readback.d1Revision}
-                                    {businessComparison.historicalD1Readback.coverage === 'prefix'
-                                        ? ' limitata ai batch già confermati.' : ' per l’intero trasferimento originale.'}
-                                    Prima di scrivere dati serve una nuova verifica su Cloudflare.</p>
+                                <>
+                                    <p>Per queste copie una rilettura D1 precedente ha verificato la revisione {businessComparison.historicalD1Readback.d1Revision}
+                                        {businessComparison.historicalD1Readback.coverage === 'prefix'
+                                            ? ' limitata ai batch già confermati.' : ' per l’intero trasferimento originale.'}
+                                        Prima di scrivere dati serve una nuova verifica su Cloudflare.</p>
+                                    <button className="btn" type="button" disabled={busy}
+                                        onClick={inspectCurrentD1Control}>
+                                        Controlla la revisione D1 attuale (sola lettura)
+                                    </button>
+                                </>
+                            )}
+                            {businessComparison.currentD1Control && (
+                                <p role={businessComparison.currentD1Control.advancedSinceReadback
+                                    ? 'alert' : 'status'}>
+                                    Revisione D1 osservata: {businessComparison.currentD1Control.revision}.
+                                    {businessComparison.currentD1Control.advancedSinceReadback
+                                        ? ' È cambiata dopo la verifica originale: occorre una nuova scansione cifrata e valutazione dei conflitti.'
+                                        : ' Coincide con quella storica, ma non dimostra l’integrità dei documenti né autorizza il recupero.'}
+                                </p>
                             )}
                             {businessComparison.localAccountComparison && (
                                 <p role={businessComparison.localAccountComparison.kind === 'local-no-collisions'
