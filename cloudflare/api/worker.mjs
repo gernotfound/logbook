@@ -1,8 +1,8 @@
 // Candidate-only encrypted replica API. There is intentionally no public fixture,
 // secret-header login, test backdoor or fallback identity when AUTH_GATE is absent.
 import { z } from 'zod';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
-import { attestCandidatePilot, PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
+import { CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, candidateApiRoutePolicy } from '../api-route-policy.mjs';
+import { attestCandidatePilot, candidateAdmissionMode, PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
 import { BODY_LIMIT_BYTES, BadInput, id, claimInput, retireInput, readInput, pageInput, commitInput, commitStatusInput, authClaims, activityAuthClaims, uniquePaths, validateSealedBatch } from './replica-contracts.mjs';
 import {
   requireCurrentIndependentSyncFence, RuntimeSyncAccessRevokedError,
@@ -117,14 +117,10 @@ async function authorize(request, env, route) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') {
     throw new BadInput('auth-unavailable', 503);
   }
-  const stamp = request.headers.get(CANDIDATE_PILOT_RECHECK_HEADER);
-  // A malformed stamp still goes through the original fail-closed recheck.
-  // A valid stamp or explicit pilot configuration requires fresh admission
-  // inside the already-mandatory first AuthGate exchange.
-  const initialPilotRequired = (stamp === null || stamp === CANDIDATE_PILOT_RECHECK_VALUE)
-    && requiresCandidatePilotAdmission(route)
-    && (stamp === CANDIDATE_PILOT_RECHECK_VALUE
-      || env.CF07_PILOT_ACCESS !== undefined || env.CF07_PILOT_OWNER_SHA256 !== undefined);
+  // Fold the first private admission into session authorization. A v2
+  // request must be refused by older AuthGate versions, not silently use v1.
+  const admissionMode = candidateAdmissionMode(request, env, route);
+  const initialPilotRequired = admissionMode !== null;
   const headers = new Headers({
     'x-original-method': request.method,
     'x-original-route': route,
@@ -132,7 +128,7 @@ async function authorize(request, env, route) {
     'cookie': request.headers.get('cookie') ?? '',
     'x-csrf-token': request.headers.get('x-csrf-token') ?? '',
   });
-  if (initialPilotRequired) headers.set('x-logbook-private-initial-pilot', 'v1');
+  if (admissionMode !== null) headers.set('x-logbook-private-initial-pilot', admissionMode);
   let response;
   try {
     response = await fetchPrivateAuthGate(env.AUTH_GATE, new Request('https://auth-gate.internal/__internal/authorize', { method: 'POST', headers, signal: request.signal }));
@@ -476,7 +472,7 @@ async function handler(request, env) {
 export default {
   async fetch(request, env) {
     const route = new URL(request.url).pathname;
-    if (route === CANDIDATE_PILOT_ATTESTATION_PATH) {
+    if (route === CANDIDATE_PILOT_ATTESTATION_PATH || route === PUBLIC_FITNESS_ATTESTATION_PATH) {
       return attestCandidatePilot(request, env);
     }
     if (route === '/v1/consent/status' || route === '/v1/consent/initial' || route === '/v1/consent/withdraw') {

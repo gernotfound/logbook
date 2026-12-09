@@ -19,6 +19,7 @@
 
 - Il frontend pubblico espone guest e Kinde **identity-only**; la presenza di `D1_API` o di Worker privati non autorizza il fitness account o le route sanitarie. Il PO ha autorizzato l'obiettivo beta pubblica il 09/12/2026; il **gate tecnico** resta chiuso fino alle prove richieste. Consultare #1063 per il progresso effettivo.
 - Dati salute cifrati e chiavi device/cloud indipendenti; niente salute in chiaro su server, nessun ACK presunto, nessuna cancellazione Kinde prima dell'attestazione server. Recovery D1 non è un backup generale né un ambiente di test.
+- Decisione PO 09–10/12/2026: nessuna nuova sottoscrizione, R2 escluso anche con quota gratuita a consumo. Priorità al percorso funzionale; hardening aggiuntivo dopo i gate essenziali.
 - DNS, OAuth/posta Production, IAM, credenziali, segreti, dati live, billing, dismissioni e restore richiedono autorizzazioni specifiche. La documentazione non sostituisce un readback provider.
 - Cloudflare Web Analytics/RUM **non deve iniettare script** nella PWA: eventuale `auto_install` o tracking deve rimanere disattivo e lo smoke byte-esatto controlla il documento pubblico. La precedente configurazione osservata non attesta quella live.
 - Conservare la verifica di proprietà Google Search Console e le configurazioni DNS necessarie; nessuna modifica automatica del TXT, MX/DKIM/DMARC, HSTS o DNSSEC.
