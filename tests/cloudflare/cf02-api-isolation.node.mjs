@@ -60,14 +60,14 @@ void test('workflow run inventory is reduced before gh returns data without drop
   }
 });
 
-void test('deployed frontend imports the strict pilot-admitted gateway, never the synthetic transport', () => {
+void test('deployed frontend imports the strict public admission gateway, never pilot-only or synthetic transports', () => {
   const entrypoint = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
-  assert.match(entrypoint, /import \{ routePilotAdmittedFirstPartyApi \} from '\.\/first-party-api-candidate\.mjs'/);
-  assert.match(entrypoint, /return routePilotAdmittedFirstPartyApi\(request, \{/);
-  assert.doesNotMatch(entrypoint, /routeCandidateFirstPartyApi\(/);
+  assert.match(entrypoint, /import \{ routePublicFitnessFirstPartyApi \} from '\.\/first-party-api-candidate\.mjs'/);
+  assert.match(entrypoint, /return routePublicFitnessFirstPartyApi\(request, \{/);
+  assert.doesNotMatch(entrypoint, /route(?:Candidate|PilotAdmitted)FirstPartyApi\b/);
 });
 
-void test('public identity-only ingress cannot reach private pilot attestation or fitness via forged flags', async () => {
+void test('public identity-only ingress cannot reach either private admission proof or fitness via forged flags', async () => {
   let forwarded = 0;
   const service = { async fetch() { forwarded++; return Response.json({ accepted: true }, {
     headers: { 'cache-control': 'no-store' },
@@ -75,17 +75,18 @@ void test('public identity-only ingress cannot reach private pilot attestation o
   const env = {
     APP_ORIGIN: 'https://thelogbook.me',
     D1_API: service, KINDE_HTTP: service,
+    CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
     CF07_PILOT_ACCESS: 'enabled',
     CF07_PILOT_OWNER_SHA256: 'a'.repeat(64),
     CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
   };
-  for (const path of [...PUBLIC_D1_ROUTES, '/__internal/pilot-authorize', '/v1/sync/hidden']) {
+  for (const path of [...PUBLIC_D1_ROUTES, '/__internal/pilot-authorize', '/__internal/fitness-authorize', '/v1/sync/hidden']) {
     const response = await publicEntry.fetch(new Request('https://thelogbook.me' + path, {
       method: 'POST', headers: {
         origin: 'https://thelogbook.me',
         'content-type': 'application/json',
         'x-pilot-owner': 'owner-of-my-choice',
-        'x-logbook-private-pilot-recheck': 'v1',
+        'x-logbook-private-pilot-recheck': 'v2',
       },
       body: '{}',
     }), env);

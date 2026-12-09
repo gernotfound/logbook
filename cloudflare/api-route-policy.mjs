@@ -42,10 +42,13 @@ const ROUTES = Object.freeze({
   '/v1/account/deletion/start': withBodyCap(INTERNAL_IDENTITY_WRITE, 0),
 });
 export const CANDIDATE_PILOT_ATTESTATION_PATH = '/__internal/pilot-authorize';
+export const PUBLIC_FITNESS_ATTESTATION_PATH = '/__internal/fitness-authorize';
 // The public gateway, not the browser, stamps an obligation to recheck.
 // This header is never a grant and is stripped from incoming client requests.
 export const CANDIDATE_PILOT_RECHECK_HEADER = 'x-logbook-private-pilot-recheck';
 export const CANDIDATE_PILOT_RECHECK_VALUE = 'v1';
+// v2 must never accept a v1 owner-only witness during a mixed Worker rollout.
+export const PUBLIC_FITNESS_RECHECK_VALUE = 'v2';
 export const CANDIDATE_API_ROUTE_PATHS = Object.freeze(Object.keys(ROUTES));
 
 export function candidateApiRoutePolicy(path) {
