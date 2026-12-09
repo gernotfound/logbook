@@ -139,6 +139,7 @@ export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionAct
         const session = observed.current;
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
+        const expectedCsrfToken = session.csrfToken;
         // Keep the open realm alive until its durability is checked for the
         // navigation. Publishing session.busy would suspend that realm first.
         return runCandidate(async () => {
@@ -149,7 +150,7 @@ export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionAct
             const { rememberKindeCandidateDeletion, requestKindeCandidateAccountDeletion } =
                 await import('../../lib/auth/kindeCandidateAccountDeletion');
             const authorization = await requestKindeCandidateAccountDeletion({
-                expectedCsrfToken: session.csrfToken, stillCurrent: current,
+                expectedCsrfToken, stillCurrent: current,
             });
             // A write may have begun while the gateway prepared OAuth.
             const navigationSession = await prepareForReload();
