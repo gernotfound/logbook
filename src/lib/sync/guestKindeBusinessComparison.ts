@@ -101,7 +101,8 @@ export function compareKindeGuestBusinessSnapshots(
     const projectedFields = new Set([...Object.keys(oldRoot), ...Object.keys(newRoot),
         'history', 'nutrition', 'legalConsent']);
     const hiddenTopLevel = [...allFields].some(key =>
-        !equal(before[key as keyof UserData], after[key as keyof UserData])
+        key !== 'history' && key !== 'nutrition' && key !== 'legalConsent'
+        && !equal(before[key as keyof UserData], after[key as keyof UserData])
         && (!projectedFields.has(key) || equal(oldRoot[key], newRoot[key])));
     const oldHistory = new Map((before.history ?? []).map(item => [String(item.id), item]));
     const newHistory = new Map((after.history ?? []).map(item => [String(item.id), item]));
