@@ -17,6 +17,7 @@ import { LEGAL_VERSIONS } from '../legalVersions';
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
 import { inspectKindeGuestTransferAccountPreflight, inspectKindeGuestTransferOAuthReturn } from './kindeCandidateGuestTransferPreflight';
 import { beginKindeGuestTransferOAuth } from './kindeCandidateGuestTransferStart';
+import { retryOriginalKindeGuestRegistrationOAuth } from './kindeCandidateGuestTransferRecovery';
 import {
     inspectStagedKindeGuestHandoff,
     retireStagedKindeGuestHandoffExplicitly,
@@ -822,6 +823,69 @@ describe('candidate guest-bound OAuth start (no data transfer)', () => {
         expect(await get(guestKey)).toBe(original);
         expect(await get('logbook:v2:user:guest')).toBeUndefined();
         expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).not.toContain('profile');
+    });
+
+    it('restarts original guest registration after a lost tab without changing its intent, IDB or data', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        const originalGuest = await get(guestKey);
+        const originalReservation = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        const send = vi.fn<typeof fetch>().mockResolvedValue(accepted(hosted('register')));
+        const navigate = vi.fn<(url: string) => void>();
+        await expect(retryOriginalKindeGuestRegistrationOAuth({
+            issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
+        })).resolves.toBeUndefined();
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][0]).toBe('/api/auth/kinde/register');
+        expect(new Headers(send.mock.calls[0][1]?.headers)
+            .get('x-logbook-guest-transfer-intent')).toBe(intent.id);
+        expect(navigate).toHaveBeenCalledWith(hosted('register'));
+        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(originalReservation);
+        expect(inspectKindeGuestTransferReservation()).toMatchObject({
+            kind: 'other-tab', intent, expired: false,
+        });
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get('logbook:v2:user:guest')).toBeUndefined();
+    });
+
+    it('refuses to navigate if an old guest tab changed the original ciphertext during reauthentication', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        const navigate = vi.fn<(url: string) => void>();
+        const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+            const local = (await readLocal('guest'))!;
+            const modified = { ...local, revision: local.revision + 1,
+                data: { ...local.data, profile: { ...local.data.profile, height: '188' } } };
+            await set(guestKey, sealLocalJson(requireUnlockedLocalKey('guest'),
+                'guest', guestKey, modified));
+            return accepted(hosted('register'));
+        });
+        await expect(retryOriginalKindeGuestRegistrationOAuth({
+            issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
+        })).rejects.toThrow();
+        expect(navigate).not.toHaveBeenCalled();
+        expect((await readLocal('guest'))?.data.profile?.height).toBe('188');
+        expect(inspectKindeGuestTransferReservation().kind).toBe('other-tab');
+    });
+
+    it('keeps the original registration frozen if hosted Kinde URL verification fails', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        const intent = await reserveKindeGuestTransferIntent(source, 'register');
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        const originalGuest = await get(guestKey);
+        const bad = new URL(hosted('register'));
+        bad.searchParams.set('redirect_uri', 'https://evil.example/callback');
+        const navigate = vi.fn<(url: string) => void>();
+        await expect(retryOriginalKindeGuestRegistrationOAuth({
+            issuerOrigin, appOrigin,
+            send: vi.fn<typeof fetch>().mockResolvedValue(accepted(bad.href)),
+            navigate, stillCurrent: () => true,
+        })).rejects.toThrow();
+        expect(navigate).not.toHaveBeenCalled();
+        expect((inspectKindeGuestTransferReservation() as { intent: { id: string } }).intent.id).toBe(intent.id);
+        expect(await get(guestKey)).toBe(originalGuest);
     });
 
     it('does not reserve when the trusted issuer or app origin is invalid', async () => {

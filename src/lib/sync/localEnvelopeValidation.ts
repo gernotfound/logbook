@@ -18,6 +18,7 @@ import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './gu
 import { parseGuestKindeAccountImportRecord, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 import { parseGuestKindeAccountCompletion, type GuestKindeAccountCompletion } from './guestKindeAccountCompletionRecord';
+import { parseGuestKindeEmptyRegistrationRecord, type GuestKindeEmptyRegistrationRecord } from './guestKindeEmptyRegistrationRecord';
 import {
     coversVectorClock, parseSemanticOperation, parseSyncMeta, parseVectorClock,
     type SemanticOperation, type SyncMeta, type VectorClock,
@@ -59,6 +60,8 @@ interface LocalEnvelopeV5 {
     guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement;
     // Account-only proof of a complete D1 readback. The guest remains frozen.
     guestKindeCompletion?: GuestKindeAccountCompletion;
+    // Distinct from an import receipt: the guest had no business to import.
+    guestKindeEmptyRegistration?: GuestKindeEmptyRegistrationRecord;
     revision: number;
     // Persistent owner-scoped barrier for unverified cloud snapshots.
     cloudIntegrityFence?: string;
@@ -237,6 +240,13 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ? undefined : parseGuestKindeAccountCompletion(
             record.guestKindeCompletion, canonicalOwner,
             guestKindeImport, guestKindeD1Acknowledgement);
+    const guestKindeEmptyRegistration = record.guestKindeEmptyRegistration === undefined
+        ? undefined : parseGuestKindeEmptyRegistrationRecord(
+            record.guestKindeEmptyRegistration, canonicalOwner);
+    if (guestKindeEmptyRegistration && (guestKindeImport || guestKindeD1Acknowledgement
+        || guestKindeCompletion || guestKindeHandoff)) {
+        throw new Error('Registrazione guest senza importazione incompatibile con un trasferimento.');
+    }
     const originalGuestReplica = Boolean(guestKindeD1Acknowledgement && replica
         && replica.slot === guestKindeD1Acknowledgement.replica.slot
         && replica.replicaId === guestKindeD1Acknowledgement.replica.replicaId
@@ -288,6 +298,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ...(guestKindeImport ? { guestKindeImport } : {}),
         ...(guestKindeD1Acknowledgement ? { guestKindeD1Acknowledgement } : {}),
         ...(guestKindeCompletion ? { guestKindeCompletion } : {}),
+        ...(guestKindeEmptyRegistration ? { guestKindeEmptyRegistration } : {}),
         revision: record.revision,
     };
 }

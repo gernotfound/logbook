@@ -19,6 +19,9 @@ type Principal = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>['p
 
 export type KindeGuestImportD1RunOutcome =
     | KindeGuestImportD1Readback
+    // An authentic D1 ACK was recorded, but an independent source check
+    // failed before readback. This is NOT a complete readback or a purge grant.
+    | { kind: 'account-batch-acknowledged-guest-diverged' }
     | { kind: 'receipt-recovery-required' }
     | { kind: 'journal-absent-unconfirmed' };
 
@@ -107,7 +110,7 @@ export async function runKindeGuestImportD1Candidate({
             requireCurrent();
             if (result === 'account-prefix-acknowledged-guest-diverged'
                 || result === 'account-acknowledged-guest-diverged') {
-                return { kind: 'reconciliation-required' };
+                return { kind: 'account-batch-acknowledged-guest-diverged' };
             }
             if (result !== 'account-prefix-acknowledged-guest-intact'
                 && result !== 'account-acknowledged-guest-intact') {

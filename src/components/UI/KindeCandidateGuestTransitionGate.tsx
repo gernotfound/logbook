@@ -16,8 +16,26 @@ import {
     type KindeGuestTransferReservationState,
 } from '../../lib/auth/kindeCandidateGuestTransferIntent';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
+import {
+    recoverKindeGuestTransferTabExplicitly,
+    retryOriginalKindeGuestRegistrationOAuth,
+} from '../../lib/auth/kindeCandidateGuestTransferRecovery';
 
 type Reservation = KindeGuestTransferReservationState | { kind: 'unreadable' };
+
+function guestTransferRecoveryHint(error: unknown): string | null {
+    if (!(error instanceof Error)) return null;
+    if (error.message.includes('Archivio ospite con dati o recuperi ancora da gestire')) {
+        return 'L’archivio contiene un allenamento, una bozza o una situazione di recupero ancora aperta. Completa o verifica queste operazioni nella modalità locale prima di registrarti; nessun dato è stato scartato.';
+    }
+    if (error.message.includes('Consenso salute ospite revocato')) {
+        return 'Il consenso salute della modalità locale è stato revocato. La registrazione non può trasferire quei dati: verifica il consenso prima di riprovare.';
+    }
+    if (error.message.includes('tentativo Kinde') || error.message.includes('Prenotazione Kinde')) {
+        return 'Esiste già una registrazione iniziata: recupera o annulla esplicitamente quel tentativo, senza eliminarne l’archivio.';
+    }
+    return null;
+}
 type TransferStep =
     | { kind: 'needs-account-consent'; uid: string; fenceEpoch: number }
     | { kind: 'ready-to-prepare' }
@@ -44,6 +62,7 @@ export function KindeCandidateGuestTransitionGate({
     const [busy, setBusy] = useState(false);
     const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
     const [error, setError] = useState(false);
+    const [recoveryHint, setRecoveryHint] = useState<string | null>(null);
     const [observed, setObserved] = useState(false);
     const [transferStep, setTransferStep] = useState<TransferStep>(null);
     const mounted = useRef(false);
@@ -105,10 +124,14 @@ export function KindeCandidateGuestTransitionGate({
         running.current = true;
         setBusy(true);
         setError(false);
+        setRecoveryHint(null);
         const lease = lifetime.current;
         const stillCurrent = () => mounted.current && lifetime.current === lease;
-        return action(stillCurrent).catch(() => {
-            if (stillCurrent()) setError(true);
+        return action(stillCurrent).catch(cause => {
+            if (stillCurrent()) {
+                setError(true);
+                setRecoveryHint(guestTransferRecoveryHint(cause));
+            }
         }).finally(() => {
             running.current = false;
             if (mounted.current) {
@@ -245,6 +268,27 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
+    const recoverOriginalAttempt = () => {
+        void run(async current => {
+            await recoverKindeGuestTransferTabExplicitly({ stillCurrent: current });
+            if (current()) {
+                setObserved(false);
+                setTransferStep(null);
+                setReservation(readReservation());
+            }
+        });
+    };
+
+    const retryOriginalRegistration = () => {
+        void run(async current => {
+            await retryOriginalKindeGuestRegistrationOAuth({
+                issuerOrigin, stillCurrent: current,
+            });
+            // A successful restart navigates to Kinde with a fresh server
+            // state. The original guest reservation remains unchanged.
+        });
+    };
+
     const cancel = () => {
         void run(async current => {
             const state = inspectKindeGuestTransferReservation();
@@ -340,12 +384,32 @@ export function KindeCandidateGuestTransitionGate({
             )}
             {!needsReload && foreign && (
                 <p role="status">Esiste già un tentativo associato a un’altra scheda.
-                    Non può essere adottato automaticamente. Annullandolo potresti interrompere
-                    il tentativo ancora aperto nell’altra scheda.</p>
+                    Puoi riprenderlo soltanto con una verifica esplicita che Kinde
+                    associ la sessione corrente allo stesso tentativo originale.
+                    Annullandolo potresti interrompere il tentativo ancora aperto nell’altra scheda.</p>
             )}
             {!needsReload && expired && (
-                <p role="status">La prenotazione non è più valida per verificare l’accesso.
-                    Annullala esplicitamente prima di un nuovo tentativo.</p>
+                <p role="status">La prenotazione è scaduta. Puoi provare a recuperare
+                    espressamente la registrazione originale se la stessa sessione
+                    Kinde risulta ancora attiva; altrimenti annulla il tentativo
+                    senza cancellare i dati ospite.</p>
+            )}
+            {!needsReload && (foreign || expired) && (
+                <>
+                    <button className="btn btn-primary" type="button" disabled={busy}
+                        onClick={recoverOriginalAttempt}>
+                        Riprendi la registrazione verificando Kinde
+                    </button>
+                    <p role="status">Se non esiste più una sessione Kinde valida,
+                        puoi ripetere l’accesso presso Kinde con il tentativo originale.
+                        Non viene creata una nuova prenotazione ospite. Il server
+                        accetterà soltanto l’identità associata alla prima registrazione;
+                        una sessione revocata o scaduta può impedire il recupero.</p>
+                    <button className="btn" type="button" disabled={busy}
+                        onClick={retryOriginalRegistration}>
+                        Riprova Kinde con la registrazione originale
+                    </button>
+                </>
             )}
             {!needsReload && (own || foreign) && (
                 <>
@@ -369,8 +433,8 @@ export function KindeCandidateGuestTransitionGate({
                     Il trasferimento dei progressi non è ancora abilitato.</p>
             )}
             {error && !needsReload && (
-                <p role="alert">Operazione non confermata. I dati locali restano intatti:
-                    verifica la connessione o lo stato della prenotazione prima di riprovare.</p>
+                <p role="alert">Operazione non confermata. I dati locali restano intatti.
+                    {recoveryHint ?? ' Verifica la connessione o lo stato della prenotazione prima di riprovare.'}</p>
             )}
             {error && needsReload && (
                 <p role="alert">Il ricaricamento non è riuscito. La modalità account
