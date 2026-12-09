@@ -107,7 +107,7 @@ export async function inspectKindeGuestReconciliationCandidate({
             const accountArchive = await readLocal(owner);
             if (!scoped()) throw new KindeCandidateBoundaryError();
             const linkedImport = accountArchive?.guestKindeImport;
-            if (linkedImport && (!sameGuestKindeImport(linkedImport, importRecordForEscrow(escrow))
+            if (accountArchive && linkedImport && (!sameGuestKindeImport(linkedImport, importRecordForEscrow(escrow))
                 || accountArchive.consentRevision !== first.principal.healthConsentRevision
                 || !equal(accountArchive.data.legalConsent, first.legalConsent)
                 || accountArchive.cloudIntegrityFence)) {
@@ -115,7 +115,7 @@ export async function inspectKindeGuestReconciliationCandidate({
             }
             // Only a locally linked import may be compared. Absence of that
             // witness is not evidence that the D1 destination is empty.
-            const localAccountComparison = linkedImport
+            const localAccountComparison = accountArchive && linkedImport
                 ? compareKindeGuestBusinessWithLocalAccount(
                     escrow.data, source.data, accountArchive.data, catalog,
                 ) : null;
