@@ -34,6 +34,13 @@ Il confronto fra il vecchio ingresso Firebase/Vercel e il candidato Kinde/Worker
 
 ## CF-03 — revalidazione sorgente guest dopo l'ultimo controllo Kinde (candidato)
 
+**Invariante aggiuntiva nel candidato:** la riapertura account dell'escrow
+distingue una differenza stabile di ciphertext ben formato da un errore
+di lettura, un archivio assente/malformato, consenso ospite revocato o
+modifica concorrente. Gli errori falliscono chiusi e non sono una nuova
+opzione di trasferimento. La verifica di formato non apre l'AEAD senza
+chiave guest e non prova il recupero su D1; nessuna copia viene alterata.
+
 Preflight, staging, mittente receipt-first e readback D1 rileggono le prove locali dopo l'ultimo controllo di rete. Il marker di revoca guest viene ricontrollato nel CAS di staging e subito prima di un nuovo invio: una revoca tardiva non autorizza il batch, ma una ricevuta D1 già esistente può ancora provare l'ACK originale senza ritrasmissione. Il readback distingue guest divergente e account cambiato. La finalizzazione ricontrolla il consenso guest nella transazione che registra il marker durevole; anche il recupero del marker storico verifica nuovamente escrow e stato account dopo il digest guest, senza invalidare le successive modifiche business lecite. Regressioni sintetiche sulla revoca/ciphertext durante l'ultima risposta Kinde, prefisso/completo, staging, receipt-only, revoca nella transazione di finalizzazione ed escrow perso durante la verifica di un marker già salvato. Il digest condiviso confronta i byte IndexedDB anche dopo l'attesa WebCrypto; il primo commit business+journal verifica il consenso guest nella transazione e il retry già staged riconvalida le prove dopo la rete. Nessun purge, cutover, nuovo writer o GO; una revoca simultanea a un HTTP già inviato rimane distinta dalla protezione pre-invio.
 
 Il candidato fitness può montare il dialogo di trasferimento nella PWA completa quando il provider React è configurato esplicitamente con un issuer Kinde per quel flusso. Il bootstrap pubblico lascia tale configurazione assente e continua a mostrare il blocco ospite. La prova browser riusa il bootstrap locale della PWA e usa il Worker e database sintetici separati per verificare consenso account distinto, copie cifrate, conferma esplicita dell’invio e rilettura su un secondo profilo.

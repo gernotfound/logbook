@@ -10,6 +10,7 @@ import { commitLocal } from '../sync/localSnapshotCommit';
 import { assertDurableProjection } from '../sync/localJournalProjectionIntegrity';
 import {
     readGuestKindeSourceCiphertextDigest, assertGuestKindeSourceCiphertextUnchanged,
+    inspectGuestKindeSourceCiphertextStatus,
     isGuestKindeTransferHealthConsentClear,
 } from '../sync/guestKindeSourceCiphertext';
 import { sanitizeDocumentValues } from '../utils/object';
@@ -218,10 +219,9 @@ export async function inspectKindeGuestAccountEscrow({
             || stored.handoff.consentRevision !== expected.healthConsentRevision) {
             throw new KindeCandidateBoundaryError();
         }
-        let source: 'intact' | 'changed-requires-new-choice' = 'intact';
-        try {
-            await assertGuestKindeSourceCiphertextUnchanged(stored.guestCiphertextDigest, scoped);
-        } catch { source = 'changed-requires-new-choice'; }
+        const source = await inspectGuestKindeSourceCiphertextStatus(
+            stored.guestCiphertextDigest, scoped,
+        );
         if (!scoped()) throw new KindeCandidateBoundaryError();
         return {
             kind: 'sealed-account-escrow', source,
