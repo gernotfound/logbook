@@ -297,10 +297,13 @@ export async function retireKindeGuestAccountEscrowExplicitly({
             const escrow = await readGuestKindeAccountEscrow(owner);
             const account = await readLocal(owner);
             if (!scoped()) throw new KindeCandidateBoundaryError();
-            // The independently sealed escrow is also evidence for a completed
-            // no-business registration. Removing it would strand that account's
-            // authenticated marker even though no D1 import was necessary.
-            if (account?.guestKindeImport || account?.guestKindeEmptyRegistration) {
+            // Both the staged import and a confirmed empty registration
+            // depend on this immutable encrypted source escrow. Neither may
+            // be represented as an uncommitted attempt during cancellation.
+            if (account?.guestKindeImport) {
+                throw new Error('Dati guest già importati localmente: annullamento escrow vietato.');
+            }
+            if (account?.guestKindeEmptyRegistration) {
                 throw new Error('Registrazione guest già confermata: annullamento escrow vietato.');
             }
             if (escrow && (escrow.uid !== marker.targetUid
