@@ -498,10 +498,13 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             const source = (await readLocal('guest'))!;
             useAppStore.setState({ userData: source.data, dataOwner: 'guest' });
             markTabSnapshotClean(captureSession(), source.data);
-            const setItem = Storage.prototype.setItem;
-            const interrupted = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+            // The test runner supplies an own-property Storage mock rather than
+            // the browser Storage prototype. Preserve its implementation for other writes.
+            const storageWrite = vi.mocked(localStorage.setItem);
+            const setItem = storageWrite.getMockImplementation()!;
+            storageWrite.mockImplementation((key, value) => {
                 if (key === 'logbook_is_guest' && value === 'false') throw new Error('Synthetic pivot interruption');
-                setItem.call(this, key, value);
+                setItem(key, value);
             });
             try {
                 await expect(inspectKindeGuestReconciliationCandidate({
@@ -509,7 +512,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                     selectAccountAfterReadback: true,
                 })).rejects.toThrow(/Browser storage write failed/);
                 expect(localStorage.getItem('logbook_is_guest')).toBe('true');
-            } finally { interrupted.mockRestore(); }
+            } finally { storageWrite.mockImplementation(setItem); }
             const result = await inspectKindeGuestReconciliationCandidate({
                 ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
                 selectAccountAfterReadback: true,
