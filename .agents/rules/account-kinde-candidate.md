@@ -975,7 +975,7 @@ post-revoca NON sono montati in questo incremento. L'eventuale
 attivazione runtime richiede verifica del lifecycle completo,
 consenso, rights/erasure, browser/provider e KEK indipendente.
 
-### CF-03 — recupero della scheda e ospite senza dati (PR #1755, candidato)
+### CF-03 — recupero della scheda e ospite senza dati (PR #1755, integrata)
 
 Un ospite che ha esplorato la PWA senza creare dati deve potersi
 registrare normalmente. Il ramo candidato non deve fabbricare journal
@@ -1050,9 +1050,12 @@ presenza di veri conflitti business; niente risigillatura implicita,
 doppio writer, CRDT parallelo o cancellazione di copie. Questo
 incremento non finge di avere risolto tali conflitti.
 
-Il codice è sul branch della PR draft #1755, non è integrato in
-`main`, non sblocca il fitness pubblico e richiede gate exact-SHA
-più collaudo Kinde/D1 reale prima del GO.
+La PR #1755 è integrata in `main` dal 09/12/2026
+(`de4be5121cec1a357ed4d91c8db6c900652deaab`, v2.976.0), ma
+non sblocca il fitness pubblico. La classificazione post-ACK è
+un intervento distinto, candidato nella PR draft #1758; né il merge
+precedente né la nuova verifica CI sostituiscono il collaudo Kinde/D1
+reale e il GO fitness del proprietario.
 
 ### CF-03 — import locale account+journal (candidato, non montato)
 
