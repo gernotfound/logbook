@@ -1,6 +1,6 @@
 import { Timestamp, type DocumentData, type Transaction } from 'firebase-admin/firestore';
 import { adminDb } from '../accountDeletion/firebaseAdmin.js';
-import { LEGAL_VERSIONS } from '../../src/lib/legalVersions.js';
+import { LEGAL_VERSIONS } from '../../../../../src/lib/legalVersions.js';
 import { queueHealthDataErasureInTransaction } from './erasure.js';
 
 const CONSENT_COLLECTION = 'health_consent_withdrawals';

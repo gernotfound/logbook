@@ -38,7 +38,7 @@ function query(filters: Array<[string, string, unknown]> = [], sorted = false): 
   };
 }
 
-vi.mock('../../../server/accountDeletion/firebaseAdmin', () => ({
+vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', () => ({
   adminDb: () => ({
     collection: (name: string) => ({
       ...query(),
@@ -72,7 +72,7 @@ vi.mock('../../../server/accountDeletion/firebaseAdmin', () => ({
   }),
   adminAuth: () => ({}),
 }));
-import { acquireDeletionLease, listRecoverableDeletionJobs } from '../../../server/accountDeletion/jobStore';
+import { acquireDeletionLease, listRecoverableDeletionJobs } from '../../fixtures/firebaseReplica/server/accountDeletion/jobStore';
 
 describe('account deletion recovery fairness', () => {
   beforeEach(() => {

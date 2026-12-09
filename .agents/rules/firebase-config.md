@@ -50,7 +50,7 @@ Le chiavi Firebase Web sono configurazione pubblica inclusa nel bundle client; l
 
 ## Eliminazione account in Firebase Authentication
 
-Il lifecycle supportato è **server-mediated**: il job trusted elimina dati e chiave account prima di eliminare la Firebase Auth identity con Admin SDK (`server/accountDeletion/jobStore.ts`). **VERIFY provider:** la console Firebase Auth può consentire separatamente la cancellazione self-service degli utenti. Se è abilitata, una chiamata client SDK/API diretta può eliminare l'identità senza la prova di completamento del job trusted; il solo pulsante della PWA non è una protezione sufficiente. Trattare questa configurazione come rischio di dati orfani prima del rilascio pubblico, valutare disabilitazione della cancellazione self-service (non della registrazione) e verificare il percorso Admin e i failure path prima di qualunque cambiamento live. Lo stato osservato e il razionale operativo sono nel [registro servizi esterni](../../docs/operations/external-services-register.md). Non considerare la policy provider già corretta finché non è effettivamente cambiata e collaudata.
+Il lifecycle supportato è **server-mediated**: il job trusted elimina dati e chiave account prima di eliminare la Firebase Auth identity con Admin SDK (`tests/fixtures/firebaseReplica/server/accountDeletion/jobStore.ts`). **VERIFY provider:** la console Firebase Auth può consentire separatamente la cancellazione self-service degli utenti. Se è abilitata, una chiamata client SDK/API diretta può eliminare l'identità senza la prova di completamento del job trusted; il solo pulsante della PWA non è una protezione sufficiente. Trattare questa configurazione come rischio di dati orfani prima del rilascio pubblico, valutare disabilitazione della cancellazione self-service (non della registrazione) e verificare il percorso Admin e i failure path prima di qualunque cambiamento live. Lo stato osservato e il razionale operativo sono nel [registro servizi esterni](../../docs/operations/external-services-register.md). Non considerare la policy provider già corretta finché non è effettivamente cambiata e collaudata.
 
 ## App Check — reCAPTCHA Enterprise
 
@@ -83,7 +83,7 @@ Leggere [Archivio e cifratura](secure-storage.md) per ADK, `CLOUD_ACCOUNT_KEK_V1
 
 ## Firebase Admin — test e residui IAM
 
-`server/accountDeletion/firebaseAdmin.ts` usa `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL` e `FIREBASE_ADMIN_PRIVATE_KEY` soltanto nel contratto server legacy verificato dai test. Non predisporli per il backend attuale, non committare valori e non esporli con `VITE_`. Eventuali service account o ruoli Google Cloud ancora esistenti richiedono censimento presso Google e autorizzazione distinta per la revoca.
+`tests/fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin.ts` usa `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL` e `FIREBASE_ADMIN_PRIVATE_KEY` soltanto nel contratto server legacy verificato dai test. Non predisporli per il backend attuale, non committare valori e non esporli con `VITE_`. Eventuali service account o ruoli Google Cloud ancora esistenti richiedono censimento presso Google e autorizzazione distinta per la revoca.
 
 ## Contratto `.env.example`
 

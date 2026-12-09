@@ -26,14 +26,14 @@ const mocked = vi.hoisted(() => {
   };
 });
 
-vi.mock('../../../server/accountDeletion/jobStore', () => mocked);
+vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/jobStore', () => mocked);
 
 import {
   ACCOUNT_DELETION_INTERACTIVE_BUDGET_MS,
   ACCOUNT_DELETION_INTERACTIVE_SAFETY_BUFFER_MS,
-} from '../../../server/accountDeletion/budget';
-import { processAccountDeletion } from '../../../server/accountDeletion/runner';
-import { PRIVATE_ACCOUNT_COLLECTIONS } from '../../../server/accountDeletion/types';
+} from '../../fixtures/firebaseReplica/server/accountDeletion/budget';
+import { processAccountDeletion } from '../../fixtures/firebaseReplica/server/accountDeletion/runner';
+import { PRIVATE_ACCOUNT_COLLECTIONS } from '../../fixtures/firebaseReplica/server/accountDeletion/types';
 
 describe('M7 native account deletion runner', () => {
   beforeEach(() => {

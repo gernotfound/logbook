@@ -103,6 +103,8 @@ it.each([
   sourceAtRepoRoot('src/contexts/AuthContext.tsx'),
   sourceAtRepoRoot('api/account-deletion.ts'),
   sourceAtRepoRoot('server/accountDeletion/runner.ts'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/server/accountDeletion/runner.ts'),
+  sourceAtRepoRoot('tests/fixtures/firebaseReplica/server/healthConsent/erasure.ts'),
   sourceAtRepoRoot('server/accountDeletion/nested/cleanup.mjs'),
   sourceAtRepoRoot('api/deletion/legacy.ts'),
   sourceAtRepoRoot('src/lib/db.ts?rollup-module'),

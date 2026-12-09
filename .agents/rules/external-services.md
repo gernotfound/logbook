@@ -56,6 +56,17 @@ Il repository è pubblico.
 
 ### Firebase / Google Cloud
 
+**Inventario live del 09/12/2026.** Il vecchio endpoint `thelogbook.web.app`
+ha caricato la PWA legacy in due profili browser. L’origin Cloudflare
+`thelogbook.me` ha caricato l’ingresso Kinde e un bundle distinto. La
+console Firebase mostra Rules Firestore pubblicate, sette indici composti
+abilitati e App Check applicato a Firestore, Authentication e Realtime
+Database. Il pool GitHub Workload Identity e i ruoli dei due deployer
+Firestore e Hosting risultano ancora presenti. Trattare l’endpoint legacy
+come consumer potenziale per la dismissione delle protezioni. L’ultimo
+checkpoint di disabilitazione Hosting sotto riportato è storico.
+[Endpoint Firebase](https://thelogbook.web.app/) · [Endpoint Cloudflare](https://thelogbook.me/)
+
 Firebase Hosting, Firebase Authentication, Firestore, Firebase Admin e App Check sono boundary distinti anche quando condividono lo stesso progetto Google Cloud. Il precedente frontend/PWA era servito da Firebase Hosting statico sul piano Spark, site ID `thelogbook`, **disabilitato il 12/11/2026 secondo output CLI fornito**. Il frontend candidato Cloudflare Workers Static Assets risulta già distribuito sul Worker `thelogbook-frontend` secondo l'inventario provider; la decisione del 14/11/2026 autorizza l'origin `thelogbook.me` come unico sito pubblico di sviluppo, non il GO funzionale della PWA. La route Custom Domain `thelogbook.me`, il certificato assegnato e la disabilitazione effettiva di `workers.dev`/preview sono stati letti sul provider il 14/11/2026; il successo del deployment e dello smoke HTTP resta una verifica separata per ogni SHA. Functions/Scheduler Firebase non fanno parte dell'architettura.
 
 - Seguire `.agents/rules/firebase-config.md` per contratti env client/server, App Check e Rules.
