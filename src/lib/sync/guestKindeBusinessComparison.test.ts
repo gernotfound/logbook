@@ -3,7 +3,15 @@ import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { compareKindeGuestBusinessSnapshots } from './guestKindeBusinessComparison';
 
-const catalog = { exercises: [], foods: [] } as unknown as CachedGlobalCatalog;
+const catalog: CachedGlobalCatalog = {
+    manifest: {
+        version: 'cf03-synthetic', updatedAt: '2026-12-09T00:00:00.000Z',
+        schemaVersion: 1,
+        docRefs: { exercises: 'synthetic/exercises', foods: 'synthetic/foods' },
+        itemCounts: { exercises: 0, foods: 0 },
+    },
+    exercises: [], foods: [], cachedAt: Date.parse('2026-12-09T00:00:00.000Z'),
+};
 const snapshot = (patch: Partial<UserData> = {}): UserData =>
     UserDataSchema.parse({ ...patch }) as UserData;
 const workout = (id: string, date: string, routineName = 'Prova') => ({
