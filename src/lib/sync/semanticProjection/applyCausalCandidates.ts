@@ -38,7 +38,7 @@ export function deleteBarrier(stamp: FieldStamp | undefined): VectorClock | unde
     return stamp.deleted ? stamp.clock : undefined;
 }
 
-export function requiredAncestorClock(stamp: FieldStamp): VectorClock {
+function requiredAncestorClock(stamp: FieldStamp): VectorClock {
     const barrier = deleteBarrier(stamp);
     return barrier ? mergeVectors(stamp.clock, barrier) : stamp.clock;
 }
@@ -138,7 +138,7 @@ export function canonicalStamp(stamp: FieldStamp): FieldStamp {
     };
 }
 
-export type CapturedDescendant = {
+type CapturedDescendant = {
     key: string;
     path: string[];
     stamp: FieldStamp;
