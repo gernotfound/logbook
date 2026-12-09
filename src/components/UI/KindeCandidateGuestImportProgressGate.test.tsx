@@ -435,6 +435,26 @@ describe('Kinde candidate guest D1 progress gate', () => {
         },
     );
 
+    it('blocks automatic re-send when the guest changed after an authenticated D1 prefix', async () => {
+        const guest = 'tlb-sealed:v1:guest-changed-after-prefix';
+        const escrow = 'tlb-sealed:v1:original-guest-copy';
+        await set(GUEST_KEY, guest);
+        await set(ESCROW_KEY, escrow);
+        vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValueOnce({
+            kind: 'account-prefix-confirmed-guest-diverged', revision: 4,
+            confirmedDocumentCount: 3, remainingDocumentCount: 4,
+            remainingBatchCount: 1,
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe(guest);
+        expect(await get(ESCROW_KEY)).toBe(escrow);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+    });
+
     it('holds the account editor closed if durable D1 finalization is not verified', async () => {
         const guest = 'tlb-sealed:v1:preserved-guest';
         await set(GUEST_KEY, guest);
