@@ -731,6 +731,33 @@ export function useKindeAccountSession({
         }
     };
 
+    const finalizeCandidateHealthLocalErasure = async () => {
+        if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
+            || !canAct() || (view.phase !== 'consent-suspended' && view.phase !== 'email-unverified')
+            || view.principal.healthConsentRevision !== 2) {
+            throw new KindeCandidateBoundaryError();
+        }
+        const session = observed.current;
+        if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
+        const current = () => viewIsCurrent() && session.stillCurrent();
+        const expected = {
+            uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
+            healthConsentRevision: 1 as const,
+        };
+        busyRef.current = true;
+        setBusy(true);
+        try {
+            const { finalizeKindeCandidateHealthLocalErasure: finalize } =
+                await import('../../lib/auth/kindeCandidateWithdrawal');
+            if (!current()) throw new KindeCandidateBoundaryError();
+            await finalize({ expected, stillCurrent: current });
+            if (!current()) throw new KindeCandidateBoundaryError();
+        } finally {
+            busyRef.current = false;
+            if (mounted.current) setBusy(false);
+        }
+    };
+
     /**
      * Rights-only export does not use a device vault or a fitness grant. It
      * remains available with a previously accepted but unverified email only
@@ -874,7 +901,8 @@ export function useKindeAccountSession({
         manageCandidateReplicaRetirement, manageCandidateReplicaCancellation,
         prepareCandidateBackup, prepareCandidateRetiredReplicaEvidence,
         restoreCandidateBackup,
-        withdrawCandidateConsent, reconcileCandidateWithdrawal, prepareCandidateRightsJson, startCandidateAccountDeletion, verifyCandidateAccountDeletion,
+        withdrawCandidateConsent, reconcileCandidateWithdrawal, finalizeCandidateHealthLocalErasure,
+        prepareCandidateRightsJson, startCandidateAccountDeletion, verifyCandidateAccountDeletion,
         retry: async () => { if (canAct()) await refresh(); },
     };
 }

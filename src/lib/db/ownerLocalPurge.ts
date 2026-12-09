@@ -2,7 +2,8 @@ import { del, get } from 'idb-keyval';
 import { lockVault } from '../sync/secureArchiveSession';
 import {
     beginLocalPurge, cancelUnstartedLocalPurge, isLocalPurgeIncomplete,
-    isLocalPurgePending, markLocalPurgeComplete,
+    LocalPurgePendingError, markLocalPurgeComplete, promoteHealthLocalPurgeToAccount,
+    readLocalPurgeScope, type LocalPurgeScope,
 } from '../sync/localPurgeFence';
 import { deviceVaultKeyId } from '../sync/secureArchiveKeys';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
@@ -21,7 +22,7 @@ const LOCAL_PURGE_MAX_PASSES = 6;
 // active, separately authorized guest→account handoff.
 const GUEST_AUTH_INTENT = 'guest_migration_intent_v1';
 
-function collectLocalPurgeKeys(owner: string): Set<string> {
+function collectLocalPurgeKeys(owner: string, scope: LocalPurgeScope): Set<string> {
     const keys = new Set<string>();
     // Redirects belong to Auth and are never deleted by owner archive purge.
     if (owner === 'guest') {
@@ -31,17 +32,19 @@ function collectLocalPurgeKeys(owner: string): Set<string> {
     }
 
     const prefix = 'logbook:v2:' + owner + ':';
+    const healthWithdrawal = prefix + 'health-consent-withdrawal';
     for (const storageKey of stableStorageKeyInventory('Inventario localStorage modificato durante la pulizia.')) {
         if (storageKey.startsWith(prefix) && !storageKey.endsWith(':account-deletion')
-            && !storageKey.endsWith(':secure-vault-control')) {
+            && !storageKey.endsWith(':secure-vault-control')
+            && !(scope === 'health' && storageKey === healthWithdrawal)) {
             keys.add(storageKey);
         }
     }
     return keys;
 }
 
-function remainingLocalPurgeKeys(owner: string): Set<string> {
-    const candidates = collectLocalPurgeKeys(owner);
+function remainingLocalPurgeKeys(owner: string, scope: LocalPurgeScope): Set<string> {
+    const candidates = collectLocalPurgeKeys(owner, scope);
     const remaining = new Set<string>();
     for (const storageKey of candidates) {
         if (localStorage.getItem(storageKey) !== null) remaining.add(storageKey);
@@ -52,19 +55,20 @@ function remainingLocalPurgeKeys(owner: string): Set<string> {
 type PurgeGate = {
     preflight: () => Promise<void>;
     afterFence: () => Promise<void>;
+    allowHealthUpgrade?: true;
     /** Recheck after every asynchronous deletion before touching shared data. */
     assertStillSafe?: () => void;
 };
 
 function purgeOwnerStorageKeys(
-    owner: string, initialGuestIntent: string | null, gate?: PurgeGate,
+    owner: string, initialGuestIntent: string | null, scope: LocalPurgeScope, gate?: PurgeGate,
 ): void {
     const failures: unknown[] = [];
     let remaining = new Set<string>();
     try {
         for (let pass = 0; pass < LOCAL_PURGE_MAX_PASSES; pass++) {
             gate?.assertStillSafe?.();
-            const keys = collectLocalPurgeKeys(owner);
+            const keys = collectLocalPurgeKeys(owner, scope);
             for (const storageKey of keys) {
                 gate?.assertStillSafe?.();
 
@@ -78,11 +82,11 @@ function purgeOwnerStorageKeys(
                     failures.push(error);
                 }
             }
-            remaining = remainingLocalPurgeKeys(owner);
+            remaining = remainingLocalPurgeKeys(owner, scope);
             if (remaining.size === 0) break;
         }
 
-        remaining = remainingLocalPurgeKeys(owner);
+        remaining = remainingLocalPurgeKeys(owner, scope);
         if (remaining.size > 0) {
             failures.push(new Error(`Pulizia locale incompleta: restano ${remaining.size} chiavi del proprietario.`));
         }
@@ -117,37 +121,50 @@ async function purgeOwnerVaultCredentials(owner: string, gate?: PurgeGate): Prom
     }
 }
 
-export async function purgeOwnerLocalData(owner: string, resumeOnly = false, gate?: PurgeGate) {
+export async function purgeOwnerLocalData(
+    owner: string, resumeOnly = false, gate?: PurgeGate, scope: LocalPurgeScope = 'owner',
+) {
     if (typeof navigator === 'undefined' || !navigator.locks?.request) {
         throw new Error('Coordinamento sicuro multi-scheda non disponibile: pulizia locale sospesa.');
     }
     return navigator.locks.request('thelogbook:secure-archive:' + owner, { mode: 'exclusive' }, async () => {
-        // A second tab must not purge newly activated guest data after the
-        // previous generation's deletion was already completed.
-        if (isLocalPurgePending(owner) && !isLocalPurgeIncomplete(owner)) {
-            // A retired owner needs no further purge. Before invoking an
-            // afterFence callback that may sign out Auth, reject a different
-            // identity that became active since the original purge.
+        const previousScope = readLocalPurgeScope(owner);
+        const previouslyIncomplete = isLocalPurgeIncomplete(owner);
+        if (resumeOnly && !previouslyIncomplete) return;
+        const upgradeToAccount = previousScope === 'health' && scope === 'owner'
+            && !resumeOnly && gate?.allowHealthUpgrade === true;
+        if ((scope === 'health' && (!gate || owner === 'guest'))
+            || (previousScope && previousScope !== scope && !upgradeToAccount)) {
+            throw new LocalPurgePendingError();
+        }
+        if (previousScope === scope && !previouslyIncomplete) {
+            if (scope === 'health' && gate) await gate.preflight();
             gate?.assertStillSafe?.();
             if (gate) await gate.afterFence();
             return;
         }
-        if (resumeOnly && !isLocalPurgeIncomplete(owner)) return;
-        const previouslyIncomplete = isLocalPurgeIncomplete(owner);
-        if (!previouslyIncomplete && gate) await gate.preflight();
-        beginLocalPurge(owner);
-        if (gate) {
-            try {
-                // The preflight can await journal/storage work. Recheck the
-                // current identity before afterFence can invalidate Auth.
-                gate.assertStillSafe?.();
-                await gate.afterFence();
-            } catch (error) {
-                // No deletion occurred yet. Restore write access only if this
-                // invocation created the fence; a previous interrupted purge
-                // must remain fenced for recovery.
-                if (!previouslyIncomplete) cancelUnstartedLocalPurge(owner);
-                throw error;
+        // Health-only cleanup requires a fresh proof under the vault lock,
+        // including retry. A separate account receipt may supersede this fence.
+        if (gate && (!previouslyIncomplete || scope === 'health' || upgradeToAccount)) {
+            await gate.preflight();
+        }
+        if (upgradeToAccount && gate) {
+            // The archive was already fenced. Keep that fence if the account
+            // authorization changes before the account purge can take over.
+            gate.assertStillSafe?.();
+            await gate.afterFence();
+            gate.assertStillSafe?.();
+            promoteHealthLocalPurgeToAccount(owner);
+        } else {
+            beginLocalPurge(owner, scope);
+            if (gate) {
+                try {
+                    gate.assertStillSafe?.();
+                    await gate.afterFence();
+                } catch (error) {
+                    if (!previouslyIncomplete) cancelUnstartedLocalPurge(owner);
+                    throw error;
+                }
             }
         }
         gate?.assertStillSafe?.();
@@ -189,7 +206,7 @@ export async function purgeOwnerLocalData(owner: string, resumeOnly = false, gat
         }
         gate?.assertStillSafe?.();
 
-        purgeOwnerStorageKeys(owner, initialGuestIntent, gate);
+        purgeOwnerStorageKeys(owner, initialGuestIntent, scope, gate);
         gate?.assertStillSafe?.();
         await purgeOwnerVaultCredentials(owner, gate);
 

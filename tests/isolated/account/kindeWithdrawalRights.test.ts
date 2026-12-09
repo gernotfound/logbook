@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { get, set } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../src/lib/firebase', () => {
@@ -9,7 +10,14 @@ import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixtu
 import healthErasureWorker from '../../../cloudflare/jobs/health-erasure-worker.mjs';
 import { readKindeCandidateIdentity } from '../../../src/lib/auth/kindeCandidateIdentity';
 import { KindeCandidateBoundaryError, readKindeCandidateAccess } from '../../../src/lib/auth/kindeCandidateClient';
-import { readKindeCandidateWithdrawalMarker, reconcileKindeCandidateWithdrawal, withdrawKindeCandidateHealthConsent } from '../../../src/lib/auth/kindeCandidateWithdrawal';
+import {
+    finalizeKindeCandidateHealthLocalErasure, readKindeCandidateWithdrawalMarker,
+    reconcileKindeCandidateWithdrawal, withdrawKindeCandidateHealthConsent,
+} from '../../../src/lib/auth/kindeCandidateWithdrawal';
+import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
+import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
+import { isLocalPurgeIncomplete, readLocalPurgeScope } from '../../../src/lib/sync/localPurgeFence';
+import { deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';
 import { withKindeCandidateRightsKey } from '../../../src/lib/auth/kindeCandidateRightsKey';
 import { isKindeAccountLocalFitnessClear } from '../../../src/lib/sync/kindeOwnerLocalFitnessFence';
 import { uid, owner, expected, marker, browser, provisionKey, installWithdrawalWebLocks } from './kindeWithdrawalRightsFixture';
@@ -358,7 +366,7 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
     });
 
 
-    it('recovers a lost reply after genuine D1 terminal erasure advances only the consent generation', async () => {
+    it('reconciles genuine terminal erasure and verifies health-only archive removal across interruption', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -374,6 +382,18 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
                 ...client, expected, confirmsErasure: true,
             })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(readKindeCandidateWithdrawalMarker(uid)).toBe('pending');
+
+            const archive = 'logbook:v2:' + owner;
+            const snapshot = archive + ':draft';
+            const otherOwner = 'logbook:v2:user:k_' + 'B'.repeat(43);
+            const guestArchive = 'logbook:v2:guest';
+            const deviceKey = deviceVaultKeyId(owner);
+            await Promise.all([archive, otherOwner, guestArchive, deviceKey]
+                .map(key => set(key, 'synthetic ciphertext')));
+            localStorage.setItem(snapshot, 'encrypted draft');
+            await expect(finalizeKindeCandidateHealthLocalErasure({ ...client, expected })).rejects.toThrow();
+            expect(await get(archive)).toBe('synthetic ciphertext');
+            expect(readLocalPurgeScope(owner)).toBeNull();
 
             const scheduledEnv = {
                 ...fixture.env, CF06_ERASURE_RUN_ENABLED: 'enabled',
@@ -403,10 +423,42 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
             expect(destructivePosts).toBe(1);
             expect(isKindeAccountLocalFitnessClear(owner, 2)).toBe(false);
             expect((await fixture.call(uid, '/v1/cloud-key/sync')).response.status).not.toBe(200);
-            // Repeated verification remains read-only even after terminal proof.
-            await expect(reconcileKindeCandidateWithdrawal({ ...client, expected }))
-                .resolves.toEqual({ kind: 'withdrawal-proven' });
+            // Reconciliation alone is still read-only even after terminal proof.
+            expect(await get(archive)).toBe('synthetic ciphertext');
+            const remove = localStorage.removeItem.bind(localStorage);
+            const failDraft = vi.spyOn(localStorage, 'removeItem').mockImplementation(key => {
+                if (key === snapshot) throw new Error('device storage interrupted');
+                remove(key);
+            });
+            await expect(finalizeKindeCandidateHealthLocalErasure({ ...client, expected })).rejects.toThrow();
+            failDraft.mockRestore();
+            expect(await get(archive)).toBeUndefined();
+            expect(await get(deviceKey)).toBe('synthetic ciphertext');
+            expect(readLocalPurgeScope(owner)).toBe('health');
+            expect(isLocalPurgeIncomplete(owner)).toBe(true);
+            expect(localStorage.getItem(snapshot)).toBe('encrypted draft');
+            await expect(resumeInterruptedLocalPurge(owner)).rejects.toThrow();
+            expect(localStorage.getItem(snapshot)).toBe('encrypted draft');
+            const noRecoveryEvidence = browser(fixture, (path, response) => path === '/v1/consent/status'
+                ? Response.json({ error: 'unavailable' }, { status: 503 }) : response);
+            await expect(finalizeKindeCandidateHealthLocalErasure({ ...noRecoveryEvidence, expected }))
+                .rejects.toThrow();
+            expect(await get(deviceKey)).toBe('synthetic ciphertext');
+            await expect(finalizeKindeCandidateHealthLocalErasure({ ...client, expected })).resolves.toBeUndefined();
+            expect(await get(deviceKey)).toBeUndefined();
+            expect(await get(otherOwner)).toBe('synthetic ciphertext');
+            expect(await get(guestArchive)).toBe('synthetic ciphertext');
+            expect(localStorage.getItem(snapshot)).toBeNull();
+            expect(localStorage.getItem(marker)).toBe('withdrawn');
+            expect(readLocalPurgeScope(owner)).toBe('health');
+            expect(isLocalPurgeIncomplete(owner)).toBe(false);
+            expect(isKindeAccountLocalFitnessClear(owner, 2)).toBe(false);
             expect(destructivePosts).toBe(1);
+            // The independently authorized full account boundary can supersede.
+            await purgeCompletedAccountLocalData(owner);
+            expect(readLocalPurgeScope(owner)).toBe('owner');
+            expect(localStorage.getItem(marker)).toBeNull();
+            expect(await get(guestArchive)).toBe('synthetic ciphertext');
         } finally { fixture.close(); }
     });
 

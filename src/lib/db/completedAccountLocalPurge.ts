@@ -11,6 +11,7 @@ export async function purgeCompletedAccountLocalData(owner: string, isCurrent: (
         assertPurgeIdentitySafe(owner, false);
     };
     return purgeOwnerLocalData(owner, false, {
+        allowHealthUpgrade: true,
         preflight: async () => { assertOwnerStillInactive(); },
         // Runs even when resuming an already-fenced, interrupted purge.
         afterFence: async () => { assertOwnerStillInactive(); },

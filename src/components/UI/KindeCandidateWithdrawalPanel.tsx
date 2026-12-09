@@ -20,13 +20,14 @@ export function KindeCandidateWithdrawalPanel({
     session: Session; allowBackup?: boolean; allowWithdrawal?: boolean;
 }) {
     const uid = 'principal' in session.view ? session.view.principal.uid : '';
-    const terminalErasure = session.view.phase === 'consent-suspended'
+    const terminalErasure = (session.view.phase === 'consent-suspended' || session.view.phase === 'email-unverified')
         && session.view.principal.healthConsentRevision === 2;
     const [marker, setMarker] = useState<KindeCandidateWithdrawalMarker>(
         () => readKindeCandidateWithdrawalMarker(uid),
     );
     const [confirmedErasure, setConfirmedErasure] = useState(false);
     const [phase, setPhase] = useState<Phase>('idle');
+    const [localPurge, setLocalPurge] = useState<'idle' | 'working' | 'complete' | 'error'>('idle');
     const busy = useRef(false);
     const mounted = useRef(false);
 
@@ -75,10 +76,21 @@ export function KindeCandidateWithdrawalPanel({
         }).finally(() => { busy.current = false; });
     };
 
+    const cleanDevice = () => {
+        if (!terminalErasure || marker === 'invalid' || busy.current || session.busy) return;
+        busy.current = true;
+        setLocalPurge('working');
+        void session.finalizeCandidateHealthLocalErasure().then(() => {
+            if (mounted.current) setLocalPurge('complete');
+        }).catch(() => {
+            if (mounted.current) setLocalPurge('error');
+        }).finally(() => { busy.current = false; });
+    };
+
     const canOfferBackup = allowWithdrawal && allowBackup && marker === 'none' && phase !== 'working'
         && phase !== 'pending' && phase !== 'confirmed';
-    const inFlight = phase === 'working' || session.busy;
-    if (!allowWithdrawal && marker === 'none') return null;
+    const inFlight = phase === 'working' || localPurge === 'working' || session.busy;
+    if (!allowWithdrawal && marker === 'none' && !terminalErasure) return null;
     return (
         <section aria-label="Gestione del consenso sanitario">
             {canOfferBackup && <KindeCandidateBackupPanel session={session} />}
@@ -142,6 +154,18 @@ export function KindeCandidateWithdrawalPanel({
                     <p role="status">{terminalErasure
                         ? 'Cancellazione sanitaria completata e attestata dal server. Le funzioni fitness restano sospese.'
                         : 'Revoca attestata dal server. La cancellazione è stata accodata o avviata: non è confermato che sia completa.'}</p>
+                )}
+                {terminalErasure && marker !== 'invalid' && localPurge !== 'complete' && (
+                    <button type="button" className="btn btn-danger" disabled={inFlight} onClick={cleanDevice}>
+                        Rimuovi i dati sanitari da questo dispositivo
+                    </button>
+                )}
+                {localPurge === 'complete' && (
+                    <p role="status">I dati sanitari di questo account sono stati rimossi dal dispositivo.
+                        Il consenso resta revocato.</p>
+                )}
+                {localPurge === 'error' && (
+                    <p role="alert">La rimozione locale non è confermata. Puoi riprovare con la stessa sessione.</p>
                 )}
                 {phase === 'error' && marker === 'none' && (
                     <p role="alert">Non è stato possibile avviare la revoca.
