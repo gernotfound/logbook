@@ -18,7 +18,7 @@ Readback **Cloudflare in sola lettura** il 5 dicembre: esistono quattro Worker T
 
 ## Problema dimostrato e fonti
 
-Le coppie [Privacy statica](../../public/privacy.html) / [Privacy React](../../src/pages/PrivacyPolicy.tsx) e [Termini statici](../../public/terms.html) / [Termini React](../../src/pages/TermsAndConditions.tsx) sono coerenti nel raccontare un prodotto **completo**, ma il [contratto del repository](../../AGENTS.md) e il [quadro operativo](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md) indicano il frontend pubblico ancora **identity-only** per l'account. Il codice dei componenti non prova quanto il sito sia raggiungibile o quali funzioni un utente reale possa effettivamente esercitare.
+Le coppie [Privacy statica](../../public/privacy.html) / [Privacy React](../../src/pages/PrivacyPolicy.tsx) e [Termini statici](../../public/terms.html) / [Termini React](../../src/pages/TermsAndConditions.tsx) sono coerenti nel raccontare un prodotto **completo**, ma il [contratto del repository](../../AGENTS.md) e il [guida operativa](../operations/current-guide.md) indicano il frontend pubblico ancora **identity-only** per l'account. Il codice dei componenti non prova quanto il sito sia raggiungibile o quali funzioni un utente reale possa effettivamente esercitare.
 
 | Affermazione riscontrata nei testi | Evidenza contraria o mancante | Proposta da verificare tecnicamente e sottoporre a revisione legale |
 |---|---|---|
