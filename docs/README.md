@@ -9,7 +9,7 @@ L'inventario va ricavato dall'albero GitHub di `main` a ogni audit, includendo i
 | Famiglia | Dove iniziare | Ruolo e limite |
 |---|---|---|
 | Istruzioni e contratti normativi | [`AGENTS.md`](../AGENTS.md), [`.agents/rules/`](../.agents/rules/account-lifecycle.md) tramite la mappa in AGENTS | Processo e invarianti, non prove di implementazione |
-| Architettura e operazioni | [ADR](architecture/cloudflare-provider-seams.md), [guida corrente](operations/current-guide.md), [registri storici](operations/cloudflare-current-state.md) | Decisioni tecniche vs checkpoint datati; il provider live resta indipendente |
+| Architettura e operazioni | [ADR](architecture/cloudflare-provider-seams.md), [guida corrente](operations/current-guide.md), [registro dei servizi](operations/external-services-register.md) | Decisioni tecniche vs checkpoint datati; il provider live resta indipendente |
 | Contratti dei Worker e dei prototipi | [API privata](../cloudflare/api/README.md), [job CF-06](../cloudflare/jobs/README.md), [banco CF-00](../cloudflare/cf00/README.md) | Specifiche del candidato e test, non permessi di esercizio |
 | Compliance e testi pubblici | [indice completo del dossier](compliance/README.md), [confronto informative/runtime](compliance/public-notice-runtime-reconciliation.md) | Bozze e decisioni da approvare; pagine pubbliche verificate nel codice e runtime |
 | Test, PR, issue e automazioni | [indice test](../tests/README.md), [template PR](../.github/pull_request_template.md), [template issue](../.github/ISSUE_TEMPLATE/ai-ready.md), [#1063](https://github.com/gernotfound/logbook/issues/1063) | Contratti di prova e stato GitHub, non dimostrazione di deploy |
@@ -52,18 +52,14 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 
 | Documento | Stato | Per quale attività |
 |---|---|---|
-| [Registro servizi esterni](operations/external-services-register.md) | Evidenze storiche dei fornitori, con checkpoint 0022 superato; **non** dashboard provider | Decisioni datate, senza duplicare il rilascio corrente |
-| [Setup Kinde](operations/kinde-auth-setup.md) | Procedure di onboarding e checkpoint datati; non prova del tenant corrente | Configurazione provider, previa verifica live |
+| [Registro servizi esterni](operations/external-services-register.md) | Perimetro e controlli stabili, non dashboard live | Dipendenze e fonti di verità dei provider |
+| [Setup Kinde](operations/kinde-auth-setup.md) | Guida di configurazione e verifiche, senza diario dei deploy | OAuth, Google e password; stato live da verificare |
 | [Guida operativa breve](operations/current-guide.md) | Ingresso corrente, fonti di prova e controlli minimi prima di agire | Piano e accettazione unici #1063 |
-| [Checkpoint Cloudflare](operations/cloudflare-current-state.md) | Registro storico fermo alla 0022; la 0023 risulta applicata nel readback del 04/12/2026, riportato nella guida corrente | Ricostruzione delle prove senza confondere le date con lo stato presente |
 | [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery (#1063) |
-| [Decisione e prove di recupero D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove, nessun restore autorizzato | Restore sicuro e chiavi (#1063) |
-| [Archivio migrazione Cloudflare](operations/cloudflare-workers-migration.md) | Checkpoint e procedure datate **non operative**; non usarli come guida corrente o SQL da ripetere | Consultare solo per ricostruire motivazioni e failure path; per le operazioni leggere la guida corrente e i contratti specialistici |
+| [Continuità e Recovery D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove; rollback storico D1 ritirato | Custodia chiavi, continuità e registro Recovery (#1063) |
 | [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida con matrice G52–G56: test Chromium con due build dello stesso candidato, WebKit simulato; collaudi Safari/iOS fisici separati | UI pubblica/candidata, PWA update, accessibilità, browser e multi-dispositivo |
-| [Fattibilità piani Free](operations/cf00-free-capacity.md) | Modello e quote a checkpoint datato; capacità del fitness da dimostrare | Workers/D1/Kinde Free e gate B1–B5 |
 | [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Piano e condizioni di apertura del registro; non autorizzazione al rilascio | Preflight CF-03/08 e arresto sicuro |
 | [Riconciliazione erasure CF-06](operations/cf06-deletion-receipt-and-reconciliation.md) | Preflight aggiornato al ledger 23/5; nessun GO per cancellazioni live | Ricevute, retry e recupero dopo errori |
-| [Audit sicurezza edge CF-07](operations/cf07-edge-security-audit-20261130.md) | Audit datato, non prova dell'attuale configurazione Cloudflare | Protezioni e limiti del gateway |
 
 ## Diagnostica
 

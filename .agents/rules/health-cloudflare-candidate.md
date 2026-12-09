@@ -48,7 +48,7 @@ non può essere automatizzata da un link o da un test: il titolare decide
 con conferma separata, il marker locale blocca prima del POST e soltanto
 una prova SQL terminale più il registro indipendente possono attestare
 l'erasure. La PR/CI non sono prova del runtime Cloudflare; vedere il
-[quadro operativo](../../docs/operations/cloudflare-current-state.md).
+[guida operativa](../../docs/operations/current-guide.md).
 
 ## CF-06 — Confine fra revoca salute e cancellazione account
 

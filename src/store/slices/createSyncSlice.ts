@@ -8,7 +8,7 @@ import type { AppState } from '../useAppStore';
 import { captureSession, invalidateSession, isActiveGuestSession, isCurrentSession } from '../../lib/sync/session';
 import { commitDomainOperations, readLocal, revertRejectedConsent, WorkoutIntentConflictError } from '../../lib/sync/localRepository';
 import { releaseCommittedWorkoutSlot } from '../../lib/sync/workoutDeviceIntent';
-import { findPendingAccountDeletion, isAccountDeletionPending } from '../../lib/sync/accountGate';
+import { relevantDeletionPending, shouldPreserveDeletionRecoveryView } from './syncDeletionGuards';
 import { UserDataSchema } from '../../lib/schema';
 import { isUpdateRequiredError } from '../../lib/schemaEvolution';
 import { applyDomainOperations, type DomainOperationBatch } from '../../lib/sync/domainOperations';
@@ -69,41 +69,6 @@ const updateRequiredMessage = (error: unknown) => error instanceof Error
     ? error.message
     : 'Questi dati sono stati scritti da una versione più recente di TheLogBook. Aggiorna l’app prima di continuare.';
 const updateRequiredResult = (message: string): SyncResult => ({ ok: false, status: 'failed', error: new Error(message) });
-
-function relevantDeletionPending(): boolean {
-    let guestOptIn = false;
-    try { guestOptIn = localStorage.getItem('logbook_is_guest') === 'true'; }
-    catch { /* Fail closed below when the owner cannot be resolved as an authenticated user. */ }
-    if (guestOptIn) return false;
-
-    const owner = captureSession().owner;
-    if (owner.startsWith('user:')) return isAccountDeletionPending(owner);
-    try {
-        return findPendingAccountDeletion() !== null;
-    } catch {
-        // A present-but-corrupt deletion marker is not proof that no deletion
-        // is in progress. Keep destructive resets blocked until recovery.
-        return true;
-    }
-}
-
-/**
- * The pending-deletion marker protects a recovery view only if it belongs to
- * the owner of the data actually displayed. A different owner's receipt must
- * not keep their previous account's data visible across an auth-less reset.
- */
-function shouldPreserveDeletionRecoveryView(dataOwner: string | null): boolean {
-    if (!dataOwner?.startsWith('user:')) return false;
-    try {
-        if (localStorage.getItem('logbook_is_guest') === 'true') return false;
-        const currentOwner = captureSession().owner;
-        if (currentOwner !== 'guest' && currentOwner !== dataOwner) return false;
-    } catch {
-        // If ownership storage is unreadable, preserve this owner's view only
-        // when its deletion marker cannot be ruled out.
-    }
-    return isAccountDeletionPending(dataOwner);
-}
 
 export function clearSyncTimers() {
     if (timer) clearTimeout(timer);
@@ -221,17 +186,9 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                 const result = await saveOwnerJournal(envelope.data, envelope.revision);
                 if (get().localPersistenceBlocked) throw localPersistenceFailure();
                 if (!current()) throw new Error('Sessione cambiata durante la sincronizzazione');
-                if (result.ok) {
-                    const saved = await readLocal(session.owner);
-                    if (saved && current() && get().syncGeneration === last.generation) {
-                        const aligned = saved.data;
-                        set({ userData: aligned, dataOwner: session.owner });
-                        markTabSnapshotClean(session, aligned);
-                    }
-                } else if (result.status === 'local-pending') {
-                    // The IndexedDB commit is already durable even when cloud replication is pending.
-                    // Reconcile Zustand only after the remote outcome is known so rejected/failed
-                    // workflows (notably legal consent) can keep their intentional rollback view.
+                if (result.ok || result.status === 'local-pending') {
+                    // Reconcile only confirmed local outcomes. Rejected/failed paths
+                    // (notably legal consent) retain their rollback view.
                     const saved = await readLocal(session.owner);
                     if (saved && current() && get().syncGeneration === last.generation) {
                         const aligned = saved.data;

@@ -6,7 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** le integrazioni Cloudflare fitness sono candidate e i trasporti Firebase citati sono legacy. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); il [quadro Cloudflare](../../docs/operations/cloudflare-current-state.md) conserva checkpoint datati e non certifica il provider corrente.
+**Stato:** le integrazioni Cloudflare fitness sono candidate e i trasporti Firebase citati sono legacy. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); i checkpoint storici delle PR/Git non certificano lo stato del provider corrente.
 
 ## Percorsi Cloudflare e replica candidata
 

@@ -68,7 +68,7 @@ Il gate verifica il candidato del branch; non autorizza merge o deploy. Se l'ute
 
 - MUST: i file task-specific `implementation_plan*.md` sono artefatti di lavoro del branch e devono essere rimossi prima della validazione finale e del merge.
 - MUST: report generati task-specific come `audit_logbook_*.md`, `remediation_logbook_*.md` e le directory legacy `audit-report/` o `docs/ai/` non devono essere tracciati nel candidato finale.
-- MUST: le istruzioni normative correnti vivono in `AGENTS.md` e `.agents/rules/`; le guide operative stabili vivono in `docs/`; gli audit storici deliberatamente conservati vivono in `docs/audits/`.
+- MUST: le istruzioni normative correnti vivono in `AGENTS.md` e `.agents/rules/`; le guide operative stabili vivono in `docs/`. La decisione del PO in `AGENTS.md` esclude nuovi report di audit, inventari CSV di task e log di avanzamento dal repository; usare chat e PR/issue, non ricreare `docs/audits/` per default.
 - NOTE: cronologia Git e discussioni PR preservano piano, evidenze e report di uno specifico task; copie obsolete in `main` non sono fonte di verità operativa.
 
 ## Single source of truth

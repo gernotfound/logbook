@@ -1,6 +1,6 @@
 # Misure tecniche e organizzative — TheLogBook
 
-> Scheda TOM Art. 32 **non validata**. Ricognizione documentale 01/12/2026: il pubblico resta **identity-only Kinde**, il fitness Cloudflare/D1 senza GO. La sezione corrente distingue misure candidate, readback e prove mancanti; le successive tabelle Firebase/Vercel sono un inventario **storico**, non attestazioni del nuovo backend. Vedere [quadro operativo](../operations/cloudflare-current-state.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
+> Scheda TOM Art. 32 **non validata**. Ricognizione documentale 01/12/2026: il pubblico resta **identity-only Kinde**, il fitness Cloudflare/D1 senza GO. La sezione corrente distingue misure candidate, readback e prove mancanti; le successive tabelle Firebase/Vercel sono un inventario **storico**, non attestazioni del nuovo backend. Vedere [quadro operativo](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
 
 **Fonte tecnica:** [AGENTS](../../AGENTS.md) e i contratti specialistici collegati. Le righe su provider e smoke descrivono evidenze da acquisire o checkpoint datati, non nuove verifiche live.
 

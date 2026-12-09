@@ -128,7 +128,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 **Runtime e migrazione:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde identity-only; fitness account candidato nei Worker privati, NO-GO. Il binding `D1_API` (readback 30/11) non abilita `/v1/*`. Firebase/Firestore/App Check restano nel legacy e nei test; protezioni ritirabili solo dopo parità Kinde/Workers/D1 verificata. Vercel `logbook` eliminato il 08/12/2026 (PO + readback `404`): non è backend né rollback. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
 
-**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti, verificare i provider e trattare i checkpoint datati del [runbook](docs/operations/cloudflare-workers-migration.md) come evidenze storiche, non come stato live.
+**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Le vecchie istruzioni di migrazione sono conservate nella cronologia Git/PR, non sono runbook attivi né prove dello stato live.
 
 **PO 06/12:** no rollback storico D1; [CF-08](.agents/rules/backup-and-portability.md).
 
@@ -192,6 +192,6 @@ Gate locale: `npm run verify:m8`. **PR:** `Milestone Verification` exact-SHA con
 - **MUST:** quando cambia o scompare un helper/contratto, cercare tutti i riferimenti in `AGENTS.md`, regole, guide, test, workflow e template. Aggiornare nello stesso task; non lasciare test della funzione rimossa.
 - **MUST:** prima di spostare o dividere un documento, leggere ogni voce, conservarne gli invarianti ancora validi, verificare codice/evidenze per modifiche sostanziali e aggiornare link e indice. Evitare nuove copie dello stesso contratto.
 - **MUST:** separare decisioni, contratto corrente e osservazioni storiche datate; SHA e run passati non certificano configurazioni live.
-- **MUST:** report audit, `implementation_plan*.md` e altri artefatti task-specific restano nella cronologia Git/PR, salvo documentazione stabile deliberata nel path canonico. Le guide vivono in `docs/`, eventuali evidenze storiche utili in `docs/audits/`.
+- **MUST (PO 09/12/2026):** non aggiungere al repository report di audit/refactoring, inventari CSV di task o registri temporanei. Analisi, piani ed evidenze restano in chat e nelle PR/issue; lo storico resta in Git. Nei percorsi canonici documentare soltanto contratti, decisioni e procedure durevoli, salvo richiesta esplicita del PO.
 - **MUST:** sorgenti e Markdown UTF-8 senza BOM e senza mojibake. L'eccezione BOM per CSV è nel contratto di portabilità.
 - **MUST:** il repository pubblico non contiene credenziali, token, dati salute reali o informazioni private; `.env.example` documenta nomi/placeholder, i valori restano nei provider.

@@ -6,7 +6,7 @@
 
 **Autorità:** [Storage e sync](storage-and-sync.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). I gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
-**Stato:** contratto candidato delle repliche cifrate Kinde/Workers/D1; nessuna route fitness pubblica deriva da questo file. Per il checkpoint recente vedere la [guida corrente](../../docs/operations/current-guide.md), non il [registro storico Cloudflare](../../docs/operations/cloudflare-current-state.md).
+**Stato:** contratto candidato delle repliche cifrate Kinde/Workers/D1; nessuna route fitness pubblica deriva da questo file. Per il checkpoint operativo usare la [guida corrente](../../docs/operations/current-guide.md) e il readback del provider, non un report storico.
 
 ### CF-08 — identità e continuità indipendenti
 
