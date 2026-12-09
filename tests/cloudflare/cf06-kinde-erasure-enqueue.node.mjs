@@ -14,7 +14,7 @@ import { runKindeAccountErasureAppStep } from '../../cloudflare/jobs/kinde-accou
 import { runOneKindeAccountErasureStep } from '../../cloudflare/jobs/kinde-account-erasure-runner.mjs';
 import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from '../../cloudflare/jobs/kinde-account-erasure-requests.mjs';
 import { requireIndependentAccountAccess } from '../../cloudflare/recovery/account-erasure-denials.mjs';
-import { issuer, subject, d1For, deletionAttemptFixture, deletionRequestProof, openRecoveryFixture } from './cf06-kinde-erasure-fixture.mjs';
+import { issuer, d1For, deletionAttemptFixture, deletionRequestProof, openRecoveryFixture } from './cf06-kinde-erasure-fixture.mjs';
 
 void test('inactivity enqueue fences fresh activity and live sessions, survives a lost reply and uses the common dispatcher', async (t) => {
   const { db, sqlite, identity, write, attempt } = await deletionAttemptFixture(t);
