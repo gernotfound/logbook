@@ -82,3 +82,12 @@ export function openRecoveryFixture(t) {
   return { sqlite, db: d1For(sqlite) };
 }
 
+export function controlSchedulerClock(t, sqlite) {
+  const clock = new DatabaseSync(':memory:');
+  t.after(() => clock.close());
+  let now = Date.now();
+  const format = clock.prepare('SELECT strftime(?, ?) AS value');
+  sqlite.function('strftime', (pattern, date) =>
+    format.get(pattern, date === 'now' ? new Date(now).toISOString() : date).value);
+  return ms => { now += ms; };
+}
