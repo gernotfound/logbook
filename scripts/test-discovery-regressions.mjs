@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigFromFile } from 'vite';
-import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, normalizePlaywrightTestIdentity, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
+import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, normalizePlaywrightTestIdentity, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validateKindeReplicaSafariCoverage, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
@@ -207,6 +207,19 @@ await test('both real PWA upgrade journeys are discovered exactly once regardles
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest] }).join('\n'), /kinde-pwa-upgrade.*none/);
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [kinde], 'chromium-2': [guest, guest] }).join('\n'), /pwa-upgrade.*chromium-2, chromium-2/);
   assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [guest], 'chromium-2': [kinde] }).join('\n'), /pwa-upgrade.*mobile-safari/);
+});
+
+await test('Kinde replica domain suites remain in Mobile Safari after splitting', () => {
+  const recovery = 'e2e/account/kinde-replica-recovery.spec.ts';
+  const archive = 'e2e/account/kinde-replica-archive.spec.ts';
+  const unrelated = 'e2e/account/other-feature.spec.ts';
+  assert.deepEqual(validateKindeReplicaSafariCoverage([recovery, archive, unrelated], [
+    recovery + ' › recovery', archive + ' › archive',
+  ]), []);
+  assert.deepEqual(validateKindeReplicaSafariCoverage([recovery, archive, unrelated], [
+    recovery + ' › recovery',
+  ]), ['Playwright Mobile Safari missing Kinde replica suite: ' + archive]);
+  assert.deepEqual(validateKindeReplicaSafariCoverage([unrelated], []), []);
 });
 
 await test('normalizes Playwright CLI filenames on POSIX and Windows to the tracked E2E path', () => {
