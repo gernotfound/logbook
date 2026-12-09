@@ -1039,6 +1039,15 @@ operazione di import/cutover viene autorizzata. Se la revoca è già
 presente prima della rilettura D1, il percorso di verifica non apre
 inutilmente il checkpoint sanitario.
 
+**Livelli di prova distinti nella UI:** `account-batch-acknowledged-guest-diverged`
+prova un ACK di batch ma non una rilettura; `account-prefix-confirmed-guest-diverged`
+prova soltanto il prefisso D1 verificato, con il residuo non confermato;
+`account-readback-confirmed-guest-diverged` prova l'intero snapshot
+**originale** dell'escrow su D1, ma non le eventuali modifiche successive
+alla copia ospite. Nessuno dei tre risultati autorizza a sbloccare
+gli editor, ripetere l'importazione, correggere silenziosamente la
+sorgente o cancellare le copie.
+
 **Policy per una futura riconciliazione:** i due insiemi cifrati non
 sono un merge di array con precedenza ospite: l'account contiene già
 operazioni causali/ACK D1 su uno snapshot escrow immutabile. Il vecchio
