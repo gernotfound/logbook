@@ -8,8 +8,9 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
+import { finalizeAndSelectReconciledGuestAccount } from './kindeCandidateGuestReconciliationCompletion';
 import { resumeGuestKindeReconciliationBatch } from './kindeCandidateGuestReconciliationDelivery';
-import { prepareGuestKindeReconciliationBatch, type GuestKindeReconciliationBatch } from '../sync/guestKindeReconciliationBatch';
+import { prepareGuestKindeReconciliationBatch, guestKindeReconciliationBatchForRecovery, type GuestKindeReconciliationBatch } from '../sync/guestKindeReconciliationBatch';
 import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { validateLocalEnvelope, type LocalEnvelope } from '../sync/localEnvelopeValidation';
@@ -44,21 +45,23 @@ export type GuestKindeReconciliationObservation = Readonly<{
     savedD1Checkpoint?: GuestKindeCurrentCheckpointProof;
     reconciliationBatch?: GuestKindeReconciliationBatch;
     reconciliationReadbackCurrent?: true;
+    accountModeSelected?: true;
 }>;
 
 /**
- * Diagnostic ONLY, called after explicitly restoring the original guest
+ * Called after explicitly restoring the original guest
  * session. The source and account escrow have independent device keys; both
  * require their own owner-bound AEAD read, while the Worker must prove that
  * the current Kinde session owns the original OAuth registration intent.
  *
  * The guest Web Lock plus two readbacks fence updated tabs, not old app code.
- * The explicit checkpoint action persists only owner-encrypted comparison
- * evidence, never semantic operations, D1 writes or a promoted receipt.
+ * The default comparison and checkpoint action never submit data. Separate
+ * explicit actions may stage, resume or finalize only the bound batch.
  */
 export async function inspectKindeGuestReconciliationCandidate({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
     verifyCurrentD1Checkpoint = false, stageForCheckpointDigest, resumeForBatchId,
+    selectAccountAfterReadback = false,
 }: {
     stillCurrent: () => boolean;
     send?: typeof fetch;
@@ -68,11 +71,13 @@ export async function inspectKindeGuestReconciliationCandidate({
     /** A separate explicit confirmation of the displayed, freshly rechecked checkpoint. */
     stageForCheckpointDigest?: string;
     resumeForBatchId?: string;
+    selectAccountAfterReadback?: boolean;
 }): Promise<GuestKindeReconciliationObservation> {
     if (stageForCheckpointDigest !== undefined && (!verifyCurrentD1Checkpoint
         || !/^[0-9a-f]{64}$/.test(stageForCheckpointDigest))) throw new KindeCandidateBoundaryError();
     if (resumeForBatchId !== undefined && (verifyCurrentD1Checkpoint || stageForCheckpointDigest !== undefined
         || !/^[A-Za-z0-9_-]{16,128}$/.test(resumeForBatchId))) throw new KindeCandidateBoundaryError();
+    if (selectAccountAfterReadback && resumeForBatchId === undefined) throw new KindeCandidateBoundaryError();
     const guest = captureSession();
     const guestCurrent = () => stillCurrent() && guest.owner === 'guest'
         && isCurrentSession(guest) && isActiveGuestSession()
@@ -178,7 +183,7 @@ export async function inspectKindeGuestReconciliationCandidate({
             const readback = createGuestKindeD1ReadFence(scoped, send);
             const checked = verifyCurrentD1Checkpoint || resumeForBatchId !== undefined ? readback.current : scoped;
             const checkedSend = verifyCurrentD1Checkpoint || resumeForBatchId !== undefined ? readback.send : send;
-            const batch = accountArchive?.guestKindeReconciliationBatch;
+            const batch = guestKindeReconciliationBatchForRecovery(accountArchive);
             let batchAvailable = false;
             if (batch && proof && accountArchive && linkedImport) {
                 escrowCiphertext = await get<unknown>(escrowKey);
@@ -189,7 +194,8 @@ export async function inspectKindeGuestReconciliationCandidate({
             }
             if (resumeForBatchId !== undefined) {
                 if (!batchAvailable || !batch || !accountArchive || batch.batchId !== resumeForBatchId
-                    || !proof || !checked()) throw new KindeCandidateBoundaryError();
+                    || !proof || !checked()
+                    || (selectAccountAfterReadback && batch.verifiedRevision === undefined)) throw new KindeCandidateBoundaryError();
                 const current = () => checked()
                     && equal(inspectKindeGuestTransferReservation(), reservation)
                     && equal(readVaultControl('guest'), guestVault)
@@ -215,11 +221,18 @@ export async function inspectKindeGuestReconciliationCandidate({
                     account: accountArchive, catalog, legalConsent: first.legalConsent, csrfToken: fence.csrfToken,
                     send: checkedSend, current, assertWitnesses, verifyAccess,
                 });
+                if (selectAccountAfterReadback) {
+                    await finalizeAndSelectReconciledGuestAccount({
+                        account: result, source, guestSession: guest, originalEscrowDigest: escrow.guestCiphertextDigest,
+                        current, assertWitnesses,
+                    });
+                }
                 return { kind: 'guest-business-comparison-observed',
                     guestCiphertextMatchesEscrow: digestBefore === escrow.guestCiphertextDigest,
                     comparison, localAccountComparison,
-                    reconciliationBatch: result.guestKindeReconciliationBatch,
-                    reconciliationReadbackCurrent: true };
+                    reconciliationBatch: guestKindeReconciliationBatchForRecovery(result),
+                    reconciliationReadbackCurrent: true,
+                    ...(selectAccountAfterReadback ? { accountModeSelected: true as const } : {}) };
             }
             let controlBefore: CloudReplicaControlSnapshot | null = null;
             let currentD1Checkpoint: GuestKindeCurrentCheckpointProof | undefined;

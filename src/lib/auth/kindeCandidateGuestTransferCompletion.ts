@@ -105,7 +105,9 @@ export async function inspectKindeGuestImportCompletionLocal({
         if (!scoped() || !escrow) throw new KindeCandidateBoundaryError();
         const marker = assertSavedCompletion(local, escrow, expected);
         if (!marker) throw new KindeCandidateBoundaryError();
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+        await assertGuestKindeSourceCiphertextUnchanged(
+            marker.reconciliation?.guestCiphertextDigest ?? escrow.guestCiphertextDigest, scoped,
+        );
         await assertCurrentSavedCompletion(owner, expected, escrow, marker, scoped);
         return marker;
     } finally {
@@ -156,10 +158,10 @@ export async function finalizeKindeGuestImportCandidate({
             const observedEscrow = await readGuestKindeAccountEscrow(owner);
             assertCompletionSource(observed, observedEscrow, expected);
             if (!firstScoped() || !observedEscrow) throw new KindeCandidateBoundaryError();
-            await assertGuestKindeSourceCiphertextUnchanged(
-                observedEscrow.guestCiphertextDigest, firstScoped,
-            );
             const prior = assertSavedCompletion(observed, observedEscrow, expected);
+            await assertGuestKindeSourceCiphertextUnchanged(
+                prior?.reconciliation?.guestCiphertextDigest ?? observedEscrow.guestCiphertextDigest, firstScoped,
+            );
             if (prior) {
                 await assertCurrentSavedCompletion(owner, expected, observedEscrow, prior, firstScoped);
                 return {

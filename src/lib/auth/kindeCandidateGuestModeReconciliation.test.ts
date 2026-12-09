@@ -15,7 +15,9 @@ import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { inspectKindeGuestReconciliationCandidate } from './kindeCandidateGuestReconciliationInspection';
 import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { assertGuestTransferDeviceWriteAllowed } from '../sync/guestKindeTransferMutationFence';
-import { isActiveGuestSession } from '../sync/session';
+import { captureSession, isActiveGuestSession } from '../sync/session';
+import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
+import { inspectKindeGuestImportCompletionLocal } from './kindeCandidateGuestTransferCompletion';
 import { reopenKindeGuestViewForReconciliation,
     reopenOriginalKindeGuestViewCandidate } from './kindeCandidateGuestModeRecovery';
 import { registerKindeGuestEscrowFixture, OWNER, ESCROW_KEY, cookie, guestKey,
@@ -483,6 +485,40 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 'synthetic readback', principal.uid, '', new Uint8Array(32).fill(37));
             expect(decoded.business.profile).toMatchObject({ height: '184' });
         } finally { finalGrant.release(); }
+        // A crash between the owner-vault completion and mode flag write
+        // preserves the completed proof. Retry performs a fresh readback,
+        // never a new D1 commit or a replacement of the original ACK.
+        const pivotGrant = await unlockVaultForOwner('guest');
+        try {
+            const source = (await readLocal('guest'))!;
+            useAppStore.setState({ userData: source.data, dataOwner: 'guest' });
+            markTabSnapshotClean(captureSession(), source.data);
+            const setItem = Storage.prototype.setItem;
+            const interrupted = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+                if (key === 'logbook_is_guest' && value === 'false') throw new Error('Synthetic pivot interruption');
+                setItem.call(this, key, value);
+            });
+            try {
+                await expect(inspectKindeGuestReconciliationCandidate({
+                    ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                    selectAccountAfterReadback: true,
+                })).rejects.toThrow(/Browser storage write failed/);
+                expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+            } finally { interrupted.mockRestore(); }
+            const result = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                selectAccountAfterReadback: true,
+            });
+            expect(result.accountModeSelected).toBe(true);
+        } finally { pivotGrant.release(); }
+        expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+        const completion = await inspectKindeGuestImportCompletionLocal({
+            expected: principal, stillCurrent: () => true,
+        });
+        expect(completion).toMatchObject({
+            batchId: f.committed.batchId, d1Revision: f.control.revision,
+            reconciliation: { batchId, d1Revision: revision, lastSeq },
+        });
         expect(f.commit).toHaveBeenCalledTimes(2);
         expect(await get(guestKey)).toBe(f.lateGuestCopy);
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);

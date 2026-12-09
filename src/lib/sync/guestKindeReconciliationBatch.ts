@@ -42,7 +42,7 @@ export function parseGuestKindeReconciliationBatch(raw: unknown, local: LocalEnv
         || proof.uid !== ack.uid || proof.intentId !== ack.intentId || proof.batchId !== ack.batchId
         || proof.d1Revision !== ack.revision || proof.currentCheckpoint?.revision !== ack.revision
         || proof.currentCheckpoint?.comparison.kind !== 'no-collisions'
-        || value.baseRevision !== ack.revision || value.batchId === ack.batchId
+        || value.baseRevision !== ack.revision || !Number.isSafeInteger(value.baseRevision + 1) || value.batchId === ack.batchId
         || !Number.isSafeInteger(value.lastSeq) || value.lastSeq !== ack.lastSeq + 1
         || local.actorSeq !== value.lastSeq || !local.replica || local.actorId !== ack.replica.slot
         || local.replica.slot !== ack.replica.slot || local.replica.replicaId !== ack.replica.replicaId
@@ -56,6 +56,18 @@ export function parseGuestKindeReconciliationBatch(raw: unknown, local: LocalEnv
         return invalid() as never;
     }
     return value;
+}
+
+/** The pending marker is retired at completion; the historical readback can
+ * still be re-attested if the mode pivot was interrupted after that commit. */
+export function guestKindeReconciliationBatchForRecovery(account: LocalEnvelope | undefined): GuestKindeReconciliationBatch | undefined {
+    if (!account) return undefined;
+    if (account.guestKindeReconciliationBatch) return account.guestKindeReconciliationBatch;
+    const completion = account.guestKindeCompletion;
+    const reconciliation = completion?.reconciliation;
+    return completion && reconciliation ? { format: 1, batchId: reconciliation.batchId,
+        baseRevision: completion.d1Revision, lastSeq: reconciliation.lastSeq,
+        receiptRevision: reconciliation.d1Revision, verifiedRevision: reconciliation.d1Revision } : undefined;
 }
 
 /**

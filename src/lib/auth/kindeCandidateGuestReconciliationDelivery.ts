@@ -8,6 +8,7 @@ import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheck
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
+import { guestKindeReconciliationBatchForRecovery } from '../sync/guestKindeReconciliationBatch';
 import { guestKindeProofDigest } from '../sync/guestKindeReconciliationProof';
 import { normalizeGuestImportReadbackBusiness } from '../sync/guestKindeImportBusinessEquivalence';
 import { projectDocuments } from '../sync/documentProjection';
@@ -31,13 +32,16 @@ export async function resumeGuestKindeReconciliationBatch({
     assertWitnesses: (expected: LocalEnvelope) => Promise<void>;
     verifyAccess: () => Promise<void>;
 }): Promise<LocalEnvelope> {
-    const marker = account.guestKindeReconciliationBatch;
+    const marker = guestKindeReconciliationBatchForRecovery(account);
     const original = account.guestKindeD1Acknowledgement;
     const proof = account.guestKindeReconciliationProof;
     const replica = account.replica;
     if (!current() || !marker || !original || !proof?.currentCheckpoint || !replica
         || account.cloudIntegrityFence || account.cloudflareReplicaClaim
         || account.cloudflareReplicaRetirement || account.cloudflareReplicaCancellation
+        || account.actorSeq !== marker.lastSeq || account.actorId !== original.replica.slot
+        || replica.replicaId !== original.replica.replicaId || replica.generation !== original.replica.generation
+        || (marker.receiptRevision !== undefined && (account.pending.length || account.cloudflareDelivery))
         || !equal(account.data.legalConsent, legalConsent)) throw new KindeCandidateBoundaryError();
     const owner = account.owner;
     const transport = createCloudflareReplicaTransport(send);
@@ -95,7 +99,8 @@ export async function resumeGuestKindeReconciliationBatch({
         }
         // Every resume, including after a lost response or reload, requires an
         // independent complete scan to distinguish an ACK from recovery success.
-        const receiptRevision = saved.guestKindeReconciliationBatch!.receiptRevision!;
+        const savedBatch = guestKindeReconciliationBatchForRecovery(saved)!;
+        const receiptRevision = savedBatch.receiptRevision!;
         const checkpoint = await scan(receiptRevision, marker.lastSeq, false);
         const wanted = projectDocuments(saved.data, catalog);
         const baseline = projectDocuments(saved.baseline, catalog);
@@ -111,7 +116,7 @@ export async function resumeGuestKindeReconciliationBatch({
             }
         }
         await assertWitnesses(saved);
-        if (saved.guestKindeReconciliationBatch!.verifiedRevision === receiptRevision) return saved;
+        if (savedBatch.verifiedRevision === receiptRevision) return saved;
         const next = { ...saved, revision: saved.revision + 1,
             guestKindeReconciliationBatch: { ...saved.guestKindeReconciliationBatch!, verifiedRevision: receiptRevision } };
         if (!Number.isSafeInteger(next.revision)) throw new KindeCandidateBoundaryError();

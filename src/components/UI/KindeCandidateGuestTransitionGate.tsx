@@ -294,14 +294,21 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
-    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string, resumeForBatchId?: string) => {
+    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string,
+        resumeForBatchId?: string, selectAccountAfterReadback = false) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
                 stillCurrent: current, verifyCurrentD1Checkpoint,
                 ...(stageForCheckpointDigest ? { stageForCheckpointDigest } : {}),
                 ...(resumeForBatchId ? { resumeForBatchId } : {}),
+                ...(selectAccountAfterReadback ? { selectAccountAfterReadback } : {}),
             });
-            if (current()) setBusinessComparison(observation);
+            if (observation.accountModeSelected) {
+                modeSelected.current = true;
+                if (mounted.current) setTransferStep({ kind: 'mode-selected-reload-required' });
+                try { reloadDocument(); }
+                catch { if (mounted.current) setError(true); }
+            } else if (current()) setBusinessComparison(observation);
         });
     };
     const inspectOriginalBusiness = () => inspectBusiness(false);
@@ -395,7 +402,7 @@ export function KindeCandidateGuestTransitionGate({
                     <p role="status">Modalità account selezionata. Le copie cifrate
                         ospite e account sono state conservate. È necessario ricaricare
                         questa scheda per verificare la sessione account e riprendere
-                        il trasferimento. Nessun invio D1 è stato confermato da questo passaggio.</p>
+                        il trasferimento. La selezione della modalità non conferma da sola nuovi invii D1.</p>
                     <button type="button" className="btn btn-primary" disabled={busy}
                         onClick={reloadDocument}>Ricarica per continuare nell’account</button>
                 </>
@@ -503,6 +510,12 @@ export function KindeCandidateGuestTransitionGate({
                                         {businessComparison.reconciliationBatch.verifiedRevision !== undefined
                                             ? 'Riconferma le modifiche su D1' : 'Riprendi la sincronizzazione delle modifiche'}
                                     </button>
+                                    {businessComparison.reconciliationBatch.verifiedRevision !== undefined && (
+                                        <button className="btn btn-primary" type="button" disabled={busy}
+                                            onClick={() => inspectBusiness(false, undefined, businessComparison.reconciliationBatch!.batchId, true)}>
+                                            Continua nell’account dopo la verifica
+                                        </button>
+                                    )}
                                 </>
                             )}
                             {businessComparison.localAccountComparison && (

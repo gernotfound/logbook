@@ -9,6 +9,13 @@ const KEYS = [
     'd1Revision', 'lastSeq', 'documentCount', 'verifiedAt',
 ].sort().join(',');
 
+export type GuestKindeReconciledCompletion = Readonly<{
+    batchId: string;
+    d1Revision: number;
+    lastSeq: number;
+    guestCiphertextDigest: string;
+}>;
+
 export type GuestKindeAccountCompletion = Readonly<{
     format: 1;
     uid: string;
@@ -23,6 +30,7 @@ export type GuestKindeAccountCompletion = Readonly<{
     lastSeq: number;
     documentCount: number;
     verifiedAt: string;
+    reconciliation?: GuestKindeReconciledCompletion;
 }>;
 
 function invalid(): never {
@@ -42,7 +50,7 @@ export function parseGuestKindeAccountCompletion(
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)
         || !imported || !ack) invalid();
     const r = raw as Record<string, unknown>;
-    if (Object.keys(r).sort().join(',') !== KEYS || r.format !== 1
+    if (Object.keys(r).filter(key => key !== 'reconciliation').sort().join(',') !== KEYS || r.format !== 1
         || r.uid !== imported.uid || userOwner(imported.uid) !== owner
         || r.intentId !== imported.intentId || r.sourceDigest !== imported.sourceDigest
         || r.guestGeneration !== imported.guestGeneration
@@ -55,16 +63,28 @@ export function parseGuestKindeAccountCompletion(
         || !Number.isSafeInteger(r.documentCount) || Number(r.documentCount) < 1
         || typeof r.verifiedAt !== 'string' || !Number.isFinite(Date.parse(r.verifiedAt))
         || new Date(r.verifiedAt).toISOString() !== r.verifiedAt) invalid();
+    if (Object.hasOwn(r, 'reconciliation')) {
+        const candidate = r.reconciliation;
+        if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) invalid();
+        const c = candidate as Record<string, unknown>;
+        if (Object.keys(c).sort().join(',') !== 'batchId,d1Revision,guestCiphertextDigest,lastSeq'
+            || typeof c.batchId !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(c.batchId)
+            || c.batchId === ack.batchId || !Number.isSafeInteger(c.d1Revision)
+            || c.d1Revision !== ack.revision + 1 || !Number.isSafeInteger(c.lastSeq)
+            || c.lastSeq !== ack.lastSeq + 1 || typeof c.guestCiphertextDigest !== 'string'
+            || !HEX_256.test(c.guestCiphertextDigest) || c.guestCiphertextDigest === r.guestCiphertextDigest) invalid();
+    }
     return r as GuestKindeAccountCompletion;
 }
 
 export function completionForReadback({
-    imported, ack, guestCiphertextDigest, documentCount,
+    imported, ack, guestCiphertextDigest, documentCount, reconciliation,
 }: {
     imported: GuestKindeAccountImportRecord;
     ack: GuestKindeD1Acknowledgement;
     guestCiphertextDigest: string;
     documentCount: number;
+    reconciliation?: GuestKindeReconciledCompletion;
 }): GuestKindeAccountCompletion {
     return parseGuestKindeAccountCompletion({
         format: 1, uid: imported.uid, intentId: imported.intentId,
@@ -73,5 +93,6 @@ export function completionForReadback({
         fenceEpoch: ack.fenceEpoch, batchId: ack.batchId,
         d1Revision: ack.revision, lastSeq: ack.lastSeq, documentCount,
         verifiedAt: new Date().toISOString(),
+        ...(reconciliation ? { reconciliation } : {}),
     }, userOwner(imported.uid), imported, ack);
 }

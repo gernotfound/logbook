@@ -248,6 +248,19 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ? undefined : parseGuestKindeAccountCompletion(
             record.guestKindeCompletion, canonicalOwner,
             guestKindeImport, guestKindeD1Acknowledgement);
+    const reconciledCompletion = guestKindeCompletion?.reconciliation;
+    if (reconciledCompletion && (!guestKindeReconciliationProof
+        || guestKindeReconciliationProof.coverage !== 'complete'
+        || guestKindeReconciliationProof.uid !== guestKindeCompletion.uid
+        || guestKindeReconciliationProof.intentId !== guestKindeCompletion.intentId
+        || guestKindeReconciliationProof.batchId !== guestKindeCompletion.batchId
+        || guestKindeReconciliationProof.d1Revision !== guestKindeCompletion.d1Revision
+        || guestKindeReconciliationProof.currentCheckpoint?.revision !== guestKindeCompletion.d1Revision
+        || guestKindeReconciliationProof.currentCheckpoint.comparison.kind !== 'no-collisions'
+        || guestKindeReconciliationProof.guestCiphertextDigest !== reconciledCompletion.guestCiphertextDigest
+        || record.guestKindeReconciliationBatch !== undefined)) {
+        throw new Error('Finalizzazione riconciliata incompatibile con il testimone originale.');
+    }
     const guestKindeEmptyRegistration = record.guestKindeEmptyRegistration === undefined
         ? undefined : parseGuestKindeEmptyRegistrationRecord(
             record.guestKindeEmptyRegistration, canonicalOwner);
@@ -255,21 +268,23 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         || guestKindeReconciliationProof || guestKindeCompletion || guestKindeHandoff)) {
         throw new Error('Registrazione guest senza importazione incompatibile con un trasferimento.');
     }
+    const completedSeq = reconciledCompletion?.lastSeq ?? guestKindeD1Acknowledgement?.lastSeq ?? 0;
+    const completedRevision = reconciledCompletion?.d1Revision ?? guestKindeD1Acknowledgement?.revision ?? 0;
     const originalGuestReplica = Boolean(guestKindeD1Acknowledgement && replica
         && replica.slot === guestKindeD1Acknowledgement.replica.slot
         && replica.replicaId === guestKindeD1Acknowledgement.replica.replicaId
         && replica.generation === guestKindeD1Acknowledgement.replica.generation);
     if (guestKindeD1Acknowledgement && (!guestKindeCompletion || originalGuestReplica)
-        && pending.some(op => op.seq <= guestKindeD1Acknowledgement.lastSeq)) {
+        && pending.some(op => op.seq <= completedSeq)) {
         throw new Error('ACK D1 import incompatibile con un journal non concluso.');
     }
     // The original import ACK is a historical lower bound after a complete
     // readback, not the current replica/sequence of subsequent account edits.
     if (guestKindeD1Acknowledgement && cloudflareDelivery && (
-        cloudflareDelivery.batch.expectedRevision < guestKindeD1Acknowledgement.revision
+        cloudflareDelivery.batch.expectedRevision < completedRevision
         || (originalGuestReplica && (
-            cloudflareDelivery.batch.lastSeq <= guestKindeD1Acknowledgement.lastSeq
-            || cloudflareDelivery.operations[0]?.seq <= guestKindeD1Acknowledgement.lastSeq
+            cloudflareDelivery.batch.lastSeq <= completedSeq
+            || cloudflareDelivery.operations[0]?.seq <= completedSeq
         ))
         || (!guestKindeCompletion && (
             cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision
