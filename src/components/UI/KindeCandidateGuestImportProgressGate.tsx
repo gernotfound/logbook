@@ -362,7 +362,8 @@ export function KindeCandidateGuestImportProgressGate({
     };
 
     const guestSourceDiverged = outcome?.kind === 'account-prefix-confirmed-guest-diverged'
-        || outcome?.kind === 'account-readback-confirmed-guest-diverged';
+        || outcome?.kind === 'account-readback-confirmed-guest-diverged'
+        || outcome?.kind === 'account-batch-acknowledged-guest-diverged';
 
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
@@ -402,8 +403,9 @@ export function KindeCandidateGuestImportProgressGate({
             )}
             {guestSourceDiverged && (
                 <p role="alert">La copia ospite è cambiata rispetto a quella
-                    preparata per il trasferimento. Cloudflare conserva dati
-                    già verificati, ma non è sicuro completare o ripetere
+                    preparata per il trasferimento. Il journal conserva
+                    ricevute Cloudflare autentiche, ma la rilettura completa
+                    non è ancora dimostrata. Non è sicuro completare o ripetere
                     automaticamente l’importazione: occorre riconciliare
                     le copie prima di proseguire. Né il guest né l’account
                     verranno eliminati o sovrascritti.</p>
