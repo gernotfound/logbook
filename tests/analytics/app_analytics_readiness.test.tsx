@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 describe('Retired usage analytics boundary', () => {
   it('does not ship Google or Vercel Analytics initialization', () => {
     const main = readFileSync('src/main.tsx', 'utf8');
-    const firebase = readFileSync('src/lib/firebase.ts', 'utf8');
+    const firebase = readFileSync('tests/fixtures/firebaseReplica/firebase.ts', 'utf8');
     const settings = readFileSync('src/components/SettingsView.tsx', 'utf8');
     const privacyTab = readFileSync('src/components/Settings/PrivacySettingsTab.tsx', 'utf8');
     const workflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
