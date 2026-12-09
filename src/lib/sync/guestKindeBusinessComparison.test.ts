@@ -130,10 +130,14 @@ describe('guest→Kinde read-only business evidence (no writer / no cutover)', (
         expect(() => compareKindeGuestBusinessSnapshots(before, damaged, catalog))
             .toThrow(/non confrontabili senza perdita/);
 
-        const unknown = { ...before,
+        const unprojected = { ...before,
             pendingConflicts: { nutritionPlanning: { unexpected: 'unverified' } },
         } as unknown as UserData;
-        expect(() => compareKindeGuestBusinessSnapshots(before, unknown, catalog))
-            .toThrow(/non confrontabili senza perdita/);
+        // A schema-accepted field omitted from the cloud projection is not
+        // a reason to discard the original, nor a complete accounted-for diff.
+        expect(compareKindeGuestBusinessSnapshots(before, unprojected, catalog))
+            .toMatchObject({
+                kind: 'business-different', unclassifiedChanges: true,
+            });
     });
 });
