@@ -508,7 +508,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount();
         await candidateDialog();
         expect(screen.queryByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeNull();
-        expect(screen.getByText(/La prenotazione non è più valida/)).toBeTruthy();
+        expect(screen.getByText(/La prenotazione è scaduta/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Riprendi la registrazione verificando Kinde' })).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo corrente' }));
         await waitFor(() => expect(cancelKindeGuestTransferSafely).toHaveBeenCalledWith({
             intentId: intent.id, stillCurrent: expect.any(Function),
