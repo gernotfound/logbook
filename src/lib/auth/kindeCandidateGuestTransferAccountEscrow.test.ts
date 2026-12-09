@@ -3259,6 +3259,32 @@ describe('guest→Kinde escrow: orchestration, retry and session fencing (candid
         expect(await get(guestKey)).toBe(fixture.guestCopy);
     });
 
+    it('distinguishes a genuine first D1 batch ACK from complete readback when the guest changes during commit', async () => {
+        const fixture = await preparedGuestD1Orchestration();
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        const commit = fixture.commit.getMockImplementation()!;
+        fixture.commit.mockImplementationOnce(async (batch: CloudReplicaBatch, csrf: string) => {
+            const receipt = await commit(batch, csrf);
+            await set(guestKey, 'tlb-sealed:v1:concurrent-guest-after-first-ack');
+            return receipt;
+        });
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toEqual({ kind: 'account-batch-acknowledged-guest-diverged' });
+        expect(fixture.commit).toHaveBeenCalledTimes(1);
+        expect(fixture.receipts.size).toBe(1);
+        expect(await get(guestKey)).not.toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeD1Acknowledgement).toBeDefined();
+            expect(local.guestKindeCompletion).toBeUndefined();
+        } finally { grant.release(); }
+    });
+
     it('does not send further prefixes after another tab changed the guest source', async () => {
         const fixture = await preparedGuestD1Orchestration();
         expect(await runKindeGuestImportD1Candidate({
