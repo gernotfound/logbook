@@ -476,6 +476,29 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
     });
 
+    it('keeps guest and account copies intact, with retry disabled when guest consent cannot be confirmed after D1 ACK', async () => {
+        const originalGuest = 'tlb-sealed:v1:guest-retained-after-withdrawal';
+        const sealedEscrow = 'tlb-sealed:v1:original-guest-owner-escrow';
+        const accountBytes = 'tlb-sealed:v1:account-ack-retained';
+        await set(GUEST_KEY, originalGuest);
+        await set(ESCROW_KEY, sealedEscrow);
+        await set('logbook:v2:' + OWNER, accountBytes);
+        vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValueOnce({
+            kind: 'guest-source-consent-unavailable',
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/consenso sanitario della modalità ospite/)).toBeTruthy();
+        expect(screen.queryByText(/La copia ospite è cambiata/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+    });
+
     it('blocks automatic re-send when the guest changed after an authenticated D1 prefix', async () => {
         const guest = 'tlb-sealed:v1:guest-changed-after-prefix';
         const escrow = 'tlb-sealed:v1:original-guest-copy';
