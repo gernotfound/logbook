@@ -411,14 +411,30 @@ export function KindeCandidateGuestImportProgressGate({
                     su Cloudflare; ne restano {outcome.remainingDocumentCount}.
                     La verifica parziale non completa il trasferimento.</p>
             )}
-            {guestSourceDiverged && (
+            {outcome?.kind === 'account-batch-acknowledged-guest-diverged' && (
                 <p role="alert">La copia ospite è cambiata rispetto a quella
-                    preparata per il trasferimento. Il journal conserva
-                    ricevute Cloudflare autentiche, ma la rilettura completa
-                    non è ancora dimostrata. Non è sicuro completare o ripetere
-                    automaticamente l’importazione: occorre riconciliare
-                    le copie prima di proseguire. Né il guest né l’account
-                    verranno eliminati o sovrascritti.</p>
+                    preparata per il trasferimento. Esiste una ricevuta D1
+                    autentica per il batch, ma non una rilettura completa
+                    verificata. L’invio non verrà ripetuto e nessuna copia
+                    verrà eliminata o sovrascritta.</p>
+            )}
+            {outcome?.kind === 'account-prefix-confirmed-guest-diverged' && (
+                <p role="alert">La copia ospite è cambiata rispetto a quella
+                    preparata per il trasferimento. La rilettura cifrata D1
+                    ha verificato {outcome.confirmedDocumentCount} documenti
+                    dell’originale; ne restano {outcome.remainingDocumentCount}
+                    non verificati. Non è possibile completare né riprendere
+                    automaticamente l’importazione. Entrambe le copie restano conservate.</p>
+            )}
+            {outcome?.kind === 'account-readback-confirmed-guest-diverged' && (
+                <p role="alert">La copia ospite è cambiata rispetto a quella
+                    preparata per il trasferimento. La rilettura cifrata
+                    completa su Cloudflare è stata verificata per i
+                    {outcome.documentCount} documenti della copia originale,
+                    ma non attesta che eventuali modifiche successive
+                    dell’ospite siano state trasferite. L’account resta bloccato
+                    fino alla riconciliazione; nessuna copia viene sovrascritta
+                    o eliminata.</p>
             )}
             {guestConsentUnavailable && (
                 <p role="alert">Il consenso sanitario della modalità ospite è
