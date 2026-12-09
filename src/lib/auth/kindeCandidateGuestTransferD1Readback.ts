@@ -213,6 +213,9 @@ export async function inspectKindeGuestImportD1Readback({
         const guestDigestBefore = await readGuestKindeSourceCiphertextDigest();
         const catalog = await getCachedCatalog();
         requireScoped();
+        if (!isGuestKindeTransferHealthConsentClear()) {
+            return { kind: 'guest-source-consent-unavailable' };
+        }
         const transport = createCloudflareReplicaTransport(send);
         const control = await transport.control();
         requireScoped();
@@ -221,6 +224,11 @@ export async function inspectKindeGuestImportD1Readback({
             || control.fenceEpoch !== expected.fenceEpoch
             || control.consentRevision !== expected.healthConsentRevision) {
             return { kind: 'reconciliation-required' };
+        }
+        if (!isGuestKindeTransferHealthConsentClear()) {
+            // Do not start a new ADK-authenticated health document scan after
+            // another tab revokes guest consent while reading D1 control.
+            return { kind: 'guest-source-consent-unavailable' };
         }
         const observation = await inspectKindeCandidateCloudCheckpoint({
             expected, stillCurrent: scoped, send, browserCookies,
