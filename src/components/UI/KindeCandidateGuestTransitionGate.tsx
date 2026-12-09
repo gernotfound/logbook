@@ -18,6 +18,20 @@ import {
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
 
 type Reservation = KindeGuestTransferReservationState | { kind: 'unreadable' };
+
+function guestTransferRecoveryHint(error: unknown): string | null {
+    if (!(error instanceof Error)) return null;
+    if (error.message.includes('Archivio ospite con dati o recuperi ancora da gestire')) {
+        return 'L’archivio contiene un allenamento, una bozza o una situazione di recupero ancora aperta. Completa o verifica queste operazioni nella modalità locale prima di registrarti; nessun dato è stato scartato.';
+    }
+    if (error.message.includes('Consenso salute ospite revocato')) {
+        return 'Il consenso salute della modalità locale è stato revocato. La registrazione non può trasferire quei dati: verifica il consenso prima di riprovare.';
+    }
+    if (error.message.includes('tentativo Kinde') || error.message.includes('Prenotazione Kinde')) {
+        return 'Esiste già una registrazione iniziata: recupera o annulla esplicitamente quel tentativo, senza eliminarne l’archivio.';
+    }
+    return null;
+}
 type TransferStep =
     | { kind: 'needs-account-consent'; uid: string; fenceEpoch: number }
     | { kind: 'ready-to-prepare' }
@@ -44,6 +58,7 @@ export function KindeCandidateGuestTransitionGate({
     const [busy, setBusy] = useState(false);
     const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
     const [error, setError] = useState(false);
+    const [recoveryHint, setRecoveryHint] = useState<string | null>(null);
     const [observed, setObserved] = useState(false);
     const [transferStep, setTransferStep] = useState<TransferStep>(null);
     const mounted = useRef(false);
@@ -105,10 +120,14 @@ export function KindeCandidateGuestTransitionGate({
         running.current = true;
         setBusy(true);
         setError(false);
+        setRecoveryHint(null);
         const lease = lifetime.current;
         const stillCurrent = () => mounted.current && lifetime.current === lease;
-        return action(stillCurrent).catch(() => {
-            if (stillCurrent()) setError(true);
+        return action(stillCurrent).catch(cause => {
+            if (stillCurrent()) {
+                setError(true);
+                setRecoveryHint(guestTransferRecoveryHint(cause));
+            }
         }).finally(() => {
             running.current = false;
             if (mounted.current) {
@@ -369,8 +388,8 @@ export function KindeCandidateGuestTransitionGate({
                     Il trasferimento dei progressi non è ancora abilitato.</p>
             )}
             {error && !needsReload && (
-                <p role="alert">Operazione non confermata. I dati locali restano intatti:
-                    verifica la connessione o lo stato della prenotazione prima di riprovare.</p>
+                <p role="alert">Operazione non confermata. I dati locali restano intatti.
+                    {recoveryHint ?? ' Verifica la connessione o lo stato della prenotazione prima di riprovare.'}</p>
             )}
             {error && needsReload && (
                 <p role="alert">Il ricaricamento non è riuscito. La modalità account
