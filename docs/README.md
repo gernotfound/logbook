@@ -56,7 +56,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | [Setup Kinde](operations/kinde-auth-setup.md) | Guida di configurazione e verifiche, senza diario dei deploy | OAuth, Google e password; stato live da verificare |
 | [Guida operativa breve](operations/current-guide.md) | Ingresso corrente, fonti di prova e controlli minimi prima di agire | Piano e accettazione unici #1063 |
 | [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery (#1063) |
-| [Decisione e prove di recupero D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove, nessun restore autorizzato | Restore sicuro e chiavi (#1063) |
+| [Continuità e Recovery D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove; rollback storico D1 ritirato | Custodia chiavi, continuità e registro Recovery (#1063) |
 | [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida con matrice G52–G56: test Chromium con due build dello stesso candidato, WebKit simulato; collaudi Safari/iOS fisici separati | UI pubblica/candidata, PWA update, accessibilità, browser e multi-dispositivo |
 | [Fattibilità piani Free](operations/cf00-free-capacity.md) | Modello e quote a checkpoint datato; capacità del fitness da dimostrare | Workers/D1/Kinde Free e gate B1–B5 |
 | [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Piano e condizioni di apertura del registro; non autorizzazione al rilascio | Preflight CF-03/08 e arresto sicuro |
