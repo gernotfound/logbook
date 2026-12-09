@@ -132,7 +132,7 @@ const fakeDb = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../../server/accountDeletion/firebaseAdmin', () => ({
+vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', () => ({
   adminDb: () => fakeDb,
   adminAuth: () => ({
     deleteUser: state.deleteUser,
@@ -158,8 +158,8 @@ import {
   readDeletionStatusForUid,
   validateReceipt,
   verifyNoAccountResidue,
-} from '../../../server/accountDeletion/jobStore';
-import { ACCOUNT_DELETION_COMPLETED_RETENTION_MS } from '../../../server/accountDeletion/retention';
+} from '../../fixtures/firebaseReplica/server/accountDeletion/jobStore';
+import { ACCOUNT_DELETION_COMPLETED_RETENTION_MS } from '../../fixtures/firebaseReplica/server/accountDeletion/retention';
 
 function stageDeletionJob(uid: string) {
   const path = 'account_deletions/' + uid;

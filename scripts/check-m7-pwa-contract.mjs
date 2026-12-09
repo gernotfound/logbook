@@ -29,6 +29,9 @@ const navigationDenylist = swSource.match(/denylist:\s*\[([^\]]*)\]/)?.[1] ?? ''
 if (!navigationDenylist.includes("/^\\/__\\//")) failures.push('service worker SPA navigation fallback must exclude Firebase /__/ helpers');
 
 failures.push(...inspectRetiredDeploymentSources());
+if (existsSync('server/accountDeletion') || existsSync('server/healthConsent')) {
+  failures.push('retired Firebase Admin runners must stay in test fixtures');
+}
 if (existsSync('server/accountDeletion/deviceRecovery.ts') ||
     existsSync('src/lib/deletionDeviceRecovery.ts')) {
   failures.push('retired Firebase device-recovery registry and client must not reappear');

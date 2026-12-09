@@ -91,8 +91,8 @@ const fakeDb = vi.hoisted(() => ({
     return result;
   },
 }));
-vi.mock('../../../server/accountDeletion/firebaseAdmin', () => ({ adminDb: () => fakeDb }));
-import { completedDeletionPurgeAfter, purgeExpiredCompletedDeletionJobs, ACCOUNT_DELETION_COMPLETED_RETENTION_MS, type AccountDeletionRetentionPage } from '../../../server/accountDeletion/retention';
+vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', () => ({ adminDb: () => fakeDb }));
+import { completedDeletionPurgeAfter, purgeExpiredCompletedDeletionJobs, ACCOUNT_DELETION_COMPLETED_RETENTION_MS, type AccountDeletionRetentionPage } from '../../fixtures/firebaseReplica/server/accountDeletion/retention';
 
 const OLD = Timestamp.fromMillis(2_000_000_000_000);
 const EXPIRED = Timestamp.fromMillis(1);

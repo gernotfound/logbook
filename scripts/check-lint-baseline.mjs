@@ -80,9 +80,8 @@ function normalize(items) {
 function verifyTypeAwareCoverage() {
   const stem = '__logbook_typeaware_canary_' + process.pid;
   const source = 'src/' + stem + '.ts';
-  // The TypeScript Vercel API directory has been retired; the remaining
-  // source roots still need an end-to-end typed lint canary.
-  const folders = ['server', 'tests', 'e2e'];
+  // Keep the Admin fixtures covered after retirement of the server source root.
+  const folders = ['tests/fixtures/firebaseReplica/server', 'tests', 'e2e'];
   const paths = [source, stem + '.ts', 'src/' + stem + '_jsx.tsx',
     ...folders.map(folder => folder + '/' + stem + '.ts'),
     'tests/' + stem + '_jsx.tsx'];
@@ -97,7 +96,7 @@ function verifyTypeAwareCoverage() {
     written.push(source);
     for (const file of paths.slice(1)) {
       const sourcePrefix = file.startsWith('src/') ? './'
-        : file.includes('/') ? '../src/' : './src/';
+        : file.includes('/') ? '../'.repeat(file.split('/').length - 1) + 'src/' : './src/';
       const fixture = [
         "import { importedPromise } from '" + sourcePrefix + stem + ".js';",
         'async function localPromise(): Promise<number> { return 1; }',

@@ -15,8 +15,8 @@ const sources = [
   'src/contexts/auth/**/*.{ts,tsx}',
   'src/lib/sync/**/*.{ts,tsx}',
   'src/lib/healthConsent*.ts',
-  'server/healthConsent/**/*.ts',
-  'server/accountDeletion/**/*.ts',
+  'tests/fixtures/firebaseReplica/server/healthConsent/**/*.ts',
+  'tests/fixtures/firebaseReplica/server/accountDeletion/**/*.ts',
 ];
 const vitest = resolve(root, 'node_modules/vitest/vitest.mjs');
 const args = [
@@ -40,8 +40,8 @@ const summary = JSON.parse(readFileSync(resolve(root, 'coverage/critical/coverag
 const areas = [
   ['Auth', ['/src/lib/auth/', '/src/contexts/auth/']],
   ['Sync/storage', ['/src/lib/sync/']],
-  ['Health consent', ['/src/lib/healthConsent', '/server/healthConsent/']],
-  ['Account deletion', ['/server/accountDeletion/']],
+  ['Health consent', ['/src/lib/healthConsent', '/tests/fixtures/firebaseReplica/server/healthConsent/']],
+  ['Account deletion', ['/tests/fixtures/firebaseReplica/server/accountDeletion/']],
 ];
 for (const [area, identifiers] of areas) {
   const files = Object.entries(summary).filter(([path]) => {

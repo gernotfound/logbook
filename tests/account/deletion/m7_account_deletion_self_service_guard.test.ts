@@ -81,11 +81,13 @@ describe('Firebase account deletion provider boundary', () => {
     ]) expect(deletionCalls(source), source).toHaveLength(1);
   });
 
-  it('confines privileged Auth deletion to the trusted account deletion job', () => {
-    const allowedPath = join(process.cwd(), 'server', 'accountDeletion', 'jobStore.ts');
+  it('confines privileged Firebase Auth deletion to the historical account deletion job', () => {
+    const serverFixtures = join(process.cwd(), 'tests', 'fixtures', 'firebaseReplica', 'server');
+    const allowedPath = join(serverFixtures, 'accountDeletion', 'jobStore.ts');
     const trustedSources = [
       ...sourcesUnder(join(process.cwd(), 'server')),
       ...sourcesUnder(join(process.cwd(), 'api')),
+      ...sourcesUnder(serverFixtures),
     ];
     const callers = trustedSources
       .filter(path => deletionCalls(readFileSync(path, 'utf8')).length > 0);

@@ -173,7 +173,7 @@ export async function enqueueRevokedHealthErasureJob(fixture: HealthErasureMockF
   if (consent?.status !== 'withdrawn' || !Number.isSafeInteger(consent.revision) || (consent.revision as number) < 1) {
     throw new Error('Revoca sanitaria non attestata nella fixture.');
   }
-  const { queueHealthDataErasureInTransaction } = await import('../../server/healthConsent/erasure');
+  const { queueHealthDataErasureInTransaction } = await import('../fixtures/firebaseReplica/server/healthConsent/erasure');
   const db = makeHealthErasureAdminMock(fixture).adminDb();
   await db.runTransaction(async tx => {
     queueHealthDataErasureInTransaction(tx as never, uid, consent.revision as number, fixture.records.get(markerPath(uid)));
