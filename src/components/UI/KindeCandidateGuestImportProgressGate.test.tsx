@@ -64,6 +64,9 @@ function mount(session = getSession()) {
 }
 
 beforeEach(async () => {
+    // Clear queued one-time return values as well as calls. A previous test's
+    // unconsumed D1 receipt/error must never determine the next test's result.
+    vi.resetAllMocks();
     await clear();
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'false');
