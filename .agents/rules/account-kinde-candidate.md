@@ -1035,9 +1035,10 @@ confrontata con successo. Solo un digest letto due volte in modo stabile,
 differente dal digest nell'escrow, giustifica l'esito
 `guest-diverged`. Dopo una ricevuta D1 autentica il journal e la
 ricevuta rimangono salvati, anche se il consenso viene meno; nessuna
-operazione di import/cutover viene autorizzata. Se la revoca è già
-presente prima della rilettura D1, il percorso di verifica non apre
-inutilmente il checkpoint sanitario.
+operazione di import/cutover viene autorizzata. La rilettura verifica
+il consenso guest prima di ogni richiesta, incluse le pagine del
+checkpoint D1. Una revoca rilevata fra due pagine ferma la scansione
+e conserva la ricevuta e le copie locali.
 
 **Livelli di prova distinti nella UI:** `account-batch-acknowledged-guest-diverged`
 prova un ACK di batch ma non una rilettura; `account-prefix-confirmed-guest-diverged`
