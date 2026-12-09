@@ -27,9 +27,10 @@ export const getSession = () => ({
     }),
 });
 
-export function mount(session = getSession()) {
+export function mount(session = getSession(), reloadDocument?: () => void) {
     render(<KindeCandidateGuestImportProgressGate
         session={session as unknown as ReturnType<typeof useKindeAccountSession>}
+        reloadDocument={reloadDocument}
         management={<p>Gestione diritti account</p>}>
         <p>Editor fitness account</p>
     </KindeCandidateGuestImportProgressGate>);

@@ -4,10 +4,14 @@ import { get, set } from 'idb-keyval';
 import { fireEvent, screen } from '@testing-library/react';
 import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { finalizeKindeGuestImportCandidate } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
+import { reopenKindeGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
 import { registerGuestImportProgressFixture, OWNER, ESCROW_KEY, GUEST_KEY, mount } from './KindeCandidateGuestImportProgressFixture';
 
+vi.mock('../../lib/auth/kindeCandidateGuestModeRecovery', () => ({
+    reopenKindeGuestViewForReconciliation: vi.fn(),
+}));
 vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
     runKindeGuestImportD1Candidate: vi.fn(),
 }));
@@ -112,7 +116,12 @@ describe('Kinde candidate guest D1 progress gate', () => {
             confirmedDocumentCount: 3, remainingDocumentCount: 4,
             remainingBatchCount: 1,
         });
-        mount();
+        const reload = vi.fn();
+        vi.mocked(reopenKindeGuestViewForReconciliation).mockResolvedValue({
+            kind: 'original-guest-mode-restored-reload-required',
+            generation: 'c'.repeat(32), intentId: 'd'.repeat(32),
+        });
+        mount(undefined, reload);
         fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
         expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
         expect(screen.getByText(/3 documenti/)).toBeTruthy();
@@ -122,6 +131,13 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(await get(GUEST_KEY)).toBe(guest);
         expect(await get(ESCROW_KEY)).toBe(escrow);
         expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(reopenKindeGuestViewForReconciliation).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alla copia ospite per confrontare i dati' }));
+        expect(await screen.findByRole('button', { name: 'Ricarica nella modalità ospite' })).toBeTruthy();
+        expect(reopenKindeGuestViewForReconciliation).toHaveBeenCalledOnce();
+        expect(reload).toHaveBeenCalledOnce();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledOnce();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
 
     it('reports the complete D1 proof for the original escrow without claiming late guest edits were imported', async () => {
