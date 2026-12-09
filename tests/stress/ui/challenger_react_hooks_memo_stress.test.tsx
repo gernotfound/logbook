@@ -18,7 +18,7 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 
 // Mounted sessions in production always have a current-owner AuthProvider.
 // This small account context avoids triggering an unrelated auth hydration in memoization tests.

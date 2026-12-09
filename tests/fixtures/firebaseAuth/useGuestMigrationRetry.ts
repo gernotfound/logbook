@@ -1,5 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../firebaseReplica/firebase';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { isLegalConsentRequiredError, replicateJournal } from '../firebaseReplica/sync/replicateJournal';
 import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';

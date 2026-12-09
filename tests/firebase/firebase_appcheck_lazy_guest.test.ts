@@ -15,7 +15,7 @@ describe('legacy Firebase SDK import is not an App Check network permission', ()
     vi.mocked(appCheck.initializeAppCheck).mockClear();
     vi.mocked(firestore.initializeFirestore).mockClear();
 
-    const legacy = await import('../../src/lib/firebase');
+    const legacy = await import('../fixtures/firebaseReplica/firebase');
     // Legacy modules remain bundled for now, but an import cannot inject
     // reCAPTCHA or create a second remote identity during Kinde guest mode.
     expect(appCheck.initializeAppCheck).not.toHaveBeenCalled();
@@ -43,7 +43,7 @@ describe('legacy Firebase SDK import is not an App Check network permission', ()
     vi.mocked(appCheck.initializeAppCheck).mockClear();
     vi.mocked(appCheck.getToken).mockClear().mockResolvedValue({ token: 'synthetic-check-token' });
 
-    const legacy = await import('../../src/lib/firebase');
+    const legacy = await import('../fixtures/firebaseReplica/firebase');
     expect(appCheck.initializeAppCheck).not.toHaveBeenCalled();
     expect(appCheck.getToken).not.toHaveBeenCalled();
     const result = await legacy.ensureAppCheck();

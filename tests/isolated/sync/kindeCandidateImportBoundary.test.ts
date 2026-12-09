@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../src/lib/firebase', () => {
+vi.mock('../../fixtures/firebaseReplica/firebase', () => {
     throw Error('Kinde D1 candidate must not initialize Firebase');
 });
 

@@ -1,4 +1,4 @@
-import { auth } from '../../../src/lib/firebase';
+import { auth } from './firebase';
 import type { SyncResult } from '../../../src/types';
 import { purgeAllLocalUserData, purgeCompletedAccountLocalData, logoutAndPurgeAccount, deleteAccount, type AccountDeletionContext } from './db/db_account';
 import { captureSession, isCurrentSession, storageOwner } from '../../../src/lib/sync/session';

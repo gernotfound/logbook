@@ -16,7 +16,7 @@ vi.mock('../../../src/hooks/useAuth', () => ({
 vi.mock('../../../src/store/useDialogStore', () => ({
     useDialogStore: (selector: (state: typeof ui) => unknown) => selector(ui),
 }));
-vi.mock('../../../src/lib/firebase', () => { throw new Error('Guest settings loaded Firebase'); });
+vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw new Error('Guest settings loaded Firebase'); });
 vi.mock('../../fixtures/firebaseReplica/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
 

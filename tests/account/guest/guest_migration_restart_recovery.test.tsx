@@ -21,7 +21,7 @@ import { runTransaction } from 'firebase/firestore';
 import App from '../../../src/App';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { DB } from '../../fixtures/firebaseReplica/db';
-import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
 import { UserDataSchema } from '../../../src/lib/schema';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';

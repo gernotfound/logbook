@@ -12,7 +12,7 @@ const harness = vi.hoisted(() => ({
     catalogSync: vi.fn(),
 }));
 
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: harness.auth,
     getDb: () => ({}),
     ensureAppCheck: async () => {},

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { rememberAuthenticatedOwner } from '../../../src/lib/sync/authOwnerHint';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 import { storageOwner } from '../../../src/lib/sync/session';
 
 describe('authenticated owner mutation guard', () => {

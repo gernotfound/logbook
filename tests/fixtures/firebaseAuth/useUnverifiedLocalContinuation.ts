@@ -1,5 +1,5 @@
 import { useCallback, type RefObject } from 'react';
-import { auth, signOut } from '../../../src/lib/firebase';
+import { auth, signOut } from '../firebaseReplica/firebase';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureAuthAttemptGuard } from './authAttemptGuard';
 import { prepareForReload } from '../../../src/lib/sync/reloadBarrier';

@@ -11,7 +11,7 @@ vi.mock('../../../src/store/useAppStore', () => ({ useAppStore: {
     getState: () => ({ ...app.state, flushPendingSyncs: app.flush }),
     setState: (patch: any) => { app.state = { ...app.state, ...(typeof patch === 'function' ? patch(app.state) : patch) }; },
 } }));
-vi.mock('../../../src/lib/firebase', () => ({ auth: app.auth }));
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ auth: app.auth }));
 // Reload tests provision the current consent epoch for an authenticated owner.
 // Consent epoch and revocation fences also have dedicated suites.
 vi.mock('../../../src/lib/healthConsent', async () => {

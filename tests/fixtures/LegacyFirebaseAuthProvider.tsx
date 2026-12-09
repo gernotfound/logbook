@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo, ReactNode } from 'react';
 import { User } from 'firebase/auth';
-import { auth, onAuthStateChanged, signOut } from '../../src/lib/firebase';
+import { auth, onAuthStateChanged, signOut } from './firebaseReplica/firebase';
 import { DB } from './firebaseReplica/db';
 import { isAccountDeletionPending } from '../../src/lib/sync/accountGate';
 import { useAppStore } from '../../src/store/useAppStore';
@@ -41,7 +41,7 @@ import { readLegacyAuthenticatedIdentity, legacyJournalWriter } from './legacyAu
 // The legacy provider is test-only in the Kinde-first application. Importing
 // Firebase from a guest component must never install a Firebase UID as owner.
 const loadLegacyConsentTransport = async () =>
-    (await import('../../src/lib/healthConsentFirebaseTransport')).requestFirebaseHealthConsent;
+    (await import('./firebaseReplica/healthConsentFirebaseTransport')).requestFirebaseHealthConsent;
 
 function isStoredGuest(): boolean {
     return readBrowserValueStrict(GUEST_KEY) === 'true' && readBrowserValueStrict(GUEST_REVOCATION_KEY) === null && isActiveGuestSession();

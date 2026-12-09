@@ -3,7 +3,7 @@ import type { GuestMigrationPolicy } from '../../../src/contexts/AuthContextDef'
 import type { SyncResult, UserData } from '../../../src/types';
 import { DB } from '../firebaseReplica/db';
 import { isHealthConsentCloudWritable } from '../../../src/lib/healthConsent';
-import { getDb } from '../../../src/lib/firebase';
+import { getDb } from '../firebaseReplica/firebase';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { hasUserData, mergeUserData } from '../../../src/lib/merge';
 import { useAppStore } from '../../../src/store/useAppStore';

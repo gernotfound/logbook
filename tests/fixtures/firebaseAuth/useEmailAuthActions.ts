@@ -1,5 +1,5 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload } from '../../../src/lib/firebase';
+import { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload } from '../firebaseReplica/firebase';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession, isCurrentSession } from '../../../src/lib/sync/session';
 import { validatePasswordAgainstPolicy } from './passwordPolicy';

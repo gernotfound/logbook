@@ -31,6 +31,10 @@ const RETIRED_UI_MODULES = new Set([
 
 const LEGACY_REPLICA_ROOT = 'tests/fixtures/firebaseReplica/';
 const LEGACY_REPLICA_FILES = [
+    'firebase.ts',
+    'appCheck.ts',
+    'backendApi.ts',
+    'healthConsentFirebaseTransport.ts',
     'db.ts',
     '_dbBase.ts',
     'cloudPayloadLegacy.ts',
@@ -396,13 +400,13 @@ describe('public guest static import closure', () => {
         expect(principal).toContain('readonly uid: string');
         expect(principal).toContain('readonly email?: string | null');
         expect(principal).toContain('getIdToken: (forceRefresh?: boolean) => Promise<string>');
-        expect(readFileSync('src/lib/healthConsentFirebaseTransport.ts', 'utf8'))
+        expect(readFileSync(LEGACY_REPLICA_ROOT + 'healthConsentFirebaseTransport.ts', 'utf8'))
             .toContain('user.getIdToken()');
     });
 
     it('detects a deliberately forbidden Firebase module as an independent negative oracle', () => {
-        expect(inspectStaticGraph(['src/lib/firebase.ts']).violations.some(path => path.includes('firebase/app'))).toBe(true);
+        expect(inspectStaticGraph([LEGACY_REPLICA_ROOT + 'firebase.ts']).violations.some(path => path.includes('firebase/app'))).toBe(true);
         expect(inspectStaticGraph([LEGACY_REPLICA_ROOT + 'db/accountDeletionTransport.ts']).violations.some(path =>
-            path.includes('src/lib/firebase.ts'))).toBe(true);
+            path.includes(LEGACY_REPLICA_ROOT + 'firebase.ts'))).toBe(true);
     });
 });

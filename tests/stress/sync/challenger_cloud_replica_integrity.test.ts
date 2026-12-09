@@ -20,7 +20,7 @@ import { readLocal } from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { UserData } from '../../../src/types';
 
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: {
         currentUser: {
             uid: 'test-user-id',
@@ -37,7 +37,7 @@ vi.mock('../../../src/lib/firebase', () => ({
 
 vi.mock('../../../src/lib/sync/session', async () => {
     const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');
-    const { auth } = await import('../../../src/lib/firebase');
+    const { auth } = await import('../../fixtures/firebaseReplica/firebase');
     return {
         ...actual,
         storageOwner: () => auth.currentUser?.uid ? `user:${auth.currentUser.uid}` : 'guest',

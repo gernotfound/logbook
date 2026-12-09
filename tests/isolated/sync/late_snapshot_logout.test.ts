@@ -6,7 +6,7 @@ import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticated
 const sdk = vi.hoisted(() => ({
     auth: { currentUser: null as { uid: string } | null },
 }));
-vi.mock('../../../src/lib/firebase', () => ({ auth: sdk.auth }));
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ auth: sdk.auth }));
 import { saveUserDataToCache } from '../../../src/store/slices/createDataSlice';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession, revokeGuestSession } from '../../../src/lib/sync/session';

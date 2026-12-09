@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from 'firebase/auth';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import { loadAndDrainAuthenticatedData } from '../../fixtures/firebaseAuth/loadAndDrainAuthenticatedData';
 import type { loadAuthenticatedData } from '../../fixtures/firebaseAuth/loadAuthenticatedData';

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from 'firebase/auth';
-import { auth } from '../../src/lib/firebase';
+import { auth } from '../fixtures/firebaseReplica/firebase';
 import { invalidateSession } from '../../src/lib/sync/session';
-import { requestFirebaseHealthConsent } from '../../src/lib/healthConsentFirebaseTransport';
+import { requestFirebaseHealthConsent } from '../fixtures/firebaseReplica/healthConsentFirebaseTransport';
 
-vi.unmock('../../src/lib/healthConsentFirebaseTransport');
-vi.mock('../../src/lib/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn(async () => {}) }));
-vi.mock('../../src/lib/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(async () => 'limited-use-token') }));
+vi.unmock('../fixtures/firebaseReplica/healthConsentFirebaseTransport');
+vi.mock('../fixtures/firebaseReplica/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn(async () => {}) }));
+vi.mock('../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(async () => 'limited-use-token') }));
 
 const session = () => auth as unknown as { currentUser: User | null };
 const actor = (uid: string) => ({ uid, getIdToken: vi.fn(async () => 'id-token') }) as unknown as User;

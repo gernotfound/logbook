@@ -7,7 +7,7 @@ import type { SyncMeta } from '../../../src/lib/sync/semanticProjection/contract
 
 const firestore = vi.hoisted(() => ({ getDoc: vi.fn(), getDocFromServer: vi.fn() }));
 
-vi.mock('../../../src/lib/firebase', () => ({ getDb: () => ({}) }));
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ getDb: () => ({}) }));
 vi.mock('firebase/firestore', () => ({
     doc: (_db: unknown, ...segments: string[]) => segments.join('/'),
     getDoc: firestore.getDoc,

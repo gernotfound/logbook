@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
-import { auth } from '../../src/lib/firebase';
+import { auth } from '../fixtures/firebaseReplica/firebase';
 import { UserDataSchema } from '../../src/lib/schema';
 import * as localRepository from '../../src/lib/sync/localRepository';
 import { initializeLocal, readLocal } from '../../src/lib/sync/localRepository';
@@ -12,8 +12,8 @@ import { installLegacyHealthConsentIdentity } from '../../src/lib/healthConsentL
 
 // Exercise the actual consent policy while isolating only external Firebase/App Check adapters.
 vi.unmock('../../src/lib/healthConsent');
-vi.mock('../../src/lib/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn(async () => {}) }));
-vi.mock('../../src/lib/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(async () => 'fresh-limited-use') }));
+vi.mock('../fixtures/firebaseReplica/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn(async () => {}) }));
+vi.mock('../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(async () => 'fresh-limited-use') }));
 
 import { beginHealthConsentVerification, currentHealthConsentStatus, isHealthConsentWritable, isHealthConsentCloudWritable, reacceptHealthConsent, refreshHealthConsent, withdrawHealthConsent, retainNewerHealthConsent, reconfirmStaleHealthWithdrawal } from '../../src/lib/healthConsent';
 

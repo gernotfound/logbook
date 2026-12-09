@@ -18,7 +18,7 @@ export function registerSec02LogoutCases({
     });
 
     it('rejects an ordinary authenticated logout when the durable journal has pending operations', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const read = vi.spyOn(localRepository, 'readLocal').mockResolvedValue({ pending: [{ seq: 1 }] } as any);
         try {
             await expect(DB.secureLogOut()).rejects.toThrow('modifiche');
@@ -29,7 +29,7 @@ export function registerSec02LogoutCases({
     });
 
     it('allows explicitly discarded pending changes but still completes the fenced sign-out', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const read = vi.spyOn(localRepository, 'readLocal').mockResolvedValue({ pending: [{ seq: 1 }] } as any);
         try {
             await DB.secureLogOut({ discardUnsynced: true });
@@ -40,14 +40,14 @@ export function registerSec02LogoutCases({
     });
 
     it('never signs out or purges a different account than the requester', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         await expect(DB.secureLogOut({ expectedUid: 'another-account' })).rejects.toThrow('sessione non valida');
         expect(auth.signOut).not.toHaveBeenCalled();
         expect(idb.del).not.toHaveBeenCalled();
     });
 
     it('restores write access when Firebase sign-out fails before deleting anything', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         vi.mocked(auth.signOut).mockRejectedValueOnce(new Error('Network offline'));
         await expect(DB.secureLogOut()).rejects.toThrow('Network offline');
         expect(idb.del).not.toHaveBeenCalled();
@@ -55,7 +55,7 @@ export function registerSec02LogoutCases({
     });
 
     it('rechecks the journal after pending UI drafts have flushed', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const read = vi.spyOn(localRepository, 'readLocal').mockResolvedValue({ pending: [{ seq: 2 }] } as any);
         const verifyCurrentDrafts = vi.fn(async () => undefined);
         try {
@@ -66,7 +66,7 @@ export function registerSec02LogoutCases({
     });
 
     it('keeps a pending cloud withdrawal and archive intact before any account sign-out or ordinary purge', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const owner = storageOwner();
         expect(owner.startsWith('user:')).toBe(true);
         const marker = `logbook:v2:${owner}:health-consent-withdrawal`;
@@ -83,7 +83,7 @@ export function registerSec02LogoutCases({
     });
 
     it('accepts a verified positive consent generation when the journal is clean', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const owner = storageOwner();
         const read = vi.spyOn(localRepository, 'readLocal').mockResolvedValue({
             pending: [], consentRevision: 12,
@@ -100,7 +100,7 @@ export function registerSec02LogoutCases({
     });
 
     it('rejects malformed and unsafe consent revisions without sign-out or purge', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const owner = storageOwner();
         const key = `logbook:v2:${owner}:health-consent-generation`;
         for (const revision of ['0', '01', '1junk', '9007199254740992']) {
@@ -115,7 +115,7 @@ export function registerSec02LogoutCases({
     });
 
     it('preserves a previous-epoch pending journal even if forced logout is requested', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const owner = storageOwner();
         const key = `logbook:v2:${owner}:health-consent-generation`;
         localStorage.setItem(key, '2');
@@ -136,7 +136,7 @@ export function registerSec02LogoutCases({
     });
 
     it('keeps a clean account intact if another tab withdraws consent during the journal read', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const owner = storageOwner();
         const marker = `logbook:v2:${owner}:health-consent-withdrawal`;
         localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '2');
@@ -162,7 +162,7 @@ export function registerSec02LogoutCases({
     });
 
     it('allows an ordinary logout after server-confirmed withdrawal', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const owner = storageOwner();
         expect(owner.startsWith('user:')).toBe(true);
         localStorage.setItem(`logbook:v2:${owner}:health-consent-withdrawal`, 'withdrawn');
@@ -172,7 +172,7 @@ export function registerSec02LogoutCases({
     });
 
     it('secureLogOut preserves the local archive and rejects when auth.signOut fails', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const owner = storageOwner();
         await initializeLocal(owner, UserDataSchema.parse({ profile: { height: '175' } }) as unknown as UserData);
         const ciphertext = idbStore['logbook:v2:' + owner];
@@ -194,7 +194,7 @@ export function registerSec02LogoutCases({
 
         await expect(DB.secureLogOut()).rejects.toThrow('Cancellazione account in sospeso');
 
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         expect(auth.signOut).not.toHaveBeenCalled();
         expect(idb.del).not.toHaveBeenCalled();
         expect(isAccountDeletionPending(owner)).toBe(true);

@@ -1,9 +1,9 @@
-import type { LegacyAuthenticatedPrincipal } from './auth/legacyAuthenticatedPrincipal';
+import type { LegacyAuthenticatedPrincipal } from '../../../src/lib/auth/legacyAuthenticatedPrincipal';
 import { trustedBackendUrl } from './backendApi';
 import { auth, ensureAppCheck } from './firebase';
 import { getLimitedUseAppCheckToken } from './appCheck';
-import { captureSessionForOwner, userOwner } from './sync/session';
-import { ConsentTransportUnavailableError, type ServerStatus } from './healthConsentTransportContract';
+import { captureSessionForOwner, userOwner } from '../../../src/lib/sync/session';
+import { ConsentTransportUnavailableError, type ServerStatus } from '../../../src/lib/healthConsentTransportContract';
 
 // Legacy Firebase transport only. Consent decisions and local authorization
 // remain in healthConsent.ts; the Kinde/D1 candidate uses its own boundary.

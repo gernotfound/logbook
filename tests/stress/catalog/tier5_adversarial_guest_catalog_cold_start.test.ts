@@ -19,7 +19,7 @@ import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import type { UserData, NutritionDay } from '../../../src/types';
 import { idbStore } from '../../setup';
 
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: {
         currentUser: { uid: 'test-user-id', email: 'test@example.com' },
         signOut: vi.fn().mockResolvedValue(undefined),

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { del, get, set } from 'idb-keyval';
-vi.mock('../../../src/lib/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn() }));
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn() }));
 vi.mock('../../../src/lib/healthConsent', () => ({
     requireHealthConsentWritable: vi.fn(), isHealthConsentWritable: vi.fn(() => true),
     getVerifiedHealthConsentRevision: vi.fn(() => 0),

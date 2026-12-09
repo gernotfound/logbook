@@ -5,7 +5,7 @@ import {
     createUserWithEmailAndPassword,
 } from 'firebase/auth';
 import type { User, UserCredential } from 'firebase/auth';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 import { useGoogleAuthActions } from '../../fixtures/firebaseAuth/useGoogleAuthActions';
 import { useGuestMigrationRetry } from '../../fixtures/firebaseAuth/useGuestMigrationRetry';
 import * as browserStorage from '../../../src/lib/sync/browserStorage';
@@ -298,7 +298,7 @@ describe('serialized guest migration intent belongs to an exact Auth attempt', (
     });
 
     it('never reports journal-only recovery as success while a stale guest snapshot belongs to another owner', async () => {
-        const { auth } = await import('../../../src/lib/firebase');
+        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
         const { UserDataSchema } = await import('../../../src/lib/schema');
         const { useGuestMigrationRetry } = await import('../../fixtures/firebaseAuth/useGuestMigrationRetry');
         const safeReload = await import('../../../src/lib/sync/safeReload');

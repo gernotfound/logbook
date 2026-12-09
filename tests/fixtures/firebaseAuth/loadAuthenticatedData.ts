@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { auth, getDb } from '../../../src/lib/firebase';
+import { auth, getDb } from '../firebaseReplica/firebase';
 import { isHealthConsentCloudWritable } from '../../../src/lib/healthConsent';
 import { DB } from '../firebaseReplica/db';
 import { captureSession, isCurrentSession, userOwner } from '../../../src/lib/sync/session';

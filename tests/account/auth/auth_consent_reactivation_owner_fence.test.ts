@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from 'firebase/auth';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import { refreshHealthConsent } from '../../../src/lib/healthConsent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';

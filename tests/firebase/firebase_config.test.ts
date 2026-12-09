@@ -108,7 +108,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
 
     describe('Static Code & Secret Audit', () => {
         it('does not contain any hardcoded fallback strings or mock secrets in src/lib/firebase.ts', () => {
-            const firebaseFilePath = path.resolve(__dirname, '../../src/lib/firebase.ts');
+            const firebaseFilePath = path.resolve(__dirname, '../fixtures/firebaseReplica/firebase.ts');
             const fileContent = fs.readFileSync(firebaseFilePath, 'utf-8');
 
             // Must NOT contain fallback operators for env vars like || "AIza..." or ?? "..."
@@ -127,7 +127,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
         });
 
         it('declares all 4 required VITE_FIREBASE_* environment variables', () => {
-            const firebaseFilePath = path.resolve(__dirname, '../../src/lib/firebase.ts');
+            const firebaseFilePath = path.resolve(__dirname, '../fixtures/firebaseReplica/firebase.ts');
             const fileContent = fs.readFileSync(firebaseFilePath, 'utf-8');
 
             for (const key of requiredEnvKeys) {
@@ -137,7 +137,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
         });
 
         it('uses only the canonical reCAPTCHA Enterprise environment variable', () => {
-            const appCheckSource = fs.readFileSync(path.resolve(__dirname, '../../src/lib/appCheck.ts'), 'utf-8');
+            const appCheckSource = fs.readFileSync(path.resolve(__dirname, '../fixtures/firebaseReplica/appCheck.ts'), 'utf-8');
             const envExample = fs.readFileSync(path.resolve(__dirname, '../../.env.example'), 'utf-8');
 
             expect(appCheckSource).toContain('import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY');
@@ -149,14 +149,14 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
         });
 
         it('does not re-export unused Firebase account-management and Google-linking SDK functions', () => {
-            const firebaseSource = fs.readFileSync(path.resolve(__dirname, '../../src/lib/firebase.ts'), 'utf-8');
+            const firebaseSource = fs.readFileSync(path.resolve(__dirname, '../fixtures/firebaseReplica/firebase.ts'), 'utf-8');
             for (const name of ["sendPasswordResetEmail","updateEmail","updatePassword","linkWithCredential","linkWithPopup","linkWithRedirect","verifyBeforeUpdateEmail"]) {
                 expect(firebaseSource).not.toMatch(new RegExp('\\b' + name + '\\b'));
             }
         });
 
         it('keeps retired Analytics out of the Firebase core module', () => {
-            const firebaseSource = fs.readFileSync(path.resolve(__dirname, '../../src/lib/firebase.ts'), 'utf-8');
+            const firebaseSource = fs.readFileSync(path.resolve(__dirname, '../fixtures/firebaseReplica/firebase.ts'), 'utf-8');
             const appSource = fs.readFileSync(path.resolve(__dirname, '../../src/App.tsx'), 'utf-8');
             const publicHeaders = fs.readFileSync(path.resolve(__dirname, '../../cloudflare/_headers'), 'utf-8');
             const csp = publicHeaders.match(/^  Content-Security-Policy: (.+)$/m)?.[1];
@@ -200,7 +200,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
                 } else {
                     import.meta.env[envKey] = value;
                 }
-                await expect(import('../../src/lib/firebase')).rejects.toThrow(
+                await expect(import('../fixtures/firebaseReplica/firebase')).rejects.toThrow(
                     new RegExp(`Configurazione Firebase incompleta:.*${envKey}`),
                 );
             });
@@ -211,7 +211,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
             import.meta.env.VITE_FIREBASE_APP_ID = '';
 
             await expect(async () => {
-                await import('../../src/lib/firebase');
+                await import('../fixtures/firebaseReplica/firebase');
             }).rejects.toThrowError(
                 /Configurazione Firebase incompleta: mancano le variabili d'ambiente necessarie: VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_APP_ID/
             );
@@ -219,7 +219,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
 
         it('rejects all four empty credentials with the complete diagnostic', async () => {
             for (const key of requiredEnvKeys) import.meta.env[key] = '';
-            await expect(import('../../src/lib/firebase')).rejects.toThrow(
+            await expect(import('../fixtures/firebaseReplica/firebase')).rejects.toThrow(
                 /Configurazione Firebase incompleta: mancano le variabili d'ambiente necessarie: VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_APP_ID/,
             );
         });
@@ -227,7 +227,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
         it('rejects an arbitrary pair of absent credentials without accepting a partial config', async () => {
             delete (import.meta.env as Record<string, string | undefined>).VITE_FIREBASE_API_KEY;
             delete (import.meta.env as Record<string, string | undefined>).VITE_FIREBASE_AUTH_DOMAIN;
-            await expect(import('../../src/lib/firebase')).rejects.toThrow(
+            await expect(import('../fixtures/firebaseReplica/firebase')).rejects.toThrow(
                 /Configurazione Firebase incompleta: mancano le variabili d'ambiente necessarie: VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN/,
             );
         });
@@ -237,7 +237,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
             }
 
             await expect(async () => {
-                await import('../../src/lib/firebase');
+                await import('../fixtures/firebaseReplica/firebase');
             }).rejects.toThrowError(
                 /Configurazione Firebase incompleta: mancano le variabili d'ambiente necessarie: VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_APP_ID/
             );
@@ -250,7 +250,7 @@ describe('R2: Firebase Config Security & Fail-Fast Suite', () => {
 
             const firestore = await import('firebase/firestore');
             const firebaseAuth = await import('firebase/auth');
-            const firebaseModule = await import('../../src/lib/firebase');
+            const firebaseModule = await import('../fixtures/firebaseReplica/firebase');
             const db = firebaseModule.getDb();
 
             expect(firebaseModule.auth).toBeDefined();

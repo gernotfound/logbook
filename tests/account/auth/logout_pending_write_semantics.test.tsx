@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitForPendingWrites } from 'firebase/firestore';
 import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
-import { auth, onAuthStateChanged } from '../../../src/lib/firebase';
+import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
 import { DB } from '../../fixtures/firebaseReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { useAppStore } from '../../../src/store/useAppStore';

@@ -11,7 +11,7 @@ const boundary = vi.hoisted(() => ({
     resetStore: vi.fn(),
 }));
 
-vi.mock('../../../src/lib/firebase', () => ({
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     auth: {
         currentUser: {
             uid: 'test-user-id',
@@ -24,7 +24,7 @@ vi.mock('../../../src/lib/firebase', () => ({
     waitForPendingWrites: boundary.waitForPendingWrites,
 }));
 
-vi.mock('../../../src/lib/appCheck', () => ({
+vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({
     getLimitedUseAppCheckToken: boundary.getLimitedUseAppCheckToken,
 }));
 
@@ -38,7 +38,7 @@ vi.mock('../../../src/lib/sync/session', () => ({
     isCurrentSession: (session: { owner: string }) => session.owner === 'user:test-user-id',
 }));
 
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 import { deleteAccount } from '../../fixtures/firebaseReplica/db/db_account';
 import { isAccountDeletionPending, readAccountDeletionMarker } from '../../../src/lib/sync/accountGate';
 

@@ -6,7 +6,7 @@ import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticated
 
 const catalogReader = vi.hoisted(() => ({ read: vi.fn() }));
 const remote = vi.hoisted(() => ({ apply: vi.fn(), appCheck: vi.fn(), pendingWrites: vi.fn(), auth: { currentUser: { uid: 'a' } } }));
-vi.mock('../../../src/lib/firebase', () => ({ auth: remote.auth, getDb: () => ({}), ensureAppCheck: () => remote.appCheck(), waitForPendingWrites: () => remote.pendingWrites() }));
+vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ auth: remote.auth, getDb: () => ({}), ensureAppCheck: () => remote.appCheck(), waitForPendingWrites: () => remote.pendingWrites() }));
 // Isolate server consent transport with a verified active revision. The durable
 // generation and session fences remain real for delayed-ACK interleavings.
 vi.mock('../../../src/lib/healthConsent', async () => {

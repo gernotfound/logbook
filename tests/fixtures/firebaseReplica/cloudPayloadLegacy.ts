@@ -1,4 +1,4 @@
-import { auth, getDb, ensureAppCheck } from '../../../src/lib/firebase';
+import { auth, getDb, ensureAppCheck } from './firebase';
 import {
     collection,
     doc,

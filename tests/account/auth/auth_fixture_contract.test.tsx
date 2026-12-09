@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createUserWithEmailAndPassword, getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 import { mockFirebaseAuth, renderWithProviders, releaseLegacyTestIdentityReader } from '../../setup';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 

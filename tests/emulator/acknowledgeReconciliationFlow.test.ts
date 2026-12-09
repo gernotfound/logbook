@@ -28,7 +28,7 @@ const acknowledgeHarness = vi.hoisted(() => ({
     after: undefined as ((owner: string, expectedSeq: number, syncMeta?: Record<string, SyncMeta>) => Promise<void>) | undefined,
 }));
 
-vi.mock('../../src/lib/firebase', () => ({
+vi.mock('../fixtures/firebaseReplica/firebase', () => ({
     auth: firebaseHarness.auth,
     getDb: () => firebaseHarness.db,
     ensureAppCheck: async () => {},

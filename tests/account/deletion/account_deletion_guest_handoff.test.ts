@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { auth, signOut } from '../../../src/lib/firebase';
+import { auth, signOut } from '../../fixtures/firebaseReplica/firebase';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 import { deleteAccount } from '../../fixtures/firebaseReplica/db/db_account';
 import { idbStore } from '../../setup';
 
-vi.mock('../../../src/lib/appCheck', async importOriginal => ({
-    ...await importOriginal<typeof import('../../../src/lib/appCheck')>(),
+vi.mock('../../fixtures/firebaseReplica/appCheck', async importOriginal => ({
+    ...await importOriginal<typeof import('../../fixtures/firebaseReplica/appCheck')>(),
     getLimitedUseAppCheckToken: vi.fn(async () => 'limited-use-test-token'),
 }));
 

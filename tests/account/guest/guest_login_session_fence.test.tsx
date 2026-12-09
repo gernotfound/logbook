@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { auth } from '../../../src/lib/firebase';
+import { auth } from '../../fixtures/firebaseReplica/firebase';
 import { isGuestVaultReadinessCurrent, useGuestLogin } from '../../../src/contexts/auth/useGuestLogin';
 import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
 import {

@@ -9,7 +9,7 @@ import {
   getLimitedUseAppCheckToken,
   AppCheckLimitedUseTokenError,
   resetAppCheckStateForTesting
-} from '../../src/lib/appCheck';
+} from '../fixtures/firebaseReplica/appCheck';
 import * as appCheckSdk from 'firebase/app-check';
 
 describe('AppCheck Initialization & Fallback Behavior', () => {

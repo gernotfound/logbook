@@ -1,5 +1,5 @@
-import { BACKEND_API_ORIGIN as ACCOUNT_DELETION_API_ORIGIN } from '../../../../src/lib/backendApi';
-import { ensureAppCheck } from '../../../../src/lib/firebase';
+import { BACKEND_API_ORIGIN as ACCOUNT_DELETION_API_ORIGIN } from '../backendApi';
+import { ensureAppCheck } from '../firebase';
 import { assertDeletionDeadlineActive, withDeletionDeadline } from '../../../../src/lib/deletionDeadline';
 import { type AccountDeletionMarker } from '../../../../src/lib/sync/accountGate';
 
@@ -37,7 +37,7 @@ function accountDeletionUrl(): string {
 export async function appCheckToken(): Promise<string> {
     try {
         await ensureAppCheck();
-        const { getLimitedUseAppCheckToken } = await import('../../../../src/lib/appCheck');
+        const { getLimitedUseAppCheckToken } = await import('../appCheck');
         const token = await getLimitedUseAppCheckToken();
         if (!token) throw new Error('Token App Check limited-use assente.');
         return token;

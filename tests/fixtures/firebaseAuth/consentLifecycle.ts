@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { auth, getDb, waitForPendingWrites } from '../../../src/lib/firebase';
+import { auth, getDb, waitForPendingWrites } from '../firebaseReplica/firebase';
 import { isAccountDeletionPending } from '../../../src/lib/sync/accountGate';
 import { refreshHealthConsent, isHealthConsentWritable, suspendHealthConsentCloudAccess } from '../../../src/lib/healthConsent';
 import { useAppStore } from '../../../src/store/useAppStore';

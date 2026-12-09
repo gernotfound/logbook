@@ -1,6 +1,6 @@
-import { trustedBackendUrl } from '../../../../src/lib/backendApi';
-import { auth, ensureAppCheck } from '../../../../src/lib/firebase';
-import { getLimitedUseAppCheckToken } from '../../../../src/lib/appCheck';
+import { trustedBackendUrl } from '../backendApi';
+import { auth, ensureAppCheck } from '../firebase';
+import { getLimitedUseAppCheckToken } from '../appCheck';
 import { getVerifiedHealthConsentRevision, isHealthConsentCloudWritable } from '../../../../src/lib/healthConsent';
 import { captureSessionForOwner, isCurrentSession, userOwner } from '../../../../src/lib/sync/session';
 import { CloudKeyAccessUnavailableError, decodeCloudAccountKey, isRetryableCloudKeyTransportFailure } from '../../../../src/lib/sync/cloudAccountKeyMaterial';
