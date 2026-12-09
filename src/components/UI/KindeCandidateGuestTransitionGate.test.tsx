@@ -176,6 +176,58 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
+    it('requires a current matching checkpoint before an equivalent archive can continue without sending', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        const historical = {
+            kind: 'guest-business-comparison-observed' as const,
+            guestCiphertextMatchesEscrow: false,
+            comparison: {
+                kind: 'business-identical' as const, rootFieldsChanged: 0,
+                workouts: { additions: 0, edits: 0, removals: 0 },
+                nutritionDays: { additions: 0, edits: 0, removals: 0 },
+                unclassifiedChanges: false,
+            },
+            localAccountComparison: null,
+            historicalD1Readback: { d1Revision: 4, coverage: 'complete' as const },
+        };
+        const checkpoint = {
+            revision: 4, documentCount: 2, checkpointDigest: 'a'.repeat(64),
+            comparison: { kind: 'no-collisions' as const, independentGuestChanges: 0,
+                alreadyPresentInCloud: 0, conflictingGuestChanges: 0, causallyUncertainGuestChanges: 0 },
+        };
+        const observed = { ...historical, savedD1Checkpoint: checkpoint };
+        vi.mocked(inspectKindeGuestReconciliationCandidate)
+            .mockResolvedValueOnce(observed)
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: { ...checkpoint, revision: 5 } })
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: checkpoint })
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: checkpoint, accountModeSelected: true });
+        const reload = vi.fn();
+        mount(ISSUER, vi.fn(), reload);
+        await candidateDialog();
+        const continueName = 'Continua nell’account senza nuovi invii';
+        fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
+        await screen.findByText(/Ultima verifica D1 salvata/);
+        expect(screen.queryByRole('button', { name: continueName })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Verifica l’archivio D1 attuale/ }));
+        await screen.findByText(/Archivio D1 autenticato: revisione 5/);
+        expect(screen.queryByRole('button', { name: continueName })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Verifica l’archivio D1 attuale/ }));
+        const proceed = await screen.findByRole('button', { name: continueName });
+        expect(screen.queryByRole('button', { name: /Prepara le modifiche ospite/ })).toBeNull();
+        expect(reload).not.toHaveBeenCalled();
+        fireEvent.click(proceed);
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+        const args = vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[3]?.[0];
+        expect(args).toMatchObject({
+            verifyCurrentD1Checkpoint: true, selectEquivalentForCheckpointDigest: checkpoint.checkpointDigest,
+        });
+        expect(args?.stageForCheckpointDigest).toBeUndefined();
+        expect(args?.resumeForBatchId).toBeUndefined();
+        expect(args?.selectAccountAfterReadback).toBeUndefined();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
     it('labels local collisions as diagnostic, never as recovered D1 changes', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
         vi.mocked(inspectKindeGuestReconciliationCandidate).mockResolvedValueOnce({
