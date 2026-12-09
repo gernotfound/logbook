@@ -1091,6 +1091,18 @@ L'account locale viene riletto dopo l'ultima verifica Kinde: una
 modifica concorrente invalida il confronto. L'assenza di collisioni
 locali non certifica la copia cloud né la causalità.
 
+**Controllo opzionale della revisione D1 corrente (solo candidato):**
+dopo aver verificato il testimone storico cifrato, la UI può chiedere
+esplicitamente due letture stabili di `/v1/sync/control` intorno alla
+nuova verifica Kinde. Le due risposte devono essere identiche, legate
+all'owner, epoch e consenso originali, e non possono retrocedere rispetto
+alla revisione storica. Una revisione avanzata segnala che il testimone
+storico non descrive più la frontiera corrente; una revisione uguale
+**non** attesta contenuto dei documenti D1, causalità o possibilità di merge.
+Questo controllo non apre una ADK, non modifica D1, non scrive prove locali,
+non produce ACK e non sblocca editor. La verifica AEAD della primaria e la
+risoluzione esplicita dei conflitti restano obbligatorie.
+
 Il confronto dei record non sostituisce la distinta rilettura AEAD D1 e
 non emette operazioni, ACK, import o commit. Identità duplicate, sorgente
 con normalizzazione distruttiva, consenso assente e mutazioni concorrenti
