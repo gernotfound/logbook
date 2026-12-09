@@ -850,7 +850,9 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "src/lib/sync/secureArchiveUnlockFlow.tsx",3431,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/SecureVaultPrompt.tsx",3233,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/semanticProjection.ts",510,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"src/lib/sync/semanticProjection/apply.ts",24084,implementation_or_tooling,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/lib/sync/semanticProjection/apply.ts",24084,implementation_or_tooling,size_candidate,refactored_candidate_second_pass,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/lib/sync/semanticProjection/applyCausalCandidates.ts",0,implementation_or_tooling,branch_added,refactored_candidate_second_pass,branch:REFR-critical-modules-audit-20261209
+"src/lib/sync/semanticProjection/applyDocument.ts",0,implementation_or_tooling,branch_added,refactored_candidate_second_pass,branch:REFR-critical-modules-audit-20261209
 "src/lib/sync/semanticProjection/contracts.ts",1218,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/semanticProjection/diff.ts",7965,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/semanticProjection/metadata.ts",12807,implementation_or_tooling,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -861,7 +863,8 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "src/lib/sync/syncBatching.ts",6633,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/syncFailure.ts",3407,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/tabSnapshotCausality.ts",1880,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"src/lib/sync/workoutDeviceIntent.ts",26150,implementation_or_tooling,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/lib/sync/workoutDeviceIntent.ts",26150,implementation_or_tooling,size_candidate,refactored_candidate_second_pass,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/lib/sync/workoutDeviceIntentRecords.ts",0,implementation_or_tooling,branch_added,refactored_candidate_second_pass,branch:REFR-critical-modules-audit-20261209
 "src/lib/sync/workoutRecoveryDraft.ts",3001,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/workoutRecoveryDraftRecord.ts",1928,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/lib/sync/workoutSnapshotEquality.ts",813,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -888,8 +891,9 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "src/pages/PrivacyPolicy.tsx",15819,implementation_or_tooling,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/pages/TermsAndConditions.tsx",11374,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/store/slices/createDataSlice.ts",13301,implementation_or_tooling,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"src/store/slices/createSyncSlice.ts",25162,implementation_or_tooling,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/store/slices/createSyncSlice.ts",25162,implementation_or_tooling,size_candidate,refactored_candidate_second_pass,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/store/slices/createWorkoutSlice.ts",11483,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"src/store/slices/syncDeletionGuards.ts",0,implementation_or_tooling,branch_added,refactored_candidate_second_pass,branch:REFR-critical-modules-audit-20261209
 "src/store/useAppearanceStore.ts",3876,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/store/useAppStore.ts",6559,implementation_or_tooling,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "src/store/useDialogStore.test.ts",4926,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
@@ -1041,7 +1045,11 @@ path,bytes,category,screening,semantic_review,baseline_sha
 "tests/cloudflare/cf06-erasure-worker-config.node.mjs",13165,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf06-health-erasure-finalizer-worker.node.mjs",18709,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf06-health-erasure-runner.node.mjs",36896,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
-"tests/cloudflare/cf06-kinde-erasure-target.node.mjs",124975,test_or_fixture,size_candidate,initial_review,3a5d934f0beb095e0c3d45f32da92045a905f62a
+"tests/cloudflare/cf06-kinde-erasure-enqueue.node.mjs",0,test_or_fixture,branch_added,refactored_candidate_second_pass,branch:REFR-critical-modules-audit-20261209
+"tests/cloudflare/cf06-kinde-erasure-fixture.mjs",0,test_or_fixture,branch_added,refactored_candidate_second_pass,branch:REFR-critical-modules-audit-20261209
+"tests/cloudflare/cf06-kinde-erasure-provider.node.mjs",0,test_or_fixture,branch_added,refactored_candidate_second_pass,branch:REFR-critical-modules-audit-20261209
+"tests/cloudflare/cf06-kinde-erasure-sweep.node.mjs",0,test_or_fixture,branch_added,refactored_candidate_second_pass,branch:REFR-critical-modules-audit-20261209
+"tests/cloudflare/cf06-kinde-erasure-target.node.mjs",124975,test_or_fixture,size_candidate,refactored_candidate_second_pass,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf06-kinde-inactivity.node.mjs",27598,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf06-production-d1-migration.node.mjs",12331,test_or_fixture,size_candidate,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
 "tests/cloudflare/cf06-test-owner-health-erasure.node.mjs",2247,test_or_fixture,below_size_threshold,pending,3a5d934f0beb095e0c3d45f32da92045a905f62a
