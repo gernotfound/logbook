@@ -364,6 +364,7 @@ export function KindeCandidateGuestImportProgressGate({
     const guestSourceDiverged = outcome?.kind === 'account-prefix-confirmed-guest-diverged'
         || outcome?.kind === 'account-readback-confirmed-guest-diverged'
         || outcome?.kind === 'account-batch-acknowledged-guest-diverged';
+    const guestConsentUnavailable = outcome?.kind === 'guest-source-consent-unavailable';
 
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
@@ -410,14 +411,21 @@ export function KindeCandidateGuestImportProgressGate({
                     le copie prima di proseguire. Né il guest né l’account
                     verranno eliminati o sovrascritti.</p>
             )}
-            {outcome && !guestSourceDiverged
+            {guestConsentUnavailable && (
+                <p role="alert">Il consenso sanitario della modalità ospite è
+                    stato revocato o non è verificabile. Le ricevute Cloudflare
+                    esistenti non vengono cancellate né interpretate come
+                    autorizzazione a trasferire dati. La ripresa automatica
+                    resta sospesa e le copie cifrate sono conservate.</p>
+            )}
+            {outcome && !guestSourceDiverged && !guestConsentUnavailable
                 && outcome.kind !== 'account-readback-confirmed-guest-intact'
                 && outcome.kind !== 'account-prefix-confirmed-guest-intact' && (
                 <p role="alert">È necessaria una riconciliazione o una verifica ulteriore.
                     Nessuna conclusione o pulizia dei dati è autorizzata.</p>
             )}
             {outcome?.kind !== 'account-readback-confirmed-guest-intact'
-                && !guestSourceDiverged && (
+                && !guestSourceDiverged && !guestConsentUnavailable && (
                 <button type="button" className="btn btn-primary" disabled={busy}
                     onClick={resume}>Riprendi e verifica su Cloudflare</button>
             )}
