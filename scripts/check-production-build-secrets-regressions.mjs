@@ -111,18 +111,19 @@ void test('rejects a stale-main guard removed from either Firestore mutation ste
 
 void test('direct dependencies require explicit review before a new runtime or build SDK can be installed', () => {
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
-  const lockRoot = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages[''];
+  const lockPackages = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages;
+  const lockRoot = lockPackages[''];
   const approvedRuntime = new Set([
-    '@noble/ciphers', 'chart.js', 'date-fns', 'fast-deep-equal', 'firebase',
+    '@noble/ciphers', 'chart.js', 'date-fns', 'fast-deep-equal',
     // The pinned jose runtime verifies Kinde JWT/JWKS and has no install hook.
-    'firebase-admin', 'fuse.js', 'idb-keyval', 'jose', 'lucide-react', 'react',
+    'fuse.js', 'idb-keyval', 'jose', 'lucide-react', 'react',
     'react-chartjs-2', 'react-dom', 'zod', 'zustand',
   ]);
   const approvedDev = new Set([
     '@axe-core/playwright', '@babel/parser', '@firebase/rules-unit-testing',
     '@playwright/test', '@stryker-mutator/core', '@stryker-mutator/vitest-runner', '@testing-library/dom', '@testing-library/react',
     '@types/react', '@types/react-dom', '@unplugin-pwa/core', '@unplugin-pwa/vite', '@vite-pwa/workbox-swkit', '@vitejs/plugin-react',
-    '@vitest/coverage-v8', '@vitest/ui', 'fake-indexeddb', 'jsdom',
+    '@vitest/coverage-v8', '@vitest/ui', 'fake-indexeddb', 'firebase', 'firebase-admin', 'jsdom',
     'knip', 'oxlint', 'oxlint-tsgolint', 'picomatch', 'rollup-plugin-visualizer',
     'sharp', 'typescript', 'vite', 'vitest',
   ]);
@@ -137,6 +138,12 @@ void test('direct dependencies require explicit review before a new runtime or b
       'Lockfile direct dependencies must match package.json');
     assert.deepEqual(Object.entries(direct).filter(([, spec]) => /^npm:/i.test(spec)), [],
       'Unreviewed dependency aliases are not permitted');
+  }
+  for (const name of ['firebase', 'firebase-admin']) {
+    assert.equal(manifest.optionalDependencies?.[name], undefined);
+    assert.equal(manifest.peerDependencies?.[name], undefined);
+    const locked = lockPackages['node_modules/' + name];
+    if (locked) assert.equal(locked.dev, true, name + ' must be omitted from production installs');
   }
 });
 
