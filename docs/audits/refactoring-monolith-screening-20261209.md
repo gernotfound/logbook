@@ -17,7 +17,7 @@ Un file >= 12 KB è una **voce di screening**, non automaticamente un monolite. 
 - 183.958 byte nell'albero GitHub, 3.514 righe, 117 dichiarazioni `it`/`it.each` in un solo `describe` da riga 519, con circa 500 righe iniziali di fixture, mock e setup.
 - La suite attraversa escrow guest, cambio modalità, annullamento, journal IndexedDB, staging e commit D1, ACK/readback, prefissi multi-batch, recovery e finalizzazione. Ciò rende difficile isolare il failure path a partire dal nome della suite.
 - La fixture globale prepara IndexedDB, vault, sessione e store; dividere il file copiando setup e mock rischia divergenze e alterazioni dei test normativi.
-- Direzione: raggruppare per fase e contratto con `describe`, mantenendo setup condiviso e 117 asserzioni; solo successivamente valutare estrazioni con runner/discovery invariati. Prima di dichiarare equivalenza servono verifiche sulla suite e gate esatto.
+- **Intervento iniziale sul branch:** 117 dichiarazioni `it`/`it.each` preservate, riorganizzate da 1 a 9 blocchi `describe` distinti per fase (preparazione/escrow, annullamento, journal, staging D1, consegna/receipt, readback, multi-batch, orchestrazione e finalizzazione). Il setup globale resta condiviso e `readCompletionFixture` passa a scope di file. Controllo statico del numero di test riuscito; esecuzione Vitest, discovery e CI exact-SHA ancora da attestare.
 
 ### 2. `tests/cloudflare/cf06-kinde-erasure-target.node.mjs` — monolite di suite CONFERMATO
 
@@ -403,6 +403,13 @@ Legenda: `[x]` = prima revisione strutturale effettuata; `[ ]` = audit semantico
 - [ ] `tests/isolated/sync/kindeCandidateDeviceContinuity.test.ts` — 12.027 B; test/fixture
 - [ ] `src/lib/sync/secureArchiveMigration.ts` — 12.020 B; production/tooling
 - [ ] `tests/cloudflare/cf05-consent-status-gate.mjs` — 12.004 B; test/fixture
+
+## Stato delle modifiche candidate
+
+- Branch unico `REFR-monolith-audit-20261209`; nessun merge o deploy autorizzato.
+- Refactoring incrementale della sola suite guest→Kinde; non considerare conclusa l'analisi di tutti i file.
+- `package.json` e `package-lock.json`: incremento minor necessario per il gate candidato, a partire dalla versione base 2.974.0; rivalidare se `main` avanza.
+- Le prime analisi delle sei voci non certificano la correttezza runtime: i risultati sono limitati all'esame del codice e ai conteggi indicati.
 
 ## Criteri di completamento
 
