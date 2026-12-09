@@ -5,6 +5,9 @@ import { findLossyNormalization } from './businessNormalizationIntegrity';
 import { projectDocuments, type DocumentData } from './documentProjection';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import type { LocalEnvelope } from './localEnvelopeValidation';
+import { normalizeRemote } from './cloudMergeEngine';
+import { assertCloudBusinessPreserved } from './cloudBusinessIntegrity';
+import { sanitizeDocumentValues } from '../utils/object';
 import { coversVectorClock, parseSyncMeta } from './semanticProjection';
 import { normalizeGuestImportReadbackBusiness } from './guestKindeImportBusinessEquivalence';
 
@@ -235,6 +238,8 @@ export function compareKindeGuestBusinessWithCloudCheckpoint(
     const metadata = new Map<string, ReturnType<typeof parseSyncMeta>>();
     for (const [path, document] of checkpoint.documents) {
         const meta = parseSyncMeta(document.sync);
+        assertCloudBusinessPreserved(path, document.business,
+            sanitizeDocumentValues(normalizeRemote(path, document.business)));
         const reference = originalDocs.get(path);
         metadata.set(path, meta);
         const normalized = reference
@@ -246,6 +251,9 @@ export function compareKindeGuestBusinessWithCloudCheckpoint(
         const current = metadata.get(path);
         if (!current || !coversVectorClock(current.clock, previous.clock)) {
             throw new Error('Documento D1 confermato mancante o causalmente obsoleto: copie preservate.');
+        }
+        if (equal(current, previous) && !equal(cloud.get(path), originalDocs.get(path))) {
+            throw new Error('Dati D1 diversi a parità di metadati causali: copie preservate.');
         }
     }
     // A snapshot at the original ACK revision must not silently change

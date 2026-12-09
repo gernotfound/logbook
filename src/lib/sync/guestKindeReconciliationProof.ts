@@ -73,7 +73,8 @@ export function parseGuestKindeReconciliationProof(
             || !isDigest(c.checkpointDigest)
             || !comparison || typeof comparison !== 'object' || Array.isArray(comparison)
             || Object.keys(comparison).sort().join(',') !== [...counts, 'kind'].sort().join(',')
-            || !['incomplete-original', 'unclassified', 'conflicts', 'causal-review-required', 'no-collisions'].includes(String(comparison.kind))
+            || typeof comparison.kind !== 'string'
+            || !['incomplete-original', 'unclassified', 'conflicts', 'causal-review-required', 'no-collisions'].includes(comparison.kind)
             || counts.some(key => !Number.isSafeInteger(comparison[key]) || Number(comparison[key]) < 0)
             || (proof.coverage === 'prefix') !== (comparison.kind === 'incomplete-original')
             || (comparison.kind === 'incomplete-original' && counts.some(key => comparison[key] !== 0))

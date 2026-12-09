@@ -1091,23 +1091,7 @@ L'account locale viene riletto dopo l'ultima verifica Kinde: una
 modifica concorrente invalida il confronto. L'assenza di collisioni
 locali non certifica la copia cloud né la causalità.
 
-**Controllo opzionale della revisione D1 corrente (solo candidato):**
-dopo aver verificato il testimone storico cifrato, la UI può chiedere
-esplicitamente due letture stabili di `/v1/sync/control` intorno alla
-nuova verifica Kinde. Le due risposte devono essere identiche, legate
-all'owner, epoch e consenso originali, e non possono retrocedere rispetto
-alla revisione storica. Una revisione avanzata segnala che il testimone
-storico non descrive più la frontiera corrente; una revisione uguale
-**non** attesta contenuto dei documenti D1, causalità o possibilità di merge.
-Questo controllo non apre una ADK, non modifica D1, non scrive prove locali,
-non produce ACK e non sblocca editor. La verifica AEAD della primaria e la
-risoluzione esplicita dei conflitti restano obbligatorie.
-
-Il confronto dei record non sostituisce la distinta rilettura AEAD D1 e
-non emette operazioni, ACK, import o commit. Identità duplicate, sorgente
-con normalizzazione distruttiva, consenso assente e mutazioni concorrenti
-falliscono chiusi. **Nessun risultato abilita la fusione automatica** o
-può reimportare i documenti già ACK da D1.
+**Riconciliazione guest dopo divergenza tardiva:** il controllo della revisione non è sufficiente. L'azione esplicita nella UI guest candidata riusa il witness OAuth originale e i digest delle tre copie, acquisisce solo l'ADK esistente `recovery-inspect`, legge tutti i documenti D1 con AEAD e confronta due control identici con lo stesso owner/epoch/consenso. Un documento già confermato assente o causalmente regressivo, o uno snapshot diverso alla stessa revisione, interrompe il confronto. Il confronto a tre vie non tratta un prefisso come antenato completo; differenze su documenti il cui metadata causale è avanzato sono sospese anche se il valore è tornato uguale. Salva esclusivamente la revisione, il digest dell'inventario e i conteggi della verifica nel testimone owner-encrypted con CAS dell'envelope e verifica finale dei tre archivi. Dopo reload è evidenza storica, non grant: una nuova scansione e una scelta esplicita per conflitti/non classificabili restano necessarie prima dello staging di operazioni semantiche, delivery, ACK o finalizzazione. Nessun dato business, pending o receipt viene modificato da questa azione.
 
 **Riapertura dell'escrow dall'account:** `inspectKindeGuestAccountEscrow()`
 non interpreta più qualunque errore della sorgente come una modifica
@@ -1552,5 +1536,3 @@ medesimo owner, epoch e intento immutabile. I vecchi cookie vengono invalidati.
 La protezione contro la perdita dei cookie è verificata con fixture SQLite sintetiche, **non** con una prova live del callback interrotto su Production. Rimangono aperti il collaudo browser/provider di questo recupero, la continuità PWA, il percorso fitness D1 e Safari. Il guest resta conservato: **nessun GO fitness**.
 
 Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.
-
-**Riconciliazione guest dopo divergenza tardiva:** il controllo della revisione non è sufficiente. L'azione esplicita nella UI guest candidata riusa il witness OAuth originale e i digest delle tre copie, acquisisce solo l'ADK esistente `recovery-inspect`, legge tutti i documenti D1 con AEAD e confronta due control identici con lo stesso owner/epoch/consenso. Un documento già confermato assente o causalmente regressivo, o uno snapshot diverso alla stessa revisione, interrompe il confronto. Il confronto a tre vie non tratta un prefisso come antenato completo; differenze su documenti il cui metadata causale è avanzato sono sospese anche se il valore è tornato uguale. Salva esclusivamente la revisione, il digest dell'inventario e i conteggi della verifica nel testimone owner-encrypted con CAS dell'envelope e verifica finale dei tre archivi. Dopo reload è evidenza storica, non grant: una nuova scansione e una scelta esplicita per conflitti/non classificabili restano necessarie prima dello staging di operazioni semantiche, delivery, ACK o finalizzazione. Nessun dato business, pending o receipt viene modificato da questa azione.

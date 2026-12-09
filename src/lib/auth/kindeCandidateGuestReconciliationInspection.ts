@@ -266,7 +266,10 @@ export async function inspectKindeGuestReconciliationCandidate({
                     throw new KindeCandidateBoundaryError();
                 }
                 await updateArchiveRecord<LocalEnvelope>(owner, raw => {
-                    if (!checked() || !equal(validateLocalEnvelope(raw, owner), accountArchive)) {
+                    if (!checked() || !equal(inspectKindeGuestTransferReservation(), latestIntent)
+                        || !equal(readVaultControl('guest'), guestVault)
+                        || requireUnlockedLocalKey('guest') !== guestKey
+                        || !equal(validateLocalEnvelope(raw, owner), accountArchive)) {
                         throw new KindeCandidateBoundaryError();
                     }
                     return { ...accountArchive, revision, guestKindeReconciliationProof: updated };

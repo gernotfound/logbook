@@ -79,7 +79,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
     });
 
 
-    it('offers current D1 control only after a linked historical proof and never a recovery action', async () => {
+    it('offers current D1 checkpoint only after a linked historical proof and never a recovery action', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
         const historical = {
             kind: 'guest-business-comparison-observed' as const,
@@ -107,7 +107,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         expect(screen.queryByRole('button', { name: /Verifica l’archivio D1 attuale/ })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
-        const currentButton = await screen.findByRole('button', { name: /Controlla la revisione D1 attuale/ });
+        const currentButton = await screen.findByRole('button', { name: /Verifica l’archivio D1 attuale/ });
         expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[0]?.[0]).toMatchObject({
             verifyCurrentD1Checkpoint: false,
         });
