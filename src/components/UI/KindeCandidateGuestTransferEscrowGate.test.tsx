@@ -10,7 +10,7 @@ import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGue
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
-import { registerGuestTransitionGateFixture, mount, candidateDialog, intent, source } from './KindeCandidateGuestTransitionGateFixture';
+import { registerGuestTransitionGateFixture, mount, candidateDialog, intent } from './KindeCandidateGuestTransitionGateFixture';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferStart', () => ({
     beginKindeGuestTransferOAuth: vi.fn(),
