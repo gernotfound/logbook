@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { get, set } from 'idb-keyval';
 import { describe, expect, it, vi } from 'vitest';
 import { readLocal } from '../sync/localArchiveBootstrap';
