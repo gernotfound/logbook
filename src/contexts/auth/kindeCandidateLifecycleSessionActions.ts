@@ -6,7 +6,7 @@ import type { KindeSessionActionContext } from './kindeSessionActionContext';
 
 export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionActionContext) {
     const { view, identityOnly, candidatePreparationEnabled, candidateLifecycleEnabled,
-        canAct, viewIsCurrent, observed, runCandidate, refresh } = ctx;
+        canAct, viewIsCurrent, getObserved, runCandidate, refresh } = ctx;
 
     /**
      * Destructive Kinde consent withdrawal remains behind a second,
@@ -23,7 +23,7 @@ export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionAct
             || view.principal.healthConsentRevision !== 1) {
             throw new KindeCandidateBoundaryError();
         }
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -58,7 +58,7 @@ export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionAct
                 && (view.phase === 'consent-suspended' || view.phase === 'email-unverified')))) {
             throw new KindeCandidateBoundaryError();
         }
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -82,7 +82,7 @@ export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionAct
             || view.principal.healthConsentRevision !== 2) {
             throw new KindeCandidateBoundaryError();
         }
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -110,7 +110,7 @@ export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionAct
             || view.principal.healthConsentRevision !== 1) {
             throw new KindeCandidateBoundaryError();
         }
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -136,7 +136,7 @@ export function createKindeCandidateLifecycleSessionActions(ctx: KindeSessionAct
     const startCandidateAccountDeletion = async (confirmsDeletion: boolean): Promise<void> => {
         if (!confirmsDeletion || identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
             || !canAct() || !('principal' in view)) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expectedCsrfToken = session.csrfToken;

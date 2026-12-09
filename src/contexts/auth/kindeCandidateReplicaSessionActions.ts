@@ -17,7 +17,7 @@ type CandidatePendingMutation = Awaited<ReturnType<typeof import('../../lib/sync
 type CandidateCancellationOutcome = Awaited<ReturnType<typeof import('../../lib/sync/kindeCandidateReplicaCancellationBridge').cancelKindeCandidatePendingReplicaMutation>>;
 
 export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActionContext) {
-    const { view, identityOnly, candidatePreparationEnabled, canAct, viewIsCurrent, observed, runCandidate } = ctx;
+    const { view, identityOnly, candidatePreparationEnabled, canAct, viewIsCurrent, getObserved, runCandidate } = ctx;
 
     /**
      * Explicit candidate-only handoff from the observed Kinde session to the
@@ -33,7 +33,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
             || view.principal.healthConsentRevision < 1) {
             throw new KindeCandidateBoundaryError();
         }
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -62,7 +62,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
             || view.principal.healthConsentRevision < 1) {
             throw new KindeCandidateBoundaryError();
         }
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -83,7 +83,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -104,7 +104,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -125,7 +125,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -147,7 +147,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -171,7 +171,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -195,7 +195,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -216,7 +216,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
@@ -241,7 +241,7 @@ export function createKindeCandidateReplicaSessionActions(ctx: KindeSessionActio
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {

@@ -17,7 +17,7 @@ export type KindeSessionActionContext = {
     candidateLifecycleEnabled: boolean;
     canAct: () => boolean;
     viewIsCurrent: () => boolean;
-    observed: { current: ReturnType<typeof captureKindeCandidatePresenceFence> | null };
+    getObserved: () => ReturnType<typeof captureKindeCandidatePresenceFence> | null;
     runCandidate: <T>(action: () => Promise<T>, options?: { publishBusy?: boolean }) => Promise<T>;
     refresh: () => Promise<void>;
 };

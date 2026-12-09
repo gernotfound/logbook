@@ -250,7 +250,7 @@ export function useKindeAccountSession({
         withKindeCandidateActionLock({ busyRef, mounted, setBusy }, action, options);
     const candidateContext: KindeSessionActionContext = {
         view, identityOnly, candidatePreparationEnabled, candidateLifecycleEnabled,
-        canAct, viewIsCurrent, observed, runCandidate, refresh,
+        canAct, viewIsCurrent, getObserved: () => observed.current, runCandidate, refresh,
     };
     const replicaActions = createKindeCandidateReplicaSessionActions(candidateContext);
     const portableActions = createKindeCandidatePortableSessionActions(candidateContext);

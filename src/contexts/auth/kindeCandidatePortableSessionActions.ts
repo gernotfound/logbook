@@ -5,7 +5,7 @@ import type { KindeSessionActionContext } from './kindeSessionActionContext';
 type CandidateRestoreResult = Awaited<ReturnType<typeof restoreKindeCandidateBackup>>;
 
 export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActionContext) {
-    const { view, identityOnly, candidatePreparationEnabled, canAct, viewIsCurrent, observed, runCandidate } = ctx;
+    const { view, identityOnly, candidatePreparationEnabled, canAct, viewIsCurrent, getObserved, runCandidate } = ctx;
 
     /**
      * Candidate-only explicit export. Unlock an already provisioned device
@@ -21,7 +21,7 @@ export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActi
             || !view.principal.emailVerified || view.principal.healthConsentRevision < 1) {
             throw new KindeCandidateBoundaryError();
         }
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const expected = {
             uid: view.principal.uid,
@@ -69,7 +69,7 @@ export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActi
         if (identityOnly || !candidatePreparationEnabled || !canAct()
             || view.phase !== 'consent-confirmed' || !view.principal.emailVerified
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const expected = {
             uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
@@ -105,7 +105,7 @@ export function createKindeCandidatePortableSessionActions(ctx: KindeSessionActi
             || view.principal.healthConsentRevision < 1) {
             throw new KindeCandidateBoundaryError();
         }
-        const session = observed.current;
+        const session = getObserved();
         if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
         const expected = {
             uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
