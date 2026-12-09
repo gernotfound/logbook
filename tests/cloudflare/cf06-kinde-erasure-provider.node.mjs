@@ -15,7 +15,7 @@ import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from '../.
 import { createKindeErasureManagement } from '../../cloudflare/jobs/kinde-erasure-management.mjs';
 import { requireIndependentAccountAccess } from '../../cloudflare/recovery/account-erasure-denials.mjs';
 import { D1_NOW_MS } from '../../cloudflare/sql/d1-time.mjs';
-import { issuer, subject, error, d1For, deletionAttemptFixture, deletionRequestProof, openRecoveryFixture } from './cf06-kinde-erasure-fixture.mjs';
+import { issuer, subject, d1For, deletionAttemptFixture, deletionRequestProof, openRecoveryFixture } from './cf06-kinde-erasure-fixture.mjs';
 
 void test('terminal SQL rejects one remaining owner residue at a time before committing the final receipt', async (t) => {
   const { db, sqlite, attempt, identity, write } = await deletionAttemptFixture(t);
