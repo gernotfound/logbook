@@ -97,21 +97,25 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             .mockResolvedValueOnce(historical)
             .mockResolvedValueOnce({
                 ...historical,
-                currentD1Control: { revision: 5, advancedSinceReadback: true },
+                currentD1Checkpoint: {
+                    revision: 5, documentCount: 2, checkpointDigest: 'a'.repeat(64),
+                    comparison: { kind: 'conflicts', independentGuestChanges: 0,
+                        alreadyPresentInCloud: 0, conflictingGuestChanges: 1, causallyUncertainGuestChanges: 0 },
+                },
             });
         mount();
         await candidateDialog();
-        expect(screen.queryByRole('button', { name: /Controlla la revisione D1 attuale/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Verifica l’archivio D1 attuale/ })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
         const currentButton = await screen.findByRole('button', { name: /Controlla la revisione D1 attuale/ });
         expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[0]?.[0]).toMatchObject({
-            verifyCurrentD1Control: false,
+            verifyCurrentD1Checkpoint: false,
         });
         fireEvent.click(currentButton);
-        expect(await screen.findByText(/Revisione D1 osservata: 5/)).toBeTruthy();
-        expect(screen.getByText(/È cambiata dopo la verifica originale/)).toBeTruthy();
+        expect(await screen.findByText(/Archivio D1 autenticato: revisione 5/)).toBeTruthy();
+        expect(screen.getByText(/in conflitto: 1/)).toBeTruthy();
         expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[1]?.[0]).toMatchObject({
-            verifyCurrentD1Control: true,
+            verifyCurrentD1Checkpoint: true,
         });
         expect(screen.queryByRole('button', { name: /unisci|recupera modifiche/i })).toBeNull();
     });

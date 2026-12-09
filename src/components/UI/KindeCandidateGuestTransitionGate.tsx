@@ -294,16 +294,16 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
-    const inspectBusiness = (verifyCurrentD1Control: boolean) => {
+    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
-                stillCurrent: current, verifyCurrentD1Control,
+                stillCurrent: current, verifyCurrentD1Checkpoint,
             });
             if (current()) setBusinessComparison(observation);
         });
     };
     const inspectOriginalBusiness = () => inspectBusiness(false);
-    const inspectCurrentD1Control = () => inspectBusiness(true);
+    const inspectCurrentD1Checkpoint = () => inspectBusiness(true);
 
     const cancel = () => {
         void run(async current => {
@@ -455,20 +455,28 @@ export function KindeCandidateGuestTransitionGate({
                                             ? ' limitata ai batch già confermati.' : ' per l’intero trasferimento originale.'}
                                         Prima di scrivere dati serve una nuova verifica su Cloudflare.</p>
                                     <button className="btn" type="button" disabled={busy}
-                                        onClick={inspectCurrentD1Control}>
-                                        Controlla la revisione D1 attuale (sola lettura)
+                                        onClick={inspectCurrentD1Checkpoint}>
+                                        Verifica l’archivio D1 attuale e confronta le modifiche
                                     </button>
                                 </>
                             )}
-                            {businessComparison.currentD1Control && (
-                                <p role={businessComparison.currentD1Control.advancedSinceReadback
-                                    ? 'alert' : 'status'}>
-                                    Revisione D1 osservata: {businessComparison.currentD1Control.revision}.
-                                    {businessComparison.currentD1Control.advancedSinceReadback
-                                        ? ' È cambiata dopo la verifica originale: occorre una nuova scansione cifrata e valutazione dei conflitti.'
-                                        : ' Coincide con quella storica, ma non dimostra l’integrità dei documenti né autorizza il recupero.'}
-                                </p>
-                            )}
+                            {(businessComparison.currentD1Checkpoint ?? businessComparison.savedD1Checkpoint) && (() => {
+                                const checkpoint = (businessComparison.currentD1Checkpoint ?? businessComparison.savedD1Checkpoint)!;
+                                const comparison = checkpoint.comparison;
+                                return <div role={comparison.kind === 'no-collisions' ? 'status' : 'alert'}>
+                                    <p>{businessComparison.currentD1Checkpoint ? 'Archivio D1 autenticato'
+                                        : 'Ultima verifica D1 salvata (da riconfermare)'}: revisione {checkpoint.revision},
+                                        {' '}{checkpoint.documentCount} documenti.</p>
+                                    {comparison.kind === 'incomplete-original'
+                                        ? <p>Il trasferimento originale è ancora parziale: non è possibile classificare tutte le modifiche.</p>
+                                        : <p>Modifiche ospite indipendenti: {comparison.independentGuestChanges};
+                                            {' '}già presenti su D1: {comparison.alreadyPresentInCloud};
+                                            {' '}in conflitto: {comparison.conflictingGuestChanges};
+                                            {' '}da verificare causalmente: {comparison.causallyUncertainGuestChanges}.
+                                            {comparison.kind === 'unclassified' ? ' Restano differenze non classificabili.' : null}</p>}
+                                    <p>La verifica è salvata nel vault cifrato. Non è un trasferimento né un’autorizzazione alla scrittura.</p>
+                                </div>;
+                            })()}
                             {businessComparison.localAccountComparison && (
                                 <p role={businessComparison.localAccountComparison.kind === 'local-no-collisions'
                                     ? 'status' : 'alert'}>

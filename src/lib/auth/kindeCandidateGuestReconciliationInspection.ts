@@ -7,14 +7,19 @@ import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
+import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
+import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
+import { updateArchiveRecord } from '../sync/secureArchiveRepository';
+import { validateLocalEnvelope, type LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import {
     guestKindeAccountBasisDigest, guestKindeProofDigest, reconciliationProofMatchesAcknowledgement,
-    type GuestKindeReconciliationProof,
+    parseGuestKindeReconciliationProof, type GuestKindeReconciliationProof, type GuestKindeCurrentCheckpointProof,
 } from '../sync/guestKindeReconciliationProof';
 import { isGuestKindeTransferHealthConsentClear,
     readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import { compareKindeGuestBusinessSnapshots, compareKindeGuestBusinessWithLocalAccount,
+    compareKindeGuestBusinessWithCloudCheckpoint,
     type GuestKindeBusinessComparison, type GuestKindeLocalBusinessReconciliation,
 } from '../sync/guestKindeBusinessComparison';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
@@ -33,7 +38,8 @@ export type GuestKindeReconciliationObservation = Readonly<{
     comparison: GuestKindeBusinessComparison;
     localAccountComparison: GuestKindeLocalBusinessReconciliation | null;
     historicalD1Readback?: Pick<GuestKindeReconciliationProof, 'd1Revision' | 'coverage'>;
-    currentD1Control?: Readonly<{ revision: number; advancedSinceReadback: boolean }>;
+    currentD1Checkpoint?: GuestKindeCurrentCheckpointProof;
+    savedD1Checkpoint?: GuestKindeCurrentCheckpointProof;
 }>;
 
 /**
@@ -43,17 +49,18 @@ export type GuestKindeReconciliationObservation = Readonly<{
  * the current Kinde session owns the original OAuth registration intent.
  *
  * The guest Web Lock plus two readbacks fence updated tabs, not old app code.
- * This never stages semantic operations, writes D1 or promotes a D1 receipt.
+ * The explicit checkpoint action persists only owner-encrypted comparison
+ * evidence, never semantic operations, D1 writes or a promoted receipt.
  */
 export async function inspectKindeGuestReconciliationCandidate({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
-    verifyCurrentD1Control = false,
+    verifyCurrentD1Checkpoint = false,
 }: {
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
-    /** A separate explicit read; it never validates D1 document contents. */
-    verifyCurrentD1Control?: boolean;
+    /** Explicit full scan; only encrypted local observation metadata is updated. */
+    verifyCurrentD1Checkpoint?: boolean;
 }): Promise<GuestKindeReconciliationObservation> {
     const guest = captureSession();
     const guestCurrent = () => stillCurrent() && guest.owner === 'guest'
@@ -138,6 +145,7 @@ export async function inspectKindeGuestReconciliationCandidate({
             const escrowKey = guestKindeAccountEscrowStorageKey(owner);
             let escrowCiphertext: unknown;
             let historicalD1Readback: GuestKindeReconciliationObservation['historicalD1Readback'];
+            let savedD1Checkpoint: GuestKindeCurrentCheckpointProof | undefined;
             if (proof && accountArchive && linkedImport
                 && proof.accountRevision === accountArchive.revision
                 && proof.guestCiphertextDigest === digestBefore
@@ -151,39 +159,70 @@ export async function inspectKindeGuestReconciliationCandidate({
                     if (accountDigest === proof.accountDigest && sessionDigest === proof.sessionDigest
                         && escrowDigest === proof.escrowCiphertextDigest) {
                         historicalD1Readback = { d1Revision: proof.d1Revision, coverage: proof.coverage };
+                        savedD1Checkpoint = proof.currentCheckpoint;
                     }
                 }
             }
 
-            // A control-only check can reject a stale historical revision,
-            // but never proves cloud documents or permits causal replay.
+            const readback = createGuestKindeD1ReadFence(scoped, send);
+            const checked = verifyCurrentD1Checkpoint ? readback.current : scoped;
+            const checkedSend = verifyCurrentD1Checkpoint ? readback.send : send;
             let controlBefore: CloudReplicaControlSnapshot | null = null;
-            const controlTransport = verifyCurrentD1Control
-                ? createCloudflareReplicaTransport(
-                    createGuestKindeD1ReadFence(scoped, send).send,
-                ) : null;
-            if (controlTransport) {
-                if (!historicalD1Readback) throw new KindeCandidateBoundaryError();
-                controlBefore = await controlTransport.control();
-                if (!scoped() || controlBefore.uid !== first.principal.uid
+            let currentD1Checkpoint: GuestKindeCurrentCheckpointProof | undefined;
+            const transport = verifyCurrentD1Checkpoint
+                ? createCloudflareReplicaTransport(checkedSend) : null;
+            if (transport) {
+                if (!historicalD1Readback || !accountArchive || !proof || !checked()) {
+                    throw new KindeCandidateBoundaryError();
+                }
+                controlBefore = await transport.control();
+                if (!checked() || controlBefore.uid !== first.principal.uid
                     || controlBefore.fenceEpoch !== first.principal.fenceEpoch
                     || controlBefore.consentRevision !== first.principal.healthConsentRevision
                     || controlBefore.revision < historicalD1Readback.d1Revision) {
                     throw new KindeCandidateBoundaryError();
                 }
+                // Guest-mode reads are permitted only here after the original
+                // OAuth intent, both vaults and the historical ACK have matched.
+                // Do not weaken the ordinary account-mode checkpoint bridge.
+                const adk = await acquireCloudflareAccountKeyCandidate({
+                    expected: { uid: first.principal.uid, fenceEpoch: first.principal.fenceEpoch,
+                        consentRevision: first.principal.healthConsentRevision },
+                    purpose: 'recovery-inspect', stillCurrent: checked,
+                    csrfToken: () => fence.csrfToken, send: checkedSend,
+                });
+                try {
+                    const checkpoint = await readAuthenticatedCloudflareCheckpoint(
+                        () => transport.scanAll(64 * 1024 * 1024), first.principal.uid,
+                        adk, first.principal.healthConsentRevision, checked,
+                    );
+                    if (!checked() || checkpoint.revision !== controlBefore.revision
+                        || checkpoint.fenceEpoch !== controlBefore.fenceEpoch
+                        || !checkpoint.documents.size) throw new KindeCandidateBoundaryError();
+                    const reconciliation = compareKindeGuestBusinessWithCloudCheckpoint(
+                        escrow.data, source.data, accountArchive, checkpoint, proof.coverage, catalog,
+                    );
+                    const checkpointDigest = await guestKindeProofDigest(JSON.stringify(
+                        [...checkpoint.documents.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
+                    ));
+                    currentD1Checkpoint = { revision: checkpoint.revision,
+                        documentCount: checkpoint.documents.size, checkpointDigest, comparison: reconciliation };
+                } finally {
+                    adk.fill(0);
+                }
             }
 
             const last = await readKindeCandidateAccess({
-                stillCurrent: scoped, send, browserCookies,
+                stillCurrent: checked, send: checkedSend, browserCookies,
             });
-            if (!scoped() || last.kind !== 'consent-confirmed'
+            if (!checked() || last.kind !== 'consent-confirmed'
                 || !equal(last.principal, first.principal)
                 || !equal(last.legalConsent, first.legalConsent)) {
                 throw new KindeCandidateBoundaryError();
             }
-            if (controlTransport && controlBefore) {
-                const controlAfter = await controlTransport.control();
-                if (!scoped() || !equal(controlAfter, controlBefore)) {
+            if (transport && controlBefore) {
+                const controlAfter = await transport.control();
+                if (!checked() || !equal(controlAfter, controlBefore)) {
                     throw new KindeCandidateBoundaryError();
                 }
             }
@@ -195,7 +234,7 @@ export async function inspectKindeGuestReconciliationCandidate({
                 throw new KindeCandidateBoundaryError();
             }
             const latestIntent = inspectKindeGuestTransferReservation();
-            if (!scoped() || !guestCurrent()
+            if (!checked() || !guestCurrent()
                 || latestIntent.kind !== 'own-tab' || latestIntent.expired
                 || !equal(latestIntent.intent, originalIntent)
                 || !equal(latestSource, source)
@@ -212,6 +251,34 @@ export async function inspectKindeGuestReconciliationCandidate({
                 // can be resolved by preferring either writer.
                 throw new KindeCandidateBoundaryError();
             }
+            if (currentD1Checkpoint && accountArchive && proof && !equal(proof.currentCheckpoint, currentD1Checkpoint)) {
+                const revision = accountArchive.revision + 1;
+                const updated = parseGuestKindeReconciliationProof({
+                    ...proof, accountRevision: revision,
+                    accountDigest: await guestKindeAccountBasisDigest(accountArchive, revision),
+                    currentCheckpoint: currentD1Checkpoint,
+                }, owner);
+                // The evidence carries the exact guest/escrow/session digests
+                // from the historical proof and never grants a future writer.
+                // A race after this CAS makes it stale, not a merge entitlement.
+                if (await readGuestKindeSourceCiphertextDigest() !== digestBefore
+                    || await get<unknown>(escrowKey) !== escrowCiphertext || !checked()) {
+                    throw new KindeCandidateBoundaryError();
+                }
+                await updateArchiveRecord<LocalEnvelope>(owner, raw => {
+                    if (!checked() || !equal(validateLocalEnvelope(raw, owner), accountArchive)) {
+                        throw new KindeCandidateBoundaryError();
+                    }
+                    return { ...accountArchive, revision, guestKindeReconciliationProof: updated };
+                });
+                const persisted = await readLocal(owner);
+                if (!equal(persisted, { ...accountArchive, revision, guestKindeReconciliationProof: updated })
+                    || await readGuestKindeSourceCiphertextDigest() !== digestBefore
+                    || await get<unknown>(escrowKey) !== escrowCiphertext || !checked()
+                    || !equal(inspectKindeGuestTransferReservation(), latestIntent)) {
+                    throw new KindeCandidateBoundaryError();
+                }
+            }
             return {
                 kind: 'guest-business-comparison-observed',
                 guestCiphertextMatchesEscrow:
@@ -219,10 +286,8 @@ export async function inspectKindeGuestReconciliationCandidate({
                 comparison,
                 localAccountComparison,
                 ...(historicalD1Readback ? { historicalD1Readback } : {}),
-                ...(controlBefore && historicalD1Readback ? { currentD1Control: {
-                    revision: controlBefore.revision,
-                    advancedSinceReadback: controlBefore.revision !== historicalD1Readback.d1Revision,
-                } } : {}),
+                ...(currentD1Checkpoint ? { currentD1Checkpoint }
+                    : savedD1Checkpoint ? { savedD1Checkpoint } : {}),
             };
         } finally {
             grant.release();

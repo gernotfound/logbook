@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import * as transportModule from '../sync/cloudReplicaTransport';
 import { get, set } from 'idb-keyval';
 import { describe, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
@@ -180,7 +181,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get('logbook:v2:' + OWNER)).toBe(f.accountBytes);
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
-    it.each([false, true])('reads stable D1 control without treating matching revision as a document proof (advanced=%s)', async (advanced) => {
+    it.each([false, true])('authenticates current D1 documents and persists only checkpoint evidence (advanced=%s)', async (advanced) => {
         const f = await divergentAccount();
         await reopenKindeGuestViewForReconciliation(f.request);
         const accountBytes = await get('logbook:v2:' + OWNER);
@@ -188,26 +189,47 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         const escrowBytes = await get(ESCROW_KEY);
         const revision = f.control.revision + (advanced ? 1 : 0);
         f.controlRead.mockResolvedValue({ ...f.control, revision });
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision, fenceEpoch: 1, consentRevision: 1,
+                documents: f.committed.documents.map(item => ({ ...item, revision })) }),
+        });
         const grant = await unlockVaultForOwner('guest');
         try {
             const observed = await inspectKindeGuestReconciliationCandidate({
                 stillCurrent: () => true, browserCookies: cookie,
-                send: mockedAccess(true, 2), verifyCurrentD1Control: true,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
             });
             expect(observed.historicalD1Readback).toMatchObject({
                 d1Revision: f.control.revision, coverage: 'complete',
             });
-            expect(observed.currentD1Control).toEqual({
-                revision, advancedSinceReadback: advanced,
+            expect(observed.currentD1Checkpoint).toMatchObject({
+                revision, documentCount: f.committed.documents.length,
+                comparison: { kind: 'no-collisions', independentGuestChanges: 1 },
+                checkpointDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
             });
+            const reloaded = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie, send: mockedAccess(true, 2),
+            });
+            expect(reloaded.currentD1Checkpoint).toBeUndefined();
+            expect(reloaded.savedD1Checkpoint).toEqual(observed.currentD1Checkpoint);
         } finally {
             grant.release();
         }
         expect(f.controlRead).toHaveBeenCalledTimes(4);
         expect(f.commit).toHaveBeenCalledOnce();
-        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get('logbook:v2:' + OWNER)).not.toBe(accountBytes);
         expect(await get(guestKey)).toBe(guestBytes);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            expect(await readLocal(OWNER)).toMatchObject({
+                ...f.priorAccount, revision: f.priorAccount.revision + 2,
+                guestKindeReconciliationProof: expect.objectContaining({
+                    currentCheckpoint: expect.objectContaining({ revision }),
+                }),
+            });
+        } finally { accountGrant.release(); }
     });
 
     it.each(['foreign-owner', 'regressed-revision'] as const)(
@@ -224,7 +246,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             try {
                 await expect(inspectKindeGuestReconciliationCandidate({
                     stillCurrent: () => true, browserCookies: cookie,
-                    send: mockedAccess(true, 2), verifyCurrentD1Control: true,
+                    send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
                 })).rejects.toThrow();
             } finally {
                 grant.release();
@@ -243,11 +265,17 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         ]);
         f.controlRead.mockResolvedValueOnce(f.control)
             .mockResolvedValueOnce({ ...f.control, revision: f.control.revision + 1 });
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision: f.control.revision,
+                fenceEpoch: 1, consentRevision: 1,
+                documents: f.committed.documents.map(item => ({ ...item, revision: f.control.revision })) }),
+        });
         const grant = await unlockVaultForOwner('guest');
         try {
             await expect(inspectKindeGuestReconciliationCandidate({
                 stillCurrent: () => true, browserCookies: cookie,
-                send: mockedAccess(true, 2), verifyCurrentD1Control: true,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
             })).rejects.toThrow();
         } finally {
             grant.release();
@@ -275,7 +303,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         try {
             await expect(inspectKindeGuestReconciliationCandidate({
                 stillCurrent: () => true, browserCookies: cookie,
-                send: mockedAccess(true, 2), verifyCurrentD1Control: true,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
             })).rejects.toThrow();
         } finally {
             guestGrant.release();

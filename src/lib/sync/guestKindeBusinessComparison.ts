@@ -2,7 +2,11 @@ import equal from 'fast-deep-equal';
 import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { findLossyNormalization } from './businessNormalizationIntegrity';
-import { projectDocuments } from './documentProjection';
+import { projectDocuments, type DocumentData } from './documentProjection';
+import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
+import type { LocalEnvelope } from './localEnvelopeValidation';
+import { coversVectorClock, parseSyncMeta } from './semanticProjection';
+import { normalizeGuestImportReadbackBusiness } from './guestKindeImportBusinessEquivalence';
 
 type GuestBusinessChanges = {
     additions: number;
@@ -189,6 +193,119 @@ export function compareKindeGuestBusinessWithLocalAccount(
         kind: unclassified ? 'unclassified'
             : changes.conflictingGuestChanges > 0 ? 'local-conflicts'
                 : 'local-no-collisions',
+        ...changes,
+    };
+}
+
+export type GuestKindeCloudBusinessReconciliation = Readonly<{
+    kind: 'incomplete-original' | 'unclassified' | 'conflicts' | 'causal-review-required' | 'no-collisions';
+    independentGuestChanges: number;
+    alreadyPresentInCloud: number;
+    conflictingGuestChanges: number;
+    causallyUncertainGuestChanges: number;
+}>;
+
+/**
+ * Compare against authenticated primary D1, not the local account projection.
+ * A document whose causal metadata changed is deliberately NOT a source of
+ * automatically replayable guest edits, even if its visible value reverted.
+ * The original import prefix is not a complete common ancestor.
+ */
+export function compareKindeGuestBusinessWithCloudCheckpoint(
+    original: UserData,
+    currentGuest: UserData,
+    account: LocalEnvelope,
+    checkpoint: AuthenticatedCloudflareCheckpoint,
+    coverage: 'prefix' | 'complete',
+    catalog: CachedGlobalCatalog,
+): GuestKindeCloudBusinessReconciliation {
+    const ack = account.guestKindeD1Acknowledgement;
+    if (!ack || checkpoint.revision < ack.revision
+        || checkpoint.fenceEpoch !== ack.fenceEpoch
+        || checkpoint.consentRevision !== ack.consentRevision
+        || account.cloudIntegrityFence || account.cloudflareDelivery
+        || account.cloudflareReplicaClaim || account.cloudflareReplicaRetirement
+        || account.cloudflareReplicaCancellation) {
+        throw new Error('Checkpoint D1 non confrontabile con il trasferimento originale.');
+    }
+    const originalDocs = projectDocuments({ ...original, legalConsent: account.data.legalConsent }, catalog);
+    const base = projectDocuments(businessOnly(original), catalog);
+    const guest = projectDocuments(businessOnly(currentGuest), catalog);
+    const cloud = new Map<string, DocumentData>();
+    const metadata = new Map<string, ReturnType<typeof parseSyncMeta>>();
+    for (const [path, document] of checkpoint.documents) {
+        const meta = parseSyncMeta(document.sync);
+        const reference = originalDocs.get(path);
+        metadata.set(path, meta);
+        const normalized = reference
+            ? normalizeGuestImportReadbackBusiness(path, document.business, reference)
+            : document.business;
+        cloud.set(path, normalized);
+    }
+    for (const [path, previous] of Object.entries(account.syncMetaByDocument)) {
+        const current = metadata.get(path);
+        if (!current || !coversVectorClock(current.clock, previous.clock)) {
+            throw new Error('Documento D1 confermato mancante o causalmente obsoleto: copie preservate.');
+        }
+    }
+    // A snapshot at the original ACK revision must not silently change
+    // either document content or causal metadata since the historical proof.
+    if (checkpoint.revision === ack.revision) {
+        if (metadata.size !== Object.keys(account.syncMetaByDocument).length
+            || [...metadata].some(([path, meta]) =>
+                !equal(meta, account.syncMetaByDocument[path])
+                || !equal(cloud.get(path), originalDocs.get(path)))) {
+            throw new Error('Checkpoint D1 diverso alla stessa revisione: copie preservate.');
+        }
+    }
+    const changes = {
+        independentGuestChanges: 0,
+        alreadyPresentInCloud: 0,
+        conflictingGuestChanges: 0,
+        causallyUncertainGuestChanges: 0,
+    };
+    if (coverage === 'prefix') return { kind: 'incomplete-original', ...changes };
+    if (account.pending.length || !cloud.has('')) {
+        throw new Error('Trasferimento originale non completo: copie preservate.');
+    }
+    // Metadata at this path must be exactly the original confirmed metadata,
+    // or the path must be absent in BOTH snapshots (a genuinely new month).
+    // Different entities in an advanced month are conservatively deferred
+    // to the causal reconciliation policy, rather than using last-write-wins.
+    const unchanged = (path: string) =>
+        equal(metadata.get(path), account.syncMetaByDocument[path]);
+    const classify = (before: unknown, afterGuest: unknown, afterCloud: unknown, paths: string[]) => {
+        if (equal(before, afterGuest)) return;
+        if (equal(afterGuest, afterCloud)) changes.alreadyPresentInCloud++;
+        else if (!equal(before, afterCloud)) changes.conflictingGuestChanges++;
+        else if (paths.every(unchanged)) changes.independentGuestChanges++;
+        else changes.causallyUncertainGuestChanges++;
+    };
+    const beforeRoot = base.get('') ?? {};
+    const guestRoot = guest.get('') ?? {};
+    const cloudRoot = cloud.get('') ?? {};
+    for (const key of new Set([...Object.keys(beforeRoot), ...Object.keys(guestRoot)])) {
+        if (key !== 'legalConsent') classify(beforeRoot[key], guestRoot[key], cloudRoot[key], ['']);
+    }
+    for (const prefix of ['history_months/', 'nutrition_months/'] as const) {
+        const before = indexedEntities(base, prefix);
+        const afterGuest = indexedEntities(guest, prefix);
+        const afterCloud = indexedEntities(cloud, prefix);
+        for (const id of new Set([...before.keys(), ...afterGuest.keys()])) {
+            const originalEntity = before.get(id);
+            const guestEntity = afterGuest.get(id);
+            const cloudEntity = afterCloud.get(id);
+            const paths = [...new Set([originalEntity?.path, guestEntity?.path, cloudEntity?.path]
+                .filter((path): path is string => path !== undefined))];
+            classify(originalEntity, guestEntity, cloudEntity, paths);
+        }
+    }
+    const comparison = compareKindeGuestBusinessSnapshots(original, currentGuest, catalog);
+    return {
+        kind: comparison.unclassifiedChanges ? 'unclassified'
+            : changes.conflictingGuestChanges > 0 ? 'conflicts'
+                : changes.causallyUncertainGuestChanges > 0 ? 'causal-review-required'
+                    : 'no-collisions',
         ...changes,
     };
 }
