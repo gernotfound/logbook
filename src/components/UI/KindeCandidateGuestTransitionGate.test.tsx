@@ -119,6 +119,62 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         expect(screen.queryByRole('button', { name: /unisci|recupera modifiche/i })).toBeNull();
     });
+    it('stages, resumes and selects account mode only through separate explicit actions', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        const historical = {
+            kind: 'guest-business-comparison-observed' as const,
+            guestCiphertextMatchesEscrow: false,
+            comparison: {
+                kind: 'business-different' as const, rootFieldsChanged: 1,
+                workouts: { additions: 0, edits: 0, removals: 0 },
+                nutritionDays: { additions: 0, edits: 0, removals: 0 },
+                unclassifiedChanges: false,
+            },
+            localAccountComparison: null,
+            historicalD1Readback: { d1Revision: 4, coverage: 'complete' as const },
+        };
+        const currentD1Checkpoint = {
+            revision: 4, documentCount: 2, checkpointDigest: 'a'.repeat(64),
+            comparison: { kind: 'no-collisions' as const, independentGuestChanges: 1,
+                alreadyPresentInCloud: 0, conflictingGuestChanges: 0, causallyUncertainGuestChanges: 0 },
+        };
+        const batch = { format: 1 as const, batchId: 'b'.repeat(32), baseRevision: 4, lastSeq: 2 };
+        const verified = { ...batch, receiptRevision: 5, verifiedRevision: 5 };
+        vi.mocked(inspectKindeGuestReconciliationCandidate)
+            .mockResolvedValueOnce(historical)
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint })
+            .mockResolvedValueOnce({ ...historical, reconciliationBatch: batch })
+            .mockResolvedValueOnce({ ...historical, reconciliationBatch: verified, reconciliationReadbackCurrent: true })
+            .mockResolvedValueOnce({ ...historical, reconciliationBatch: verified, accountModeSelected: true });
+        const reload = vi.fn();
+        mount(ISSUER, vi.fn(), reload);
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
+        const verify = await screen.findByRole('button', { name: /Verifica l’archivio D1 attuale/ });
+        expect(screen.queryByRole('button', { name: /Prepara le modifiche ospite/ })).toBeNull();
+        fireEvent.click(verify);
+        fireEvent.click(await screen.findByRole('button', { name: /Prepara le modifiche ospite/ }));
+        expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[2]?.[0]).toMatchObject({
+            verifyCurrentD1Checkpoint: true, stageForCheckpointDigest: currentD1Checkpoint.checkpointDigest,
+        });
+        const resume = await screen.findByRole('button', { name: /Riprendi la sincronizzazione delle modifiche/ });
+        expect(screen.queryByRole('button', { name: /Continua nell’account dopo la verifica/ })).toBeNull();
+        expect(reload).not.toHaveBeenCalled();
+        fireEvent.click(resume);
+        const continueButton = await screen.findByRole('button', { name: /Continua nell’account dopo la verifica/ });
+        expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[3]?.[0]).toMatchObject({
+            resumeForBatchId: batch.batchId, selectAccountAfterReadback: false,
+        });
+        expect(reload).not.toHaveBeenCalled();
+        fireEvent.click(continueButton);
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[4]?.[0]).toMatchObject({
+            resumeForBatchId: batch.batchId, selectAccountAfterReadback: true,
+        });
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
     it('labels local collisions as diagnostic, never as recovered D1 changes', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
         vi.mocked(inspectKindeGuestReconciliationCandidate).mockResolvedValueOnce({
