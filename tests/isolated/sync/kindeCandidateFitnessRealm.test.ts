@@ -107,7 +107,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('isolated Kinde fitness realm with trusted owner, no Firebase/global grant', () => {
+describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/global grant)', () => {
     it('restores a historical workout draft and changes only the verified history entry', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const activeSlot = protectedDeviceKey('draft:active-workout', owner);
@@ -359,6 +359,9 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
         } finally { fixture.close(); }
     });
 
+});
+
+describe('Kinde fitness realm: cardio and steps recovery', () => {
     it('recovers a Kinde cardio draft and saves it without replacing steps or sleep', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const date = '2026-10-12';
@@ -481,6 +484,9 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
         } finally { fixture.close(); }
     });
 
+});
+
+describe('Kinde fitness realm: durable drafts for exercise and routine editors', () => {
     it('keeps the independent copy after a failed canonical write and blocks save and reload', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const date = '2026-10-12';
@@ -701,6 +707,9 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
         } finally { fixture.close(); }
     });
 
+});
+
+describe('Kinde fitness realm: nutrition planning and offline replica handoff', () => {
     it('confirms a nutrition planning edit through encrypted local storage and a verified D1 receipt', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
@@ -856,6 +865,9 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
         } finally { fixture.close(); }
     });
 
+});
+
+describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
     it('preserves a durable local save when the network drops after D1 records its receipt', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
@@ -1130,6 +1142,9 @@ describe('isolated Kinde fitness realm with trusted owner, no Firebase/global gr
         } finally { fixture.close(); }
     });
 
+});
+
+describe('Kinde fitness realm: cross-device revocation, retries and PWA reload', () => {
     it('preserves the encrypted edit when consent was revoked on another device before reconnect', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
