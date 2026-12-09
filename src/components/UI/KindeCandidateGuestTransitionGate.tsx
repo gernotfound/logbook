@@ -16,6 +16,7 @@ import {
     type KindeGuestTransferReservationState,
 } from '../../lib/auth/kindeCandidateGuestTransferIntent';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
+import { recoverKindeGuestTransferTabExplicitly } from '../../lib/auth/kindeCandidateGuestTransferRecovery';
 
 type Reservation = KindeGuestTransferReservationState | { kind: 'unreadable' };
 
@@ -264,6 +265,17 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
+    const recoverOriginalAttempt = () => {
+        void run(async current => {
+            await recoverKindeGuestTransferTabExplicitly({ stillCurrent: current });
+            if (current()) {
+                setObserved(false);
+                setTransferStep(null);
+                setReservation(readReservation());
+            }
+        });
+    };
+
     const cancel = () => {
         void run(async current => {
             const state = inspectKindeGuestTransferReservation();
@@ -359,12 +371,21 @@ export function KindeCandidateGuestTransitionGate({
             )}
             {!needsReload && foreign && (
                 <p role="status">Esiste già un tentativo associato a un’altra scheda.
-                    Non può essere adottato automaticamente. Annullandolo potresti interrompere
-                    il tentativo ancora aperto nell’altra scheda.</p>
+                    Puoi riprenderlo soltanto con una verifica esplicita che Kinde
+                    associ la sessione corrente allo stesso tentativo originale.
+                    Annullandolo potresti interrompere il tentativo ancora aperto nell’altra scheda.</p>
             )}
             {!needsReload && expired && (
-                <p role="status">La prenotazione non è più valida per verificare l’accesso.
-                    Annullala esplicitamente prima di un nuovo tentativo.</p>
+                <p role="status">La prenotazione è scaduta. Puoi provare a recuperare
+                    espressamente la registrazione originale se la stessa sessione
+                    Kinde risulta ancora attiva; altrimenti annulla il tentativo
+                    senza cancellare i dati ospite.</p>
+            )}
+            {!needsReload && (foreign || expired) && (
+                <button className="btn btn-primary" type="button" disabled={busy}
+                    onClick={recoverOriginalAttempt}>
+                    Riprendi la registrazione verificando Kinde
+                </button>
             )}
             {!needsReload && (own || foreign) && (
                 <>
