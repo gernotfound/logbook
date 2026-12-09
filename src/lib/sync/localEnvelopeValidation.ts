@@ -17,6 +17,7 @@ import { parseRetiredReplicaTransferDraft, type RetiredReplicaTransferDraft } fr
 import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './guestKindeHandoffRecord';
 import { parseGuestKindeAccountImportRecord, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
+import { parseGuestKindeReconciliationBatch, type GuestKindeReconciliationBatch } from './guestKindeReconciliationBatch';
 import { parseGuestKindeReconciliationProof,
     type GuestKindeReconciliationProof } from './guestKindeReconciliationProof';
 import { parseGuestKindeAccountCompletion, type GuestKindeAccountCompletion } from './guestKindeAccountCompletionRecord';
@@ -62,6 +63,7 @@ interface LocalEnvelopeV5 {
     guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement;
     // Historical readback for a later comparison of the same encrypted copies.
     guestKindeReconciliationProof?: GuestKindeReconciliationProof;
+    guestKindeReconciliationBatch?: GuestKindeReconciliationBatch;
     // Account-only proof of a complete D1 readback. The guest remains frozen.
     guestKindeCompletion?: GuestKindeAccountCompletion;
     // Distinct from an import receipt: the guest had no business to import.
@@ -283,7 +285,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         throw new Error('ACK D1 import incompatibile con il successivo batch durevole.');
     }
 
-    return {
+    const envelope: LocalEnvelope = {
         ...(record as unknown as LocalEnvelopeV5),
         actorId: record.actorId,
         actorSeq: record.actorSeq,
@@ -308,5 +310,9 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ...(guestKindeEmptyRegistration ? { guestKindeEmptyRegistration } : {}),
         revision: record.revision,
     };
+    if (record.guestKindeReconciliationBatch !== undefined) {
+        envelope.guestKindeReconciliationBatch = parseGuestKindeReconciliationBatch(record.guestKindeReconciliationBatch, envelope);
+    }
+    return envelope;
 }
 

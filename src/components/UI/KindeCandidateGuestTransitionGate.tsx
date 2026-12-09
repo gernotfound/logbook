@@ -294,10 +294,11 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
-    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean) => {
+    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
                 stillCurrent: current, verifyCurrentD1Checkpoint,
+                ...(stageForCheckpointDigest ? { stageForCheckpointDigest } : {}),
             });
             if (current()) setBusinessComparison(observation);
         });
@@ -477,6 +478,20 @@ export function KindeCandidateGuestTransitionGate({
                                     <p>La verifica è salvata nel vault cifrato. Non è un trasferimento né un’autorizzazione alla scrittura.</p>
                                 </div>;
                             })()}
+                            {businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
+                                && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
+                                && businessComparison.historicalD1Readback?.coverage === 'complete'
+                                && businessComparison.currentD1Checkpoint.comparison.independentGuestChanges > 0
+                                && !businessComparison.reconciliationBatch && (
+                                <button className="btn" type="button" disabled={busy}
+                                    onClick={() => inspectBusiness(true, businessComparison.currentD1Checkpoint!.checkpointDigest)}>
+                                    Prepara le modifiche ospite per la sincronizzazione
+                                </button>
+                            )}
+                            {businessComparison.reconciliationBatch && (
+                                <p role="status">Modifiche preparate nel journal cifrato. Nessun nuovo invio D1 confermato.
+                                    Le copie originali restano protette.</p>
+                            )}
                             {businessComparison.localAccountComparison && (
                                 <p role={businessComparison.localAccountComparison.kind === 'local-no-collisions'
                                     ? 'status' : 'alert'}>

@@ -45,6 +45,9 @@ export async function acknowledgeThrough(
         if (guard && !guard()) throw new Error('Acknowledgement invalidato dal cambio sessione; journal preservato.');
         const current = validateLocalEnvelope(raw, owner);
         if (!current) throw new Error('Archivio locale non trovato');
+        if (current.guestKindeReconciliationBatch) {
+            throw new Error('Batch di riconciliazione guest: ACK originale non applicabile.');
+        }
         // The Kinde D1 consent row, not the encrypted fitness root, is the
         // legal authority. A late ACK must never replace or manufacture it.
         if (delivery.trustedLegalConsent && (!delivery.cloudflareBatchId

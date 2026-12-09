@@ -113,6 +113,9 @@ async function reconcileStoredCloudflareDelivery(
         throw new Error('Barriera cloud presente: consegna D1 sospesa e journal preservato.');
     }
     const intent = local.cloudflareDelivery;
+    if (local.guestKindeReconciliationBatch) {
+        throw new Error('Batch di riconciliazione guest: richiesto il percorso esplicito dedicato.');
+    }
     if (!intent) return 'idle';
     // A historical receipt proves the old commit, but cannot carry its Auth
     // epoch across logout/revocation into a new session's local ACK.

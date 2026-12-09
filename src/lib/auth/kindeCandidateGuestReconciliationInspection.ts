@@ -8,6 +8,7 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
+import { prepareGuestKindeReconciliationBatch, type GuestKindeReconciliationBatch } from '../sync/guestKindeReconciliationBatch';
 import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { validateLocalEnvelope, type LocalEnvelope } from '../sync/localEnvelopeValidation';
@@ -40,6 +41,7 @@ export type GuestKindeReconciliationObservation = Readonly<{
     historicalD1Readback?: Pick<GuestKindeReconciliationProof, 'd1Revision' | 'coverage'>;
     currentD1Checkpoint?: GuestKindeCurrentCheckpointProof;
     savedD1Checkpoint?: GuestKindeCurrentCheckpointProof;
+    reconciliationBatch?: GuestKindeReconciliationBatch;
 }>;
 
 /**
@@ -54,14 +56,18 @@ export type GuestKindeReconciliationObservation = Readonly<{
  */
 export async function inspectKindeGuestReconciliationCandidate({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
-    verifyCurrentD1Checkpoint = false,
+    verifyCurrentD1Checkpoint = false, stageForCheckpointDigest,
 }: {
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
     /** Explicit full scan; only encrypted local observation metadata is updated. */
     verifyCurrentD1Checkpoint?: boolean;
+    /** A separate explicit confirmation of the displayed, freshly rechecked checkpoint. */
+    stageForCheckpointDigest?: string;
 }): Promise<GuestKindeReconciliationObservation> {
+    if (stageForCheckpointDigest !== undefined && (!verifyCurrentD1Checkpoint
+        || !/^[0-9a-f]{64}$/.test(stageForCheckpointDigest))) throw new KindeCandidateBoundaryError();
     const guest = captureSession();
     const guestCurrent = () => stillCurrent() && guest.owner === 'guest'
         && isCurrentSession(guest) && isActiveGuestSession()
@@ -169,6 +175,7 @@ export async function inspectKindeGuestReconciliationCandidate({
             const checkedSend = verifyCurrentD1Checkpoint ? readback.send : send;
             let controlBefore: CloudReplicaControlSnapshot | null = null;
             let currentD1Checkpoint: GuestKindeCurrentCheckpointProof | undefined;
+            let stagedAccount: LocalEnvelope | undefined;
             const transport = verifyCurrentD1Checkpoint
                 ? createCloudflareReplicaTransport(checkedSend) : null;
             if (transport) {
@@ -192,8 +199,9 @@ export async function inspectKindeGuestReconciliationCandidate({
                     csrfToken: () => fence.csrfToken, send: checkedSend,
                 });
                 try {
+                    const scan = await transport.scanAll(64 * 1024 * 1024);
                     const checkpoint = await readAuthenticatedCloudflareCheckpoint(
-                        () => transport.scanAll(64 * 1024 * 1024), first.principal.uid,
+                        async () => scan, first.principal.uid,
                         adk, first.principal.healthConsentRevision, checked,
                     );
                     if (!checked() || checkpoint.revision !== controlBefore.revision
@@ -207,6 +215,15 @@ export async function inspectKindeGuestReconciliationCandidate({
                     ));
                     currentD1Checkpoint = { revision: checkpoint.revision,
                         documentCount: checkpoint.documents.size, checkpointDigest, comparison: reconciliation };
+                    if (stageForCheckpointDigest !== undefined) {
+                        if (stageForCheckpointDigest !== checkpointDigest
+                            || !equal(proof.currentCheckpoint, currentD1Checkpoint)) {
+                            throw new KindeCandidateBoundaryError();
+                        }
+                        stagedAccount = prepareGuestKindeReconciliationBatch({ account: accountArchive,
+                            guest: source.data, checkpoint: currentD1Checkpoint, scan,
+                            control: controlBefore, catalog, adk, current: checked });
+                    }
                 } finally {
                     adk.fill(0);
                 }
@@ -251,7 +268,27 @@ export async function inspectKindeGuestReconciliationCandidate({
                 // can be resolved by preferring either writer.
                 throw new KindeCandidateBoundaryError();
             }
-            if (currentD1Checkpoint && accountArchive && proof && !equal(proof.currentCheckpoint, currentD1Checkpoint)) {
+            if (stagedAccount && accountArchive && proof) {
+                const next = stagedAccount;
+                if (await readGuestKindeSourceCiphertextDigest() !== digestBefore
+                    || await get<unknown>(escrowKey) !== escrowCiphertext || !checked()) {
+                    throw new KindeCandidateBoundaryError();
+                }
+                await updateArchiveRecord<LocalEnvelope>(owner, raw => {
+                    if (!checked() || !equal(inspectKindeGuestTransferReservation(), latestIntent)
+                        || !equal(readVaultControl('guest'), guestVault)
+                        || requireUnlockedLocalKey('guest') !== guestKey
+                        || !equal(validateLocalEnvelope(raw, owner), accountArchive)) {
+                        throw new KindeCandidateBoundaryError();
+                    }
+                    return next;
+                });
+                if (!equal(await readLocal(owner), validateLocalEnvelope(next, owner))
+                    || await readGuestKindeSourceCiphertextDigest() !== digestBefore
+                    || await get<unknown>(escrowKey) !== escrowCiphertext || !checked()) {
+                    throw new KindeCandidateBoundaryError();
+                }
+            } else if (currentD1Checkpoint && accountArchive && proof && !equal(proof.currentCheckpoint, currentD1Checkpoint)) {
                 const revision = accountArchive.revision + 1;
                 const updated = parseGuestKindeReconciliationProof({
                     ...proof, accountRevision: revision,
@@ -288,8 +325,10 @@ export async function inspectKindeGuestReconciliationCandidate({
                     digestBefore === escrow.guestCiphertextDigest,
                 comparison,
                 localAccountComparison,
-                ...(historicalD1Readback ? { historicalD1Readback } : {}),
-                ...(currentD1Checkpoint ? { currentD1Checkpoint }
+                ...(historicalD1Readback && !stagedAccount ? { historicalD1Readback } : {}),
+                ...((stagedAccount ?? accountArchive)?.guestKindeReconciliationBatch
+                    ? { reconciliationBatch: (stagedAccount ?? accountArchive)!.guestKindeReconciliationBatch } : {}),
+                ...(!stagedAccount && currentD1Checkpoint ? { currentD1Checkpoint }
                     : savedD1Checkpoint ? { savedD1Checkpoint } : {}),
             };
         } finally {

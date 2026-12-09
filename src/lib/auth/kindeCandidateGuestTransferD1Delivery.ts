@@ -95,6 +95,7 @@ export async function deliverKindeGuestImportD1Batch({
             || initial.cloudflareReplicaRetirement || initial.cloudflareReplicaCancellation) {
             throw new KindeCandidateBoundaryError();
         }
+        if (initial.guestKindeReconciliationBatch) throw new KindeCandidateBoundaryError();
         if (initial.guestKindeD1Acknowledgement && !initial.cloudflareDelivery) {
             const access = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
             requireScoped();
