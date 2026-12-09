@@ -23,6 +23,7 @@ import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGue
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
+import { inspectKindeGuestReconciliationCandidate } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferStart', () => ({
     beginKindeGuestTransferOAuth: vi.fn(),
@@ -63,6 +64,9 @@ vi.mock('../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight', () => ({
 }));
 vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
     selectKindeGuestAccountModeCandidate: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestReconciliationInspection', () => ({
+    inspectKindeGuestReconciliationCandidate: vi.fn(),
 }));
 
 const ISSUER = 'https://kinde.example';
@@ -140,9 +144,74 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             reservation = { kind: 'own-tab', intent, expired: false };
             return intent;
         });
+        vi.mocked(inspectKindeGuestReconciliationCandidate).mockResolvedValue({
+            kind: 'guest-business-comparison-observed', guestCiphertextMatchesEscrow: false,
+            comparison: {
+                kind: 'business-different', rootFieldsChanged: 2,
+                workouts: { additions: 1, edits: 1, removals: 0 },
+                nutritionDays: { additions: 0, edits: 0, removals: 1 },
+                unclassifiedChanges: false,
+            },
+            localAccountComparison: null,
+        });
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
             reservation = { kind: 'absent' };
         });
+    });
+
+    it('shows only evidence from an explicitly requested original guest comparison, never a merge action', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        mount();
+        await candidateDialog();
+        expect(inspectKindeGuestReconciliationCandidate).not.toHaveBeenCalled();
+        expect(screen.queryByRole('status', { name: 'Confronto dati ospite e copia Kinde' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
+        expect(await screen.findByRole('status', { name: 'Confronto dati ospite e copia Kinde' })).toBeTruthy();
+        expect(screen.getByText(/1 aggiunti/)).toBeTruthy();
+        expect(screen.getByText(/1 rimosse/)).toBeTruthy();
+        expect(screen.getByText(/Altre sezioni modificate: 2/)).toBeTruthy();
+        expect(screen.getByText(/nessuna fusione automatica/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Passa all’account conservando i dati ospite' })).toBeNull();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
+    it('labels local collisions as diagnostic, never as recovered D1 changes', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(inspectKindeGuestReconciliationCandidate).mockResolvedValueOnce({
+            kind: 'guest-business-comparison-observed',
+            guestCiphertextMatchesEscrow: false,
+            comparison: {
+                kind: 'business-different', rootFieldsChanged: 0,
+                workouts: { additions: 1, edits: 1, removals: 0 },
+                nutritionDays: { additions: 0, edits: 0, removals: 0 },
+                unclassifiedChanges: false,
+            },
+            localAccountComparison: {
+                kind: 'local-conflicts', independentGuestChanges: 1,
+                alreadyPresentLocally: 0, conflictingGuestChanges: 1,
+            },
+        });
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
+        expect(await screen.findByText(/Confronto con la copia locale dell’account/)).toBeTruthy();
+        expect(screen.getByText(/in conflitto: /)).toBeTruthy();
+        expect(screen.getByText(/non verifica la copia D1/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /unisci|recupera modifiche/i })).toBeNull();
+    });
+
+    it('invalidates an old comparison on a new tab-focus lease', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        mount();
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
+        expect(await screen.findByRole('status', { name: 'Confronto dati ospite e copia Kinde' })).toBeTruthy();
+        window.dispatchEvent(new Event('focus'));
+        await waitFor(() => expect(screen.queryByRole('status', {
+            name: 'Confronto dati ospite e copia Kinde',
+        })).toBeNull());
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
     });
 
     it('offers the candidate mode pivot only after explicit account consent, escrow and copy verification', async () => {

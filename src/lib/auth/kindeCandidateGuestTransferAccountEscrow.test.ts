@@ -23,6 +23,7 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { cancelKindeGuestTransferSafely } from './kindeCandidateGuestTransferCancellation';
 import { prepareKindeGuestAccountEscrowCandidate } from './kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from './kindeCandidateGuestOwnerSwitchPreflight';
+import { inspectKindeGuestReconciliationCandidate } from './kindeCandidateGuestReconciliationInspection';
 import { selectKindeGuestAccountModeCandidate } from './kindeCandidateGuestOwnerModeHandoff';
 import { reopenOriginalKindeGuestViewCandidate } from './kindeCandidateGuestModeRecovery';
 import { assertNoOrphanedGuestKindeHandoff } from './guestKindeLifecycleSafety';
@@ -539,6 +540,202 @@ async function preparedGuestD1Orchestration(extraGuestMonths = 10) {
         }));
     return { ...fixture, documents, receipts };
 }
+
+describe('original guest vs account escrow: read-only business reconciliation', () => {
+    it('authenticates both keys and the original Kinde intent before comparing, with no writes', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        const originalAccount = await get('logbook:v2:' + OWNER);
+        const send = mockedAccess(true, 2);
+        const original = await inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        });
+        expect(original).toMatchObject({
+            kind: 'guest-business-comparison-observed',
+            guestCiphertextMatchesEscrow: true,
+            comparison: { kind: 'business-identical', rootFieldsChanged: 0 },
+        });
+        expect(escrow.data.history).toHaveLength(1);
+        expect(send).toHaveBeenCalledTimes(7);
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        expect(await get('logbook:v2:' + OWNER)).toBe(originalAccount);
+    });
+
+    it('counts valid older-tab guest additions without replacing the original escrow or claiming an ACK', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const originalEscrow = await get(ESCROW_KEY);
+        const before = (await readLocal('guest'))!;
+        const modified = UserDataSchema.parse({ ...before.data, history: [
+            ...before.data.history ?? [],
+            { id: 'later-guest-workout', date: '2026-12-02',
+                routineName: 'Altra scheda', exercises: [] },
+        ] }) as UserData;
+        const guestBytes = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey, {
+            ...before, data: modified, baseline: modified, revision: before.revision + 1,
+        });
+        // An older PWA tab did not have the reservation fence: model the
+        // ciphertext it could leave, not a bypass in the production writer.
+        await set(guestKey, guestBytes);
+        const outcome = await inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedAccess(true, 2),
+        });
+        expect(outcome).toMatchObject({
+            kind: 'guest-business-comparison-observed',
+            guestCiphertextMatchesEscrow: false,
+            comparison: {
+                kind: 'business-different', rootFieldsChanged: 0,
+                workouts: { additions: 1, edits: 0, removals: 0 },
+                nutritionDays: { additions: 0, edits: 0, removals: 0 },
+                unclassifiedChanges: false,
+            },
+        });
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        expect(await get('logbook:v2:' + OWNER)).toBeUndefined();
+    });
+
+    async function prepareLinkedAccountForLocalComparison(escrow: Awaited<ReturnType<typeof stageKindeGuestAccountEscrow>>) {
+        const legalConsent = {
+            hasAcceptedTerms: true, hasAcceptedHealthData: true,
+            acceptedAt: signedConsent.acceptedAt,
+            privacyVersion: LEGAL_VERSIONS.privacy,
+            termsVersion: LEGAL_VERSIONS.terms,
+        };
+        const key = await createAndMigrateVault(OWNER);
+        try {
+            const account = UserDataSchema.parse({
+                ...seed(), profile: { height: '190' }, legalConsent,
+            }) as UserData;
+            await initializeLocal(OWNER, account);
+            await updateArchiveRecord<LocalEnvelope>(OWNER, raw => {
+                if (!raw) throw new Error('Missing synthetic account archive');
+                return {
+                    ...raw, consentRevision: 1,
+                    guestKindeImport: importRecordForEscrow(escrow),
+                };
+            });
+        } finally { key.release(); }
+        await unlockVaultForOwner('guest');
+    }
+
+    it('classifies only a linked local account; real guest changes and ciphertext remain untouched', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        await prepareLinkedAccountForLocalComparison(escrow);
+        const guest = (await readLocal('guest'))!;
+        const modified = UserDataSchema.parse({
+            ...guest.data,
+            profile: { height: '184' },
+            history: [...guest.data.history ?? [], {
+                id: 'later', date: '2026-12-02',
+                routineName: 'Altra scheda', exercises: [],
+            }],
+        }) as UserData;
+        const guestBytes = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey, {
+            ...guest, data: modified, baseline: modified, revision: guest.revision + 1,
+        });
+        await set(guestKey, guestBytes);
+        const escrowBytes = await get(ESCROW_KEY);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const outcome = await inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedAccess(true, 2),
+        });
+        expect(outcome).toMatchObject({
+            kind: 'guest-business-comparison-observed',
+            guestCiphertextMatchesEscrow: false,
+            comparison: { workouts: { additions: 1, edits: 0, removals: 0 } },
+            localAccountComparison: {
+                kind: 'local-conflicts',
+                independentGuestChanges: 1,
+                alreadyPresentLocally: 0,
+                conflictingGuestChanges: 1,
+            },
+        });
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+    });
+
+    it('fails closed if a second tab changes the linked account while the final Kinde proof is pending', async () => {
+        await stageGuestMarker();
+        const escrow = await stageKindeGuestAccountEscrow(escrowRequest());
+        await prepareLinkedAccountForLocalComparison(escrow);
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        const originalSend = mockedAccess(true, 2);
+        let requests = 0;
+        const send = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+            requests++;
+            if (requests === 5) {
+                // Between the first account AEAD read and the final one:
+                // a concurrent account tab commits a new encrypted envelope.
+                await updateArchiveRecord<LocalEnvelope>(OWNER, raw => {
+                    if (!raw) throw new Error('Missing synthetic account archive');
+                    return { ...raw, revision: raw.revision + 1 };
+                });
+            }
+            return originalSend(url, init);
+        });
+        await expect(inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(requests).toBe(7);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+    });
+
+    it('rejects stale/foreign Kinde status and never returns business differences', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        await expect(inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie,
+            send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+    });
+
+    it('invalidates an observation if a competing old tab rewrites guest ciphertext during Kinde proof', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const before = (await readLocal('guest'))!;
+        const guestBytes = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey, {
+            ...before, revision: before.revision + 1,
+        });
+        const originalSend = mockedAccess(true, 2);
+        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            if (route === '/api/auth/kinde/transfer/status') {
+                await set(guestKey, guestBytes);
+            }
+            return originalSend(route, init);
+        });
+        const originalEscrow = await get(ESCROW_KEY);
+        await expect(inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+    });
+
+    it('blocks consent withdrawal before any health data comparison', async () => {
+        await stageGuestMarker();
+        await stageKindeGuestAccountEscrow(escrowRequest());
+        const send = mockedAccess(true, 2);
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        await expect(inspectKindeGuestReconciliationCandidate({
+            stillCurrent: () => true, browserCookies: cookie, send,
+        })).rejects.toThrow();
+        expect(send).not.toHaveBeenCalled();
+    });
+});
 
 describe('original guest→Kinde OAuth attempt: explicit lost-tab recovery', () => {
     function serverBoundOriginalSession() {
@@ -2208,7 +2405,7 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
         expect(await deliverKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 3),
-        })).toBe('account-acknowledged-guest-diverged');
+        })).toBe('account-acknowledged-guest-consent-unavailable');
         expect(f.commit).not.toHaveBeenCalled();
         expect(f.receipt).toHaveBeenCalledOnce();
         const after = await unlockVaultForOwner(OWNER);
@@ -2219,6 +2416,34 @@ describe('guest→Kinde escrow: exact D1 delivery and receipt recovery (candidat
             expect(local.cloudflareDelivery).toBeUndefined();
         } finally { after.release(); }
         expect(await get(guestKey)).toBe(f.guestCopy);
+    });
+
+    it('never classifies a missing guest ciphertext as a verified divergence after recovering an original D1 receipt', async () => {
+        const f = await preparedGuestD1Batch();
+        const originalAccount = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            f.server.committed = structuredClone(local.cloudflareDelivery!.batch);
+        } finally { grant.release(); }
+        await del(guestKey);
+        await expect(deliverKindeGuestImportD1Batch({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 3),
+        })).rejects.toThrow();
+        expect(f.commit).not.toHaveBeenCalled();
+        expect(f.receipt).toHaveBeenCalledOnce();
+        const after = await unlockVaultForOwner(OWNER);
+        try {
+            const saved = (await readLocal(OWNER))!;
+            expect(saved.guestKindeD1Acknowledgement?.batchId).toBe(f.server.committed!.batchId);
+            expect(saved.cloudflareDelivery).toBeUndefined();
+            expect(saved.guestKindeCompletion).toBeUndefined();
+        } finally { after.release(); }
+        expect(await get('logbook:v2:' + OWNER)).not.toBe(originalAccount);
+        expect(await get(guestKey)).toBeUndefined();
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
 
     it('distinguishes an edit of guest during remote commit from a completed owner transfer', async () => {
@@ -2376,8 +2601,7 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
         expect(await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
         })).toMatchObject({
-            kind: partial ? 'account-prefix-confirmed-guest-diverged' : 'account-readback-confirmed-guest-diverged',
-            revision: f.committed.expectedRevision + 1,
+            kind: 'guest-source-consent-unavailable',
         });
         expect(send).toHaveBeenCalledTimes(6);
         expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
@@ -2495,6 +2719,47 @@ describe('guest→Kinde escrow: authenticated D1 readback and integrity (candida
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
         })).toEqual({ kind: 'reconciliation-required' });
+    });
+
+    it('does not start a health-D1 scan when guest consent is withdrawn during primary control read', async () => {
+        const f = await preparedGuestD1Readback();
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        f.controlRead.mockImplementationOnce(async () => {
+            localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            return f.control;
+        });
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint).mockClear();
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 1),
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
+        expect(f.controlRead).toHaveBeenCalledOnce();
+        expect(checkpointBridge.inspectKindeCandidateCloudCheckpoint).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not open a health-D1 readback when guest consent was already withdrawn', async () => {
+        const f = await preparedGuestD1Readback();
+        const guestBytes = await get(guestKey);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const escrowBytes = await get(ESCROW_KEY);
+        f.controlRead.mockClear();
+        vi.mocked(checkpointBridge.inspectKindeCandidateCloudCheckpoint).mockClear();
+        localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+        expect(await inspectKindeGuestImportD1Readback({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 1),
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
+        expect(f.controlRead).not.toHaveBeenCalled();
+        expect(checkpointBridge.inspectKindeCandidateCloudCheckpoint).not.toHaveBeenCalled();
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get('logbook:v2:' + OWNER)).toBe(accountBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
 
     it('reports changed guest ciphertext without erasing a verified account copy', async () => {
@@ -2903,17 +3168,14 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
         expect(await get(guestKey)).toBe(f.guestCopy);
     });
 
-    it('treats guest consent withdrawal as divergence after a valid prefix ACK', async () => {
+    it('blocks another prefix after withdrawal without calling the existing D1 receipt a guest edit', async () => {
         const f = await preparedGuestPartialD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
         localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
         expect(await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
-        })).toMatchObject({
-            kind: 'account-prefix-confirmed-guest-diverged',
-            revision: f.committed.expectedRevision + 1,
-        });
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
         expect(await stageNextKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
@@ -3257,6 +3519,32 @@ describe('guest→Kinde escrow: orchestration, retry and session fencing (candid
         expect(fixture.commit).toHaveBeenCalledTimes(2);
         expect(fixture.receipts.size).toBe(2);
         expect(await get(guestKey)).toBe(fixture.guestCopy);
+    });
+
+    it('retains the first real D1 ACK when guest consent is withdrawn during delivery, without reporting an edit', async () => {
+        const fixture = await preparedGuestD1Orchestration();
+        const originalGuest = await get(guestKey);
+        const originalEscrow = await get(ESCROW_KEY);
+        const commit = fixture.commit.getMockImplementation()!;
+        fixture.commit.mockImplementationOnce(async (batch: CloudReplicaBatch, csrf: string) => {
+            const receipt = await commit(batch, csrf);
+            localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+            return receipt;
+        });
+        expect(await runKindeGuestImportD1Candidate({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 60),
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
+        expect(fixture.commit).toHaveBeenCalledTimes(1);
+        expect(fixture.receipts.size).toBe(1);
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(originalEscrow);
+        const grant = await unlockVaultForOwner(OWNER);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeD1Acknowledgement).toBeDefined();
+            expect(local.guestKindeCompletion).toBeUndefined();
+        } finally { grant.release(); }
     });
 
     it('distinguishes a genuine first D1 batch ACK from complete readback when the guest changes during commit', async () => {

@@ -975,7 +975,7 @@ post-revoca NON sono montati in questo incremento. L'eventuale
 attivazione runtime richiede verifica del lifecycle completo,
 consenso, rights/erasure, browser/provider e KEK indipendente.
 
-### CF-03 — recupero della scheda e ospite senza dati (PR #1755, candidato)
+### CF-03 — recupero della scheda e ospite senza dati (PR #1755, integrata)
 
 Un ospite che ha esplorato la PWA senza creare dati deve potersi
 registrare normalmente. Il ramo candidato non deve fabbricare journal
@@ -1026,9 +1026,72 @@ a prova di recuperabilità. L'escrow, il guest e gli ACK autentici
 restano intatti finché una riconciliazione autorizzabile non li
 confronta.
 
-Il codice è sul branch della PR draft #1755, non è integrato in
-`main`, non sblocca il fitness pubblico e richiede gate exact-SHA
-più collaudo Kinde/D1 reale prima del GO.
+**Classificazione post-ACK (prova negativa, non merge):** la perdita o
+indisponibilità del consenso sanitario ospite è uno stato separato
+(`guest-source-consent-unavailable`), non prova che i byte o il
+contenuto siano cambiati. La lettura fallita, corrotta o assente del
+ciphertext guest propaga errore: non viene mascherata come divergenza
+confrontata con successo. Solo un digest letto due volte in modo stabile,
+differente dal digest nell'escrow, giustifica l'esito
+`guest-diverged`. Dopo una ricevuta D1 autentica il journal e la
+ricevuta rimangono salvati, anche se il consenso viene meno; nessuna
+operazione di import/cutover viene autorizzata. Se la revoca è già
+presente prima della rilettura D1, il percorso di verifica non apre
+inutilmente il checkpoint sanitario.
+
+**Livelli di prova distinti nella UI:** `account-batch-acknowledged-guest-diverged`
+prova un ACK di batch ma non una rilettura; `account-prefix-confirmed-guest-diverged`
+prova soltanto il prefisso D1 verificato, con il residuo non confermato;
+`account-readback-confirmed-guest-diverged` prova l'intero snapshot
+**originale** dell'escrow su D1, ma non le eventuali modifiche successive
+alla copia ospite. Nessuno dei tre risultati autorizza a sbloccare
+gli editor, ripetere l'importazione, correggere silenziosamente la
+sorgente o cancellare le copie.
+
+**Confronto business read-only nella vista guest originale:** il percorso
+`inspectKindeGuestReconciliationCandidate()` richiede la generazione guest
+ancora valida, prenotazione `register` della scheda originale non scaduta,
+handoff AEAD leggibile, sessione Kinde con consenso **account** indipendente,
+status Worker `matched` per lo stesso intento, e sblocco separato del vault
+account. Confronta in memoria `guest.data` attuale con la fotografia
+`escrow.data` immutabile e rilegge entrambi i ciphertext dopo rete/attese,
+sotto il lock guest e con nuovi controlli di sessione/consenso. L'operazione
+produce **solo conteggi** delle aggiunte, modifiche e rimozioni per
+allenamenti e giornate nutrizionali, variazioni negli altri campi e
+differenze non classificabili. Una scheda precedente può avere aggiornato
+l'archivio senza rispettare i fence moderni: il confronto è quindi
+diagnostico, non identifica una nuova sequenza causale autorizzata.
+Quando esiste un archivio account locale collegato da un testimone
+`guestKindeImport` al medesimo escrow, il confronto diagnostico valuta
+anche la terza copia: differenze guest senza collisioni **locali**,
+valori già presenti nell'account e conflitti sulle medesime identità
+business. Le sezioni root vengono confrontate atomicamente; modifiche
+non rappresentabili o nascoste dalla proiezione restano non classificabili.
+L'account locale viene riletto dopo l'ultima verifica Kinde: una
+modifica concorrente invalida il confronto. L'assenza di collisioni
+locali non certifica la copia cloud né la causalità.
+
+Il confronto dei record non sostituisce la distinta rilettura AEAD D1 e
+non emette operazioni, ACK, import o commit. Identità duplicate, sorgente
+con normalizzazione distruttiva, consenso assente e mutazioni concorrenti
+falliscono chiusi. **Nessun risultato abilita la fusione automatica** o
+può reimportare i documenti già ACK da D1.
+
+**Policy per una futura riconciliazione:** i due insiemi cifrati non
+sono un merge di array con precedenza ospite: l'account contiene già
+operazioni causali/ACK D1 su uno snapshot escrow immutabile. Il vecchio
+`mergeUserData()` usa precedenza guest in caso di ID duplicato e non
+può preservare automaticamente modifiche, rimozioni, orologi,
+tombstone e preferenze concorrenti. Serve prima una prova idempotente
+dei delta e della loro proprietà e una scelta esplicita solo in
+presenza di veri conflitti business; niente risigillatura implicita,
+doppio writer, CRDT parallelo o cancellazione di copie. Questo
+incremento non finge di avere risolto tali conflitti.
+
+La PR #1755 è integrata in `main`. La classificazione post-ACK
+resta parte del percorso fitness candidato, non del flusso pubblico
+identity-only. Né i merge né la CI sostituiscono il collaudo D1/Kinde
+reale e il GO fitness del product owner.
 
 ### CF-03 — import locale account+journal (candidato, non montato)
 

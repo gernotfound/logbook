@@ -108,6 +108,10 @@ export async function runKindeGuestImportD1Candidate({
             }
             const result = await deliverKindeGuestImportD1Batch(request);
             requireCurrent();
+            if (result === 'account-prefix-acknowledged-guest-consent-unavailable'
+                || result === 'account-acknowledged-guest-consent-unavailable') {
+                return { kind: 'guest-source-consent-unavailable' };
+            }
             if (result === 'account-prefix-acknowledged-guest-diverged'
                 || result === 'account-acknowledged-guest-diverged') {
                 return { kind: 'account-batch-acknowledged-guest-diverged' };

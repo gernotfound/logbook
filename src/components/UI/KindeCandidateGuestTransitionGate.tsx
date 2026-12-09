@@ -9,6 +9,8 @@ import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGue
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
+import { inspectKindeGuestReconciliationCandidate,
+    type GuestKindeReconciliationObservation } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
 import { KindeInitialConsentForm, type KindeInitialConsentDecision } from './KindeInitialConsentForm';
 import { inspectKindeGuestTransferSource } from '../../lib/auth/kindeCandidateGuestTransferSource';
 import {
@@ -65,6 +67,7 @@ export function KindeCandidateGuestTransitionGate({
     const [recoveryHint, setRecoveryHint] = useState<string | null>(null);
     const [observed, setObserved] = useState(false);
     const [transferStep, setTransferStep] = useState<TransferStep>(null);
+    const [businessComparison, setBusinessComparison] = useState<GuestKindeReconciliationObservation | null>(null);
     const mounted = useRef(false);
     const lifetime = useRef(0);
     const running = useRef(false);
@@ -96,6 +99,7 @@ export function KindeCandidateGuestTransitionGate({
             // navigation as well as an earlier non-authoritative display.
             invalidateLease();
             setObserved(false);
+            setBusinessComparison(null);
             if (modeSelected.current) {
                 setTransferStep({ kind: 'mode-selected-reload-required' });
             } else {
@@ -125,6 +129,7 @@ export function KindeCandidateGuestTransitionGate({
         setBusy(true);
         setError(false);
         setRecoveryHint(null);
+        setBusinessComparison(null);
         const lease = lifetime.current;
         const stillCurrent = () => mounted.current && lifetime.current === lease;
         return action(stillCurrent).catch(cause => {
@@ -289,6 +294,15 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
+    const inspectOriginalBusiness = () => {
+        void run(async current => {
+            const observation = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: current,
+            });
+            if (current()) setBusinessComparison(observation);
+        });
+    };
+
     const cancel = () => {
         void run(async current => {
             const state = inspectKindeGuestTransferReservation();
@@ -409,6 +423,54 @@ export function KindeCandidateGuestTransitionGate({
                         onClick={retryOriginalRegistration}>
                         Riprova Kinde con la registrazione originale
                     </button>
+                </>
+            )}
+            {own && !expired && !needsReload && (
+                <>
+                    <button className="btn" type="button" disabled={busy}
+                        onClick={inspectOriginalBusiness}>
+                        Confronta le copie preparate (sola lettura)
+                    </button>
+                    {businessComparison && (
+                        <div role="status" aria-label="Confronto dati ospite e copia Kinde">
+                            <p>{businessComparison.comparison.kind === 'business-identical'
+                                ? 'Nessuna differenza nei dati business confrontabili.'
+                                : 'Sono presenti differenze nei dati business: nessuna fusione automatica.'}</p>
+                            <p>Allenamenti: {businessComparison.comparison.workouts.additions} aggiunti,
+                                {' '}{businessComparison.comparison.workouts.edits} modificati,
+                                {' '}{businessComparison.comparison.workouts.removals} rimossi.
+                                Giornate alimentari: {businessComparison.comparison.nutritionDays.additions} aggiunte,
+                                {' '}{businessComparison.comparison.nutritionDays.edits} modificate,
+                                {' '}{businessComparison.comparison.nutritionDays.removals} rimosse.
+                                Altre sezioni modificate: {businessComparison.comparison.rootFieldsChanged}.</p>
+                            {businessComparison.comparison.unclassifiedChanges && (
+                                <p role="alert">Ci sono anche differenze non classificabili con sicurezza.</p>
+                            )}
+                            {businessComparison.localAccountComparison && (
+                                <p role={businessComparison.localAccountComparison.kind === 'local-no-collisions'
+                                    ? 'status' : 'alert'}>
+                                    Confronto con la copia locale dell’account: modifiche ospite senza
+                                    collisioni locali visibili: {' '}
+                                    {businessComparison.localAccountComparison.independentGuestChanges};
+                                    {' '}già presenti nell’account: {' '}
+                                    {businessComparison.localAccountComparison.alreadyPresentLocally};
+                                    {' '}in conflitto: {' '}
+                                    {businessComparison.localAccountComparison.conflictingGuestChanges}.
+                                    {businessComparison.localAccountComparison.kind === 'unclassified'
+                                        ? ' Altre differenze non sono classificabili con sicurezza.'
+                                        : null}
+                                    {' '}Questa osservazione non verifica la copia D1, la causalità
+                                    né autorizza il recupero dei dati.
+                                </p>
+                            )}
+                            <p>{businessComparison.guestCiphertextMatchesEscrow
+                                ? 'Il ciphertext ospite coincide con la copia originale.'
+                                : 'Il ciphertext ospite è diverso dalla copia originale.'}
+                                {' '}La verifica non attesta che gli eventuali cambiamenti
+                                successivi siano stati sincronizzati. Le copie e i journal
+                                restano intatti; gli editor account non vengono sbloccati.</p>
+                        </div>
+                    )}
                 </>
             )}
             {!needsReload && (own || foreign) && (

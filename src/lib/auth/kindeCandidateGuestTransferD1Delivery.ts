@@ -7,6 +7,7 @@ import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import {
     assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear,
+    readGuestKindeSourceCiphertextDigest,
 } from '../sync/guestKindeSourceCiphertext';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
@@ -31,8 +32,10 @@ export type KindeGuestImportDeliveryOutcome =
     | 'account-prefix-awaiting-next-stage'
     | 'account-prefix-acknowledged-guest-intact'
     | 'account-prefix-acknowledged-guest-diverged'
+    | 'account-prefix-acknowledged-guest-consent-unavailable'
     | 'account-acknowledged-guest-intact'
-    | 'account-acknowledged-guest-diverged';
+    | 'account-acknowledged-guest-diverged'
+    | 'account-acknowledged-guest-consent-unavailable';
 
 /**
  * Candidate-only sender for a PREVIOUSLY STAGED, immutable D1 import batch.
@@ -219,12 +222,25 @@ export async function deliverKindeGuestImportD1Batch({
         requireScoped();
         verify(last, first);
         const pendingPrefix = saved.pending.length > 0;
-        try {
-            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-        } catch {
-            // A receipt can confirm an earlier prefix while guest changes:
-            // neither an incomplete import nor a divergent source is cutover.
-            requireScoped();
+        // A genuine D1 ACK must remain durable even when guest consent is
+        // withdrawn, but withdrawal is NOT evidence that its ciphertext
+        // changed. Nor is an IDB/hash failure proof of divergence.
+        if (!isGuestKindeTransferHealthConsentClear()) {
+            return pendingPrefix
+                ? 'account-prefix-acknowledged-guest-consent-unavailable'
+                : 'account-acknowledged-guest-consent-unavailable';
+        }
+        const digest = await readGuestKindeSourceCiphertextDigest();
+        requireScoped();
+        if (!isGuestKindeTransferHealthConsentClear()) {
+            return pendingPrefix
+                ? 'account-prefix-acknowledged-guest-consent-unavailable'
+                : 'account-acknowledged-guest-consent-unavailable';
+        }
+        if (digest !== escrow.guestCiphertextDigest) {
+            // Only a successfully read, stable ciphertext fingerprint may
+            // produce this outcome. Missing/corrupt device storage fails
+            // closed without disguising the error as a valid comparison.
             return pendingPrefix
                 ? 'account-prefix-acknowledged-guest-diverged'
                 : 'account-acknowledged-guest-diverged';

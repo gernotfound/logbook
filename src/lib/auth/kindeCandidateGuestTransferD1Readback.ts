@@ -34,6 +34,9 @@ type Principal = Confirmed['principal'];
 
 export type KindeGuestImportD1Readback =
     | { kind: 'account-ack-required' }
+    // Local guest consent is withdrawn or cannot be read. An existing account
+    // ACK is still retained, but this is not a D1 recovery confirmation.
+    | { kind: 'guest-source-consent-unavailable' }
     | { kind: 'account-prefix-confirmed-guest-intact' | 'account-prefix-confirmed-guest-diverged'; revision: number; confirmedDocumentCount: number; remainingDocumentCount: number; remainingBatchCount: number }
     | { kind: 'reconciliation-required' }
     | { kind: 'account-readback-confirmed-guest-intact'; revision: number; documentCount: number }
@@ -203,10 +206,16 @@ export async function inspectKindeGuestImportD1Readback({
         const source = UserDataSchema.parse({
             ...structuredClone(escrow.data), legalConsent: first.legalConsent,
         }) as UserData;
-        const guestConsentClearBefore = isGuestKindeTransferHealthConsentClear();
+        if (!isGuestKindeTransferHealthConsentClear()) {
+            requireScoped();
+            return { kind: 'guest-source-consent-unavailable' };
+        }
         const guestDigestBefore = await readGuestKindeSourceCiphertextDigest();
         const catalog = await getCachedCatalog();
         requireScoped();
+        if (!isGuestKindeTransferHealthConsentClear()) {
+            return { kind: 'guest-source-consent-unavailable' };
+        }
         const transport = createCloudflareReplicaTransport(send);
         const control = await transport.control();
         requireScoped();
@@ -215,6 +224,11 @@ export async function inspectKindeGuestImportD1Readback({
             || control.fenceEpoch !== expected.fenceEpoch
             || control.consentRevision !== expected.healthConsentRevision) {
             return { kind: 'reconciliation-required' };
+        }
+        if (!isGuestKindeTransferHealthConsentClear()) {
+            // Do not start a new ADK-authenticated health document scan after
+            // another tab revokes guest consent while reading D1 control.
+            return { kind: 'guest-source-consent-unavailable' };
         }
         const observation = await inspectKindeCandidateCloudCheckpoint({
             expected, stillCurrent: scoped, send, browserCookies,
@@ -237,14 +251,15 @@ export async function inspectKindeGuestImportD1Readback({
         const guestDigestAfter = await readGuestKindeSourceCiphertextDigest();
         const afterLocal = await readLocal(owner);
         requireScoped();
-        const guestConsentClearAfter = isGuestKindeTransferHealthConsentClear();
         if (!equal(control, again) || !equal(local, afterLocal)) {
             return { kind: 'reconciliation-required' };
         }
-        // A guest consent withdrawal is an independent change to the source
-        // witness, even if its AEAD ciphertext bytes remain untouched.
-        const intact = guestConsentClearBefore && guestConsentClearAfter
-            && guestDigestBefore === escrow.guestCiphertextDigest
+        if (!isGuestKindeTransferHealthConsentClear()) {
+            // A revocation after the D1 scan cannot be mistaken for an
+            // independently proven edit of the guest archive.
+            return { kind: 'guest-source-consent-unavailable' };
+        }
+        const intact = guestDigestBefore === escrow.guestCiphertextDigest
             && guestDigestAfter === escrow.guestCiphertextDigest;
         if (local.pending.length) {
             const prefix = proveGuestKindeImportPrefix(
