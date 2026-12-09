@@ -13,8 +13,7 @@ import { readLocal } from '../sync/localArchiveBootstrap';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { inspectKindeGuestReconciliationCandidate } from './kindeCandidateGuestReconciliationInspection';
-import { sealLocalJson } from '../sync/secureArchiveCipher';
-import { lockAllVaults, unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
+import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { assertGuestTransferDeviceWriteAllowed } from '../sync/guestKindeTransferMutationFence';
 import { captureSession, isActiveGuestSession } from '../sync/session';
 import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
@@ -28,8 +27,8 @@ import { registerKindeGuestEscrowFixture, OWNER, ESCROW_KEY, cookie, guestKey,
 
 registerKindeGuestEscrowFixture();
 
-async function divergentAccount(partial = false) {
-    const f = partial ? await preparedGuestPartialD1Readback() : await preparedGuestD1Readback();
+async function divergentAccount(partial = false, unchangedLateBusiness = false) {
+    const f = partial ? await preparedGuestPartialD1Readback() : await preparedGuestD1Readback(unchangedLateBusiness);
     useAppStore.getState().resetStore({ force: true });
     await set(guestKey, f.lateGuestCopy);
     const accountBytes = await get('logbook:v2:' + OWNER);
@@ -104,16 +103,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
     });
 
     it('finalizes a resealed but unchanged guest without inventing a new D1 receipt', async () => {
-        const f = await divergentAccount();
-        await set(guestKey, f.guestCopy);
-        const initialGrant = await unlockVaultForOwner('guest');
-        let resealed: string;
-        try {
-            const original = (await readLocal('guest'))!;
-            resealed = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey,
-                { ...original, revision: original.revision + 1 });
-        } finally { initialGrant.release(); }
-        await set(guestKey, resealed);
+        const f = await divergentAccount(false, true);
+        const resealed = f.lateGuestCopy;
         await reopenKindeGuestViewForReconciliation(f.request);
         const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
         vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
