@@ -1048,6 +1048,25 @@ alla copia ospite. Nessuno dei tre risultati autorizza a sbloccare
 gli editor, ripetere l'importazione, correggere silenziosamente la
 sorgente o cancellare le copie.
 
+**Confronto business read-only nella vista guest originale:** il percorso
+`inspectKindeGuestReconciliationCandidate()` richiede la generazione guest
+ancora valida, prenotazione `register` della scheda originale non scaduta,
+handoff AEAD leggibile, sessione Kinde con consenso **account** indipendente,
+status Worker `matched` per lo stesso intento, e sblocco separato del vault
+account. Confronta in memoria `guest.data` attuale con la fotografia
+`escrow.data` immutabile e rilegge entrambi i ciphertext dopo rete/attese,
+sotto il lock guest e con nuovi controlli di sessione/consenso. L'operazione
+produce **solo conteggi** delle aggiunte, modifiche e rimozioni per
+allenamenti e giornate nutrizionali, variazioni negli altri campi e
+differenze non classificabili. Una scheda precedente può avere aggiornato
+l'archivio senza rispettare i fence moderni: il confronto è quindi
+diagnostico, non identifica una nuova sequenza causale autorizzata.
+Il confronto dei record non sostituisce la distinta rilettura AEAD D1 e
+non emette operazioni, ACK, import o commit. Identità duplicate, sorgente
+con normalizzazione distruttiva, consenso assente e mutazioni concorrenti
+falliscono chiusi. **Nessun risultato abilita la fusione automatica** o
+può reimportare i documenti già ACK da D1.
+
 **Policy per una futura riconciliazione:** i due insiemi cifrati non
 sono un merge di array con precedenza ospite: l'account contiene già
 operazioni causali/ACK D1 su uno snapshot escrow immutabile. Il vecchio
