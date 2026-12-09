@@ -14,6 +14,7 @@ import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAcco
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
+import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
 import { userOwner } from '../../lib/sync/owner';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 
@@ -350,8 +351,16 @@ export function KindeCandidateGuestImportProgressGate({
                 }
                 setStep(`Cloudflare ha verificato ${result.confirmedDocumentCount} documenti; proseguo con i batch rimanenti…`);
             }
-        })().catch(() => {
-            if (current()) setFailed(true);
+        })().catch(error => {
+            if (!current()) return;
+            if (error instanceof LocalCiphertextError) {
+                // A missing/corrupt encrypted guest is not a retryable D1
+                // transport error and must not reopen an import action.
+                setOutcome(null);
+                setPresence('unreadable');
+                return;
+            }
+            setFailed(true);
         }).finally(() => {
             running.current = false;
             if (active.current) {
