@@ -26,7 +26,7 @@ Ogni affermazione live va riletta presso il provider competente. [Registro](../.
 
 - **MUST:** codice/config repository e stato del provider esterno sono fonti di verità separate. Non dedurre la configurazione live dal solo repository.
 - **MUST:** prima di cambiare un'integrazione esterna, verificare quando possibile lo stato live nel sistema competente: GitHub, Cloudflare/Kinde, Firebase/Google Cloud, Snyk o Google Search Console.
-- **MUST:** quando cambia materialmente un'impostazione esterna, aggiornare nello stesso task il registro dei servizi oppure indicare esplicitamente perché non può ancora essere aggiornato.
+- **MUST:** per una modifica effettiva del provider, conservare motivo, data e readback nella PR/issue. Aggiornare il [registro servizi](../../docs/operations/external-services-register.md) solo se cambia il perimetro, il ruolo di un fornitore o una decisione operativa stabile; non ricreare un diario di checkpoint.
 - **MUST:** distinguere gli stati `ACTIVE`, `LEGACY`, `OPTIONAL`, `EXTERNAL-ONLY` e `VERIFY-LIVE`. Un'impostazione riportata storicamente non prova lo stato runtime corrente.
 
 ## Boundary privacy del repository pubblico
@@ -51,6 +51,8 @@ Il repository è pubblico.
 - **MUST (fresh start):** non mantenere Service Worker di ritiro per installazioni pre-lancio inesistenti. Nessun provider eliminato è un fallback di rollback; non autorizzare vecchi origin in Kinde/Cloudflare senza una necessità verificata.
 - **MUST:** prima di eliminare una funzione generica di portabilità, dimostrare che sia specifica del provider ritirato. Il supporto generico a base path/subpath non è automaticamente codice legacy di deployment.
 - **VERIFY:** restrizioni referrer API key, origin/redirect OAuth, domini autorizzati Firebase Auth, domini reCAPTCHA/Fraud Defense e proprietà Search Console sono stato esterno.
+
+- **MUST:** per interventi a DNSSEC/DS, HSTS o ripristino del Worker frontend, applicare i controlli in [DNS e recupero frontend](../../docs/operations/current-guide.md#dns-hsts-e-recupero-del-frontend-non-sono-rollback-d1), con GO mirato e verifica provider. Il rollback frontend non autorizza rollback D1, dismissioni o cancellazioni.
 
 ## Boundary dei provider
 
