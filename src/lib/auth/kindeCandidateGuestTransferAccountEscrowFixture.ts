@@ -173,8 +173,8 @@ export const escrowRequest = () => ({
 });
 
 export async function preparedGuestD1Batch({
-    extraGuestMonths = 0, skipBatchStage = false, skipBusinessImport = false,
-}: { extraGuestMonths?: number; skipBatchStage?: boolean; skipBusinessImport?: boolean } = {}) {
+    extraGuestMonths = 0, skipBatchStage = false, skipBusinessImport = false, unchangedLateBusiness = false,
+}: { extraGuestMonths?: number; skipBatchStage?: boolean; skipBusinessImport?: boolean; unchangedLateBusiness?: boolean } = {}) {
     if (extraGuestMonths) {
         const current = (await readLocal('guest'))!;
         // Synthetic months must be chronological: the production journal
@@ -204,7 +204,7 @@ export async function preparedGuestD1Batch({
     const originalGuest = (await readLocal('guest'))!;
     // Model a pre-fence tab that persisted a real authenticated guest edit,
     // not a malformed ciphertext stub rejected at the decoder boundary.
-    const lateBusiness = {
+    const lateBusiness = unchangedLateBusiness ? originalGuest.data : {
         ...originalGuest.data,
         profile: { ...originalGuest.data.profile, height: '184' },
     };
@@ -288,8 +288,8 @@ export async function preparedGuestD1Batch({
 }
 
 
-export async function preparedGuestD1Readback() {
-    const fixture = await preparedGuestD1Batch();
+export async function preparedGuestD1Readback(unchangedLateBusiness = false) {
+    const fixture = await preparedGuestD1Batch({ unchangedLateBusiness });
     expect(await deliverKindeGuestImportD1Batch({
         expected: principal, stillCurrent: () => true,
         browserCookies: cookie, send: mockedAccess(false, 4),

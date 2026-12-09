@@ -294,14 +294,26 @@ export function KindeCandidateGuestTransitionGate({
         });
     };
 
-    const inspectOriginalBusiness = () => {
+    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string,
+        resumeForBatchId?: string, selectAccountAfterReadback = false, selectEquivalentForCheckpointDigest?: string) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
-                stillCurrent: current,
+                stillCurrent: current, verifyCurrentD1Checkpoint,
+                ...(stageForCheckpointDigest ? { stageForCheckpointDigest } : {}),
+                ...(resumeForBatchId ? { resumeForBatchId } : {}),
+                ...(selectAccountAfterReadback ? { selectAccountAfterReadback } : {}),
+                ...(selectEquivalentForCheckpointDigest ? { selectEquivalentForCheckpointDigest } : {}),
             });
-            if (current()) setBusinessComparison(observation);
+            if (observation.accountModeSelected) {
+                modeSelected.current = true;
+                if (mounted.current) setTransferStep({ kind: 'mode-selected-reload-required' });
+                try { reloadDocument(); }
+                catch { if (mounted.current) setError(true); }
+            } else if (current()) setBusinessComparison(observation);
         });
     };
+    const inspectOriginalBusiness = () => inspectBusiness(false);
+    const inspectCurrentD1Checkpoint = () => inspectBusiness(true);
 
     const cancel = () => {
         void run(async current => {
@@ -391,7 +403,7 @@ export function KindeCandidateGuestTransitionGate({
                     <p role="status">Modalità account selezionata. Le copie cifrate
                         ospite e account sono state conservate. È necessario ricaricare
                         questa scheda per verificare la sessione account e riprendere
-                        il trasferimento. Nessun invio D1 è stato confermato da questo passaggio.</p>
+                        il trasferimento. La selezione della modalità non conferma da sola nuovi invii D1.</p>
                     <button type="button" className="btn btn-primary" disabled={busy}
                         onClick={reloadDocument}>Ricarica per continuare nell’account</button>
                 </>
@@ -447,10 +459,77 @@ export function KindeCandidateGuestTransitionGate({
                                 <p role="alert">Ci sono anche differenze non classificabili con sicurezza.</p>
                             )}
                             {businessComparison.historicalD1Readback && (
-                                <p>Per queste copie una rilettura D1 precedente ha verificato la revisione {businessComparison.historicalD1Readback.d1Revision}
-                                    {businessComparison.historicalD1Readback.coverage === 'prefix'
-                                        ? ' limitata ai batch già confermati.' : ' per l’intero trasferimento originale.'}
-                                    Prima di scrivere dati serve una nuova verifica su Cloudflare.</p>
+                                <>
+                                    <p>Per queste copie una rilettura D1 precedente ha verificato la revisione {businessComparison.historicalD1Readback.d1Revision}
+                                        {businessComparison.historicalD1Readback.coverage === 'prefix'
+                                            ? ' limitata ai batch già confermati.' : ' per l’intero trasferimento originale.'}
+                                        Prima di scrivere dati serve una nuova verifica su Cloudflare.</p>
+                                    <button className="btn" type="button" disabled={busy}
+                                        onClick={inspectCurrentD1Checkpoint}>
+                                        Verifica l’archivio D1 attuale e confronta le modifiche
+                                    </button>
+                                </>
+                            )}
+                            {(businessComparison.currentD1Checkpoint ?? businessComparison.savedD1Checkpoint) && (() => {
+                                const checkpoint = (businessComparison.currentD1Checkpoint ?? businessComparison.savedD1Checkpoint)!;
+                                const comparison = checkpoint.comparison;
+                                return <div role={comparison.kind === 'no-collisions' ? 'status' : 'alert'}>
+                                    <p>{businessComparison.currentD1Checkpoint ? 'Archivio D1 autenticato'
+                                        : 'Ultima verifica D1 salvata (da riconfermare)'}: revisione {checkpoint.revision},
+                                        {' '}{checkpoint.documentCount} documenti.</p>
+                                    {comparison.kind === 'incomplete-original'
+                                        ? <p>Il trasferimento originale è ancora parziale: non è possibile classificare tutte le modifiche.</p>
+                                        : <p>Modifiche ospite indipendenti: {comparison.independentGuestChanges};
+                                            {' '}già presenti su D1: {comparison.alreadyPresentInCloud};
+                                            {' '}in conflitto: {comparison.conflictingGuestChanges};
+                                            {' '}da verificare causalmente: {comparison.causallyUncertainGuestChanges}.
+                                            {comparison.kind === 'unclassified' ? ' Restano differenze non classificabili.' : null}</p>}
+                                    <p>La verifica è salvata nel vault cifrato. Non è un trasferimento né un’autorizzazione alla scrittura.</p>
+                                </div>;
+                            })()}
+                            {businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
+                                && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
+                                && businessComparison.historicalD1Readback?.coverage === 'complete'
+                                && businessComparison.currentD1Checkpoint.comparison.independentGuestChanges > 0
+                                && !businessComparison.reconciliationBatch && (
+                                <button className="btn" type="button" disabled={busy}
+                                    onClick={() => inspectBusiness(true, businessComparison.currentD1Checkpoint!.checkpointDigest)}>
+                                    Prepara le modifiche ospite per la sincronizzazione
+                                </button>
+                            )}
+                            {businessComparison.comparison.kind === 'business-identical'
+                                && !businessComparison.guestCiphertextMatchesEscrow
+                                && businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
+                                && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
+                                && businessComparison.historicalD1Readback?.coverage === 'complete'
+                                && !businessComparison.reconciliationBatch && (
+                                <button className="btn btn-primary" type="button" disabled={busy}
+                                    onClick={() => inspectBusiness(true, undefined, undefined, false,
+                                        businessComparison.currentD1Checkpoint!.checkpointDigest)}>
+                                    Continua nell’account senza nuovi invii
+                                </button>
+                            )}
+                            {businessComparison.reconciliationBatch && (
+                                <>
+                                    <p role="status">{businessComparison.reconciliationBatch.verifiedRevision !== undefined
+                                        ? (businessComparison.reconciliationReadbackCurrent
+                                            ? 'Modifiche confermate con ricevuta D1 e rilettura completa. Le copie originali restano protette.'
+                                            : 'Precedente rilettura D1 salvata nel vault: da riconfermare. Le copie originali restano protette.')
+                                        : businessComparison.reconciliationBatch.receiptRevision !== undefined
+                                            ? 'Ricevuta D1 salvata; rilettura completa da riconfermare.'
+                                            : 'Modifiche preparate nel journal cifrato. Nessun nuovo invio D1 confermato.'}</p>
+                                    <button className="btn" type="button" disabled={busy}
+                                        onClick={() => inspectBusiness(false, undefined, businessComparison.reconciliationBatch!.batchId)}>
+                                        {businessComparison.reconciliationBatch.verifiedRevision !== undefined
+                                            ? 'Riconferma le modifiche su D1' : 'Riprendi la sincronizzazione delle modifiche'}
+                                    </button>
+                                    {businessComparison.reconciliationBatch.verifiedRevision !== undefined && (
+                                        <button className="btn btn-primary" type="button" disabled={busy}
+                                            onClick={() => inspectBusiness(false, undefined, businessComparison.reconciliationBatch!.batchId, true)}>
+                                            Continua nell’account dopo la verifica
+                                        </button>
+                                    )}
+                                </>
                             )}
                             {businessComparison.localAccountComparison && (
                                 <p role={businessComparison.localAccountComparison.kind === 'local-no-collisions'

@@ -24,7 +24,8 @@ export async function acknowledgeThrough(
     months: string[],
     syncMeta: Record<string, SyncMeta> | undefined,
     delivery: { operations: SemanticOperation[]; replica: ReplicaIdentity; cloudflareBatchId?: string;
-        trustedLegalConsent?: LegalConsent; guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement },
+        trustedLegalConsent?: LegalConsent; guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement;
+        guestReconciliationReceipt?: { batchId: string; revision: number; lastSeq: number } },
     guard?: () => boolean,
 ): Promise<void> {
     owner = normalizeStorageOwner(owner);
@@ -45,6 +46,21 @@ export async function acknowledgeThrough(
         if (guard && !guard()) throw new Error('Acknowledgement invalidato dal cambio sessione; journal preservato.');
         const current = validateLocalEnvelope(raw, owner);
         if (!current) throw new Error('Archivio locale non trovato');
+        const reconciliation = current.guestKindeReconciliationBatch;
+        const reconciliationReceipt = delivery.guestReconciliationReceipt;
+        if (reconciliation || reconciliationReceipt) {
+            if (!reconciliation || reconciliation.receiptRevision !== undefined || !reconciliationReceipt
+                || !delivery.trustedLegalConsent || !current.cloudflareDelivery
+                || delivery.guestKindeD1Acknowledgement
+                || reconciliationReceipt.batchId !== reconciliation.batchId
+                || reconciliationReceipt.batchId !== current.cloudflareDelivery.batch.batchId
+                || reconciliationReceipt.revision !== reconciliation.baseRevision + 1
+                || reconciliationReceipt.lastSeq !== reconciliation.lastSeq
+                || expectedSeq !== reconciliation.lastSeq
+                || !equal(current.pending, delivery.operations)) {
+                throw new Error('Ricevuta riconciliazione guest non corrispondente: journal preservato.');
+            }
+        }
         // The Kinde D1 consent row, not the encrypted fitness root, is the
         // legal authority. A late ACK must never replace or manufacture it.
         if (delivery.trustedLegalConsent && (!delivery.cloudflareBatchId
@@ -70,7 +86,7 @@ export async function acknowledgeThrough(
         // import prefix. After the complete readback, its original ACK must
         // stay immutable while later ordinary account batches are acknowledged.
         let guestD1Ack: GuestKindeD1Acknowledgement | undefined;
-        if (current.guestKindeImport && !current.guestKindeCompletion) {
+        if (current.guestKindeImport && !current.guestKindeCompletion && !reconciliation) {
             if (!delivery.guestKindeD1Acknowledgement || !delivery.trustedLegalConsent
                 || !current.cloudflareDelivery) {
                 throw new Error('ACK guest senza ricevuta D1 verificata: journal preservato.');
@@ -140,7 +156,7 @@ export async function acknowledgeThrough(
         // original presentation order only after every business document
         // matches the authenticated ACK + replay projection.
         let data = replayedData;
-        if (guestD1Ack) {
+        if (guestD1Ack || reconciliation) {
             const previousDocs = projectDocuments(current.data, catalog);
             const replayedDocs = projectDocuments(replayedData, catalog);
             if (previousDocs.size !== replayedDocs.size
@@ -160,6 +176,9 @@ export async function acknowledgeThrough(
         // A proven D1 receipt and the journal ACK retire the immutable ciphertext
         // together, in this ONE owner-encrypted IndexedDB transaction.
         if (delivery.cloudflareBatchId !== undefined) delete next.cloudflareDelivery;
+        if (reconciliation && reconciliationReceipt) {
+            next.guestKindeReconciliationBatch = { ...reconciliation, receiptRevision: reconciliationReceipt.revision };
+        }
         // A partial ACK can change baseline and pending without changing the
         // displayed business state. Fence previously captured recovery previews.
         return equal(next, current) ? raw : { ...next, revision: current.revision + 1 };

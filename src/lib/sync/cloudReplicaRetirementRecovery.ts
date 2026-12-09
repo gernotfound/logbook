@@ -81,7 +81,7 @@ export async function stageCloudflareReplicaRetirement(
     await updateArchiveRecord<unknown>(owner, raw => {
         current(guard);
         const local = validateLocalEnvelope(raw, owner);
-        if (!local || local.cloudIntegrityFence || local.cloudflareDelivery
+        if (!local || local.guestKindeReconciliationBatch || local.cloudIntegrityFence || local.cloudflareDelivery
             || local.cloudflareReplicaClaim || local.cloudflareReplicaRetirement
             || local.consentRevision !== intent.consentRevision
             || (local.replica !== null && sameReplica(local.replica, intent.replica))) {

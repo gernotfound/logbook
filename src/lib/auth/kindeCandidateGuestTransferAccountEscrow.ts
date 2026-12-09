@@ -62,8 +62,8 @@ export function accountLocallySafe(owner: string, revision: number): boolean {
 
 /**
  * Prepare the ACCOUNT-owned escrow while the guest still exists and is active.
- * This is the only pre-cutover exception to ordinary account fitness fencing:
- * it writes no account business envelope or journal and cannot claim a replica
+ * This initial pre-cutover preparation writes no account business envelope
+ * or journal and cannot claim a replica
  * or send health data to D1. The owner DEK is independent of the guest DEK.
  *
  * The escrow is an immutable encrypted witness, not a transfer grant. A future

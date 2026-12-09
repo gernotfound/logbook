@@ -44,7 +44,10 @@ export async function advanceLocalConsentRevisionIfClean(
             ready = 'erased';
             return raw;
         }
-        if (current.pending.length > 0) { ready = false; return raw; }
+        // A confirmed reconciliation receipt is still part of an unfinished
+        // owner transfer until the complete readback and mode pivot. Advancing
+        // consent here would invalidate its replica/epoch witness in storage.
+        if (current.pending.length > 0 || current.guestKindeReconciliationBatch) { ready = false; return raw; }
         ready = true;
         return { ...current, consentRevision: revision, replica: null, revision: current.revision + 1 };
     });

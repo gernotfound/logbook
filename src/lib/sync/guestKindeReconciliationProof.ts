@@ -1,6 +1,14 @@
 import type { LocalEnvelope } from './localEnvelopeValidation';
 import type { GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 import { userOwner } from './owner';
+import type { GuestKindeCloudBusinessReconciliation } from './guestKindeBusinessComparison';
+
+export type GuestKindeCurrentCheckpointProof = Readonly<{
+    revision: number;
+    documentCount: number;
+    checkpointDigest: string;
+    comparison: GuestKindeCloudBusinessReconciliation;
+}>;
 
 const HEX_128 = /^[0-9a-f]{32}$/;
 const HEX_256 = /^[0-9a-f]{64}$/;
@@ -23,6 +31,7 @@ export type GuestKindeReconciliationProof = Readonly<{
     accountDigest: string;
     sessionDigest: string;
     coverage: 'prefix' | 'complete';
+    currentCheckpoint?: GuestKindeCurrentCheckpointProof;
 }>;
 
 function isDigest(value: unknown): value is string {
@@ -37,7 +46,8 @@ export function parseGuestKindeReconciliationProof(
         throw new Error('Prova di riconciliazione ospite non valida.');
     }
     const proof = raw as Record<string, unknown>;
-    if (Object.keys(proof).sort().join(',') !== KEYS || proof.format !== 1
+    const keys = Object.keys(proof).filter(key => key !== 'currentCheckpoint').sort().join(',');
+    if (keys !== KEYS || proof.format !== 1
         || typeof proof.uid !== 'string' || !UID.test(proof.uid) || userOwner(proof.uid) !== owner
         || typeof proof.intentId !== 'string' || !HEX_128.test(proof.intentId)
         || typeof proof.batchId !== 'string' || !BATCH.test(proof.batchId)
@@ -47,6 +57,34 @@ export function parseGuestKindeReconciliationProof(
         || !isDigest(proof.accountDigest) || !isDigest(proof.sessionDigest)
         || (proof.coverage !== 'prefix' && proof.coverage !== 'complete')) {
         throw new Error('Prova di riconciliazione ospite non valida.');
+    }
+    if (Object.hasOwn(proof, 'currentCheckpoint')) {
+        const checkpoint = proof.currentCheckpoint;
+        if (!checkpoint || typeof checkpoint !== 'object' || Array.isArray(checkpoint)) {
+            throw new Error('Checkpoint di riconciliazione ospite non valido.');
+        }
+        const c = checkpoint as Record<string, unknown>;
+        const counts = ['independentGuestChanges', 'alreadyPresentInCloud',
+            'conflictingGuestChanges', 'causallyUncertainGuestChanges'];
+        const comparison = c.comparison as Record<string, unknown> | undefined;
+        if (Object.keys(c).sort().join(',') !== 'checkpointDigest,comparison,documentCount,revision'
+            || !Number.isSafeInteger(c.revision) || Number(c.revision) < Number(proof.d1Revision)
+            || !Number.isSafeInteger(c.documentCount) || Number(c.documentCount) < 1
+            || !isDigest(c.checkpointDigest)
+            || !comparison || typeof comparison !== 'object' || Array.isArray(comparison)
+            || Object.keys(comparison).sort().join(',') !== [...counts, 'kind'].sort().join(',')
+            || typeof comparison.kind !== 'string'
+            || !['incomplete-original', 'unclassified', 'conflicts', 'causal-review-required', 'no-collisions'].includes(comparison.kind)
+            || counts.some(key => !Number.isSafeInteger(comparison[key]) || Number(comparison[key]) < 0)
+            || (proof.coverage === 'prefix') !== (comparison.kind === 'incomplete-original')
+            || (comparison.kind === 'incomplete-original' && counts.some(key => comparison[key] !== 0))
+            || (comparison.kind === 'no-collisions' && (comparison.conflictingGuestChanges !== 0
+                || comparison.causallyUncertainGuestChanges !== 0))
+            || (comparison.kind === 'conflicts' && comparison.conflictingGuestChanges === 0)
+            || (comparison.kind === 'causal-review-required' && (comparison.conflictingGuestChanges !== 0
+                || comparison.causallyUncertainGuestChanges === 0))) {
+            throw new Error('Checkpoint di riconciliazione ospite non valido.');
+        }
     }
     return proof as GuestKindeReconciliationProof;
 }

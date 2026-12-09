@@ -1,5 +1,12 @@
 import 'fake-indexeddb/auto';
+import equal from 'fast-deep-equal';
+import type { CloudReplicaBatch } from '../sync/cloudReplicaTransport';
+import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
+import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
+import * as transportModule from '../sync/cloudReplicaTransport';
 import { get, set } from 'idb-keyval';
+import { prepareEncryptedDocumentChanges } from '../sync/cloudMergeEngine';
+import { diffDocuments, parseSyncMeta } from '../sync/semanticProjection';
 import { describe, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
 import { readLocal } from '../sync/localArchiveBootstrap';
@@ -8,7 +15,10 @@ import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { inspectKindeGuestReconciliationCandidate } from './kindeCandidateGuestReconciliationInspection';
 import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { assertGuestTransferDeviceWriteAllowed } from '../sync/guestKindeTransferMutationFence';
-import { isActiveGuestSession } from '../sync/session';
+import { captureSession, isActiveGuestSession } from '../sync/session';
+import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
+import { inspectKindeGuestImportCompletionLocal } from './kindeCandidateGuestTransferCompletion';
+import { advanceLocalConsentRevisionIfClean } from '../sync/localConsentReconciliation';
 import { reopenKindeGuestViewForReconciliation,
     reopenOriginalKindeGuestViewCandidate } from './kindeCandidateGuestModeRecovery';
 import { registerKindeGuestEscrowFixture, OWNER, ESCROW_KEY, cookie, guestKey,
@@ -17,8 +27,8 @@ import { registerKindeGuestEscrowFixture, OWNER, ESCROW_KEY, cookie, guestKey,
 
 registerKindeGuestEscrowFixture();
 
-async function divergentAccount(partial = false) {
-    const f = partial ? await preparedGuestPartialD1Readback() : await preparedGuestD1Readback();
+async function divergentAccount(partial = false, unchangedLateBusiness = false) {
+    const f = partial ? await preparedGuestPartialD1Readback() : await preparedGuestD1Readback(unchangedLateBusiness);
     useAppStore.getState().resetStore({ force: true });
     await set(guestKey, f.lateGuestCopy);
     const accountBytes = await get('logbook:v2:' + OWNER);
@@ -90,6 +100,58 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         } finally {
             accountGrant.release();
         }
+    });
+
+    it('finalizes a resealed but unchanged guest without inventing a new D1 receipt', async () => {
+        const f = await divergentAccount(false, true);
+        const resealed = f.lateGuestCopy;
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision: f.control.revision, fenceEpoch: 1, consentRevision: 1,
+                documents: f.committed.documents.map(item => ({ ...item, revision: f.control.revision })) }),
+        });
+        const grant = await unlockVaultForOwner('guest');
+        try {
+            const source = (await readLocal('guest'))!;
+            useAppStore.setState({ userData: source.data, dataOwner: 'guest' });
+            markTabSnapshotClean(captureSession(), source.data);
+            const request = { stillCurrent: () => true, browserCookies: cookie, verifyCurrentD1Checkpoint: true };
+            const observed = await inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 2) });
+            expect(observed.comparison.kind).toBe('business-identical');
+            expect(observed.guestCiphertextMatchesEscrow).toBe(false);
+            expect(observed.currentD1Checkpoint?.comparison.independentGuestChanges).toBe(0);
+            const digest = observed.currentD1Checkpoint!.checkpointDigest;
+            const storageWrite = vi.mocked(localStorage.setItem);
+            const setItem = storageWrite.getMockImplementation()!;
+            storageWrite.mockImplementation((key, value) => {
+                if (key === 'logbook_is_guest' && value === 'false') throw new Error('Synthetic pivot interruption');
+                setItem(key, value);
+            });
+            try {
+                await expect(inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 2),
+                    selectEquivalentForCheckpointDigest: digest })).rejects.toThrow(/Browser storage write failed/);
+                expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+            } finally { storageWrite.mockImplementation(setItem); }
+            const result = await inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 2),
+                selectEquivalentForCheckpointDigest: digest });
+            expect(result.accountModeSelected).toBe(true);
+        } finally { grant.release(); }
+        expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+        const completion = await inspectKindeGuestImportCompletionLocal({ expected: principal, stillCurrent: () => true });
+        expect(completion).toMatchObject({ batchId: f.committed.batchId, d1Revision: f.control.revision,
+            equivalentGuestCiphertextDigest: expect.stringMatching(/^[0-9a-f]{64}$/) });
+        expect(completion?.reconciliation).toBeUndefined();
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            const account = (await readLocal(OWNER))!;
+            expect(account.guestKindeD1Acknowledgement).toEqual(f.priorAccount.guestKindeD1Acknowledgement);
+            expect(account.pending).toEqual([]);
+            expect(account.cloudflareDelivery).toBeUndefined();
+        } finally { accountGrant.release(); }
+        expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get(guestKey)).toBe(resealed);
+        expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
 
     it('drops the historical readback after the same account receives a different session', async () => {
@@ -180,4 +242,426 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get('logbook:v2:' + OWNER)).toBe(f.accountBytes);
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
+    it.each([false, true])('authenticates current D1 documents and persists only checkpoint evidence (advanced=%s)', async (advanced) => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const accountBytes = await get('logbook:v2:' + OWNER);
+        const guestBytes = await get(guestKey);
+        const escrowBytes = await get(ESCROW_KEY);
+        const revision = f.control.revision + (advanced ? 1 : 0);
+        f.controlRead.mockResolvedValue({ ...f.control, revision });
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision, fenceEpoch: 1, consentRevision: 1,
+                documents: f.committed.documents.map(item => ({ ...item, revision })) }),
+        });
+        const grant = await unlockVaultForOwner('guest');
+        try {
+            const observed = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+            });
+            expect(observed.historicalD1Readback).toMatchObject({
+                d1Revision: f.control.revision, coverage: 'complete',
+            });
+            expect(observed.currentD1Checkpoint).toMatchObject({
+                revision, documentCount: f.committed.documents.length,
+                comparison: { kind: 'no-collisions', independentGuestChanges: 1 },
+                checkpointDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
+            });
+            const reloaded = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie, send: mockedAccess(true, 2),
+            });
+            expect(reloaded.currentD1Checkpoint).toBeUndefined();
+            expect(reloaded.savedD1Checkpoint).toEqual(observed.currentD1Checkpoint);
+        } finally {
+            grant.release();
+        }
+        expect(f.controlRead).toHaveBeenCalledTimes(4);
+        expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get('logbook:v2:' + OWNER)).not.toBe(accountBytes);
+        expect(await get(guestKey)).toBe(guestBytes);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            expect(await readLocal(OWNER)).toMatchObject({
+                ...f.priorAccount, revision: f.priorAccount.revision + 2,
+                guestKindeReconciliationProof: expect.objectContaining({
+                    currentCheckpoint: expect.objectContaining({ revision }),
+                }),
+            });
+        } finally { accountGrant.release(); }
+    });
+
+    it.each([
+        ['185', 'conflicts', 'conflictingGuestChanges'],
+        ['184', 'no-collisions', 'alreadyPresentInCloud'],
+        ['restore', 'causal-review-required', 'causallyUncertainGuestChanges'],
+    ] as const)('compares a real subsequent D1 edit (%s)', async (height, kind, count) => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const original = f.documents.get('')!;
+        const root = original.business;
+        const adk = new Uint8Array(32).fill(37);
+        const actor = 's01';
+        const writer = { slot: actor, replicaId: 'independent-test-replica',
+            generation: 1, seq: 1, consentRevision: 1 };
+        const before = new Map([['', root]]);
+        const edited = { ...root, profile: { ...root.profile as object,
+            height: height === 'restore' ? '185' : height } };
+        const remote = new Map(f.committed.documents.map(item => [item.path, item.document]));
+        const originalClock = parseSyncMeta(original.sync).clock;
+        const ops = diffDocuments(before, new Map([['', edited]]), actor, 1,
+            { ...originalClock, [actor]: 1 });
+        let result = prepareEncryptedDocumentChanges(principal.uid, ops, remote,
+            {}, writer, adk);
+        if (height === 'restore') {
+            const restoreOps = diffDocuments(result.documents, before, actor, 2,
+                { ...result.syncMeta[''].clock, [actor]: 2 });
+            result = prepareEncryptedDocumentChanges(principal.uid, restoreOps,
+                result.sealedDocuments, {}, { ...writer, seq: 2 }, adk);
+        }
+        adk.fill(0);
+        const revision = f.control.revision + (height === 'restore' ? 2 : 1);
+        f.controlRead.mockResolvedValue({ ...f.control, revision });
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision, fenceEpoch: 1, consentRevision: 1,
+                documents: f.committed.documents.map(item => ({
+                    ...item, revision: item.path === '' ? revision : f.control.revision,
+                    document: item.path === '' ? result.sealedDocuments.get('')! : item.document,
+                })) }),
+        });
+        const guestGrant = await unlockVaultForOwner('guest');
+        try {
+            const observation = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+            });
+            expect(observation.currentD1Checkpoint?.comparison).toMatchObject({
+                kind, independentGuestChanges: 0, [count]: 1,
+            });
+        } finally { guestGrant.release(); }
+        expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get(guestKey)).toBe(f.lateGuestCopy);
+        expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+    });
+
+    it('never classifies an acknowledged prefix as a complete merge ancestor', async () => {
+        const f = await divergentAccount(true);
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision: f.control.revision, fenceEpoch: 1,
+                consentRevision: 1, documents: f.committed.documents.map(item => ({
+                    ...item, revision: f.control.revision,
+                })) }),
+        });
+        const grant = await unlockVaultForOwner('guest');
+        try {
+            const observation = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+            });
+            expect(observation.currentD1Checkpoint?.comparison).toEqual({
+                kind: 'incomplete-original', independentGuestChanges: 0,
+                alreadyPresentInCloud: 0, conflictingGuestChanges: 0,
+                causallyUncertainGuestChanges: 0,
+            });
+        } finally { grant.release(); }
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            expect((await readLocal(OWNER))?.pending).toEqual(f.priorAccount.pending);
+        } finally { accountGrant.release(); }
+        expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get(guestKey)).toBe(f.lateGuestCopy);
+    });
+
+    it.each(['missing', 'invalid-ciphertext'] as const)(
+        'rejects a %s confirmed document without changing any local ciphertext', async invalid => {
+            const f = await divergentAccount();
+            await reopenKindeGuestViewForReconciliation(f.request);
+            const bytes = await Promise.all([get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY)]);
+            const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+            const documents = f.committed.documents.map(item => ({ ...item, revision: f.control.revision }));
+            vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+                scanAll: vi.fn().mockResolvedValue({ revision: f.control.revision, fenceEpoch: 1,
+                    consentRevision: 1, documents: invalid === 'missing'
+                        ? documents.filter(item => item.path !== '')
+                        : documents.map(item => item.path === '' ? { ...item, document: null } : item),
+                }),
+            });
+            const grant = await unlockVaultForOwner('guest');
+            try {
+                await expect(inspectKindeGuestReconciliationCandidate({
+                    stillCurrent: () => true, browserCookies: cookie,
+                    send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+                })).rejects.toThrow();
+            } finally { grant.release(); }
+            expect(await Promise.all([get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY)])).toEqual(bytes);
+            expect(f.commit).toHaveBeenCalledOnce();
+        },
+    );
+
+    it('stages an explicit independent delta atomically without sending or replacing the original ACK', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision: f.control.revision, fenceEpoch: 1, consentRevision: 1,
+                documents: f.committed.documents.map(item => ({ ...item, revision: f.control.revision })) }),
+        });
+        const grant = await unlockVaultForOwner('guest');
+        try {
+            const observed = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+            });
+            const checkpoint = observed.currentD1Checkpoint!;
+            await expect(inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+                stageForCheckpointDigest: 'f'.repeat(64),
+            })).rejects.toThrow();
+            const staged = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+                stageForCheckpointDigest: checkpoint.checkpointDigest,
+            });
+            expect(staged.reconciliationBatch).toMatchObject({
+                baseRevision: f.control.revision, lastSeq: f.committed.lastSeq + 1,
+            });
+            const restored = await inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie, send: mockedAccess(true, 2),
+            });
+            expect(restored.reconciliationBatch).toEqual(staged.reconciliationBatch);
+        } finally { grant.release(); }
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            const account = (await readLocal(OWNER))!;
+            expect(account.guestKindeD1Acknowledgement).toEqual(f.priorAccount.guestKindeD1Acknowledgement);
+            expect(account.data.profile?.height).toBe('184');
+            expect(account.pending.length).toBeGreaterThan(0);
+            expect(account.cloudflareDelivery?.operations).toEqual(account.pending);
+            expect(account.cloudflareDelivery?.batch.batchId).toBe(account.guestKindeReconciliationBatch?.batchId);
+            expect(account.baseline).toEqual(f.priorAccount.baseline);
+        } finally { accountGrant.release(); }
+        expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get(guestKey)).toBe(f.lateGuestCopy);
+        expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+    });
+
+    it('recovers the exact new receipt after a lost response and independently verifies the full D1 readback', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const initial = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        const documents = new Map(f.committed.documents.map(item => [
+            item.path, { ...item, revision: f.control.revision },
+        ]));
+        let committed: CloudReplicaBatch | undefined;
+        let allowReceipt = false;
+        let revision = f.control.revision;
+        let lastSeq = f.committed.lastSeq;
+        f.controlRead.mockImplementation(async () => ({
+            ...f.control, revision, replicas: { s00: { ...f.control.replicas.s00, lastSeq } },
+        }));
+        f.receipt.mockImplementation(async batch => committed && equal(committed, batch) && allowReceipt
+            ? { revision, lastSeq } : null);
+        f.commit.mockImplementationOnce(async (batch, csrf) => {
+            expect(csrf).toBe(cookie().split('=')[1]);
+            expect(batch.expectedRevision).toBe(revision);
+            expect(batch.lastSeq).toBe(lastSeq + 1);
+            committed = structuredClone(batch);
+            revision++;
+            lastSeq = batch.lastSeq;
+            for (const item of batch.documents) documents.set(item.path, { ...item, revision });
+            throw new Error('Synthetic response lost after D1 commit');
+        });
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...initial,
+            scanAll: vi.fn().mockImplementation(async () => ({ revision, fenceEpoch: 1, consentRevision: 1,
+                documents: [...documents.values()] })),
+        });
+        const guestGrant = await unlockVaultForOwner('guest');
+        const request = { stillCurrent: () => true, browserCookies: cookie };
+        let batchId = '';
+        try {
+            const observed = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+            });
+            const staged = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+                stageForCheckpointDigest: observed.currentD1Checkpoint!.checkpointDigest,
+            });
+            batchId = staged.reconciliationBatch!.batchId;
+            await expect(inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+            })).rejects.toThrow('Synthetic response lost');
+        } finally { guestGrant.release(); }
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        const adk = new Uint8Array(32).fill(37);
+        try {
+            const saved = (await readLocal(OWNER))!;
+            expect(saved.guestKindeD1Acknowledgement).toEqual(f.priorAccount.guestKindeD1Acknowledgement);
+            expect(saved.cloudflareDelivery?.batch).toEqual(committed);
+            expect(saved.pending.length).toBeGreaterThan(0);
+            expect(saved.guestKindeReconciliationBatch?.receiptRevision).toBeUndefined();
+            await expect(resumeCloudflareDelivery(OWNER, adk, initial, cookie().split('=')[1], () => true))
+                .rejects.toThrow(/percorso esplicito dedicato/);
+        } finally { adk.fill(0); accountGrant.release(); }
+        lockAllVaults();
+        allowReceipt = true;
+        const reloaded = await unlockVaultForOwner('guest');
+        try {
+            const result = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+            });
+            expect(result.reconciliationReadbackCurrent).toBe(true);
+            expect(result.reconciliationBatch).toMatchObject({
+                batchId, receiptRevision: revision, verifiedRevision: revision,
+            });
+            const historical = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 2),
+            });
+            expect(historical.reconciliationReadbackCurrent).toBeUndefined();
+            expect(historical.reconciliationBatch).toEqual(result.reconciliationBatch);
+        } finally { reloaded.release(); }
+        const finalGrant = await unlockVaultForOwner(OWNER);
+        try {
+            const saved = (await readLocal(OWNER))!;
+            expect(saved.guestKindeD1Acknowledgement).toEqual(f.priorAccount.guestKindeD1Acknowledgement);
+            expect(saved.pending).toEqual([]);
+            expect(saved.cloudflareDelivery).toBeUndefined();
+            expect(saved.data.profile?.height).toBe('184');
+            expect(saved.baseline.profile?.height).toBe('184');
+            expect(saved.guestKindeCompletion).toBeUndefined();
+            const beforeConsent = await get('logbook:v2:' + OWNER);
+            expect(await advanceLocalConsentRevisionIfClean(OWNER, 2, () => true)).toBe(false);
+            expect(await get('logbook:v2:' + OWNER)).toBe(beforeConsent);
+            expect(await readLocal(OWNER)).toEqual(saved);
+            const decoded = readAccountCloudDocument(documents.get('')!.document,
+                'synthetic readback', principal.uid, '', new Uint8Array(32).fill(37));
+            expect(decoded.business.profile).toMatchObject({ height: '184' });
+        } finally { finalGrant.release(); }
+        // A crash between the owner-vault completion and mode flag write
+        // preserves the completed proof. Retry performs a fresh readback,
+        // never a new D1 commit or a replacement of the original ACK.
+        const pivotGrant = await unlockVaultForOwner('guest');
+        try {
+            const source = (await readLocal('guest'))!;
+            useAppStore.setState({ userData: source.data, dataOwner: 'guest' });
+            markTabSnapshotClean(captureSession(), source.data);
+            // The test runner supplies an own-property Storage mock rather than
+            // the browser Storage prototype. Preserve its implementation for other writes.
+            const storageWrite = vi.mocked(localStorage.setItem);
+            const setItem = storageWrite.getMockImplementation()!;
+            storageWrite.mockImplementation((key, value) => {
+                if (key === 'logbook_is_guest' && value === 'false') throw new Error('Synthetic pivot interruption');
+                setItem(key, value);
+            });
+            try {
+                await expect(inspectKindeGuestReconciliationCandidate({
+                    ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                    selectAccountAfterReadback: true,
+                })).rejects.toThrow(/Browser storage write failed/);
+                expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+            } finally { storageWrite.mockImplementation(setItem); }
+            const result = await inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                selectAccountAfterReadback: true,
+            });
+            expect(result.accountModeSelected).toBe(true);
+        } finally { pivotGrant.release(); }
+        expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+        const completion = await inspectKindeGuestImportCompletionLocal({
+            expected: principal, stillCurrent: () => true,
+        });
+        expect(completion).toMatchObject({
+            batchId: f.committed.batchId, d1Revision: f.control.revision,
+            reconciliation: { batchId, d1Revision: revision, lastSeq },
+        });
+        expect(f.commit).toHaveBeenCalledTimes(2);
+        expect(await get(guestKey)).toBe(f.lateGuestCopy);
+        expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+    });
+
+    it.each(['foreign-owner', 'regressed-revision'] as const)(
+        'rejects a %s in the current D1 control', async invalid => {
+            const f = await divergentAccount();
+            await reopenKindeGuestViewForReconciliation(f.request);
+            const bytes = await Promise.all([
+                get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
+            ]);
+            f.controlRead.mockResolvedValue(invalid === 'foreign-owner'
+                ? { ...f.control, uid: 'k_' + 'B'.repeat(43) }
+                : { ...f.control, revision: f.control.revision - 1 });
+            const grant = await unlockVaultForOwner('guest');
+            try {
+                await expect(inspectKindeGuestReconciliationCandidate({
+                    stillCurrent: () => true, browserCookies: cookie,
+                    send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+                })).rejects.toThrow();
+            } finally {
+                grant.release();
+            }
+            expect(await Promise.all([
+                get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
+            ])).toEqual(bytes);
+        },
+    );
+
+    it('rejects control changes between the two read-only reads', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const bytes = await Promise.all([
+            get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
+        ]);
+        f.controlRead.mockResolvedValueOnce(f.control)
+            .mockResolvedValueOnce({ ...f.control, revision: f.control.revision + 1 });
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision: f.control.revision,
+                fenceEpoch: 1, consentRevision: 1,
+                documents: f.committed.documents.map(item => ({ ...item, revision: f.control.revision })) }),
+        });
+        const grant = await unlockVaultForOwner('guest');
+        try {
+            await expect(inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+            })).rejects.toThrow();
+        } finally {
+            grant.release();
+        }
+        expect(await Promise.all([
+            get(guestKey), get('logbook:v2:' + OWNER), get(ESCROW_KEY),
+        ])).toEqual(bytes);
+    });
+
+    it('refuses to inspect current D1 if the persisted historical witness no longer matches', async () => {
+        const f = await divergentAccount();
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            await updateArchiveRecord<LocalEnvelope>(OWNER, saved => {
+                if (!saved) throw new Error('Missing fixture account');
+                return { ...saved, data: {
+                    ...saved.data, profile: { ...saved.data.profile, height: '185' },
+                } };
+            });
+        } finally {
+            accountGrant.release();
+        }
+        const guestGrant = await unlockVaultForOwner('guest');
+        try {
+            await expect(inspectKindeGuestReconciliationCandidate({
+                stillCurrent: () => true, browserCookies: cookie,
+                send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
+            })).rejects.toThrow();
+        } finally {
+            guestGrant.release();
+        }
+        // Only the two reads made by the original D1 proof are present.
+        expect(f.controlRead).toHaveBeenCalledTimes(2);
+    });
+
 });
