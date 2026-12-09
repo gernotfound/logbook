@@ -2949,17 +2949,14 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
         expect(await get(guestKey)).toBe(f.guestCopy);
     });
 
-    it('treats guest consent withdrawal as divergence after a valid prefix ACK', async () => {
+    it('blocks another prefix after withdrawal without calling the existing D1 receipt a guest edit', async () => {
         const f = await preparedGuestPartialD1Readback();
         const accountBytes = await get('logbook:v2:' + OWNER);
         localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
         expect(await inspectKindeGuestImportD1Readback({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
-        })).toMatchObject({
-            kind: 'account-prefix-confirmed-guest-diverged',
-            revision: f.committed.expectedRevision + 1,
-        });
+        })).toEqual({ kind: 'guest-source-consent-unavailable' });
         expect(await stageNextKindeGuestImportD1Batch({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
