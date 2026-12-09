@@ -53,7 +53,7 @@ L'[indice `docs/`](docs/README.md) distingue documenti attivi, storici e templat
 
 ## Perimetro supportato e fresh start
 
-**Identità scelta: Kinde (CRITICAL)** per email/password (minimo 15 caratteri), Google e verifica/reset. Il frontend pubblico monta solo l'ingresso account identity-only, non il fitness Workers/D1. Login datati non provano reset, linking, consenso, sync o Safari/iOS. Consultare [stato operativo](docs/operations/current-guide.md) e [autenticazione Kinde (#1063)](https://github.com/gernotfound/logbook/issues/1063); release funzionale completa **NO-GO**.
+**Identità scelta: Kinde (CRITICAL)** per email/password (minimo 15 caratteri), Google e verifica/reset. Il frontend pubblico monta solo l'ingresso account identity-only, non il fitness Workers/D1. Login datati non provano reset, linking, consenso, sync o Safari/iOS. Consultare [stato operativo](docs/operations/current-guide.md) e [autenticazione Kinde (#1063)](https://github.com/gernotfound/logbook/issues/1063); GO beta PO 09/12/2026, **gate tecnico fitness ancora chiuso**.
 
 **Percorso di prova Production autorizzato:** si prova gradualmente la normale
 registrazione e autenticazione Kinde nell'app pubblica, non un sito di collaudo
@@ -138,7 +138,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** nessun dato salute in chiaro lato server; nessun ACK inventato, bypass di consenso o downgrade di cifratura. La sessione Kinde e la prova legale non sono sostituite da un risultato SQL o da un token del browser.
 **Gateway di confine:** la risposta del Worker privato D1 non può impostare cookie o redirect; soltanto Kinde può controllare la sessione browser. Una risposta D1 anomala è errore fail-closed, mai ACK implicito. Il gateway non sostituisce Auth/consenso/ADK verificati nei Worker privati.
 
-**Gate NO-GO:** Auth/email/Google, consenso e ADK, Workers/D1 fitness, quote Free, PWA/Safari, backup/erasure, privacy e OAuth/posta richiedono prove e GO specifici. `thelogbook.me` è autorizzato come origin di sviluppo Static Assets, non per billing, dati reali, nuovi servizi pubblici o dismissioni. `jurisdiction=eu` D1 non localizza Workers, log, email/OAuth né dimostra conformità GDPR.
+**Gate tecnico:** Auth/email/Google, consenso e ADK, Workers/D1 fitness, quote Free, PWA/Safari, backup/erasure, privacy e OAuth/posta richiedono prove e GO specifici. `thelogbook.me` è autorizzato come origin di sviluppo Static Assets, non per billing, dati reali, nuovi servizi pubblici o dismissioni. `jurisdiction=eu` D1 non localizza Workers, log, email/OAuth né dimostra conformità GDPR.
 
 - **MUST:** il nome pubblico è TheLogBook; non rinominare namespace tecnici/persistiti storici per uniformarli al marchio senza un cambiamento di contratto esplicito.
 - **MUST:** offline operare solo dalla copia locale e dalla sessione/consenso già autorizzati. L'assenza del backend non autorizza downgrade plaintext, primo consenso implicito o ACK inventati.
