@@ -85,15 +85,16 @@ describe('guest→Kinde read-only business evidence (no writer / no cutover)', (
 
     it('preserves the original and refuses duplicate history identities across monthly shards', () => {
         const original = snapshot({ history: [workout('shared-id', '2026-10-01')] });
-        const current = snapshot({ history: [
+        const current = { ...original, history: [
             workout('shared-id', '2026-10-01'),
             workout('shared-id', '2026-11-01'),
-        ] });
-        // UserDataSchema deliberately quarantines duplicate IDs; the
-        // comparison must not silently attest those dropped rows.
-        expect(current.history?.length).toBe(1);
-        expect(compareKindeGuestBusinessSnapshots(original, current, catalog))
-            .toMatchObject({ kind: 'business-identical' });
+        ] } as UserData;
+        // The permissive parser would silently quarantine the duplicate;
+        // comparison must reject the source before that can be mistaken for
+        // an unchanged business snapshot.
+        expect(() => compareKindeGuestBusinessSnapshots(original, current, catalog))
+            .toThrow(/non confrontabili senza perdita/);
+        expect(current.history).toHaveLength(2);
     });
 
     it('refuses lossy or unclassified transformations instead of presenting a false match', () => {
