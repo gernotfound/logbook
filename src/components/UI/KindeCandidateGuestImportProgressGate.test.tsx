@@ -456,6 +456,26 @@ describe('Kinde candidate guest D1 progress gate', () => {
         },
     );
 
+    it('blocks another send when a genuine D1 batch ACK is saved but the guest source changes before readback', async () => {
+        const originalGuest = 'tlb-sealed:v1:guest-changed-after-ack';
+        const sealedEscrow = 'tlb-sealed:v1:original-ciphertext-escrow';
+        await set(GUEST_KEY, originalGuest);
+        await set(ESCROW_KEY, sealedEscrow);
+        vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValueOnce({
+            kind: 'account-batch-acknowledged-guest-diverged',
+        });
+        mount();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
+        expect(screen.getByText(/rilettura completa/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
+        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe(originalGuest);
+        expect(await get(ESCROW_KEY)).toBe(sealedEscrow);
+    });
+
     it('blocks automatic re-send when the guest changed after an authenticated D1 prefix', async () => {
         const guest = 'tlb-sealed:v1:guest-changed-after-prefix';
         const escrow = 'tlb-sealed:v1:original-guest-copy';
