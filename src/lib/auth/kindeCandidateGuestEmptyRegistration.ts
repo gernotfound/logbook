@@ -27,6 +27,14 @@ import {
 type Confirmed = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
 type Principal = Confirmed['principal'];
 
+// The session deadline contains per-read clocks; compare only the trusted
+// principal and legal receipt, never transient timing metadata.
+function sameVerifiedAccess(access: KindeCandidateAccess, first: Confirmed): boolean {
+    return access.kind === 'consent-confirmed'
+        && equal(access.principal, first.principal)
+        && equal(access.legalConsent, first.legalConsent);
+}
+
 function assertEmptySource(
     local: LocalEnvelope,
     marker: GuestKindeEmptyRegistrationRecord,
@@ -135,8 +143,7 @@ export async function finalizeKindeGuestEmptyRegistrationCandidate({
             const later = await readKindeCandidateAccess({
                 stillCurrent: scoped, send, browserCookies,
             });
-            if (later.kind !== 'consent-confirmed'
-                || !equal(later, first)) throw new KindeCandidateBoundaryError();
+            if (!sameVerifiedAccess(later, first)) throw new KindeCandidateBoundaryError();
             await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
             return 'empty-guest-registration-verified';
         }
@@ -181,8 +188,7 @@ export async function finalizeKindeGuestEmptyRegistrationCandidate({
             || observed.checkpoint.documents.size !== 0
             || observed.checkpoint.revision !== control.revision
             || !equal(observed.legalConsent, first.legalConsent)
-            || last.kind !== 'consent-confirmed'
-            || !equal(last, first)) {
+            || !sameVerifiedAccess(last, first)) {
             throw new KindeCandidateBoundaryError();
         }
 
