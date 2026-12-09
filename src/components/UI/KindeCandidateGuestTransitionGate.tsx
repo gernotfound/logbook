@@ -446,6 +446,12 @@ export function KindeCandidateGuestTransitionGate({
                             {businessComparison.comparison.unclassifiedChanges && (
                                 <p role="alert">Ci sono anche differenze non classificabili con sicurezza.</p>
                             )}
+                            {businessComparison.historicalD1Readback && (
+                                <p>Per queste copie una rilettura D1 precedente ha verificato la revisione {businessComparison.historicalD1Readback.d1Revision}
+                                    {businessComparison.historicalD1Readback.coverage === 'prefix'
+                                        ? ' limitata ai batch già confermati.' : ' per l’intero trasferimento originale.'}
+                                    Prima di scrivere dati serve una nuova verifica su Cloudflare.</p>
+                            )}
                             {businessComparison.localAccountComparison && (
                                 <p role={businessComparison.localAccountComparison.kind === 'local-no-collisions'
                                     ? 'status' : 'alert'}>

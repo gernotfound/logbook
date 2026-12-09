@@ -1,9 +1,15 @@
 import equal from 'fast-deep-equal';
+import { get } from 'idb-keyval';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { accountLocallySafe } from './kindeCandidateGuestTransferAccountEscrow';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readKindeCandidateAccess } from './kindeCandidateClient';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
+import {
+    guestKindeAccountBasisDigest, guestKindeProofDigest, reconciliationProofMatchesAcknowledgement,
+    type GuestKindeReconciliationProof,
+} from '../sync/guestKindeReconciliationProof';
 import { isGuestKindeTransferHealthConsentClear,
     readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import { compareKindeGuestBusinessSnapshots, compareKindeGuestBusinessWithLocalAccount,
@@ -24,6 +30,7 @@ export type GuestKindeReconciliationObservation = Readonly<{
     guestCiphertextMatchesEscrow: boolean;
     comparison: GuestKindeBusinessComparison;
     localAccountComparison: GuestKindeLocalBusinessReconciliation | null;
+    historicalD1Readback?: Pick<GuestKindeReconciliationProof, 'd1Revision' | 'coverage'>;
 }>;
 
 /**
@@ -119,6 +126,29 @@ export async function inspectKindeGuestReconciliationCandidate({
                 ? compareKindeGuestBusinessWithLocalAccount(
                     escrow.data, source.data, accountArchive.data, catalog,
                 ) : null;
+            // Keep the live comparison separate from a past D1 observation.
+            // Anything that changed since the saved readback drops that context.
+            const proof = accountArchive?.guestKindeReconciliationProof;
+            const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+            let escrowCiphertext: unknown;
+            let historicalD1Readback: GuestKindeReconciliationObservation['historicalD1Readback'];
+            if (proof && accountArchive && linkedImport
+                && proof.accountRevision === accountArchive.revision
+                && proof.guestCiphertextDigest === digestBefore
+                && reconciliationProofMatchesAcknowledgement(proof, accountArchive.guestKindeD1Acknowledgement)) {
+                escrowCiphertext = await get<unknown>(escrowKey);
+                if (typeof escrowCiphertext === 'string') {
+                    const [accountDigest, sessionDigest, escrowDigest] = await Promise.all([
+                        guestKindeAccountBasisDigest(accountArchive), guestKindeProofDigest(fence.csrfToken),
+                        guestKindeProofDigest(escrowCiphertext),
+                    ]);
+                    if (accountDigest === proof.accountDigest && sessionDigest === proof.sessionDigest
+                        && escrowDigest === proof.escrowCiphertextDigest) {
+                        historicalD1Readback = { d1Revision: proof.d1Revision, coverage: proof.coverage };
+                    }
+                }
+            }
+
             const last = await readKindeCandidateAccess({
                 stillCurrent: scoped, send, browserCookies,
             });
@@ -131,6 +161,9 @@ export async function inspectKindeGuestReconciliationCandidate({
             const digestAfter = await readGuestKindeSourceCiphertextDigest();
             const latestEscrow = await readGuestKindeAccountEscrow(owner);
             const latestAccount = await readLocal(owner);
+            if (historicalD1Readback && await get<unknown>(escrowKey) !== escrowCiphertext) {
+                throw new KindeCandidateBoundaryError();
+            }
             const latestIntent = inspectKindeGuestTransferReservation();
             if (!scoped() || !guestCurrent()
                 || latestIntent.kind !== 'own-tab' || latestIntent.expired
@@ -155,6 +188,7 @@ export async function inspectKindeGuestReconciliationCandidate({
                     digestBefore === escrow.guestCiphertextDigest,
                 comparison,
                 localAccountComparison,
+                ...(historicalD1Readback ? { historicalD1Readback } : {}),
             };
         } finally {
             grant.release();
