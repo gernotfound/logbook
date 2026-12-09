@@ -1037,8 +1037,9 @@ differente dal digest nell'escrow, giustifica l'esito
 ricevuta rimangono salvati, anche se il consenso viene meno; nessuna
 operazione di import/cutover viene autorizzata. La rilettura verifica
 il consenso guest prima di ogni richiesta, incluse le pagine del
-checkpoint D1. Una revoca rilevata fra due pagine ferma la scansione
-e conserva la ricevuta e le copie locali.
+checkpoint D1. Lo stesso controllo vale per la rilettura che prepara
+un batch. Una revoca rilevata fra due pagine ferma la scansione e
+conserva la ricevuta e le copie locali.
 
 **Livelli di prova distinti nella UI:** `account-batch-acknowledged-guest-diverged`
 prova un ACK di batch ma non una rilettura; `account-prefix-confirmed-guest-diverged`
