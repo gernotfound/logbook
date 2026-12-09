@@ -249,7 +249,8 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
             record.guestKindeCompletion, canonicalOwner,
             guestKindeImport, guestKindeD1Acknowledgement);
     const reconciledCompletion = guestKindeCompletion?.reconciliation;
-    if (reconciledCompletion && (!guestKindeCompletion || !guestKindeReconciliationProof
+    const equivalentDigest = guestKindeCompletion?.equivalentGuestCiphertextDigest;
+    if ((reconciledCompletion || equivalentDigest) && (!guestKindeCompletion || !guestKindeReconciliationProof
         || guestKindeReconciliationProof.coverage !== 'complete'
         || guestKindeReconciliationProof.uid !== guestKindeCompletion.uid
         || guestKindeReconciliationProof.intentId !== guestKindeCompletion.intentId
@@ -257,7 +258,9 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         || guestKindeReconciliationProof.d1Revision !== guestKindeCompletion.d1Revision
         || guestKindeReconciliationProof.currentCheckpoint?.revision !== guestKindeCompletion.d1Revision
         || guestKindeReconciliationProof.currentCheckpoint.comparison.kind !== 'no-collisions'
-        || guestKindeReconciliationProof.guestCiphertextDigest !== reconciledCompletion.guestCiphertextDigest
+        || guestKindeReconciliationProof.guestCiphertextDigest !== (reconciledCompletion?.guestCiphertextDigest ?? equivalentDigest)
+        || (equivalentDigest && (guestKindeReconciliationProof.currentCheckpoint.comparison.independentGuestChanges !== 0
+            || guestKindeReconciliationProof.currentCheckpoint.comparison.alreadyPresentInCloud !== 0))
         || record.guestKindeReconciliationBatch !== undefined)) {
         throw new Error('Finalizzazione riconciliata incompatibile con il testimone originale.');
     }

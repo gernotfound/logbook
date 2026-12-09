@@ -13,7 +13,8 @@ import { readLocal } from '../sync/localArchiveBootstrap';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { inspectKindeGuestReconciliationCandidate } from './kindeCandidateGuestReconciliationInspection';
-import { lockAllVaults, unlockVaultForOwner } from '../sync/secureArchiveSession';
+import { sealLocalJson } from '../sync/secureArchiveCipher';
+import { lockAllVaults, unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import { assertGuestTransferDeviceWriteAllowed } from '../sync/guestKindeTransferMutationFence';
 import { captureSession, isActiveGuestSession } from '../sync/session';
 import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
@@ -100,6 +101,66 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         } finally {
             accountGrant.release();
         }
+    });
+
+    it('finalizes a resealed but unchanged guest without inventing a new D1 receipt', async () => {
+        const f = await divergentAccount();
+        await set(guestKey, f.guestCopy);
+        const initialGrant = await unlockVaultForOwner('guest');
+        let resealed: string;
+        try {
+            const original = (await readLocal('guest'))!;
+            resealed = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey,
+                { ...original, revision: original.revision + 1 });
+        } finally { initialGrant.release(); }
+        await set(guestKey, resealed);
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn().mockResolvedValue({ revision: f.control.revision, fenceEpoch: 1, consentRevision: 1,
+                documents: f.committed.documents.map(item => ({ ...item, revision: f.control.revision })) }),
+        });
+        const grant = await unlockVaultForOwner('guest');
+        try {
+            const source = (await readLocal('guest'))!;
+            useAppStore.setState({ userData: source.data, dataOwner: 'guest' });
+            markTabSnapshotClean(captureSession(), source.data);
+            const request = { stillCurrent: () => true, browserCookies: cookie, verifyCurrentD1Checkpoint: true };
+            const observed = await inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 2) });
+            expect(observed.comparison.kind).toBe('business-identical');
+            expect(observed.guestCiphertextMatchesEscrow).toBe(false);
+            expect(observed.currentD1Checkpoint?.comparison.independentGuestChanges).toBe(0);
+            const digest = observed.currentD1Checkpoint!.checkpointDigest;
+            const storageWrite = vi.mocked(localStorage.setItem);
+            const setItem = storageWrite.getMockImplementation()!;
+            storageWrite.mockImplementation((key, value) => {
+                if (key === 'logbook_is_guest' && value === 'false') throw new Error('Synthetic pivot interruption');
+                setItem(key, value);
+            });
+            try {
+                await expect(inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 2),
+                    selectEquivalentForCheckpointDigest: digest })).rejects.toThrow(/Browser storage write failed/);
+                expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+            } finally { storageWrite.mockImplementation(setItem); }
+            const result = await inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 2),
+                selectEquivalentForCheckpointDigest: digest });
+            expect(result.accountModeSelected).toBe(true);
+        } finally { grant.release(); }
+        expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+        const completion = await inspectKindeGuestImportCompletionLocal({ expected: principal, stillCurrent: () => true });
+        expect(completion).toMatchObject({ batchId: f.committed.batchId, d1Revision: f.control.revision,
+            equivalentGuestCiphertextDigest: expect.stringMatching(/^[0-9a-f]{64}$/) });
+        expect(completion?.reconciliation).toBeUndefined();
+        const accountGrant = await unlockVaultForOwner(OWNER);
+        try {
+            const account = (await readLocal(OWNER))!;
+            expect(account.guestKindeD1Acknowledgement).toEqual(f.priorAccount.guestKindeD1Acknowledgement);
+            expect(account.pending).toEqual([]);
+            expect(account.cloudflareDelivery).toBeUndefined();
+        } finally { accountGrant.release(); }
+        expect(f.commit).toHaveBeenCalledOnce();
+        expect(await get(guestKey)).toBe(resealed);
+        expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
 
     it('drops the historical readback after the same account receives a different session', async () => {

@@ -31,6 +31,7 @@ export type GuestKindeAccountCompletion = Readonly<{
     documentCount: number;
     verifiedAt: string;
     reconciliation?: GuestKindeReconciledCompletion;
+    equivalentGuestCiphertextDigest?: string;
 }>;
 
 function invalid(): never {
@@ -50,7 +51,7 @@ export function parseGuestKindeAccountCompletion(
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)
         || !imported || !ack) invalid();
     const r = raw as Record<string, unknown>;
-    if (Object.keys(r).filter(key => key !== 'reconciliation').sort().join(',') !== KEYS || r.format !== 1
+    if (Object.keys(r).filter(key => key !== 'reconciliation' && key !== 'equivalentGuestCiphertextDigest').sort().join(',') !== KEYS || r.format !== 1
         || r.uid !== imported.uid || userOwner(imported.uid) !== owner
         || r.intentId !== imported.intentId || r.sourceDigest !== imported.sourceDigest
         || r.guestGeneration !== imported.guestGeneration
@@ -63,6 +64,10 @@ export function parseGuestKindeAccountCompletion(
         || !Number.isSafeInteger(r.documentCount) || Number(r.documentCount) < 1
         || typeof r.verifiedAt !== 'string' || !Number.isFinite(Date.parse(r.verifiedAt))
         || new Date(r.verifiedAt).toISOString() !== r.verifiedAt) invalid();
+    if (Object.hasOwn(r, 'equivalentGuestCiphertextDigest') && (Object.hasOwn(r, 'reconciliation')
+        || typeof r.equivalentGuestCiphertextDigest !== 'string'
+        || !HEX_256.test(r.equivalentGuestCiphertextDigest)
+        || r.equivalentGuestCiphertextDigest === r.guestCiphertextDigest)) invalid();
     if (Object.hasOwn(r, 'reconciliation')) {
         const candidate = r.reconciliation;
         if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) invalid();
@@ -78,13 +83,14 @@ export function parseGuestKindeAccountCompletion(
 }
 
 export function completionForReadback({
-    imported, ack, guestCiphertextDigest, documentCount, reconciliation,
+    imported, ack, guestCiphertextDigest, documentCount, reconciliation, equivalentGuestCiphertextDigest,
 }: {
     imported: GuestKindeAccountImportRecord;
     ack: GuestKindeD1Acknowledgement;
     guestCiphertextDigest: string;
     documentCount: number;
     reconciliation?: GuestKindeReconciledCompletion;
+    equivalentGuestCiphertextDigest?: string;
 }): GuestKindeAccountCompletion {
     return parseGuestKindeAccountCompletion({
         format: 1, uid: imported.uid, intentId: imported.intentId,
@@ -94,5 +100,6 @@ export function completionForReadback({
         d1Revision: ack.revision, lastSeq: ack.lastSeq, documentCount,
         verifiedAt: new Date().toISOString(),
         ...(reconciliation ? { reconciliation } : {}),
+        ...(equivalentGuestCiphertextDigest ? { equivalentGuestCiphertextDigest } : {}),
     }, userOwner(imported.uid), imported, ack);
 }

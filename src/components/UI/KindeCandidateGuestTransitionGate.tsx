@@ -295,13 +295,14 @@ export function KindeCandidateGuestTransitionGate({
     };
 
     const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string,
-        resumeForBatchId?: string, selectAccountAfterReadback = false) => {
+        resumeForBatchId?: string, selectAccountAfterReadback = false, selectEquivalentForCheckpointDigest?: string) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
                 stillCurrent: current, verifyCurrentD1Checkpoint,
                 ...(stageForCheckpointDigest ? { stageForCheckpointDigest } : {}),
                 ...(resumeForBatchId ? { resumeForBatchId } : {}),
                 ...(selectAccountAfterReadback ? { selectAccountAfterReadback } : {}),
+                ...(selectEquivalentForCheckpointDigest ? { selectEquivalentForCheckpointDigest } : {}),
             });
             if (observation.accountModeSelected) {
                 modeSelected.current = true;
@@ -494,6 +495,18 @@ export function KindeCandidateGuestTransitionGate({
                                 <button className="btn" type="button" disabled={busy}
                                     onClick={() => inspectBusiness(true, businessComparison.currentD1Checkpoint!.checkpointDigest)}>
                                     Prepara le modifiche ospite per la sincronizzazione
+                                </button>
+                            )}
+                            {businessComparison.comparison.kind === 'business-identical'
+                                && !businessComparison.guestCiphertextMatchesEscrow
+                                && businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
+                                && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
+                                && businessComparison.historicalD1Readback?.coverage === 'complete'
+                                && !businessComparison.reconciliationBatch && (
+                                <button className="btn btn-primary" type="button" disabled={busy}
+                                    onClick={() => inspectBusiness(true, undefined, undefined, false,
+                                        businessComparison.currentD1Checkpoint!.checkpointDigest)}>
+                                    Continua nell’account senza nuovi invii
                                 </button>
                             )}
                             {businessComparison.reconciliationBatch && (

@@ -8,7 +8,7 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
-import { finalizeAndSelectReconciledGuestAccount } from './kindeCandidateGuestReconciliationCompletion';
+import { finalizeAndSelectReconciledGuestAccount, finalizeEquivalentGuestAccount } from './kindeCandidateGuestReconciliationCompletion';
 import { resumeGuestKindeReconciliationBatch } from './kindeCandidateGuestReconciliationDelivery';
 import { prepareGuestKindeReconciliationBatch, guestKindeReconciliationBatchForRecovery, type GuestKindeReconciliationBatch } from '../sync/guestKindeReconciliationBatch';
 import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
@@ -61,7 +61,7 @@ export type GuestKindeReconciliationObservation = Readonly<{
 export async function inspectKindeGuestReconciliationCandidate({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
     verifyCurrentD1Checkpoint = false, stageForCheckpointDigest, resumeForBatchId,
-    selectAccountAfterReadback = false,
+    selectAccountAfterReadback = false, selectEquivalentForCheckpointDigest,
 }: {
     stillCurrent: () => boolean;
     send?: typeof fetch;
@@ -72,12 +72,16 @@ export async function inspectKindeGuestReconciliationCandidate({
     stageForCheckpointDigest?: string;
     resumeForBatchId?: string;
     selectAccountAfterReadback?: boolean;
+    selectEquivalentForCheckpointDigest?: string;
 }): Promise<GuestKindeReconciliationObservation> {
     if (stageForCheckpointDigest !== undefined && (!verifyCurrentD1Checkpoint
         || !/^[0-9a-f]{64}$/.test(stageForCheckpointDigest))) throw new KindeCandidateBoundaryError();
     if (resumeForBatchId !== undefined && (verifyCurrentD1Checkpoint || stageForCheckpointDigest !== undefined
         || !/^[A-Za-z0-9_-]{16,128}$/.test(resumeForBatchId))) throw new KindeCandidateBoundaryError();
     if (selectAccountAfterReadback && resumeForBatchId === undefined) throw new KindeCandidateBoundaryError();
+    if (selectEquivalentForCheckpointDigest !== undefined && (!verifyCurrentD1Checkpoint
+        || stageForCheckpointDigest !== undefined || resumeForBatchId !== undefined
+        || !/^[0-9a-f]{64}$/.test(selectEquivalentForCheckpointDigest))) throw new KindeCandidateBoundaryError();
     const guest = captureSession();
     const guestCurrent = () => stillCurrent() && guest.owner === 'guest'
         && isCurrentSession(guest) && isActiveGuestSession()
@@ -328,6 +332,30 @@ export async function inspectKindeGuestReconciliationCandidate({
                 // Inconsistent AEAD/escrow provenance, not a conflict that
                 // can be resolved by preferring either writer.
                 throw new KindeCandidateBoundaryError();
+            }
+            if (selectEquivalentForCheckpointDigest !== undefined) {
+                if (!accountArchive || !proof || !currentD1Checkpoint
+                    || !equal(proof.currentCheckpoint, currentD1Checkpoint)
+                    || currentD1Checkpoint.checkpointDigest !== selectEquivalentForCheckpointDigest
+                    || comparison.kind !== 'business-identical') throw new KindeCandidateBoundaryError();
+                const current = () => checked()
+                    && equal(inspectKindeGuestTransferReservation(), latestIntent)
+                    && equal(readVaultControl('guest'), guestVault)
+                    && requireUnlockedLocalKey('guest') === guestKey;
+                const assertWitnesses = async (expected: LocalEnvelope) => {
+                    if (!current() || !equal(await readLocal('guest'), source)
+                        || await readGuestKindeSourceCiphertextDigest() !== digestBefore
+                        || await get<unknown>(escrowKey) !== escrowCiphertext
+                        || !equal(await readGuestKindeAccountEscrow(owner), escrow)
+                        || !equal(await readLocal(owner), validateLocalEnvelope(expected, owner))
+                        || !current()) throw new KindeCandidateBoundaryError();
+                };
+                await finalizeEquivalentGuestAccount({
+                    account: accountArchive, source, guestSession: guest, originalEscrowDigest: escrow.guestCiphertextDigest,
+                    originalBusiness: escrow.data, checkpoint: currentD1Checkpoint, current, assertWitnesses,
+                });
+                return { kind: 'guest-business-comparison-observed', guestCiphertextMatchesEscrow: false,
+                    comparison, localAccountComparison, accountModeSelected: true };
             }
             if (stagedAccount && accountArchive && proof) {
                 const next = stagedAccount;
