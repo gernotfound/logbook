@@ -34,7 +34,7 @@ La risposta quota **1027** e l'eventuale configurazione di **fail-open** devono 
 
 Tentativo limitato di lettura analitica aggregata CF-00 (01/12): `GET /accounts/{account_id}/analytics_engine/sql`, sole D1 app/Recovery TheLogBook, finestrella di 24 ore, `COUNT(*)`, `SUM(rowsRead)`, `SUM(rowsWritten)` e `AVG(queryDurationMs)`, **rifiutato HTTP 403** dal provider anche con permesso nominale `account-analytics.read`. Nessun dato restituito; **non** attribuire zero righe o zero CPU. Il tentativo resta un esito storico dell'endpoint SQL. Il readback successivo sotto usa il dataset GraphQL supportato da Cloudflare per le metriche Workers e D1.
 
-I campioni Analytics SQL storici [CF-07](cf07-edge-security-audit-20261130.md) (30/11 UTC) sono campionati e riguardano il frontend ancora **identity-only**, non il flusso fitness. Non usarli per estrapolare consumi D1, CPU o disponibilità di 100–1.000 account.
+I campioni Analytics SQL storici [CF-07](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cf07-edge-security-audit-20261130.md) (30/11 UTC) sono campionati e riguardano il frontend ancora **identity-only**, non il flusso fitness. Non usarli per estrapolare consumi D1, CPU o disponibilità di 100–1.000 account.
 
 ## Metriche aggregate Production, rilevate il 2 dicembre 2026
 
