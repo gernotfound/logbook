@@ -143,6 +143,77 @@ test('downloads and restores a Kinde account backup from Settings across two pro
     });
 });
 
+test('finishes terminal health erasure through the PWA on only the device that confirms', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts, finishHealthErasure }) => {
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await first.getByLabel(/^Altezza/).fill('184');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(1);
+
+        await signIn(second);
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
+
+        const owner = await first.evaluate(() => {
+            const prefix = 'logbook:v2:';
+            const suffix = ':secure-vault-control';
+            const key = Object.keys(localStorage).find(key => key.startsWith(prefix + 'user:k_') && key.endsWith(suffix));
+            return key?.slice(prefix.length, -suffix.length);
+        });
+        expect(owner).toMatch(/^user:k_[A-Za-z0-9_-]{43}$/);
+        if (!owner) throw new Error('Missing local vault owner');
+        const retainedArchive = await readKindeSealedArchive(first, owner);
+        const secondArchive = await readKindeSealedArchive(second, owner);
+        expect(retainedArchive).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+        expect(secondArchive).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+
+        await first.getByRole('navigation', { name: 'Navigazione principale' })
+            .getByRole('button', { name: 'Home', exact: true }).click();
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }).check();
+        await first.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' }).click();
+        await expect(first.getByText('Le funzioni fitness sono sospese.', { exact: false })).toBeVisible();
+
+        const cleanup = (page: Page) => page.getByRole('button', {
+            name: 'Rimuovi i dati sanitari da questo dispositivo', exact: true,
+        });
+        await expect(cleanup(first)).toHaveCount(0);
+        expect(await readKindeSealedArchive(first, owner)).toBe(retainedArchive);
+
+        await finishHealthErasure();
+        for (const [page, theme, viewport] of [
+            [first, 'dark', { width: 1280, height: 800 }],
+            [second, 'light', { width: 390, height: 844 }],
+        ] as const) {
+            await page.setViewportSize(viewport);
+            await page.emulateMedia({ colorScheme: theme });
+            await page.reload();
+            await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
+            await expect(cleanup(page)).toBeVisible();
+            await cleanup(page).scrollIntoViewIfNeeded();
+            await expect(cleanup(page)).toBeInViewport({ ratio: 1 });
+            await cleanup(page).click({ trial: true });
+        }
+        expect(await readKindeSealedArchive(second, owner)).toBe(secondArchive);
+
+        await cleanup(second).click();
+        await expect(second.getByRole('status').filter({
+            hasText: 'I dati sanitari di questo account sono stati rimossi dal dispositivo.',
+        })).toBeVisible();
+        expect(await readKindeSealedArchive(second, owner)).toBeUndefined();
+        expect(await readKindeSealedArchive(first, owner)).toBe(retainedArchive);
+        const marker = `logbook:v2:${owner}:health-consent-withdrawal`;
+        expect(await second.evaluate(key => localStorage.getItem(key), marker)).toBe('withdrawn');
+        await expect(second.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+    });
+});
+
 test('moves a real guest archive to a newly registered Kinde account only after explicit confirmation', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, sessions, receipts, oauthStatuses }) => {
