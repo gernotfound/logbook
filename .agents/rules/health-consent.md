@@ -6,7 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** le sezioni Cloudflare sono candidate; quelle Firebase/Firestore descrivono il trasporto legacy e non concedono un account fitness Kinde. Per il rilascio verificato e le prove recenti usare la [guida operativa](../../docs/operations/current-guide.md); il [quadro Cloudflare](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md) è un registro cronologico, non l'inventario live.
+**Stato:** le sezioni Cloudflare sono candidate; quelle Firebase/Firestore descrivono il trasporto legacy e non concedono un account fitness Kinde. Per il rilascio verificato e le prove recenti usare la [guida operativa](../../docs/operations/current-guide.md); le prove datate in PR/Git non costituiscono un inventario live.
 
 **Confine CF-09 (PR #1726 integrata):** i vecchi endpoint HTTP/cron sanitari sono ritirati e il relativo provider è eliminato. Il contratto Firebase server `recordHealthConsentWithdrawal` accoda ancora nei test tramite `queueHealthDataErasureInTransaction`, senza writer manuale alternativo: non è una API pubblica o una procedura da riattivare. Consenso, revoca ed erasure Kinde/D1 hanno ingressi distinti e scheduler privato intenzionalmente non attivo; una rimozione di codice non prova erasure remota né GO fitness. I GET e le procedure legacy sotto sono riferimenti agli invarianti storici, non istruzioni operative.
 
