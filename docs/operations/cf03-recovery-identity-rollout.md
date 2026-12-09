@@ -71,6 +71,48 @@ Durante B/C usare i readback dell'operatore con i permessi specifici della
 fase. Un normale rilascio conserva pin e flag esterni. L'unseal e il
 passaggio da una fase all'altra restano passaggi operativi distinti. Il controllo non sostituisce le prove di custodia, ripristino o GO.
 
+## Preparazione offline del pin da parte del custode
+
+Il verificatore di rilascio non genera firme o chiavi. Per produrre il
+documento JSON nel formato già verificato, il custode può usare
+`scripts/prepare-cloudflare-recovery-pin.mjs` su una copia verificata del
+repository, in un ambiente offline. Il programma non ha accesso ai provider e
+non legge la chiave privata: il firmatario esterno riceve soltanto il messaggio
+canonico e restituisce la firma Ed25519 binaria (64 byte). Usare una chiave
+Ed25519 dedicata al pin, non la KEK. Autenticare la chiave pubblica DER/SPKI
+separatamente e mantenere il minimo monotono originale fuori da D1, GitHub e
+Cloudflare. Non prendere il valore del minimo dal documento firmato.
+
+Esempio puramente illustrativo per una prima generazione approvata `2`, con
+minimo indipendente `2`, in una shell POSIX. I percorsi di esempio sono
+privati, esterni al repository; sostituirli con quelli custoditi. Non inviare
+la chiave privata in chat, nei log o in CI. Il custode può usare un firmatario
+hardware equivalente invece di OpenSSL.
+
+```sh
+node scripts/prepare-cloudflare-recovery-pin.mjs message 2 2 > /private/pin-message.bin
+openssl pkeyutl -sign -inkey /private/pin-ed25519.pem -rawin \
+  -in /private/pin-message.bin -out /private/pin-signature.bin
+node scripts/prepare-cloudflare-recovery-pin.mjs assemble 2 2 \
+  /private/pin-signature.bin /private/trusted-pin-public.der
+```
+
+L'ultimo comando emette esclusivamente il JSON verificato con la chiave
+pubblica fornita indipendentemente; conservarlo nel luogo approvato (non
+nel repository). Se manca un input, il minimo è superiore alla generazione,
+la firma è errata o la chiave pubblica non corrisponde, il comando fallisce
+senza emettere un documento. Il formato del messaggio e del JSON è lo stesso
+già consumato dai gate di fase e di rilascio. Il comando è registrato anche
+come `npm run recovery:pin:prepare -- <argomenti>`; usare direttamente Node
+per l'output binario.
+
+La procedura non inizializza una chiave, non modifica il minimo custodito,
+non attesta la sua provenienza, non apre il registro e non configura i
+Worker. L'originale del minimo deve essere avanzato e custodito prima di
+abilitare la nuova generazione, senza ricavarlo da uno stato D1 ripristinato.
+La corrispondenza della firma resta distinta da custodia, recuperabilità e
+autorizzazione specifica all'attivazione.
+
 ## Controllo combinato della fase attiva, senza operazioni live
 
 Il comando read-only `node scripts/check-cloudflare-recovery-phase-d1.mjs

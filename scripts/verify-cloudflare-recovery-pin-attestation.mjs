@@ -54,6 +54,10 @@ export function verifyRecoveryPinAttestation({
     'trusted Recovery Ed25519 public key');
   const key = createPublicKey({ key: spki, format: 'der', type: 'spki' });
   assert.equal(key.asymmetricKeyType, 'ed25519', 'Recovery public key must use Ed25519');
+  // The trusted key must identify exactly one DER object; permissive decoders
+  // can otherwise ignore trailing bytes when importing a key.
+  assert.ok(key.export({ format: 'der', type: 'spki' }).equals(spki),
+    'noncanonical trusted Recovery Ed25519 public key');
   assert.ok(verifySignature(null, message, key, signature),
     'Recovery pin attestation signature invalid');
   return {
