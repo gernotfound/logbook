@@ -487,6 +487,9 @@ describe('Kinde candidate guest D1 progress gate', () => {
         await set(GUEST_KEY, originalGuest);
         await set(ESCROW_KEY, sealedEscrow);
         await set('logbook:v2:' + OWNER, accountBytes);
+        vi.mocked(readLocal).mockResolvedValue({
+            owner: OWNER, guestKindeImport: { intentId: 'original-guest-intent' },
+        } as unknown as Awaited<ReturnType<typeof readLocal>>);
         vi.mocked(runKindeGuestImportD1Candidate).mockRejectedValueOnce(new LocalCiphertextError());
         mount();
         fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
@@ -507,6 +510,9 @@ describe('Kinde candidate guest D1 progress gate', () => {
         await set(GUEST_KEY, originalGuest);
         await set(ESCROW_KEY, sealedEscrow);
         await set('logbook:v2:' + OWNER, accountBytes);
+        vi.mocked(readLocal).mockResolvedValue({
+            owner: OWNER, guestKindeImport: { intentId: 'original-guest-intent' },
+        } as unknown as Awaited<ReturnType<typeof readLocal>>);
         vi.mocked(runKindeGuestImportD1Candidate).mockResolvedValueOnce({
             kind: 'guest-source-consent-unavailable',
         });
