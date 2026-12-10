@@ -107,10 +107,13 @@ void test('OAuth callback accepts cross-site navigation while preserving state a
   const { env, requests } = harness();
   const query = '?code=synthetic&scope=openid%20email%20profile&state=' + 'A'.repeat(43);
   const response = await frontend.fetch(get(paths[2] + query, {
-    'Sec-Fetch-Site': 'cross-site',
+    'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', Accept: 'text/html',
     Cookie: '__Host-logbook_oauth=synthetic',
   }), env);
   assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), 'https://thelogbook.kinde.com/oauth2/auth');
+  assert.match(response.headers.get('set-cookie') ?? '', /__Host-logbook_oauth=/);
+  assert.equal(response.body, null);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, ORIGIN + paths[2] + query);
   assert.equal(requests[0].headers.get('cookie'), '__Host-logbook_oauth=synthetic');
@@ -282,6 +285,49 @@ void test('frontend preserves only non-sensitive callback phase after a private 
   });
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.has('set-cookie'), false);
+});
+
+void test('browser callback failures are standalone non-cacheable HTML and never replay OAuth', async () => {
+  const { env, requests } = harness(async () => Response.json({
+    error: 'authentication-unavailable', phase: 'token-timeout', secret: 'private-provider-message',
+  }, { status: 503, headers: {
+    'Cache-Control': 'no-store', 'X-Logbook-Auth-Failure-Phase': 'token-timeout',
+  } }));
+  const response = await frontend.fetch(get(paths[2] + '?code=private-code&state=private-state', {
+    Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'Sec-Fetch-Mode': 'navigate',
+  }), env);
+  assert.equal(response.status, 503);
+  assert.match(response.headers.get('content-type'), /^text\/html/);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(response.headers.get('content-security-policy'), /default-src 'none'/);
+  for (const header of ['set-cookie', 'location', 'content-disposition']) {
+    assert.equal(response.headers.has(header), false);
+  }
+  const html = await response.text();
+  assert.match(html, /Accesso non completato/);
+  assert.match(html, /Codice diagnostico: token-timeout/);
+  assert.match(html, /href="\/"[^>]*>Torna a TheLogBook/);
+  assert.doesNotMatch(html, /private-code|private-state|private-provider-message|<script|<form/);
+  assert.equal(requests.length, 1);
+});
+
+void test('browser callback handles a binding failure and excludes invalid diagnostic values', async () => {
+  const { env } = harness(async () => new Response(null, { status: 503, headers: {
+    'Cache-Control': 'no-store', 'X-Logbook-Auth-Failure-Phase': '<script>private</script>',
+  } }));
+  const request = get(paths[2], { 'Sec-Fetch-Mode': 'navigate' });
+  const invalidPhase = await frontend.fetch(request, env);
+  assert.equal(invalidPhase.status, 503);
+  assert.doesNotMatch(await invalidPhase.text(), /private|Codice diagnostico/);
+  const missing = await frontend.fetch(request, { ...env, KINDE_HTTP: undefined });
+  assert.equal(missing.status, 503);
+  assert.match(await missing.text(), /Torna a TheLogBook/);
+  const limited = await frontend.fetch(request, harness(async () => new Response(null, {
+    status: 429, headers: { 'Cache-Control': 'no-store' },
+  })).env);
+  assert.equal(limited.status, 429);
+  assert.match(await limited.text(), /troppi tentativi/);
 });
 
 void test('OAuth publication is gated by complete private Worker readback before edge deployment', () => {

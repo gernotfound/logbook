@@ -63,7 +63,8 @@ void test('workflow run inventory is reduced before gh returns data without drop
 void test('deployed frontend imports the strict public admission gateway, never pilot-only or synthetic transports', () => {
   const entrypoint = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
   assert.match(entrypoint, /import \{ routePublicFitnessFirstPartyApi \} from '\.\/first-party-api-candidate\.mjs'/);
-  assert.match(entrypoint, /return routePublicFitnessFirstPartyApi\(request, \{/);
+  assert.match(entrypoint, /const response = await routePublicFitnessFirstPartyApi\(request, \{/);
+  assert.match(entrypoint, /\? presentLoginCallbackFailure\(request, response\) : response;/);
   assert.doesNotMatch(entrypoint, /route(?:Candidate|PilotAdmitted)FirstPartyApi\b/);
 });
 

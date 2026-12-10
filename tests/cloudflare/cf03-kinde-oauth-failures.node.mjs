@@ -121,6 +121,77 @@ void test('one-use OAuth failures reveal only a bounded phase after browser-stat
   } finally { f.close(); }
 });
 
+void test('login transport deadline has a distinct safe phase and consumes the code once', async t => {
+  const f = await fixture();
+  try {
+    const attempt = await f.start();
+    const controller = new AbortController();
+    const timeout = t.mock.method(AbortSignal, 'timeout', milliseconds => {
+      assert.equal(milliseconds, 10_000);
+      return controller.signal;
+    });
+    let calls = 0;
+    const oauth = f.createOAuth({ fetchImpl: async (url, init) => {
+      calls += 1;
+      assert.equal(url, f.config.issuer + '/oauth2/token');
+      assert.equal(init.signal, controller.signal);
+      controller.abort(new DOMException('synthetic timeout', 'TimeoutError'));
+      throw controller.signal.reason;
+    } });
+    const callback = f.callback(attempt, 'synthetic-timeout-code');
+    const denied = await oauth.complete(f.db, callback);
+    assert.equal(denied.status, 503);
+    assert.deepEqual(await denied.json(), {
+      error: 'authentication-unavailable', phase: 'token-timeout',
+    });
+    assert.equal(denied.headers.get('x-logbook-auth-failure-phase'), 'token-timeout');
+    assert.equal(denied.headers.getSetCookie().length, 0);
+    assert.equal((await oauth.complete(f.db, callback)).status, 400);
+    assert.equal(calls, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
+    timeout.mock.restore();
+    const fresh = await f.start();
+    assert.equal((await f.oauth.complete(f.db, f.callback(fresh, 'synthetic-fresh-code'))).status, 303);
+  } finally { f.close(); }
+});
+
+void test('login token body timeout retains the same deadline and cannot issue a session', async t => {
+  const f = await fixture();
+  try {
+    const attempt = await f.start();
+    const controller = new AbortController();
+    t.mock.method(AbortSignal, 'timeout', milliseconds => {
+      assert.equal(milliseconds, 10_000);
+      return controller.signal;
+    });
+    let calls = 0;
+    let cancelled = 0;
+    const oauth = f.createOAuth({ fetchImpl: async (url, init) => {
+      calls += 1;
+      assert.equal(init.signal, controller.signal);
+      const body = new ReadableStream({
+        pull(writer) {
+          writer.enqueue(new TextEncoder().encode('{"incomplete":'));
+          controller.abort(new DOMException('synthetic body timeout', 'TimeoutError'));
+        },
+        cancel() { cancelled += 1; },
+      }, { highWaterMark: 0 });
+      return new Response(body, { headers: { 'content-type': 'application/json' } });
+    } });
+    const callback = f.callback(attempt, 'synthetic-body-timeout-code');
+    const denied = await oauth.complete(f.db, callback);
+    assert.equal(denied.status, 503);
+    assert.deepEqual(await denied.json(), {
+      error: 'authentication-unavailable', phase: 'token-timeout',
+    });
+    assert.equal(denied.headers.getSetCookie().length, 0);
+    assert.equal((await oauth.complete(f.db, callback)).status, 400);
+    assert.equal(calls, 1);
+    assert.equal(cancelled, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
+  } finally { f.close(); }
+});
+
 void test('missing or unproven OAuth state never reveals provider or identity diagnostics', async () => {
   const f = await fixture();
   try {

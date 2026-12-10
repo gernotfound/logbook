@@ -44,6 +44,9 @@ export function usePublishedReleaseNotice() {
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) { epoch.current++; run(true); }
     };
+    // iOS can restore window focus without a visibility transition. The
+    // existing throttle coalesces focus with the normal foreground checks.
+    const onFocus = () => run();
     const onOnline = () => { epoch.current++; run(true); };
     const onControllerChange = () => { epoch.current++; run(true); };
     const onManualRelease = (event: Event) => {
@@ -56,6 +59,7 @@ export function usePublishedReleaseNotice() {
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('online', onOnline);
+    window.addEventListener('focus', onFocus);
     worker?.addEventListener?.('controllerchange', onControllerChange);
     window.addEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, onManualRelease);
     const interval = setInterval(run, RELEASE_CHECK_INTERVAL_MS);
@@ -67,6 +71,7 @@ export function usePublishedReleaseNotice() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('focus', onFocus);
       worker?.removeEventListener?.('controllerchange', onControllerChange);
       window.removeEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, onManualRelease);
     };

@@ -1,6 +1,7 @@
 import publicFitnessCutover from '../config/public-fitness-cutover.json' with { type: 'json' };
 import { routePublicFitnessFirstPartyApi } from './first-party-api-candidate.mjs';
 import { PUBLIC_D1_ROUTES } from './public-d1-route-list.mjs';
+import { presentLoginCallbackFailure } from './auth/kinde-callback-failure.mjs';
 
 // Only explicitly reviewed paths can reach the appropriate private Worker.
 // No wildcard, asset fallback or legacy Firebase /__/auth/* proxy is allowed.
@@ -35,12 +36,14 @@ export function createPublicAuthProxy({ fitnessEnabled = false } = {}) {
       if (fitnessEnabled !== true && PUBLIC_D1_ROUTES.includes(url.pathname)) {
         return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
       }
-      return routePublicFitnessFirstPartyApi(request, {
+      const response = await routePublicFitnessFirstPartyApi(request, {
         APP_ORIGIN: env?.APP_ORIGIN,
         KINDE_HTTP: env?.KINDE_HTTP,
         D1_API: env?.D1_API,
         SESSION_RATE_LIMITER: env?.SESSION_RATE_LIMITER,
       }, { enforcePublicSessionLimit: true });
+      return url.pathname === '/api/auth/kinde/callback'
+        ? presentLoginCallbackFailure(request, response) : response;
     },
   };
 }
