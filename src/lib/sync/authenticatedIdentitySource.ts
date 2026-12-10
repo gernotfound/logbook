@@ -1,9 +1,8 @@
 /** A single provider owns the realm's authenticated identity source.
  *
  * The local owner is a storage namespace, NOT an authentication claim.
- * A Kinde implementation must be installed only after the legacy Firebase
- * provider is retired and must independently enforce its cookie/session
- * continuity before permitting any account vault or cloud operations.
+ * An account provider may install its reader only after verifying session
+ * continuity; a competing reader must never authorize the vault or cloud operations.
  */
 export type AuthenticatedIdentityReader = () => { readonly uid: unknown } | null;
 
