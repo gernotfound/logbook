@@ -111,6 +111,11 @@ async function authorize(request, env) {
 
   // Consent bootstrap must authenticate an account with *no* consent row.
   // Sync routes still require the stronger inner join with active consent.
+  // Public health admission cannot create data for an account whose
+  // verified OAuth callback has not enrolled its immutable erasure target.
+  // Rights, sign-out and identity-only observations remain available.
+  const enrollmentFence = publicAdmission
+    ? 'AND EXISTS (SELECT 1 FROM kinde_erasure_targets target WHERE target.uid = p.uid)' : '';
   const identitySql = `
     SELECT p.uid, p.auth_epoch AS fence_epoch, p.verified_at_ms,
       COALESCE(s.consent_revision, 0) AS consent_revision,
@@ -121,6 +126,7 @@ async function authorize(request, env) {
     LEFT JOIN sync_subjects s ON s.uid = p.uid
     WHERE t.token_hash = ? AND t.revoked_at_ms IS NULL
       AND p.status = 'active' AND t.auth_epoch = p.auth_epoch
+      ${enrollmentFence}
   `;
   const syncSql = `
     SELECT p.uid, p.auth_epoch, s.consent_revision, s.fence_epoch,
@@ -140,6 +146,7 @@ async function authorize(request, env) {
       AND accepted.privacy_version = ?
       AND accepted.terms_version = ?
       AND s.fence_epoch = p.auth_epoch
+      ${enrollmentFence}
   `;
   const parameters = identityOnly
     ? [tokenHash]

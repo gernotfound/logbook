@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import api from '../../cloudflare/api/worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
+import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
+import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasure-target.mjs';
+import { createKindeErasureTargetWriter } from '../../cloudflare/jobs/kinde-erasure-target-store.mjs';
 import { routePilotAdmittedFirstPartyApi, routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_ATTESTATION_PATH } from '../../cloudflare/api-route-policy.mjs';
 import { attempt, replica } from './cf02-documents-fixture.mjs';
@@ -11,8 +14,8 @@ import { createCloudKeyHttpFixture, ORIGIN, SYNC, RIGHTS, ACCEPT } from './cloud
 const uid = 'k_' + 'P'.repeat(43);
 const other = 'k_' + 'Q'.repeat(43);
 
-function enablePilot(f) {
-  const digest = createHash('sha256').update('thelogbook:pilot-owner:v1:' + uid).digest('hex');
+function enablePilot(f, owner = uid) {
+  const digest = createHash('sha256').update('thelogbook:pilot-owner:v1:' + owner).digest('hex');
   Object.assign(f.gateEnv, {
     CF07_PILOT_ACCESS: 'enabled', CF07_PILOT_OWNER_SHA256: digest,
     CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
@@ -628,7 +631,13 @@ void test('pilot preflight cannot return 204 when client aborts during successfu
 });
 
 void test('public admission supports distinct verified Kinde owners without pilot digests; mixed rollout and revocation fail closed', async () => {
-  const f = await createCloudKeyHttpFixture([uid, other]);
+  const issuer = 'https://synthetic-kinde.example';
+  const subjects = ['kp_public_fitness_a', 'kp_public_fitness_b'];
+  const owners = await Promise.all(subjects.map(subject => deriveKindeOwnerId(issuer, subject)));
+  const [ownerA, ownerB] = owners;
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(32).fill(13), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const enroll = createKindeErasureTargetWriter(createKindeErasureTargetCodec({ issuer, keyId: 'fixture-v1', key }));
+  const f = await createCloudKeyHttpFixture(owners);
   try {
     const seen = [];
     const gateway = {
@@ -647,21 +656,29 @@ void test('public admission supports distinct verified Kinde owners without pilo
       }), gateway);
     };
     // An older private gate with a valid pilot digest must not attest v2.
-    enablePilot(f);
-    assert.equal((await through(uid, '/v1/consent/initial', ACCEPT)).status, 503);
+    enablePilot(f, ownerA);
+    assert.equal((await through(ownerA, '/v1/consent/initial', ACCEPT)).status, 503);
     assert.deepEqual(seen, [PUBLIC_FITNESS_ATTESTATION_PATH]);
-    assert.equal(f.count('health_consent_acceptances', uid), 0);
+    assert.equal(f.count('health_consent_acceptances', ownerA), 0);
     delete f.gateEnv.CF07_PILOT_ACCESS;
     delete f.gateEnv.CF07_PILOT_OWNER_SHA256;
     delete f.env.CF07_PILOT_ACCESS;
     f.env.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
-    assert.equal((await through(uid, '/v1/consent/initial', ACCEPT)).status, 503);
+    assert.equal((await through(ownerA, '/v1/consent/initial', ACCEPT)).status, 503);
     f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
-    assert.equal((await through(uid, '/v1/sync/control', {})).status, 401,
+    assert.equal((await through(ownerA, '/v1/consent/initial', ACCEPT)).status, 401,
+      'a verified session without an enrolled erasure target cannot start health consent');
+    assert.equal(f.count('health_consent_acceptances', ownerA), 0);
+    await enroll(f.db, { uid: ownerA, subject: subjects[0], authEpoch: 1 });
+    assert.equal((await through(ownerB, '/v1/consent/initial', ACCEPT)).status, 401,
+      'another owner cannot borrow the first erasure enrollment');
+    assert.equal(f.count('health_consent_acceptances', ownerB), 0);
+    await enroll(f.db, { uid: ownerB, subject: subjects[1], authEpoch: 1 });
+    assert.equal((await through(ownerA, '/v1/sync/control', {})).status, 401,
       'public admission still requires active consent');
-    assert.equal((await through(uid, '/v1/consent/initial', ACCEPT, { 'x-csrf-token': 'invalid' })).status, 403);
-    assert.equal((await through(uid, '/v1/consent/initial', ACCEPT, { cookie: '' })).status, 401);
-    for (const owner of [uid, other]) {
+    assert.equal((await through(ownerA, '/v1/consent/initial', ACCEPT, { 'x-csrf-token': 'invalid' })).status, 403);
+    assert.equal((await through(ownerA, '/v1/consent/initial', ACCEPT, { cookie: '' })).status, 401);
+    for (const owner of owners) {
       const consent = await through(owner, '/v1/consent/initial', ACCEPT, {
         [CANDIDATE_PILOT_RECHECK_HEADER]: 'v1',
       });
@@ -676,13 +693,13 @@ void test('public admission supports distinct verified Kinde owners without pilo
     }
     // A configured v2 private API cannot bypass admission when unstamped.
     f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
-    assert.equal((await f.call(uid, '/v1/sync/control', { body: {} })).response.status, 503);
+    assert.equal((await f.call(ownerA, '/v1/sync/control', { body: {} })).response.status, 503);
     f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
     f.registry.prepare('INSERT INTO recovery_account_erasure_denials (uid,intent_digest) VALUES (?,?)')
-      .run(uid, '9'.repeat(64));
-    assert.equal((await through(uid, SYNC)).status, 503);
-    assert.equal((await through(other, '/v1/sync/control', {})).status, 200);
+      .run(ownerA, '9'.repeat(64));
+    assert.equal((await through(ownerA, SYNC)).status, 503);
+    assert.equal((await through(ownerB, '/v1/sync/control', {})).status, 200);
     f.registry.exec("UPDATE recovery_control SET mode='open',generation=3 WHERE singleton=1");
-    assert.equal((await through(other, '/v1/sync/control', {})).status, 503);
+    assert.equal((await through(ownerB, '/v1/sync/control', {})).status, 503);
   } finally { f.close(); }
 });
