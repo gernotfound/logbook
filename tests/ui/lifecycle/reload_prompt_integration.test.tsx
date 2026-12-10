@@ -142,6 +142,7 @@ describe('PWA reload integration, accessibility and failures', () => {
     const { unmount } = render(<ReloadPrompt />);
 
     const mockRegistration = {
+      active: { state: 'activated' },
       update: vi.fn().mockRejectedValue(new Error('Network error during periodic update')),
     };
 
@@ -202,6 +203,7 @@ describe('PWA reload integration, accessibility and failures', () => {
     const { unmount } = render(<ReloadPrompt />);
 
     const mockRegistration = {
+      active: { state: 'activated' },
       update: vi.fn().mockImplementation(() => {
         throw new Error('Sync throw during update');
       }),
@@ -228,6 +230,7 @@ describe('PWA reload integration, accessibility and failures', () => {
   test('Edge Case: Handles synchronous exception thrown by reg.update() on visibilitychange', async () => {
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const mockGetRegistration = vi.fn().mockResolvedValue({
+      active: { state: 'activated' },
       update: vi.fn().mockImplementation(() => {
         throw new Error('Sync throw on visibility update');
       }),

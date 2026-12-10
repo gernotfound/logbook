@@ -159,6 +159,19 @@ function boundedUpdateStep<T>(operation: Promise<T>, timeoutMs: number): Promise
   });
 }
 
+/** A first installation can briefly be waiting before automatic activation.
+ * Only a registration with an already active release can advertise a native
+ * replacement. The independent network witness can still advertise a release
+ * on an uncontrolled document. */
+export async function checkForWaitingReplacement(
+  registration: ServiceWorkerRegistration,
+  timeoutMs = DEFAULT_UPDATE_SETTLE_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (registration.active?.state !== 'activated') return false;
+  return checkForWaitingServiceWorker(registration, timeoutMs, signal);
+}
+
 /** Manual checks use the same release observation as the global banner. */
 export async function checkForAvailablePWAUpdate(): Promise<'available' | 'current' | 'unknown'> {
   const published = observePublishedRelease();
@@ -170,7 +183,7 @@ export async function checkForAvailablePWAUpdate(): Promise<'available' | 'curre
       navigator.serviceWorker?.getRegistration() ?? Promise.resolve(undefined), 8_000,
     );
     if (registration && !controller.signal.aborted) {
-      waiting = await checkForWaitingServiceWorker(registration, DEFAULT_UPDATE_SETTLE_TIMEOUT_MS, controller.signal);
+      waiting = await checkForWaitingReplacement(registration, DEFAULT_UPDATE_SETTLE_TIMEOUT_MS, controller.signal);
     }
   } catch {
     // Network metadata may still prove a changed release without a usable SW.

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from '../../lib/pwaRegistration';
 import { isReloadSessionCurrent, prepareForReload } from '../../lib/sync/reloadBarrier';
-import { applyPWAUpdate, checkForWaitingServiceWorker, type PWAUpdatePhase } from '../../lib/pwaUpdate';
+import { applyPWAUpdate, checkForWaitingReplacement, type PWAUpdatePhase } from '../../lib/pwaUpdate';
 import { usePublishedReleaseNotice } from '../../hooks/usePublishedReleaseNotice';
 import { observePublishedRelease } from '../../lib/pwaRelease';
 
@@ -38,7 +38,7 @@ const ReloadPrompt: React.FC = () => {
           const requestId = visibilityCheckRef.current;
           // An already-waiting worker may not fire another Workbox callback.
           // The explicit prompt must also discover it at startup and on retries.
-          void checkForWaitingServiceWorker(r)
+          void checkForWaitingReplacement(r)
             .then(waiting => {
               // Dismissal or a newer visibility check invalidates this async result.
               if (waiting && mountedRef.current && requestId === visibilityCheckRef.current) {
@@ -99,7 +99,7 @@ const ReloadPrompt: React.FC = () => {
             if (visibilityLifetime.signal.aborted || requestId !== visibilityCheckRef.current || document.visibilityState !== 'visible') return;
             if (reg && typeof reg.update === 'function') {
               try {
-                void checkForWaitingServiceWorker(reg)
+                void checkForWaitingReplacement(reg)
                   .then(waiting => {
                     if (!visibilityLifetime.signal.aborted && requestId === visibilityCheckRef.current
                       && document.visibilityState === 'visible' && waiting) {

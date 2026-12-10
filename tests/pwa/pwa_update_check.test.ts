@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyPWAUpdate, checkForWaitingServiceWorker, PWA_UPDATE_DEADLINE_MS } from '../../src/lib/pwaUpdate';
+import { applyPWAUpdate, checkForWaitingServiceWorker, checkForWaitingReplacement, PWA_UPDATE_DEADLINE_MS } from '../../src/lib/pwaUpdate';
 import * as pwaRelease from '../../src/lib/pwaRelease';
 
 class FakeServiceWorker extends EventTarget {
@@ -7,6 +7,22 @@ class FakeServiceWorker extends EventTarget {
 }
 
 describe('PWA update settling', () => {
+  it('never advertises a first install as an update, including its transient waiting state', async () => {
+    const first = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState });
+    const registration = {
+      active: null as FakeServiceWorker | null, waiting: first as FakeServiceWorker | null,
+      installing: null, update: vi.fn(async () => undefined),
+    };
+    const detect = () => checkForWaitingReplacement(registration as unknown as ServiceWorkerRegistration);
+    await expect(detect()).resolves.toBe(false);
+    expect(registration.update).not.toHaveBeenCalled();
+    first.state = 'activated';
+    registration.active = first;
+    registration.waiting = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState });
+    await expect(detect()).resolves.toBe(true);
+    expect(registration.update).not.toHaveBeenCalled();
+  });
+
   it('waits for an installing worker before deciding that an update is waiting', async () => {
     const worker = new FakeServiceWorker();
     const registration = {
