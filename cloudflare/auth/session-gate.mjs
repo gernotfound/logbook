@@ -114,24 +114,23 @@ async function authorize(request, env) {
   // Public health admission cannot create data for an account whose
   // verified OAuth callback has not enrolled its immutable erasure target.
   // Rights, sign-out and identity-only observations remain available.
-  const enrollmentFence = publicAdmission
-    ? 'AND EXISTS (SELECT 1 FROM kinde_erasure_targets target WHERE target.uid = p.uid)' : '';
+  const enrollmentWitness = publicAdmission
+    ? ', EXISTS (SELECT 1 FROM kinde_erasure_targets target WHERE target.uid = p.uid) AS erasure_target_enrolled' : '';
   const identitySql = `
     SELECT p.uid, p.auth_epoch AS fence_epoch, p.verified_at_ms,
       COALESCE(s.consent_revision, 0) AS consent_revision,
       t.csrf_hash, t.issued_at_ms, t.idle_expires_at_ms,
-      t.absolute_expires_at_ms, ${D1_NOW_MS} AS observed_at_ms
+      t.absolute_expires_at_ms, ${D1_NOW_MS} AS observed_at_ms${enrollmentWitness}
     FROM auth_sessions t
     JOIN auth_principals p ON p.uid = t.uid
     LEFT JOIN sync_subjects s ON s.uid = p.uid
     WHERE t.token_hash = ? AND t.revoked_at_ms IS NULL
       AND p.status = 'active' AND t.auth_epoch = p.auth_epoch
-      ${enrollmentFence}
   `;
   const syncSql = `
     SELECT p.uid, p.auth_epoch, s.consent_revision, s.fence_epoch,
       p.verified_at_ms, t.csrf_hash, t.issued_at_ms, t.idle_expires_at_ms,
-      t.absolute_expires_at_ms, ${D1_NOW_MS} AS observed_at_ms
+      t.absolute_expires_at_ms, ${D1_NOW_MS} AS observed_at_ms${enrollmentWitness}
     FROM auth_sessions t
     JOIN auth_principals p ON p.uid = t.uid
     JOIN sync_subjects s ON s.uid = p.uid
@@ -146,7 +145,6 @@ async function authorize(request, env) {
       AND accepted.privacy_version = ?
       AND accepted.terms_version = ?
       AND s.fence_epoch = p.auth_epoch
-      ${enrollmentFence}
   `;
   const parameters = identityOnly
     ? [tokenHash]
@@ -194,6 +192,7 @@ async function authorize(request, env) {
         || Number(env.CF06_RECOVERY_GENERATION) < 2) {
         return json({ error: 'public-admission-unavailable' }, 503);
       }
+      if (row.erasure_target_enrolled !== 1) return json({ error: 'unauthorized' }, 401);
     } else {
       const expected = env.CF07_PILOT_OWNER_SHA256;
       if (env.CF07_PUBLIC_FITNESS_ACCESS !== undefined || env.CF07_PILOT_ACCESS !== 'enabled'
