@@ -54,6 +54,30 @@ describe('PWA release notice lifecycle', () => {
     expect(check).toHaveBeenCalledTimes(5);
   });
 
+  it('detects a release on focus without visibility change and coalesces immediate focus events', async () => {
+    vi.useFakeTimers();
+    const check = vi.mocked(checkPublishedRelease);
+    const view = renderHook(() => usePublishedReleaseNotice());
+    await act(async () => {});
+    expect(check).toHaveBeenCalledOnce();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    check.mockResolvedValueOnce(available);
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(view.result.current.release).toEqual(release);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(check).toHaveBeenCalledTimes(2);
+    view.unmount();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
   it('does not reopen a dismissed notice from a late request and retries on a new foreground event', async () => {
     let finish!: (status: PublishedReleaseStatus) => void;
     const check = vi.mocked(checkPublishedRelease);

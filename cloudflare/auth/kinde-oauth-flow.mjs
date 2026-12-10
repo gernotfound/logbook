@@ -3,6 +3,7 @@ import { SESSION_COOKIE } from './session-gate.mjs';
 import { issueVerifiedSession } from './session-issuer.mjs';
 import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
+import { CALLBACK_FAILURE_PHASE_HEADER, isCallbackFailurePhase } from './kinde-callback-failure.mjs';
 
 const START_PATH = '/api/auth/kinde/start';
 const REGISTER_PATH = '/api/auth/kinde/register';
@@ -15,6 +16,7 @@ const DELETION_BROWSER_COOKIE = '__Host-logbook_delete_oauth';
 const DELETION_RECEIPT_COOKIE = '__Host-logbook_delete_receipt';
 const STATE_LIFETIME_MS = 10 * 60 * 1000;
 const TOKEN_BODY_LIMIT = 16384;
+const LOGIN_TOKEN_EXCHANGE_TIMEOUT_MS = 10_000;
 const MAX_PROVIDER_JSON_CHUNKS = 256;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const GUEST_TRANSFER_ID = /^[a-f0-9]{32}$/;
@@ -39,26 +41,15 @@ function noStoreHeaders() {
   });
 }
 
-// Expose only fixed, non-identifying phases after a valid browser-bound OAuth
-// state has been consumed. No token, user identifier or provider error escapes.
-const CALLBACK_FAILURE_PHASES = new Set([
-  'token-transport', 'token-response', 'identity-input', 'access-token',
-  'access-token-format', 'access-token-audience', 'access-token-issuer',
-  'access-token-expired', 'access-token-key', 'access-token-signature',
-  'access-token-algorithm', 'access-token-client', 'access-token-subject',
-  'access-token-grant', 'access-token-timestamps',
-  'id-token', 'id-token-audience', 'id-token-issuer',
-  'id-token-expired', 'id-token-key', 'id-token-signature',
-  'id-token-algorithm', 'id-claims', 'token-binding',
-  'principal-storage', 'session',
-]);
+// The public gateway uses the same fixed diagnostic vocabulary for HTML navigation errors.
 
 function denied(status = 400, phase = null) {
   const headers = noStoreHeaders();
   headers.set('Content-Type', 'application/json; charset=utf-8');
   const payload = { error: 'authentication-unavailable' };
-  if (status === 503 && CALLBACK_FAILURE_PHASES.has(phase)) {
+  if (status === 503 && isCallbackFailurePhase(phase)) {
     payload.phase = phase;
+    headers.set(CALLBACK_FAILURE_PHASE_HEADER, phase);
   }
   return new Response(JSON.stringify(payload), { status, headers });
 }
@@ -410,10 +401,18 @@ export function createKindeOAuthFlow(configuration, {
       // No automatic retry of an ambiguous code exchange: consumed state
       // requires a fresh login, not a second attempt with the same code.
       phase = 'token-transport';
-      const tokenSignal = AbortSignal.timeout(5000);
-      const response = await exchangeCode(fetchImpl, config, input.code, saved.code_verifier, tokenSignal);
-      phase = 'token-response';
-      const tokens = await tokenResponse(response, tokenSignal);
+      // A slow provider must have a bounded opportunity to return both headers
+      // and body. Never resend an authorization code after an ambiguous failure.
+      const tokenSignal = AbortSignal.timeout(LOGIN_TOKEN_EXCHANGE_TIMEOUT_MS);
+      let tokens;
+      try {
+        const response = await exchangeCode(fetchImpl, config, input.code, saved.code_verifier, tokenSignal);
+        phase = 'token-response';
+        tokens = await tokenResponse(response, tokenSignal);
+      } catch (error) {
+        if (tokenSignal.aborted) phase = 'token-timeout';
+        throw error;
+      }
       phase = 'identity-input';
       let principal;
       try {
@@ -424,7 +423,7 @@ export function createKindeOAuthFlow(configuration, {
           saved.guest_transfer_hash);
       } catch (error) {
         if (error instanceof KindePrincipalProvisionError
-          && CALLBACK_FAILURE_PHASES.has(error.phase)) {
+          && isCallbackFailurePhase(error.phase)) {
           phase = error.phase;
         }
         throw error;
