@@ -52,6 +52,7 @@ export function matchesOriginalImport(
     checkpoint: AuthenticatedCloudflareCheckpoint,
     control: CloudReplicaControlSnapshot,
     catalog: CachedGlobalCatalog,
+    allowUnchangedAdvancedCheckpoint = false,
 ): boolean {
     const ack = local.guestKindeD1Acknowledgement;
     const replica = local.replica;
@@ -70,10 +71,11 @@ export function matchesOriginalImport(
             sanitizeDocumentValues(local.data),
             sanitizeDocumentValues(source),
         )
-        || control.uid !== ack.uid || control.revision !== ack.revision
+        || control.uid !== ack.uid || control.revision < ack.revision
+        || (!allowUnchangedAdvancedCheckpoint && control.revision !== ack.revision)
         || control.fenceEpoch !== ack.fenceEpoch
         || control.consentRevision !== ack.consentRevision
-        || checkpoint.revision !== ack.revision
+        || checkpoint.revision !== control.revision
         || checkpoint.fenceEpoch !== ack.fenceEpoch
         || checkpoint.consentRevision !== ack.consentRevision) {
         return false;

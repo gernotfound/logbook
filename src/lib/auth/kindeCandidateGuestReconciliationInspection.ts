@@ -1,6 +1,9 @@
 import equal from 'fast-deep-equal';
 import { get } from 'idb-keyval';
 import { getCachedCatalog } from '../catalog/catalogService';
+import { UserDataSchema } from '../schema';
+import type { UserData } from '../../types';
+import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
 import { accountLocallySafe } from './kindeCandidateGuestTransferAccountEscrow';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readKindeCandidateAccess } from './kindeCandidateClient';
@@ -48,6 +51,7 @@ export type GuestKindeReconciliationObservation = Readonly<{
     savedD1Checkpoint?: GuestKindeCurrentCheckpointProof;
     reconciliationBatch?: GuestKindeReconciliationBatch;
     originalImportRecovery?: GuestOriginalRecoveryState;
+    originalImportCanStage?: true;
     reconciliationReadbackCurrent?: true;
     accountModeSelected?: true;
 }>;
@@ -259,7 +263,8 @@ export async function inspectKindeGuestReconciliationCandidate({
                         comparison, localAccountComparison,
                         ...(recovery ? { originalImportRecovery: recovery } : {}),
                         ...(result.checkpoint ? { currentD1Checkpoint: result.checkpoint,
-                            historicalD1Readback: { d1Revision: refreshed.d1Revision, coverage: refreshed.coverage } } : {}) };
+                            historicalD1Readback: { d1Revision: refreshed.d1Revision, coverage: refreshed.coverage },
+                            ...(refreshed.coverage === 'prefix' ? { originalImportCanStage: true as const } : {}) } : {}) };
                 }
                 const result = await resumeGuestKindeReconciliationBatch({
                     account: accountArchive, catalog, legalConsent: first.legalConsent, csrfToken: fence.csrfToken,
@@ -280,6 +285,7 @@ export async function inspectKindeGuestReconciliationCandidate({
             }
             let controlBefore: CloudReplicaControlSnapshot | null = null;
             let currentD1Checkpoint: GuestKindeCurrentCheckpointProof | undefined;
+            let originalImportCanStage = false;
             let stagedAccount: LocalEnvelope | undefined;
             const transport = verifyCurrentD1Checkpoint
                 ? createCloudflareReplicaTransport(checkedSend) : null;
@@ -315,6 +321,12 @@ export async function inspectKindeGuestReconciliationCandidate({
                     const reconciliation = compareKindeGuestBusinessWithCloudCheckpoint(
                         escrow.data, source.data, accountArchive, checkpoint, proof.coverage, catalog,
                     );
+                    if (proof.coverage === 'prefix' && !accountArchive.cloudflareDelivery) {
+                        const originalData = UserDataSchema.parse({ ...structuredClone(escrow.data),
+                            legalConsent: first.legalConsent }) as UserData;
+                        originalImportCanStage = !!proveGuestKindeImportPrefix(accountArchive,
+                            originalData, checkpoint, controlBefore, catalog, true);
+                    }
                     const checkpointDigest = await guestKindeCheckpointDigest(checkpoint, proof.d1Revision);
                     currentD1Checkpoint = { revision: checkpoint.revision,
                         documentCount: checkpoint.documents.size, checkpointDigest, comparison: reconciliation };
@@ -453,6 +465,7 @@ export async function inspectKindeGuestReconciliationCandidate({
                 comparison,
                 localAccountComparison,
                 ...(originalImportRecovery ? { originalImportRecovery } : {}),
+                ...(originalImportCanStage ? { originalImportCanStage: true as const } : {}),
                 ...(historicalD1Readback && !stagedAccount ? { historicalD1Readback } : {}),
                 ...(stagedAccount?.guestKindeReconciliationBatch
                     ? { reconciliationBatch: stagedAccount.guestKindeReconciliationBatch }

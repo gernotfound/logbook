@@ -120,3 +120,19 @@ export function reconciliationProofMatchesAcknowledgement(
     return !!receipt && proof.uid === receipt.uid && proof.intentId === receipt.intentId
         && proof.batchId === receipt.batchId && proof.d1Revision === receipt.revision;
 }
+
+/** A separately staged original prefix may use a later CAS base than its
+ * last receipt. This structural link does not replace live witness checks. */
+export function guestOriginalRecoveryDeliveryMatches(
+    proof: GuestKindeReconciliationProof | undefined,
+    ack: GuestKindeD1Acknowledgement | undefined,
+    revision: number,
+    expectedRevision: number,
+): boolean {
+    return !!proof && !!ack && proof.coverage === 'prefix'
+        && reconciliationProofMatchesAcknowledgement(proof, ack)
+        && proof.accountRevision + 1 === revision
+        && proof.currentCheckpoint?.comparison.kind === 'incomplete-original'
+        && proof.currentCheckpoint.revision === expectedRevision
+        && expectedRevision >= ack.revision;
+}

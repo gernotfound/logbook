@@ -379,8 +379,9 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
     });
 
     it.each(['normal', 'lost-receipt', 'multiple-prefixes', 'advanced-before-stage',
-        'advanced-before-send', 'advanced-before-readback'] as const)(
-        'recovers the immutable original tail only at an exact authenticated prefix (%s)', async scenario => {
+        'advanced-before-send', 'advanced-before-readback', 'advanced-observed-before-stage',
+        'advanced-with-changed-document'] as const)(
+        'recovers the immutable original tail only with identical authenticated prefix documents (%s)', async scenario => {
         const f = await divergentAccount(true, false, scenario === 'multiple-prefixes' ? 20 : 10);
         await reopenKindeGuestViewForReconciliation(f.request);
         const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
@@ -417,8 +418,34 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 5), ...extra });
         let grant = await unlockVaultForOwner('guest');
         try {
+            if (scenario === 'advanced-observed-before-stage' || scenario === 'advanced-with-changed-document') {
+                revision++;
+            }
+            if (scenario === 'advanced-with-changed-document') {
+                const root = f.documents.get('')!;
+                const actor = 's01';
+                const ops = diffDocuments(new Map([['', root.business]]),
+                    new Map([['', { ...root.business, profile: { ...root.business.profile as object, height: '185' } }]]),
+                    actor, 1, { ...parseSyncMeta(root.sync).clock, [actor]: 1 });
+                const rawRoot = documents.get('')!;
+                const updated = prepareEncryptedDocumentChanges(principal.uid, ops,
+                    new Map([['', rawRoot.document]]), {},
+                    { slot: actor, replicaId: 'independent-test-replica', generation: 1, seq: 1, consentRevision: 1 },
+                    new Uint8Array(32).fill(37));
+                documents.set('', { path: '', revision, document: updated.sealedDocuments.get('')! });
+            }
             let observed = await inspect({ verifyCurrentD1Checkpoint: true });
             expect(observed.currentD1Checkpoint?.comparison.kind).toBe('incomplete-original');
+            if (scenario === 'advanced-with-changed-document') {
+                expect(observed.originalImportCanStage).toBeUndefined();
+                const before = await get('logbook:v2:' + OWNER);
+                await expect(inspect({ originalImportAction: { kind: 'stage',
+                    checkpointDigest: observed.currentD1Checkpoint!.checkpointDigest } })).rejects.toThrow();
+                expect(await get('logbook:v2:' + OWNER)).toBe(before);
+                expect(f.commit).toHaveBeenCalledOnce();
+                return;
+            }
+            expect(observed.originalImportCanStage).toBe(true);
             let recoveredBatchId: string | undefined;
             let recoveredCount = 0;
             const expectBlockedAtAdvancedRevision = async (action: NonNullable<Parameters<typeof inspectKindeGuestReconciliationCandidate>[0]['originalImportAction']>) => {
@@ -443,6 +470,18 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 if (recovery?.kind !== 'staged') throw new Error('Missing staged original tail');
                 expect(f.commit).toHaveBeenCalledTimes(1 + recoveredCount);
                 const action = { kind: 'resume' as const, batchId: recovery.batchId };
+                const accountGrant = await unlockVaultForOwner(OWNER);
+                try {
+                    const local = (await readLocal(OWNER))!;
+                    const before = await get('logbook:v2:' + OWNER);
+                    await expect(resumeCloudflareDelivery(OWNER, new Uint8Array(32).fill(37),
+                        transport, cookie().split('=')[1], () => true, local.data.legalConsent!,
+                        { expectedFenceEpoch: 1 })).rejects.toThrow(/percorso esplicito di recupero/);
+                    await expect(reconcileCloudflareDeliveryReceiptOnly(OWNER, new Uint8Array(32).fill(37),
+                        transport, () => true, { trustedLegalConsent: local.data.legalConsent!, expectedFenceEpoch: 1 }))
+                        .rejects.toThrow(/percorso esplicito di recupero/);
+                    expect(await get('logbook:v2:' + OWNER)).toBe(before);
+                } finally { accountGrant.release(); }
                 if (scenario === 'advanced-before-send') {
                     await expectBlockedAtAdvancedRevision(action);
                     return;
@@ -468,19 +507,19 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 grant = await unlockVaultForOwner('guest');
                 expect((await inspect()).originalImportRecovery).toEqual({ kind: 'verify' });
                 const verify = { kind: 'verify' as const };
-                if (scenario === 'advanced-before-readback') {
-                    await expectBlockedAtAdvancedRevision(verify);
-                    return;
-                }
+                if (scenario === 'advanced-before-readback') revision++;
                 observed = await inspect({ originalImportAction: verify });
-                expect(observed.historicalD1Readback?.d1Revision).toBe(revision);
+                expect(observed.historicalD1Readback?.d1Revision).toBe(revision - (scenario === 'advanced-before-readback' ? 1 : 0));
+                expect(observed.currentD1Checkpoint?.revision).toBe(revision);
                 expect(observed.accountModeSelected).toBeUndefined();
                 expect(await get(guestKey)).toBe(f.lateGuestCopy);
                 expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
             }
             expect(recoveredCount).toBe(scenario === 'multiple-prefixes' ? 2 : 1);
             const complete = observed;
-            expect(complete.historicalD1Readback).toEqual({ d1Revision: revision, coverage: 'complete' });
+            expect(complete.historicalD1Readback).toEqual({
+                d1Revision: revision - (scenario === 'advanced-before-readback' ? 1 : 0), coverage: 'complete' });
+            expect(complete.currentD1Checkpoint?.revision).toBe(revision);
             expect(complete.currentD1Checkpoint?.comparison).toMatchObject({
                 kind: 'no-collisions', independentGuestChanges: 1,
             });
@@ -491,6 +530,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 expect(saved.pending).toHaveLength(0);
                 expect(saved.cloudflareDelivery).toBeUndefined();
                 expect(saved.guestKindeD1Acknowledgement?.batchId).toBe(recoveredBatchId);
+                expect(saved.guestKindeD1Acknowledgement?.revision).toBe(complete.historicalD1Readback?.d1Revision);
                 expect(saved.guestKindeCompletion).toBeUndefined();
                 expect(saved.data.history).toEqual(f.escrow.data.history);
                 expect(saved.data.profile?.height).toBe(f.escrow.data.profile?.height);

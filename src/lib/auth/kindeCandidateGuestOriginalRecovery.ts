@@ -13,7 +13,7 @@ import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof
 import { boundedPendingTransactionBatch } from '../sync/syncBatching';
 import { compareKindeGuestBusinessWithCloudCheckpoint } from '../sync/guestKindeBusinessComparison';
 import { guestKindeAccountBasisDigest, guestKindeCheckpointDigest,
-    parseGuestKindeReconciliationProof, reconciliationProofMatchesAcknowledgement,
+    guestOriginalRecoveryDeliveryMatches, parseGuestKindeReconciliationProof, reconciliationProofMatchesAcknowledgement,
     type GuestKindeCurrentCheckpointProof } from '../sync/guestKindeReconciliationProof';
 import { matchesOriginalImport } from './kindeCandidateGuestTransferD1Readback';
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
@@ -32,15 +32,13 @@ export function originalGuestRecoveryState(account: LocalEnvelope): GuestOrigina
     const ack = account.guestKindeD1Acknowledgement;
     if (!proof || proof.coverage !== 'prefix' || !ack || !account.guestKindeImport
         || proof.uid !== ack.uid || proof.intentId !== ack.intentId
-        || proof.currentCheckpoint?.revision !== proof.d1Revision
-        || proof.currentCheckpoint.comparison.kind !== 'incomplete-original'
+        || proof.currentCheckpoint?.comparison.kind !== 'incomplete-original'
         || account.guestKindeCompletion || account.guestKindeReconciliationBatch) return undefined;
-    if (account.cloudflareDelivery && reconciliationProofMatchesAcknowledgement(proof, ack)
-        && account.revision === proof.accountRevision + 1
-        && account.cloudflareDelivery.batch.expectedRevision === ack.revision) {
+    if (account.cloudflareDelivery && guestOriginalRecoveryDeliveryMatches(
+        proof, ack, account.revision, account.cloudflareDelivery.batch.expectedRevision)) {
         return { kind: 'staged', batchId: account.cloudflareDelivery.batch.batchId };
     }
-    if (!account.cloudflareDelivery && ack.revision === proof.d1Revision + 1
+    if (!account.cloudflareDelivery && ack.revision === proof.currentCheckpoint.revision + 1
         && ack.batchId !== proof.batchId && account.revision === proof.accountRevision + 2) {
         return { kind: 'verify' };
     }
@@ -52,7 +50,8 @@ export function originalGuestRecoveryState(account: LocalEnvelope): GuestOrigina
  * A prefix is not a common ancestor. Stage, receipt-first submission and
  * fresh full readback are separate gestures; the old proof is deliberately
  * stale after staging/ACK and is used only to bind the recovery witnesses.
- * An advanced D1 revision is not covered by this exact-prefix path.
+ * An advanced revision is admissible only when the entire original document
+ * set, business and metadata still exactly match the acknowledged prefix.
  */
 export async function recoverOriginalGuestImport({
     action, account, original, guest, catalog, legalConsent, csrfToken, send,
@@ -75,8 +74,7 @@ export async function recoverOriginalGuestImport({
     const replica = account.replica;
     if (!current() || !ack || !replica || !proof || proof.coverage !== 'prefix'
         || proof.uid !== ack.uid || proof.intentId !== ack.intentId || !account.guestKindeImport
-        || proof.currentCheckpoint?.revision !== proof.d1Revision
-        || proof.currentCheckpoint.comparison.kind !== 'incomplete-original'
+        || proof.currentCheckpoint?.comparison.kind !== 'incomplete-original'
         || account.guestKindeCompletion || account.guestKindeReconciliationBatch
         || account.actorId !== replica.slot || replica.slot !== ack.replica.slot
         || replica.replicaId !== ack.replica.replicaId || replica.generation !== ack.replica.generation
@@ -92,9 +90,10 @@ export async function recoverOriginalGuestImport({
         purpose: 'recovery-inspect', stillCurrent: current, csrfToken: () => csrfToken, send,
     });
     try {
-        const scan = async () => {
+        const scan = async (requiredRevision?: number) => {
             const control = await transport.control();
-            if (!current() || control.uid !== ack.uid || control.revision !== ack.revision
+            if (!current() || control.uid !== ack.uid || control.revision < ack.revision
+                || (requiredRevision !== undefined && control.revision !== requiredRevision)
                 || control.fenceEpoch !== ack.fenceEpoch || control.consentRevision !== ack.consentRevision) {
                 throw new KindeCandidateBoundaryError();
             }
@@ -104,15 +103,15 @@ export async function recoverOriginalGuestImport({
             );
             await verifyAccess();
             const after = await transport.control();
-            if (!current() || !equal(control, after) || checkpoint.revision !== ack.revision
+            if (!current() || !equal(control, after) || checkpoint.revision !== control.revision
                 || checkpoint.fenceEpoch !== ack.fenceEpoch) throw new KindeCandidateBoundaryError();
             await assertWitnesses(account);
             return { control, checkpoint };
         };
         const provePrefix = async (basis: LocalEnvelope) => {
-            const { control, checkpoint } = await scan();
+            const { control, checkpoint } = await scan(proof.currentCheckpoint!.revision);
             const member = control.replicas[replica.slot];
-            if (!proveGuestKindeImportPrefix(basis, originalData, checkpoint, control, catalog)
+            if (!proveGuestKindeImportPrefix(basis, originalData, checkpoint, control, catalog, true)
                 || await guestKindeCheckpointDigest(checkpoint, ack.revision) !== proof.currentCheckpoint!.checkpointDigest
                 || !member || member.leaseUntilMs !== replica.leaseUntilMs
                 || member.checkpointAtMs !== replica.checkpointAtMs
@@ -164,7 +163,7 @@ export async function recoverOriginalGuestImport({
                     return transport.commit(batch, csrf);
                 },
             }, csrfToken, current, legalConsent, {
-                expectedFenceEpoch: ack.fenceEpoch,
+                expectedFenceEpoch: ack.fenceEpoch, originalRecoveryBatchId: intent.batch.batchId,
                 beforeCommit: async batch => {
                     if (!equal(batch, intent.batch)) throw new KindeCandidateBoundaryError();
                     await provePrefix(basis);
@@ -174,7 +173,7 @@ export async function recoverOriginalGuestImport({
             const next = await readLocal(owner);
             if (outcome !== 'acknowledged' || !next || next.cloudflareDelivery
                 || next.guestKindeD1Acknowledgement?.batchId !== intent.batch.batchId
-                || next.guestKindeD1Acknowledgement.revision !== ack.revision + 1
+                || next.guestKindeD1Acknowledgement.revision !== intent.batch.expectedRevision + 1
                 || next.guestKindeD1Acknowledgement.lastSeq !== intent.batch.lastSeq
                 || !equal(next.pending, account.pending.slice(intent.operations.length))
                 || !equal(next.data, account.data) || originalGuestRecoveryState(next)?.kind !== 'verify') {
@@ -187,8 +186,8 @@ export async function recoverOriginalGuestImport({
         const { control, checkpoint } = await scan();
         const coverage = account.pending.length ? 'prefix' : 'complete';
         if (coverage === 'prefix'
-            ? !proveGuestKindeImportPrefix(account, originalData, checkpoint, control, catalog)
-            : !matchesOriginalImport(account, originalData, checkpoint, control, catalog)) {
+            ? !proveGuestKindeImportPrefix(account, originalData, checkpoint, control, catalog, true)
+            : !matchesOriginalImport(account, originalData, checkpoint, control, catalog, true)) {
             throw new KindeCandidateBoundaryError();
         }
         const observation = {

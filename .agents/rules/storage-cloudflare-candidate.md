@@ -507,3 +507,5 @@ verificabile nelle transazioni effettive. L'owner-neutral store non dipende dal 
 ## Nessun successo cloud senza identità e prova di journal
 
 La sola assenza di una sessione autenticata non prova `synced`: un account può avere un journal IndexedDB durevole da consegnare. Il writer D1 deve verificare owner, sessione, consenso, archivio, commit remoto e ricevuta prima dell'ACK locale. Per il guest genuino il successo riguarda soltanto la persistenza locale verificata; per un account non autorizzato il journal rimane invariato. Nessun fallback e nessun ACK dedotto dall'assenza di identità.
+
+Il recupero esplicito del prefisso guest originale può sigillare un batch con CAS successivo all'ACK soltanto se la scansione AEAD intera prova l'identico prefisso originale, nessun documento extra e journal ricompilato. La proof owner-bound lega il nuovo CAS e l'envelope; il sender/ACK richiedono l'ID esatto dedicato anche per receipt-only. Non cambiare la revisione della receipt precedente per far coincidere il CAS. Una revisione avanzata dopo lo staging non autorizza un nuovo invio implicito.

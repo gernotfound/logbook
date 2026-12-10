@@ -59,7 +59,7 @@ export function KindeCandidateGuestReconciliationPanel({
                 </div>;
             })()}
             {businessComparison.currentD1Checkpoint?.comparison.kind === 'incomplete-original'
-                && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
+                && businessComparison.originalImportCanStage
                 && !businessComparison.originalImportRecovery && (
                 <button className="btn" type="button" disabled={busy}
                     onClick={() => onRecoverOriginal({ kind: 'stage',

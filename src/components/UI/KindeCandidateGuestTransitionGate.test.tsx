@@ -216,7 +216,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const inspect = vi.mocked(inspectKindeGuestReconciliationCandidate)
             .mockResolvedValueOnce({ ...historical, savedD1Checkpoint: checkpoint })
             .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: { ...checkpoint, revision: 5 } })
-            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: checkpoint })
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: checkpoint, originalImportCanStage: true })
             .mockResolvedValueOnce({ ...historical, historicalD1Readback: undefined,
                 originalImportRecovery: { kind: 'staged', batchId } })
             .mockResolvedValueOnce({ ...historical, historicalD1Readback: undefined,

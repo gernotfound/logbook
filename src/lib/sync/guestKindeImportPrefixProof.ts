@@ -31,6 +31,7 @@ export function proveGuestKindeImportPrefix(
     checkpoint: AuthenticatedCloudflareCheckpoint,
     control: CloudReplicaControlSnapshot,
     catalog: CachedGlobalCatalog,
+    allowUnchangedAdvancedCheckpoint = false,
 ): GuestKindeImportPrefixEvidence | null {
     const ack = local.guestKindeD1Acknowledgement;
     const replica = local.replica;
@@ -50,10 +51,11 @@ export function proveGuestKindeImportPrefix(
         || local.cloudIntegrityFence || local.cloudflareReplicaClaim
         || local.cloudflareReplicaRetirement || local.cloudflareReplicaCancellation
         || !local.pending.length
-        || control.uid !== ack.uid || control.revision !== ack.revision
+        || control.uid !== ack.uid || control.revision < ack.revision
+        || (!allowUnchangedAdvancedCheckpoint && control.revision !== ack.revision)
         || control.fenceEpoch !== ack.fenceEpoch
         || control.consentRevision !== ack.consentRevision
-        || checkpoint.revision !== ack.revision
+        || checkpoint.revision !== control.revision
         || checkpoint.fenceEpoch !== ack.fenceEpoch
         || checkpoint.consentRevision !== ack.consentRevision) {
         return null;
@@ -151,6 +153,6 @@ export function proveGuestKindeImportPrefix(
         confirmedDocumentCount: confirmedPaths.size,
         remainingDocumentCount: target.size - confirmedPaths.size,
         remainingBatchCount,
-        revision: ack.revision,
+        revision: checkpoint.revision,
     };
 }
