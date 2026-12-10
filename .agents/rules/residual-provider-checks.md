@@ -5,7 +5,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Perimetro legacy:** Firebase SDK e trasporti nelle fixture/test, Firestore Rules e indici con riconciliazione Production separata. Non sono funzionalità account fitness della PWA pubblica. Il progetto Vercel è eliminato, i sorgenti del suo deployment ritirati e il controllo M7 ne impedisce la reintroduzione; nessun ritiro implicito di Firebase o dei suoi dati.
+**Perimetro legacy:** Firebase SDK e trasporti nelle fixture/test, Firestore Rules e indici con riconciliazione Production separata. Non sono funzionalità account fitness della PWA pubblica. I sorgenti del precedente deployment sono ritirati e M7 ne impedisce la reintroduzione; nessun ritiro implicito di Firebase o dei suoi dati.
 
 **Frontend pubblico:** `src/main.tsx` monta guest e Kinde secondo `config/public-fitness-cutover.json`; `cloudflare/wrangler.jsonc`, `cloudflare/_headers` e `scripts/build-cloudflare-assets.mjs` governano il rilascio Static Assets. `firebase.json` conserva Rules e indici, non Hosting. Le verifiche del sito ritirato e dei provider sono distinte e hanno fonte in [Inventario e ritiro](#inventario-e-ritiro-dei-servizi-precedenti).
 
@@ -36,7 +36,7 @@ Non trattare tutte le variabili Firebase/App Check/Admin come un unico blocco ob
 
 Realtime Database, Firebase Storage e Cloud Messaging non sono importati dal runtime: `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_STORAGE_BUCKET` e `VITE_FIREBASE_MESSAGING_SENDER_ID` sono ritirati dal contratto client.
 
-`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione dei soli trasporti legacy Vercel. Il build Cloudflare impone origin vuoto e disabilita `VITE_ACCOUNT_INACTIVITY_TRACKING`, anche se valori preesistenti sono presenti nell'ambiente; la CSP pubblica non autorizza Vercel. `tests/fixtures/firebaseReplica/backendApi.ts` valida l'origin nei test e nei percorsi legacy conservati: **MUST NOT** ripiegare su un host hardcoded, né inviare richieste se manca la configurazione. Il deploy e lo smoke live sono prove separate.
+`VITE_ACCOUNT_DELETION_API_ORIGIN` è configurazione dei soli trasporti isolati. Il build Cloudflare impone origin vuoto e disabilita `VITE_ACCOUNT_INACTIVITY_TRACKING`, anche se valori preesistenti sono presenti nell'ambiente; la CSP pubblica non autorizza origin estranei al target. `tests/fixtures/firebaseReplica/backendApi.ts` valida l'origin nei test e nei percorsi legacy conservati: **MUST NOT** ripiegare su un host hardcoded, né inviare richieste se manca la configurazione. Il deploy e lo smoke live sono prove separate.
 
 **MUST:** l'accesso Vite alle env client resta statico (`import.meta.env.VITE_FIREBASE_API_KEY` ecc.). Non sostituirlo con `import.meta.env[key]`.
 
@@ -65,9 +65,9 @@ I precedenti alias `VITE_RECAPTCHA_V3_SITE_KEY` e `VITE_RECAPTCHA_SITE_KEY` non 
 
 **MUST:** gli endpoint di status/recovery rifiutano header UID/ricevuta/device sintatticamente invalidi **prima** del consumo App Check, senza consultare lo stato account; i parametri formalmente validi richiedono sempre prova consumabile e verifica trusted dei documenti pertinenti. Il POST consenso verifica prima la correttezza sintattica e legale del comando JSON, senza usare la richiesta per modificare dati, poi autentica l'owner; solo le azioni autorizzate possono eseguire transizioni. Questi controlli riducono le verifiche inutili, ma non costituiscono rate limiting né attestano configurazioni provider live.
 
-**MUST (contratto storico Firebase/Vercel, solo suite isolate):** le richieste sensibili al backend custom Vercel (cancellazione/recovery, consenso/diritti, revoca sessioni e chiave cloud) usavano token App Check limited-use; il server li verifica con `consume: true` e rifiuta token già consumati. I token standard restano appropriati per i servizi Firebase gestiti. Per gli endpoint autenticati, il backend rifiuta prima gli header mancanti, poi verifica e consuma l'attestazione App Check e **solo dopo** verifica il Firebase ID token con controllo di revoca: un'attestazione invalida non deve spendere letture Firebase Auth. Se l'Auth fallisce dopo l'attestazione, il token App Check rimane consumato e il client deve ottenerne uno nuovo per riprovare; nessun downgrade o riuso.
+**MUST (solo suite isolate):** le richieste sensibili al precedente backend (cancellazione/recovery, consenso/diritti, revoca sessioni e chiave cloud) usavano token App Check limited-use; il server li verifica con `consume: true` e rifiuta token già consumati. I token standard restano appropriati per i servizi Firebase gestiti. Per gli endpoint autenticati, il backend rifiuta prima gli header mancanti, poi verifica e consuma l'attestazione App Check e **solo dopo** verifica il Firebase ID token con controllo di revoca: un'attestazione invalida non deve spendere letture Firebase Auth. Se l'Auth fallisce dopo l'attestazione, il token App Check rimane consumato e il client deve ottenerne uno nuovo per riprovare; nessun downgrade o riuso.
 
-**VERIFY:** registrazione della site key, enforcement App Check e stato della configurazione in Firebase/Google Cloud sono esterni al repository e devono essere verificati in console quando rilevanti. Il precedente service account Firebase Admin Vercel necessitava del permesso per consumare App Check; dopo la cancellazione del progetto non ricrearlo per compatibilità. Prima di revocare eventuali ruoli/identità Google Cloud verificare l'ownership e ottenere mandato specifico.
+**VERIFY:** registrazione della site key, enforcement App Check e stato della configurazione in Firebase/Google Cloud sono esterni al repository e devono essere verificati in console quando rilevanti. Il precedente service account Admin necessitava del permesso per consumare App Check; non ricreare identità per compatibilità. Prima di revocare eventuali ruoli/identità Google Cloud verificare l'ownership e ottenere mandato specifico.
 
 **MUST:** nel percorso sync, un `permission-denied` osservato da `replicateJournal` resta `rejected` e non va mascherato. Retry bootstrap è accettabile solo quando la causa transitoria è identificata.
 
@@ -153,7 +153,7 @@ La verifica finale legge nuovamente Rules, indici e operation dal provider; le R
 
 ## Guardrail del provider ritirato
 
-Il progetto Vercel è eliminato: `scripts/retired-deployment-boundary.mjs` e il contratto PWA M7 rifiutano la ricomparsa di configurazioni e Function legacy; non rimane alcun output o script di deployment Vercel. Non reinstallare alcuna dipendenza infrastrutturale per eseguire le vecchie procedure. La verifica di eventuali IAM/credenziali Google avviene separatamente.
+`scripts/retired-deployment-boundary.mjs` e M7 vietano la ricomparsa di configurazioni, Function, preview e integrazioni di deployment ritirate. Non reinstallare dipendenze infrastrutturali per eseguire procedure dismesse. Per eventuali obblighi residui presso fornitori consultare il [registro fornitori](../../docs/compliance/vendor-transfer-register.md) soltanto se pertinente.
 
 ## Sicurezza HTTP
 
@@ -179,20 +179,16 @@ Seguire la [regola dei servizi esterni](external-services.md#csp-e-deploy-fronte
 - **NOTE (T3):** il collegamento email/password tramite REST diretto a Firebase Identity Toolkit era esclusivo della scheda account legacy, ritirata dal frontend Kinde-first. Non ripristinarlo come fallback. Gli altri percorsi Firebase/App Check e le API trusted legacy mantengono i rispettivi gate finché non è verificata la parità Workers/D1.
 
 
-## Divieto di riattivare il provider eliminato
-
-Il progetto Vercel `logbook` è stato eliminato dal PO; readback del suo ID `404 Project not found` (08/12/2026). **MUST NOT** ricrearlo o usarlo per deploy/rollback. `scripts/retired-deployment-boundary.mjs` e M7 rifiutano nuovi file di deploy o Function legacy; nel repository non resta alcun build Vercel da eseguire. Eventuali credenziali/IAM Google e allowlist OAuth sono risorse distinte da censire presso i rispettivi provider prima di interventi autorizzati.
-
 ## Permessi e automazione residua
 
-- **Riconciliazione Firestore ancora operativa:** `.github/workflows/firebase-firestore-production.yml` segue il gate su `main`, confronta Rules/indici live e può effettuare scritture Production soltanto per differenze autorizzate (anche tramite `scripts/retire-firestore-field-overrides.mjs`). Una run verde senza mutazioni non prova dismissione. Workflow e manifest Hosting sono ritirati; il confine Vercel eliminato è protetto da `scripts/retired-deployment-boundary.mjs` e M7. Nessun ritiro implicito di IAM o credenziali.
+- **Riconciliazione Firestore ancora operativa:** `.github/workflows/firebase-firestore-production.yml` segue il gate su `main`, confronta Rules/indici live e può effettuare scritture Production soltanto per differenze autorizzate (anche tramite `scripts/retire-firestore-field-overrides.mjs`). Una run verde senza mutazioni non prova dismissione. Workflow e manifest Hosting sono ritirati; preservare il guardrail dei deployment ritirati. Nessun ritiro implicito di IAM o credenziali.
 - **MUST:** non reintrodurre il deploy Firebase Hosting. L'eventuale ritiro della precedente identità WIF o dei ruoli `roles/firebasehosting.admin` e `roles/serviceusage.apiKeysViewer` richiede inventario e permesso specifico; la rimozione dal repository non revoca IAM.
 - **MUST:** il deploy Firestore Production usa un service account WIF separato, senza chiavi private, con il minimo contratto corrente `roles/firebaserules.admin` + `roles/datastore.indexAdmin` + `roles/serviceusage.apiKeysViewer` + `roles/serviceusage.serviceUsageViewer`; non assegnare questi privilegi al deployer Hosting per comodità.
-- **NOTE storica, progetto Vercel eliminato:** l'identità Firebase Admin del vecchio backend era separata e richiedeva `firebaseappcheck.appCheckTokens.verify` per i token App Check limited-use (`roles/firebaseappcheck.tokenVerifier` era il ruolo minimo dedicato). Verificare in Google Cloud eventuali ruoli e credenziali rimasti prima di revocarli con autorizzazione specifica; non assegnare nuovi privilegi per ripristinare il backend.
+- **Inventario IAM residuo (solo se pertinente):** l'identità Firebase Admin del vecchio backend era separata e richiedeva `firebaseappcheck.appCheckTokens.verify` per i token App Check limited-use (`roles/firebaseappcheck.tokenVerifier` era il ruolo minimo dedicato). Verificare in Google Cloud eventuali ruoli e credenziali rimasti prima di revocarli con autorizzazione specifica; non assegnare nuovi privilegi per ripristinare il backend.
 
 ## Gate CI specifici ancora obbligatori
 
-- NOTE: il progetto Vercel `logbook` è stato eliminato l'08/12/2026 (readback ID `404`). Nessun Vercel Deployment Check è una prova necessaria per questo progetto; restano bloccanti i gate GitHub/CodeQL e la catena Cloudflare effettiva.
+- MUST: i gate GitHub/CodeQL e la catena Cloudflare effettiva restano bloccanti; nessun controllo di deploy ritirato va ricreato.
 - MUST: non reintrodurre il workflow Firebase Hosting né il manifest di deploy del sito ritirato.
 
 - MUST: Firebase Firestore Production è un workflow separato, parte soltanto dopo lo stesso gate canonico su push a `main`, ricontrolla l'exact SHA e riconcilia sempre lo stato desiderato con il provider live; non usa il commit padre come proxy dell'ultimo stato distribuito.
@@ -202,7 +198,7 @@ Il read-back delle exemption single-field MUST usare la lista esplicita database
 Il confronto MUST tollerare l'omissione JSON di `usesAncestorConfig: false` prevista dalla serializzazione protobuf, ma deve continuare a rifiutare `usesAncestorConfig: true` e qualunque override con indici residui.
 - MUST: il deploy Firestore usa `--only firestore:rules,firestore:indexes`, non usa `--force`, autentica una identità WIF dedicata distinta dall'Hosting deployer e verifica il provider dopo la mutazione.
 - MUST: le action privilegiate dei workflow Cloudflare e Firestore sono pin-nate a commit SHA immutabili; il commento di versione serve solo alla manutenzione/Dependabot.
-- MUST: non reintrodurre Vercel Preview o integrazioni Git per il progetto eliminato. Il test M7 controlla l'assenza dei sorgenti di deploy ritirati; verifiche locali/CI non attestano Cloudflare Production.
+- MUST: preservare M7 e il guardrail dei sorgenti di deployment ritirati; verifiche locali/CI non attestano Cloudflare Production.
 - VERIFY: ruoli IAM Google Cloud e variabili/secret provisionati non sono dimostrati dalla configurazione repository se non esiste IaC/evidenza diretta.
 
 ## Invarianti delle fixture di replica cifrata
@@ -211,7 +207,7 @@ Questi vincoli riguardano soltanto i formati e gli oracoli storici effettivament
 
 **MUST:** i documenti `users/{uid}`, `history_months/{monthId}` e `nutrition_months/{monthId}` nel formato corrente contengono soltanto `_schemaVersion`, `_sync` pubblico (Protocol 3 / clock / writer, con `fields: {}`) e `_sealed` con nonce e payload XChaCha20-Poly1305. Sono cifrati **insieme** business e `_sync.fields` privato, autenticati anche UID, percorso, schema e coordinate causali esterne; qualunque versione ignota, ciphertext invalido, ADK sbagliata o tentativo di leggere plaintext è fail-closed senza alterare il journal. Firestore Rules **possono verificare struttura, controllo replica, owner/consenso ma non il contenuto cifrato**: Zod/integrità e merge semantico devono avvenire dopo la decifratura autentica sul client.
 
-**MUST:** ottenere ADK prima del primissimo `sync_control/state`; `DB.loadCloudPayload` e `readAccountCloudDocument` rifiutano anche documenti root o shard apparentemente vuoti senza una ADK valida. Un documento business in chiaro non è mai una lettura cloud attendibile, nemmeno in test: le fixture di lettura devono riprodurre l'envelope `_sealed` reale. Il backend rifiuta nuove chiavi sopra root/shard/control preesistenti. Replica cloud, backup normale e rights-only richiedono la ADK. Assenza rete, Vercel non disponibile, quota o secret perduto non autorizzano downgrade plaintext né ack: la PWA conserva l'ultima copia e operazioni pendenti nel vault locale. La cancellazione sanitaria può distruggere la ADK solo nella transazione terminale verificata, mai prima dei dati cifrati; il segreto globale v1 richiede copia di sicurezza esterna indipendente e ripristino testato; non presumere che queste prove esistano perché la variabile è configurata nel provider.
+**MUST:** ottenere ADK prima del primissimo `sync_control/state`; `DB.loadCloudPayload` e `readAccountCloudDocument` rifiutano anche documenti root o shard apparentemente vuoti senza una ADK valida. Un documento business in chiaro non è mai una lettura cloud attendibile, nemmeno in test: le fixture di lettura devono riprodurre l'envelope `_sealed` reale. Il backend rifiuta nuove chiavi sopra root/shard/control preesistenti. Replica cloud, backup normale e rights-only richiedono la ADK. Assenza rete, servizio non disponibile, quota o secret perduto non autorizzano downgrade plaintext né ack: la PWA conserva l'ultima copia e operazioni pendenti nel vault locale. La cancellazione sanitaria può distruggere la ADK solo nella transazione terminale verificata, mai prima dei dati cifrati; il segreto globale v1 richiede copia di sicurezza esterna indipendente e ripristino testato; non presumere che queste prove esistano perché la variabile è configurata nel provider.
 
 **MUST per ogni modifica futura al contratto cifrato:** verificare insieme lettura/scrittura root e shard, backup/esportazione diritti dopo revoca, Firestore Rules restrittive, recovery PWA, `verify:m8`/CI equivalente exact-SHA, review e deploy/smoke pertinenti. Merge e CI non dimostrano da soli recuperabilità indipendente delle chiavi, assenza di errori nei flussi autenticati reali o garanzie di riservatezza ulteriori rispetto al modello di minaccia documentato.
 
