@@ -10,7 +10,7 @@ import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBo
 describe('Kinde candidate entry: identity and verified consent', () => {
     it('offers only hosted sign-in after a trusted signed-out read', async () => {
         render(<KindeAccountEntry />);
-        const start = await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        const start = await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         fireEvent.click(start);
         expect(submitKindeHostedSignIn).toHaveBeenCalledTimes(1);
@@ -22,7 +22,7 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         const register = await screen.findByRole('button', { name: 'Registrati', pressed: false });
         fireEvent.click(register);
         expect(screen.getByRole('button', { name: 'Registrati', pressed: true })).toBeDefined();
-        const startRegistration = screen.getByRole('button', { name: 'Registrati con Kinde' });
+        const startRegistration = screen.getByRole('button', { name: 'Crea account' });
         expect(startRegistration.hasAttribute('disabled')).toBe(true);
         fireEvent.click(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' }));
         fireEvent.click(startRegistration);
@@ -39,7 +39,7 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         fireEvent.click(screen.getByRole('button', { name: 'Riprova la verifica' }));
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
     });
 
     it('an unverified email cannot start consent or fitness, but can revoke its session', async () => {
@@ -52,7 +52,7 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
         await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
     });
 
     it('requires all three separate decisions and only trusts the consent readback helper', async () => {

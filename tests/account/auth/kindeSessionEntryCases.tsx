@@ -44,7 +44,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         await screen.findByText(/Sessione Kinde verificata/);
         ctx.setCsrf('B'.repeat(42) + 'A');
         await act(async () => { window.dispatchEvent(new Event('focus')); });
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(screen.getByTestId('kinde-presence').textContent)
             .toBe('signed-out|fitness-blocked|not-guest');
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
@@ -67,7 +67,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         render(<><Observer /><KindeAccountEntry identityOnly /></>, { wrapper: host });
         await screen.findByText(/Sessione Kinde verificata/);
         fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1);
         expect(revokeKindeCandidateSession).toHaveBeenCalledWith(expect.objectContaining({
             expectedCsrfToken: 'A'.repeat(43),
@@ -101,7 +101,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         } finally {
             release();
         }
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(authenticatedIdentitySource.hasReader()).toBe(false);

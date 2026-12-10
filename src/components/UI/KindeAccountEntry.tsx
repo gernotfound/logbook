@@ -225,9 +225,8 @@ function KindeAccountEntryView({
                     <button type="button" className="btn btn-primary"
                         disabled={busy || (authMode === 'register' && !confirmedAdultForRegistration)}
                         onClick={() => { if (authMode === 'login' || confirmedAdultForRegistration) void signIn(authMode); }}>
-                        {authMode === 'login' ? 'Accedi con Kinde' : 'Registrati con Kinde'}
+                        {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
                     </button>
-                    <p className="auth-provider-note">Le credenziali vengono gestite da Kinde, non da TheLogBook.</p>
                     {onLocalGuest && (
                         <>
                             <div className="auth-entry-divider" aria-hidden="true">oppure</div>

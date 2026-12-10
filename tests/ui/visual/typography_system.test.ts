@@ -46,7 +46,7 @@ describe('scala tipografica canonica', () => {
     expect(definitions['--font-size-body']).toBe('0.9375rem');
     expect(definitions['--font-size-control']).toBe('1rem');
     expect(definitions['--font-size-page']).toBe('1.375rem');
-    expect(definitions['--font-size-brand-title']).toBe('2.25rem');
+    expect(definitions['--font-size-brand-title']).toBe('2.5rem');
     const uiSurfaces = fs.readFileSync(path.join(ROOT, 'src/styles/ui-surfaces.css'), 'utf8');
     expect(uiSurfaces).toMatch(/\.auth-entry-title\s*\{[^}]*font-size:\s*var\(--font-size-brand-title\);\s*font-weight:\s*800/);
     const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');

@@ -74,7 +74,7 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         await screen.findByRole('alert');
         expect(screen.queryByText(/Archivio cifrato verificato nel percorso candidato/)).toBeNull();
         await act(async () => { window.dispatchEvent(new Event('focus')); });
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
     });
 
     it('discards consent checked before a replacement cookie even for the same account', async () => {
@@ -120,7 +120,7 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         await screen.findByText(/archivio ospite/);
         expect(readKindeCandidateIdentity).not.toHaveBeenCalled();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
-        expect(screen.queryByRole('button', { name: 'Accedi con Kinde' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Accedi al tuo account' })).toBeNull();
     });
 
     it('an ambiguous consent POST never unlocks the fitness UI', async () => {

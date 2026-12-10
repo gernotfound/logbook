@@ -12,18 +12,20 @@ describe('public Kinde identity-only entry boundary', () => {
         const navigation = await screen.findByRole('navigation', { name: 'Documenti legali' });
         const anchors = Array.from(navigation.querySelectorAll('a'));
         expect(anchors.map(anchor => anchor.getAttribute('href'))).toEqual(['/privacy', '/terms']);
+        expect(screen.getByRole('main').textContent).not.toMatch(/Kinde/i);
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
     });
 
     it('asks for an explicit adult declaration before starting hosted registration, not login', async () => {
         render(<KindeAccountEntry identityOnly />);
         expect(screen.queryByRole('checkbox', { name: /almeno 18 anni/ })).toBeNull();
-        const login = await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        const login = await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(login.hasAttribute('disabled')).toBe(false);
 
         fireEvent.click(screen.getByRole('button', { name: 'Registrati', pressed: false }));
         const checkbox = screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
-        const register = screen.getByRole('button', { name: 'Registrati con Kinde' });
+        const register = screen.getByRole('button', { name: 'Crea account' });
+        expect(screen.getByRole('main').textContent).not.toMatch(/Kinde/i);
         expect(checkbox).toHaveProperty('checked', false);
         expect(register.hasAttribute('disabled')).toBe(true);
         fireEvent.click(register);
@@ -34,11 +36,11 @@ describe('public Kinde identity-only entry boundary', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Accedi', pressed: false }));
         fireEvent.click(screen.getByRole('button', { name: 'Registrati', pressed: false }));
         expect(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' })).toHaveProperty('checked', false);
-        expect(screen.getByRole('button', { name: 'Registrati con Kinde' }).hasAttribute('disabled')).toBe(true);
+        expect(screen.getByRole('button', { name: 'Crea account' }).hasAttribute('disabled')).toBe(true);
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Registrati con Kinde' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Crea account' }));
         expect(submitKindeHostedSignIn).toHaveBeenCalledWith(document, expect.any(Function), 'register');
         expect(submitKindeHostedSignIn).toHaveBeenCalledTimes(1);
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
@@ -56,7 +58,7 @@ describe('public Kinde identity-only entry boundary', () => {
         });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
         fireEvent.click(screen.getByRole('button', { name: 'Riprova la verifica' }));
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
     });
 
@@ -71,7 +73,7 @@ describe('public Kinde identity-only entry boundary', () => {
             expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
             browserWitness.csrf = REPLACEMENT_CSRF;
             await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-            expect(screen.getByRole('button', { name: 'Accedi con Kinde' })).toBeDefined();
+            expect(screen.getByRole('button', { name: 'Accedi al tuo account' })).toBeDefined();
             expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
             expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         } finally { vi.useRealTimers(); }
@@ -114,7 +116,7 @@ describe('public Kinde identity-only entry boundary', () => {
         await act(async () => { await Promise.resolve(); });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
         await act(async () => { finishLogout(); });
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
     });
 
@@ -152,7 +154,7 @@ describe('public Kinde identity-only entry boundary', () => {
         render(<KindeAccountEntry identityOnly />);
         await screen.findByText(/Sessione Kinde verificata/);
         await act(async () => { window.dispatchEvent(new Event('focus')); });
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
@@ -170,7 +172,7 @@ describe('public Kinde identity-only entry boundary', () => {
             window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
         });
 
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
     });
@@ -188,7 +190,7 @@ describe('public Kinde identity-only entry boundary', () => {
         // witness changes. The same witness must coalesce pending probes.
         browserWitness.csrf = REPLACEMENT_CSRF;
         await act(async () => { window.dispatchEvent(new Event('online')); });
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         await act(async () => { releaseOld(verified); });
         expect(screen.queryByText(/Sessione Kinde verificata/)).toBeNull();
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(3);
@@ -197,7 +199,7 @@ describe('public Kinde identity-only entry boundary', () => {
 
     it('coalesces focus and visibility events, and never probes a blocked guest archive', async () => {
         const view = render(<KindeAccountEntry identityOnly />);
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         await act(async () => {
             window.dispatchEvent(new Event('focus'));
             document.dispatchEvent(new Event('visibilitychange'));
