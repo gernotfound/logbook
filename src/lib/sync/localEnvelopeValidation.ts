@@ -273,7 +273,8 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         throw new Error('Registrazione guest senza importazione incompatibile con un trasferimento.');
     }
     const completedSeq = reconciledCompletion?.lastSeq ?? guestKindeD1Acknowledgement?.lastSeq ?? 0;
-    const completedRevision = reconciledCompletion?.d1Revision ?? guestKindeD1Acknowledgement?.revision ?? 0;
+    const completedRevision = reconciledCompletion?.readbackRevision
+        ?? reconciledCompletion?.d1Revision ?? guestKindeD1Acknowledgement?.revision ?? 0;
     const originalGuestReplica = Boolean(guestKindeD1Acknowledgement && replica
         && replica.slot === guestKindeD1Acknowledgement.replica.slot
         && replica.replicaId === guestKindeD1Acknowledgement.replica.replicaId

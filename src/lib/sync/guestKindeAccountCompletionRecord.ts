@@ -12,6 +12,7 @@ const KEYS = [
 export type GuestKindeReconciledCompletion = Readonly<{
     batchId: string;
     d1Revision: number;
+    readbackRevision?: number;
     lastSeq: number;
     guestCiphertextDigest: string;
 }>;
@@ -72,10 +73,14 @@ export function parseGuestKindeAccountCompletion(
         const candidate = r.reconciliation;
         if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) invalid();
         const c = candidate as Record<string, unknown>;
-        if (Object.keys(c).sort().join(',') !== 'batchId,d1Revision,guestCiphertextDigest,lastSeq'
+        if (Object.keys(c).filter(key => key !== 'readbackRevision').sort().join(',')
+            !== 'batchId,d1Revision,guestCiphertextDigest,lastSeq'
             || typeof c.batchId !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(c.batchId)
             || c.batchId === ack.batchId || !Number.isSafeInteger(c.d1Revision)
-            || Number(c.d1Revision) <= ack.revision || !Number.isSafeInteger(c.lastSeq)
+            || Number(c.d1Revision) <= ack.revision
+            || (Object.hasOwn(c, 'readbackRevision') && (!Number.isSafeInteger(c.readbackRevision)
+                || Number(c.readbackRevision) <= Number(c.d1Revision)))
+            || !Number.isSafeInteger(c.lastSeq)
             || c.lastSeq !== ack.lastSeq + 1 || typeof c.guestCiphertextDigest !== 'string'
             || !HEX_256.test(c.guestCiphertextDigest) || c.guestCiphertextDigest === r.guestCiphertextDigest) invalid();
     }

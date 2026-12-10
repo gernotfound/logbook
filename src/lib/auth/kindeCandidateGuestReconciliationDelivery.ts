@@ -8,7 +8,8 @@ import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheck
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
-import { guestKindeReconciliationBatchForRecovery } from '../sync/guestKindeReconciliationBatch';
+import { guestKindeReconciliationBatchForRecovery, materializeGuestKindeAccountCheckpoint }
+    from '../sync/guestKindeReconciliationBatch';
 import { guestKindeCheckpointDigest } from '../sync/guestKindeReconciliationProof';
 import { normalizeGuestImportReadbackBusiness } from '../sync/guestKindeImportBusinessEquivalence';
 import { projectDocuments } from '../sync/documentProjection';
@@ -55,7 +56,8 @@ export async function resumeGuestKindeReconciliationBatch({
         const scan = async (revision: number, lastSeq: number, newSubmission: boolean) => {
             const before = await transport.control();
             const member = before.replicas[replica.slot];
-            if (!current() || before.uid !== original.uid || before.revision !== revision
+            if (!current() || before.uid !== original.uid || before.revision < revision
+                || (newSubmission && before.revision !== revision)
                 || before.fenceEpoch !== original.fenceEpoch || before.consentRevision !== original.consentRevision
                 || !member || member.status !== 'active' || member.replicaId !== replica.replicaId
                 || member.generation !== replica.generation || member.lastSeq !== lastSeq
@@ -68,7 +70,7 @@ export async function resumeGuestKindeReconciliationBatch({
             );
             await verifyAccess();
             const after = await transport.control();
-            if (!current() || !equal(before, after) || checkpoint.revision !== revision
+            if (!current() || !equal(before, after) || checkpoint.revision !== before.revision
                 || checkpoint.fenceEpoch !== original.fenceEpoch) throw new KindeCandidateBoundaryError();
             return checkpoint;
         };
@@ -100,25 +102,48 @@ export async function resumeGuestKindeReconciliationBatch({
         // independent complete scan to distinguish an ACK from recovery success.
         const savedBatch = guestKindeReconciliationBatchForRecovery(saved)!;
         const receiptRevision = savedBatch.receiptRevision!;
-        const checkpoint = await scan(receiptRevision, marker.lastSeq, false);
+        const floor = savedBatch.verifiedRevision ?? receiptRevision;
+        const checkpoint = await scan(floor, marker.lastSeq, false);
         const wanted = projectDocuments(saved.data, catalog);
         const baseline = projectDocuments(saved.baseline, catalog);
-        const durable = saved.syncMetaByDocument;
-        if (wanted.size !== baseline.size || [...wanted].some(([path, value]) => !equal(value, baseline.get(path)))
-            || checkpoint.documents.size !== Object.keys(durable).length
-            || [...wanted.keys()].some(path => !checkpoint.documents.has(path))) throw new KindeCandidateBoundaryError();
-        for (const [path, document] of checkpoint.documents) {
-            const target = wanted.get(path) ?? {};
-            if (!equal(parseSyncMeta(document.sync), durable[path])
-                || !equal(normalizeGuestImportReadbackBusiness(path, document.business, target), target)) {
-                throw new KindeCandidateBoundaryError();
+        if (wanted.size !== baseline.size || [...wanted].some(([path, value]) => !equal(value, baseline.get(path)))) {
+            throw new KindeCandidateBoundaryError();
+        }
+        let materialized: Partial<Pick<LocalEnvelope,
+            'data' | 'baseline' | 'clock' | 'syncMetaByDocument' | 'completeMonths'>> = {};
+        if (checkpoint.revision > floor) {
+            const { baseline, clock, syncMetaByDocument, completeMonths } =
+                materializeGuestKindeAccountCheckpoint(saved, checkpoint, catalog);
+            materialized = { data: baseline, baseline, clock, syncMetaByDocument, completeMonths };
+        } else {
+            const durable = saved.syncMetaByDocument;
+            if (checkpoint.documents.size !== Object.keys(durable).length
+                || [...wanted.keys()].some(path => !checkpoint.documents.has(path))) throw new KindeCandidateBoundaryError();
+            for (const [path, document] of checkpoint.documents) {
+                const target = wanted.get(path) ?? {};
+                if (!equal(parseSyncMeta(document.sync), durable[path])
+                    || !equal(normalizeGuestImportReadbackBusiness(path, document.business, target), target)) {
+                    throw new KindeCandidateBoundaryError();
+                }
             }
         }
         await assertWitnesses(saved);
-        if (savedBatch.verifiedRevision === receiptRevision) return saved;
-        const next = { ...saved, revision: saved.revision + 1,
-            guestKindeReconciliationBatch: { ...saved.guestKindeReconciliationBatch!, verifiedRevision: receiptRevision } };
+        if (savedBatch.verifiedRevision === checkpoint.revision) return saved;
+        const next: LocalEnvelope = { ...saved, ...materialized, revision: saved.revision + 1 };
+        if (saved.guestKindeCompletion?.reconciliation) {
+            // Completion can already be durable while the browser is still
+            // in guest mode after an interrupted pivot. Keep the receipt and
+            // advance only the readback evidence with the adopted baseline.
+            next.guestKindeCompletion = {
+                ...saved.guestKindeCompletion,
+                documentCount: checkpoint.documents.size,
+                reconciliation: { ...saved.guestKindeCompletion.reconciliation, readbackRevision: checkpoint.revision },
+            };
+        } else {
+            next.guestKindeReconciliationBatch = { ...savedBatch, verifiedRevision: checkpoint.revision };
+        }
         if (!Number.isSafeInteger(next.revision)) throw new KindeCandidateBoundaryError();
+        validateLocalEnvelope(next, owner);
         await updateArchiveRecord<LocalEnvelope>(owner, raw => {
             if (!current() || !equal(validateLocalEnvelope(raw, owner), saved)) throw new KindeCandidateBoundaryError();
             return next;

@@ -451,7 +451,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
 
-    it.each([false, true])('recovers the exact receipt and verifies primary data after a lost response (advanced=%s)', async advanced => {
+    it.each(['same', 'before', 'after-receipt', 'after-pivot-crash'] as const)(
+        'recovers the exact receipt and verifies primary data after a lost response (%s)', async advanceAt => {
         const f = await divergentAccount();
         await reopenKindeGuestViewForReconciliation(f.request);
         const initial = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
@@ -465,7 +466,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         const month = 'history_months/2026-12';
         const peer = { ...f.control.replicas.s00,
             replicaId: 'independent-test-replica', lastSeq: 1 };
-        if (advanced) {
+        let peerActive = false;
+        const advancePeer = () => {
             const original = f.documents.get(month)!;
             const peerWorkout = { ...(original.business['guest-workout'] as object), id: 'peer-workout' };
             const after = { ...original.business, 'peer-workout': peerWorkout };
@@ -479,15 +481,17 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             adk.fill(0);
             revision++;
             documents.set(month, { path: month, revision, document: edited.sealedDocuments.get(month)! });
-        }
-        const originalCloudMonth = structuredClone(documents.get(month));
+            peerActive = true;
+        };
+        if (advanceAt === 'before') advancePeer();
         const stageRevision = revision;
+        const receiptRevision = stageRevision + 1;
         f.controlRead.mockImplementation(async () => ({
             ...f.control, revision, replicas: { s00: { ...f.control.replicas.s00, lastSeq },
-                ...(advanced ? { s01: peer } : {}) },
+                ...(peerActive ? { s01: peer } : {}) },
         }));
         f.receipt.mockImplementation(async batch => committed && equal(committed, batch) && allowReceipt
-            ? { revision, lastSeq } : null);
+            ? { revision: receiptRevision, lastSeq } : null);
         f.commit.mockImplementationOnce(async (batch, csrf) => {
             expect(csrf).toBe(cookie().split('=')[1]);
             expect(batch.expectedRevision).toBe(revision);
@@ -535,12 +539,31 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         allowReceipt = true;
         const reloaded = await unlockVaultForOwner('guest');
         try {
+            if (advanceAt === 'after-receipt') {
+                advancePeer();
+                // An authenticated but older root cannot erase the causal
+                // witness from the exact confirmation just recovered.
+                const committedRoot = documents.get('')!;
+                const staleRoot = f.committed.documents.find(item => item.path === '')!;
+                documents.set('', { ...staleRoot, revision: f.control.revision });
+                try {
+                    await expect(inspectKindeGuestReconciliationCandidate({
+                        ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                    })).rejects.toThrow(/Dati D1 non riproducibili/);
+                } finally { documents.set('', committedRoot); }
+                const afterRejectedRead = await inspectKindeGuestReconciliationCandidate({
+                    ...request, send: mockedAccess(true, 2),
+                });
+                expect(afterRejectedRead.reconciliationBatch).toMatchObject({ batchId, receiptRevision });
+                expect(afterRejectedRead.reconciliationBatch?.verifiedRevision).toBeUndefined();
+                expect(f.commit).toHaveBeenCalledTimes(2);
+            }
             const result = await inspectKindeGuestReconciliationCandidate({
                 ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
             });
             expect(result.reconciliationReadbackCurrent).toBe(true);
             expect(result.reconciliationBatch).toMatchObject({
-                batchId, receiptRevision: revision, verifiedRevision: revision,
+                batchId, receiptRevision, verifiedRevision: revision,
             });
             const historical = await inspectKindeGuestReconciliationCandidate({
                 ...request, send: mockedAccess(true, 2),
@@ -556,9 +579,11 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(saved.cloudflareDelivery).toBeUndefined();
             expect(saved.data.profile?.height).toBe('184');
             expect(saved.baseline.profile?.height).toBe('184');
-            expect(saved.data.history?.some(item => item.id === 'peer-workout')).toBe(advanced);
-            expect(saved.baseline.history?.some(item => item.id === 'peer-workout')).toBe(advanced);
-            expect(documents.get(month)).toEqual(originalCloudMonth);
+            expect(saved.data.history?.some(item => item.id === 'peer-workout')).toBe(peerActive);
+            expect(saved.baseline.history?.some(item => item.id === 'peer-workout')).toBe(peerActive);
+            const decodedMonth = readAccountCloudDocument(documents.get(month)!.document,
+                'synthetic readback', principal.uid, month, new Uint8Array(32).fill(37));
+            expect(Object.hasOwn(decodedMonth.business, 'peer-workout')).toBe(peerActive);
             expect(saved.guestKindeCompletion).toBeUndefined();
             const beforeConsent = await get('logbook:v2:' + OWNER);
             expect(await advanceLocalConsentRevisionIfClean(OWNER, 2, () => true)).toBe(false);
@@ -591,6 +616,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 })).rejects.toThrow(/Browser storage write failed/);
                 expect(localStorage.getItem('logbook_is_guest')).toBe('true');
             } finally { storageWrite.mockImplementation(setItem); }
+            if (advanceAt === 'after-pivot-crash') advancePeer();
             const result = await inspectKindeGuestReconciliationCandidate({
                 ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
                 selectAccountAfterReadback: true,
@@ -603,8 +629,17 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         });
         expect(completion).toMatchObject({
             batchId: f.committed.batchId, d1Revision: f.control.revision,
-            reconciliation: { batchId, d1Revision: revision, lastSeq },
+            reconciliation: { batchId, d1Revision: receiptRevision, lastSeq },
         });
+        expect(completion?.reconciliation?.readbackRevision).toBe(
+            revision > receiptRevision ? revision : undefined,
+        );
+        const completedGrant = await unlockVaultForOwner(OWNER);
+        try {
+            const saved = (await readLocal(OWNER))!;
+            expect(saved.data.history?.some(item => item.id === 'peer-workout')).toBe(peerActive);
+            expect(saved.baseline.history).toEqual(saved.data.history);
+        } finally { completedGrant.release(); }
         expect(f.commit).toHaveBeenCalledTimes(2);
         expect(await get(guestKey)).toBe(f.lateGuestCopy);
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);

@@ -52,7 +52,8 @@ export async function finalizeAndSelectReconciledGuestAccount({
     const imported = account.guestKindeImport;
     const ramIsClean = () => guestRamIsClean(source, guestSession);
     if (!current() || !ramIsClean() || !marker || marker.verifiedRevision === undefined
-        || marker.verifiedRevision !== marker.receiptRevision || !original || !imported || !proof
+        || marker.receiptRevision === undefined || marker.verifiedRevision < marker.receiptRevision
+        || !original || !imported || !proof
         || proof.guestCiphertextDigest === originalEscrowDigest || account.pending.length || account.cloudflareDelivery
         || account.cloudIntegrityFence || account.cloudflareReplicaClaim
         || account.cloudflareReplicaRetirement || account.cloudflareReplicaCancellation) {
@@ -64,7 +65,8 @@ export async function finalizeAndSelectReconciledGuestAccount({
         const completion = completionForReadback({
             imported, ack: original, guestCiphertextDigest: originalEscrowDigest,
             documentCount: Object.keys(account.syncMetaByDocument).length,
-            reconciliation: { batchId: marker.batchId, d1Revision: marker.verifiedRevision,
+            reconciliation: { batchId: marker.batchId, d1Revision: marker.receiptRevision,
+                ...(marker.verifiedRevision > marker.receiptRevision ? { readbackRevision: marker.verifiedRevision } : {}),
                 lastSeq: marker.lastSeq, guestCiphertextDigest: proof.guestCiphertextDigest },
         });
         const { guestKindeReconciliationBatch: _pending, ...rest } = account;

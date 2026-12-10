@@ -80,7 +80,7 @@ export function KindeCandidateGuestReconciliationPanel({
                 <>
                     <p role="status">{businessComparison.reconciliationBatch.verifiedRevision !== undefined
                         ? (businessComparison.reconciliationReadbackCurrent
-                            ? 'Modifiche confermate con ricevuta D1 e rilettura completa. Le copie originali restano protette.'
+                            ? 'Ricevuta D1 confermata e archivio account riletto. Le copie originali restano protette.'
                             : 'Precedente rilettura D1 salvata nel vault: da riconfermare. Le copie originali restano protette.')
                         : businessComparison.reconciliationBatch.receiptRevision !== undefined
                             ? 'Ricevuta D1 salvata; rilettura completa da riconfermare.'
