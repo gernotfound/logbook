@@ -6,7 +6,9 @@ const WORKER_STATE_RECHECK_MS = 500;
 const UPDATE_TIMEOUT_MESSAGE = 'Il browser non ha completato l’aggiornamento. Riprova; se il problema persiste, riapri TheLogBook senza cancellare i dati.';
 export type PWAUpdatePhase = 'downloading' | 'installing' | 'activating' | 'verifying';
 
-function waitForWorkerStateChange(worker: ServiceWorker, timeoutMs: number, signal?: AbortSignal): Promise<void> {
+function waitForWorkerStateChange(
+  worker: ServiceWorker, timeoutMs: number, signal?: AbortSignal, registration?: ServiceWorkerRegistration,
+): Promise<void> {
   throwIfCancelled(signal);
   if (worker.state === 'installed' || worker.state === 'activated' || worker.state === 'redundant') {
     return Promise.resolve();
@@ -26,7 +28,10 @@ function waitForWorkerStateChange(worker: ServiceWorker, timeoutMs: number, sign
       else resolve();
     };
     const handleStateChange = () => {
-      if (worker.state === 'installed' || worker.state === 'activated' || worker.state === 'redundant') finish();
+      // A replacement may detach the previous installing worker before its
+      // terminal state is observable. Stop observing that obsolete target.
+      if (worker.state === 'installed' || worker.state === 'activated' || worker.state === 'redundant'
+        || (registration && registration.installing !== worker)) finish();
     };
     const onAbort = () => finish(new DOMException('Aggiornamento annullato.', 'AbortError'));
     // WebKit can deliver lifecycle events late. Re-read the same worker's
@@ -67,7 +72,7 @@ export async function checkForWaitingServiceWorker(
   if (!candidate) return false;
 
   onInstalling?.();
-  await waitForWorkerStateChange(candidate, timeoutMs, signal);
+  await waitForWorkerStateChange(candidate, timeoutMs, signal, registration);
   throwIfCancelled(signal);
   return Boolean(registration.waiting);
 }
@@ -420,7 +425,7 @@ async function applyPWAUpdateAttempt(
                 const installing = registration!.installing;
                 if (installing) {
                   options.onPhase?.('installing');
-                  await waitForWorkerStateChange(installing, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal);
+                  await waitForWorkerStateChange(installing, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal, registration);
                 }
               } else {
                 await checkForWaitingServiceWorker(

@@ -78,6 +78,26 @@ describe('PWA update settling', () => {
     expect(registration.update).not.toHaveBeenCalled();
   });
 
+  it('discovers a replacement waiting worker even when the detached installer never reports a terminal state', async () => {
+    vi.useFakeTimers();
+    try {
+      const obsolete = new FakeServiceWorker();
+      const replacement = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState });
+      const registration = {
+        waiting: null as FakeServiceWorker | null, installing: obsolete as FakeServiceWorker | null,
+        update: vi.fn(),
+      };
+      const pending = checkForWaitingServiceWorker(registration as unknown as ServiceWorkerRegistration, 5_000);
+      registration.installing = null;
+      registration.waiting = replacement;
+      await vi.advanceTimersByTimeAsync(500);
+      await expect(pending).resolves.toBe(true);
+      expect(obsolete.state).toBe('installing');
+      expect(registration.update).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('settles a stalled installation at the timeout rather than hanging the update screen', async () => {
     vi.useFakeTimers();
     try {
