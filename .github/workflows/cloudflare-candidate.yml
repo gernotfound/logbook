@@ -333,12 +333,12 @@ jobs:
             --write-out '%{http_code}' --header "Origin: ${CLOUDFLARE_APP_ORIGIN}" \
             --data '' "${CLOUDFLARE_APP_ORIGIN}/api/auth/session")"
           test "${session_status}" = 401 || { echo "Unexpected signed-out session response: ${session_status}"; exit 1; }
-          for path in /api/auth/kinde/unapproved /v1/cloud-key/sync /v1/consent/status; do
+          for path in /api/auth/kinde/unapproved; do
             status="$(curl --silent --show-error --output /tmp/kinde-isolation-probe \
               --write-out '%{http_code}' "${CLOUDFLARE_APP_ORIGIN}${path}")"
             test "${status}" = 404 || { echo "Unexpected exposed API route ${path}: ${status}"; exit 1; }
           done
           # Anonymous GET/HEAD probes of every reviewed D1 route; never issue
           # a live POST, cookie or authenticated health request from CI.
-          node scripts/verify-cloudflare-closed-fitness-routes.mjs
-          echo 'thelogbook.me assets + OAuth-only ingress verified; live Kinde/health flows require separate runtime gates'
+          node scripts/verify-cloudflare-fitness-ingress.mjs
+          echo 'thelogbook.me assets + selected ingress mode verified; live Kinde/health flows require separate runtime gates'

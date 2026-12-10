@@ -215,7 +215,7 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
 /**
  * Private synthetic candidate transport used by internal isolated fixtures.
  * It cannot publish routes: the sole deployed frontend entrypoint uses the
- * strict public-admission variant below and still hard-404s fitness.
+ * strict public-admission variant below; the reviewed release mode controls ingress.
  */
 export function routeCandidateFirstPartyApi(request, env, options = {}) {
   return routeFirstPartyCandidate(request, env, {
@@ -232,8 +232,8 @@ export function routePilotAdmittedFirstPartyApi(request, env, options = {}) {
   });
 }
 
-/** Public account admission uses a version-distinct private witness; routing
- * remains closed in auth-proxy until the coordinated functional cutover. */
+/** Public account admission uses a version-distinct private witness. The
+ * public ingress selects this path only through the reviewed release mode. */
 export function routePublicFitnessFirstPartyApi(request, env, options = {}) {
   return routeFirstPartyCandidate(request, env, {
     enforcePublicSessionLimit: options.enforcePublicSessionLimit === true,

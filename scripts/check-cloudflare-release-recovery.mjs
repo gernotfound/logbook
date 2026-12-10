@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import publicFitnessCutover from '../config/public-fitness-cutover.json' with { type: 'json' };
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inspectIdentityRecoveryPhase } from './check-cloudflare-recovery-phase-d1.mjs';
@@ -7,7 +8,7 @@ import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-prov
 import { verifyRecoveryPinAttestation } from './verify-cloudflare-recovery-pin-attestation.mjs';
 
 export async function verifyReleaseRecovery({ target, beforeWorkerDeploy = false,
-  env = process.env, request = fetch }) {
+  env = process.env, request = fetch, fitnessEnabled = publicFitnessCutover.mode === 'fitness' }) {
   assert.ok(['api', 'kinde', 'frontend'].includes(target)
     && !(target === 'frontend' && beforeWorkerDeploy), 'invalid Recovery release check target');
 
@@ -27,6 +28,9 @@ export async function verifyReleaseRecovery({ target, beforeWorkerDeploy = false
 
   assert.ok(!admission || admission === 'enabled', 'invalid public fitness admission expectation');
   const publicFitnessAdmission = admission === 'enabled';
+  assert.ok(typeof fitnessEnabled === 'boolean', 'invalid public fitness release mode');
+  assert.ok(target !== 'frontend' || !fitnessEnabled || publicFitnessAdmission,
+    'fitness frontend requires active public account admission');
   assert.ok(!publicFitnessAdmission || hasPinConfiguration,
     'public fitness admission requires independently signed Recovery configuration');
 

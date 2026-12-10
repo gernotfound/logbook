@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import handler from '../../cloudflare/auth-proxy.mjs';
+import handler, { createPublicAuthProxy } from '../../cloudflare/auth-proxy.mjs';
+import publicFitnessCutover from '../../config/public-fitness-cutover.json' with { type: 'json' };
 import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
-import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy } from '../../cloudflare/api-route-policy.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy, requiresCandidatePilotAdmission, PUBLIC_FITNESS_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, PUBLIC_FITNESS_RECHECK_VALUE } from '../../cloudflare/api-route-policy.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
 const req = (path, init) => new Request(ORIGIN + path, init);
+const closedFrontend = createPublicAuthProxy({ fitnessEnabled: false });
 
 void test('retired Firebase Hosting helpers and all other unsupported URLs never reach an upstream', async () => {
   const savedFetch = globalThis.fetch;
@@ -61,7 +63,7 @@ void test('retired test gateway denies all D1 URLs regardless of method, session
   };
   for (const path of PUBLIC_D1_ROUTES) {
     for (const method of ['POST', 'GET', 'HEAD', 'OPTIONS', 'DELETE']) {
-      const response = await handler.fetch(req(path, { method,
+      const response = await closedFrontend.fetch(req(path, { method,
         headers: { Origin: ORIGIN, Cookie: '__Host-logbook_session=synthetic' } }), env);
       assert.equal(response.status, 404, `${method} ${path}`);
       assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -71,14 +73,14 @@ void test('retired test gateway denies all D1 URLs regardless of method, session
   assert.equal(upstreamCalls, 0);
 });
 
-void test('deployed default denies every D1 route before reaching a private binding', async () => {
+void test('closed release denies every D1 route before reaching a private binding', async () => {
   let forwarded = 0;
   const backend = { fetch: async () => { forwarded++; return new Response(null, {
     status: 204, headers: { 'Cache-Control': 'no-store' },
   }); } };
   for (const flag of [undefined, 'disabled', 'true', 'Enabled', 'enabled']) {
     for (const path of PUBLIC_D1_ROUTES) {
-      const response = await handler.fetch(req(path, {
+      const response = await closedFrontend.fetch(req(path, {
         method: 'POST', headers: { Origin: ORIGIN },
       }), { APP_ORIGIN: ORIGIN, D1_GATEWAY_ENABLED: flag, D1_API: backend });
       assert.equal(response.status, 404, path + ' flag=' + flag);
@@ -150,4 +152,64 @@ void test('session failures propagate without fallback to a third-party provider
   }), env);
   assert.equal(response.status, 401);
   assert.equal(response.headers.get('cache-control'), 'no-store');
+});
+
+void test('fitness ingress uses v2 admission, rejects wrong methods, and never grants a browser stamp', async () => {
+  const frontend = createPublicAuthProxy({ fitnessEnabled: true });
+  const calls = [];
+  let allow = false;
+  const env = { APP_ORIGIN: ORIGIN, D1_API: { async fetch(request) {
+    calls.push(request);
+    if (new URL(request.url).pathname === PUBLIC_FITNESS_ATTESTATION_PATH) {
+      assert.equal(request.body, null);
+      assert.equal(request.headers.has(CANDIDATE_PILOT_RECHECK_HEADER), false);
+      return new Response(null, { status: allow ? 204 : 401, headers: { 'cache-control': 'no-store' } });
+    }
+    return new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } });
+  } } };
+  for (const path of PUBLIC_D1_ROUTES) {
+    for (const method of ['GET', 'HEAD']) {
+      assert.equal((await frontend.fetch(req(path, { method }), env)).status, 405);
+    }
+  }
+  assert.equal(calls.length, 0);
+  for (const path of PUBLIC_D1_ROUTES.filter(requiresCandidatePilotAdmission)) {
+    const request = () => req(path, { method: 'POST', headers: { origin: ORIGIN,
+      [CANDIDATE_PILOT_RECHECK_HEADER]: 'browser-forged' } });
+    allow = false;
+    calls.length = 0;
+    assert.equal((await frontend.fetch(request(), env)).status, 401);
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0].url).pathname, PUBLIC_FITNESS_ATTESTATION_PATH);
+    assert.equal(calls[0].headers.get('x-original-route'), path);
+    allow = true;
+    calls.length = 0;
+    assert.equal((await frontend.fetch(request(), env)).status, 200);
+    assert.equal(calls.length, 2);
+    assert.equal(new URL(calls[1].url).pathname, path);
+    assert.equal(calls[1].headers.get(CANDIDATE_PILOT_RECHECK_HEADER), PUBLIC_FITNESS_RECHECK_VALUE);
+  }
+  for (const path of PUBLIC_D1_ROUTES.filter(path => !requiresCandidatePilotAdmission(path))) {
+    calls.length = 0;
+    assert.equal((await frontend.fetch(req(path, { method: 'POST', headers: { origin: ORIGIN,
+      [CANDIDATE_PILOT_RECHECK_HEADER]: 'browser-forged' } }), env)).status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].headers.has(CANDIDATE_PILOT_RECHECK_HEADER), false);
+  }
+  calls.length = 0;
+  assert.equal((await frontend.fetch(req(PUBLIC_FITNESS_ATTESTATION_PATH, { method: 'POST', headers: { origin: ORIGIN } }), env)).status, 404);
+  assert.equal(calls.length, 0);
+});
+
+void test('the deployed handler follows the source release mode, never the incoming environment', async () => {
+  const blocked = () => { throw Error('GET/HEAD must not reach a private binding'); };
+  for (const path of PUBLIC_D1_ROUTES) {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await handler.fetch(req(path, { method }), {
+        APP_ORIGIN: ORIGIN, D1_API: { fetch: blocked }, CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
+      });
+      assert.equal(response.status, publicFitnessCutover.mode === 'fitness' ? 405 : 404);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+  }
 });

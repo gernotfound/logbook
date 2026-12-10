@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
-import { verifyClosedFitnessIngress } from '../../scripts/verify-cloudflare-closed-fitness-routes.mjs';
+import { verifyFitnessIngress } from '../../scripts/verify-cloudflare-fitness-ingress.mjs';
 
 const origin = 'https://thelogbook.me';
 const closed = () => new Response(null, {
@@ -10,7 +10,7 @@ const closed = () => new Response(null, {
 
 void test('C0/C4 release smoke traverses every reviewed fitness route without credentials or mutations', async () => {
   const calls = [];
-  const result = await verifyClosedFitnessIngress({ request: async request => {
+  const result = await verifyFitnessIngress({ fitnessEnabled: false, request: async request => {
     calls.push(request);
     assert.ok(['GET', 'HEAD'].includes(request.method));
     assert.equal(request.credentials, 'omit');
@@ -46,20 +46,40 @@ void test('C0/C4 release smoke rejects exposed routes, redirects and ambiguous 4
   ];
   for (const response of examples) {
     let count = 0;
-    await assert.rejects(() => verifyClosedFitnessIngress({
+    await assert.rejects(() => verifyFitnessIngress({ fitnessEnabled: false,
       request: async () => { count++; return response; },
     }));
     assert.equal(count, 1, 'stop on first failed route; do not continue the probe');
   }
-  await assert.rejects(() => verifyClosedFitnessIngress({
+  await assert.rejects(() => verifyFitnessIngress({ fitnessEnabled: false,
     request: async () => { throw Error('provider is unreachable'); },
   }), /provider is unreachable/);
 });
 
 void test('C0/C4 release smoke cannot be redirected to another domain', async () => {
   let called = false;
-  await assert.rejects(() => verifyClosedFitnessIngress({
+  await assert.rejects(() => verifyFitnessIngress({ fitnessEnabled: false,
     origin: 'https://evil.invalid', request: async () => { called = true; return closed(); },
   }), /reviewed production origin/);
   assert.equal(called, false);
+});
+
+void test('fitness mode accepts only anonymous GET/HEAD 405 for every reviewed POST endpoint', async () => {
+  const calls = [];
+  const denied = () => new Response(null, { status: 405, headers: { 'cache-control': 'no-store' } });
+  const result = await verifyFitnessIngress({ fitnessEnabled: true, request: async request => {
+    calls.push(request);
+    assert.equal(request.credentials, 'omit');
+    assert.equal(request.body, null);
+    assert.equal(request.headers.get('cookie'), null);
+    assert.ok(['GET', 'HEAD'].includes(request.method));
+    return denied();
+  } });
+  assert.equal(result.outcome, 'anonymous-get-head-method-denied');
+  assert.equal(calls.length, PUBLIC_D1_ROUTES.length * 2);
+  for (const response of [closed(), new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } }),
+    new Response(null, { status: 405, headers: { 'cache-control': 'max-age=300' } }),
+    new Response(null, { status: 405, headers: { 'cache-control': 'no-store', 'set-cookie': 'x=1' } })]) {
+    await assert.rejects(verifyFitnessIngress({ fitnessEnabled: true, request: async () => response }));
+  }
 });

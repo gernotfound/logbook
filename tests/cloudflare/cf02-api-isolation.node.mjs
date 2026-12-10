@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateIsolatedWorkers, validateIsolatedKindeCandidate } from '../../scripts/check-cloudflare-api-isolation.mjs';
-import publicEntry from '../../cloudflare/auth-proxy.mjs';
+import publicEntry, { createPublicAuthProxy } from '../../cloudflare/auth-proxy.mjs';
 import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { githubApiArgs } from '../../scripts/cloudflare-private-deploy-plan.mjs';
 import { registerPrivateDeploymentPathTests } from './api-isolation-deployment-path-cases.mjs';
@@ -80,8 +80,9 @@ void test('public identity-only ingress cannot reach either private admission pr
     CF07_PILOT_OWNER_SHA256: 'a'.repeat(64),
     CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
   };
+  const identityEntry = createPublicAuthProxy({ fitnessEnabled: false });
   for (const path of [...PUBLIC_D1_ROUTES, '/__internal/pilot-authorize', '/__internal/fitness-authorize', '/v1/sync/hidden']) {
-    const response = await publicEntry.fetch(new Request('https://thelogbook.me' + path, {
+    const response = await identityEntry.fetch(new Request('https://thelogbook.me' + path, {
       method: 'POST', headers: {
         origin: 'https://thelogbook.me',
         'content-type': 'application/json',
@@ -94,6 +95,17 @@ void test('public identity-only ingress cannot reach either private admission pr
     assert.equal(response.headers.get('cache-control'), 'no-store', path);
   }
   assert.equal(forwarded, 0, 'no private Worker should receive a hidden fitness request');
+  for (const entry of [publicEntry, createPublicAuthProxy({ fitnessEnabled: true })]) {
+    for (const path of ['/__internal/pilot-authorize', '/__internal/fitness-authorize', '/v1/sync/hidden']) {
+      const response = await entry.fetch(new Request('https://thelogbook.me' + path, {
+        method: 'POST', headers: { origin: 'https://thelogbook.me', 'x-logbook-private-pilot-recheck': 'v2' },
+        body: '{}',
+      }), env);
+      assert.equal(response.status, 404, path);
+      assert.equal(response.headers.get('cache-control'), 'no-store', path);
+    }
+  }
+  assert.equal(forwarded, 0, 'hidden proof routes are unreachable in both modes');
 });
 
 void test('isolated Workers share the approved EU app and independent Recovery D1 via private binding', () => {

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import erasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { createKindeErasureProviderRuntime } from '../../cloudflare/jobs/kinde-erasure-provider-runtime.mjs';
 import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasure-target.mjs';
 import { validateErasureCandidate } from '../../scripts/check-cloudflare-erasure-candidate.mjs';
+import { verifyErasureBootstrapAbsent, verifyPrivateErasureWorker } from '../../scripts/verify-cloudflare-erasure-provider.mjs';
 
 const candidate = JSON.parse(readFileSync('cloudflare/jobs/wrangler.isolated.jsonc', 'utf8'));
 const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
@@ -134,6 +136,21 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
     KINDE_ERASURE_KEY_B64: Buffer.alloc(32, 7).toString('base64'),
     KINDE_ERASURE_KEY_ID: 'synthetic-v1',
   };
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const unrelated = await generateKeyPair('RS256');
+  const keySet = createLocalJWKSet({ keys: [
+    { ...await exportJWK(publicKey), kid: 'management-fixture', alg: 'RS256', use: 'sig' },
+  ] });
+  const now = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: config.KINDE_ISSUER, aud: [config.KINDE_ISSUER + '/api'],
+    azp: config.KINDE_MANAGEMENT_CLIENT_ID, gty: ['client_credentials'],
+    scope: 'delete:users read:users', scp: ['read:users', 'delete:users'],
+    iat: now - 1, exp: now + 3600,
+  };
+  const signToken = (changes = {}, signer = privateKey) => new SignJWT({ ...claims, ...changes })
+    .setProtectedHeader({ alg: 'RS256', kid: 'management-fixture' }).sign(signer);
+  const validToken = await signToken();
   let calls = 0;
   const get = async (request) => {
     calls += 1;
@@ -145,10 +162,10 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
     assert.equal(params.get('audience'), config.KINDE_ISSUER + '/api');
     assert.equal(params.get('grant_type'), 'client_credentials');
     assert.equal(params.get('scope'), 'read:users delete:users');
-    return Response.json({ token_type: 'Bearer', scope: 'delete:users read:users',
-      expires_in: 3600, access_token: 'synthetic.scoped.token' });
+    // The documented successful Kinde envelope does not require scope.
+    return Response.json({ token_type: 'Bearer', expires_in: 3600, access_token: validToken });
   };
-  const runtime = await createKindeErasureProviderRuntime(config, get);
+  const runtime = await createKindeErasureProviderRuntime(config, get, keySet);
   assert.equal(calls, 0);
   const subject = 'kp_synthetic-provider-only';
   const uid = await deriveKindeOwnerId(config.KINDE_ISSUER, subject);
@@ -156,16 +173,32 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
   const enrolled = createKindeErasureTargetCodec({ issuer: config.KINDE_ISSUER,
     keyId: config.KINDE_ERASURE_KEY_ID, key });
   assert.equal(await runtime.codec.open(uid, await enrolled.seal({ uid, subject })), subject);
-  assert.equal(await runtime.accessToken(), 'synthetic.scoped.token');
+  assert.equal(await runtime.accessToken(), validToken);
   assert.equal(calls, 1);
+  const acceptedWithScope = await createKindeErasureProviderRuntime(config, async () =>
+    Response.json({ token_type: 'Bearer', expires_in: 3600, access_token: validToken,
+      scope: 'read:users delete:users' }), keySet);
+  assert.equal(await acceptedWithScope.accessToken(), validToken);
+  const envelope = { token_type: 'Bearer', expires_in: 3600, access_token: validToken };
   for (const body of [
-    { token_type: 'Bearer', scope: 'read:users', expires_in: 3600, access_token: 'token' },
-    { token_type: 'Bearer', scope: 'read:users delete:users update:users', expires_in: 3600, access_token: 'token' },
-    { token_type: 'Bearer', scope: 'read:users delete:users', expires_in: 30, access_token: 'token' },
-    { token_type: 'Bearer', scope: '', expires_in: 3600, access_token: 'token' },
-    { token_type: 'Bearer', scope: 'read:users delete:users', expires_in: 3600, access_token: 'header\ninjection' },
+    { ...envelope, scope: 'read:users' },
+    { ...envelope, scope: 'read:users delete:users update:users' },
+    { ...envelope, expires_in: 30 },
+    { ...envelope, scope: '' },
+    { ...envelope, access_token: 'header\ninjection' },
+    { ...envelope, access_token: await signToken({}, unrelated.privateKey) },
+    ...await Promise.all([
+      { scope: 'read:users' }, { scope: 'read:users delete:users update:users' },
+      { scope: 'read:users read:users' }, { scope: undefined },
+      { azp: 'another-application' }, { iss: 'https://other.kinde.com' },
+      { aud: [config.KINDE_ISSUER + '/api/v1'] },
+      { aud: [...claims.aud, 'https://unrelated.invalid/api'] },
+      { gty: ['authorization_code'] }, { gty: ['client_credentials', 'authorization_code'] },
+      { org_code: 'org_fixture' }, { exp: now - 30 }, { iat: now + 60 },
+      { exp: undefined }, { iat: undefined },
+    ].map(async change => ({ ...envelope, access_token: await signToken(change) }))),
   ]) {
-    const bad = await createKindeErasureProviderRuntime(config, async () => Response.json(body));
+    const bad = await createKindeErasureProviderRuntime(config, async () => Response.json(body), keySet);
     await assert.rejects(bad.accessToken(), /kinde-erasure-provider-token-unavailable/);
   }
   for (const response of [
@@ -175,7 +208,7 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
     Response.json({ token_type: 'Bearer', scope: 'read:users delete:users',
       expires_in: 3600, access_token: 'a'.repeat(8193) }),
   ]) {
-    const bad = await createKindeErasureProviderRuntime(config, async () => response);
+    const bad = await createKindeErasureProviderRuntime(config, async () => response, keySet);
     await assert.rejects(bad.accessToken(), /kinde-erasure-provider-token-unavailable/);
   }
   for (const invalid of [
@@ -231,4 +264,88 @@ void test('CF-06 provider decrypts a bounded former key during rotation without 
     { KINDE_ERASURE_PREVIOUS_KEY_ID: 'bad/key' },
     { KINDE_ERASURE_PREVIOUS_KEY_B64: 'bad-base64' },
   ]) await assert.rejects(createKindeErasureProviderRuntime({ ...configuration, ...invalid }), /config-unavailable/);
+});
+
+void test('one production schedule selects exactly one existing gated lane, unknown schedules do no work', async () => {
+  const env = {
+    CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'production-lifecycle',
+    CF06_RECOVERY_GENERATION: '2',
+    get DB() { throw new Error('unexpected-primary-read'); },
+    get RECOVERY_DB() { throw new Error('expected-recovery-read'); },
+  };
+  for (const cron of [undefined, '', '* * * * *', 'constructor', '__proto__']) {
+    assert.deepEqual(await erasureWorker.scheduled({ cron }, env), { outcome: 'paused' });
+  }
+  assert.deepEqual(await erasureWorker.scheduled({ cron: '1-59/2 * * * *' }, env), { outcome: 'paused' });
+  assert.deepEqual(await erasureWorker.scheduled({ cron: '17 * * * *' }, env), { outcome: 'paused' });
+  await assert.rejects(erasureWorker.scheduled({ cron: '*/2 * * * *' }, env), /expected-recovery-read/);
+  // Provider config is required before any DB access on the provider lane.
+  const providerEnv = Object.create(env);
+  providerEnv.CF06_PROVIDER_ERASURE_ENABLED = 'enabled';
+  await assert.rejects(erasureWorker.scheduled({ cron: '1-59/2 * * * *' }, providerEnv),
+    /kinde-erasure-provider-config-unavailable/);
+  const inactivityEnv = Object.create(env);
+  inactivityEnv.CF06_INACTIVITY_ENQUEUE_ENABLED = 'enabled';
+  await assert.rejects(erasureWorker.scheduled({ cron: '17 * * * *' }, inactivityEnv), /unexpected-primary-read/);
+});
+
+void test('first provisioning refuses an existing Worker or incomplete inventory without writing', async () => {
+  const account = 'a'.repeat(32);
+  const known = [{ id: 'thelogbook-frontend' }];
+  const call = inventory => verifyErasureBootstrapAbsent({ account, bearer: 'synthetic-read',
+    request: async (url, options) => {
+      assert.equal(url, 'https://api.cloudflare.com/client/v4/accounts/' + account + '/workers/scripts');
+      assert.equal(options.method, 'GET');
+      return Response.json(inventory);
+    } });
+  await call({ success: true, result: known });
+  for (const inventory of [
+    { success: true, result: [...known, { id: candidate.name }] },
+    { success: true, result: [] },
+    { success: true, result: known, result_info: { total_count: 2 } },
+    { success: true, result: [null] },
+    { success: false, result: known },
+  ]) await assert.rejects(call(inventory));
+});
+
+void test('bootstrap workflow is manual exact-main, verifies sealed schema and never configures credentials or schedules', () => {
+  const source = readFileSync(new URL('../../.github/workflows/cloudflare-erasure-bootstrap.yml', import.meta.url), 'utf8');
+  assert.match(source, /on:\n  workflow_dispatch:/);
+  assert.doesNotMatch(source, /workflow_run:|schedule:|push:|pull_request:/);
+  assert.match(source, /if: github\.ref == 'refs\/heads\/main'/);
+  const firstGate = source.indexOf('run: node scripts/verify-cf06-d1-release-gate.mjs');
+  const schema = source.indexOf('run: node scripts/verify-cloudflare-production-recovery-preflight.mjs');
+  const absent = source.indexOf('run: node scripts/verify-cloudflare-erasure-provider.mjs bootstrap');
+  const finalGate = source.lastIndexOf('run: node scripts/verify-cf06-d1-release-gate.mjs');
+  const deploy = source.indexOf('command: deploy --config cloudflare/jobs/wrangler.isolated.jsonc');
+  const dormant = source.indexOf('run: node scripts/verify-cloudflare-erasure-provider.mjs dormant');
+  assert.ok(firstGate >= 0 && schema > firstGate && absent > schema && finalGate > absent && deploy > finalGate && dormant > deploy);
+  assert.doesNotMatch(source, /d1 migrations apply|secret put|CF06_ERASURE_RUN_ENABLED|triggers:|--var\b/);
+});
+
+void test('dormant provider readback rejects any active binding or schedule', async () => {
+  const account = 'a'.repeat(32);
+  const version = 'c0d0e0f0-1000-4000-8000-0123456789ab';
+  const deployment = '01234567-1000-4000-8000-0123456789ab';
+  const bindings = candidate.d1_databases.map(item => ({ name: item.binding, type: 'd1', id: item.database_id }));
+  const call = (activeBindings = bindings, crons = [], enabled = false) => verifyPrivateErasureWorker({
+    account, bearer: 'synthetic-read', request: async (url, options) => {
+      assert.equal(options.method, 'GET');
+      const path = new URL(url).pathname;
+      let result;
+      if (path.endsWith('/deployments')) result = { deployments: [{ id: deployment, versions: [{ version_id: version, percentage: 100 }] }] };
+      else if (path.endsWith('/versions/' + version)) result = { id: version, resources: { bindings: activeBindings } };
+      else if (path.endsWith('/subdomain')) result = { enabled, previews_enabled: false };
+      else if (path.endsWith('/schedules')) result = { schedules: crons.map(cron => ({ cron })) };
+      else if (path.endsWith('/workers/domains')) result = [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me', zone_id: 'a'.repeat(32) }];
+      else if (path.endsWith('/workers/routes')) result = [];
+      else throw Error('unexpected provider endpoint');
+      return Response.json({ success: true, result });
+    },
+  });
+  await call();
+  await assert.rejects(call([...bindings, { name: 'CF06_ERASURE_RUN_ENABLED', type: 'plain_text', text: 'enabled' }]));
+  await assert.rejects(call(bindings, ['*/2 * * * *']));
+  await assert.rejects(call(bindings, [], true));
+  await assert.rejects(call([bindings[0], { ...bindings[1], id: bindings[0].id }]));
 });

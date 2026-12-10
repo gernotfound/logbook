@@ -264,3 +264,13 @@ void test('explicit Kinde Recovery profiles reject invalid expectations before p
   }), /strict current/);
   assert.equal(client.calls.length, 0);
 });
+
+void test('both private release planners track the transitive lifecycle verifier and source release mode', () => {
+  for (const workflow of ['cloudflare-api-isolated.yml', 'cloudflare-kinde-private.yml']) {
+    const paths = privateDeploymentPaths('.github/workflows/' + workflow);
+    for (const dependency of ['scripts/verify-cloudflare-erasure-provider.mjs',
+      'cloudflare/jobs/production-lifecycle-schedule.mjs', 'config/public-fitness-cutover.json']) {
+      assert.ok(paths.includes(dependency), workflow + ': missing ' + dependency);
+    }
+  }
+});

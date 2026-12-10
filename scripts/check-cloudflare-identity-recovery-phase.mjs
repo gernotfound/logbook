@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { verifyPrivateWorkerBindings } from './verify-cloudflare-api-provider.mjs';
 import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-provider.mjs';
+import { verifyPrivateErasureWorker } from './verify-cloudflare-erasure-provider.mjs';
 
 const [phase, ...rest] = process.argv.slice(2);
 assert.ok(phase && rest.length === 0,
@@ -14,6 +15,8 @@ const shared = {
 };
 await Promise.all([
   verifyPrivateWorkerBindings({ ...shared, publicFitnessAdmission: admission === 'enabled' }),
-  verifyPrivateKindeWorker({ ...shared, requireConfiguredOAuth: true }),
+  verifyPrivateKindeWorker({ ...shared, requireConfiguredOAuth: true, publicFitnessAdmission: admission === 'enabled' }),
+  ...(admission === 'enabled' ? [verifyPrivateErasureWorker({ account: shared.account, bearer: shared.bearer,
+    generation: shared.identityRecovery.generation })] : []),
 ]);
 console.log('Active AuthGate and Kinde HTTP verified for identity Recovery phase: ' + phase);

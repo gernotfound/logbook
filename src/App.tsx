@@ -381,7 +381,9 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
             <div style={{ display: activeTab === 'home' ? 'block' : 'none' }}>
               {(visitedTabs.has('home') || activeTab === 'home') && (
                 settingsOpen
-                  ? <SettingsView onClose={handleCloseSettings} />
+                  ? <SettingsView onClose={handleCloseSettings}
+                    onGuestAccount={kindeFitnessCandidate && kindeSession.guestTransferIssuerOrigin
+                      ? openGuestLogin : undefined} />
                   : <HomeView onNavigate={handleHomeNavigate} onOpenSettings={handleOpenSettings} isActive={activeTab === 'home'} />
               )}
             </div>

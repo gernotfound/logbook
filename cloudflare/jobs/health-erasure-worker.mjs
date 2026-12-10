@@ -1,4 +1,5 @@
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
+import { productionLifecycleMode } from './production-lifecycle-schedule.mjs';
 import {
   IndependentFenceUnavailableError, readOpenRecoveryGeneration, recordVerifiedTerminalErasure, requireIndependentOwnerFence,
 } from '../recovery/independent-owner-fence.mjs';
@@ -376,12 +377,16 @@ async function claimErasureLane(db, recoveryDb) {
 }
 
 export default {
-  async scheduled(_event, env) {
+  async scheduled(event, env) {
     // A future cron must not start irreversible erasure merely because the
     // Worker was deployed. The candidate manifest does not bind this flag.
     // Pausing leaves all queued jobs and their leases intact for recovery.
     if (env?.CF06_ERASURE_RUN_ENABLED !== 'enabled') return { outcome: 'paused' };
     let mode = env.CF06_ERASURE_RUN_MODE;
+    if (mode === 'production-lifecycle') {
+      mode = productionLifecycleMode(event?.cron);
+      if (mode === null) return { outcome: 'paused' };
+    }
     // One bounded pipeline per invocation. The provider lane needs a distinct
     // opt-in; selecting the mode alone can never authorize Management calls.
     if (mode !== undefined && mode !== 'health' && mode !== 'account-application'

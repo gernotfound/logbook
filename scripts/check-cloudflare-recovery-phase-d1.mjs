@@ -4,10 +4,13 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyPrivateWorkerBindings } from './verify-cloudflare-api-provider.mjs';
 import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-provider.mjs';
+import { verifyPrivateErasureWorker } from './verify-cloudflare-erasure-provider.mjs';
 import { expectedIdentityRecoveryBindings } from './verify-cloudflare-identity-recovery.mjs';
 import { verifyRecoveryPinAttestation } from './verify-cloudflare-recovery-pin-attestation.mjs';
 
 const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
+const APP_DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+export const INACTIVITY_CONTROL_SQL = 'SELECT singleton,mode,generation FROM kinde_inactivity_control WHERE singleton=1';
 // A stable control row alone misses owner/cutoff/deny writes that do not bump
 // the Recovery generation. These aggregates are a bounded-readback witness,
 // not an authenticated history or a cross-D1 snapshot.
@@ -73,7 +76,7 @@ export async function inspectIdentityRecoveryPhase({
   account, workerToken, d1ReadToken, phase, generation, allowPriorApiLegal = false,
   publicFitnessAdmission = false,
   request = fetch, verifyApi = verifyPrivateWorkerBindings,
-  verifyKinde = verifyPrivateKindeWorker,
+  verifyKinde = verifyPrivateKindeWorker, verifyErasure = verifyPrivateErasureWorker,
 }) {
   expectedIdentityRecoveryBindings({ phase, generation }, 'auth-gate');
   assert.ok(typeof publicFitnessAdmission === 'boolean'
@@ -86,15 +89,14 @@ export async function inspectIdentityRecoveryPhase({
     'missing D1 read-only token');
   assert.notEqual(workerToken, d1ReadToken,
     'Recovery phase requires distinct Worker and D1 credentials');
-  const url = 'https://api.cloudflare.com/client/v4/accounts/' + account
-    + '/d1/database/' + RECOVERY_DB_ID + '/query';
+  const base = 'https://api.cloudflare.com/client/v4/accounts/' + account + '/d1/database/';
 
-  async function readControl() {
-    const response = await request(url, {
+  async function readRows(databaseId, sql) {
+    const response = await request(base + databaseId + '/query', {
       method: 'POST', redirect: 'error',
       headers: { Authorization: 'Bearer ' + d1ReadToken,
         'Content-Type': 'application/json' },
-      body: JSON.stringify({ sql: CONTROL_SQL }),
+      body: JSON.stringify({ sql }),
       signal: AbortSignal.timeout(10000),
     });
     assert.ok(response.ok, 'Recovery phase D1 readback HTTP ' + response.status);
@@ -107,7 +109,16 @@ export async function inspectIdentityRecoveryPhase({
     return payload.result[0].results;
   }
 
-  const before = await readControl();
+  async function readInactivityControl() {
+    const rows = await readRows(APP_DB_ID, INACTIVITY_CONTROL_SQL);
+    assert.ok(rows.length === 1 && rows[0]?.singleton === 1 && rows[0].mode === 'enabled'
+      && Number.isSafeInteger(rows[0].generation) && rows[0].generation >= 2,
+    'public fitness requires an enabled inactivity policy on application D1');
+    return { generation: rows[0].generation };
+  }
+
+  const before = await readRows(RECOVERY_DB_ID, CONTROL_SQL);
+  const policyBefore = publicFitnessAdmission ? await readInactivityControl() : null;
   // Do not read Worker bindings from a deployment configuration alone:
   // both existing verifiers attest active versions and private routes.
   const identityRecovery = { phase, generation };
@@ -115,9 +126,14 @@ export async function inspectIdentityRecoveryPhase({
     verifyApi({ account, bearer: workerToken, identityRecovery, request,
       allowPriorLegal: allowPriorApiLegal, publicFitnessAdmission }),
     verifyKinde({ account, bearer: workerToken, identityRecovery,
-      requireConfiguredOAuth: true, request }),
+      requireConfiguredOAuth: true, request, publicFitnessAdmission }),
+    ...(publicFitnessAdmission ? [verifyErasure({ account, bearer: workerToken, generation, request })] : []),
   ]);
-  const after = await readControl();
+  if (publicFitnessAdmission) {
+    assert.deepEqual(await readInactivityControl(), policyBefore,
+      'inactivity policy changed during Worker readback');
+  }
+  const after = await readRows(RECOVERY_DB_ID, CONTROL_SQL);
   return verifyRecoveryPhaseControl({ before, after, phase, generation });
 }
 

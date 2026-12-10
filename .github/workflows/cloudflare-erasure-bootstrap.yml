@@ -1,0 +1,73 @@
+name: Cloudflare CF-06 erasure Worker bootstrap (manual, dormant)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact verified main SHA approved for first dormant Worker provisioning
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cloudflare-isolated-api
+  queue: max
+
+jobs:
+  bootstrap:
+    name: Provision only absent private unscheduled erasure Worker
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout exact approved main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.expected_sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Set up pinned Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify exact main and trusted release gates
+        run: node scripts/verify-cf06-d1-release-gate.mjs
+      - name: Verify locked dependencies and dormant Worker
+        run: |
+          set -euo pipefail
+          node scripts/check-install-scripts.mjs
+          node scripts/check-cloudflare-erasure-candidate.mjs
+          npm ci
+          node --test tests/cloudflare/cf06-erasure-worker-config.node.mjs
+          npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/jobs/wrangler.isolated.jsonc
+      - name: Read back exact sealed D1 schema before bootstrap
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+        run: node scripts/verify-cloudflare-production-recovery-preflight.mjs
+      - name: Verify target Worker does not exist
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+        run: node scripts/verify-cloudflare-erasure-provider.mjs bootstrap
+      - name: Recheck exact-main lease immediately before provider write
+        run: node scripts/verify-cf06-d1-release-gate.mjs
+      - name: Deploy only private unscheduled Worker
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.159.0'
+          command: deploy --config cloudflare/jobs/wrangler.isolated.jsonc
+      - name: Verify active Worker remains private and dormant
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_WORKERS_READ_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_READ_TOKEN }}
+        run: node scripts/verify-cloudflare-erasure-provider.mjs dormant

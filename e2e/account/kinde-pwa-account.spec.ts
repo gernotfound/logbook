@@ -243,6 +243,12 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             const guest = first.locator('.guest-banner');
             await guest.getByRole('button', { name: 'Accedi', exact: true }).click();
             const transition = first.getByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+            await expect(transition.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
+            await transition.getByRole('button', { name: 'Torna alla modalità locale' }).click();
+            await first.getByRole('button', { name: 'Home', exact: true }).click();
+            await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+            await first.locator('.settings-menu').getByRole('button', { name: /Account e accesso/ }).click();
+            await first.getByRole('button', { name: 'Passa a un account Kinde' }).click();
             await transition.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
             await transition.getByRole('button', { name: 'Crea un account', exact: true }).click();
             await expect.poll(() => oauthStatuses.find(event => event.route === 'register')?.status,
