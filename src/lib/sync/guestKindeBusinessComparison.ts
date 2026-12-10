@@ -221,6 +221,7 @@ export function compareKindeGuestBusinessWithCloudCheckpoint(
     checkpoint: AuthenticatedCloudflareCheckpoint,
     coverage: 'prefix' | 'complete',
     catalog: CachedGlobalCatalog,
+    allowProvenOriginalSuccessor = false,
 ): GuestKindeCloudBusinessReconciliation {
     const ack = account.guestKindeD1Acknowledgement;
     if (!ack || checkpoint.revision < ack.revision
@@ -258,7 +259,7 @@ export function compareKindeGuestBusinessWithCloudCheckpoint(
     }
     // A snapshot at the original ACK revision must not silently change
     // either document content or causal metadata since the historical proof.
-    if (checkpoint.revision === ack.revision) {
+    if (checkpoint.revision === ack.revision && !allowProvenOriginalSuccessor) {
         if (metadata.size !== Object.keys(account.syncMetaByDocument).length
             || [...metadata].some(([path, meta]) =>
                 !equal(meta, account.syncMetaByDocument[path])

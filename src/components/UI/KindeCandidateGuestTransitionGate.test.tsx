@@ -119,7 +119,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         expect(screen.queryByRole('button', { name: /unisci|recupera modifiche/i })).toBeNull();
     });
-    it('stages, resumes and selects account mode only through separate explicit actions', async () => {
+    it.each(['unchanged', 'replaced'] as const)('stages, resumes and selects account mode only through separate explicit actions (%s)', async scenario => {
         reservation = { kind: 'own-tab', intent, expired: false };
         const historical = {
             kind: 'guest-business-comparison-observed' as const,
@@ -139,12 +139,16 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
                 alreadyPresentInCloud: 0, conflictingGuestChanges: 0, causallyUncertainGuestChanges: 0 },
         };
         const batch = { format: 1 as const, batchId: 'b'.repeat(32), baseRevision: 5, lastSeq: 2 };
-        const verified = { ...batch, receiptRevision: 6, verifiedRevision: 6 };
-        vi.mocked(inspectKindeGuestReconciliationCandidate)
+        const replaced = scenario === 'replaced';
+        const submitted = replaced ? { ...batch, batchId: 'c'.repeat(32), baseRevision: 6 } : batch;
+        const verified = { ...submitted, receiptRevision: submitted.baseRevision + 1,
+            verifiedRevision: submitted.baseRevision + 1 };
+        const inspect = vi.mocked(inspectKindeGuestReconciliationCandidate)
             .mockResolvedValueOnce(historical)
             .mockResolvedValueOnce({ ...historical, currentD1Checkpoint })
-            .mockResolvedValueOnce({ ...historical, reconciliationBatch: batch })
-            .mockResolvedValueOnce({ ...historical, reconciliationBatch: verified, reconciliationReadbackCurrent: true })
+            .mockResolvedValueOnce({ ...historical, reconciliationBatch: batch });
+        if (replaced) inspect.mockResolvedValueOnce({ ...historical, reconciliationBatch: submitted });
+        inspect.mockResolvedValueOnce({ ...historical, reconciliationBatch: verified, reconciliationReadbackCurrent: true })
             .mockResolvedValueOnce({ ...historical, reconciliationBatch: verified, accountModeSelected: true });
         const reload = vi.fn();
         mount(ISSUER, vi.fn(), reload);
@@ -160,18 +164,96 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const resume = await screen.findByRole('button', { name: /Riprendi la sincronizzazione delle modifiche/ });
         expect(screen.queryByRole('button', { name: /Continua nell’account dopo la verifica/ })).toBeNull();
         expect(reload).not.toHaveBeenCalled();
-        fireEvent.click(resume);
+        await act(async () => { fireEvent.click(resume); });
+        if (replaced) {
+            expect(inspect).toHaveBeenCalledTimes(4);
+            expect(screen.getByText(/Nessun nuovo invio D1 confermato/)).toBeTruthy();
+            expect(screen.queryByRole('button', { name: /Continua nell’account dopo la verifica/ })).toBeNull();
+            expect(reload).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole('button', { name: /Riprendi la sincronizzazione delle modifiche/ }));
+        }
         const continueButton = await screen.findByRole('button', { name: /Continua nell’account dopo la verifica/ });
         expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[3]?.[0]).toMatchObject({
             resumeForBatchId: batch.batchId, verifyCurrentD1Checkpoint: false,
         });
-        expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[3]?.[0].selectAccountAfterReadback).toBeUndefined();
+        expect(inspect.mock.calls[3]?.[0].selectAccountAfterReadback).toBeUndefined();
+        if (replaced) {
+            expect(inspect.mock.calls[4]?.[0]).toMatchObject({
+                resumeForBatchId: submitted.batchId, verifyCurrentD1Checkpoint: false,
+            });
+            expect(inspect.mock.calls[4]?.[0].selectAccountAfterReadback).toBeUndefined();
+        }
         expect(reload).not.toHaveBeenCalled();
         fireEvent.click(continueButton);
         await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-        expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[4]?.[0]).toMatchObject({
-            resumeForBatchId: batch.batchId, selectAccountAfterReadback: true,
+        expect(inspect.mock.calls[replaced ? 5 : 4]?.[0]).toMatchObject({
+            resumeForBatchId: submitted.batchId, selectAccountAfterReadback: true,
         });
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
+    it('requires separate original-prefix preparation, submission and readback actions before reconciling late changes', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        const historical = {
+            kind: 'guest-business-comparison-observed' as const,
+            guestCiphertextMatchesEscrow: false,
+            comparison: {
+                kind: 'business-different' as const, rootFieldsChanged: 1,
+                workouts: { additions: 0, edits: 0, removals: 0 },
+                nutritionDays: { additions: 0, edits: 0, removals: 0 },
+                unclassifiedChanges: false,
+            },
+            localAccountComparison: null,
+            historicalD1Readback: { d1Revision: 4, coverage: 'prefix' as const },
+        };
+        const checkpoint = {
+            revision: 4, documentCount: 8, checkpointDigest: 'a'.repeat(64),
+            comparison: { kind: 'incomplete-original' as const, independentGuestChanges: 0,
+                alreadyPresentInCloud: 0, conflictingGuestChanges: 0, causallyUncertainGuestChanges: 0 },
+        };
+        const batchId = 'c'.repeat(32);
+        const inspect = vi.mocked(inspectKindeGuestReconciliationCandidate)
+            .mockResolvedValueOnce({ ...historical, savedD1Checkpoint: checkpoint })
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: { ...checkpoint, revision: 5 } })
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: checkpoint, originalImportCanStage: true })
+            .mockResolvedValueOnce({ ...historical, historicalD1Readback: undefined,
+                originalImportRecovery: { kind: 'staged', batchId } })
+            .mockResolvedValueOnce({ ...historical, historicalD1Readback: undefined,
+                originalImportRecovery: { kind: 'verify' } })
+            .mockResolvedValueOnce({ ...historical,
+                historicalD1Readback: { d1Revision: 5, coverage: 'complete' },
+                currentD1Checkpoint: { ...checkpoint, revision: 5,
+                    comparison: { ...checkpoint.comparison, kind: 'no-collisions', independentGuestChanges: 1 } } });
+        const reload = vi.fn();
+        mount(ISSUER, vi.fn(), reload);
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
+        await screen.findByText(/Ultima verifica D1 salvata/);
+        const prepareName = 'Prepara il prossimo batch del trasferimento originale';
+        const lateName = 'Prepara le modifiche ospite per la sincronizzazione';
+        expect(screen.queryByRole('button', { name: prepareName })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Verifica l’archivio D1 attuale/ }));
+        await screen.findByText(/Archivio D1 autenticato: revisione 5/);
+        expect(screen.queryByRole('button', { name: prepareName })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Verifica l’archivio D1 attuale/ }));
+        fireEvent.click(await screen.findByRole('button', { name: prepareName }));
+        const submit = await screen.findByRole('button', { name: 'Invia il batch originale preparato' });
+        expect(inspect).toHaveBeenCalledTimes(4);
+        expect(inspect.mock.calls[3]?.[0]).toMatchObject({
+            verifyCurrentD1Checkpoint: false, originalImportAction: { kind: 'stage', checkpointDigest: checkpoint.checkpointDigest },
+        });
+        expect(screen.queryByRole('button', { name: lateName })).toBeNull();
+        expect(reload).not.toHaveBeenCalled();
+        fireEvent.click(submit);
+        const verify = await screen.findByRole('button', { name: 'Verifica il trasferimento originale dopo la ricevuta' });
+        expect(inspect).toHaveBeenCalledTimes(5);
+        expect(inspect.mock.calls[4]?.[0]).toMatchObject({ originalImportAction: { kind: 'resume', batchId } });
+        expect(screen.queryByRole('button', { name: lateName })).toBeNull();
+        fireEvent.click(verify);
+        await screen.findByRole('button', { name: lateName });
+        expect(inspect.mock.calls[5]?.[0]).toMatchObject({ originalImportAction: { kind: 'verify' } });
+        expect(reload).not.toHaveBeenCalled();
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });

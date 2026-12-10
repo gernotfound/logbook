@@ -9,6 +9,8 @@ export type GuestKindeCurrentCheckpointProof = Readonly<{
     documentCount: number;
     checkpointDigest: string;
     comparison: GuestKindeCloudBusinessReconciliation;
+    /** Original ACKs stay historical; this checkpoint also contains peer writes. */
+    originalSuccessor?: true;
 }>;
 
 const HEX_128 = /^[0-9a-f]{32}$/;
@@ -68,7 +70,8 @@ export function parseGuestKindeReconciliationProof(
         const counts = ['independentGuestChanges', 'alreadyPresentInCloud',
             'conflictingGuestChanges', 'causallyUncertainGuestChanges'];
         const comparison = c.comparison as Record<string, unknown> | undefined;
-        if (Object.keys(c).sort().join(',') !== 'checkpointDigest,comparison,documentCount,revision'
+        if (Object.keys(c).filter(key => key !== 'originalSuccessor').sort().join(',') !== 'checkpointDigest,comparison,documentCount,revision'
+            || (Object.hasOwn(c, 'originalSuccessor') && c.originalSuccessor !== true)
             || !Number.isSafeInteger(c.revision) || Number(c.revision) < Number(proof.d1Revision)
             || !Number.isSafeInteger(c.documentCount) || Number(c.documentCount) < 1
             || !isDigest(c.checkpointDigest)
@@ -119,4 +122,31 @@ export function reconciliationProofMatchesAcknowledgement(
 ): boolean {
     return !!receipt && proof.uid === receipt.uid && proof.intentId === receipt.intentId
         && proof.batchId === receipt.batchId && proof.d1Revision === receipt.revision;
+}
+
+/** A separately staged original prefix may use a later CAS base than its
+ * last receipt. A stale local revision is not corruption: keep that archive
+ * readable for rights and recovery, but never let it authorize a send/ACK. */
+export function guestOriginalRecoveryDeliveryBinds(
+    proof: GuestKindeReconciliationProof | undefined,
+    ack: GuestKindeD1Acknowledgement | undefined,
+    revision: number,
+    expectedRevision: number,
+): boolean {
+    return !!proof && !!ack && proof.coverage === 'prefix'
+        && reconciliationProofMatchesAcknowledgement(proof, ack)
+        && proof.accountRevision < revision
+        && proof.currentCheckpoint?.comparison.kind === 'incomplete-original'
+        && proof.currentCheckpoint.revision === expectedRevision
+        && expectedRevision >= ack.revision;
+}
+
+export function guestOriginalRecoveryDeliveryMatches(
+    proof: GuestKindeReconciliationProof | undefined,
+    ack: GuestKindeD1Acknowledgement | undefined,
+    revision: number,
+    expectedRevision: number,
+): boolean {
+    return !!proof && guestOriginalRecoveryDeliveryBinds(proof, ack, revision, expectedRevision)
+        && proof.accountRevision + 1 === revision;
 }

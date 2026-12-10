@@ -1,8 +1,9 @@
 import type { GuestKindeReconciliationObservation } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
+import type { GuestOriginalRecoveryAction } from '../../lib/auth/kindeCandidateGuestOriginalRecovery';
 
 export function KindeCandidateGuestReconciliationPanel({
     businessComparison, busy, onVerifyCurrentCheckpoint, onStageChanges,
-    onSelectEquivalent, onResumeBatch, onSelectAfterReadback,
+    onSelectEquivalent, onResumeBatch, onSelectAfterReadback, onRecoverOriginal,
 }: {
     businessComparison: GuestKindeReconciliationObservation;
     busy: boolean;
@@ -11,6 +12,7 @@ export function KindeCandidateGuestReconciliationPanel({
     onSelectEquivalent: (checkpointDigest: string) => void;
     onResumeBatch: (batchId: string) => void;
     onSelectAfterReadback: (batchId: string) => void;
+    onRecoverOriginal: (action: GuestOriginalRecoveryAction) => void;
 }) {
     return (
         <div role="status" aria-label="Confronto dati ospite e copia Kinde">
@@ -53,9 +55,40 @@ export function KindeCandidateGuestReconciliationPanel({
                             {' '}in conflitto: {comparison.conflictingGuestChanges};
                             {' '}da verificare causalmente: {comparison.causallyUncertainGuestChanges}.
                             {comparison.kind === 'unclassified' ? ' Restano differenze non classificabili.' : null}</p>}
+                    {businessComparison.currentD1Checkpoint && comparison.kind === 'incomplete-original'
+                        && !businessComparison.originalImportCanStage && !businessComparison.originalImportRecovery && (
+                        <p>Il prossimo invio non è stato autorizzato: i documenti da importare devono essere distinti dalle scritture account già presenti.</p>
+                    )}
+                    {checkpoint.originalSuccessor && (
+                        <p>Sono presenti scritture account successive: restano separate dal trasferimento originale e saranno conservate.</p>
+                    )}
                     <p>La verifica è salvata nel vault cifrato. Non è un trasferimento né un’autorizzazione alla scrittura.</p>
                 </div>;
             })()}
+            {businessComparison.currentD1Checkpoint?.comparison.kind === 'incomplete-original'
+                && businessComparison.originalImportCanStage
+                && !businessComparison.originalImportRecovery && (
+                <button className="btn" type="button" disabled={busy}
+                    onClick={() => onRecoverOriginal({ kind: 'stage',
+                        checkpointDigest: businessComparison.currentD1Checkpoint!.checkpointDigest })}>
+                    Prepara il prossimo batch del trasferimento originale
+                </button>
+            )}
+            {businessComparison.originalImportRecovery?.kind === 'staged' && (
+                <button className="btn" type="button" disabled={busy}
+                    onClick={() => {
+                        const recovery = businessComparison.originalImportRecovery;
+                        if (recovery?.kind === 'staged') onRecoverOriginal({ kind: 'resume', batchId: recovery.batchId });
+                    }}>
+                    Invia il batch originale preparato
+                </button>
+            )}
+            {businessComparison.originalImportRecovery?.kind === 'verify' && (
+                <button className="btn" type="button" disabled={busy}
+                    onClick={() => onRecoverOriginal({ kind: 'verify' })}>
+                    Verifica il trasferimento originale dopo la ricevuta
+                </button>
+            )}
             {businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
                 && businessComparison.historicalD1Readback?.coverage === 'complete'
                 && businessComparison.currentD1Checkpoint.comparison.independentGuestChanges > 0
@@ -68,6 +101,7 @@ export function KindeCandidateGuestReconciliationPanel({
             {businessComparison.comparison.kind === 'business-identical'
                 && !businessComparison.guestCiphertextMatchesEscrow
                 && businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
+                && !businessComparison.currentD1Checkpoint.originalSuccessor
                 && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
                 && businessComparison.historicalD1Readback?.coverage === 'complete'
                 && !businessComparison.reconciliationBatch && (

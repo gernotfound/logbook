@@ -6,20 +6,23 @@ import { readLocal } from '../sync/localArchiveBootstrap';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
-import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
-import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
-import { guestKindeReconciliationBatchForRecovery, materializeGuestKindeAccountCheckpoint }
-    from '../sync/guestKindeReconciliationBatch';
+import { reconcileCloudflareDeliveryReceiptOnly, resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
+import { CloudReplicaTransportError, createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
+import { guestKindeReconciliationBatchForRecovery, materializeGuestKindeAccountCheckpoint,
+    prepareUncommittedGuestKindeReplacement } from '../sync/guestKindeReconciliationBatch';
 import { guestKindeCheckpointDigest } from '../sync/guestKindeReconciliationProof';
 import { normalizeGuestImportReadbackBusiness } from '../sync/guestKindeImportBusinessEquivalence';
 import { projectDocuments } from '../sync/documentProjection';
 import { parseSyncMeta } from '../sync/semanticProjection';
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
 
+class GuestKindeSubmissionCheckpointAdvanced extends KindeCandidateBoundaryError {}
+
 /**
  * Caller holds the guest lifecycle lock and both authenticated device
- * capabilities. This path never rotates a batch: a real receipt retires the
- * exact immutable journal, but is not sufficient to declare readback success.
+ * capabilities. A receipt retires the exact immutable journal. Only primary
+ * proof that the old batch cannot commit permits a replacement, which is
+ * staged for a separate submission.
  */
 export async function resumeGuestKindeReconciliationBatch({
     account, catalog, legalConsent, csrfToken, send, current, assertWitnesses, verifyAccess,
@@ -53,43 +56,83 @@ export async function resumeGuestKindeReconciliationBatch({
         purpose: 'recovery-inspect', stillCurrent: current, csrfToken: () => csrfToken, send,
     });
     try {
-        const scan = async (revision: number, lastSeq: number, newSubmission: boolean) => {
+        const scan = async (revision: number, lastSeq: number, purpose: 'submit' | 'replace' | 'readback') => {
             const before = await transport.control();
             const member = before.replicas[replica.slot];
             if (!current() || before.uid !== original.uid || before.revision < revision
-                || (newSubmission && before.revision !== revision)
                 || before.fenceEpoch !== original.fenceEpoch || before.consentRevision !== original.consentRevision
                 || !member || member.status !== 'active' || member.replicaId !== replica.replicaId
                 || member.generation !== replica.generation || member.lastSeq !== lastSeq
-                || (newSubmission && (member.leaseUntilMs !== replica.leaseUntilMs
+                || (purpose !== 'readback' && (member.leaseUntilMs !== replica.leaseUntilMs
                     || member.checkpointAtMs !== replica.checkpointAtMs || member.leaseUntilMs <= Date.now()))) {
                 throw new KindeCandidateBoundaryError();
             }
+            if (purpose === 'submit' && before.revision > revision) throw new GuestKindeSubmissionCheckpointAdvanced();
+            if (purpose === 'replace' && before.revision !== revision) throw new KindeCandidateBoundaryError();
+            const raw = await transport.scanAll(64 * 1024 * 1024);
             const checkpoint = await readAuthenticatedCloudflareCheckpoint(
-                () => transport.scanAll(64 * 1024 * 1024), original.uid, adk, original.consentRevision, current,
+                async () => raw, original.uid, adk, original.consentRevision, current,
             );
             await verifyAccess();
             const after = await transport.control();
             if (!current() || !equal(before, after) || checkpoint.revision !== before.revision
                 || checkpoint.fenceEpoch !== original.fenceEpoch) throw new KindeCandidateBoundaryError();
-            return checkpoint;
+            return { checkpoint, raw, control: before };
         };
         let saved = account;
         if (marker.receiptRevision === undefined) {
             const delivery = account.cloudflareDelivery;
             if (!delivery || delivery.batch.batchId !== marker.batchId) throw new KindeCandidateBoundaryError();
             await assertWitnesses(account);
-            const outcome = await resumeCloudflareDelivery(owner, adk, transport, csrfToken, current,
+            const submit = () => resumeCloudflareDelivery(owner, adk, transport, csrfToken, current,
                 legalConsent, {
                     expectedFenceEpoch: original.fenceEpoch, reconciliationBatchId: marker.batchId,
                     beforeCommit: async batch => {
                         if (!equal(batch, delivery.batch)) throw new KindeCandidateBoundaryError();
-                        const checkpoint = await scan(marker.baseRevision, original.lastSeq, true);
+                        const { checkpoint } = await scan(marker.baseRevision, original.lastSeq, 'submit');
                         const digest = await guestKindeCheckpointDigest(checkpoint, original.revision);
                         if (digest !== proof.currentCheckpoint!.checkpointDigest) throw new KindeCandidateBoundaryError();
                         await assertWitnesses(account);
                     },
                 });
+            let outcome: Awaited<ReturnType<typeof reconcileCloudflareDeliveryReceiptOnly>>;
+            try {
+                outcome = await submit();
+            } catch (error) {
+                if (!current() || !(error instanceof GuestKindeSubmissionCheckpointAdvanced
+                    || (error instanceof CloudReplicaTransportError && error.status === 409))) throw error;
+                const status = await transport.commitOutcome(delivery.batch, csrfToken);
+                if (!current()) throw new KindeCandidateBoundaryError();
+                if (status.outcome === 'committed') {
+                    // Primary already proved the commit. A receipt-only
+                    // recovery must not submit or rebase the writer again.
+                    await verifyAccess();
+                    await assertWitnesses(account);
+                    outcome = await reconcileCloudflareDeliveryReceiptOnly(owner, adk, transport, current, {
+                        trustedLegalConsent: legalConsent, expectedFenceEpoch: original.fenceEpoch,
+                        reconciliationBatchId: marker.batchId,
+                    });
+                } else {
+                    if (status.outcome !== 'not-committed' || status.currentRevision <= marker.baseRevision) {
+                        throw error;
+                    }
+                    const { checkpoint, raw, control } = await scan(status.currentRevision, original.lastSeq, 'replace');
+                    const next = await prepareUncommittedGuestKindeReplacement({
+                        account, verified: checkpoint, scan: raw, control, catalog, adk, current,
+                    });
+                    await assertWitnesses(account);
+                    validateLocalEnvelope(next, owner);
+                    await updateArchiveRecord<LocalEnvelope>(owner, stored => {
+                        if (!current() || replica.leaseUntilMs <= Date.now()
+                            || !equal(validateLocalEnvelope(stored, owner), account)) {
+                            throw new KindeCandidateBoundaryError();
+                        }
+                        return next;
+                    });
+                    await assertWitnesses(next);
+                    return next;
+                }
+            }
             if (outcome !== 'acknowledged') throw new KindeCandidateBoundaryError();
             const local = await readLocal(owner);
             if (!local || !equal(local.guestKindeD1Acknowledgement, original)
@@ -103,7 +146,7 @@ export async function resumeGuestKindeReconciliationBatch({
         const savedBatch = guestKindeReconciliationBatchForRecovery(saved)!;
         const receiptRevision = savedBatch.receiptRevision!;
         const floor = savedBatch.verifiedRevision ?? receiptRevision;
-        const checkpoint = await scan(floor, marker.lastSeq, false);
+        const { checkpoint } = await scan(floor, marker.lastSeq, 'readback');
         const wanted = projectDocuments(saved.data, catalog);
         const baseline = projectDocuments(saved.baseline, catalog);
         if (wanted.size !== baseline.size || [...wanted].some(([path, value]) => !equal(value, baseline.get(path)))) {

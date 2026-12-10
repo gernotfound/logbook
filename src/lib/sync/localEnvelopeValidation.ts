@@ -18,7 +18,7 @@ import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './gu
 import { parseGuestKindeAccountImportRecord, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 import { parseGuestKindeReconciliationBatch, type GuestKindeReconciliationBatch } from './guestKindeReconciliationBatch';
-import { parseGuestKindeReconciliationProof,
+import { guestOriginalRecoveryDeliveryBinds, parseGuestKindeReconciliationProof,
     type GuestKindeReconciliationProof } from './guestKindeReconciliationProof';
 import { parseGuestKindeAccountCompletion, type GuestKindeAccountCompletion } from './guestKindeAccountCompletionRecord';
 import { parseGuestKindeEmptyRegistrationRecord, type GuestKindeEmptyRegistrationRecord } from './guestKindeEmptyRegistrationRecord';
@@ -260,7 +260,8 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
             ? reconciledCompletion.d1Revision - 1 : guestKindeCompletion.d1Revision)
         || guestKindeReconciliationProof.currentCheckpoint?.comparison.kind !== 'no-collisions'
         || guestKindeReconciliationProof.guestCiphertextDigest !== (reconciledCompletion?.guestCiphertextDigest ?? equivalentDigest)
-        || (equivalentDigest && (guestKindeReconciliationProof.currentCheckpoint.comparison.independentGuestChanges !== 0
+        || (equivalentDigest && (guestKindeReconciliationProof.currentCheckpoint.originalSuccessor
+            || guestKindeReconciliationProof.currentCheckpoint.comparison.independentGuestChanges !== 0
             || guestKindeReconciliationProof.currentCheckpoint.comparison.alreadyPresentInCloud !== 0))
         || record.guestKindeReconciliationBatch !== undefined)) {
         throw new Error('Finalizzazione riconciliata incompatibile con il testimone originale.');
@@ -293,7 +294,9 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         ))
         || (!guestKindeCompletion && (
             (record.guestKindeReconciliationBatch === undefined
-                && cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision)
+                && cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision
+                && !guestOriginalRecoveryDeliveryBinds(guestKindeReconciliationProof,
+                    guestKindeD1Acknowledgement, record.revision as number, cloudflareDelivery.batch.expectedRevision))
             || cloudflareDelivery.batch.lastSeq <= guestKindeD1Acknowledgement.lastSeq
             || cloudflareDelivery.operations[0]?.seq <= guestKindeD1Acknowledgement.lastSeq
             || cloudflareDelivery.batch.expectedFenceEpoch !== guestKindeD1Acknowledgement.fenceEpoch

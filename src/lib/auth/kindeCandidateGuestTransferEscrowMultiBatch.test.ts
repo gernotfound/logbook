@@ -7,6 +7,7 @@ import { readLocal } from '../sync/localArchiveBootstrap';
 import * as checkpointBridge from '../sync/kindeCandidateCheckpointBridge';
 import type { CloudReplicaBatch } from '../sync/cloudReplicaTransport';
 import { deliverKindeGuestImportD1Batch } from './kindeCandidateGuestTransferD1Delivery';
+import { restageUncommittedCloudflareDelivery } from '../sync/cloudReplicaDeliveryRecovery';
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
@@ -489,6 +490,34 @@ describe('guest→Kinde escrow: multi-batch prefixes and causal frontier (candid
         expect(await get(guestKey)).toBe(f.guestCopy);
     });
 
+
+    it.each(['first', 'next'] as const)('rejects ordinary restaging of an unfinished original guest import (%s)', async stage => {
+        const f = stage === 'first' ? await preparedGuestD1Batch() : await preparedGuestNextD1Staging();
+        const keys = [guestKey, 'logbook:v2:' + OWNER, ESCROW_KEY];
+        const before = await Promise.all(keys.map(key => get(key)));
+        const transport = {
+            commitOutcome: vi.fn(async () => { throw new Error('unexpected ordinary commit status'); }),
+            control: vi.fn(async () => { throw new Error('unexpected ordinary control'); }),
+            scanAll: vi.fn(async () => { throw new Error('unexpected ordinary scan'); }),
+        };
+        const grant = await unlockVaultForOwner(OWNER);
+        const adk = new Uint8Array(32).fill(37);
+        try {
+            const local = (await readLocal(OWNER))!;
+            expect(local.guestKindeImport).toBeDefined();
+            expect(local.guestKindeCompletion).toBeUndefined();
+            expect(local.cloudflareDelivery).toBeDefined();
+            expect(Boolean(local.guestKindeD1Acknowledgement)).toBe(stage === 'next');
+            await expect(restageUncommittedCloudflareDelivery(
+                OWNER, adk, transport, cookie().split('=')[1], () => true,
+            )).rejects.toThrow(/intento D1 non recuperabile/i);
+        } finally { adk.fill(0); grant.release(); }
+        expect(transport.commitOutcome).not.toHaveBeenCalled();
+        expect(transport.control).not.toHaveBeenCalled();
+        expect(transport.scanAll).not.toHaveBeenCalled();
+        expect(f.commit).toHaveBeenCalledTimes(stage === 'first' ? 0 : 1);
+        expect(await Promise.all(keys.map(key => get(key)))).toEqual(before);
+    });
 
     it('does not send the second batch if guest changed after its ciphertext was staged', async () => {
         const f = await preparedGuestNextD1Staging();

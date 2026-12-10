@@ -328,12 +328,11 @@ export async function preparedGuestD1Readback(unchangedLateBusiness = false) {
 }
 
 
-export async function preparedGuestPartialD1Readback() {
-    // The production candidate intentionally does not transmit a first
-    // partial batch. Simulate only its already-committed state using the
-    // existing production durable-stage, receipt and ACK boundaries.
+export async function preparedGuestPartialD1Readback(extraGuestMonths = 10) {
+    // Build an authenticated partial import through the production
+    // durable-stage, receipt and ACK boundaries.
     const fixture = await preparedGuestD1Batch({
-        extraGuestMonths: 10, skipBatchStage: true,
+        extraGuestMonths, skipBatchStage: true,
     });
     const grant = await unlockVaultForOwner(OWNER);
     const adk = new Uint8Array(32).fill(37);

@@ -3,7 +3,7 @@ import type { CachedGlobalCatalog, UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { sanitizeDocumentValues } from '../utils/object';
 import type { LocalEnvelope } from './localEnvelopeValidation';
-import type { GuestKindeCurrentCheckpointProof } from './guestKindeReconciliationProof';
+import { guestKindeCheckpointDigest, type GuestKindeCurrentCheckpointProof } from './guestKindeReconciliationProof';
 import type { CloudReplicaCompleteScan, CloudReplicaControlSnapshot } from './cloudReplicaTransport';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import { prepareCloudflareCommit } from './cloudReplicaCommit';
@@ -197,7 +197,7 @@ export function prepareGuestKindeReconciliationBatch({
         || scan.fenceEpoch !== control.fenceEpoch || scan.consentRevision !== control.consentRevision) {
         return require() as never;
     }
-    const advanced = checkpoint.revision > ack.revision
+    const advanced = checkpoint.revision > ack.revision || checkpoint.originalSuccessor
         ? materializeAdvancedGuestDelta(account, original, guest, verified, catalog) : undefined;
     const { desired, baseline, clock: baseClock, syncMetaByDocument, completeMonths } = advanced ?? {
         desired: UserDataSchema.parse({ ...guest, legalConsent: account.data.legalConsent }) as UserData,
@@ -237,6 +237,77 @@ export function prepareGuestKindeReconciliationBatch({
         actorSeq: compiled.actorSeq, clock: compiled.clock, cloudflareDelivery: delivery,
         guestKindeReconciliationBatch: { format: 1, batchId, baseRevision: checkpoint.revision, lastSeq: seq },
         revision: account.revision + 1 };
+    parseGuestKindeReconciliationBatch(next.guestKindeReconciliationBatch, next);
+    return next;
+}
+
+/**
+ * Restage the same durable guest operations after the caller has ruled out
+ * their original commit on the primary. Advance the baseline only across
+ * authenticated independent changes and renew the delivery and its proof as
+ * one envelope, so neither the old ciphertext nor a new CAS can be orphaned.
+ */
+export async function prepareUncommittedGuestKindeReplacement({
+    account, verified, scan, control, catalog, adk, current,
+}: {
+    account: LocalEnvelope;
+    verified: AuthenticatedCloudflareCheckpoint;
+    scan: CloudReplicaCompleteScan;
+    control: CloudReplicaControlSnapshot;
+    catalog: CachedGlobalCatalog;
+    adk: Uint8Array;
+    current: () => boolean;
+}): Promise<LocalEnvelope> {
+    const marker = account.guestKindeReconciliationBatch;
+    const delivery = account.cloudflareDelivery;
+    const original = account.guestKindeD1Acknowledgement;
+    const proof = account.guestKindeReconciliationProof;
+    const replica = account.replica;
+    if (!current() || !marker || marker.receiptRevision !== undefined || !delivery
+        || !original || !proof?.currentCheckpoint || !replica
+        || control.revision <= marker.baseRevision || control.revision !== verified.revision
+        || !Number.isSafeInteger(verified.revision + 1)) return checkpointIntegrityFailure();
+
+    const { baseline, baseDocs, syncMetaByDocument, clock, completeMonths } =
+        materializeGuestKindeAccountCheckpoint(account, verified, catalog);
+    if (baseline.activeWorkout) return checkpointIntegrityFailure();
+    const paths = [...new Set(delivery.operations.map(operation => operation.docPath))];
+    const intended = projectDocuments(account.data, catalog);
+    const touchedDocs = new Map<string, DocumentData>();
+    for (const path of paths) {
+        // A separate device may have advanced any untouched document. Do
+        // not reinterpret the guest's causal stamps on a changed document.
+        if (!equal(syncMetaByDocument[path], account.syncMetaByDocument[path])) {
+            return checkpointIntegrityFailure();
+        }
+        touchedDocs.set(path, intended.get(path) ?? {});
+    }
+    const entries = new Map(scan.documents.map(entry => [entry.path, entry]));
+    const batchId = crypto.randomUUID();
+    const prepared = prepareCloudflareCommit(original.uid, delivery.operations, {
+        revision: scan.revision, fenceEpoch: scan.fenceEpoch, consentRevision: scan.consentRevision,
+        documents: paths.map(path => entries.get(path) ?? { path, document: null, revision: null }),
+    }, control, replica, batchId, adk, current);
+    if (prepared.outcome.documents.size !== touchedDocs.size
+        || paths.some(path => !prepared.outcome.documents.has(path))) return checkpointIntegrityFailure();
+    assertGuestCheckpointProjection(prepared.outcome.documents, touchedDocs);
+    const data = sanitizeDocumentValues(applyRemoteDocuments(baseline, touchedDocs, catalog));
+    const target = new Map(baseDocs);
+    for (const [path, document] of touchedDocs) target.set(path, document);
+    assertGuestCheckpointProjection(target, projectDocuments(data, catalog));
+    const checkpointDigest = await guestKindeCheckpointDigest(verified, original.revision);
+    if (!current() || !Number.isSafeInteger(account.revision + 1)) return checkpointIntegrityFailure();
+
+    const next: LocalEnvelope = {
+        ...account, data, baseline, clock, completeMonths, syncMetaByDocument,
+        cloudflareDelivery: parseCloudflareDeliveryIntent({
+            batch: prepared.batch, replica, operations: delivery.operations,
+        }, account.owner, account.pending, replica, account.consentRevision),
+        guestKindeReconciliationBatch: { ...marker, batchId, baseRevision: verified.revision },
+        guestKindeReconciliationProof: { ...proof, currentCheckpoint: { ...proof.currentCheckpoint,
+            revision: verified.revision, documentCount: verified.documents.size, checkpointDigest } },
+        revision: account.revision + 1,
+    };
     parseGuestKindeReconciliationBatch(next.guestKindeReconciliationBatch, next);
     return next;
 }

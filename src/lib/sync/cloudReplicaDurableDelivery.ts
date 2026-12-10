@@ -17,6 +17,7 @@ import { parseSyncMeta, type SemanticOperation, type SyncMeta } from './semantic
 import { boundedPendingTransactionBatch } from './syncBatching';
 import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValidation';
 import { guestKindeD1AcknowledgementFromReceipt } from './guestKindeD1Acknowledgement';
+import { guestOriginalRecoveryDeliveryMatches } from './guestKindeReconciliationProof';
 
 type DeliveryTransport = Pick<ReturnType<typeof createCloudflareReplicaTransport>, 'commit' | 'receipt'>;
 type ReceiptTransport = Pick<DeliveryTransport, 'receipt'>;
@@ -101,6 +102,7 @@ async function reconcileStoredCloudflareDelivery(
     expectedFenceEpoch?: number,
     beforeCommit?: (batch: CloudReplicaBatch) => Promise<void>,
     reconciliationBatchId?: string,
+    originalRecoveryBatchId?: string,
 ): Promise<'idle' | 'unconfirmed' | 'acknowledged'> {
     const { owner, uid } = checkedOwner(ownerInput);
     current(guard);
@@ -119,8 +121,18 @@ async function reconcileStoredCloudflareDelivery(
         if (!reconciliation || reconciliation.receiptRevision !== undefined
             || reconciliation.batchId !== reconciliationBatchId
             || intent?.batch.batchId !== reconciliationBatchId
-            || !trustedLegalConsent || expectedFenceEpoch === undefined || !beforeCommit) {
+            || !trustedLegalConsent || expectedFenceEpoch === undefined || (retryCommit && !beforeCommit)) {
             throw new Error('Batch di riconciliazione guest: richiesto il percorso esplicito dedicato.');
+        }
+    }
+    const originalRecovery = !!intent && !reconciliation && !local.guestKindeCompletion
+        && local.guestKindeReconciliationProof?.coverage === 'prefix';
+    if (originalRecovery || originalRecoveryBatchId !== undefined) {
+        if (!originalRecovery || !intent || !guestOriginalRecoveryDeliveryMatches(local.guestKindeReconciliationProof,
+            local.guestKindeD1Acknowledgement, local.revision, intent.batch.expectedRevision)
+            || intent.batch.batchId !== originalRecoveryBatchId
+            || !trustedLegalConsent || expectedFenceEpoch === undefined || (retryCommit && !beforeCommit)) {
+            throw new Error('Batch originale guest: richiesto il percorso esplicito di recupero.');
         }
     }
     if (!intent) return 'idle';
@@ -188,6 +200,7 @@ async function reconcileStoredCloudflareDelivery(
             ? { guestKindeD1Acknowledgement: guestKindeD1AcknowledgementFromReceipt(local.guestKindeImport, intent.batch, confirmed) }
             : {}),
         cloudflareBatchId: intent.batch.batchId,
+        ...(originalRecovery ? { originalRecoveryBatchId } : {}),
         ...(trustedLegalConsent ? { trustedLegalConsent } : {}),
     }, guard);
     return 'acknowledged';
@@ -198,18 +211,22 @@ async function reconcileStoredCloudflareDelivery(
  * delivery's local ACK. A missing receipt is inconclusive: never re-send an
  * old-generation writer or discard its ciphertext/journal while recovering.
  * The caller must have separately verified the live owner, consent and ADK.
+ * A reconciliation batch also requires its exact ID and the original guest
+ * witnesses, verified by the dedicated lifecycle caller.
  */
 export async function reconcileCloudflareDeliveryReceiptOnly(
     ownerInput: string,
     accountKey: Uint8Array,
     transport: ReceiptTransport,
     guard: SessionGuard,
-    scope: Readonly<{ trustedLegalConsent: LegalConsent; expectedFenceEpoch: number }>,
+    scope: Readonly<{ trustedLegalConsent: LegalConsent; expectedFenceEpoch: number; reconciliationBatchId?: string;
+        originalRecoveryBatchId?: string }>,
 ): Promise<'idle' | 'unconfirmed' | 'acknowledged'> {
     if (!scope?.trustedLegalConsent || !Number.isSafeInteger(scope.expectedFenceEpoch)
         || scope.expectedFenceEpoch < 1) throw new Error('Consenso o epoca D1 non verificati: journal preservato.');
     return reconcileStoredCloudflareDelivery(ownerInput, accountKey, transport, guard,
-        scope.trustedLegalConsent, undefined, scope.expectedFenceEpoch);
+        scope.trustedLegalConsent, undefined, scope.expectedFenceEpoch, undefined, scope.reconciliationBatchId,
+        scope.originalRecoveryBatchId);
 }
 
 /** Resume a still-eligible candidate batch, preserving its sealed bytes across an ambiguous response. */
@@ -221,12 +238,12 @@ export async function resumeCloudflareDelivery(
     guard: SessionGuard,
     trustedLegalConsent?: LegalConsent,
     options?: Readonly<{ expectedFenceEpoch?: number; beforeCommit?: (batch: CloudReplicaBatch) => Promise<void>;
-        reconciliationBatchId?: string }>,
+        reconciliationBatchId?: string; originalRecoveryBatchId?: string }>,
 ): Promise<'idle' | 'acknowledged'> {
     if (!csrfToken) throw new Error('Sessione D1 mancante: journal preservato.');
     const result = await reconcileStoredCloudflareDelivery(ownerInput, accountKey, transport, guard,
         trustedLegalConsent, batch => transport.commit(batch, csrfToken), options?.expectedFenceEpoch,
-        options?.beforeCommit, options?.reconciliationBatchId);
+        options?.beforeCommit, options?.reconciliationBatchId, options?.originalRecoveryBatchId);
     if (result === 'unconfirmed') throw new Error('Ricevuta D1 non confermata: journal preservato.');
     return result;
 }

@@ -9,6 +9,7 @@ import { projectDocuments, applyRemoteDocuments, type DocumentData } from './doc
 import { type SemanticOperation, type SyncMeta, applySemanticOperations, coversVectorClock } from './semanticProjection';
 import type { ReplicaIdentity } from './replicaProtocol';
 import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
+import { guestOriginalRecoveryDeliveryMatches } from './guestKindeReconciliationProof';
 
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 
@@ -25,7 +26,8 @@ export async function acknowledgeThrough(
     syncMeta: Record<string, SyncMeta> | undefined,
     delivery: { operations: SemanticOperation[]; replica: ReplicaIdentity; cloudflareBatchId?: string;
         trustedLegalConsent?: LegalConsent; guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement;
-        guestReconciliationReceipt?: { batchId: string; revision: number; lastSeq: number } },
+        guestReconciliationReceipt?: { batchId: string; revision: number; lastSeq: number };
+        originalRecoveryBatchId?: string },
     guard?: () => boolean,
 ): Promise<void> {
     owner = normalizeStorageOwner(owner);
@@ -94,6 +96,12 @@ export async function acknowledgeThrough(
             guestD1Ack = parseGuestKindeD1Acknowledgement(
                 delivery.guestKindeD1Acknowledgement, owner, current.guestKindeImport);
             const previousAck = current.guestKindeD1Acknowledgement;
+            const recovery = guestOriginalRecoveryDeliveryMatches(current.guestKindeReconciliationProof,
+                previousAck, current.revision, current.cloudflareDelivery.batch.expectedRevision);
+            if ((current.guestKindeReconciliationProof?.coverage === 'prefix' || delivery.originalRecoveryBatchId !== undefined)
+                && (!recovery || delivery.originalRecoveryBatchId !== current.cloudflareDelivery.batch.batchId)) {
+                throw new Error('ACK del recupero originale senza testimone dedicato.');
+            }
             if (guestD1Ack.batchId !== current.cloudflareDelivery.batch.batchId
                 || !equal(guestD1Ack.replica, current.cloudflareDelivery.batch.replica)
                 || guestD1Ack.revision !== current.cloudflareDelivery.batch.expectedRevision + 1
@@ -101,7 +109,7 @@ export async function acknowledgeThrough(
                 || guestD1Ack.fenceEpoch !== current.cloudflareDelivery.batch.expectedFenceEpoch
                 || guestD1Ack.consentRevision !== current.cloudflareDelivery.batch.consentRevision
                 || (previousAck && (
-                    previousAck.revision !== current.cloudflareDelivery.batch.expectedRevision
+                    (previousAck.revision !== current.cloudflareDelivery.batch.expectedRevision && !recovery)
                     || previousAck.lastSeq >= guestD1Ack.lastSeq
                     || !equal(previousAck.replica, guestD1Ack.replica)
                     || previousAck.uid !== guestD1Ack.uid
