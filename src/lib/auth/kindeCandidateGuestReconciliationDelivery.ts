@@ -9,7 +9,7 @@ import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountK
 import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
 import { guestKindeReconciliationBatchForRecovery } from '../sync/guestKindeReconciliationBatch';
-import { guestKindeProofDigest } from '../sync/guestKindeReconciliationProof';
+import { guestKindeCheckpointDigest } from '../sync/guestKindeReconciliationProof';
 import { normalizeGuestImportReadbackBusiness } from '../sync/guestKindeImportBusinessEquivalence';
 import { projectDocuments } from '../sync/documentProjection';
 import { parseSyncMeta } from '../sync/semanticProjection';
@@ -83,9 +83,7 @@ export async function resumeGuestKindeReconciliationBatch({
                     beforeCommit: async batch => {
                         if (!equal(batch, delivery.batch)) throw new KindeCandidateBoundaryError();
                         const checkpoint = await scan(marker.baseRevision, original.lastSeq, true);
-                        const digest = await guestKindeProofDigest(JSON.stringify(
-                            [...checkpoint.documents.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
-                        ));
+                        const digest = await guestKindeCheckpointDigest(checkpoint, original.revision);
                         if (digest !== proof.currentCheckpoint!.checkpointDigest) throw new KindeCandidateBoundaryError();
                         await assertWitnesses(account);
                     },

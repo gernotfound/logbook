@@ -451,7 +451,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
 
-    it('recovers the exact new receipt after a lost response and independently verifies the full D1 readback', async () => {
+    it.each([false, true])('recovers the exact receipt and verifies primary data after a lost response (advanced=%s)', async advanced => {
         const f = await divergentAccount();
         await reopenKindeGuestViewForReconciliation(f.request);
         const initial = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
@@ -462,8 +462,29 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         let allowReceipt = false;
         let revision = f.control.revision;
         let lastSeq = f.committed.lastSeq;
+        const month = 'history_months/2026-12';
+        const peer = { ...f.control.replicas.s00,
+            replicaId: 'independent-test-replica', lastSeq: 1 };
+        if (advanced) {
+            const original = f.documents.get(month)!;
+            const peerWorkout = { ...(original.business['guest-workout'] as object), id: 'peer-workout' };
+            const after = { ...original.business, 'peer-workout': peerWorkout };
+            const ops = diffDocuments(new Map([[month, original.business]]), new Map([[month, after]]),
+                's01', 1, { ...parseSyncMeta(original.sync).clock, s01: 1 });
+            const adk = new Uint8Array(32).fill(37);
+            const edited = prepareEncryptedDocumentChanges(principal.uid, ops,
+                new Map([[month, documents.get(month)!.document]]), {},
+                { slot: 's01', replicaId: peer.replicaId, generation: peer.generation,
+                    seq: 1, consentRevision: 1 }, adk);
+            adk.fill(0);
+            revision++;
+            documents.set(month, { path: month, revision, document: edited.sealedDocuments.get(month)! });
+        }
+        const originalCloudMonth = structuredClone(documents.get(month));
+        const stageRevision = revision;
         f.controlRead.mockImplementation(async () => ({
-            ...f.control, revision, replicas: { s00: { ...f.control.replicas.s00, lastSeq } },
+            ...f.control, revision, replicas: { s00: { ...f.control.replicas.s00, lastSeq },
+                ...(advanced ? { s01: peer } : {}) },
         }));
         f.receipt.mockImplementation(async batch => committed && equal(committed, batch) && allowReceipt
             ? { revision, lastSeq } : null);
@@ -471,6 +492,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(csrf).toBe(cookie().split('=')[1]);
             expect(batch.expectedRevision).toBe(revision);
             expect(batch.lastSeq).toBe(lastSeq + 1);
+            expect(batch.documents.map(item => item.path)).toEqual(['']);
             committed = structuredClone(batch);
             revision++;
             lastSeq = batch.lastSeq;
@@ -492,6 +514,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 ...request, send: mockedAccess(true, 2), verifyCurrentD1Checkpoint: true,
                 stageForCheckpointDigest: observed.currentD1Checkpoint!.checkpointDigest,
             });
+            expect(staged.reconciliationBatch?.baseRevision).toBe(stageRevision);
             batchId = staged.reconciliationBatch!.batchId;
             await expect(inspectKindeGuestReconciliationCandidate({
                 ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
@@ -533,6 +556,9 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(saved.cloudflareDelivery).toBeUndefined();
             expect(saved.data.profile?.height).toBe('184');
             expect(saved.baseline.profile?.height).toBe('184');
+            expect(saved.data.history?.some(item => item.id === 'peer-workout')).toBe(advanced);
+            expect(saved.baseline.history?.some(item => item.id === 'peer-workout')).toBe(advanced);
+            expect(documents.get(month)).toEqual(originalCloudMonth);
             expect(saved.guestKindeCompletion).toBeUndefined();
             const beforeConsent = await get('logbook:v2:' + OWNER);
             expect(await advanceLocalConsentRevisionIfClean(OWNER, 2, () => true)).toBe(false);

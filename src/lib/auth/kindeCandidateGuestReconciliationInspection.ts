@@ -16,7 +16,8 @@ import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { validateLocalEnvelope, type LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import {
-    guestKindeAccountBasisDigest, guestKindeProofDigest, reconciliationProofMatchesAcknowledgement,
+    guestKindeAccountBasisDigest, guestKindeCheckpointDigest, guestKindeProofDigest,
+    reconciliationProofMatchesAcknowledgement,
     parseGuestKindeReconciliationProof, type GuestKindeReconciliationProof, type GuestKindeCurrentCheckpointProof,
 } from '../sync/guestKindeReconciliationProof';
 import { isGuestKindeTransferHealthConsentClear,
@@ -275,9 +276,7 @@ export async function inspectKindeGuestReconciliationCandidate({
                     const reconciliation = compareKindeGuestBusinessWithCloudCheckpoint(
                         escrow.data, source.data, accountArchive, checkpoint, proof.coverage, catalog,
                     );
-                    const checkpointDigest = await guestKindeProofDigest(JSON.stringify(
-                        [...checkpoint.documents.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
-                    ));
+                    const checkpointDigest = await guestKindeCheckpointDigest(checkpoint, proof.d1Revision);
                     currentD1Checkpoint = { revision: checkpoint.revision,
                         documentCount: checkpoint.documents.size, checkpointDigest, comparison: reconciliation };
                     if (stageForCheckpointDigest !== undefined) {
@@ -286,7 +285,7 @@ export async function inspectKindeGuestReconciliationCandidate({
                             throw new KindeCandidateBoundaryError();
                         }
                         stagedAccount = prepareGuestKindeReconciliationBatch({ account: accountArchive,
-                            guest: source.data, checkpoint: currentD1Checkpoint, scan,
+                            original: escrow.data, guest: source.data, checkpoint: currentD1Checkpoint, verified: checkpoint, scan,
                             control: controlBefore, catalog, adk, current: checked });
                     }
                 } finally {

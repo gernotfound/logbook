@@ -57,7 +57,6 @@ export function KindeCandidateGuestReconciliationPanel({
                 </div>;
             })()}
             {businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
-                && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
                 && businessComparison.historicalD1Readback?.coverage === 'complete'
                 && businessComparison.currentD1Checkpoint.comparison.independentGuestChanges > 0
                 && !businessComparison.reconciliationBatch && (

@@ -5,10 +5,11 @@ import { sanitizeDocumentValues } from '../utils/object';
 import type { LocalEnvelope } from './localEnvelopeValidation';
 import type { GuestKindeCurrentCheckpointProof } from './guestKindeReconciliationProof';
 import type { CloudReplicaCompleteScan, CloudReplicaControlSnapshot } from './cloudReplicaTransport';
+import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import { prepareCloudflareCommit } from './cloudReplicaCommit';
 import { parseCloudflareDeliveryIntent } from './cloudReplicaDeliveryRecord';
-import { projectDocuments, applyRemoteDocuments } from './documentProjection';
-import { diffDocuments, applySemanticOperations } from './semanticProjection';
+import { projectDocuments, applyRemoteDocuments, type DocumentData } from './documentProjection';
+import { diffDocuments, applySemanticOperations, mergeVectors, parseSyncMeta } from './semanticProjection';
 import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
 import { sequenceOperationsForBoundedTransactions, boundedPendingTransactionBatch } from './syncBatching';
 import { normalizeGuestImportReadbackBusiness } from './guestKindeImportBusinessEquivalence';
@@ -40,9 +41,9 @@ export function parseGuestKindeReconciliationBatch(raw: unknown, local: LocalEnv
         || !/^[A-Za-z0-9_-]{16,128}$/.test(value.batchId)
         || !local.guestKindeImport || !ack || !proof || proof.coverage !== 'complete'
         || proof.uid !== ack.uid || proof.intentId !== ack.intentId || proof.batchId !== ack.batchId
-        || proof.d1Revision !== ack.revision || proof.currentCheckpoint?.revision !== ack.revision
+        || proof.d1Revision !== ack.revision || proof.currentCheckpoint?.revision !== value.baseRevision
         || proof.currentCheckpoint?.comparison.kind !== 'no-collisions'
-        || value.baseRevision !== ack.revision || !Number.isSafeInteger(value.baseRevision + 1) || value.batchId === ack.batchId
+        || value.baseRevision < ack.revision || !Number.isSafeInteger(value.baseRevision + 1) || value.batchId === ack.batchId
         || !Number.isSafeInteger(value.lastSeq) || value.lastSeq !== ack.lastSeq + 1
         || local.actorSeq !== value.lastSeq || !local.replica || local.actorId !== ack.replica.slot
         || local.replica.slot !== ack.replica.slot || local.replica.replicaId !== ack.replica.replicaId
@@ -66,20 +67,83 @@ export function guestKindeReconciliationBatchForRecovery(account: LocalEnvelope 
     const completion = account.guestKindeCompletion;
     const reconciliation = completion?.reconciliation;
     return completion && reconciliation ? { format: 1, batchId: reconciliation.batchId,
-        baseRevision: completion.d1Revision, lastSeq: reconciliation.lastSeq,
+        baseRevision: reconciliation.d1Revision - 1, lastSeq: reconciliation.lastSeq,
         receiptRevision: reconciliation.d1Revision, verifiedRevision: reconciliation.d1Revision } : undefined;
 }
 
+function materializeAdvancedGuestDelta(
+    account: LocalEnvelope, original: UserData, guest: UserData,
+    verified: AuthenticatedCloudflareCheckpoint, catalog: CachedGlobalCatalog,
+) {
+    const fail = (): never => { throw new Error('Dati D1 non riproducibili senza perdita: originali preservati.'); };
+    const consent = account.data.legalConsent;
+    const originalDocs = projectDocuments({ ...original, legalConsent: consent }, catalog);
+    const guestDocs = projectDocuments({ ...guest, legalConsent: consent }, catalog);
+    const cloudDocs = new Map<string, DocumentData>();
+    const metadata = new Map<string, ReturnType<typeof parseSyncMeta>>();
+    for (const [path, document] of verified.documents) {
+        const originalDocument = originalDocs.get(path);
+        cloudDocs.set(path, originalDocument
+            ? normalizeGuestImportReadbackBusiness(path, document.business, originalDocument)
+            : document.business);
+        metadata.set(path, parseSyncMeta(document.sync));
+    }
+    const empty = UserDataSchema.parse({}) as UserData;
+    const baseData = applyRemoteDocuments(empty, cloudDocs, catalog);
+    const baseline = sanitizeDocumentValues({ ...baseData, pendingConflicts: account.data.pendingConflicts });
+    if (baseline.activeWorkout || !equal(baseline.legalConsent, consent)) fail();
+
+    // Prove the complete checkpoint can be round-tripped, including an empty
+    // month. No other device's account changes may disappear on adoption.
+    const baseDocs = projectDocuments(baseline, catalog);
+    const assertProjection = (expected: Map<string, DocumentData>, actual: Map<string, DocumentData>) => {
+        for (const path of new Set([...expected.keys(), ...actual.keys()])) {
+            const before = expected.get(path) ?? {};
+            const after = actual.get(path) ?? {};
+            if (!equal(normalizeGuestImportReadbackBusiness(path, before, after), after)) fail();
+        }
+    };
+    assertProjection(cloudDocs, baseDocs);
+    const intended = new Map(baseDocs);
+    for (const path of new Set([...originalDocs.keys(), ...guestDocs.keys()])) {
+        const old = new Map(Object.entries(originalDocs.get(path) ?? {}));
+        const guestDocument = new Map(Object.entries(guestDocs.get(path) ?? {}));
+        const fields = new Map(Object.entries(baseDocs.get(path) ?? {}));
+        for (const key of new Set([...old.keys(), ...guestDocument.keys()])) {
+            if (equal(old.get(key), guestDocument.get(key)) || equal(fields.get(key), guestDocument.get(key))) continue;
+            // Another device may advance a different document, or already
+            // contain this operation's outcome. A new write requires the
+            // affected document's original causal metadata.
+            if (!equal(old.get(key), fields.get(key))
+                || !equal(account.syncMetaByDocument[path], metadata.get(path))) fail();
+            if (guestDocument.has(key)) fields.set(key, guestDocument.get(key));
+            else fields.delete(key);
+        }
+        intended.set(path, Object.fromEntries(fields));
+    }
+    const materialized = applyRemoteDocuments(empty, intended, catalog);
+    // Compare and persist the same JSON representation that IndexedDB will
+    // decrypt on reload. Optional fields must not create phantom differences.
+    const desired = sanitizeDocumentValues({ ...materialized, pendingConflicts: account.data.pendingConflicts });
+    assertProjection(intended, projectDocuments(desired, catalog));
+    const syncMetaByDocument = Object.fromEntries(metadata);
+    const clock = [...metadata.values()].reduce((frontier, meta) =>
+        mergeVectors(frontier, meta.clock), account.clock);
+    if ((clock[account.actorId] ?? 0) > account.actorSeq) fail();
+    const completeMonths = [...new Set([...cloudDocs.keys()].filter(Boolean).map(path => path.split('/')[1]!))];
+    return { baseline, desired, syncMetaByDocument, clock, completeMonths };
+}
+
 /**
- * Compile and seal one bounded delta over the unchanged, fully acknowledged
- * original import. The existing semantic compiler and D1 encryption engine
- * are used; no second transport or ACK exists. The caller must CAS the whole
- * envelope under its fresh guest/session/escrow/control witnesses.
+ * Compile and seal one bounded delta over an authenticated primary checkpoint.
+ * Independent remote edits join the durable baseline in the same CAS that
+ * stages the guest journal, while the original receipt stays intact.
  */
 export function prepareGuestKindeReconciliationBatch({
-    account, guest, checkpoint, scan, control, catalog, adk, current,
+    account, original, guest, checkpoint, verified, scan, control, catalog, adk, current,
 }: {
-    account: LocalEnvelope; guest: UserData; checkpoint: GuestKindeCurrentCheckpointProof;
+    account: LocalEnvelope; original: UserData; guest: UserData; checkpoint: GuestKindeCurrentCheckpointProof;
+    verified: AuthenticatedCloudflareCheckpoint;
     scan: CloudReplicaCompleteScan; control: CloudReplicaControlSnapshot;
     catalog: CachedGlobalCatalog; adk: Uint8Array; current: () => boolean;
 }): LocalEnvelope {
@@ -89,9 +153,10 @@ export function prepareGuestKindeReconciliationBatch({
     const member = replica && control.replicas[replica.slot];
     const require = () => { throw new Error('Riconciliazione non rappresentabile in un batch sicuro: copie preservate.'); };
     if (!current() || !ack || !proof || proof.coverage !== 'complete'
-        || !equal(proof.currentCheckpoint, checkpoint) || checkpoint.revision !== ack.revision
+        || !equal(proof.currentCheckpoint, checkpoint) || checkpoint.revision < ack.revision
+        || checkpoint.revision !== verified.revision || !Number.isSafeInteger(checkpoint.revision + 1)
         || checkpoint.comparison.kind !== 'no-collisions' || checkpoint.comparison.independentGuestChanges < 1
-        || checkpoint.comparison.alreadyPresentInCloud !== 0 || !replica || !member
+        || !replica || !member
         || member.status !== 'active' || member.replicaId !== replica.replicaId
         || member.generation !== replica.generation || member.lastSeq !== ack.lastSeq
         || member.leaseUntilMs !== replica.leaseUntilMs || member.checkpointAtMs !== replica.checkpointAtMs
@@ -103,22 +168,28 @@ export function prepareGuestKindeReconciliationBatch({
         || account.data.activeWorkout || guest.activeWorkout
         || !equal(account.data.pendingConflicts, guest.pendingConflicts)
         || !Number.isSafeInteger(account.revision + 1) || !Number.isSafeInteger(account.actorSeq + 1)
-        || control.revision !== ack.revision || scan.revision !== control.revision
+        || control.revision !== checkpoint.revision || scan.revision !== control.revision
         || scan.fenceEpoch !== control.fenceEpoch || scan.consentRevision !== control.consentRevision) {
         return require() as never;
     }
-    const desired = UserDataSchema.parse({ ...guest, legalConsent: account.data.legalConsent }) as UserData;
-    const baseDocs = projectDocuments(account.data, catalog);
+    const advanced = checkpoint.revision > ack.revision
+        ? materializeAdvancedGuestDelta(account, original, guest, verified, catalog) : undefined;
+    const { desired, baseline, clock: baseClock, syncMetaByDocument, completeMonths } = advanced ?? {
+        desired: UserDataSchema.parse({ ...guest, legalConsent: account.data.legalConsent }) as UserData,
+        baseline: account.baseline, clock: account.clock,
+        syncMetaByDocument: account.syncMetaByDocument, completeMonths: account.completeMonths,
+    };
+    const baseDocs = projectDocuments(advanced ? baseline : account.data, catalog);
     const targetDocs = projectDocuments(desired, catalog);
     const seq = account.actorSeq + 1;
-    const clock = { ...account.clock, [account.actorId]: seq };
+    const clock = { ...baseClock, [account.actorId]: seq };
     const changes = enforceMonthlyEntityTombstones(baseDocs, targetDocs,
         diffDocuments(baseDocs, targetDocs, account.actorId, seq, clock), account.actorId, seq, clock);
-    const compiled = sequenceOperationsForBoundedTransactions(changes, account.actorId, account.actorSeq, account.clock);
+    const compiled = sequenceOperationsForBoundedTransactions(changes, account.actorId, account.actorSeq, baseClock);
     if (!compiled.operations.length || !equal(boundedPendingTransactionBatch(compiled.operations), compiled.operations)
         || compiled.actorSeq !== seq) return require() as never;
     const replay = applySemanticOperations(baseDocs, compiled.operations);
-    const materialized = applyRemoteDocuments(account.data, replay.documents, catalog);
+    const materialized = applyRemoteDocuments(advanced ? baseline : account.data, replay.documents, catalog);
     if (!equal(sanitizeDocumentValues(materialized), sanitizeDocumentValues(desired))) return require() as never;
     const entries = new Map(scan.documents.map(entry => [entry.path, entry]));
     const paths = [...new Set(compiled.operations.map(op => op.docPath))];
@@ -136,9 +207,10 @@ export function prepareGuestKindeReconciliationBatch({
     const delivery = parseCloudflareDeliveryIntent({
         batch: prepared.batch, replica, operations: compiled.operations,
     }, account.owner, compiled.operations, replica, account.consentRevision);
-    const next: LocalEnvelope = { ...account, data: desired, pending: compiled.operations,
+    const next: LocalEnvelope = { ...account, data: desired, baseline, syncMetaByDocument,
+        completeMonths, pending: compiled.operations,
         actorSeq: compiled.actorSeq, clock: compiled.clock, cloudflareDelivery: delivery,
-        guestKindeReconciliationBatch: { format: 1, batchId, baseRevision: ack.revision, lastSeq: seq },
+        guestKindeReconciliationBatch: { format: 1, batchId, baseRevision: checkpoint.revision, lastSeq: seq },
         revision: account.revision + 1 };
     parseGuestKindeReconciliationBatch(next.guestKindeReconciliationBatch, next);
     return next;

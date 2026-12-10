@@ -256,8 +256,9 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         || guestKindeReconciliationProof.intentId !== guestKindeCompletion.intentId
         || guestKindeReconciliationProof.batchId !== guestKindeCompletion.batchId
         || guestKindeReconciliationProof.d1Revision !== guestKindeCompletion.d1Revision
-        || guestKindeReconciliationProof.currentCheckpoint?.revision !== guestKindeCompletion.d1Revision
-        || guestKindeReconciliationProof.currentCheckpoint.comparison.kind !== 'no-collisions'
+        || guestKindeReconciliationProof.currentCheckpoint?.revision !== (reconciledCompletion
+            ? reconciledCompletion.d1Revision - 1 : guestKindeCompletion.d1Revision)
+        || guestKindeReconciliationProof.currentCheckpoint?.comparison.kind !== 'no-collisions'
         || guestKindeReconciliationProof.guestCiphertextDigest !== (reconciledCompletion?.guestCiphertextDigest ?? equivalentDigest)
         || (equivalentDigest && (guestKindeReconciliationProof.currentCheckpoint.comparison.independentGuestChanges !== 0
             || guestKindeReconciliationProof.currentCheckpoint.comparison.alreadyPresentInCloud !== 0))
@@ -290,7 +291,8 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
             || cloudflareDelivery.operations[0]?.seq <= completedSeq
         ))
         || (!guestKindeCompletion && (
-            cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision
+            (record.guestKindeReconciliationBatch === undefined
+                && cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision)
             || cloudflareDelivery.batch.lastSeq <= guestKindeD1Acknowledgement.lastSeq
             || cloudflareDelivery.operations[0]?.seq <= guestKindeD1Acknowledgement.lastSeq
             || cloudflareDelivery.batch.expectedFenceEpoch !== guestKindeD1Acknowledgement.fenceEpoch
