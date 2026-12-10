@@ -9,7 +9,7 @@ import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint
 import { prepareCloudflareCommit } from './cloudReplicaCommit';
 import { parseCloudflareDeliveryIntent } from './cloudReplicaDeliveryRecord';
 import { projectDocuments, applyRemoteDocuments, type DocumentData } from './documentProjection';
-import { diffDocuments, applySemanticOperations, mergeVectors, parseSyncMeta } from './semanticProjection';
+import { diffDocuments, applySemanticOperations, coversVectorClock, mergeVectors, parseSyncMeta } from './semanticProjection';
 import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
 import { sequenceOperationsForBoundedTransactions, boundedPendingTransactionBatch } from './syncBatching';
 import { normalizeGuestImportReadbackBusiness } from './guestKindeImportBusinessEquivalence';
@@ -36,7 +36,7 @@ export function parseGuestKindeReconciliationBatch(raw: unknown, local: LocalEnv
         ...(value.verifiedRevision !== undefined ? ['verifiedRevision'] : [])].sort().join(',');
     if (Object.keys(value).sort().join(',') !== keys
         || (value.verifiedRevision !== undefined && (value.receiptRevision === undefined
-            || value.verifiedRevision !== value.receiptRevision))
+            || !Number.isSafeInteger(value.verifiedRevision) || value.verifiedRevision < value.receiptRevision))
         || value.format !== 1 || typeof value.batchId !== 'string'
         || !/^[A-Za-z0-9_-]{16,128}$/.test(value.batchId)
         || !local.guestKindeImport || !ack || !proof || proof.coverage !== 'complete'
@@ -68,42 +68,72 @@ export function guestKindeReconciliationBatchForRecovery(account: LocalEnvelope 
     const reconciliation = completion?.reconciliation;
     return completion && reconciliation ? { format: 1, batchId: reconciliation.batchId,
         baseRevision: reconciliation.d1Revision - 1, lastSeq: reconciliation.lastSeq,
-        receiptRevision: reconciliation.d1Revision, verifiedRevision: reconciliation.d1Revision } : undefined;
+        receiptRevision: reconciliation.d1Revision,
+        verifiedRevision: reconciliation.readbackRevision ?? reconciliation.d1Revision } : undefined;
+}
+
+function checkpointIntegrityFailure(): never {
+    throw new Error('Dati D1 non riproducibili senza perdita: originali preservati.');
+}
+
+function assertGuestCheckpointProjection(expected: Map<string, DocumentData>, actual: Map<string, DocumentData>): void {
+    for (const path of new Set([...expected.keys(), ...actual.keys()])) {
+        const before = expected.get(path) ?? {};
+        const after = actual.get(path) ?? {};
+        if (!equal(normalizeGuestImportReadbackBusiness(path, before, after), after)) {
+            checkpointIntegrityFailure();
+        }
+    }
+}
+
+/** Materialize only a complete authenticated successor to the account's
+ * acknowledged baseline. The receipt and the current snapshot are distinct:
+ * a later peer may legitimately supersede a value, but cannot erase evidence
+ * of its causal history or change business at the same causal frontier. */
+export function materializeGuestKindeAccountCheckpoint(
+    account: LocalEnvelope, verified: AuthenticatedCloudflareCheckpoint, catalog: CachedGlobalCatalog,
+) {
+    const reference = projectDocuments(account.baseline, catalog);
+    const cloudDocs = new Map<string, DocumentData>();
+    const metadata = new Map<string, ReturnType<typeof parseSyncMeta>>();
+    if (!verified.documents.has('')) checkpointIntegrityFailure();
+    for (const [path, document] of verified.documents) {
+        const before = reference.get(path) ?? {};
+        const business = normalizeGuestImportReadbackBusiness(path, document.business, before);
+        const remote = parseSyncMeta(document.sync);
+        const prior = account.syncMetaByDocument[path];
+        if (prior && (!coversVectorClock(remote.clock, prior.clock)
+            || (coversVectorClock(prior.clock, remote.clock)
+                && (!equal(remote, prior) || !equal(business, before))))) checkpointIntegrityFailure();
+        cloudDocs.set(path, business);
+        metadata.set(path, remote);
+    }
+    if (Object.keys(account.syncMetaByDocument).some(path => !metadata.has(path))
+        || [...reference.keys()].some(path => !metadata.has(path))) checkpointIntegrityFailure();
+    const empty = UserDataSchema.parse({}) as UserData;
+    const baseData = applyRemoteDocuments(empty, cloudDocs, catalog);
+    const baseline = sanitizeDocumentValues({ ...baseData, pendingConflicts: account.data.pendingConflicts });
+    if (!equal(baseline.legalConsent, account.data.legalConsent)) checkpointIntegrityFailure();
+    const baseDocs = projectDocuments(baseline, catalog);
+    assertGuestCheckpointProjection(cloudDocs, baseDocs);
+    const syncMetaByDocument = Object.fromEntries(metadata);
+    const clock = [...metadata.values()].reduce((frontier, meta) =>
+        mergeVectors(frontier, meta.clock), account.clock);
+    if ((clock[account.actorId] ?? 0) > account.actorSeq) checkpointIntegrityFailure();
+    const completeMonths = [...new Set([...cloudDocs.keys()].filter(Boolean).map(path => path.split('/')[1]!))];
+    return { baseline, baseDocs, syncMetaByDocument, clock, completeMonths };
 }
 
 function materializeAdvancedGuestDelta(
     account: LocalEnvelope, original: UserData, guest: UserData,
     verified: AuthenticatedCloudflareCheckpoint, catalog: CachedGlobalCatalog,
 ) {
-    const fail = (): never => { throw new Error('Dati D1 non riproducibili senza perdita: originali preservati.'); };
     const consent = account.data.legalConsent;
     const originalDocs = projectDocuments({ ...original, legalConsent: consent }, catalog);
     const guestDocs = projectDocuments({ ...guest, legalConsent: consent }, catalog);
-    const cloudDocs = new Map<string, DocumentData>();
-    const metadata = new Map<string, ReturnType<typeof parseSyncMeta>>();
-    for (const [path, document] of verified.documents) {
-        const originalDocument = originalDocs.get(path);
-        cloudDocs.set(path, originalDocument
-            ? normalizeGuestImportReadbackBusiness(path, document.business, originalDocument)
-            : document.business);
-        metadata.set(path, parseSyncMeta(document.sync));
-    }
-    const empty = UserDataSchema.parse({}) as UserData;
-    const baseData = applyRemoteDocuments(empty, cloudDocs, catalog);
-    const baseline = sanitizeDocumentValues({ ...baseData, pendingConflicts: account.data.pendingConflicts });
-    if (baseline.activeWorkout || !equal(baseline.legalConsent, consent)) fail();
-
-    // Prove the complete checkpoint can be round-tripped, including an empty
-    // month. No other device's account changes may disappear on adoption.
-    const baseDocs = projectDocuments(baseline, catalog);
-    const assertProjection = (expected: Map<string, DocumentData>, actual: Map<string, DocumentData>) => {
-        for (const path of new Set([...expected.keys(), ...actual.keys()])) {
-            const before = expected.get(path) ?? {};
-            const after = actual.get(path) ?? {};
-            if (!equal(normalizeGuestImportReadbackBusiness(path, before, after), after)) fail();
-        }
-    };
-    assertProjection(cloudDocs, baseDocs);
+    const { baseline, baseDocs, syncMetaByDocument, clock, completeMonths } =
+        materializeGuestKindeAccountCheckpoint(account, verified, catalog);
+    if (baseline.activeWorkout) checkpointIntegrityFailure();
     const intended = new Map(baseDocs);
     for (const path of new Set([...originalDocs.keys(), ...guestDocs.keys()])) {
         const old = new Map(Object.entries(originalDocs.get(path) ?? {}));
@@ -115,22 +145,17 @@ function materializeAdvancedGuestDelta(
             // contain this operation's outcome. A new write requires the
             // affected document's original causal metadata.
             if (!equal(old.get(key), fields.get(key))
-                || !equal(account.syncMetaByDocument[path], metadata.get(path))) fail();
+                || !equal(account.syncMetaByDocument[path], syncMetaByDocument[path])) checkpointIntegrityFailure();
             if (guestDocument.has(key)) fields.set(key, guestDocument.get(key));
             else fields.delete(key);
         }
         intended.set(path, Object.fromEntries(fields));
     }
-    const materialized = applyRemoteDocuments(empty, intended, catalog);
+    const materialized = applyRemoteDocuments(UserDataSchema.parse({}) as UserData, intended, catalog);
     // Compare and persist the same JSON representation that IndexedDB will
     // decrypt on reload. Optional fields must not create phantom differences.
     const desired = sanitizeDocumentValues({ ...materialized, pendingConflicts: account.data.pendingConflicts });
-    assertProjection(intended, projectDocuments(desired, catalog));
-    const syncMetaByDocument = Object.fromEntries(metadata);
-    const clock = [...metadata.values()].reduce((frontier, meta) =>
-        mergeVectors(frontier, meta.clock), account.clock);
-    if ((clock[account.actorId] ?? 0) > account.actorSeq) fail();
-    const completeMonths = [...new Set([...cloudDocs.keys()].filter(Boolean).map(path => path.split('/')[1]!))];
+    assertGuestCheckpointProjection(intended, projectDocuments(desired, catalog));
     return { baseline, desired, syncMetaByDocument, clock, completeMonths };
 }
 
