@@ -1,6 +1,6 @@
 # CF-00 — banco di prova isolato Workers / D1 / hashing
 
-Questo codice è un **prototipo di fattibilità**, non il backend di TheLogBook. Usa un proprietario sintetico fisso, ciphertext fittizio e tabelle `cf00_*`. Non legge né modifica account, dati o segreti reali. **Non è autorizzato a sostituire Firebase e non è un gate di rilascio Production.**
+Questo codice è un **prototipo di fattibilità**, non il backend di TheLogBook. Usa un proprietario sintetico fisso, ciphertext fittizio e tabelle `cf00_*`. Non legge né modifica account, dati o segreti reali. **Non è un backend pubblico né un gate di rilascio Production.**
 
 ## Contratti provati
 
