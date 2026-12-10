@@ -237,6 +237,42 @@ La cancellazione account e la consultazione dello stato della cancellazione dei 
 
 **MUST (retention sanitaria):** il cron scansiona in ordine le ricevute `health_data_erasures` `complete` con `purgeAfter` scaduto. Ogni invocazione limita sia le cancellazioni sia i record ispezionati (al massimo il doppio del budget di cancellazioni). La cancellazione richiede una prova transazionale valida dell'UID, della revisione/epoch e di `erasedBeforeRevision`. Se la prova manca, il job non viene cancellato: la transazione rinvia `purgeAfter` di sette giorni e conserva la ricevuta per un nuovo tentativo. Il rinvio impedisce che gli stessi record non eliminabili blocchino indefinitamente quelli successivi tra cron consecutivi; non è prova di cancellazione né autorizzazione ad attenuare i controlli.
 
+## Verifiche residue su modello dati, catalogo e replica
+
+Solo per modifiche al protocollo condiviso esercitato dalle suite isolate, verificare gli effettivi chiamanti e mantenere le regressioni. I controlli delle Rules riguardano il boundary esterno al ciphertext, non il business decifrato.
+
+- `tests/fixtures/LegacyFirebaseAuthProvider.tsx` e `tests/fixtures/firebaseAuth/bootstrapAuthenticatedSession.ts`, `tests/fixtures/firebaseAuth/loadAuthenticatedData.ts`, `tests/fixtures/firebaseAuth/migrateGuestAccount.ts` — orchestrazione, bootstrap/hydration e merge guest→account quando il campo partecipa a quei flussi;
+
+- `tests/fixtures/firebaseReplica/db.ts` e moduli DB correlati — boundary Firestore;
+
+- `firestore.rules` — verificare soltanto eventuali effetti sui vincoli **esterni al ciphertext** (shape `_sealed`, `_sync` pubblico, owner/consenso, versione); non aggiungere validazione del campo business invisibile alle Rules;
+
+- `tests/firebase/firestore_security_rules.test.ts` — testare l'envelope e i confini di autorizzazione, insieme ai test Zod/projection/integrità per il nuovo campo business;
+
+## Struttura Firestore legacy — `global_catalog`
+
+**Perimetro:** questa collezione e le sue Security Rules sono il contratto dell'adapter Firestore legacy (adapter ritirato nel candidato CF-09). Il [bootstrap pubblico](../../src/main.tsx) carica il catalogo soltanto da memoria, IndexedDB o seed tramite `getCachedCatalog()`; **non** avvia `syncStaticCatalog()` né una lettura Firestore. Le regole seguenti restano verificate dai test del vecchio backend, non attestano una fonte remota attiva nella PWA guest/Kinde. La pubblicazione del catalogo Static Assets segue un contratto separato e non è attivata da questo documento.
+
+Il manifest indica i documenti dati della versione pubblicata; `exercises_v1` e `foods_v1` sono anche i riferimenti nominali del seed bundled, non un fallback da imporre a ogni pubblicazione. La forma è:
+
+| Documento | Contenuto |
+|---|---|
+| `manifest` | Versione, data aggiornamento, `schemaVersion`, `docRefs` (punta ai documenti dati), `itemCounts` |
+| valore di `docRefs.exercises` | `{ items: [...] }` — esercizi della versione pubblicata |
+| valore di `docRefs.foods` | `{ items: [...] }` — alimenti della versione pubblicata |
+
+### Regole Firestore
+
+`global_catalog` consente al client soltanto `get` pubbliche di singoli documenti della collezione (`manifest` e riferimenti versionati). Query/`list`, accessi a sottocollezioni e scritture sono negati: il catalogo non richiede enumerazione e i documenti storici non devono essere scoperti tramite query. Questa restrizione riduce la superficie di abuso, **non** impedisce richieste ripetute a un documento noto né sostituisce App Check o i limiti di quota.
+
+### Separazione della replica pura dal trasporto Firestore (18/11/2026)
+
+`src/lib/sync/replicaProtocol.ts` definisce identità, registro, clock e controlli di causalità senza inizializzare Firebase né leggere il consenso da Firebase. Le operazioni **solo legacy Firestore** `claimReplicaCheckpoint()` e `retireExpiredReplicas()` vivono in `tests/fixtures/firebaseReplica/sync/firebaseReplicaProtocol.ts` e conservano il controllo della sessione/consenso nel callback transazionale e le Security Rules indipendenti. I chiamanti Firebase usano esplicitamente l'adapter; i bridge Kinde/D1 devono dipendere esclusivamente dal protocollo puro. Questa separazione non installa una replica D1, non trasferisce dati e non è un'autorizzazione al cutover.
+
+**MUST (CRITICAL, manutenzione replica remote):** `claimReplicaCheckpoint` e `retireExpiredReplicas` devono ricevere dal chiamante Auth/guest→account un guard di sessione che includa UID, epoch Auth e generazione del consenso. Ricontrollarlo all'avvio e **dopo la lettura Firestore nella callback transazionale**, prima di ogni `transaction.set`. Una vecchia sessione non può registrare/rinnovare checkpoint né ritirare repliche dopo che ha perso l'autorizzazione, anche durante un retry SDK; il solo controllo nel chiamante dopo `await` non annulla una write remota già riuscita. Le Rules continuano a essere il fence server-side indipendente su owner, consenso e lease, ma non conoscono l'epoch Auth della scheda.
+
+**MUST:** prima della consegna a Firestore, errori esplicitamente ritentabili del token App Check limited-use, errori Auth `auth/network-request-failed`, guasti di rete/timeout del trasporto ADK e risposte HTTP `408`, `429`, `500`, `502`, `503`, `504` mantengono il journal ritentabile dal controller foreground. Configurazione assente, identità/epoch/consenso non più correnti, rifiuti HTTP e payload chiave malformati restano fail-closed. Ricontrollare la sessione anche sul percorso di errore di rete; un wrapper non prova che il risultato complessivo sia sicuro.
+
 ## Ulteriori contratti test-only (solo quando il chiamante li esercita)
 
 - [Ingressi e verifica email](account-legacy-entry.md).

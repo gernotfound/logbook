@@ -1,22 +1,22 @@
 # Modello Dati e Validazione Zod — TheLogBook
 
-**Quando leggere:** nuove chiavi, identità business, UserData, Zod, proiezioni Firestore e shard mensili.
+**Quando leggere:** nuove chiavi, identità business, UserData, Zod, proiezioni cifrate e shard mensili.
 **Non inferire:** record remoto invalido non equivale a cancellazione business; sanitizzazione parziale non dimostra completezza del mese.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
 ## Quattro piani distinti
 
-`UserData` è il modello applicativo completo, ma non coincide con un singolo documento Firestore. Prima di aggiungere o spostare un campo, classificare esplicitamente dove vive.
+`UserData` è il modello applicativo completo, ma non coincide con un singolo documento remoto. Prima di aggiungere o spostare un campo, classificare esplicitamente dove vive.
 
 | Piano | Fonte operativa | Contenuto corrente |
 |---|---|---|
 | **Application `UserData`** | `src/types.ts` + `UserDataSchema` | `profile`, `library`, `routines`, `history`, `nutrition`, `customFoods`, `activeWorkout`, `nutritionPlanning`, `trainingCycles`, `activeCycleId`, `supplements`, `activePains`, `catalogOverrides`, `legalConsent`, `nutritionPlanningOrigin`, `pendingConflicts` |
-| **Business root cifrato su Firestore** | `src/lib/sync/documentProjection.ts` (`rootKeys`) + `cloudDocumentCipher.ts` | `profile`, `library`, `routines`, `customFoods`, `activeWorkout`, `trainingCycles`, `activeCycleId`, `nutritionPlanning`, `supplements`, `activePains`, `catalogOverrides`, `legalConsent`, `nutritionPlanningOrigin` |
-| **Shard mensili Firestore** | `documentProjection.ts` | `history_months/{YYYY-MM}` e `nutrition_months/{YYYY-MM}` |
-| **Application/local-only** | envelope/store | `pendingConflicts` è parte di `UserData` e del recovery locale/backup, ma non è una chiave del root Firestore |
+| **Business root cifrato** | `src/lib/sync/documentProjection.ts` (`rootKeys`) + `cloudDocumentCipher.ts` | `profile`, `library`, `routines`, `customFoods`, `activeWorkout`, `trainingCycles`, `activeCycleId`, `nutritionPlanning`, `supplements`, `activePains`, `catalogOverrides`, `legalConsent`, `nutritionPlanningOrigin` |
+| **Shard mensili** | `documentProjection.ts` | `history_months/{YYYY-MM}` e `nutrition_months/{YYYY-MM}` |
+| **Application/local-only** | envelope/store | `pendingConflicts` è parte di `UserData` e del recovery locale/backup, ma non è una chiave del root remoto |
 
-I campi business root e le entità mensili sono contenuti dentro `_sealed`: le Firestore Rules validano envelope cifrato, ownership, consenso e coordinate causali pubbliche, ma **non possono ispezionare gli attributi business**. Zod, integrity check e semantic merge agiscono dopo l'apertura autenticata AEAD nel client. La lista sopra descrive il contenuto business logico, non chiavi top-level leggibili in Firestore.
+I campi business root e le entità mensili sono contenuti dentro `_sealed`: i boundary trusted verificano envelope cifrato, owner, consenso e coordinate causali pubbliche, ma **non possono ispezionare gli attributi business**. Zod, integrità e semantic merge agiscono dopo l'apertura autenticata AEAD nel client. La lista descrive contenuti business logici, non chiavi top-level in chiaro.
 
 `library` e `customFoods` sono campi correnti del modello applicativo: in memoria contengono le liste effettive (catalogo globale, custom e override). `projectDocuments` separa custom e differenze prima della write root; `applyRemoteDocuments` ricostruisce le liste alla lettura. Questo adattamento è parte dei salvataggi correnti, non una migrazione di dati pre-lancio, e non va ritirato.
 
@@ -112,25 +112,25 @@ Le identità correnti di pasti registrati (`LoggedMealItem.id`) e assunzioni di 
 Il controllo è condiviso con `transactionWriter.ts`, che lo applica prima delle write semantiche. Le conversioni scalari comprovabilmente reversibili restano consentite.
 - **MUST:** dopo il merge semantico, `transactionWriter` verifica nuovamente con `assertCloudBusinessPreserved()` che la normalizzazione finale non perda o sostituisca valori business. Validare il remoto iniziale non prova la validità del risultato delle operazioni. Un fallimento impedisce l'intero commit business/control; il journal locale non viene acknowledged.
 
-- **MUST:** `TransactionOutcome.documents` restituisce **in memoria e in chiaro** il business normalizzato che è stato passato a `sealCloudDocument()` e cifrato nella transazione; non contiene ciphertext Firestore. I metadati causali scritti sono restituiti separatamente in `TransactionOutcome.syncMeta`. L'ACK deve usare questi stessi documenti normalizzati e metadati; lo snapshot precedente alla normalizzazione non è una prova valida.
+- **MUST:** `TransactionOutcome.documents` restituisce **in memoria e in chiaro** il business normalizzato che è stato passato a `sealCloudDocument()` e cifrato nella transazione; non contiene ciphertext remoto. I metadati causali scritti sono restituiti separatamente in `TransactionOutcome.syncMeta`. L'ACK deve usare questi stessi documenti normalizzati e metadati; lo snapshot precedente alla normalizzazione non è una prova valida.
 - **MUST:** un `activeWorkout` cloud non nullo ma privo di identità valida è un errore di integrità, mai un'autorizzazione a cancellare la sessione corrente.
 - **Versioni future:** fail-closed / `update-required` secondo `storage-and-sync.md`.
 
 ## Valori opzionali dei documenti — policy `undefined` vs `null`
 
-**MUST:** nessun `undefined` nei documenti persistiti o replicati (IndexedDB, D1 e Firestore legacy).
+**MUST:** nessun `undefined` nei documenti persistiti o replicati (IndexedDB e D1; preservare i contratti delle suite isolate).
 
 Ogni boundary di projection deve produrre una rappresentazione coerente:
 
 - `null` quando il contratto root rappresenta esplicitamente l'assenza;
 - chiave omessa dove il contratto lo prevede;
-- mai affidarsi a `undefined` perché Firebase SDK lo rifiuta.
+- non affidarsi a `undefined` per rappresentare uno stato business persistibile.
 
-`documentProjection.ts` e `cloudMergeEngine.ts` applicano `sanitizeDocumentValues()` ai documenti; anche commit/hydration locali e import/restore Kinde usano lo stesso helper. Non è un adapter Firebase. Il boundary rifiuta riferimenti circolari, preserva i riferimenti condivisi aciclici e le chiavi proprie speciali come `__proto__`, senza mutare gli originali. Non costituisce da solo una validazione completa dei tipi accettati dal destinatario. Anche la hydration normalizza con questo helper il risultato Zod prima del confronto con l'archivio JSON: la sola presenza di chiavi oggetto `undefined`, omesse dalla persistenza, non deve creare revisioni locali.
+`documentProjection.ts` e `cloudMergeEngine.ts` applicano `sanitizeDocumentValues()` ai documenti; anche commit/hydration locali e import/restore Kinde usano lo stesso helper. Il boundary rifiuta riferimenti circolari, preserva i riferimenti condivisi aciclici e le chiavi proprie speciali come `__proto__`, senza mutare gli originali. Non costituisce da solo una validazione completa dei tipi accettati dal destinatario. Anche la hydration normalizza con questo helper il risultato Zod prima del confronto con l'archivio JSON: la sola presenza di chiavi oggetto `undefined`, omesse dalla persistenza, non deve creare revisioni locali.
 
 ## Invariante di modifica — nuova chiave cloud-root
 
-Per ogni nuovo campo business del root cifrato Firestore verificare e aggiornare, dove applicabile:
+Per ogni nuovo campo business del root cifrato verificare e aggiornare, dove applicabile:
 
 1. `src/types.ts` — tipo applicativo;
 
@@ -138,19 +138,17 @@ Per ogni nuovo campo business del root cifrato Firestore verificare e aggiornare
 
 3. `src/lib/sync/documentProjection.ts` — `rootKeys`, projection e hydration root;
 
-4. `tests/fixtures/LegacyFirebaseAuthProvider.tsx` e `tests/fixtures/firebaseAuth/bootstrapAuthenticatedSession.ts`, `tests/fixtures/firebaseAuth/loadAuthenticatedData.ts`, `tests/fixtures/firebaseAuth/migrateGuestAccount.ts` — orchestrazione, bootstrap/hydration e merge guest→account quando il campo partecipa a quei flussi;
+4. chiamanti effettivi della hydration account, import guest→account, replica D1 e reader di backup; aggiornare i test di proiezione, cifratura e autorizzazione pertinente;
 
-5. `tests/fixtures/firebaseReplica/db.ts` e moduli DB correlati — boundary Firestore;
+5. verificare i confini pubblici del payload cifrato (shape `_sealed`, `_sync`, owner/consenso, versioni); nessuna validazione server dei campi invisibili nel ciphertext;
 
-6. `firestore.rules` — verificare soltanto eventuali effetti sui vincoli **esterni al ciphertext** (shape `_sealed`, `_sync` pubblico, owner/consenso, versione); non aggiungere validazione del campo business invisibile alle Rules;
+6. preservare le regressioni dei contratti condivisi ancora obbligatorie, inclusi i test isolati se il campo modifica il loro protocollo;
 
-7. `tests/firebase/firestore_security_rules.test.ts` — testare l'envelope e i confini di autorizzazione, insieme ai test Zod/projection/integrità per il nuovo campo business;
+7. merge/import/export e backup (`src/lib/merge.ts`, `src/lib/export.ts` e moduli correlati);
 
-8. merge/import/export e backup (`src/lib/merge.ts`, `src/lib/export.ts` e moduli correlati);
+8. semantic projection/path ownership se il campo è mutabile tramite Domain Operations;
 
-9. semantic projection/path ownership se il campo è mutabile tramite Domain Operations;
-
-10. controlli di dimensione del documento e test di regressione pertinenti.
+9. controlli di dimensione del documento e test di regressione pertinenti.
 
 **MUST:** non assumere che aggiungere un campo a `UserDataSchema` lo renda automaticamente cloud-root. Se manca da `rootKeys`, non verrà proiettato nel documento root dalle semantic write correnti.
 
@@ -167,7 +165,7 @@ Il mese deriva dalla data locale della registrazione. Hydration parziale/complet
 
 ### Integrità dei documenti mensili
 
-`src/lib/sync/monthlyIntegrity.ts` è il boundary condiviso dalla scansione completa in `tests/fixtures/firebaseReplica/db.ts` e dalle letture per finestra in `tests/fixtures/firebaseReplica/db/db_training.ts` e `tests/fixtures/firebaseReplica/db/db_nutrition.ts`.
+`src/lib/sync/monthlyIntegrity.ts` è il boundary di validazione dei mesi; verificare i chiamanti effettivi, inclusi i reader e le fixture che esercitano scansione completa e letture per finestra.
 
 - **MUST:** ogni shard cloud corrente viene prima autenticato e decifrato mediante `readAccountCloudDocument()` → `openCloudDocument()` usando la ADK dell'account e la verifica di versione AEAD, poi validato con gli schema e con `requireCompleteHistoryMonthDocument()` / `requireCompleteNutritionMonthDocument()`. Il precedente percorso di normalizzazione plaintext `normalizeCloudDocument()` non è un'alternativa ammessa per la lettura cloud corrente. Versioni future o incompatibili falliscono chiuse, non diventano mesi vuoti.
 - **MUST:** `sanitizeHistoryMonthDocument()` ammette solo record con chiave e ID business validi/coerenti e data canonica appartenente al mese richiesto; `sanitizeNutritionMonthDocument()` ammette solo giornate con chiave data canonica del mese e `day.date` identica alla chiave.
@@ -179,7 +177,7 @@ Conservare nel `cloudDocuments` i metadati causali `_sync` dei documenti validi;
 - **MUST:** anche dopo la verifica di completezza, confrontare i record mensili raw con quelli normalizzati usando `assertCloudBusinessPreserved()`; date/ID integri non bastano se un valore business annidato viene silenziosamente sostituito o perso.
 
 Applicare lo stesso contratto alla finestra mensile e a `allMonths`, prima di pubblicare qualsiasi snapshot autorevole.
-- **MUST:** preservare la validazione finale `DomainParsers.parseHistory()` e `DomainParsers.parseNutrition()` nel caricamento cloud, oltre al gateway `UserDataSchema` nell'hydration/commit locale. `parseNutrition()` rifiuta chiavi data non canoniche e `day.date` incoerenti prima di costruire lo stato autorevole, senza trattare chiavi speciali come proprietà del prototipo. Gli oggetti Firestore intermedi restano non attendibili anche se hanno tipi TypeScript.
+- **MUST:** preservare la validazione finale `DomainParsers.parseHistory()` e `DomainParsers.parseNutrition()` nel caricamento cloud, oltre al gateway `UserDataSchema` nell'hydration/commit locale. `parseNutrition()` rifiuta chiavi data non canoniche e `day.date` incoerenti prima di costruire lo stato autorevole, senza trattare chiavi speciali come proprietà del prototipo. Gli oggetti remoti intermedi restano non attendibili anche se hanno tipi TypeScript.
 
 **MUST:** un mese non caricato, un documento assente e una voce scartata per integrità sono casi distinti; nessuno giustifica da solo una cancellazione cloud o la sostituzione distruttiva di mesi locali. Rimangono obbligatori la copertura `window`/`all`, il journal e il replay causale. Ogni modifica di questi boundary richiede regressioni per dati incompleti, date/mese incoerenti, versioni future, fallimenti e retry.
 

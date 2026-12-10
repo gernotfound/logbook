@@ -7,7 +7,7 @@
 
 ## Obiettivo
 
-**Applicazione dei contratti:** `commitLocal()`, il journal owner-scoped e `acknowledgeThrough()` sono boundary locali condivisi. Le sezioni che nominano `replicateJournal()`, `runTransaction`, Firestore o App Check descrivono la consegna **Firebase legacy** (`src/lib/sync/replicateJournal.ts`). Il candidato D1 usa staging durevole, receipt reale e riconciliazione separati (`cloudflareJournalCandidate.ts`, `cloudReplicaDurableDelivery.ts`): deve preservare le stesse garanzie di crash e lost ACK, ma una prova Firestore non attesta quel trasporto né la sua apertura pubblica. Consultare [Storage Cloudflare candidato](storage-cloudflare-candidate.md) e [guida operativa](../../docs/operations/current-guide.md).
+**Applicazione dei contratti:** `commitLocal()`, il journal owner-scoped e `acknowledgeThrough()` sono boundary locali condivisi. Gli esempi di `replicateJournal()` e `runTransaction` descrivono regressioni del trasporto isolato, non l'ingresso D1. Il candidato usa staging durevole, receipt reale e riconciliazione separati (`cloudflareJournalCandidate.ts`, `cloudReplicaDurableDelivery.ts`): vedere [Storage Cloudflare candidato](storage-cloudflare-candidate.md). I test del motore comune non attestano un nuovo trasporto o il GO.
 
 La pipeline local-first deve rimanere recuperabile quando il processo viene interrotto o una singola boundary I/O fallisce. M3 non introduce una seconda coda o un secondo protocollo: rende verificabile il contratto già implicito in IndexedDB journal + semantic replay.
 
@@ -25,17 +25,17 @@ La pipeline local-first deve rimanere recuperabile quando il processo viene inte
 
 ### Remote delivery
 
-Firestore applica il batch semantico tramite transazione.
+Il backend deve applicare il batch semantico atomicamente.
 
 **MUST:** un failure prima del remote commit lascia il journal locale intatto e replayabile.
 
 **MUST:** un remote commit completato non dipende dal completamento dell'ack locale per la propria correttezza.
 
-**MUST:** prima della consegna a Firestore, errori esplicitamente ritentabili del token App Check limited-use, errori Auth `auth/network-request-failed`, guasti di rete/timeout del trasporto ADK e risposte HTTP `408`, `429`, `500`, `502`, `503`, `504` mantengono il journal ritentabile dal controller foreground. Configurazione assente, identità/epoch/consenso non più correnti, rifiuti HTTP e payload chiave malformati restano fail-closed. Ricontrollare la sessione anche sul percorso di errore di rete; un wrapper non prova che il risultato complessivo sia sicuro.
+**MUST:** errori esplicitamente ritentabili del trasporto e risposte ambigue conservano il journal durevole; configurazione assente, identità/epoch/consenso non più correnti, rifiuti e payload malformati falliscono chiusi. Ricontrollare la sessione anche sul percorso di errore. D1 distingue la prova autorevole `not-committed`, la receipt e l'ACK locale secondo il suo contratto; nessun retry su un nuovo batch dedotto dal solo timeout.
 
 ### Lost acknowledgement
 
-È lecito che Firestore abbia già committato mentre `acknowledgeThrough()` non riesce a persistere l'ack locale.
+È lecito che il backend abbia già committato mentre `acknowledgeThrough()` non riesce a persistere l'ack locale.
 
 **MUST:** in questo caso la pending operation resta durevole e può essere reinviata.
 

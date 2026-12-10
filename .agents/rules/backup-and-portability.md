@@ -1,7 +1,7 @@
 # Backup, importazione e portabilità — TheLogBook
 
 **Quando leggere:** Backup JSON, share, merge/restore, recupero device e CSV.
-**Non inferire:** replica Firestore, file JSON/CSV, prove grezze e journal riprodotto sono copie e autorizzazioni differenti.
+**Non inferire:** replica cloud, file JSON/CSV, prove grezze e journal riprodotto sono copie e autorizzazioni differenti.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
@@ -21,7 +21,7 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 
 ## Copertura e limiti dei percorsi
 
-**Ambito della tabella:** la scansione cloud `all` del reader Firebase era un contratto legacy isolato, ora ritirato dalla sorgente CF-09. Il percorso account sostitutivo candidato è `kindeCandidatePortableBackup.ts` su Worker/D1, non un fallback Firestore. L'endpoint di export Firebase dopo revoca è ritirato nel candidato CF-09: la relativa riga descrive ora il solo target rights-only Kinde/D1, distinto dal backup completo pre-revoca. Non sono disponibili come garanzia della PWA pubblica identity-only; il guest può avere esclusivamente copie locali. L'export di prove o ricevute non dimostra da solo un backup D1 ripristinabile.
+**Ambito della tabella:** backup account e diritti usano i boundary candidati Worker/D1. L'export rights-only è distinto dal backup completo pre-revoca. Nessuno dei due è garantito nel pubblico identity-only; il guest può ottenere soltanto copie locali. L'export di prove o ricevute non dimostra un backup D1 ripristinabile.
 
 | Percorso | Prova di completezza | Cosa non autorizza |
 |---|---|---|
@@ -53,7 +53,7 @@ La replica cloud automatica non costituisce un backup indipendente dalla custodi
 **MUST (CRITICAL, backup di recupero con UI bloccata):** quando il consenso è attivo ma una copia device-local di workout non è attribuibile con certezza alla revisione corrente e impedisce la hydration, l'esportazione esplicita dei dati locali deve rimanere accessibile. Il backup è solo device-only, marcato parziale e deve richiedere conferma informata, senza tentare flush, reimport automatico o abilitazione della replica. Deve includere anche i witness immutabili `workout-intent:<id>` e `history-editor-context` validi per nome nello spazio owner-scoped, come prove originali grezze non automaticamente riproducibili. Nessun backup locale sintetico se mancano sia envelope sia record di recupero; se un record esiste ma scompare durante la lettura, rifiutare la copia vuota. La revoca del consenso conserva il boundary separato di esportazione diritti via backend trusted **solo negli stati in cui il job di cancellazione lo consente**: la revoca trusted accoda automaticamente l'erasure e l'export completo non è garantito dopo la conferma. Il backup facoltativo è quindi proposto prima della revoca, senza impedire di revocare. I file JSON di backup sono in chiaro: l'utente deve custodirli in modo riservato.
 
 
-`src/lib/backup.ts` usa il formato corrente `logbook-backup` **Backup Schema 3**, con owner, data di esportazione, copertura, `UserData`, versioni data/sync e recovery locale. `src/lib/db/deviceBackupSnapshot.ts` gestisce l'esportazione **device-only**; la facciata transitoria `backupSnapshot.ts` delega alla stessa funzione per copie locali e rifiuta richieste cloud guest prima di caricare `backupSnapshotLegacy.ts`. Solo il percorso account legacy può richiedere la copia cloud: è quest'ultimo lettore **Firestore legacy** a raccogliere root e pagine mensili, validare i documenti cloud, rileggere l'envelope locale e riapplicare le pending operation quando presenti. Gli originali cloud e il registro locale sono inclusi nella sezione recovery prevista dal formato corrente. Il vecchio percorso Firebase non offre più export privilegiato post-revoca dopo il ritiro di `api/health-consent-export.ts`: il reader rifiuta il consenso non attivo senza ripiego su Firestore. Questo lettore non è un export D1 di account Kinde pubblicamente attivo.
+`src/lib/backup.ts` usa il formato corrente `logbook-backup` **Backup Schema 3**, con owner, data di esportazione, copertura, `UserData`, versioni data/sync e recovery locale. `src/lib/db/deviceBackupSnapshot.ts` gestisce l'esportazione **device-only**. L'account candidato usa `kindeCandidatePortableBackup.ts` secondo il contratto D1; nessuna richiesta cloud guest né fallback quando manca consenso o grant. Il percorso diritti post-revoca resta separato.
 
 L'esame in sola lettura delle testimonianze `draft:buffered-intent:*` e `draft:dated-intent:*` del dispositivo è disponibile solo su azione esplicita, con consenso e sessione corrente. Mostra le copie ma non recupera valori nel business state, non ripristina bozze da backup, non elimina gli originali e non sostituisce l'esportazione JSON.
 
@@ -67,7 +67,7 @@ La verifica preliminare che decide se esiste una fonte di recupero locale deve u
 
 L'importazione JSON utilizza una lettura semplice fino a 64 MiB e un **parser JSON incrementale** sopra tale soglia: 64 MiB è la soglia di scelta del percorso, **non** un limite alla dimensione recuperabile. Il parser legge blocchi da 256 KiB e non materializza una seconda stringa con l'intero contenuto del file. Mantiene gli stessi controlli di schema, owner e validazione prima della conferma e del salvataggio. I dati decodificati, le normalizzazioni e la preparazione del merge richiedono ancora memoria proporzionale all'archivio: su dispositivi con poca RAM non è garantito il ripristino di qualunque dimensione.
 
-Errori di lettura/parsing o cambio sessione non devono modificare i dati. Non cambia Backup Schema 3 e non tronca il backup. Il CSV è un export analitico, non un backup ripristinabile. La replica Firestore non è un backup versionato indipendente: cancellazione account, browser storage cancellato o chiave locale perduta possono rendere irrecuperabili le copie disponibili. Una copia JSON esplicita, protetta e verificata dall'utente può fornire recupero esterno; non è un'attività periodica obbligatoria per usare la PWA.
+Errori di lettura/parsing o cambio sessione non devono modificare i dati. Non cambia Backup Schema 3 e non tronca il backup. Il CSV è un export analitico, non un backup ripristinabile. La replica cloud non è un backup versionato indipendente: cancellazione account, browser storage cancellato o chiave locale perduta possono rendere irrecuperabili le copie disponibili. Una copia JSON esplicita, protetta e verificata dall'utente può fornire recupero esterno; non è un'attività periodica obbligatoria per usare la PWA.
 
 La baseline clean-cut corrente **non importa Backup Schema V1/V2**: `decodeImport()` li rifiuta tramite `LegacyVersionError`. Anche versioni future sconosciute falliscono chiuso e richiedono aggiornamento. Non esiste più un percorso prodotto che legga, preservi o esporti la vecchia cache locale non attribuita `logbook_cached_user_data`: il compatibility layer fu rimosso nella baseline pre-lancio. La baseline fresh start elimina il supporto di tali formati, non i controlli sulla sicurezza dei nuovi dati.
 
@@ -150,8 +150,7 @@ Nessun export, inclusi il backup portabile e le evidenze di replica ritirata,
 deve usare `sync` o provocare issuance, commit, ACK o mutazioni D1;
 l'assenza di ADK fa fallire integralmente la preparazione, preservando
 i dati originali. Il provisioning appartiene solo al bootstrap/sync trusted.
-Il lettore `deviceBackupSnapshot.ts` riusa la lettura rigorosa dei record device dell'export Firebase, senza importare
-Firebase: l'envelope IndexedDB validato comprende business, baseline,
+Il lettore `deviceBackupSnapshot.ts` verifica rigorosamente i record device: l'envelope IndexedDB validato comprende business, baseline,
 journal in attesa e intenti D1, mentre localStorage conserva workout,
 timer, bozze e testimonianze tecniche raw ancora riconoscibili.
 
@@ -219,7 +218,7 @@ atomicità cross-tab o recupero di scritture mai registrate su dispositivo. Il c
 il file è in sola lettura e non sincronizza né revoca dati.
 
 La separazione di `backupDeviceDraftSelection.ts` ha eliminato la
-dipendenza transitiva da `deviceStorage` e Firebase nel parser
+dipendenza transitiva da `deviceStorage` nel parser
 `backup.ts`; il writer di restore conserva i suoi guard. La
 preparazione resta **non montata nell'interfaccia pubblica**, che rimane
 identity-only. Non pubblicare D1 API o promettere GO da questa prova.
