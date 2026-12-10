@@ -55,7 +55,7 @@ dall'anteprima. L'applicazione di una bozza richiederà prova nuovamente
 attuale su owner/sessione/consenso, snapshot D1 e journal originale,
 nuova membership e commit durevole indipendente. SYNC-7D/7E restano aperti.
 
-L’intento di riconciliazione guest ha un recupero dedicato. Una primaria avanzata senza ricevuta autorizza un sostituto solo con prova esatta `not-committed` e checkpoint AEAD che preserva le operazioni ospite e i documenti interessati. Batch, prova e baseline avanzano nello stesso CAS. Il recupero ordinario rifiuta l’intento guest.
+L’intento di riconciliazione guest ha un recupero dedicato. Una primaria avanzata senza ricevuta autorizza un sostituto solo con prova esatta `not-committed` e checkpoint AEAD che preserva le operazioni ospite e i documenti interessati. Batch, prova e baseline avanzano nello stesso CAS, con replica ancora valida. Una prova primaria `committed` consente esclusivamente il recupero della ricevuta legata al batch, senza una nuova submission, dopo verifica dei witness guest e dell’accesso. Il recupero ordinario rifiuta anche gli intenti dell’import originale non finalizzato, sia prima della rete sia nel CAS locale.
 
 ### CF-04 — Preferenze di riconciliazione, solo locali (candidato 28/11/2026)
 

@@ -3,7 +3,7 @@ import equal from 'fast-deep-equal';
 import type { CloudReplicaBatch, CloudReplicaCommitOutcome } from '../sync/cloudReplicaTransport';
 import { restageUncommittedCloudflareDelivery } from '../sync/cloudReplicaDeliveryRecovery';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
-import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
+import { reconcileCloudflareDeliveryReceiptOnly, resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import * as transportModule from '../sync/cloudReplicaTransport';
 import { get, set } from 'idb-keyval';
 import { prepareEncryptedDocumentChanges } from '../sync/cloudMergeEngine';
@@ -452,7 +452,9 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
 
-    it.each(['same', 'before', 'before-commit', 'before-commit-conflict', 'after-receipt', 'after-pivot-crash'] as const)(
+    it.each(['same', 'before', 'before-commit', 'before-commit-conflict',
+        'before-commit-revoked', 'before-commit-session-lost',
+        'committed-status-no-receipt', 'committed-status-receipt', 'after-receipt', 'after-pivot-crash'] as const)(
         'preserves the guest journal and exact receipt across D1 changes (%s)', async advanceAt => {
         const f = await divergentAccount();
         await reopenKindeGuestViewForReconciliation(f.request);
@@ -490,9 +492,16 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         const stageRevision = revision;
         let receiptRevision = stageRevision + 1;
         let allowReplacement = false;
-        const commitOutcome = vi.fn<() => Promise<CloudReplicaCommitOutcome>>(async () => allowReplacement
-            ? { outcome: 'not-committed', currentRevision: revision }
-            : { outcome: 'inconclusive', currentRevision: stageRevision });
+        const committedStatus = advanceAt === 'committed-status-no-receipt' || advanceAt === 'committed-status-receipt';
+        const commitOutcome = vi.fn<() => Promise<CloudReplicaCommitOutcome>>(async () => {
+            if (committedStatus && committed) {
+                allowReceipt = advanceAt === 'committed-status-receipt';
+                return { outcome: 'committed', currentRevision: revision };
+            }
+            return allowReplacement
+                ? { outcome: 'not-committed', currentRevision: revision }
+                : { outcome: 'inconclusive', currentRevision: stageRevision };
+        });
         f.controlRead.mockImplementation(async () => ({
             ...f.control, revision, replicas: { s00: { ...f.control.replicas.s00, lastSeq },
                 ...(peerActive ? { s01: peer } : {}) },
@@ -509,6 +518,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             receiptRevision = revision;
             lastSeq = batch.lastSeq;
             for (const item of batch.documents) documents.set(item.path, { ...item, revision });
+            if (committedStatus) throw new transportModule.CloudReplicaTransportError(409);
             throw new Error('Synthetic response lost after D1 commit');
         });
         vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...initial, commitOutcome,
@@ -516,7 +526,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 documents: [...documents.values()] })),
         });
         const guestGrant = await unlockVaultForOwner('guest');
-        const request = { stillCurrent: () => true, browserCookies: cookie };
+        let sameSession = true;
+        const request = { stillCurrent: () => sameSession, browserCookies: cookie };
         let batchId = '';
         try {
             const observed = await inspectKindeGuestReconciliationCandidate({
@@ -528,7 +539,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             });
             expect(staged.reconciliationBatch?.baseRevision).toBe(stageRevision);
             batchId = staged.reconciliationBatch!.batchId;
-            if (advanceAt === 'before-commit' || advanceAt === 'before-commit-conflict') {
+            if (advanceAt.startsWith('before-commit')) {
                 const stagedGrant = await unlockVaultForOwner(OWNER);
                 const before = (await readLocal(OWNER))!;
                 const stagedAdk = new Uint8Array(32).fill(37);
@@ -545,6 +556,24 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 expect(commitOutcome).toHaveBeenLastCalledWith(before.cloudflareDelivery!.batch, cookie().split('=')[1]);
                 expect(await get('logbook:v2:' + OWNER)).toBe(bytes);
                 allowReplacement = true;
+                if (advanceAt === 'before-commit-revoked' || advanceAt === 'before-commit-session-lost') {
+                    commitOutcome.mockImplementationOnce(async () => {
+                        if (advanceAt === 'before-commit-revoked') {
+                            localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
+                        } else {
+                            sameSession = false;
+                        }
+                        return { outcome: 'not-committed', currentRevision: revision };
+                    });
+                    await expect(inspectKindeGuestReconciliationCandidate({
+                        ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                    })).rejects.toThrow();
+                    expect(await get('logbook:v2:' + OWNER)).toBe(bytes);
+                    expect(await get(guestKey)).toBe(f.lateGuestCopy);
+                    expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+                    expect(f.commit).toHaveBeenCalledOnce();
+                    return;
+                }
                 if (advanceAt === 'before-commit-conflict') {
                     await expect(inspectKindeGuestReconciliationCandidate({
                         ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
@@ -571,9 +600,29 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                     expect(replacement.baseline.history?.some(item => item.id === 'peer-workout')).toBe(true);
                 } finally { replacementGrant.release(); }
             }
-            await expect(inspectKindeGuestReconciliationCandidate({
-                ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
-            })).rejects.toThrow('Synthetic response lost');
+            const readsBeforeSubmit = f.controlRead.mock.calls.length;
+            const submit = () => inspectKindeGuestReconciliationCandidate({
+                ...request, send: mockedAccess(true, committedStatus ? 5 : 3), resumeForBatchId: batchId,
+            });
+            if (advanceAt === 'committed-status-receipt') {
+                const result = await submit();
+                expect(result.reconciliationBatch).toMatchObject({ batchId, receiptRevision: revision, verifiedRevision: revision });
+                expect(result.reconciliationReadbackCurrent).toBe(true);
+                expect(commitOutcome).toHaveBeenCalledOnce();
+                expect(f.controlRead.mock.calls.length - readsBeforeSubmit).toBe(4);
+                expect(f.commit).toHaveBeenCalledTimes(2);
+                expect(await get(guestKey)).toBe(f.lateGuestCopy);
+                expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+                return;
+            }
+            if (committedStatus) {
+                await expect(submit()).rejects.toThrow();
+                expect(commitOutcome).toHaveBeenCalledOnce();
+                expect(f.controlRead.mock.calls.length - readsBeforeSubmit).toBe(2);
+                expect(f.commit).toHaveBeenCalledTimes(2);
+            } else {
+                await expect(submit()).rejects.toThrow('Synthetic response lost');
+            }
         } finally { guestGrant.release(); }
         const accountGrant = await unlockVaultForOwner(OWNER);
         const adk = new Uint8Array(32).fill(37);
@@ -585,6 +634,9 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(saved.guestKindeReconciliationBatch?.receiptRevision).toBeUndefined();
             await expect(resumeCloudflareDelivery(OWNER, adk, initial, cookie().split('=')[1], () => true))
                 .rejects.toThrow(/percorso esplicito dedicato/);
+            await expect(reconcileCloudflareDeliveryReceiptOnly(OWNER, adk, initial, () => true, {
+                trustedLegalConsent: saved.data.legalConsent!, expectedFenceEpoch: 1,
+            })).rejects.toThrow(/percorso esplicito dedicato/);
         } finally { adk.fill(0); accountGrant.release(); }
         lockAllVaults();
         allowReceipt = true;

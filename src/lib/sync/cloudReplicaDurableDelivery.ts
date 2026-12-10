@@ -119,7 +119,7 @@ async function reconcileStoredCloudflareDelivery(
         if (!reconciliation || reconciliation.receiptRevision !== undefined
             || reconciliation.batchId !== reconciliationBatchId
             || intent?.batch.batchId !== reconciliationBatchId
-            || !trustedLegalConsent || expectedFenceEpoch === undefined || !beforeCommit) {
+            || !trustedLegalConsent || expectedFenceEpoch === undefined || (retryCommit && !beforeCommit)) {
             throw new Error('Batch di riconciliazione guest: richiesto il percorso esplicito dedicato.');
         }
     }
@@ -198,18 +198,20 @@ async function reconcileStoredCloudflareDelivery(
  * delivery's local ACK. A missing receipt is inconclusive: never re-send an
  * old-generation writer or discard its ciphertext/journal while recovering.
  * The caller must have separately verified the live owner, consent and ADK.
+ * A reconciliation batch also requires its exact ID and the original guest
+ * witnesses, verified by the dedicated lifecycle caller.
  */
 export async function reconcileCloudflareDeliveryReceiptOnly(
     ownerInput: string,
     accountKey: Uint8Array,
     transport: ReceiptTransport,
     guard: SessionGuard,
-    scope: Readonly<{ trustedLegalConsent: LegalConsent; expectedFenceEpoch: number }>,
+    scope: Readonly<{ trustedLegalConsent: LegalConsent; expectedFenceEpoch: number; reconciliationBatchId?: string }>,
 ): Promise<'idle' | 'unconfirmed' | 'acknowledged'> {
     if (!scope?.trustedLegalConsent || !Number.isSafeInteger(scope.expectedFenceEpoch)
         || scope.expectedFenceEpoch < 1) throw new Error('Consenso o epoca D1 non verificati: journal preservato.');
     return reconcileStoredCloudflareDelivery(ownerInput, accountKey, transport, guard,
-        scope.trustedLegalConsent, undefined, scope.expectedFenceEpoch);
+        scope.trustedLegalConsent, undefined, scope.expectedFenceEpoch, undefined, scope.reconciliationBatchId);
 }
 
 /** Resume a still-eligible candidate batch, preserving its sealed bytes across an ambiguous response. */

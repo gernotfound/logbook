@@ -6,7 +6,7 @@ import { readLocal } from '../sync/localArchiveBootstrap';
 import { updateArchiveRecord } from '../sync/secureArchiveRepository';
 import { readAuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
-import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
+import { reconcileCloudflareDeliveryReceiptOnly, resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import { CloudReplicaTransportError, createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
 import { guestKindeReconciliationBatchForRecovery, materializeGuestKindeAccountCheckpoint,
     prepareUncommittedGuestKindeReplacement } from '../sync/guestKindeReconciliationBatch';
@@ -95,7 +95,7 @@ export async function resumeGuestKindeReconciliationBatch({
                         await assertWitnesses(account);
                     },
                 });
-            let outcome: Awaited<ReturnType<typeof submit>>;
+            let outcome: Awaited<ReturnType<typeof reconcileCloudflareDeliveryReceiptOnly>>;
             try {
                 outcome = await submit();
             } catch (error) {
@@ -104,9 +104,14 @@ export async function resumeGuestKindeReconciliationBatch({
                 const status = await transport.commitOutcome(delivery.batch, csrfToken);
                 if (!current()) throw new KindeCandidateBoundaryError();
                 if (status.outcome === 'committed') {
-                    // Only the stored receipt can authorize the local ACK,
-                    // even if the primary status already observed the commit.
-                    outcome = await submit();
+                    // Primary already proved the commit. A receipt-only
+                    // recovery must not submit or rebase the writer again.
+                    await verifyAccess();
+                    await assertWitnesses(account);
+                    outcome = await reconcileCloudflareDeliveryReceiptOnly(owner, adk, transport, current, {
+                        trustedLegalConsent: legalConsent, expectedFenceEpoch: original.fenceEpoch,
+                        reconciliationBatchId: marker.batchId,
+                    });
                 } else {
                     if (status.outcome !== 'not-committed' || status.currentRevision <= marker.baseRevision) {
                         throw error;
@@ -118,7 +123,8 @@ export async function resumeGuestKindeReconciliationBatch({
                     await assertWitnesses(account);
                     validateLocalEnvelope(next, owner);
                     await updateArchiveRecord<LocalEnvelope>(owner, stored => {
-                        if (!current() || !equal(validateLocalEnvelope(stored, owner), account)) {
+                        if (!current() || replica.leaseUntilMs <= Date.now()
+                            || !equal(validateLocalEnvelope(stored, owner), account)) {
                             throw new KindeCandidateBoundaryError();
                         }
                         return next;
