@@ -324,7 +324,7 @@ void test('bootstrap workflow is manual exact-main, verifies sealed schema and n
   assert.ok(firstGate >= 0 && schema > firstGate && absent > schema && finalGate > absent && deploy > finalGate && dormant > deploy);
   assert.doesNotMatch(source, /d1 migrations apply|secret put|CF06_ERASURE_RUN_ENABLED|triggers:|--var\b/);
   const provisionCredential = 'CLOUDFLARE_WORKER_PROVISION_TOKEN';
-  const bindings = [...source.matchAll(/\$\{\{\s*secrets\.([A-Z_]+)\s*\}\}/g)].map(match => match[1]);
+  const bindings = [...source.matchAll(/\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/g)].map(match => match[1]);
   assert.deepEqual(bindings, ['CLOUDFLARE_D1_READ_TOKEN', 'CLOUDFLARE_WORKERS_READ_TOKEN',
     provisionCredential, 'CLOUDFLARE_WORKERS_READ_TOKEN']);
   const deployStep = source.slice(source.indexOf('      - name: Deploy only private unscheduled Worker'),
