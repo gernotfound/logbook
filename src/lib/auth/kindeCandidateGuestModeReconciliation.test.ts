@@ -471,7 +471,10 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             if (scenario === 'advanced-with-pending-collision') addPeerWorkout(pendingPath, 'peer-workout');
             if (scenario === 'advanced-with-independent-document') addPeerWorkout('history_months/2020-01', 'peer-workout');
             if (scenario === 'advanced-with-duplicate-identity') {
-                const pendingId = f.escrow.data.history!.find(workout => workout.date.startsWith(pendingPath.split('/')[1]!))!.id!;
+                const pendingId = f.escrow.data.history?.find(
+                    workout => workout.date?.startsWith(pendingPath.split('/')[1]!),
+                )?.id;
+                if (!pendingId) throw new Error('Missing fixture workout identity in residual month');
                 addPeerWorkout('history_months/2020-01', pendingId);
             }
             let observed = await inspect({ verifyCurrentD1Checkpoint: true });
