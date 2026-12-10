@@ -9,6 +9,10 @@ const vite = readFileSync('vite.config.ts', 'utf8');
 const sw = readFileSync('src/sw.ts', 'utf8');
 const productionWorkflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
 const assetBuild = readFileSync('scripts/build-cloudflare-assets.mjs', 'utf8');
+const publicFitnessCutover = JSON.parse(readFileSync('config/public-fitness-cutover.json', 'utf8'));
+if (Object.keys(publicFitnessCutover).join(',') !== 'mode' || !['identity', 'fitness'].includes(publicFitnessCutover.mode)) {
+  failures.push('Public fitness release mode must be an explicit reviewed identity or fitness mode');
+}
 
 const authorizedWorkerFirst = [
   '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
@@ -191,15 +195,14 @@ if (!productionWorkflow.includes('dist/appearance.js dist/appearance.css dist/lo
     !productionWorkflow.includes('Missing no-store on verified PWA shortcut')) {
   failures.push('Cloudflare release must validate bootstrap script/style/mascot bytes, MIME and mutable no-store headers');
 }
-// A verified frontend release must observe *all* currently blocked fitness
-// paths on the deployed edge, not just two representative URLs. This is
-// an anonymous, non-mutating check; the source-level gateway protects POST.
+// A verified frontend release must observe every reviewed fitness path in
+// the selected release mode. GET/HEAD never exercise health POST operations.
 const fitnessDenySmoke = productionWorkflow.indexOf(
-  'node scripts/verify-cloudflare-closed-fitness-routes.mjs',
+  'node scripts/verify-cloudflare-fitness-ingress.mjs',
 );
 if (fitnessDenySmoke < productionWorkflow.indexOf('name: Non-destructive smoke of thelogbook.me')
     || fitnessDenySmoke < 0
-    || !readFileSync('scripts/verify-cloudflare-closed-fitness-routes.mjs', 'utf8')
+    || !readFileSync('scripts/verify-cloudflare-fitness-ingress.mjs', 'utf8')
       .includes("import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';")) {
   failures.push('Cloudflare release must probe the full reviewed fitness route list after deploy');
 }

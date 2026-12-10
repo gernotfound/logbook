@@ -76,6 +76,12 @@ Worker account runner non distribuito; binding/flag erasure Kinde,
 credenziali Management M2M e webhook ancora non attivati. È quindi
 **STOP alla fase 3**, non un invito a richiedere nuovamente login.
 
+## Provisioning minimo del runner
+
+Il workflow manuale `cloudflare-erasure-bootstrap.yml` prepara una sola volta il Worker privato **assente**, sullo SHA esatto di `main` già verificato. Richiede preflight read-only integrale della baseline D1 sigillata; usa il token deploy solo per creare il Worker senza credenziali, flag, cron, route o preview. Non eseguire il bootstrap su un Worker esistente. L'avvio richiede autorizzazione al provisioning e non abilita la cancellazione. Le successive configurazioni sono distinte e sottoposte al readback.
+
+La modalità runtime `production-lifecycle` collega un solo tick a ciascuno dei tre Cron Trigger: `*/2 * * * *` salute, `1-59/2 * * * *` account/provider, `17 * * * *` inattività. Una stringa non prevista non avvia lavoro; i due opt-in irreversibili, il pin e i lease preesistenti restano obbligatori. Non sommare tre pipeline nella stessa invocazione (limite Free di 50 query D1). Il ritmo è una configurazione iniziale da verificare rispetto a quote, backlog e CPU reali; nessun cron è inserito nel manifest di bootstrap. Prima dell'attivazione, approvare gestione dei cron e variabili del Worker senza duplicare writer. La verifica di rilascio v2 richiede le tre lane, enrollment e cancellazione Kinde, binding D1 esatti e i secret della chiave dedicata corrente; non prova uguaglianza delle copie, scope Management, webhook reale o tick riusciti. La rotazione con chiave precedente resta un intervento separato.
+
 ## Ricevuta consultabile senza sessione
 
 Nel candidato fitness, l’avvio JSON consegna anche il digest della ricevuta. La PWA lo conserva con l’owner già verificato, prima di navigare. La verifica della ricevuta a sessione chiusa avvia la pulizia dell’archivio solo quando il Worker restituisce lo stesso digest su `complete`. Lo stato generico resta consultabile senza marker. Non conferisce il permesso di purgare un archivio. I controlli di sessione, guest e marker sono ripetuti sotto il lock di pulizia. La capacità resta nel cookie HttpOnly.

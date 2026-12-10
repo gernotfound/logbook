@@ -6,6 +6,7 @@ import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { createKindeErasureProviderRuntime } from '../../cloudflare/jobs/kinde-erasure-provider-runtime.mjs';
 import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasure-target.mjs';
 import { validateErasureCandidate } from '../../scripts/check-cloudflare-erasure-candidate.mjs';
+import { verifyErasureBootstrapAbsent, verifyPrivateErasureWorker } from '../../scripts/verify-cloudflare-erasure-provider.mjs';
 
 const candidate = JSON.parse(readFileSync('cloudflare/jobs/wrangler.isolated.jsonc', 'utf8'));
 const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
@@ -231,4 +232,88 @@ void test('CF-06 provider decrypts a bounded former key during rotation without 
     { KINDE_ERASURE_PREVIOUS_KEY_ID: 'bad/key' },
     { KINDE_ERASURE_PREVIOUS_KEY_B64: 'bad-base64' },
   ]) await assert.rejects(createKindeErasureProviderRuntime({ ...configuration, ...invalid }), /config-unavailable/);
+});
+
+void test('one production schedule selects exactly one existing gated lane, unknown schedules do no work', async () => {
+  const env = {
+    CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_ERASURE_RUN_MODE: 'production-lifecycle',
+    CF06_RECOVERY_GENERATION: '2',
+    get DB() { throw new Error('unexpected-primary-read'); },
+    get RECOVERY_DB() { throw new Error('expected-recovery-read'); },
+  };
+  for (const cron of [undefined, '', '* * * * *', 'constructor', '__proto__']) {
+    assert.deepEqual(await erasureWorker.scheduled({ cron }, env), { outcome: 'paused' });
+  }
+  assert.deepEqual(await erasureWorker.scheduled({ cron: '1-59/2 * * * *' }, env), { outcome: 'paused' });
+  assert.deepEqual(await erasureWorker.scheduled({ cron: '17 * * * *' }, env), { outcome: 'paused' });
+  await assert.rejects(erasureWorker.scheduled({ cron: '*/2 * * * *' }, env), /expected-recovery-read/);
+  // Provider config is required before any DB access on the provider lane.
+  const providerEnv = Object.create(env);
+  providerEnv.CF06_PROVIDER_ERASURE_ENABLED = 'enabled';
+  await assert.rejects(erasureWorker.scheduled({ cron: '1-59/2 * * * *' }, providerEnv),
+    /kinde-erasure-provider-config-unavailable/);
+  const inactivityEnv = Object.create(env);
+  inactivityEnv.CF06_INACTIVITY_ENQUEUE_ENABLED = 'enabled';
+  await assert.rejects(erasureWorker.scheduled({ cron: '17 * * * *' }, inactivityEnv), /unexpected-primary-read/);
+});
+
+void test('first provisioning refuses an existing Worker or incomplete inventory without writing', async () => {
+  const account = 'a'.repeat(32);
+  const known = [{ id: 'thelogbook-frontend' }];
+  const call = inventory => verifyErasureBootstrapAbsent({ account, bearer: 'synthetic-read',
+    request: async (url, options) => {
+      assert.equal(url, 'https://api.cloudflare.com/client/v4/accounts/' + account + '/workers/scripts');
+      assert.equal(options.method, 'GET');
+      return Response.json(inventory);
+    } });
+  await call({ success: true, result: known });
+  for (const inventory of [
+    { success: true, result: [...known, { id: candidate.name }] },
+    { success: true, result: [] },
+    { success: true, result: known, result_info: { total_count: 2 } },
+    { success: true, result: [null] },
+    { success: false, result: known },
+  ]) await assert.rejects(call(inventory));
+});
+
+void test('bootstrap workflow is manual exact-main, verifies sealed schema and never configures credentials or schedules', () => {
+  const source = readFileSync(new URL('../../.github/workflows/cloudflare-erasure-bootstrap.yml', import.meta.url), 'utf8');
+  assert.match(source, /on:\n  workflow_dispatch:/);
+  assert.doesNotMatch(source, /workflow_run:|schedule:|push:|pull_request:/);
+  assert.match(source, /if: github\.ref == 'refs\/heads\/main'/);
+  const firstGate = source.indexOf('run: node scripts/verify-cf06-d1-release-gate.mjs');
+  const schema = source.indexOf('run: node scripts/verify-cloudflare-production-recovery-preflight.mjs');
+  const absent = source.indexOf('run: node scripts/verify-cloudflare-erasure-provider.mjs bootstrap');
+  const finalGate = source.lastIndexOf('run: node scripts/verify-cf06-d1-release-gate.mjs');
+  const deploy = source.indexOf('command: deploy --config cloudflare/jobs/wrangler.isolated.jsonc');
+  const dormant = source.indexOf('run: node scripts/verify-cloudflare-erasure-provider.mjs dormant');
+  assert.ok(firstGate >= 0 && schema > firstGate && absent > schema && finalGate > absent && deploy > finalGate && dormant > deploy);
+  assert.doesNotMatch(source, /d1 migrations apply|secret put|CF06_ERASURE_RUN_ENABLED|triggers:|--var\b/);
+});
+
+void test('dormant provider readback rejects any active binding or schedule', async () => {
+  const account = 'a'.repeat(32);
+  const version = 'c0d0e0f0-1000-4000-8000-0123456789ab';
+  const deployment = '01234567-1000-4000-8000-0123456789ab';
+  const bindings = candidate.d1_databases.map(item => ({ name: item.binding, type: 'd1', id: item.database_id }));
+  const call = (activeBindings = bindings, crons = [], enabled = false) => verifyPrivateErasureWorker({
+    account, bearer: 'synthetic-read', request: async (url, options) => {
+      assert.equal(options.method, 'GET');
+      const path = new URL(url).pathname;
+      let result;
+      if (path.endsWith('/deployments')) result = { deployments: [{ id: deployment, versions: [{ version_id: version, percentage: 100 }] }] };
+      else if (path.endsWith('/versions/' + version)) result = { id: version, resources: { bindings: activeBindings } };
+      else if (path.endsWith('/subdomain')) result = { enabled, previews_enabled: false };
+      else if (path.endsWith('/schedules')) result = { schedules: crons.map(cron => ({ cron })) };
+      else if (path.endsWith('/workers/domains')) result = [{ service: 'thelogbook-frontend', hostname: 'thelogbook.me', zone_id: 'a'.repeat(32) }];
+      else if (path.endsWith('/workers/routes')) result = [];
+      else throw Error('unexpected provider endpoint');
+      return Response.json({ success: true, result });
+    },
+  });
+  await call();
+  await assert.rejects(call([...bindings, { name: 'CF06_ERASURE_RUN_ENABLED', type: 'plain_text', text: 'enabled' }]));
+  await assert.rejects(call(bindings, ['*/2 * * * *']));
+  await assert.rejects(call(bindings, [], true));
+  await assert.rejects(call([bindings[0], { ...bindings[1], id: bindings[0].id }]));
 });

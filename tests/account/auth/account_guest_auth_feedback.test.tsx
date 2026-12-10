@@ -51,6 +51,17 @@ describe('guest account panel excludes Firebase login during Kinde cutover', () 
     expect(actions.showAlert).not.toHaveBeenCalled();
   });
 
+  it('delegates an enabled guest registration entry without mutating local data or invoking legacy Auth', () => {
+    const onGuestAccount = vi.fn();
+    render(<AccountCard onGuestAccount={onGuestAccount} />);
+    expect(screen.queryByText(/Il passaggio a un account Kinde sarà disponibile/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Passa a un account Kinde' }));
+    expect(onGuestAccount).toHaveBeenCalledOnce();
+    expect(actions.login).not.toHaveBeenCalled();
+    expect(actions.registerWithEmail).not.toHaveBeenCalled();
+    expect(localStorage.getItem('logbook_guest_session_id_v1')).toBe('current-guest-generation');
+  });
+
   it('retains the guarded guest logout delegation without purging the marker itself', () => {
     render(<AccountCard />);
     fireEvent.click(screen.getByRole('button', { name: 'Esci dalla modalità locale' }));

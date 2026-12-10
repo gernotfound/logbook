@@ -295,8 +295,8 @@ void test('OAuth publication is gated by complete private Worker readback before
   const deploy = workflow.indexOf('command: deploy --config cloudflare/wrangler.jsonc');
   assert.ok(gate > 0 && deploy > gate, 'Recovery and OAuth provider gate must precede public deploy');
   assert.match(workflow, /for path in \/api\/auth\/kinde\/start \/api\/auth\/session \/api\/auth\/logout; do/);
-  assert.match(workflow, /for path in \/api\/auth\/kinde\/unapproved \/v1\/cloud-key\/sync \/v1\/consent\/status; do/);
-  assert.ok(workflow.indexOf('node scripts/verify-cloudflare-closed-fitness-routes.mjs') > deploy,
+  assert.match(workflow, /for path in \/api\/auth\/kinde\/unapproved; do/);
+  assert.ok(workflow.indexOf('node scripts/verify-cloudflare-fitness-ingress.mjs') > deploy,
     'the complete anonymous fitness denial matrix must run after the real public deploy');
 });
 

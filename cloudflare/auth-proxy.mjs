@@ -1,3 +1,4 @@
+import publicFitnessCutover from '../config/public-fitness-cutover.json' with { type: 'json' };
 import { routePublicFitnessFirstPartyApi } from './first-party-api-candidate.mjs';
 import { PUBLIC_D1_ROUTES } from './public-d1-route-list.mjs';
 
@@ -17,26 +18,31 @@ const KINDE_AUTH_ROUTES = new Set([
 ]);
 const FIRST_PARTY_ROUTES = new Set([...KINDE_AUTH_ROUTES, ...PUBLIC_D1_ROUTES]);
 
-export default {
-  async fetch(request, env) {
-    let url;
-    try { url = new URL(request.url); } catch { return new Response(null, {
-      status: 404, headers: { 'Cache-Control': 'no-store' },
-    }); }
-    if (!FIRST_PARTY_ROUTES.has(url.pathname)) return new Response(null, {
-      status: 404, headers: { 'Cache-Control': 'no-store' },
-    });
-    // The owner-only test authorization is retired. All fitness routes stay
-    // unreachable until the coordinated public fitness cutover; the v2
-    // private account admission proof alone does not publish these routes.
-    if (PUBLIC_D1_ROUTES.includes(url.pathname)) {
-      return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-    }
-    return routePublicFitnessFirstPartyApi(request, {
-      APP_ORIGIN: env?.APP_ORIGIN,
-      KINDE_HTTP: env?.KINDE_HTTP,
-      D1_API: env?.D1_API,
-      SESSION_RATE_LIMITER: env?.SESSION_RATE_LIMITER,
-    }, { enforcePublicSessionLimit: true });
-  },
-};
+// One server-owned mode for the coordinated cutover; no browser header,
+// runtime environment flag or retired pilot can select it.
+export function createPublicAuthProxy({ fitnessEnabled = false } = {}) {
+  return {
+    async fetch(request, env) {
+      let url;
+      try { url = new URL(request.url); } catch { return new Response(null, {
+        status: 404, headers: { 'Cache-Control': 'no-store' },
+      }); }
+      if (!FIRST_PARTY_ROUTES.has(url.pathname)) return new Response(null, {
+        status: 404, headers: { 'Cache-Control': 'no-store' },
+      });
+      // A prepared private v2 proof does not open the public gateway. Once
+      // the coordinated release is selected, the private checks still apply.
+      if (fitnessEnabled !== true && PUBLIC_D1_ROUTES.includes(url.pathname)) {
+        return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      }
+      return routePublicFitnessFirstPartyApi(request, {
+        APP_ORIGIN: env?.APP_ORIGIN,
+        KINDE_HTTP: env?.KINDE_HTTP,
+        D1_API: env?.D1_API,
+        SESSION_RATE_LIMITER: env?.SESSION_RATE_LIMITER,
+      }, { enforcePublicSessionLimit: true });
+    },
+  };
+}
+
+export default createPublicAuthProxy({ fitnessEnabled: publicFitnessCutover.mode === 'fitness' });

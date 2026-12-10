@@ -212,6 +212,9 @@ const releaseAccount = 'a'.repeat(32);
 const apiWorker = 'thelogbook-api-isolated';
 const gateWorker = 'thelogbook-cf03-auth-gate-isolated';
 const kindeWorker = 'thelogbook-cf03-kinde-http-isolated';
+const erasureWorker = 'thelogbook-cf06-health-erasure-isolated';
+// Independent expected contract, not derived from the production verifier.
+const lifecycleCrons = ['*/2 * * * *', '1-59/2 * * * *', '17 * * * *'];
 const appDb = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
 const activeVersionId = 'c0d0e0f0-1000-4000-8000-0123456789ab';
 const deploymentId = '01234567-1000-4000-8000-0123456789ab';
@@ -244,7 +247,10 @@ function signedReleaseEnv(generation = '2') {
 function releaseProvider({ control = opened, lastControl = control, gateFlag = true,
   kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '1.2.6',
   gateDb = appDb, omitKindeSecret = false, credential = 'synthetic-worker-read',
-  apiAdmission = [], gateAdmission = [], apiActiveAdmission = apiAdmission } = {}) {
+  apiAdmission = [], gateAdmission = [], apiActiveAdmission = apiAdmission,
+  kindeLifecycle = apiAdmission.length > 0 && gateAdmission.length > 0,
+  omitLifecycleBinding = '', plaintextBinding = '', runnerGeneration = pin,
+  runnerCrons = lifecycleCrons, runnerPublic = false, runnerDb = appDb } = {}) {
   const calls = [];
   let queryCount = 0;
   const text = (name, value) => ({ name, type: 'plain_text', text: value });
@@ -270,8 +276,21 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
     [kindeWorker]: [db(appDb), recoveryDb, service, text('APP_ORIGIN', 'https://thelogbook.me'),
       limiter('AUTH_RATE_LIMITER', '31004'), ...recoveryBindings(kindePin, kindeFlag),
       ...['KINDE_ISSUER', 'KINDE_CLIENT_ID', 'KINDE_CLIENT_SECRET',
-        'KINDE_API_AUDIENCE', ...(omitKindeSecret ? [] : ['KINDE_ID_TOKEN_AUDIENCE'])].map(secret)],
+        'KINDE_API_AUDIENCE', ...(omitKindeSecret ? [] : ['KINDE_ID_TOKEN_AUDIENCE'])].map(secret),
+      ...(kindeLifecycle ? [text('CF06_DELETION_ENROLLMENT_ENABLED', 'enabled'),
+        text('CF06_MANUAL_DELETION_ENABLED', 'enabled'), text('CF06_KINDE_WEBHOOK_ENABLED', 'enabled'),
+        secret('KINDE_ERASURE_KEY_ID'), secret('KINDE_ERASURE_KEY_B64')] : [])],
+    [erasureWorker]: [db(runnerDb), recoveryDb,
+      ...['KINDE_ISSUER', 'KINDE_MANAGEMENT_CLIENT_ID', 'KINDE_MANAGEMENT_CLIENT_SECRET',
+        'KINDE_ERASURE_KEY_ID', 'KINDE_ERASURE_KEY_B64'].map(secret),
+      text('CF06_RECOVERY_GENERATION', runnerGeneration), text('CF06_ERASURE_RUN_ENABLED', 'enabled'),
+      text('CF06_ERASURE_RUN_MODE', 'production-lifecycle'), text('CF06_PROVIDER_ERASURE_ENABLED', 'enabled'),
+      text('CF06_INACTIVITY_ENQUEUE_ENABLED', 'enabled')],
   };
+  for (const worker of [kindeWorker, erasureWorker]) {
+    bindings[worker] = bindings[worker].filter(binding => binding.name !== omitLifecycleBinding)
+      .map(binding => binding.name === plaintextBinding ? text(binding.name, 'synthetic-not-a-secret') : binding);
+  }
   const request = async (target, options) => {
     const url = new URL(target);
     const path = url.pathname;
@@ -301,8 +320,8 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
       ['versions/' + activeVersionId]: { id: activeVersionId, resources: { bindings: worker === apiWorker
         ? [...bindings[worker].filter(binding => !apiAdmission.includes(binding)), ...apiActiveAdmission]
         : bindings[worker] } },
-      subdomain: { enabled: false, previews_enabled: false },
-      schedules: { schedules: [] },
+      subdomain: { enabled: worker === erasureWorker && runnerPublic, previews_enabled: false },
+      schedules: { schedules: worker === erasureWorker ? runnerCrons.map(cron => ({ cron })) : [] },
     };
     assert.ok(Object.hasOwn(payload, endpoint), 'unexpected Worker endpoint');
     return Response.json({ success: true, result: payload[endpoint] });
@@ -316,7 +335,7 @@ void test('release attests active pin and both guards around Recovery SQL on eve
     ['api', true], ['api', false], ['kinde', true], ['kinde', false], ['frontend', false],
   ]) {
     const { request, calls } = releaseProvider();
-    assert.deepEqual(await verifyReleaseRecovery({ target, beforeWorkerDeploy, env, request }),
+    assert.deepEqual(await verifyReleaseRecovery({ target, beforeWorkerDeploy, fitnessEnabled: false, env, request }),
       { phase: 'armed', readback: 'recovery-d1-and-workers' });
     assert.ok(calls[0].endsWith(expectedUrl) && calls.at(-1).endsWith(expectedUrl));
     assert.equal(calls.filter(path => path.endsWith(expectedUrl)).length, 2);
@@ -330,7 +349,7 @@ void test('release attests active pin and both guards around Recovery SQL on eve
 void test('release preserves existing inert path and enforces sealed D1 when read tokens are configured', async () => {
   const inert = { control: sealed, pin: '', gateFlag: false, kindeFlag: false };
   const { request, calls } = releaseProvider({ ...inert, credential: 'synthetic-deploy' });
-  assert.deepEqual(await verifyReleaseRecovery({ target: 'frontend', env: standardEnv, request }),
+  assert.deepEqual(await verifyReleaseRecovery({ target: 'frontend', fitnessEnabled: false, env: standardEnv, request }),
     { phase: 'inert', readback: 'workers-only' });
   assert.ok(calls.some(path => path.endsWith(kindeWorker + '/settings')));
   assert.ok(calls.some(path => path.endsWith(gateWorker + '/settings')));
@@ -338,11 +357,11 @@ void test('release preserves existing inert path and enforces sealed D1 when rea
 
   const sealedProvider = releaseProvider(inert);
   assert.equal((await verifyReleaseRecovery({
-    target: 'frontend', env: readOnlyEnv, request: sealedProvider.request,
+    target: 'frontend', fitnessEnabled: false, env: readOnlyEnv, request: sealedProvider.request,
   })).readback, 'recovery-d1-and-workers');
   const openedProvider = releaseProvider({ ...inert, control: opened });
   await assert.rejects(verifyReleaseRecovery({
-    target: 'frontend', env: readOnlyEnv, request: openedProvider.request,
+    target: 'frontend', fitnessEnabled: false, env: readOnlyEnv, request: openedProvider.request,
   }), /inert Recovery must remain sealed/);
 });
 
@@ -406,7 +425,7 @@ void test('release compares a valid signed pin against a separate monotone floor
   ]) {
     const { request, calls } = releaseProvider();
     await assert.rejects(verifyReleaseRecovery({
-      target: 'frontend', env: invalid, request,
+      target: 'frontend', fitnessEnabled: false, env: invalid, request,
     }));
     assert.deepEqual(calls, [], 'invalid independent floor must stop before provider access');
   }
@@ -446,6 +465,8 @@ void test('public admission release requires both active v2 flags, signed armed 
       { phase: 'armed', readback: 'recovery-d1-and-workers' });
     assert.ok(calls.some(path => path.endsWith(apiWorker + '/versions/' + activeVersionId)));
     assert.equal(calls.filter(path => path.endsWith(apiWorker + '/deployments')).length, 2);
+    assert.equal(calls.filter(path => path.endsWith(erasureWorker + '/deployments')).length, 2);
+    assert.ok(calls.some(path => path.endsWith(erasureWorker + '/schedules')));
   }
   for (const change of [
     { ...both, apiActiveAdmission: [] },
@@ -456,12 +477,22 @@ void test('public admission release requires both active v2 flags, signed armed 
     { ...both, apiAdmission: [enabled, { name: 'CF07_PILOT_ACCESS', type: 'plain_text', text: 'enabled' }] },
     { ...both, control: sealed },
     { ...both, gateFlag: false },
+    { ...both, kindeLifecycle: false },
+    { ...both, omitLifecycleBinding: 'CF06_MANUAL_DELETION_ENABLED' },
+    { ...both, omitLifecycleBinding: 'CF06_KINDE_WEBHOOK_ENABLED' },
+    { ...both, plaintextBinding: 'KINDE_ERASURE_KEY_B64' },
+    { ...both, omitLifecycleBinding: 'KINDE_MANAGEMENT_CLIENT_SECRET' },
+    { ...both, runnerGeneration: '3' },
+    { ...both, runnerCrons: [] },
+    { ...both, runnerCrons: [...lifecycleCrons, '* * * * *'] },
+    { ...both, runnerPublic: true },
+    { ...both, runnerDb: 'wrong' },
   ]) {
     const { request } = releaseProvider(change);
     await assert.rejects(verifyReleaseRecovery({ target: 'frontend', env, request }));
   }
   await assert.rejects(verifyReleaseRecovery({
-    target: 'frontend', env: signedReleaseEnv(), request: releaseProvider(both).request,
+    target: 'frontend', fitnessEnabled: false, env: signedReleaseEnv(), request: releaseProvider(both).request,
   }), /binding/);
   for (const invalid of [
     { ...standardEnv, LOGBOOK_PUBLIC_FITNESS_ADMISSION: 'enabled' },
@@ -482,4 +513,18 @@ void test('all release checks receive the explicit public admission expectation'
     assert.ok(configCount > 0);
     assert.equal(expectationCount, configCount);
   }
+});
+
+void test('a fitness release cannot be published with inert or only armed private Workers', async () => {
+  for (const env of [standardEnv, readOnlyEnv, signedReleaseEnv()]) {
+    const { request, calls } = releaseProvider();
+    await assert.rejects(verifyReleaseRecovery({ target: 'frontend', fitnessEnabled: true, env, request }),
+      /fitness frontend requires active public account admission/);
+    assert.deepEqual(calls, []);
+  }
+  const flag = { name: 'CF07_PUBLIC_FITNESS_ACCESS', type: 'plain_text', text: 'enabled' };
+  const env = { ...signedReleaseEnv(), LOGBOOK_PUBLIC_FITNESS_ADMISSION: 'enabled' };
+  const { request } = releaseProvider({ apiAdmission: [flag], gateAdmission: [flag] });
+  assert.deepEqual(await verifyReleaseRecovery({ target: 'frontend', fitnessEnabled: true, env, request }),
+    { phase: 'armed', readback: 'recovery-d1-and-workers' });
 });

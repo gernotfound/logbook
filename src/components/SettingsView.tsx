@@ -27,9 +27,9 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
     application: 'Aspetto e applicazione',
 };
 
-interface SettingsViewProps { onClose?: () => void; }
+interface SettingsViewProps { onClose?: () => void; onGuestAccount?: () => void; }
 
-const SettingsView = ({ onClose }: SettingsViewProps) => {
+const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
     const {
         handleExportCSV, handleExportShare, handleExportBackup, handleImportFile, importingData, exportingData,
         handleDeleteAccount
@@ -178,7 +178,7 @@ const SettingsView = ({ onClose }: SettingsViewProps) => {
             )}
 
             {activeSection === 'account' && (
-                <AccountSettingsTab onDeleteAccount={handleDeleteAccount} />
+                <AccountSettingsTab onDeleteAccount={handleDeleteAccount} onGuestAccount={onGuestAccount} />
             )}
 
             {activeSection === 'privacy' && (

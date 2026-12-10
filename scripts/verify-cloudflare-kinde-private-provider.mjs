@@ -5,6 +5,8 @@ import { verifyNoZoneWorkerRoutes } from './verify-cloudflare-zone-routes.mjs';
 import { expectedIdentityRecoveryBindings, readActiveIdentityBindings, verifyIdentityRecoveryBindings }
   from './verify-cloudflare-identity-recovery.mjs';
 
+import { ERASURE_KEY_SECRETS, KINDE_ERASURE_FLAGS } from './verify-cloudflare-erasure-provider.mjs';
+
 const WORKER = 'thelogbook-cf03-kinde-http-isolated';
 const GATE = 'thelogbook-cf03-auth-gate-isolated';
 const DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
@@ -21,7 +23,11 @@ const OAUTH_SECRETS = [
 ];
 
 export async function verifyPrivateKindeWorker({ account, bearer, request = fetch,
-  requireConfiguredOAuth = false, allowPriorDb = false, identityRecovery = undefined }) {
+  requireConfiguredOAuth = false, allowPriorDb = false, identityRecovery = undefined,
+  publicFitnessAdmission = false }) {
+  assert.ok(typeof publicFitnessAdmission === 'boolean'
+    && (!publicFitnessAdmission || (identityRecovery?.phase === 'armed' && requireConfiguredOAuth)),
+  'public fitness requires armed Kinde lifecycle');
   assert.ok(identityRecovery === undefined || !allowPriorDb,
     'identity Recovery phase requires strict current bindings');
   const recoveryExpectation = expectedIdentityRecoveryBindings(identityRecovery, 'kinde');
@@ -52,17 +58,25 @@ export async function verifyPrivateKindeWorker({ account, bearer, request = fetc
   assert.ok(!domains.some(domain => domain.service === WORKER),
     'Kinde private Worker public custom domain attached');
   assert.ok(Array.isArray(bindings), 'Kinde private Worker settings missing');
-  const secrets = bindings.filter(binding => binding.type === 'secret_text');
+  const secrets = bindings.filter(binding => OAUTH_SECRETS.includes(binding.name) && binding.type === 'secret_text');
   // Never accept an incomplete OAuth configuration or an unexpected secret.
   // Before provisioning, the isolated Worker intentionally has no credentials.
   assert.ok(secrets.length === 0 || secrets.length === OAUTH_SECRETS.length,
     'Kinde private Worker has an incomplete OAuth secret configuration');
   const hasRecovery = bindings.some(binding => binding.name === 'RECOVERY_DB');
   const expected = [...CORE_BINDINGS, ...(hasRecovery || !allowPriorDb ? ['RECOVERY_DB'] : []),
-    ...(secrets.length ? OAUTH_SECRETS : []), ...recoveryExpectation.map(([name]) => name)].sort();
+    ...(secrets.length ? OAUTH_SECRETS : []), ...recoveryExpectation.map(([name]) => name),
+    ...(publicFitnessAdmission ? [...ERASURE_KEY_SECRETS, ...KINDE_ERASURE_FLAGS.map(([name]) => name)] : [])].sort();
   assert.deepEqual(bindings.map(binding => binding.name).sort(), expected,
     'Kinde private Worker has a missing or unapproved binding');
   verifyIdentityRecoveryBindings(bindings, recoveryExpectation, WORKER);
+  if (publicFitnessAdmission) {
+    verifyIdentityRecoveryBindings(bindings, KINDE_ERASURE_FLAGS, WORKER);
+    for (const name of ERASURE_KEY_SECRETS) {
+      assert.equal(bindings.find(binding => binding.name === name)?.type, 'secret_text',
+        'Kinde erasure key must be stored as a Worker secret');
+    }
+  }
   for (const name of OAUTH_SECRETS) {
     if (secrets.length) {
       assert.equal(secrets.find(binding => binding.name === name)?.type, 'secret_text',

@@ -8,6 +8,8 @@
 
 **Priorità PO 10/12/2026:** rendere funzionale la beta pubblica: completare in ordine il percorso account Kinde → consenso → archivio cifrato → sync → diritti/lifecycle e i gate indispensabili per usarlo. Non anteporre hardening aggiuntivo, automazione Audit Logs, ottimizzazioni o un nuovo progetto di backup al percorso funzionale. Nessuna nuova sottoscrizione (R2 escluso); nessun rollback storico. Le protezioni essenziali, i consensi, la continuità minima, l'isolamento owner e i gate di rilascio restano obbligatori. Il nuovo confine di ammissione account usa una prova privata v2 distinta dal pilota owner-only; il gateway pubblico resta chiuso finché il cutover coordinato non è verificato.
 
+**Cutover fitness CF-07:** `config/public-fitness-cutover.json` è la scelta temporanea versionata comune al bootstrap React, al gateway edge e allo smoke di rilascio. `identity` conserva la PWA pubblica attuale; `fitness` monta il percorso account e guest→account con issuer Kinde fissato e inoltra solo le API già inventariate al confine v2. Il rilascio frontend `fitness` richiede l'attestazione live di ammissione v2 e Recovery armed; nessun URL, impostazione browser o vecchio flag pilota sceglie la modalità. Lo smoke verifica GET/HEAD anonimi su tutta l'allowlist (404 in identity, 405 in fitness), non dimostra l'autorizzazione POST. La build di apertura `fitness` ha un candidato CI verificato; integrare prima i prerequisiti del ciclo di cancellazione mantenendo `identity`, perché il Worker CF-06 deve essere provisionato dal `main` verificato. L'apertura reale resta subordinata ai gate della #1063 e alle autorizzazioni specifiche. Il controllo v2 richiede anche enrollment/reauth/webhook Kinde e il Worker scheduled privato con tre lane esatte. I collaudi sintetici hosted attraversano il gateway v2 con D1 separate e pin sintetico, non il trasporto privato senza ammissione.
+
 ## CF-09 — replica Firestore confinata alle fixture
 
 La facciata DB legacy, la lettura Firestore di root e shard, il writer del journal, il registro repliche, l’accesso alla chiave Firebase e l’orchestrazione legacy della cancellazione sono sotto `tests/fixtures/firebaseReplica/` e sono esercitati dalle suite storiche. Il build e i test di grafo vietano gli import delle fixture dal client. Il journal guest e le primitive condivise restano in `src`. Il percorso di replica candidato continua a usare Workers/D1. Le verifiche Firestore Rules e il workflow di riconciliazione restano nel loro ciclo corrente.
@@ -80,7 +82,7 @@ Il rollback storico D1 e il replay post-bookmark sono stati esplicitamente ritir
 
 La [PR #1701](https://github.com/gernotfound/logbook/pull/1701) è
 integrata in `main` (versione 2.937.0); la CI Static Assets usa
-`scripts/verify-cloudflare-closed-fitness-routes.mjs` dopo il deploy
+`scripts/verify-cloudflare-fitness-ingress.mjs` dopo il deploy
 del frontend. Sul dominio `https://thelogbook.me` esegue soltanto
 **GET e HEAD anonimi** per tutte le route dell'allowlist
 `PUBLIC_D1_ROUTES` e pretende `404`, `no-store`, assenza di redirect

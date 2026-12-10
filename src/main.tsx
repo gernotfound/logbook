@@ -1,4 +1,5 @@
 import App from './App'
+import publicFitnessCutover from '../config/public-fitness-cutover.json'
 import { initializeApp, renderStorageUnavailable } from './appBootstrap'
 import { GuestOnlyAuthProvider } from './contexts/GuestOnlyAuthProvider'
 import { KindeAccountSessionProvider } from './contexts/auth/KindeAccountSessionProvider'
@@ -9,10 +10,15 @@ import './styles/global.css'
 
 initializePWAInstallLifecycle();
 
+// The exact same reviewed release mode selects the Worker ingress. The
+// browser cannot change it through URLs, local storage or an account session.
+const fitnessEnabled = publicFitnessCutover.mode === 'fitness';
+
 export const initApp = () => initializeApp(
   <ErrorBoundary>
     <GuestOnlyAuthProvider>
-      <KindeAccountSessionProvider>
+      <KindeAccountSessionProvider mode={fitnessEnabled ? 'fitness' : 'identity'}
+        guestTransferIssuerOrigin={fitnessEnabled ? 'https://thelogbook.kinde.com' : undefined}>
         <ReloadPrompt />
         <App />
       </KindeAccountSessionProvider>

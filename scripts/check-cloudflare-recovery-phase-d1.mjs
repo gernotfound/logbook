@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyPrivateWorkerBindings } from './verify-cloudflare-api-provider.mjs';
 import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-provider.mjs';
+import { verifyPrivateErasureWorker } from './verify-cloudflare-erasure-provider.mjs';
 import { expectedIdentityRecoveryBindings } from './verify-cloudflare-identity-recovery.mjs';
 import { verifyRecoveryPinAttestation } from './verify-cloudflare-recovery-pin-attestation.mjs';
 
@@ -73,7 +74,7 @@ export async function inspectIdentityRecoveryPhase({
   account, workerToken, d1ReadToken, phase, generation, allowPriorApiLegal = false,
   publicFitnessAdmission = false,
   request = fetch, verifyApi = verifyPrivateWorkerBindings,
-  verifyKinde = verifyPrivateKindeWorker,
+  verifyKinde = verifyPrivateKindeWorker, verifyErasure = verifyPrivateErasureWorker,
 }) {
   expectedIdentityRecoveryBindings({ phase, generation }, 'auth-gate');
   assert.ok(typeof publicFitnessAdmission === 'boolean'
@@ -115,7 +116,8 @@ export async function inspectIdentityRecoveryPhase({
     verifyApi({ account, bearer: workerToken, identityRecovery, request,
       allowPriorLegal: allowPriorApiLegal, publicFitnessAdmission }),
     verifyKinde({ account, bearer: workerToken, identityRecovery,
-      requireConfiguredOAuth: true, request }),
+      requireConfiguredOAuth: true, request, publicFitnessAdmission }),
+    ...(publicFitnessAdmission ? [verifyErasure({ account, bearer: workerToken, generation, request })] : []),
   ]);
   const after = await readControl();
   return verifyRecoveryPhaseControl({ before, after, phase, generation });

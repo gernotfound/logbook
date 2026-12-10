@@ -151,10 +151,14 @@ seal/reopen, sessioni correnti e prove obsolete restano controlli obbligatori. I
 **Composizione React candidata:** `App` monta l’ingresso Kinde e il suo
 lifecycle fitness in base alla modalità dell’unico osservatore condiviso
 `KindeAccountSessionProvider`. Il bootstrap pubblico in `src/main.tsx` usa il
-provider predefinito `identity` e monta `KindeAccountEntry identityOnly`.
-Né URL, storage browser o impostazioni Cloudflare selezionano la modalità
-React. I test sintetici montano lo stesso `App` con il provider esplicito
-`mode="fitness"` e servono localmente OAuth firmato, Worker e D1.
+modo versionato in `config/public-fitness-cutover.json` (identity nella fase di provisioning dei prerequisiti CF-06),
+condiviso con gateway, attestazione di rilascio e smoke. In `identity` resta
+`KindeAccountEntry identityOnly`; in `fitness` seleziona il provider fitness
+e l'issuer Kinde pubblico fissato. Né URL, storage browser o impostazioni
+Cloudflare selezionano la modalità React. I test hosted sintetici montano lo
+stesso `App` con provider esplicito `mode="fitness"` e attraversano il gateway
+v2, OAuth firmato, AuthGate con pin sintetico e D1 separate. Il frontend fitness
+richiede la verifica live dell'ammissione v2 prima del deploy.
 Il mount candidato non è autorizzazione: il realm si apre soltanto dopo consenso
 trusted, sessione/epoch e readiness cifrata; Kinde non diventa un finto
 `currentUser` Firebase e nessun writer guest può essere riusato.

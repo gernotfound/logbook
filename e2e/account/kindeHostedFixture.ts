@@ -3,7 +3,7 @@ import { createServer, type OutgoingHttpHeaders } from 'node:http';
 import { createConnection, type Socket } from 'node:net';
 import api from '../../cloudflare/api/worker.mjs';
 import healthErasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
-import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import { createPublicAuthProxy } from '../../cloudflare/auth-proxy.mjs';
 import {
     CALLBACK, ISSUER, ORIGIN, START, fixture as createKindeHttpFixture,
 } from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
@@ -71,7 +71,15 @@ export async function withKindeHostedPwa<T>(
     { guestTransfer = false }: { guestTransfer?: boolean } = {},
 ): Promise<T> {
     const client = await buildClient('account-app');
-    const provider = await createKindeHttpFixture();
+    const provider = await createKindeHttpFixture({ publicFitness: true });
+    const frontend = createPublicAuthProxy({ fitnessEnabled: true });
+    const apiEnv = {
+        API_ORIGIN: ORIGIN, DB: provider.env.DB, RECOVERY_DB: provider.env.RECOVERY_DB,
+        AUTH_GATE: provider.env.AUTH_GATE, CLOUD_ACCOUNT_KEK_V1: provider.env.CLOUD_ACCOUNT_KEK_V1,
+        CONSENT_PRIVACY_VERSION: provider.env.CONSENT_PRIVACY_VERSION,
+        CONSENT_TERMS_VERSION: provider.env.CONSENT_TERMS_VERSION,
+        CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
+    };
     const contexts: BrowserContext[] = [];
     const oauthStatuses: OAuthStatus[] = [];
     type TlsFixture = Awaited<ReturnType<typeof startHttpsFixture>>;
@@ -123,12 +131,13 @@ export async function withKindeHostedPwa<T>(
             let body = '';
             incoming.setEncoding('utf8');
             for await (const chunk of incoming) body += chunk;
-            const response = await routeCandidateFirstPartyApi(new Request(ORIGIN + url.pathname + url.search, {
+            const response = await frontend.fetch(new Request(ORIGIN + url.pathname + url.search, {
                 method: incoming.method, headers, body: body || null,
             }), {
                 APP_ORIGIN: ORIGIN,
+                SESSION_RATE_LIMITER: { limit: async () => ({ success: true }) },
                 KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
-                D1_API: { fetch: (request: Request) => api.fetch(request, { ...provider.env, API_ORIGIN: ORIGIN }) },
+                D1_API: { fetch: (request: Request) => api.fetch(request, apiEnv) },
             });
             const route = url.pathname === START ? 'start'
                 : url.pathname === CALLBACK ? 'callback' : url.pathname === registerPath ? 'register' : null;

@@ -48,7 +48,7 @@ class DB {
   }
 }
 
-export async function fixture() {
+export async function fixture({ publicFitness = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
   // The identity gate joins sync_subjects even before consent. Exercise the
@@ -112,6 +112,7 @@ export async function fixture() {
     KINDE_CLIENT_ID: CLIENT, KINDE_CLIENT_SECRET: 'synthetic-private-secret',
     KINDE_API_AUDIENCE: API_AUD, KINDE_ID_TOKEN_AUDIENCE: ISSUER,
     DB: db, RECOVERY_DB: recoveryDb, CLOUD_ACCOUNT_KEK_V1: KEK,
+    ...(publicFitness ? { CF06_RECOVERY_GENERATION: '2', CF08_IDENTITY_RECOVERY_FENCE: 'enabled' } : {}),
     CONSENT_PRIVACY_VERSION: '1.3.10', CONSENT_TERMS_VERSION: '1.2.6',
     AUTH_RATE_LIMITER: { limit: async () => ({ success: allowLogin }) },
     AUTH_GATE: {
@@ -124,6 +125,7 @@ export async function fixture() {
           RECOVERY_DB: env.RECOVERY_DB,
           CF06_RECOVERY_GENERATION: env.CF06_RECOVERY_GENERATION,
           CF08_IDENTITY_RECOVERY_FENCE: env.CF08_IDENTITY_RECOVERY_FENCE,
+          ...(publicFitness ? { CF07_PUBLIC_FITNESS_ACCESS: 'enabled' } : {}),
         });
       },
     },

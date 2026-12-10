@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '../fixtures';
 import { pauseStorageWrite } from '../storage-write-barrier';
+import { readFileSync } from 'node:fs';
+
+const publicFitnessCutover: { mode: 'identity' | 'fitness' } = JSON.parse(
+  readFileSync(new URL('../../config/public-fitness-cutover.json', import.meta.url), 'utf8'),
+);
 
 const controlKey = 'logbook:v2:guest:secure-vault-control';
 type VaultControl = {
@@ -145,7 +150,7 @@ for (const phase of ['migrating', 'active'] as const) {
   });
 }
 
-test('two guest tabs cannot start Firebase signup or create a migration intent while Kinde transfer is blocked', async ({ page, context }) => {
+test('two guest tabs cannot start Firebase signup or create a migration intent without explicit Kinde registration', async ({ page, context }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Continua senza account' }).click();
   await expect(page.getByText('Aggiornamento Termini e Privacy')).toBeVisible();
@@ -169,6 +174,8 @@ test('two guest tabs cannot start Firebase signup or create a migration intent w
   const generation = await observer.evaluate(() => localStorage.getItem('logbook_guest_session_id_v1'));
   expect(generation).toMatch(/^[a-f0-9]{32}$/);
   const intentKey = 'guest_migration_intent_v1';
+  const kindeIntentKey = 'logbook:v2:guest:kinde-transfer-intent';
+  const fitnessEnabled = publicFitnessCutover.mode === 'fitness';
   expect(await observer.evaluate(key => localStorage.getItem(key), intentKey)).toBeNull();
 
   const pageErrors: string[] = [];
@@ -192,25 +199,36 @@ test('two guest tabs cannot start Firebase signup or create a migration intent w
     await expect(tab.getByRole('heading', { name: 'Impostazioni', exact: true })).toBeVisible();
     await tab.locator('.settings-menu').getByRole('button', { name: /Account e accesso/ }).click();
     await expect(tab.getByRole('heading', { name: 'Modalità locale' })).toBeVisible();
-    await expect(tab.getByText(/Il passaggio a un account Kinde/)).toBeVisible();
+    if (fitnessEnabled) {
+      await tab.getByRole('button', { name: 'Passa a un account Kinde' }).click();
+      const dialog = tab.getByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+      await expect(dialog.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
+      await dialog.getByRole('button', { name: 'Torna alla modalità locale' }).click();
+      await expect(dialog).toHaveCount(0);
+    } else {
+      await expect(tab.getByText(/Il passaggio a un account Kinde/)).toBeVisible();
+      await expect(tab.getByRole('button', { name: 'Passa a un account Kinde' })).toHaveCount(0);
+    }
     await expect(tab.getByRole('button', { name: 'Crea account con Google' })).toHaveCount(0);
     await expect(tab.getByRole('button', { name: 'Crea account con Email e Password' })).toHaveCount(0);
     await expect(tab.getByRole('button', { name: 'Esci dalla modalità locale' })).toBeVisible();
   }
 
-  // Both public guest entry points are now inert with respect to Auth.
-  // They cannot reserve or adopt a guest journal while Kinde migration lacks
-  // a validated owner, independent of the order of actions across tabs.
+  // Opening or closing either entry must remain inert with respect to Auth.
+  // Only an explicit registration may reserve the guest archive.
   for (const tab of [page, next]) {
     const guestEntry = tab.locator('.guest-banner').getByRole('button', { name: 'Accedi' });
     await guestEntry.click();
-    const dialog = tab.getByRole('dialog', { name: 'Passaggio a Kinde non disponibile' });
+    const dialog = tab.getByRole('dialog', { name: fitnessEnabled
+      ? 'Accesso Kinde per archivio locale' : 'Passaggio a Kinde non disponibile' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('progressi rimangono sul dispositivo');
+    if (fitnessEnabled) await expect(dialog.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
+    else await expect(dialog).toContainText('progressi rimangono sul dispositivo');
     await dialog.getByRole('button', { name: 'Torna alla modalità locale' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(tab.locator('.guest-banner')).toBeVisible();
     expect(await observer.evaluate(key => localStorage.getItem(key), intentKey)).toBeNull();
+    expect(await observer.evaluate(key => localStorage.getItem(key), kindeIntentKey)).toBeNull();
     expect(await observer.evaluate(() => localStorage.getItem('logbook_guest_session_id_v1'))).toBe(generation);
     expect(await readVaultState(observer)).toEqual(before);
     expect(await observer.evaluate(key => localStorage.getItem(key), controlKey)).toBe(initialControl);

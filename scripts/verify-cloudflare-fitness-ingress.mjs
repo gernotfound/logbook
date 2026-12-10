@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import publicFitnessCutover from '../config/public-fitness-cutover.json' with { type: 'json' };
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
@@ -8,12 +9,13 @@ const METHODS = Object.freeze(['GET', 'HEAD']);
 const REQUEST_TIMEOUT_MS = 10_000;
 
 /**
- * A live read-only witness that the public fitness ingress is still closed.
- * All probes are anonymous and non-mutating; this deliberately cannot prove
- * that POST or an authenticated session would be denied. Source-level tests
- * separately cover those paths. No route is enabled by this check.
+ * A live read-only witness of the exact source-selected ingress mode.
+ * Anonymous GET/HEAD must be denied (closed: 404; fitness POST-only: 405).
+ * It does not attest POST authorization, consent, data or operational readiness.
  */
-export async function verifyClosedFitnessIngress({ request = fetch, origin = ORIGIN } = {}) {
+export async function verifyFitnessIngress({ request = fetch, origin = ORIGIN,
+  fitnessEnabled = publicFitnessCutover.mode === 'fitness' } = {}) {
+  assert.ok(typeof fitnessEnabled === 'boolean', 'invalid public fitness release mode');
   assert.equal(origin, ORIGIN, 'fitness smoke is restricted to the reviewed production origin');
   assert.equal(new Set(PUBLIC_D1_ROUTES).size, PUBLIC_D1_ROUTES.length,
     'fitness route inventory must be unique');
@@ -33,7 +35,7 @@ export async function verifyClosedFitnessIngress({ request = fetch, origin = ORI
       });
       const response = await request(probe);
       assert.ok(response instanceof Response, 'invalid fitness smoke response');
-      assert.equal(response.status, 404, 'fitness ingress is no longer closed');
+      assert.equal(response.status, fitnessEnabled ? 405 : 404, 'unexpected fitness ingress mode or method response');
       assert.equal(response.headers.has('location'), false,
         'fitness ingress must not redirect');
       assert.equal(response.headers.has('set-cookie'), false,
@@ -44,7 +46,7 @@ export async function verifyClosedFitnessIngress({ request = fetch, origin = ORI
       await response.body?.cancel();
     }
   }
-  return { outcome: 'anonymous-get-head-closed-only',
+  return { outcome: fitnessEnabled ? 'anonymous-get-head-method-denied' : 'anonymous-get-head-closed-only',
     routes: PUBLIC_D1_ROUTES.length, methods: [...METHODS],
     operationalReadiness: 'not-attested' };
 }
@@ -52,11 +54,11 @@ export async function verifyClosedFitnessIngress({ request = fetch, origin = ORI
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     assert.equal(process.argv.length, 2, 'no target or arguments accepted');
-    const result = await verifyClosedFitnessIngress();
+    const result = await verifyFitnessIngress();
     console.log(JSON.stringify(result));
   } catch {
     // Never print provider responses or request URLs into privileged CI logs.
-    console.error('Public fitness ingress closure could not be proven: STOP; no fitness GO');
+    console.error('Public fitness ingress mode could not be proven: STOP; no fitness GO');
     process.exitCode = 1;
   }
 }
