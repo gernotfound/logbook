@@ -228,7 +228,7 @@ export async function recordVerifiedInitialConsent(appDb, fenceDb, uid, { requir
  * D1 accepts any revocation request. If the second write fails, leave this
  * owner blocked until trusted reconciliation; never roll the deny back.
  */
-export async function armIndependentHealthWithdrawal(fenceDb, activeSubject) {
+export async function armIndependentHealthWithdrawal(fenceDb, activeSubject, expectedRecoveryGeneration = null) {
   try {
     if (!validFence(activeSubject) || activeSubject.status !== 'active'
       || activeSubject.consentRevision < 1) throw new IndependentFenceUnavailableError();
@@ -236,18 +236,24 @@ export async function armIndependentHealthWithdrawal(fenceDb, activeSubject) {
     const pending = { ...activeSubject, status: 'pending', consentRevision: 0 };
     // If first consent committed only in the application D1, let withdrawal
     // win without briefly promoting the pending floor to active.
+    let generation = expectedRecoveryGeneration;
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const current = (await readRegistry(fenceDb, activeSubject.uid))?.owner;
+      const registry = await readRegistry(fenceDb, activeSubject.uid);
+      generation = requireOpenGeneration(registry, generation);
+      const current = registry.owner;
       if (matches(current, next)) return next;
       if (!matches(current, activeSubject) && !matches(current, pending)) {
         throw new IndependentFenceUnavailableError();
       }
       try {
-        await applyTransition(fenceDb, current, next);
-        return next;
+        // Even a reported success needs a primary read in the same open
+        // generation. A seal/reopen invalidates an in-flight decision.
+        await applyTransition(fenceDb, current, next, generation);
       } catch { /* Re-read after an ambiguous write or concurrent promotion. */ }
     }
-    if (matches((await readRegistry(fenceDb, activeSubject.uid))?.owner, next)) return next;
+    const readback = await readRegistry(fenceDb, activeSubject.uid);
+    requireOpenGeneration(readback, generation);
+    if (matches(readback.owner, next)) return next;
     throw new IndependentFenceUnavailableError();
   } catch {
     throw new IndependentFenceUnavailableError();
@@ -256,9 +262,10 @@ export async function armIndependentHealthWithdrawal(fenceDb, activeSubject) {
 
 // Do not release rights unless the application SQL has independently
 // persisted the withdrawal and a matching erasure job.
-export async function recordVerifiedHealthWithdrawal(appDb, fenceDb, uid) {
+export async function recordVerifiedHealthWithdrawal(appDb, fenceDb, uid, expectedRecoveryGeneration = null) {
   try {
-    if (!validUid(uid)) throw new IndependentFenceUnavailableError();
+    if (!validUid(uid) || !appDb || appDb === fenceDb) throw new IndependentFenceUnavailableError();
+    const generation = await readOpenRecoveryGeneration(fenceDb, expectedRecoveryGeneration);
     const row = await primary(appDb).prepare(`SELECT s.uid, s.status,
       s.consent_revision, s.fence_epoch, s.erased_before_revision
       FROM sync_subjects s JOIN health_erasure_jobs j ON j.uid = s.uid
@@ -269,14 +276,17 @@ export async function recordVerifiedHealthWithdrawal(appDb, fenceDb, uid) {
     const next = shape(row);
     if (!validFence(next)) throw new IndependentFenceUnavailableError();
     const prev = { ...next, status: 'blocked' };
-    const old = (await readRegistry(fenceDb, uid))?.owner;
+    const registry = await readRegistry(fenceDb, uid);
+    requireOpenGeneration(registry, generation);
+    const old = registry.owner;
     if (!matches(old, next)) {
       if (!matches(old, prev)) throw new IndependentFenceUnavailableError();
-      try { await applyTransition(fenceDb, prev, next); }
-      catch {
-        if (!matches((await readRegistry(fenceDb, uid))?.owner, next)) throw new IndependentFenceUnavailableError();
-      }
+      try { await applyTransition(fenceDb, prev, next, generation); }
+      catch { /* Resolve only from the same open primary generation below. */ }
     }
+    const readback = await readRegistry(fenceDb, uid);
+    requireOpenGeneration(readback, generation);
+    if (!matches(readback.owner, next)) throw new IndependentFenceUnavailableError();
     return next;
   } catch {
     throw new IndependentFenceUnavailableError();

@@ -377,6 +377,17 @@ export default {
       if (claims.errorStatus) return json({ error: 'unauthorized' }, claims.errorStatus);
       if (statusRoute) {
         const result = await readConsent(env.DB, claims);
+        if (result.status === 'withdrawn' && result.revision === 1) {
+          // A lost withdrawal response can be reconciled read-only only if
+          // both stores still prove denial and the original job. A blocked
+          // floor is sufficient for a queued job, not for rights export.
+          const recovery = independentDb(env);
+          const subject = { uid: result.uid, status: 'withdrawn', consentRevision: result.revision,
+            fenceEpoch: result.fenceEpoch, erasedBeforeRevision: 0 };
+          const generation = await requireIndependentOwnerFence(recovery, subject, 'erasure');
+          if (!await pendingWithdrawal(env.DB, claims)) throw new Error('unproven-withdrawal');
+          await requireIndependentOwnerFence(recovery, subject, 'erasure', generation);
+        }
         if (result.status === 'withdrawn' && result.revision > 1) {
           const recovery = independentDb(env);
           const subject = { uid: result.uid, status: result.status, consentRevision: result.revision,
@@ -405,17 +416,20 @@ export default {
         if (claims.healthConsentRevision !== 1) {
           return json({ error: 'consent-conflict' }, 409);
         }
+        const recovery = independentDb(env);
+        const generation = await readOpenRecoveryGeneration(recovery);
         const state = await readConsent(env.DB, claims, { forWithdrawal: true });
         if (state.status === 'unregistered') return json({ error: 'consent-conflict' }, 409);
-        const recovery = independentDb(env);
         if (state.status === 'active') {
-          await armIndependentHealthWithdrawal(recovery, activeSubject(state));
+          await armIndependentHealthWithdrawal(recovery, activeSubject(state), generation);
+          await readOpenRecoveryGeneration(recovery, generation);
           await withdrawConsent(env.DB, claims, state.fenceEpoch);
         }
         if (!await pendingWithdrawal(env.DB, claims)) throw new Error('unproven-withdrawal');
-        await recordVerifiedHealthWithdrawal(env.DB, recovery, claims.uid);
+        const subject = await recordVerifiedHealthWithdrawal(env.DB, recovery, claims.uid, generation);
         const deletionStatus = await pendingWithdrawal(env.DB, claims);
         if (!deletionStatus) throw new Error('unproven-withdrawal');
+        await requireIndependentOwnerFence(recovery, subject, 'erasure', generation);
         return json({ status: 'withdrawn', revision: 1,
           fenceEpoch: claims.fenceEpoch, deletionStatus });
       }

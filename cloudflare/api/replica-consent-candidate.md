@@ -380,7 +380,12 @@ rather than retaining a job with a writable subject. A replay or lost ACK
 returns `{ status: "withdrawn", revision: 1, fenceEpoch, deletionStatus:
 "pending" }` only when primary D1 confirms the user's still-valid session,
 withdrawn grant and pending job, and the independent registry confirms the
-withdrawal. An application write failure leaves the independent deny in
+withdrawal. The deny CAS, primary readback before queueing, promotion and final
+receipt retain the same open Recovery generation. A seal/reopen invalidates the
+in-flight proof without undoing durable effects. Read-only status of the original
+withdrawn revision also requires the matching current job and independent deny
+before and after its primary proof; a blocked floor can prove a queued decision
+but cannot release rights. An application write failure leaves the independent deny in
 place for retries. Auth epoch advances may not hide the
 right to withdraw; the old consent fence is preserved as job metadata.
 No withdrawal request may claim erasure `complete`: its ACK covers the durable
