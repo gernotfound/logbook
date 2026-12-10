@@ -20,9 +20,15 @@ export async function verifyReleaseRecovery({ target, beforeWorkerDeploy = false
     LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: signedPin,
     LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: trustedSpkiBase64,
     LOGBOOK_RECOVERY_MINIMUM_GENERATION: minimumGeneration,
+    LOGBOOK_PUBLIC_FITNESS_ADMISSION: admission,
   } = env;
   const hasPinConfiguration = Boolean(generation || signedPin || trustedSpkiBase64
     || minimumGeneration);
+
+  assert.ok(!admission || admission === 'enabled', 'invalid public fitness admission expectation');
+  const publicFitnessAdmission = admission === 'enabled';
+  assert.ok(!publicFitnessAdmission || hasPinConfiguration,
+    'public fitness admission requires independently signed Recovery configuration');
 
   // The existing sealed deployment path can run before the independent
   // read-only credentials are provisioned. Any configured Recovery input
@@ -66,6 +72,7 @@ export async function verifyReleaseRecovery({ target, beforeWorkerDeploy = false
     phase: hasPinConfiguration ? 'armed' : 'inert',
     generation: hasPinConfiguration ? generation : undefined,
     allowPriorApiLegal: target === 'api' && beforeWorkerDeploy,
+    publicFitnessAdmission,
   });
   return { phase: result.phase, readback: 'recovery-d1-and-workers' };
 }

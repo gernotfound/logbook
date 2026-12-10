@@ -245,3 +245,21 @@ void test('client and production CSP do not contain diagnostic transport markers
   assert.doesNotMatch(readFileSync('cloudflare/_headers', 'utf8'), forbidden,
     'Cloudflare CSP must not allow external diagnostic ingestion');
 });
+
+void test('public fitness admission expectation is confined to the privileged attestation step', () => {
+  const binding = '          LOGBOOK_PUBLIC_FITNESS_ADMISSION: ${{ vars.LOGBOOK_PUBLIC_FITNESS_ADMISSION }}\n';
+  assert.ok(cloudflare.includes(binding));
+  const removed = cloudflare.replace(binding, '');
+  for (const altered of [
+    removed,
+    removed.replace('      - name: Build origin-specific Static Assets',
+      '      - name: Build origin-specific Static Assets\n        env:\n' + binding),
+    removed.replace('      - name: Deploy Workers Static Assets on thelogbook.me',
+      '      - name: Deploy Workers Static Assets on thelogbook.me\n        env:\n' + binding),
+    cloudflare.replace(binding, binding.replace('vars.', 'secrets.')),
+  ]) {
+    assert.notEqual(altered, cloudflare);
+    assert.match(checkProductionBuildSecrets(altered, firestore).join('; '),
+      /public fitness admission expectation|unreviewed GitHub variable or secret binding/);
+  }
+});

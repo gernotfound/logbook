@@ -155,6 +155,7 @@ jobs:
           LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION: ${{ vars.LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION }}
           LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI: ${{ vars.LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI }}
           LOGBOOK_RECOVERY_MINIMUM_GENERATION: ${{ vars.LOGBOOK_RECOVERY_MINIMUM_GENERATION }}
+          LOGBOOK_PUBLIC_FITNESS_ADMISSION: ${{ vars.LOGBOOK_PUBLIC_FITNESS_ADMISSION }}
         run: node scripts/check-cloudflare-release-recovery.mjs frontend
       - name: Setup Node.js for privileged deploy and smoke
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7

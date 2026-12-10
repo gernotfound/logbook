@@ -71,10 +71,14 @@ export function verifyRecoveryPhaseControl({ before, after, phase, generation })
 
 export async function inspectIdentityRecoveryPhase({
   account, workerToken, d1ReadToken, phase, generation, allowPriorApiLegal = false,
+  publicFitnessAdmission = false,
   request = fetch, verifyApi = verifyPrivateWorkerBindings,
   verifyKinde = verifyPrivateKindeWorker,
 }) {
   expectedIdentityRecoveryBindings({ phase, generation }, 'auth-gate');
+  assert.ok(typeof publicFitnessAdmission === 'boolean'
+    && (!publicFitnessAdmission || phase === 'armed'),
+    'public fitness admission requires armed Recovery');
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account');
   assert.ok(typeof workerToken === 'string' && workerToken.length > 0,
     'missing Workers read-only token');
@@ -109,7 +113,7 @@ export async function inspectIdentityRecoveryPhase({
   const identityRecovery = { phase, generation };
   await Promise.all([
     verifyApi({ account, bearer: workerToken, identityRecovery, request,
-      allowPriorLegal: allowPriorApiLegal }),
+      allowPriorLegal: allowPriorApiLegal, publicFitnessAdmission }),
     verifyKinde({ account, bearer: workerToken, identityRecovery,
       requireConfiguredOAuth: true, request }),
   ]);
@@ -137,11 +141,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         expectedGeneration: process.env.LOGBOOK_EXPECTED_RECOVERY_GENERATION,
       });
     }
+    const admission = process.env.LOGBOOK_PUBLIC_FITNESS_ADMISSION;
+    assert.ok(!admission || admission === 'enabled', 'invalid public fitness admission expectation');
     return inspectIdentityRecoveryPhase({
       account: process.env.CLOUDFLARE_ACCOUNT_ID,
       workerToken: process.env.CLOUDFLARE_API_TOKEN,
       d1ReadToken: process.env.CLOUDFLARE_D1_READ_TOKEN,
       phase, generation: process.env.LOGBOOK_EXPECTED_RECOVERY_GENERATION,
+      publicFitnessAdmission: admission === 'enabled',
     });
   }).then(value => console.log(JSON.stringify(value)), () => {
     console.error('Recovery D1/Worker phase or external pin evidence mismatch: STOP, no rollout attested');
