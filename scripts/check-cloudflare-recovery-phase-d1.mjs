@@ -55,6 +55,11 @@ export function verifyRecoveryPhaseControl({ before, after, phase, generation })
     assert.equal(first.mode, 'sealed', 'inert Recovery must remain sealed');
     assert.equal(first.generation, 1,
       'inert Recovery baseline no longer at first generation');
+    // Generation 1 is the untouched pre-enforcement baseline, not a
+    // legitimate sealed registry containing decisions from another lifecycle.
+    assert.ok(first.owners === 0 && first.ownerChangeSeq === 0
+      && first.cutoffs === 0 && first.finalizedCutoffs === 0 && first.denials === 0,
+    'inert Recovery baseline contains decisions; STOP');
   } else {
     assert.equal(first.mode, 'open', 'Recovery phase requires an open register');
     assert.ok(first.generation >= 2,

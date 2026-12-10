@@ -95,6 +95,8 @@ void test('recovered or substituted generations, sealed gate, and non-monotone o
   const cases = [
     { before: [sealed], after: [sealed], phase: 'armed', generation: '2' },
     { before: [opened], after: [opened], phase: 'inert' },
+    { before: [{ ...sealed, owners: 1, ownerChangeSeq: 1 }],
+      after: [{ ...sealed, owners: 1, ownerChangeSeq: 1 }], phase: 'inert' },
     { before: [opened], after: [opened], phase: 'pinned', generation: '3' },
     { before: [{ ...opened, generation: 1 }],
       after: [{ ...opened, generation: 1 }], phase: 'armed', generation: '1' },
@@ -160,6 +162,24 @@ void test('malformed operator expectations and missing token prevent any provide
     { ...params, d1ReadToken: params.workerToken, phase: 'inert' },
   ]) await assert.rejects(inspectIdentityRecoveryPhase(change));
   assert.deepEqual(events, [], 'invalid preflight must not perform an HTTP request');
+});
+
+void test('the sealed generation is not an empty baseline if an owner floor exists', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    applyCurrentD1RecoverySchema(sqlite);
+    // The current DDL permits a pending owner insert while sealed. A stable
+    // mode/generation alone is therefore not a sufficient rollout witness.
+    sqlite.prepare(`INSERT INTO recovery_owner_fences
+      (uid,status,consent_revision,fence_epoch,erased_before_revision,change_seq)
+      VALUES (?,'pending',0,1,0,1)`).run('synthetic-sealed-owner');
+    const rows = [sqlite.prepare(CONTROL_SQL).get()];
+    assert.equal(rows[0].mode, 'sealed');
+    assert.equal(rows[0].generation, 1);
+    assert.throws(() => verifyRecoveryPhaseControl({
+      before: rows, after: rows, phase: 'inert',
+    }), /baseline contains decisions/);
+  } finally { sqlite.close(); }
 });
 
 void test('current Recovery SQL schema detects observable decisions without a generation change', () => {

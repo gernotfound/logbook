@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -73,6 +73,10 @@ void test('operator CLI refuses open-phase checks without independently signed e
   // Synthetic tokens would cause an HTTP attempt if the fail-closed check
   // were removed. The negative path must exit before any provider read.
   const cli = new URL('../../scripts/check-cloudflare-recovery-phase-d1.mjs', import.meta.url);
+  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.scripts['verify:cloudflare:identity-recovery'],
+    'node scripts/check-cloudflare-recovery-phase-d1.mjs',
+    'operator command must verify both D1 and signed pin, not only Workers');
   const processResult = spawnSync(process.execPath, [fileURLToPath(cli), 'armed'], {
     env: {
       CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
