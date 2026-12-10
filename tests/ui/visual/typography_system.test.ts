@@ -50,9 +50,8 @@ describe('scala tipografica canonica', () => {
     const uiSurfaces = fs.readFileSync(path.join(ROOT, 'src/styles/ui-surfaces.css'), 'utf8');
     expect(uiSurfaces).toMatch(/\.auth-entry-title\s*\{[^}]*font-size:\s*var\(--font-size-brand-title\);\s*font-weight:\s*800/);
     const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
-    const kindeEntry = fs.readFileSync(path.join(ROOT, 'src/components/UI/KindeAccountEntry.tsx'), 'utf8');
     expect(app).toContain('className="auth-entry-title">TheLogBook</h1>');
-    expect(kindeEntry).toContain('className="auth-login-card ui-login-box-1"');
+    expect(uiSurfaces).toMatch(/\.auth-login-card--signed-out\s*>\s*h2\s*\{[^}]*font-size:\s*var\(--font-size-page\)/);
   });
 
   it('mantiene identica la scala tipografica tra il CSS di bootstrap e quello React', () => {
