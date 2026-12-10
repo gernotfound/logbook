@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { inspectRetiredDeploymentSources } from './retired-deployment-boundary.mjs';
-import { assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
+import { assertCloudflareHtmlOrigin, assertCloudflareSeo } from './cloudflare-seo.mjs';
 
 const failures = [];
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -201,6 +201,13 @@ if (existsSync('dist/index.html')) {
   if (!builtHtml.includes('<h1>CARICAMENT<span class="brand-loading-screen__spinner" aria-hidden="true"></span></h1>')) failures.push('built HTML must render the approved monochrome loading wordmark');
   if (!builtHtml.includes('loading-wait.svg?v=20261007-waiting-mascot')) failures.push('built HTML must preload and render the approved waiting mascot');
   const socialOrigin = 'https://thelogbook.me';
+  for (const file of ['robots.txt', 'sitemap.xml']) {
+    try {
+      assertCloudflareSeo(file, readFileSync('dist/' + file, 'utf8'), socialOrigin);
+    } catch {
+      failures.push('built ' + file + ' must declare the canonical public URL');
+    }
+  }
   // Compare complete, parsed metadata URLs: a matching URL elsewhere in the HTML
   // must not mask a wrong social card or a retired canonical origin.
   try {

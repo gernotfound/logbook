@@ -9,7 +9,7 @@ export function createIsolatedE2eEnvironment(source) {
     if (/^(VITE_|LOGBOOK_E2E_)/.test(key)) continue;
     // The shared filter below owns provider credentials and retired origins.
     if ([
-      'FIREBASE_HOSTING_DEPLOY', 'GCLOUD_PROJECT', 'GOOGLE_CLOUD_PROJECT', 'LOGBOOK_TEST_URL',
+      'CLOUDFLARE_APP_ORIGIN', 'LOGBOOK_TEST_URL',
     ].includes(key)) continue;
     if (value !== undefined) isolated[key] = value;
   }

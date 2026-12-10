@@ -20,6 +20,7 @@ describe('E2E runner isolation', () => {
       LOGBOOK_E2E_NEXT_URL: 'https://production.example',
       LOGBOOK_E2E_NEXT_VERSION: 'inherited',
       LOGBOOK_TEST_URL: 'https://retired.example',
+      CLOUDFLARE_APP_ORIGIN: 'https://retired.example',
       PUBLIC_APP_ORIGIN: 'https://retired.example',
       FIREBASE_CONFIG: 'synthetic',
       GCLOUD_PROJECT: 'synthetic',
@@ -46,6 +47,7 @@ describe('E2E runner isolation', () => {
     expect(safe.GCLOUD_PROJECT).toBeUndefined();
     expect(safe.GOOGLE_CLOUD_PROJECT).toBeUndefined();
     expect(safe.LOGBOOK_TEST_URL).toBeUndefined();
+    expect(safe.CLOUDFLARE_APP_ORIGIN).toBeUndefined();
     expect(safe.LOGBOOK_E2E_NEXT_URL).toBeUndefined();
     expect(safe.LOGBOOK_E2E_NEXT_VERSION).toBeUndefined();
     expect(inherited.VITE_FIREBASE_PROJECT_ID).toBe('production-project');
@@ -56,7 +58,9 @@ describe('E2E runner isolation', () => {
       PATH: '/usr/bin',
       CLOUDFLARE_APP_ORIGIN: 'https://thelogbook.me',
       LOGBOOK_BUILD_SHA: 'candidate',
-      VITE_KINDE_CANDIDATE_MODE: 'identity',
+      FIREBASE_HOSTING_DEPLOY: 'production',
+      GCLOUD_PROJECT: 'synthetic',
+      GOOGLE_CLOUD_PROJECT: 'synthetic',
       VITE_FIREBASE_DATABASE_URL: 'https://legacy.example',
       VITE_FIREBASE_APP_ID: 'legacy-id',
       VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: 'legacy-key',
@@ -76,7 +80,9 @@ describe('E2E runner isolation', () => {
     expect(safe.PATH).toBe(inherited.PATH);
     expect(safe.CLOUDFLARE_APP_ORIGIN).toBe(inherited.CLOUDFLARE_APP_ORIGIN);
     expect(safe.LOGBOOK_BUILD_SHA).toBe('candidate');
-    expect(safe.VITE_KINDE_CANDIDATE_MODE).toBe('identity');
+    expect(safe.FIREBASE_HOSTING_DEPLOY).toBeUndefined();
+    expect(safe.GCLOUD_PROJECT).toBeUndefined();
+    expect(safe.GOOGLE_CLOUD_PROJECT).toBeUndefined();
     expect(safe.VITE_FIREBASE_DATABASE_URL).toBeUndefined();
     expect(safe.VITE_FIREBASE_APP_ID).toBe('');
     expect(safe.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY).toBe('');

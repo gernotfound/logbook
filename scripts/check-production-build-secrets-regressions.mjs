@@ -44,6 +44,18 @@ void test('public Cloudflare build discards inherited legacy provider configurat
   for (const key of ["VITE_FIREBASE_API_KEY","VITE_FIREBASE_AUTH_DOMAIN","VITE_FIREBASE_PROJECT_ID","VITE_FIREBASE_APP_ID","VITE_RECAPTCHA_ENTERPRISE_SITE_KEY"]) assert.equal(withoutLegacyBackend({})[key], '');
   assert.equal(withoutLegacyBackend({}).VITE_ACCOUNT_DELETION_API_ORIGIN, '');
   assert.equal(withoutLegacyBackend({}).VITE_ACCOUNT_INACTIVITY_TRACKING, 'false');
+  const inherited = {
+    CLOUDFLARE_APP_ORIGIN: 'https://thelogbook.me',
+    FIREBASE_HOSTING_DEPLOY: 'production',
+    GCLOUD_PROJECT: 'synthetic',
+    GOOGLE_CLOUD_PROJECT: 'synthetic',
+  };
+  const clean = withoutLegacyBackend(inherited);
+  assert.equal(clean.CLOUDFLARE_APP_ORIGIN, inherited.CLOUDFLARE_APP_ORIGIN);
+  for (const key of ['FIREBASE_HOSTING_DEPLOY', 'GCLOUD_PROJECT', 'GOOGLE_CLOUD_PROJECT']) {
+    assert.equal(clean[key], undefined);
+    assert.ok(Object.hasOwn(inherited, key));
+  }
 });
 
 void test('release workflow rejects reintroduction of legacy backend bindings and flags', () => {

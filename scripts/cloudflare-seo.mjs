@@ -9,26 +9,42 @@ function exactTargetOrigin(value) {
   return value;
 }
 
+const SITEMAP_NAMESPACE = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+
+// Validate XML nodes, not text resembling a location in a comment or a
+// different namespace. The published sitemap contains one canonical page.
+function assertCanonicalSitemap(content, target) {
+  const dom = new JSDOM(content, { contentType: 'application/xml' });
+  try {
+    const { document } = dom.window;
+    const root = document.documentElement;
+    const [page] = root.children;
+    const locations = [...document.getElementsByTagNameNS('*', 'loc')];
+    const location = locations[0];
+    if (document.doctype || root.localName !== 'urlset' || root.namespaceURI !== SITEMAP_NAMESPACE ||
+        root.children.length !== 1 || page.localName !== 'url' || page.namespaceURI !== SITEMAP_NAMESPACE ||
+        locations.length !== 1 || location.parentElement !== page ||
+        location.namespaceURI !== SITEMAP_NAMESPACE || location.children.length ||
+        location.textContent.trim() !== target + '/') {
+      throw new Error('Expected exactly one canonical SEO URL in sitemap.xml');
+    }
+  } finally {
+    dom.window.close();
+  }
+}
+
 // Validate the canonical source bytes; a production build must never repair a
 // stale or unexpected domain by rewriting it after compilation.
 export function assertCloudflareSeo(file, content, targetOrigin) {
   const target = exactTargetOrigin(targetOrigin);
-  let matches;
-  let expected;
-  if (file === 'robots.txt') {
-    matches = [...content.matchAll(/^[ \t]*Sitemap[ \t]*:[ \t]*(.*)$/gmi)];
-    expected = target + '/sitemap.xml';
-  } else if (file === 'sitemap.xml') {
-    matches = [...content.matchAll(/<loc>([^<]*)<\/loc>/g)];
-    expected = target + '/';
-    if ((content.match(/<loc\b/gi) ?? []).length !== matches.length) {
-      throw new Error('Malformed sitemap location');
-    }
-  } else {
-    throw new Error('Unexpected SEO build artifact');
+  if (file === 'sitemap.xml') {
+    assertCanonicalSitemap(content, target);
+    return;
   }
-  if (matches.length !== 1 || matches[0][1].trim() !== expected) {
-    throw new Error('Expected exactly one canonical SEO URL in ' + file);
+  if (file !== 'robots.txt') throw new Error('Unexpected SEO build artifact');
+  const matches = [...content.matchAll(/^[ \t]*Sitemap[ \t]*:[ \t]*(.*)$/gmi)];
+  if (matches.length !== 1 || matches[0][1].trim() !== target + '/sitemap.xml') {
+    throw new Error('Expected exactly one canonical SEO URL in robots.txt');
   }
 }
 

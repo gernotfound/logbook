@@ -5,7 +5,7 @@ import { assertCloudflareSeo, assertCloudflareHtmlOrigin } from '../../scripts/c
 
 const target = 'https://thelogbook.me';
 const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.me/sitemap.xml\n';
-const sitemap = '<?xml version="1.0"?><urlset><url><loc>https://thelogbook.me/</loc></url></urlset>';
+const sitemap = '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://thelogbook.me/</loc></url></urlset>';
 
 void test('canonical SEO artifacts already point to the public origin without rewriting', () => {
   for (const [file, sample] of [['robots.txt', robots], ['sitemap.xml', sitemap]]) {
@@ -34,6 +34,27 @@ void test('reject retired or lookalike hosts, embedded URLs and duplicate canoni
   assert.throws(() => assertCloudflareSeo('sitemap.xml', sitemap.replace('thelogbook.me', 'retired.example'), target));
   assert.throws(() => assertCloudflareSeo('robots.txt', robots, 'http://thelogbook.me'));
   assert.throws(() => assertCloudflareSeo('unknown.txt', robots, target));
+});
+
+void test('sitemap validation reads the actual XML location, not comments or malformed markup', () => {
+  const canonical = '<loc>https://thelogbook.me/</loc>';
+  const commented = '<!--' + canonical + '-->';
+  const namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+  const prefixed = '<s:urlset xmlns:s="' + namespace + '"><s:url><s:loc>https://thelogbook.me/</s:loc></s:url></s:urlset>';
+  assert.doesNotThrow(() => assertCloudflareSeo('sitemap.xml', prefixed, target));
+  assert.doesNotThrow(() => assertCloudflareSeo('sitemap.xml', sitemap.replace(canonical, '<!-- note -->' + canonical), target));
+  for (const malformed of [
+    sitemap.replace(canonical, commented),
+    sitemap.replace(canonical, commented + '<s:loc xmlns:s="' + namespace + '">https://retired.example/</s:loc>'),
+    sitemap.replace(canonical, canonical + '<s:loc xmlns:s="urn:other">https://retired.example/</s:loc>'),
+    sitemap.replace(canonical, '<loc xmlns="">https://thelogbook.me/</loc>'),
+    sitemap.replace(canonical, '<wrapper>' + canonical + '</wrapper>'),
+    sitemap.replace(canonical, '<loc><nested>https://thelogbook.me/</nested></loc>'),
+    sitemap.replace('</urlset>', '<url></url></urlset>'),
+    sitemap.replace('</urlset>', ''),
+    sitemap.replace(namespace, 'urn:other'),
+    sitemap.replace('?><urlset', '?><!DOCTYPE urlset><urlset'),
+  ]) assert.throws(() => assertCloudflareSeo('sitemap.xml', malformed, target));
 });
 
 void test('validate canonical and social metadata and reject every unapproved absolute URL', () => {
