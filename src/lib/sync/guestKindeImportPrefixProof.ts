@@ -4,7 +4,8 @@ import { UserDataSchema } from '../schema';
 import { sanitizeDocumentValues } from '../utils/object';
 import { normalizeGuestImportReadbackBusiness } from './guestKindeImportBusinessEquivalence';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
-import type { CloudReplicaControlSnapshot } from './cloudReplicaTransport';
+import type { CloudReplicaCompleteScan, CloudReplicaControlSnapshot } from './cloudReplicaTransport';
+import { provesGuestKindeOriginalSuccessor } from './guestKindeOriginalSuccessor';
 import { projectDocuments, applyRemoteDocuments, type DocumentData } from './documentProjection';
 import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
 import type { LocalEnvelope } from './localEnvelopeValidation';
@@ -32,6 +33,7 @@ export function proveGuestKindeImportPrefix(
     control: CloudReplicaControlSnapshot,
     catalog: CachedGlobalCatalog,
     allowUnchangedAdvancedCheckpoint = false,
+    successorScan?: CloudReplicaCompleteScan,
 ): GuestKindeImportPrefixEvidence | null {
     const ack = local.guestKindeD1Acknowledgement;
     const replica = local.replica;
@@ -107,7 +109,7 @@ export function proveGuestKindeImportPrefix(
     if (!seenAcknowledgedBoundary || !confirmedPaths.size || !remainingBatchCount
         || !equal(local.pending, compiled.operations.filter(op => op.seq > ack.lastSeq))
         || Object.keys(local.syncMetaByDocument).length !== confirmedPaths.size
-        || checkpoint.documents.size !== confirmedPaths.size) {
+        || (!successorScan && checkpoint.documents.size !== confirmedPaths.size)) {
         return null;
     }
 
@@ -119,7 +121,7 @@ export function proveGuestKindeImportPrefix(
         const sourceBusiness = originals.get(path);
         if (!observed || !accountMeta || !sourceBusiness) return null;
         let meta;
-        try { meta = parseSyncMeta(observed.sync); }
+        try { meta = parseSyncMeta(successorScan ? accountMeta : observed.sync); }
         catch { return null; }
         const writer = meta.writer;
         if (!writer || !equal(meta, accountMeta)
@@ -129,16 +131,17 @@ export function proveGuestKindeImportPrefix(
             || writer.consentRevision !== ack.consentRevision
             || writer.seq !== expectedSeq) return null;
 
-        if (!equal(
+        if (!successorScan && !equal(
             normalizeGuestImportReadbackBusiness(path, observed.business, sourceBusiness),
             sourceBusiness,
         )) return null;
+        const historical = successorScan ? sourceBusiness : observed.business;
         cloudBusiness.set(path, path === ''
-            ? { ...observed.business, legalConsent: source.legalConsent }
-            : observed.business);
+            ? { ...historical, legalConsent: source.legalConsent }
+            : historical);
     }
     // Never accept invented extra D1 documents or local causal entries.
-    if ([...checkpoint.documents.keys()].some(path => !confirmedPaths.has(path))
+    if ((!successorScan && [...checkpoint.documents.keys()].some(path => !confirmedPaths.has(path)))
         || Object.keys(local.syncMetaByDocument)
             .some(path => !confirmedPaths.has(path))) return null;
 
@@ -149,6 +152,7 @@ export function proveGuestKindeImportPrefix(
         sanitizeDocumentValues(expectedBaseline),
         sanitizeDocumentValues(local.baseline),
     )) return null;
+    if (successorScan && !provesGuestKindeOriginalSuccessor(local, originals, confirmedPaths, checkpoint, successorScan)) return null;
     return {
         confirmedDocumentCount: confirmedPaths.size,
         remainingDocumentCount: target.size - confirmedPaths.size,

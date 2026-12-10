@@ -55,6 +55,9 @@ export function KindeCandidateGuestReconciliationPanel({
                             {' '}in conflitto: {comparison.conflictingGuestChanges};
                             {' '}da verificare causalmente: {comparison.causallyUncertainGuestChanges}.
                             {comparison.kind === 'unclassified' ? ' Restano differenze non classificabili.' : null}</p>}
+                    {checkpoint.originalSuccessor && (
+                        <p>Sono presenti scritture account successive: restano separate dal trasferimento originale e saranno conservate.</p>
+                    )}
                     <p>La verifica è salvata nel vault cifrato. Non è un trasferimento né un’autorizzazione alla scrittura.</p>
                 </div>;
             })()}
@@ -94,6 +97,7 @@ export function KindeCandidateGuestReconciliationPanel({
             {businessComparison.comparison.kind === 'business-identical'
                 && !businessComparison.guestCiphertextMatchesEscrow
                 && businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
+                && !businessComparison.currentD1Checkpoint.originalSuccessor
                 && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
                 && businessComparison.historicalD1Readback?.coverage === 'complete'
                 && !businessComparison.reconciliationBatch && (

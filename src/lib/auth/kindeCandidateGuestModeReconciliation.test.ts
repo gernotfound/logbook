@@ -380,9 +380,10 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
 
     it.each(['normal', 'lost-receipt', 'multiple-prefixes', 'advanced-before-stage',
         'advanced-before-send', 'advanced-before-readback', 'advanced-observed-before-stage',
-        'advanced-with-changed-document', 'advanced-restage', 'advanced-committed-without-receipt',
+        'advanced-with-changed-document', 'advanced-with-independent-document', 'advanced-with-pending-collision',
+        'advanced-restage', 'advanced-committed-without-receipt',
         'advanced-committed-receipt'] as const)(
-        'recovers the immutable original tail only with identical authenticated prefix documents (%s)', async scenario => {
+        'recovers the immutable original tail without overwriting authenticated peer documents (%s)', async scenario => {
         const f = await divergentAccount(true, false, scenario === 'multiple-prefixes' ? 20 : 10);
         await reopenKindeGuestViewForReconciliation(f.request);
         const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
@@ -428,9 +429,9 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 5), ...extra });
         let grant = await unlockVaultForOwner('guest');
         try {
-            if (scenario === 'advanced-observed-before-stage' || scenario === 'advanced-with-changed-document') {
-                revision++;
-            }
+            const peerScenario = ['advanced-with-changed-document', 'advanced-with-independent-document',
+                'advanced-with-pending-collision'].includes(scenario);
+            if (scenario === 'advanced-observed-before-stage' || peerScenario) revision++;
             if (scenario === 'advanced-with-changed-document') {
                 const root = f.documents.get('')!;
                 const actor = 's01';
@@ -444,9 +445,27 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                     new Uint8Array(32).fill(37));
                 documents.set('', { path: '', revision, document: updated.sealedDocuments.get('')! });
             }
+            let peerPath: string | undefined;
+            let peerBytes: unknown;
+            if (scenario === 'advanced-with-independent-document' || scenario === 'advanced-with-pending-collision') {
+                peerPath = scenario === 'advanced-with-pending-collision'
+                    ? f.priorAccount.pending.find(op => op.docPath.startsWith('history_months/'))!.docPath
+                    : 'history_months/2020-01';
+                const month = peerPath.split('/')[1]!;
+                const workout = { ...f.escrow.data.history![0], id: 'peer-workout', date: month + '-01' };
+                const actor = 's01';
+                const ops = diffDocuments(new Map(), new Map([[peerPath, { 'peer-workout': workout }]]),
+                    actor, 1, { [actor]: 1 });
+                const updated = prepareEncryptedDocumentChanges(principal.uid, ops, new Map(), {},
+                    { slot: actor, replicaId: 'independent-test-replica', generation: 1, seq: 1, consentRevision: 1 },
+                    new Uint8Array(32).fill(37));
+                const sealed = updated.sealedDocuments.get(peerPath)!;
+                peerBytes = sealed;
+                documents.set(peerPath, { path: peerPath, revision, document: sealed });
+            }
             let observed = await inspect({ verifyCurrentD1Checkpoint: true });
             expect(observed.currentD1Checkpoint?.comparison.kind).toBe('incomplete-original');
-            if (scenario === 'advanced-with-changed-document') {
+            if (scenario === 'advanced-with-pending-collision') {
                 expect(observed.originalImportCanStage).toBeUndefined();
                 const before = await get('logbook:v2:' + OWNER);
                 await expect(inspect({ originalImportAction: { kind: 'stage',
@@ -456,6 +475,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 return;
             }
             expect(observed.originalImportCanStage).toBe(true);
+            if (peerScenario) expect(observed.currentD1Checkpoint?.originalSuccessor).toBe(true);
+            const peerRoot = documents.get('')!.document;
             let recoveredBatchId: string | undefined;
             let recoveredCount = 0;
             const expectBlockedAtAdvancedRevision = async (action: NonNullable<Parameters<typeof inspectKindeGuestReconciliationCandidate>[0]['originalImportAction']>) => {
@@ -555,9 +576,16 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 d1Revision: revision - (['advanced-before-readback', 'advanced-committed-without-receipt',
                     'advanced-committed-receipt'].includes(scenario) ? 1 : 0), coverage: 'complete' });
             expect(complete.currentD1Checkpoint?.revision).toBe(revision);
-            expect(complete.currentD1Checkpoint?.comparison).toMatchObject({
-                kind: 'no-collisions', independentGuestChanges: 1,
-            });
+            expect(complete.currentD1Checkpoint?.comparison).toMatchObject(scenario === 'advanced-with-changed-document'
+                ? { kind: 'conflicts', conflictingGuestChanges: 1, independentGuestChanges: 0 }
+                : { kind: 'no-collisions', independentGuestChanges: 1 });
+            if (peerScenario) {
+                expect(complete.currentD1Checkpoint?.originalSuccessor).toBe(true);
+                expect(documents.get('')!.document).toEqual(peerRoot);
+                if (peerPath) expect(documents.get(peerPath)!.document).toEqual(peerBytes);
+                const repeated = await inspect({ verifyCurrentD1Checkpoint: true });
+                expect(repeated.currentD1Checkpoint).toEqual(complete.currentD1Checkpoint);
+            }
             expect(complete.accountModeSelected).toBeUndefined();
             const accountGrant = await unlockVaultForOwner(OWNER);
             try {

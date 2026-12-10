@@ -9,6 +9,8 @@ export type GuestKindeCurrentCheckpointProof = Readonly<{
     documentCount: number;
     checkpointDigest: string;
     comparison: GuestKindeCloudBusinessReconciliation;
+    /** Original ACKs stay historical; this checkpoint also contains peer writes. */
+    originalSuccessor?: true;
 }>;
 
 const HEX_128 = /^[0-9a-f]{32}$/;
@@ -68,7 +70,8 @@ export function parseGuestKindeReconciliationProof(
         const counts = ['independentGuestChanges', 'alreadyPresentInCloud',
             'conflictingGuestChanges', 'causallyUncertainGuestChanges'];
         const comparison = c.comparison as Record<string, unknown> | undefined;
-        if (Object.keys(c).sort().join(',') !== 'checkpointDigest,comparison,documentCount,revision'
+        if (Object.keys(c).filter(key => key !== 'originalSuccessor').sort().join(',') !== 'checkpointDigest,comparison,documentCount,revision'
+            || (Object.hasOwn(c, 'originalSuccessor') && c.originalSuccessor !== true)
             || !Number.isSafeInteger(c.revision) || Number(c.revision) < Number(proof.d1Revision)
             || !Number.isSafeInteger(c.documentCount) || Number(c.documentCount) < 1
             || !isDigest(c.checkpointDigest)

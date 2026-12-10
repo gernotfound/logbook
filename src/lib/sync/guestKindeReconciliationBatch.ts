@@ -197,7 +197,7 @@ export function prepareGuestKindeReconciliationBatch({
         || scan.fenceEpoch !== control.fenceEpoch || scan.consentRevision !== control.consentRevision) {
         return require() as never;
     }
-    const advanced = checkpoint.revision > ack.revision
+    const advanced = checkpoint.revision > ack.revision || checkpoint.originalSuccessor
         ? materializeAdvancedGuestDelta(account, original, guest, verified, catalog) : undefined;
     const { desired, baseline, clock: baseClock, syncMetaByDocument, completeMonths } = advanced ?? {
         desired: UserDataSchema.parse({ ...guest, legalConsent: account.data.legalConsent }) as UserData,

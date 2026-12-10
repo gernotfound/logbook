@@ -54,8 +54,9 @@ export function originalGuestRecoveryState(account: LocalEnvelope): GuestOrigina
  * A prefix is not a common ancestor. Stage, receipt-first submission and
  * fresh full readback are separate gestures; the old proof is deliberately
  * stale after staging/ACK and is used only to bind the recovery witnesses.
- * An advanced revision is admissible only when the entire original document
- * set, business and metadata still exactly match the acknowledged prefix.
+ * An authenticated successor can include peer changes outside every
+ * remaining original document. The original ACK and baseline stay historical
+ * until complete coverage permits the separate three-way reconciliation.
  */
 export async function recoverOriginalGuestImport({
     action, account, original, guest, catalog, legalConsent, csrfToken, send,
@@ -113,18 +114,20 @@ export async function recoverOriginalGuestImport({
             if (!current() || !equal(control, after) || checkpoint.revision !== control.revision
                 || checkpoint.fenceEpoch !== ack.fenceEpoch) throw new KindeCandidateBoundaryError();
             await assertWitnesses(account);
-            return { control, checkpoint };
+            return { control, checkpoint, raw };
         };
         const provePrefix = async (basis: LocalEnvelope, requiredRevision: number,
             submission = false, compareDigest = true) => {
-            const { control, checkpoint } = await scan(requiredRevision, submission);
+            const { control, checkpoint, raw } = await scan(requiredRevision, submission);
             const member = control.replicas[replica.slot];
-            if (!proveGuestKindeImportPrefix(basis, originalData, checkpoint, control, catalog, true)
+            const exact = proveGuestKindeImportPrefix(basis, originalData, checkpoint, control, catalog, true);
+            const successor = !exact && !!proveGuestKindeImportPrefix(basis, originalData, checkpoint, control, catalog, true, raw);
+            if ((!exact && !successor)
                 || (compareDigest && await guestKindeCheckpointDigest(checkpoint, ack.revision) !== proof.currentCheckpoint!.checkpointDigest)
                 || !member || member.leaseUntilMs !== replica.leaseUntilMs
                 || member.checkpointAtMs !== replica.checkpointAtMs
                 || member.leaseUntilMs <= Date.now()) throw new KindeCandidateBoundaryError();
-            return { control, checkpoint };
+            return { control, checkpoint, successor };
         };
         await assertWitnesses(account);
         if (action.kind === 'stage') {
@@ -197,9 +200,9 @@ export async function recoverOriginalGuestImport({
                         throw error;
                     }
                     // Replace only after authoritative proof that the old ID
-                    // cannot commit. The whole prefix must still be identical;
-                    // a peer's business changes are NOT part of the original journal.
-                    const { control, checkpoint } = await provePrefix(basis, status.currentRevision, false, false);
+                    // cannot commit. Every pending original path must still
+                    // be absent; peer writes remain outside the original journal.
+                    const { control, checkpoint, successor } = await provePrefix(basis, status.currentRevision, false, false);
                     const operations = intent.operations;
                     const paths = [...new Set(operations.map(op => op.docPath))];
                     if (paths.some(path => checkpoint.documents.has(path))) throw new KindeCandidateBoundaryError();
@@ -214,9 +217,11 @@ export async function recoverOriginalGuestImport({
                     const nextProof = parseGuestKindeReconciliationProof({
                         ...proof, accountRevision: account.revision,
                         accountDigest: await guestKindeAccountBasisDigest(basis, account.revision),
-                        currentCheckpoint: { ...proof.currentCheckpoint, revision: checkpoint.revision,
+                        currentCheckpoint: { revision: checkpoint.revision,
+                            comparison: proof.currentCheckpoint.comparison,
                             documentCount: checkpoint.documents.size,
-                            checkpointDigest: await guestKindeCheckpointDigest(checkpoint, ack.revision) },
+                            checkpointDigest: await guestKindeCheckpointDigest(checkpoint, ack.revision),
+                            ...(successor ? { originalSuccessor: true } : {}) },
                     }, owner);
                     const next: LocalEnvelope = { ...account, revision: account.revision + 1,
                         guestKindeReconciliationProof: nextProof,
@@ -247,18 +252,21 @@ export async function recoverOriginalGuestImport({
             return { account: next };
         }
         if (state?.kind !== 'verify') throw new KindeCandidateBoundaryError();
-        const { control, checkpoint } = await scan();
+        const { control, checkpoint, raw } = await scan();
         const coverage = account.pending.length ? 'prefix' : 'complete';
-        if (coverage === 'prefix'
-            ? !proveGuestKindeImportPrefix(account, originalData, checkpoint, control, catalog, true)
-            : !matchesOriginalImport(account, originalData, checkpoint, control, catalog, true)) {
-            throw new KindeCandidateBoundaryError();
-        }
-        const observation = {
+        const exact = coverage === 'prefix'
+            ? !!proveGuestKindeImportPrefix(account, originalData, checkpoint, control, catalog, true)
+            : matchesOriginalImport(account, originalData, checkpoint, control, catalog, true);
+        const successor = !exact && (coverage === 'prefix'
+            ? !!proveGuestKindeImportPrefix(account, originalData, checkpoint, control, catalog, true, raw)
+            : matchesOriginalImport(account, originalData, checkpoint, control, catalog, true, raw));
+        if (!exact && !successor) throw new KindeCandidateBoundaryError();
+        const observation: GuestKindeCurrentCheckpointProof = {
             revision: checkpoint.revision, documentCount: checkpoint.documents.size,
             checkpointDigest: await guestKindeCheckpointDigest(checkpoint, ack.revision),
             comparison: compareKindeGuestBusinessWithCloudCheckpoint(
-                original, guest, account, checkpoint, coverage, catalog),
+                original, guest, account, checkpoint, coverage, catalog, successor),
+            ...(successor ? { originalSuccessor: true } : {}),
         };
         const revision = account.revision + 1;
         const updated = parseGuestKindeReconciliationProof({

@@ -318,18 +318,28 @@ export async function inspectKindeGuestReconciliationCandidate({
                     if (!checked() || checkpoint.revision !== controlBefore.revision
                         || checkpoint.fenceEpoch !== controlBefore.fenceEpoch
                         || !checkpoint.documents.size) throw new KindeCandidateBoundaryError();
-                    const reconciliation = compareKindeGuestBusinessWithCloudCheckpoint(
-                        escrow.data, source.data, accountArchive, checkpoint, proof.coverage, catalog,
-                    );
+                    const checkpointDigest = await guestKindeCheckpointDigest(checkpoint, proof.d1Revision);
+                    const prior = proof.currentCheckpoint;
+                    if (prior && (checkpoint.revision < prior.revision
+                        || (checkpoint.revision === prior.revision && checkpointDigest !== prior.checkpointDigest))) {
+                        throw new KindeCandidateBoundaryError();
+                    }
+                    let successor = prior?.originalSuccessor === true;
                     if (proof.coverage === 'prefix' && !accountArchive.cloudflareDelivery) {
                         const originalData = UserDataSchema.parse({ ...structuredClone(escrow.data),
                             legalConsent: first.legalConsent }) as UserData;
-                        originalImportCanStage = !!proveGuestKindeImportPrefix(accountArchive,
+                        const exact = proveGuestKindeImportPrefix(accountArchive,
                             originalData, checkpoint, controlBefore, catalog, true);
+                        successor = !exact && !!proveGuestKindeImportPrefix(accountArchive,
+                            originalData, checkpoint, controlBefore, catalog, true, scan);
+                        originalImportCanStage = !!exact || successor;
                     }
-                    const checkpointDigest = await guestKindeCheckpointDigest(checkpoint, proof.d1Revision);
+                    const reconciliation = compareKindeGuestBusinessWithCloudCheckpoint(
+                        escrow.data, source.data, accountArchive, checkpoint, proof.coverage, catalog, successor,
+                    );
                     currentD1Checkpoint = { revision: checkpoint.revision,
-                        documentCount: checkpoint.documents.size, checkpointDigest, comparison: reconciliation };
+                        documentCount: checkpoint.documents.size, checkpointDigest, comparison: reconciliation,
+                        ...(successor ? { originalSuccessor: true } : {}) };
                     if (stageForCheckpointDigest !== undefined) {
                         if (stageForCheckpointDigest !== checkpointDigest
                             || !equal(proof.currentCheckpoint, currentD1Checkpoint)) {

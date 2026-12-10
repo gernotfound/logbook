@@ -9,12 +9,13 @@ import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeA
 import { readGuestKindeSourceCiphertextDigest } from '../sync/guestKindeSourceCiphertext';
 import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
 import type { AuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
-import { createCloudflareReplicaTransport, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
+import { createCloudflareReplicaTransport, type CloudReplicaCompleteScan, type CloudReplicaControlSnapshot } from '../sync/cloudReplicaTransport';
 import { projectDocuments } from '../sync/documentProjection';
 import { enforceMonthlyEntityTombstones } from '../sync/monthlyEntityTombstones';
 import { diffDocuments } from '../sync/semanticProjection';
 import { sequenceOperationsForBoundedTransactions } from '../sync/syncBatching';
 import { proveGuestKindeImportPrefix } from '../sync/guestKindeImportPrefixProof';
+import { provesGuestKindeOriginalSuccessor } from '../sync/guestKindeOriginalSuccessor';
 import { normalizeGuestImportReadbackBusiness } from '../sync/guestKindeImportBusinessEquivalence';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
@@ -53,6 +54,7 @@ export function matchesOriginalImport(
     control: CloudReplicaControlSnapshot,
     catalog: CachedGlobalCatalog,
     allowUnchangedAdvancedCheckpoint = false,
+    successorScan?: CloudReplicaCompleteScan,
 ): boolean {
     const ack = local.guestKindeD1Acknowledgement;
     const replica = local.replica;
@@ -105,7 +107,7 @@ export function matchesOriginalImport(
     const expectedSeqByPath = new Map<string, number>(
         compiled.operations.map(op => [op.docPath, op.seq]),
     );
-    if (!localDocuments.size || checkpoint.documents.size !== localDocuments.size
+    if (!localDocuments.size || (!successorScan && checkpoint.documents.size !== localDocuments.size)
         || accountDocuments.size !== localDocuments.size
         || originalDocuments.size !== localDocuments.size
         || Object.keys(local.syncMetaByDocument).length !== localDocuments.size
@@ -125,7 +127,7 @@ export function matchesOriginalImport(
         // the causal protocol validator has admitted its full shape.
         let remoteMeta;
         try {
-            remoteMeta = parseSyncMeta(observed.sync);
+            remoteMeta = parseSyncMeta(successorScan ? localMeta : observed.sync);
         } catch {
             return false;
         }
@@ -135,7 +137,7 @@ export function matchesOriginalImport(
         );
         if (!writer
             || !equal(business, localBusiness)
-            || !equal(observedBusiness, business)
+            || (!successorScan && !equal(observedBusiness, business))
             || !equal(remoteMeta, localMeta)
             || writer.slot !== ack.replica.slot
             || writer.replicaId !== ack.replica.replicaId
@@ -145,7 +147,9 @@ export function matchesOriginalImport(
             return false;
         }
     }
-    return true;
+    return !successorScan || provesGuestKindeOriginalSuccessor(
+        local, originalDocuments, expectedSeqByPath, checkpoint, successorScan,
+    );
 }
 
 /**

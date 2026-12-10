@@ -105,7 +105,7 @@ export async function finalizeEquivalentGuestAccount({
     }) as UserData);
     if (!current() || !ramIsClean() || !proof || !ack || !imported
         || proof.coverage !== 'complete' || proof.d1Revision !== ack.revision
-        || checkpoint.revision !== ack.revision || !equal(proof.currentCheckpoint, checkpoint)
+        || checkpoint.revision !== ack.revision || checkpoint.originalSuccessor || !equal(proof.currentCheckpoint, checkpoint)
         || checkpoint.comparison.kind !== 'no-collisions'
         || checkpoint.comparison.independentGuestChanges !== 0 || checkpoint.comparison.alreadyPresentInCloud !== 0
         || proof.guestCiphertextDigest === originalEscrowDigest
