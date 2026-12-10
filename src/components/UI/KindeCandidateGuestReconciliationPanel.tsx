@@ -1,8 +1,9 @@
 import type { GuestKindeReconciliationObservation } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
+import type { GuestOriginalRecoveryAction } from '../../lib/auth/kindeCandidateGuestOriginalRecovery';
 
 export function KindeCandidateGuestReconciliationPanel({
     businessComparison, busy, onVerifyCurrentCheckpoint, onStageChanges,
-    onSelectEquivalent, onResumeBatch, onSelectAfterReadback,
+    onSelectEquivalent, onResumeBatch, onSelectAfterReadback, onRecoverOriginal,
 }: {
     businessComparison: GuestKindeReconciliationObservation;
     busy: boolean;
@@ -11,6 +12,7 @@ export function KindeCandidateGuestReconciliationPanel({
     onSelectEquivalent: (checkpointDigest: string) => void;
     onResumeBatch: (batchId: string) => void;
     onSelectAfterReadback: (batchId: string) => void;
+    onRecoverOriginal: (action: GuestOriginalRecoveryAction) => void;
 }) {
     return (
         <div role="status" aria-label="Confronto dati ospite e copia Kinde">
@@ -56,6 +58,30 @@ export function KindeCandidateGuestReconciliationPanel({
                     <p>La verifica è salvata nel vault cifrato. Non è un trasferimento né un’autorizzazione alla scrittura.</p>
                 </div>;
             })()}
+            {businessComparison.currentD1Checkpoint?.comparison.kind === 'incomplete-original'
+                && businessComparison.currentD1Checkpoint.revision === businessComparison.historicalD1Readback?.d1Revision
+                && !businessComparison.originalImportRecovery && (
+                <button className="btn" type="button" disabled={busy}
+                    onClick={() => onRecoverOriginal({ kind: 'stage',
+                        checkpointDigest: businessComparison.currentD1Checkpoint!.checkpointDigest })}>
+                    Prepara il prossimo batch del trasferimento originale
+                </button>
+            )}
+            {businessComparison.originalImportRecovery?.kind === 'staged' && (
+                <button className="btn" type="button" disabled={busy}
+                    onClick={() => {
+                        const recovery = businessComparison.originalImportRecovery;
+                        if (recovery?.kind === 'staged') onRecoverOriginal({ kind: 'resume', batchId: recovery.batchId });
+                    }}>
+                    Invia il batch originale preparato
+                </button>
+            )}
+            {businessComparison.originalImportRecovery?.kind === 'verify' && (
+                <button className="btn" type="button" disabled={busy}
+                    onClick={() => onRecoverOriginal({ kind: 'verify' })}>
+                    Verifica il trasferimento originale dopo la ricevuta
+                </button>
+            )}
             {businessComparison.currentD1Checkpoint?.comparison.kind === 'no-collisions'
                 && businessComparison.historicalD1Readback?.coverage === 'complete'
                 && businessComparison.currentD1Checkpoint.comparison.independentGuestChanges > 0

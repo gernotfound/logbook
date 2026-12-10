@@ -46,7 +46,7 @@ export type KindeGuestImportD1Readback =
  * baseline and the original guest escrow, including every causal document.
  * This is a temporary observation, never a guest cutover or purge capability.
  */
-function matchesOriginalImport(
+export function matchesOriginalImport(
     local: LocalEnvelope,
     source: UserData,
     checkpoint: AuthenticatedCloudflareCheckpoint,

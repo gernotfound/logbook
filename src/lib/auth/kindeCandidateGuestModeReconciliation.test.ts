@@ -378,6 +378,93 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get(guestKey)).toBe(f.lateGuestCopy);
     });
 
+    it.each(['normal', 'lost-receipt'] as const)('finishes the immutable original tail before comparing late guest edits (%s)', async failure => {
+        const f = await divergentAccount(true);
+        await reopenKindeGuestViewForReconciliation(f.request);
+        const transport = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
+        const documents = new Map(f.committed.documents.map(item => [item.path, {
+            ...item, revision: f.control.revision,
+        }]));
+        const receipts = new Map([[f.committed.batchId, f.committed]]);
+        let revision = f.control.revision;
+        let lastSeq = f.committed.lastSeq;
+        let receiptUnavailable = failure === 'lost-receipt';
+        f.controlRead.mockImplementation(async () => ({ ...f.control, revision,
+            replicas: { s00: { ...f.control.replicas.s00, lastSeq } } }));
+        f.receipt.mockImplementation(async batch => {
+            const saved = receipts.get(batch.batchId);
+            if (!saved || !equal(saved, batch) || (receiptUnavailable && batch.batchId !== f.committed.batchId)) return null;
+            return { revision: saved.expectedRevision + 1, lastSeq: saved.lastSeq };
+        });
+        f.commit.mockImplementation(async batch => {
+            expect(batch.expectedRevision).toBe(revision);
+            expect(batch.lastSeq).toBeGreaterThan(lastSeq);
+            expect(batch.documents.every(item => !documents.has(item.path))).toBe(true);
+            revision++;
+            lastSeq = batch.lastSeq;
+            for (const item of batch.documents) documents.set(item.path, { ...item, revision });
+            receipts.set(batch.batchId, structuredClone(batch));
+            if (receiptUnavailable) throw new Error('lost original tail receipt');
+            return { revision, lastSeq, replayed: false };
+        });
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+            scanAll: vi.fn(async () => ({ revision, fenceEpoch: 1, consentRevision: 1,
+                documents: [...documents.values()] })) });
+        const request = { stillCurrent: () => true, browserCookies: cookie };
+        const inspect = (extra: Partial<Parameters<typeof inspectKindeGuestReconciliationCandidate>[0]> = {}) =>
+            inspectKindeGuestReconciliationCandidate({ ...request, send: mockedAccess(true, 5), ...extra });
+        let grant = await unlockVaultForOwner('guest');
+        try {
+            const observed = await inspect({ verifyCurrentD1Checkpoint: true });
+            expect(observed.currentD1Checkpoint?.comparison.kind).toBe('incomplete-original');
+            const staged = await inspect({ originalImportAction: { kind: 'stage',
+                checkpointDigest: observed.currentD1Checkpoint!.checkpointDigest } });
+            expect(staged.originalImportRecovery?.kind).toBe('staged');
+            expect(f.commit).toHaveBeenCalledOnce();
+            const recovery = staged.originalImportRecovery;
+            if (recovery?.kind !== 'staged') throw new Error('Missing staged original tail');
+            const action = { kind: 'resume' as const, batchId: recovery.batchId };
+            if (failure === 'lost-receipt') {
+                const before = await get('logbook:v2:' + OWNER);
+                await expect(inspect({ originalImportAction: action })).rejects.toThrow(/lost original tail receipt/);
+                expect(await get('logbook:v2:' + OWNER)).toBe(before);
+                receiptUnavailable = false;
+            }
+            grant.release();
+            lockAllVaults();
+            grant = await unlockVaultForOwner('guest');
+            expect((await inspect()).originalImportRecovery).toEqual(recovery);
+            const delivered = await inspect({ originalImportAction: action });
+            expect(delivered.originalImportRecovery).toEqual({ kind: 'verify' });
+            expect(delivered.currentD1Checkpoint).toBeUndefined();
+            expect(f.commit).toHaveBeenCalledTimes(2);
+            grant.release();
+            lockAllVaults();
+            grant = await unlockVaultForOwner('guest');
+            expect((await inspect()).originalImportRecovery).toEqual({ kind: 'verify' });
+            const complete = await inspect({ originalImportAction: { kind: 'verify' } });
+            expect(complete.historicalD1Readback).toEqual({ d1Revision: revision, coverage: 'complete' });
+            expect(complete.currentD1Checkpoint?.comparison).toMatchObject({
+                kind: 'no-collisions', independentGuestChanges: 1,
+            });
+            expect(complete.accountModeSelected).toBeUndefined();
+            const accountGrant = await unlockVaultForOwner(OWNER);
+            try {
+                const saved = (await readLocal(OWNER))!;
+                expect(saved.pending).toHaveLength(0);
+                expect(saved.cloudflareDelivery).toBeUndefined();
+                expect(saved.guestKindeD1Acknowledgement?.batchId).toBe(recovery.batchId);
+                expect(saved.guestKindeCompletion).toBeUndefined();
+                expect(saved.data.history).toEqual(f.escrow.data.history);
+                expect(saved.data.profile?.height).toBe(f.escrow.data.profile?.height);
+            } finally { accountGrant.release(); }
+        } finally { grant.release(); }
+        expect(await get(guestKey)).toBe(f.lateGuestCopy);
+        expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+        expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+        expect(f.commit).toHaveBeenCalledTimes(2);
+    });
+
     it.each(['missing', 'invalid-ciphertext'] as const)(
         'rejects a %s confirmed document without changing any local ciphertext', async invalid => {
             const f = await divergentAccount();

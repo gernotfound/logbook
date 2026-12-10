@@ -296,7 +296,8 @@ export function KindeCandidateGuestTransitionGate({
     };
 
     const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string,
-        resumeForBatchId?: string, selectAccountAfterReadback = false, selectEquivalentForCheckpointDigest?: string) => {
+        resumeForBatchId?: string, selectAccountAfterReadback = false, selectEquivalentForCheckpointDigest?: string,
+        originalImportAction?: import('../../lib/auth/kindeCandidateGuestOriginalRecovery').GuestOriginalRecoveryAction) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
                 stillCurrent: current, verifyCurrentD1Checkpoint,
@@ -304,6 +305,7 @@ export function KindeCandidateGuestTransitionGate({
                 ...(resumeForBatchId ? { resumeForBatchId } : {}),
                 ...(selectAccountAfterReadback ? { selectAccountAfterReadback } : {}),
                 ...(selectEquivalentForCheckpointDigest ? { selectEquivalentForCheckpointDigest } : {}),
+                ...(originalImportAction ? { originalImportAction } : {}),
             });
             if (observation.accountModeSelected) {
                 modeSelected.current = true;
@@ -451,7 +453,8 @@ export function KindeCandidateGuestTransitionGate({
                             onStageChanges={digest => inspectBusiness(true, digest)}
                             onSelectEquivalent={digest => inspectBusiness(true, undefined, undefined, false, digest)}
                             onResumeBatch={batchId => inspectBusiness(false, undefined, batchId)}
-                            onSelectAfterReadback={batchId => inspectBusiness(false, undefined, batchId, true)} />
+                            onSelectAfterReadback={batchId => inspectBusiness(false, undefined, batchId, true)}
+                            onRecoverOriginal={action => inspectBusiness(false, undefined, undefined, false, undefined, action)} />
                     )}
                 </>
             )}
