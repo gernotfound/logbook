@@ -17,7 +17,7 @@ void test('canonical SEO artifacts already point to the public origin without re
 
 void test('reject retired or lookalike hosts, embedded URLs and duplicate canonical records', () => {
   for (const candidate of [
-    'https://thelogbook.web.app/sitemap.xml',
+    'https://retired.example/sitemap.xml',
     'https://thelogbook.me.evil.example/sitemap.xml',
     'https://evil.example/?next=https://thelogbook.me/sitemap.xml',
     'https://thelogbook.me@evil.example/sitemap.xml',
@@ -31,18 +31,32 @@ void test('reject retired or lookalike hosts, embedded URLs and duplicate canoni
   assert.throws(() => assertCloudflareSeo('sitemap.xml', '<loc>https://evil.example/?next=https://thelogbook.me/</loc>', target));
   assert.throws(() => assertCloudflareSeo('sitemap.xml', sitemap + sitemap, target));
   assert.throws(() => assertCloudflareSeo('sitemap.xml', sitemap + '<loc/>', target));
-  assert.throws(() => assertCloudflareSeo('sitemap.xml', sitemap.replace('thelogbook.me', 'thelogbook.web.app'), target));
+  assert.throws(() => assertCloudflareSeo('sitemap.xml', sitemap.replace('thelogbook.me', 'retired.example'), target));
   assert.throws(() => assertCloudflareSeo('robots.txt', robots, 'http://thelogbook.me'));
   assert.throws(() => assertCloudflareSeo('unknown.txt', robots, target));
 });
 
-void test('validate parsed HTML canonical and reject remaining old-origin attributes', () => {
-  const htmlTarget = 'https://thelogbook.example';
-  const valid = '<link rel="canonical" href="https://thelogbook.example/"><meta property="og:image" content="https://thelogbook.example/image.png">';
-  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(valid, htmlTarget));
-  assert.throws(() => assertCloudflareHtmlOrigin(valid.replace('thelogbook.example/', 'thelogbook.web.app/'), htmlTarget));
-  assert.throws(() => assertCloudflareHtmlOrigin(valid + '<meta content="https://thelogbook.web.app/icon.png">', htmlTarget));
-  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(valid + '<meta content="https://other.example/?next=https://thelogbook.web.app/">', htmlTarget));
+void test('validate canonical and social metadata and reject every unapproved absolute URL', () => {
+  const valid = '<link rel="canonical" href="https://thelogbook.me/">' +
+    '<meta property="og:url" content="https://thelogbook.me/">' +
+    '<meta property="og:image" content="https://thelogbook.me/social-share.png?v=revision">' +
+    '<meta property="og:image:secure_url" content="https://thelogbook.me/social-share.png?v=revision">' +
+    '<meta name="twitter:image" content="https://thelogbook.me/social-share.png?v=revision">';
+  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(valid, target));
+  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(valid + '<script src="/assets/app.js"></script>', target));
+  for (const bad of [
+    valid.replaceAll(target, 'https://retired.example'),
+    valid.replace('property="og:url" content="https://thelogbook.me/"', 'property="og:url" content="/"'),
+    valid.replace('https://thelogbook.me/social-share.png', 'https://thelogbook.me/other.png'),
+    valid.replace('https://thelogbook.me/social-share.png', 'https://thelogbook.me.evil.example/social-share.png'),
+    valid + '<meta content="https://retired.example/icon.png">',
+    valid + '<meta content="https://other.example/?next=https://thelogbook.me/">',
+    valid + '<script src="//other.example/app.js"></script>',
+    valid + '<link href="https://user@thelogbook.me/style.css">',
+    valid + '<link rel="canonical" href="https://thelogbook.me/">',
+    valid + '<meta property="og:url" content="https://thelogbook.me/">',
+    valid.replace(/<meta name="twitter:image"[^>]+>/, ''),
+  ]) assert.throws(() => assertCloudflareHtmlOrigin(bad, target));
 });
 
 void test('raw app-shell SEO tags use the live public origin even without a build override', () => {
@@ -52,5 +66,5 @@ void test('raw app-shell SEO tags use the live public origin even without a buil
   assert.match(html, /<meta property="og:image" content="https:\/\/thelogbook\.me\/social-share\.png/);
   assert.match(html, /<meta property="og:image:secure_url" content="https:\/\/thelogbook\.me\/social-share\.png/);
   assert.match(html, /<meta name="twitter:image" content="https:\/\/thelogbook\.me\/social-share\.png/);
-  assert.doesNotMatch(html, /https:\/\/thelogbook\.web\.app\//);
+  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(html, target));
 });
