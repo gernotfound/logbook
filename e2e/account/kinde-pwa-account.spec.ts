@@ -4,7 +4,7 @@ import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive, readKindeSealedArchive } from './kindeReplicaFixture';
 
 async function signIn(page: Page) {
-    await page.getByRole('button', { name: 'Accedi con Kinde' }).click();
+    await page.getByRole('button', { name: 'Accedi al tuo account' }).click();
     await expect(page.getByText('Identità e consenso verificati.', { exact: true })
         .or(page.getByRole('button', { name: 'Conferma consenso' }))).toBeVisible();
     const cookies = await page.context().cookies(page.url());
@@ -18,7 +18,7 @@ async function signOutFromArchive(page: Page) {
         .getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
     await page.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
-    await expect(page.getByRole('button', { name: 'Accedi con Kinde' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 }
 
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {

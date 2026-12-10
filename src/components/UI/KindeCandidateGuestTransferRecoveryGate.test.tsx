@@ -152,8 +152,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
     it('offers guest registration only, not a login that imports into an existing account', async () => {
         mount();
         await candidateDialog();
-        expect(screen.queryByRole('button', { name: /Accedi con Kinde/ })).toBeNull();
-        expect(screen.queryByRole('button', { name: /Registrati con Kinde/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Accedi al tuo account/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Crea account/ })).toBeNull();
         expect(screen.getByText(/Se Kinde riconosce un account già usato/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         confirmAdultForRegistration();

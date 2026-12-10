@@ -77,7 +77,7 @@ describe('shared Kinde session → candidate account entry', () => {
     it('keeps the signed-out login controls and the single app heading contract', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         renderAccount();
-        await screen.findByRole('button', { name: 'Accedi con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
         const card = screen.getByRole('main');
         expect(card.id).toBe('auth-kinde-entry');
         expect(card.classList.contains('auth-login-card')).toBe(true);
