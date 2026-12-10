@@ -1,4 +1,5 @@
 import type { LocalEnvelope } from './localEnvelopeValidation';
+import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import type { GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 import { userOwner } from './owner';
 import type { GuestKindeCloudBusinessReconciliation } from './guestKindeBusinessComparison';
@@ -93,6 +94,17 @@ export async function guestKindeProofDigest(value: string): Promise<string> {
     const bytes = new TextEncoder().encode(value);
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function guestKindeCheckpointDigest(
+    checkpoint: AuthenticatedCloudflareCheckpoint, originalRevision: number,
+): Promise<string> {
+    const documents = [...checkpoint.documents.entries()]
+        .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    // Keep previously sealed batches readable. Newer checkpoint proofs bind
+    // the revision too, even when two reads contain identical documents.
+    return guestKindeProofDigest(JSON.stringify(checkpoint.revision === originalRevision
+        ? documents : { revision: checkpoint.revision, documents }));
 }
 
 export function guestKindeAccountBasisDigest(account: LocalEnvelope, revision = account.revision): Promise<string> {

@@ -75,7 +75,7 @@ export function parseGuestKindeAccountCompletion(
         if (Object.keys(c).sort().join(',') !== 'batchId,d1Revision,guestCiphertextDigest,lastSeq'
             || typeof c.batchId !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(c.batchId)
             || c.batchId === ack.batchId || !Number.isSafeInteger(c.d1Revision)
-            || c.d1Revision !== ack.revision + 1 || !Number.isSafeInteger(c.lastSeq)
+            || Number(c.d1Revision) <= ack.revision || !Number.isSafeInteger(c.lastSeq)
             || c.lastSeq !== ack.lastSeq + 1 || typeof c.guestCiphertextDigest !== 'string'
             || !HEX_256.test(c.guestCiphertextDigest) || c.guestCiphertextDigest === r.guestCiphertextDigest) invalid();
     }

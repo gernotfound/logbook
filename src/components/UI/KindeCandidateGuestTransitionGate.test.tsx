@@ -134,12 +134,12 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             historicalD1Readback: { d1Revision: 4, coverage: 'complete' as const },
         };
         const currentD1Checkpoint = {
-            revision: 4, documentCount: 2, checkpointDigest: 'a'.repeat(64),
+            revision: 5, documentCount: 2, checkpointDigest: 'a'.repeat(64),
             comparison: { kind: 'no-collisions' as const, independentGuestChanges: 1,
                 alreadyPresentInCloud: 0, conflictingGuestChanges: 0, causallyUncertainGuestChanges: 0 },
         };
-        const batch = { format: 1 as const, batchId: 'b'.repeat(32), baseRevision: 4, lastSeq: 2 };
-        const verified = { ...batch, receiptRevision: 5, verifiedRevision: 5 };
+        const batch = { format: 1 as const, batchId: 'b'.repeat(32), baseRevision: 5, lastSeq: 2 };
+        const verified = { ...batch, receiptRevision: 6, verifiedRevision: 6 };
         vi.mocked(inspectKindeGuestReconciliationCandidate)
             .mockResolvedValueOnce(historical)
             .mockResolvedValueOnce({ ...historical, currentD1Checkpoint })
