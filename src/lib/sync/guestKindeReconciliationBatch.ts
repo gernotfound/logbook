@@ -89,8 +89,8 @@ function materializeAdvancedGuestDelta(
         metadata.set(path, parseSyncMeta(document.sync));
     }
     const empty = UserDataSchema.parse({}) as UserData;
-    const baseline = applyRemoteDocuments(empty, cloudDocs, catalog);
-    baseline.pendingConflicts = account.data.pendingConflicts;
+    const baseData = applyRemoteDocuments(empty, cloudDocs, catalog);
+    const baseline = sanitizeDocumentValues({ ...baseData, pendingConflicts: account.data.pendingConflicts });
     if (baseline.activeWorkout || !equal(baseline.legalConsent, consent)) fail();
 
     // Prove the complete checkpoint can be round-tripped, including an empty
@@ -121,8 +121,10 @@ function materializeAdvancedGuestDelta(
         }
         intended.set(path, Object.fromEntries(fields));
     }
-    const desired = applyRemoteDocuments(empty, intended, catalog);
-    desired.pendingConflicts = account.data.pendingConflicts;
+    const materialized = applyRemoteDocuments(empty, intended, catalog);
+    // Compare and persist the same JSON representation that IndexedDB will
+    // decrypt on reload. Optional fields must not create phantom differences.
+    const desired = sanitizeDocumentValues({ ...materialized, pendingConflicts: account.data.pendingConflicts });
     assertProjection(intended, projectDocuments(desired, catalog));
     const syncMetaByDocument = Object.fromEntries(metadata);
     const clock = [...metadata.values()].reduce((frontier, meta) =>
