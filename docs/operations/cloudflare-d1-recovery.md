@@ -2,7 +2,7 @@
 
 **Perimetro corrente (PO 06/12/2026):** consultare la decisione in [AGENTS.md](../../AGENTS.md). Il rollback storico D1 completo/selettivo è ritirato; le diagnostiche rimaste nel codice non costituiscono un piano di implementazione. Il registro Recovery resta una risorsa di sicurezza, non un database di backup. Continuità essenziale, custodia chiavi e valutazione del rischio rimangono obbligatorie.
 
-**Stato: guida operativa di sicurezza; rollback storico D1 non supportato.**
+**Stato: guida operativa di sicurezza; rollback storico D1 non supportato.** Il [rollout del guard identità](cf03-recovery-identity-rollout.md) è completato in fase armed; usare il readback di quella fase per il runtime corrente. Il preflight sealed/1 e le prove a freddo qui sotto riguardano la baseline storica o fixture sintetiche, non una nuova apertura da eseguire. Continuità delle decisioni irreversibili e recuperabilità essenziale restano da attestare prima dei writer salute/erasure.
 Perimetro: backend Workers/D1 candidato, registro di revoca indipendente e
 chiavi cloud. Fonte degli invarianti: `AGENTS.md`,
 `.agents/rules/backup-and-portability.md`,
@@ -87,7 +87,7 @@ post-bookmark o la recuperabilità dei dati Production.
 
 ## Preflight delle fasi B/C: coerenza D1 + Worker, non un GO (01/12/2026)
 
-Il controllo `node scripts/check-cloudflare-recovery-phase-d1.mjs inert`
+Il controllo `npm run verify:cloudflare:identity-recovery -- <fase>` (fase corrente `armed`, non `inert`)
 richiede credenziali di sola lettura **separate** per Worker
 (`CLOUDFLARE_API_TOKEN`) e D1 (`CLOUDFLARE_D1_READ_TOKEN`).
 Per le fasi `pinned`, `auth-gate-only`, `armed`, impostare anche

@@ -18,7 +18,7 @@
 
 ## CF-07 / C4 — ammissione pubblica account (candidato v2)
 
-Il confine pubblico è distinto dal precedente pilota owner-only. `routePublicFitnessFirstPartyApi` invia esclusivamente al binding privato `D1_API` la richiesta senza body sanitario su `/__internal/fitness-authorize`, che richiede `CF07_PUBLIC_FITNESS_ACCESS=enabled` su API e AuthGate, assenza della configurazione pilota, sessione Kinde valida, email verificata, policy CSRF/consenso della route, Recovery indipendente aperta alla generazione esterna (almeno 2), guard attivo e assenza di deny. Non usa digest dell'owner pilota. Il gateway scarta il marker del browser e imposta `x-logbook-private-pilot-recheck: v2` solo dopo il `204` esatto, vuoto e `no-store`; AuthGate distingue il path v2 e il marker interno iniziale v2. Il D1 ripete le prove prima degli effetti e delle risposte come nel contratto precedente. Configurazioni miste, prove v1, marker non canonici, quote o Recovery non valide non concedono accesso. I diritti e il lifecycle rimangono separati dall'ammissione fitness. Il frontend continua a rispondere 404 alle route fitness; nessuna flag Production attivata. Il successivo cutover coordinato richiede configurazione/readback, gate essenziali, montaggio del fitness e collaudo funzionale. Non introdurre nuovi servizi o sottoscrizioni.
+Il confine pubblico è distinto dal precedente pilota owner-only. `routePublicFitnessFirstPartyApi` invia esclusivamente al binding privato `D1_API` la richiesta senza body sanitario su `/__internal/fitness-authorize`, che richiede `CF07_PUBLIC_FITNESS_ACCESS=enabled` su API e AuthGate, assenza della configurazione pilota, sessione Kinde valida, email verificata, policy CSRF/consenso della route, Recovery indipendente aperta alla generazione esterna (almeno 2), guard attivo e assenza di deny. Non usa digest dell'owner pilota. Il gateway scarta il marker del browser e imposta `x-logbook-private-pilot-recheck: v2` solo dopo il `204` esatto, vuoto e `no-store`; AuthGate distingue il path v2 e il marker interno iniziale v2. Il D1 ripete le prove prima degli effetti e delle risposte come nel contratto precedente. Configurazioni miste, prove v1, marker non canonici, quote o Recovery non valide non concedono accesso. I diritti e il lifecycle rimangono separati dall'ammissione fitness. Il frontend continua a rispondere 404 alle route fitness; le flag di ammissione fitness non sono attive. Il guard identità è distinto e già armato. Il successivo cutover coordinato richiede configurazione/readback, gate essenziali, montaggio del fitness e collaudo funzionale. Non introdurre nuovi servizi o sottoscrizioni.
 
 ### Protocollo v1 — prove private owner-only, non ingresso pubblico
 
@@ -32,7 +32,7 @@ La verifica `204` esige simultaneamente `CF07_PILOT_ACCESS=enabled`, `CF07_PILOT
 
 **Revoca durante il commit:** se la prova pilota sparisce **prima** del CAS, non si scrivono documenti né ricevute; se sparisce **dopo** la transazione D1 già conclusa, la risposta non è un ACK e la ricevuta resta durevole, rileggibile solo dopo nuova ammissione valida. Non eliminare né ACKare il journal locale senza readback esatto. Non esiste transazione atomica fra D1 app e Recovery: rimane una finestra di revoca simultanea al CAS, contenuta da snapshot/epoch e ricontrolli post-commit, ma non eliminabile dal solo gateway. I test sintetici non provano il comportamento su cloud reale né il recupero del device.
 
-**C4 ancora NON PASS:** il frontend continua a restituire 404 alle route fitness; v2 è il confine candidato pubblico, non una riattivazione del pilota. Prima dell'apertura occorrono la validazione di ingress reali con i nuovi pin, l'analisi/riduzione ulteriore della finestra di revoca fra ultimo check e CAS, la prova Recovery e KEK a freddo, il piano di stop/rollback, quote Free, i gate C0–C5, il collaudo con dispositivi reali e il GO distinto C6. Nessun flag o pin Production è stato attivato. La mera presenza di questi moduli non apre il fitness.
+**C4 ancora NON PASS:** il frontend continua a restituire 404 alle route fitness; v2 è il confine candidato pubblico, non una riattivazione del pilota. Prima dell'apertura occorrono la validazione di ingress reali con i nuovi pin, l'analisi/riduzione ulteriore della finestra di revoca fra ultimo check e CAS, la prova Recovery e KEK a freddo, il piano di stop/rollback, quote Free, i gate C0–C5, il collaudo con dispositivi reali e il GO distinto C6. Il pin e il guard identità Production sono già attivi; le flag fitness v2 no. La mera presenza di questi moduli non apre il fitness.
 
 ## CF-03 — prova durevole di import guest completato (candidato, 04/12/2026)
 
@@ -67,7 +67,7 @@ il GO fitness richiede i gate indipendenti di lifecycle, recovery, PWA e
 prove su browser/dispositivi reali.
 
 
-## T1 — Recovery identity guard: snapshot e piano rollout (01/12/2026)
+## T1 — Recovery identity guard: contratto di lettura e rollout
 
 Il controllo identity-only opzionale legge due volte la D1 Recovery
 `first-primary`: **ogni lettura SQL congiunta** verifica `mode=open`,
@@ -85,8 +85,7 @@ La sequenza consentita per il rollout è documentata in
 [CF-03 Recovery identity rollout](../../docs/operations/cf03-recovery-identity-rollout.md).
 La PR #1605 ha introdotto il binding Recovery inerte nei due Worker.
 I manifest dichiarano `RECOVERY_DB` e preservano le variabili esterne con
-`keep_vars`. Prima di abilitarli occorrono prove indipendenti di recovery,
-readback delle versioni attive e rilascio coordinato. Una decisione
+`keep_vars`. Il rollout identità è armato (vedere il runbook), con pin esterno e readback delle versioni attive; non ripetere l'attivazione. Continuità delle future decisioni e lifecycle restano gate separati. Una decisione
 terminale già registrata richiede continuità del controllo anche durante
 una sospensione o un ripristino.
 
@@ -115,9 +114,7 @@ il cambio di stato resta inutilizzabile senza il cookie non emesso e viene
 smaltita dalla normale scadenza. La verificabilità dell'UID richiede
 invece il callback OIDC firmato e resta distinta dal preflight anonimo.
 
-L'attivazione dipende dalle prove di recuperabilità indipendente e dalla
-configurazione revisionata del pin e della flag. Il frontend pubblico
-rimane identity-only.
+La configurazione del guard identità è attiva su entrambi i Worker; il frontend pubblico rimane identity-only. Non dedurre continuità delle future decisioni o autorizzazione fitness dalla prova di accesso.
 
 ## CF-03 / CF-08 — Accesso account Kinde protetto da Recovery (T1 candidato 01/12/2026)
 
