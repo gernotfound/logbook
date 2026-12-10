@@ -10,39 +10,9 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   useModalFocusTrap({ containerRef: dialogRef, initialFocusRef: closeButtonRef, onEscape: onClose });
   return (
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} style={{
-      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'rgba(0,0,0,0.75)',
-      zIndex: 100000,
-      display: 'flex',
-      alignItems: 'flex-start',
-      justifyContent: 'center',
-      padding: '16px',
-      overflowY: 'auto',
-    }}>
-      <div style={{
-        backgroundColor: 'var(--surface-color)',
-        border: '1px solid var(--glass-border)',
-        borderRadius: '16px',
-        maxWidth: '760px',
-        width: '100%',
-        marginTop: '24px',
-        marginBottom: '24px',
-        display: 'flex',
-        flexDirection: 'column',
-        maxHeight: 'calc(100vh - 48px)',
-      }}>
-        {/* Header sticky */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '20px 24px',
-          borderBottom: '1px solid var(--glass-border)',
-          backgroundColor: 'var(--surface-color)',
-          borderRadius: '16px 16px 0 0',
-          flexShrink: 0,
-        }}>
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="legal-document-overlay" style={{ zIndex: 100000 }}>
+      <div className="legal-document-sheet">
+        <div className="legal-document-header">
           <div>
             <h2 id={titleId} style={{margin: 0,color: 'var(--text-main)'}}>
               Informativa sulla privacy
@@ -57,20 +27,14 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             className="btn-icon"
             onClick={onClose}
             aria-label="Chiudi informativa"
-            style={{ flexShrink: 0, marginLeft: '12px' }}
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
+            <span>Chiudi</span>
           </button>
         </div>
 
         {/* Body scrollabile */}
-        <div style={{
-          overflowY: 'auto',
-          padding: '24px',
-          color: 'var(--text-muted)',
-          lineHeight: '1.7',
-          fontSize: 'var(--font-size-body)',
-        }}>
+        <div className="legal-document-content">
           <Section title="Titolare e contatti">
             <p>
               Il titolare del trattamento è <strong style={{ color: 'var(--text-main)' }}>Gerardo Califano</strong>, persona fisica che gestisce gratuitamente TheLogBook. Per esercitare i diritti relativi ai dati personali o ricevere informazioni sul trattamento, puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.

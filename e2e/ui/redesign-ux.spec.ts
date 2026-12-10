@@ -22,7 +22,7 @@ test('application brand is the only H1 above the Kinde account card in both them
     const card = page.locator('#auth-kinde-entry');
     await expect(title).toBeVisible();
     await expect(card).toBeVisible();
-    await expect(card.getByRole('heading', { name: 'Accesso con Kinde', level: 2 })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Il tuo diario fitness', level: 2 })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     const brandBox = await title.boundingBox();
     const cardBox = await card.boundingBox();
@@ -40,16 +40,24 @@ test('hosted sign-in and guest action retain safe responsive hierarchy', async (
   await signedOutKinde(page);
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
       await page.setViewportSize(viewport);
       await page.goto('/');
       const overlay = page.locator('#auth-overlay.auth-entry-overlay');
       const title = overlay.getByRole('heading', { name: 'TheLogBook', exact: true });
       const card = page.locator('#auth-kinde-entry');
       const guestAction = card.getByRole('button', { name: /Continua senza account/ });
-      await expect(card.getByRole('button', { name: 'Accedi con Kinde' })).toBeVisible();
+      const primaryAction = card.getByRole('button', { name: 'Accedi con Kinde' });
+      await expect(primaryAction).toBeVisible();
       await expect(card.getByRole('group', { name: 'Tipo di accesso' })).toBeVisible();
       await expect(guestAction).toBeVisible();
+      const primaryBounds = await primaryAction.boundingBox();
+      const guestBounds = await guestAction.boundingBox();
+      expect(primaryBounds).not.toBeNull();
+      expect(guestBounds).not.toBeNull();
+      expect(primaryBounds!.height).toBeGreaterThanOrEqual(44);
+      expect(guestBounds!.height).toBeGreaterThanOrEqual(44);
+      expect(guestBounds!.y - (primaryBounds!.y + primaryBounds!.height)).toBeGreaterThanOrEqual(8);
       const brandBox = await title.boundingBox();
       const cardBox = await card.boundingBox();
       expect(brandBox).not.toBeNull();
@@ -108,6 +116,47 @@ test('Kinde entry scrolls without leaking local registration inputs or overflowi
     expect((await page.getByRole('heading', { name: 'TheLogBook', exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual(-1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await page.setViewportSize({ width: 320, height: 850 });
+  }
+});
+
+test('legal documents close inside the PWA without losing the registration choice', async ({ page }) => {
+  await signedOutKinde(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/');
+    const card = page.locator('#auth-kinde-entry');
+    await card.getByRole('button', { name: 'Registrati', exact: true }).click();
+    const adult = card.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
+    await adult.check();
+    const original = page.url();
+    for (const [label, closeName] of [
+      ['Informativa sulla privacy', 'Chiudi informativa'],
+      ['Termini e condizioni', 'Chiudi termini'],
+    ] as const) {
+      const link = card.getByRole('link', { name: label });
+      await link.click();
+      const dialog = page.getByRole('dialog', { name: label });
+      await expect(dialog).toBeVisible();
+      const close = dialog.getByRole('button', { name: closeName });
+      await expect(close).toBeFocused();
+      const body = dialog.locator('.legal-document-content');
+      expect(await body.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      expect(await body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      const bounds = await close.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.y).toBeGreaterThanOrEqual(0);
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(568);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+      expect(bounds!.height).toBeGreaterThanOrEqual(44);
+      await close.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(link).toBeFocused();
+      expect(page.url()).toBe(original);
+      await expect(adult).toBeChecked();
+      await expect(card.getByRole('button', { name: 'Registrati con Kinde' })).toBeEnabled();
+    }
   }
 });
 

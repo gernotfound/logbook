@@ -78,8 +78,12 @@ describe('shared Kinde session → candidate account entry', () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         renderAccount();
         await screen.findByRole('button', { name: 'Accedi con Kinde' });
-        expect(screen.getByRole('main').id).toBe('auth-kinde-entry');
-        expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
+        const card = screen.getByRole('main');
+        expect(card.id).toBe('auth-kinde-entry');
+        expect(card.classList.contains('auth-login-card')).toBe(true);
+        expect(card.classList.contains('ui-login-box-1')).toBe(true);
+        expect(card.classList.contains('auth-login-card--signed-out')).toBe(true);
+        expect(screen.getByRole('heading', { level: 2, name: 'Il tuo diario fitness' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
     });
@@ -112,7 +116,11 @@ describe('shared Kinde session → candidate account entry', () => {
         const submit = await screen.findByRole('button', { name: 'Conferma consenso' });
         expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-        expect(screen.getByRole('main').id).toBe('auth-kinde-entry');
+        const card = screen.getByRole('main');
+        expect(card.id).toBe('auth-kinde-entry');
+        expect(card.classList.contains('auth-login-card')).toBe(true);
+        expect(card.classList.contains('ui-login-box-1')).toBe(true);
+        expect(card.classList.contains('auth-login-card--signed-out')).toBe(false);
         expect(submit).toHaveProperty('disabled', true);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
