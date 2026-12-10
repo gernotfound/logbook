@@ -1,14 +1,12 @@
-import { readFileSync, writeFileSync, copyFileSync, existsSync } from 'node:fs';
+import { readFileSync, copyFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { rewriteCloudflareSeo, assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
+import { assertCloudflareSeo, assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
 import { withoutLegacyBackend } from './public-frontend-environment.mjs';
 
 const value = process.env.CLOUDFLARE_APP_ORIGIN;
 if (!value) throw new Error('CLOUDFLARE_APP_ORIGIN is required');
-const origin = new URL(value);
-if (origin.protocol !== 'https:' || origin.origin !== value || origin.pathname !== '/' ||
-    origin.search || origin.hash || origin.username || origin.password) {
-  throw new Error('CLOUDFLARE_APP_ORIGIN must be a bare HTTPS origin, without trailing slash');
+if (value !== 'https://thelogbook.me') {
+  throw new Error('Cloudflare publication must use the reviewed canonical HTTPS origin');
 }
 const build = spawnSync('npm', ['run', 'build'], {
   env: withoutLegacyBackend(process.env),
@@ -17,11 +15,8 @@ const build = spawnSync('npm', ['run', 'build'], {
 if (build.error) throw build.error;
 if (build.status !== 0) process.exit(build.status || 1);
 
-// Only SEO files are changed after build. index.html is transformed by Vite
-// before Workbox computes the app-shell precache revision.
 for (const file of ['robots.txt', 'sitemap.xml']) {
-  const path = 'dist/' + file;
-  writeFileSync(path, rewriteCloudflareSeo(file, readFileSync(path, 'utf8'), value));
+  assertCloudflareSeo(file, readFileSync('dist/' + file, 'utf8'), value);
 }
 copyFileSync('cloudflare/_headers', 'dist/_headers');
 copyFileSync('cloudflare/.assetsignore', 'dist/.assetsignore');

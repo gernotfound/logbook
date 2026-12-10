@@ -1,39 +1,48 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { rewriteCloudflareSeo, assertCloudflareHtmlOrigin } from '../../scripts/cloudflare-seo.mjs';
+import { assertCloudflareSeo, assertCloudflareHtmlOrigin } from '../../scripts/cloudflare-seo.mjs';
 
-const target = 'https://thelogbook.example';
-const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.web.app/sitemap.xml\n';
-const sitemap = '<?xml version="1.0"?><urlset><url><loc>https://thelogbook.web.app/</loc></url></urlset>';
+const target = 'https://thelogbook.me';
+const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.me/sitemap.xml\n';
+const sitemap = '<?xml version="1.0"?><urlset><url><loc>https://thelogbook.me/</loc></url></urlset>';
 
-void test('rebase only the exact known SEO URLs', () => {
-  assert.equal(rewriteCloudflareSeo('robots.txt', robots, target),
-    'User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.example/sitemap.xml\n');
-  assert.equal(rewriteCloudflareSeo('sitemap.xml', sitemap, target),
-    '<?xml version="1.0"?><urlset><url><loc>https://thelogbook.example/</loc></url></urlset>');
+void test('canonical SEO artifacts already point to the public origin without rewriting', () => {
+  for (const [file, sample] of [['robots.txt', robots], ['sitemap.xml', sitemap]]) {
+    assert.doesNotThrow(() => assertCloudflareSeo(file, sample, target));
+    const source = readFileSync(new URL('../../public/' + file, import.meta.url), 'utf8');
+    assert.doesNotThrow(() => assertCloudflareSeo(file, source, target));
+  }
 });
 
-void test('reject lookalike hosts, embedded URLs and multiple canonical records', () => {
+void test('reject retired or lookalike hosts, embedded URLs and duplicate canonical records', () => {
   for (const candidate of [
-    'https://thelogbook.web.app.evil.example/sitemap.xml',
-    'https://evil.example/?next=https://thelogbook.web.app/sitemap.xml',
-    'https://thelogbook.web.app@evil.example/sitemap.xml',
+    'https://thelogbook.web.app/sitemap.xml',
+    'https://thelogbook.me.evil.example/sitemap.xml',
+    'https://evil.example/?next=https://thelogbook.me/sitemap.xml',
+    'https://thelogbook.me@evil.example/sitemap.xml',
+    'http://thelogbook.me/sitemap.xml',
   ]) {
-    assert.throws(() => rewriteCloudflareSeo('robots.txt', 'Sitemap: ' + candidate + '\n', target));
+    assert.throws(() => assertCloudflareSeo('robots.txt', 'Sitemap: ' + candidate + '\n', target));
   }
-  assert.throws(() => rewriteCloudflareSeo('robots.txt', robots + robots, target));
-  assert.throws(() => rewriteCloudflareSeo('sitemap.xml', '<loc>https://evil.example/?next=https://thelogbook.web.app/</loc>', target));
-  assert.throws(() => rewriteCloudflareSeo('sitemap.xml', sitemap + sitemap, target));
-  assert.throws(() => rewriteCloudflareSeo('robots.txt', robots, 'http://thelogbook.example'));
+  assert.throws(() => assertCloudflareSeo('robots.txt', robots + robots, target));
+  assert.throws(() => assertCloudflareSeo('robots.txt', robots + 'Sitemap:\n', target));
+  assert.throws(() => assertCloudflareSeo('robots.txt', 'User-agent: *\n', target));
+  assert.throws(() => assertCloudflareSeo('sitemap.xml', '<loc>https://evil.example/?next=https://thelogbook.me/</loc>', target));
+  assert.throws(() => assertCloudflareSeo('sitemap.xml', sitemap + sitemap, target));
+  assert.throws(() => assertCloudflareSeo('sitemap.xml', sitemap + '<loc/>', target));
+  assert.throws(() => assertCloudflareSeo('sitemap.xml', sitemap.replace('thelogbook.me', 'thelogbook.web.app'), target));
+  assert.throws(() => assertCloudflareSeo('robots.txt', robots, 'http://thelogbook.me'));
+  assert.throws(() => assertCloudflareSeo('unknown.txt', robots, target));
 });
 
 void test('validate parsed HTML canonical and reject remaining old-origin attributes', () => {
+  const htmlTarget = 'https://thelogbook.example';
   const valid = '<link rel="canonical" href="https://thelogbook.example/"><meta property="og:image" content="https://thelogbook.example/image.png">';
-  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(valid, target));
-  assert.throws(() => assertCloudflareHtmlOrigin(valid.replace('thelogbook.example/', 'thelogbook.web.app/'), target));
-  assert.throws(() => assertCloudflareHtmlOrigin(valid + '<meta content="https://thelogbook.web.app/icon.png">', target));
-  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(valid + '<meta content="https://other.example/?next=https://thelogbook.web.app/">', target));
+  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(valid, htmlTarget));
+  assert.throws(() => assertCloudflareHtmlOrigin(valid.replace('thelogbook.example/', 'thelogbook.web.app/'), htmlTarget));
+  assert.throws(() => assertCloudflareHtmlOrigin(valid + '<meta content="https://thelogbook.web.app/icon.png">', htmlTarget));
+  assert.doesNotThrow(() => assertCloudflareHtmlOrigin(valid + '<meta content="https://other.example/?next=https://thelogbook.web.app/">', htmlTarget));
 });
 
 void test('raw app-shell SEO tags use the live public origin even without a build override', () => {

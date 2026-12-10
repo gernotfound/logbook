@@ -341,4 +341,5 @@ jobs:
           # Anonymous GET/HEAD probes of every reviewed D1 route; never issue
           # a live POST, cookie or authenticated health request from CI.
           node scripts/verify-cloudflare-fitness-ingress.mjs
+          node scripts/verify-cloudflare-public-transport.mjs
           echo 'thelogbook.me assets + selected ingress mode verified; live Kinde/health flows require separate runtime gates'
