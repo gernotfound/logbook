@@ -232,11 +232,11 @@ export async function inspectKindeGuestReconciliationCandidate({
                         current, assertWitnesses,
                     });
                 }
+                const resumedBatch = guestKindeReconciliationBatchForRecovery(result);
                 return { kind: 'guest-business-comparison-observed',
                     guestCiphertextMatchesEscrow: digestBefore === escrow.guestCiphertextDigest,
-                    comparison, localAccountComparison,
-                    reconciliationBatch: guestKindeReconciliationBatchForRecovery(result),
-                    reconciliationReadbackCurrent: true,
+                    comparison, localAccountComparison, reconciliationBatch: resumedBatch,
+                    ...(resumedBatch?.verifiedRevision !== undefined ? { reconciliationReadbackCurrent: true as const } : {}),
                     ...(selectAccountAfterReadback ? { accountModeSelected: true as const } : {}) };
             }
             let controlBefore: CloudReplicaControlSnapshot | null = null;

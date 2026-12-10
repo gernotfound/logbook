@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import equal from 'fast-deep-equal';
-import type { CloudReplicaBatch } from '../sync/cloudReplicaTransport';
+import type { CloudReplicaBatch, CloudReplicaCommitOutcome } from '../sync/cloudReplicaTransport';
+import { restageUncommittedCloudflareDelivery } from '../sync/cloudReplicaDeliveryRecovery';
 import { readAccountCloudDocument } from '../sync/cloudDocumentRead';
 import { resumeCloudflareDelivery } from '../sync/cloudReplicaDurableDelivery';
 import * as transportModule from '../sync/cloudReplicaTransport';
@@ -451,8 +452,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
     });
 
-    it.each(['same', 'before', 'after-receipt', 'after-pivot-crash'] as const)(
-        'recovers the exact receipt and verifies primary data after a lost response (%s)', async advanceAt => {
+    it.each(['same', 'before', 'before-commit', 'before-commit-conflict', 'after-receipt', 'after-pivot-crash'] as const)(
+        'preserves the guest journal and exact receipt across D1 changes (%s)', async advanceAt => {
         const f = await divergentAccount();
         await reopenKindeGuestViewForReconciliation(f.request);
         const initial = transportModule.createCloudflareReplicaTransport(mockedAccess(false, 1));
@@ -467,25 +468,31 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         const peer = { ...f.control.replicas.s00,
             replicaId: 'independent-test-replica', lastSeq: 1 };
         let peerActive = false;
-        const advancePeer = () => {
-            const original = f.documents.get(month)!;
+        const advancePeer = (path = month) => {
+            const original = f.documents.get(path)!;
             const peerWorkout = { ...(original.business['guest-workout'] as object), id: 'peer-workout' };
-            const after = { ...original.business, 'peer-workout': peerWorkout };
-            const ops = diffDocuments(new Map([[month, original.business]]), new Map([[month, after]]),
+            const after = path === '' ? { ...original.business,
+                profile: { ...(original.business.profile as object), height: '185' } }
+                : { ...original.business, 'peer-workout': peerWorkout };
+            const ops = diffDocuments(new Map([[path, original.business]]), new Map([[path, after]]),
                 's01', 1, { ...parseSyncMeta(original.sync).clock, s01: 1 });
             const adk = new Uint8Array(32).fill(37);
             const edited = prepareEncryptedDocumentChanges(principal.uid, ops,
-                new Map([[month, documents.get(month)!.document]]), {},
+                new Map([[path, documents.get(path)!.document]]), {},
                 { slot: 's01', replicaId: peer.replicaId, generation: peer.generation,
                     seq: 1, consentRevision: 1 }, adk);
             adk.fill(0);
             revision++;
-            documents.set(month, { path: month, revision, document: edited.sealedDocuments.get(month)! });
+            documents.set(path, { path, revision, document: edited.sealedDocuments.get(path)! });
             peerActive = true;
         };
         if (advanceAt === 'before') advancePeer();
         const stageRevision = revision;
-        const receiptRevision = stageRevision + 1;
+        let receiptRevision = stageRevision + 1;
+        let allowReplacement = false;
+        const commitOutcome = vi.fn<() => Promise<CloudReplicaCommitOutcome>>(async () => allowReplacement
+            ? { outcome: 'not-committed', currentRevision: revision }
+            : { outcome: 'inconclusive', currentRevision: stageRevision });
         f.controlRead.mockImplementation(async () => ({
             ...f.control, revision, replicas: { s00: { ...f.control.replicas.s00, lastSeq },
                 ...(peerActive ? { s01: peer } : {}) },
@@ -499,11 +506,12 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(batch.documents.map(item => item.path)).toEqual(['']);
             committed = structuredClone(batch);
             revision++;
+            receiptRevision = revision;
             lastSeq = batch.lastSeq;
             for (const item of batch.documents) documents.set(item.path, { ...item, revision });
             throw new Error('Synthetic response lost after D1 commit');
         });
-        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...initial,
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...initial, commitOutcome,
             scanAll: vi.fn().mockImplementation(async () => ({ revision, fenceEpoch: 1, consentRevision: 1,
                 documents: [...documents.values()] })),
         });
@@ -520,6 +528,49 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             });
             expect(staged.reconciliationBatch?.baseRevision).toBe(stageRevision);
             batchId = staged.reconciliationBatch!.batchId;
+            if (advanceAt === 'before-commit' || advanceAt === 'before-commit-conflict') {
+                const stagedGrant = await unlockVaultForOwner(OWNER);
+                const before = (await readLocal(OWNER))!;
+                const stagedAdk = new Uint8Array(32).fill(37);
+                try {
+                    await expect(restageUncommittedCloudflareDelivery(
+                        OWNER, stagedAdk, initial, cookie().split('=')[1], () => true,
+                    )).rejects.toThrow(/intento D1 non recuperabile/i);
+                } finally { stagedAdk.fill(0); stagedGrant.release(); }
+                const bytes = await get('logbook:v2:' + OWNER);
+                advancePeer(advanceAt === 'before-commit-conflict' ? '' : month);
+                await expect(inspectKindeGuestReconciliationCandidate({
+                    ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                })).rejects.toThrow();
+                expect(commitOutcome).toHaveBeenLastCalledWith(before.cloudflareDelivery!.batch, cookie().split('=')[1]);
+                expect(await get('logbook:v2:' + OWNER)).toBe(bytes);
+                allowReplacement = true;
+                if (advanceAt === 'before-commit-conflict') {
+                    await expect(inspectKindeGuestReconciliationCandidate({
+                        ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                    })).rejects.toThrow(/Dati D1 non riproducibili/);
+                    expect(await get('logbook:v2:' + OWNER)).toBe(bytes);
+                    expect(await get(guestKey)).toBe(f.lateGuestCopy);
+                    expect(await get(ESCROW_KEY)).toBe(f.escrowBytes);
+                    expect(f.commit).toHaveBeenCalledOnce();
+                    return;
+                }
+                const replaced = await inspectKindeGuestReconciliationCandidate({
+                    ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
+                });
+                expect(replaced.reconciliationBatch).toMatchObject({ baseRevision: revision, lastSeq: lastSeq + 1 });
+                expect(replaced.reconciliationBatch?.batchId).not.toBe(batchId);
+                expect(replaced.reconciliationReadbackCurrent).toBeUndefined();
+                expect(f.commit).toHaveBeenCalledOnce();
+                batchId = replaced.reconciliationBatch!.batchId;
+                const replacementGrant = await unlockVaultForOwner(OWNER);
+                try {
+                    const replacement = (await readLocal(OWNER))!;
+                    expect(replacement.pending).toEqual(before.pending);
+                    expect(replacement.guestKindeD1Acknowledgement).toEqual(before.guestKindeD1Acknowledgement);
+                    expect(replacement.baseline.history?.some(item => item.id === 'peer-workout')).toBe(true);
+                } finally { replacementGrant.release(); }
+            }
             await expect(inspectKindeGuestReconciliationCandidate({
                 ...request, send: mockedAccess(true, 3), resumeForBatchId: batchId,
             })).rejects.toThrow('Synthetic response lost');

@@ -204,7 +204,7 @@ export async function restageUncommittedCloudflareDelivery(
     const local = await readLocal(owner);
     requireCurrent(guard);
     if (!local || local.cloudIntegrityFence || local.cloudflareReplicaClaim
-        || local.cloudflareReplicaRetirement || !local.cloudflareDelivery) {
+        || local.cloudflareReplicaRetirement || local.guestKindeReconciliationBatch || !local.cloudflareDelivery) {
         throw new Error('Intento D1 non recuperabile: journal preservato.');
     }
     const original = local.cloudflareDelivery;
@@ -305,7 +305,7 @@ export async function restageUncommittedCloudflareDelivery(
         requireCurrent(guard);
         const saved = validateLocalEnvelope(raw, owner);
         if (!saved || saved.cloudIntegrityFence || saved.cloudflareReplicaClaim
-            || saved.cloudflareReplicaRetirement
+            || saved.cloudflareReplicaRetirement || saved.guestKindeReconciliationBatch
             || !equal(saved.cloudflareDelivery, original)
             || !equal(saved.baseline, local.baseline)
             || !equal(saved.syncMetaByDocument, local.syncMetaByDocument)
