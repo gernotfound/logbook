@@ -159,7 +159,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Firebase/App Check legacy
 
-Il codice Firebase non prova uso live. Hosting `thelogbook` dichiarato disabilitato dal PO; workflow/config ritirati, non reintrodurli. Dismissione provider distinta.
+Il codice Firebase non prova uso live. Il vecchio Hosting non è un target supportato; workflow/config ritirati, non reintrodurli. Stato e ritiro effettivi del sito da verificare secondo [Servizi esterni](.agents/rules/external-services.md#firebase--google-cloud).
 
 - **MUST:** preservare gli enforcement App Check/Rules necessari fino a equivalenza Workers verificata. Dismissioni solo con inventario di chiamanti, dati, provider e GO specifico; niente billing. [Servizi esterni](.agents/rules/external-services.md) · [#1036](https://github.com/gernotfound/logbook/issues/1036).
 
@@ -175,12 +175,12 @@ Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`.
 
 ## Validazione, rilascio e conclusione
 
-Gate locale: `npm run verify:m8`. **PR:** `Milestone Verification` exact-SHA con shard, E2E, CodeQL e `Canonical Verification`. **Push su main:** `Main Release Gate` verifica PR integrata, base, tree e CI candidata; CodeQL controlla `main` senza ripetere suite. I workflow Cloudflare (API/AuthGate, Kinde, Static Assets) e la riconciliazione Firestore dipendono dal gate, senza riattivare Hosting disabilitato. [Verifica CI](.agents/rules/ci-verification.md).
+Gate locale: `npm run verify:m8`. **PR:** `Milestone Verification` exact-SHA con shard, E2E, CodeQL e `Canonical Verification`. **Push su main:** `Main Release Gate` verifica PR integrata, base, tree e CI candidata; CodeQL controlla `main` senza ripetere suite. I workflow Cloudflare (API/AuthGate, Kinde, Static Assets) e la riconciliazione Firestore dipendono dal gate, senza reintrodurre il deploy Hosting ritirato. [Verifica CI](.agents/rules/ci-verification.md).
 
 - **MUST:** registrare l'HEAD candidato prima delle verifiche. Ogni nuovo commit invalida test ed eventuali review del vecchio SHA; subset diagnostici non sostituiscono il gate.
 - **MUST:** non indebolire suite/no-skips, oracle, Emulator, lint/warning baseline, security check, workflow o protezioni GitHub.
 - **MUST:** i test normativi attraversano boundary reali e oracle indipendenti. Il consenso fra agenti non sostituisce evidenze eseguibili.
-- **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare i provider ancora attivi secondo il diff; motivare eventuali skip. Firebase Hosting resta disabilitato secondo il proprietario: **mai riattivarlo tramite CI** o deployarlo senza GO specifico.
+- **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare i provider ancora attivi secondo il diff; motivare eventuali skip. **Mai reintrodurre il deploy Firebase Hosting**; verificare la dismissione del sito separatamente, senza modifiche provider non autorizzate.
 - **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali, emulatori e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
 - **MUST:** distinguere risultato osservato, ipotesi, test locali, CI PR, merge, CI main, deploy, runtime, configurazioni esterne e rischi residui. Non dichiarare letto, testato o verificato ciò che non è stato osservato.
 - **MUST:** dichiarare COMPLETATO rispetto al perimetro autorizzato solo con analisi, soluzione, regressioni appropriate, gate obbligatori ed eventuali approvazioni effettivamente richieste, senza blocker noti. Se è richiesto il rilascio, servono anche merge, CI main e verifiche Production/runtime applicabili. Se il mandato termina al branch, dichiarare esplicitamente che non è integrato né rilasciato.
