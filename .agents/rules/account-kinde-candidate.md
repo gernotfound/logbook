@@ -160,8 +160,8 @@ stesso `App` con provider esplicito `mode="fitness"` e attraversano il gateway
 v2, OAuth firmato, AuthGate con pin sintetico e D1 separate. Il frontend fitness
 richiede la verifica live dell'ammissione v2 prima del deploy.
 Il mount candidato non è autorizzazione: il realm si apre soltanto dopo consenso
-trusted, sessione/epoch e readiness cifrata; Kinde non diventa un finto
-`currentUser` Firebase e nessun writer guest può essere riusato.
+trusted, sessione/epoch e readiness cifrata; Kinde richiede una capability account propria;
+nessun writer guest può essere riusato.
 Preparare e provare il candidato con accesso pubblico chiuso. L'ammissione
 ristretta richiede C0–C5 verificati e il GO C6 della #1063. Il collaudo
 su provider e dispositivi reali alimenta la decisione separata di apertura pubblica.
@@ -389,7 +389,7 @@ Home, Allenamento, Nutrizione e Dati, senza sottoscrivere `useAppStore` guest:
 il vecchio `BottomNav` ne conserva l'adapter Zustand solo per il percorso
 locale. `KindeCandidateHome` presenta un riepilogo
 derivato esclusivamente dallo snapshot Kinde `ready`; non chiama gli hook
-legacy Home/Settings né i loro writer Firebase. Include grafici
+Home/Settings del realm guest né i loro writer. Include grafici
 allenamento/calorie, trend peso, readiness e recupero muscolare. La modifica
 dei dolori usa `active-pains.set` esclusivamente nel journal cifrato del realm
 con witness sessione/owner e una sola mutazione alla volta, mai il guest writer.
@@ -462,7 +462,7 @@ L'archivio candidato può ora duplicare ed eliminare schede senza bozza:
 `KindeCandidateRoutines` cattura un witness di modifica dal realm `ready`,
 richiama esclusivamente `realm.submit()` con `routine.upsert` e
 `routine.delete`, senza usare `useTrainingRoutines`, lo store fitness guest
-`useAppStore` o l'Auth Firebase. La conferma usa solo `useDialogStore` UI.
+`useAppStore` o un provider di identità estraneo al realm. La conferma usa solo `useDialogStore` UI.
 La duplicazione crea un identificativo casuale nuovo prima del commit;
 il lock locale impedisce due submit contemporanei dallo stesso pannello.
 L'eliminazione richiede `GlobalDialog` e riverifica il witness
@@ -501,7 +501,7 @@ collaudo funzionale Production né abilita fitness pubblico.
 `KindeCandidateTrainingHistory` monta il calendario condiviso
 `history/TrainingHistoryView.tsx` soltanto con lo snapshot di un realm
 `ready`. Non monta `useTrainingHistory`, non legge `useAppStore`
-e non eredita il writer Firebase. Il report riceve storico, libreria
+e non eredita writer di altri realm. Il report riceve storico, libreria
 e nutrizione dallo stesso snapshot owner-scoped, attraverso
 `WorkoutReportView` senza stato globale.
 
@@ -552,7 +552,7 @@ Il percorso pubblico resta `identityOnly`, privo di grant fitness.
 `useProfileEditor()` mantiene soltanto bozza, revisione e intento
 `profile.patch`: riceve esplicitamente owner, profilo e un testimone
 revocabile della sessione insieme a un singolo writer Domain Operations.
-`useSettingsProfile()` conserva l'adapter Zustand/guest o Firebase legacy
+`useSettingsProfile()` conserva l'adapter del realm locale
 sul proprio owner; `useKindeCandidateProfile()` usa **solo** il realm
 Kinde confermato e `realm.submit()` verso journal cifrato/D1. Lo stesso
 form non può ripiegare sullo store legacy quando l'account è sospeso,
@@ -740,7 +740,7 @@ trasformare la scadenza successiva al commit in un ACK fittizio.
 Riapre un vault device soltanto durante una callback isolata e lo richiude
 nel `finally`, anche per cambio cookie CSRF, sessione obsoleta, revoca
 locale, errore del chiamante o dati incoerenti. Non installa
-`authenticatedIdentitySource`, non crea un `currentUser` Firebase e non
+`authenticatedIdentitySource` e non
 equivale a un grant fitness: ogni futura richiesta cloud deve continuare a
 verificare sessione, consenso, owner e recovery nel Worker.
 **Il provider pubblico rimane identity-only; questa API non è montata.**
@@ -787,7 +787,7 @@ autorità dei contratti di revoca.
 
 ### Consenso D1 autorevole durante ACK cifrato (19/11/2026)
 
-La CI del primo candidato ha trovato un difetto concreto: il root business cifrato D1, che non è autorità per la prima accettazione, poteva contenere `legalConsent: null`; il normale `acknowledgeThrough()` lo rigiocava dopo una ricevuta remota e perdeva la scelta legale già verificata. Il bridge Kinde ora trasmette il `legalConsent` ricevuto da `readKindeCandidateAccess()` insieme al gate sessione/consenso fino alla consegna cifrata. Solo per il batch D1, il boundary atomico IndexedDB verifica che la prova corrisponda al consenso locale e impedisce che il business root sovrascriva la scelta legale durante l'ACK; se i valori divergono rifiuta l'ACK e conserva l'intento originale. Il percorso Firebase generico resta invariato. Una ricevuta D1 non è mai un nuovo consenso, né prova che il journal completo sia stato drenato.
+La CI del primo candidato ha trovato un difetto concreto: il root business cifrato D1, che non è autorità per la prima accettazione, poteva contenere `legalConsent: null`; il normale `acknowledgeThrough()` lo rigiocava dopo una ricevuta remota e perdeva la scelta legale già verificata. Il bridge Kinde ora trasmette il `legalConsent` ricevuto da `readKindeCandidateAccess()` insieme al gate sessione/consenso fino alla consegna cifrata. Solo per il batch D1, il boundary atomico IndexedDB verifica che la prova corrisponda al consenso locale e impedisce che il business root sovrascriva la scelta legale durante l'ACK; se i valori divergono rifiuta l'ACK e conserva l'intento originale. Gli ACK dei contratti isolati restano invariati. Una ricevuta D1 non è mai un nuovo consenso, né prova che il journal completo sia stato drenato.
 
 ### Continuità Kinde → consegna journal nel candidato React (19/11/2026)
 
@@ -814,16 +814,16 @@ Il ramo di aggiornamento dalla schermata di accesso legge la sorgente di identit
 
 ### Regressione E2E guest senza rete Auth (18/11/2026, v2.531.0)
 
-Il test browser `e2e/account/guest-network-isolation.spec.ts` verifica dopo attivazione guest che modifica salute locale cifrata, seconda scheda, reload e ripresa offline non originino richieste Auth/fitness o ai provider legacy, controllando dato riletto e ciphertext owner-scoped IndexedDB. Il primo ingresso non autenticato può verificare la sessione Kinde prima della scelta guest. Il controllo comportamentale si aggiunge al guardrail Vite che esclude gli SDK Firebase/Vercel dal bundle; non prova il runtime Safari fisico né l'accesso fitness. Il precedente difetto di inizializzazione App Check all'import è storico; preservare l'invariante senza ripristinare il modulo legacy nel frontend.
+Il test browser `e2e/account/guest-network-isolation.spec.ts` verifica dopo attivazione guest che modifica salute locale cifrata, seconda scheda, reload e ripresa offline non originino richieste Auth/fitness o ai provider legacy, controllando dato riletto e ciphertext owner-scoped IndexedDB. Il primo ingresso non autenticato può verificare la sessione Kinde prima della scelta guest. Il controllo comportamentale si aggiunge al guardrail Vite che esclude gli SDK estranei al target dal bundle; non prova il runtime Safari fisico né l'accesso fitness. Preservare il divieto di I/O remoto all'import.
 
 ### React Kinde presence boundary (18/11/2026, v2.530.0)
 
-Il runtime pubblico monta un unico `KindeAccountSessionProvider` **dentro** il `GuestOnlyAuthProvider`: la verifica della sessione browser Kinde è riusata dalla schermata di ingresso anziché avviare due probe concorrenti. Un cambiamento cookie CSRF, reconnect/focus o guest generation riconcilia lo stesso stato condiviso, con generazione e annullamento dei risultati obsoleti. Lo stato `identity-verified` è **solo presenza**; non installa `authenticatedIdentitySource`, non crea `currentUser` Firebase, non sblocca vault né abilita fitness/consenso/ADK/ACK. Il ramo pubblico continua `identityOnly`, il guest conserva il suo namespace e non è associato automaticamente a Kinde. Un futuro grant fitness richiede uno specifico adapter Kinde con consenso/D1/chiavi/sync e diritti verificati; **non** interpretare il contesto presenza come authorization.
+Il runtime pubblico monta un unico `KindeAccountSessionProvider` **dentro** il `GuestOnlyAuthProvider`: la verifica della sessione browser Kinde è riusata dalla schermata di ingresso anziché avviare due probe concorrenti. Un cambiamento cookie CSRF, reconnect/focus o guest generation riconcilia lo stesso stato condiviso, con generazione e annullamento dei risultati obsoleti. Lo stato `identity-verified` è **solo presenza**; non installa `authenticatedIdentitySource`, non sblocca vault né abilita fitness/consenso/ADK/ACK. Il ramo pubblico continua `identityOnly`, il guest conserva il suo namespace e non è associato automaticamente a Kinde. Un futuro grant fitness richiede uno specifico adapter Kinde con consenso/D1/chiavi/sync e diritti verificati; **non** interpretare il contesto presenza come authorization.
 
 
 ### Preparazione account Kinde non montata (18/11/2026)
 
-Il candidato `prepareKindeCandidateOwner()` compone verifica fidata email/consenso, recovery del vault device Kinde (senza Firebase), hydration cifrata e claim D1 recuperabile. La generazione della sessione del chiamante e il CSRF host-only restano fissati attraverso ogni await; non installa `currentUser`, non trasferisce guest né abilita direttamente le funzioni fitness. `isKindeAccountLocalFitnessClear()` rifiuta guest attivo, revoca salute locale (anche pending), cancellazione account e generazione locale divergente; tale verifica è ripetuta in hydration, claim e journal. Restano obbligatori il runtime Auth/consenso/diritti, API/provider Production e test multi-device/Safari prima del cutover.
+Il candidato `prepareKindeCandidateOwner()` compone verifica fidata email/consenso, recovery del vault device Kinde, hydration cifrata e claim D1 recuperabile. La generazione della sessione del chiamante e il CSRF host-only restano fissati attraverso ogni await; non installa `currentUser`, non trasferisce guest né abilita direttamente le funzioni fitness. `isKindeAccountLocalFitnessClear()` rifiuta guest attivo, revoca salute locale (anche pending), cancellazione account e generazione locale divergente; tale verifica è ripetuta in hydration, claim e journal. Restano obbligatori il runtime Auth/consenso/diritti, API/provider Production e test multi-device/Safari prima del cutover.
 
 
 ### Confine lettore di identità autenticata indipendente dal provider (17/11/2026, candidato)
@@ -835,29 +835,13 @@ Il candidato `prepareKindeCandidateOwner()` compone verifica fidata email/consen
 La nuova `claimKindeCandidateReplica()` presuppone sessione e consenso attivi, vault device già creato e sbloccato per lo stesso UID, baseline legale server-derived e generazione sincrona del chiamante; non installa il reader Auth e non concede un account fitness. Blocca mutazioni se l'owner del controllo D1, il cookie CSRF, il consenso, il vault o la replica non coincidono, e conserva gli intent cifrati recuperabili dopo risposta remota ambigua. Serve ancora la composizione runtime di identità, lifecycle consenso/diritti/erasure, replica/journal e verifica API/provider prima di eliminare il blocco `identityOnly`.
 
 
-### Isolamento del lettore UID Firebase non montato (18/11/2026, v2.525.0)
+### Sorgente di identità, bootstrap e separazione guest
 
-La fixture `tests/fixtures/firebaseReplica/firebase.ts` inizializza l’SDK legacy esclusivamente nei test. Importarla non registra `auth.currentUser` come fonte di owner locale. La sola fixture storica `tests/fixtures/LegacyFirebaseAuthProvider.tsx` installa quel reader durante il montaggio nei test e lo rilascia allo smontaggio; non è un provider importabile dal runtime pubblico. `authenticatedIdentitySource.install` conserva il reader quando esistono più mount dello **stesso** provider e rifiuta un provider concorrente diverso. Un disposer tardivo è innocuo. Anche un hint owner valido viene validato ma non usato da `storageOwner()` se nessun reader di provider è registrato; la sua presenza non è una sessione. In produzione Kinde-first, dove è montato solo `GuestOnlyAuthProvider`, un UID Firebase persistito non può essere letto da `storageOwner()` come utente attivo né autorizzare il purge come identità corrente. I marker owner-scoped corrotti o non verificati restano fence separati e non vanno eliminati per comodità.
+`authenticatedIdentitySource.install` conserva il reader quando esistono più mount dello stesso provider e rifiuta un provider concorrente; un disposer tardivo è innocuo. Un hint owner valido non è una sessione e non viene usato come utente attivo da `storageOwner()` senza reader registrato. Marker corrotti o non verificati restano fence conservativi: non autorizzano purge.
 
-Gli SDK e i chiamanti Firebase sono confinati alle fixture/test, con divieto di inclusione nel bundle pubblico. La sola presenza Kinde non sblocca vault/consenso/journal; questo non prova ritiro provider né GO fitness.
+Il bootstrap `src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`. Guest non adotta owner account, usa `useGuestLogin`, `logoutActiveGuestSession` e `guestLocalPurge.ts` per Web Lock, revoca durevole, controllo fra schede e ripresa del purge. Revoca e purge interrotto rimangono fail-closed. La scelta guest non adotta owner cloud; la schermata di ingresso `KindeAccountEntry` segue la modalità versionata del cutover. Conservare regressioni di branding, tema, login Kinde, isolamento rete/bundle e assenza di SDK estranei al target.
 
-### Purge guest disaccoppiato da Firebase (18/11/2026, v2.526.0 candidato)
-
-Il percorso guest usa `guestLocalPurge.ts`: riprende i fence owner, consenso, recupero cancellazione e Web Lock/IndexedDB senza Firebase. `useGuestLogin` riceve la callback di purge dal provider attivo; la fixture legacy resta separata. Revoca e purge interrotto rimangono fail-closed. Nessun grant fitness deriva dalla pulizia locale.
-
-### Bootstrap Kinde-first senza AuthProvider Firebase (18/11/2026, v2.524.0 candidato)
-
-`src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`; non monta il provider Firebase né la UI di recupero pre-lancio. Il provider guest non sottoscrive `onAuthStateChanged`, non fabbrica un `User` Firebase e non adotta owner account; usa `useGuestLogin` e `logoutActiveGuestSession` per lock, revoca durevole, controllo tra schede e purge. Il cutover fitness selezionato dal file di configurazione ha gate propri.
-
-**Confine di ritiro:** Vite esclude gli SDK e le fixture Firebase dal bundle; Firestore/App Check e gli oracoli legacy richiedono ancora i gate specifici e la verifica del provider. Non interpretare il ritiro dei sorgenti come dismissione dei servizi o GO account.
-
-### Ritiro schermata login Firebase (18/11/2026, v2.523.0 candidata)
-
-`LoginBox` è ritirato dal frontend. L'ingresso account usa `KindeAccountEntry` nella modalità selezionata dal cutover; la scelta guest non adotta un owner cloud. Conservare le regressioni di branding, tema, login Kinde e assenza di SDK legacy; nessuna riattivazione Firebase per fallback.
-
-### Ingresso guest: non invocare la registrazione Firebase (17/11/2026)
-
-L'overlay e la scheda Account guest non devono offrire login/registrazione Firebase. In modalità `identity`, non avviare trasferimento o scritture cloud guest; in modalità fitness candidata, seguire i gate guest→Kinde già documentati. Le sole aperture e chiusure UI non modificano owner, generazione, vault o journal.
+In modalità `identity` non avviare trasferimento o scritture cloud guest; nel candidato fitness seguire il contratto guest→Kinde. Aperture/chiusure UI non modificano owner, generazione, vault o journal. La sola presenza Kinde o la pulizia locale non concedono grant fitness.
 
 ### Continuità sessione Kinde per letture multi-step (17/11/2026)
 
@@ -881,7 +865,7 @@ La schermata React Kinde `identityOnly` rilegge lo stato trusted al ritorno dal 
 
 ### Confine identità per l'avvio guest (17/11/2026)
 
-`useGuestLogin` riceve `readAuthIdentity(): unknown`, oggetto opaco stabile soltanto nella stessa sessione, e `authRunRef` monotono. La fixture Firebase fornisce il proprio oggetto Auth; il provider guest non fornisce identità account. Ogni sessione autenticata deve usare un token stabile **non** ridotto al solo UID e cambiare generazione al riaccesso A→B→A. Dopo ogni await, il guest lock verifica generazione, owner, sessione e vault prima di pubblicare dati.
+`useGuestLogin` riceve `readAuthIdentity(): unknown`, oggetto opaco stabile soltanto nella stessa sessione, e `authRunRef` monotono. Il provider guest non fornisce identità account. Ogni sessione autenticata deve usare un token stabile **non** ridotto al solo UID e cambiare generazione al riaccesso A→B→A. Dopo ogni await, il guest lock verifica generazione, owner, sessione e vault prima di pubblicare dati.
 
 ### Riavvio OAuth senza sessione attestata (17/11/2026)
 
@@ -893,11 +877,7 @@ Il proprietario ha registrato un account email/password di prova su Kinde e ha c
 
 ### Osservatore email e primo ingresso UI Kinde (candidato CF-03, 16/11/2026)
 
-`readKindeCandidateIdentity` legge due status trusted con controllo di generazione e CSRF per distinguere sessione assente ed email non verificata, mantenendo i percorsi rights-only separati dal fitness. La modalità `identityOnly` non interroga consenso/ADK e non adotta un `User` Firebase. Il percorso fitness e guest→account ha gate di sessione, consenso, owner e storage propri; un positivo di identità o consenso non sblocca da solo IndexedDB o replica.
-
-### Checkpoint storico — ingresso Kinde nella PWA (17/11/2026, v2.506.0; prima di GuestOnlyAuthProvider)
-
-Checkpoint superato: il precedente montaggio condizionale dentro `AuthProvider` Firebase è conservato nella cronologia Git. Il frontend usa il provider guest/Kinde e la modalità versionata, senza adozione automatica di owner o dati guest. La sola presenza account (anche email non verificata) non concede un guest implicito, consenso, vault o fitness.
+`readKindeCandidateIdentity` legge due status trusted con controllo di generazione e CSRF per distinguere sessione assente ed email non verificata, mantenendo i percorsi rights-only separati dal fitness. La modalità `identityOnly` non interroga consenso/ADK. Il percorso fitness e guest→account ha gate di sessione, consenso, owner e storage propri; un positivo di identità o consenso non sblocca da solo IndexedDB o replica.
 
 ### Destinazione dopo il callback Kinde
 
@@ -905,7 +885,7 @@ Dopo l'emissione della sessione D1, il Worker risponde con un redirect 303 a `/`
 
 ## CF-03 — confine browser Kinde: identità e accesso fitness distinti
 
-Il candidato `src/lib/auth/kindeCandidateClient.ts` fornisce un lettore **solo consultivo** di sessione e consenso Workers/D1, senza importare Firebase, modificare storage o abilitare la sincronizzazione. La lettura segue `POST /api/auth/session` → `POST /v1/consent/status` → nuovo controllo `POST /api/auth/session`, sempre con cookie host-only e policy HTTP same-origin/no-store; dati, revisioni ed epoch incongruenti sono errore, **non** logout/guest implicito. Il chiamante deve fornire un guard per la generazione corrente e non può usare un risultato `consent-confirmed` come prova di disponibilità ADK, vault, sync o ACK. Il consenso guest non si eredita dall'account.
+Il candidato `src/lib/auth/kindeCandidateClient.ts` fornisce un lettore **solo consultivo** di sessione e consenso Workers/D1, senza modificare storage o abilitare la sincronizzazione. La lettura segue `POST /api/auth/session` → `POST /v1/consent/status` → nuovo controllo `POST /api/auth/session`, sempre con cookie host-only e policy HTTP same-origin/no-store; dati, revisioni ed epoch incongruenti sono errore, **non** logout/guest implicito. Il chiamante deve fornire un guard per la generazione corrente e non può usare un risultato `consent-confirmed` come prova di disponibilità ADK, vault, sync o ACK. Il consenso guest non si eredita dall'account.
 
 Authorization Code + PKCE usa la navigazione HTML nativa `POST /api/auth/kinde/start` (login) o `/api/auth/kinde/register` (registrazione), senza campi, segreti o parametri client. Il Worker accetta solo body effettivamente vuoto, anche se rappresentato da stream, e rifiuta campi aggiunti o Content-Length ingannevole. Il redirect 303 cross-origin **non** va recuperato via fetch. `submitKindeHostedSignIn` è usato nel percorso di ingresso Kinde; la pubblicazione HTTP delle route e il comportamento reale richiedono prove distinte. Nessun grant fitness deriva dall'avvio OAuth. Vedere [guida Kinde](../../docs/operations/kinde-auth-setup.md) e [guida operativa](../../docs/operations/current-guide.md).
 
@@ -916,7 +896,7 @@ modifica il contratto Auth, consenso, chiavi o erasure. Il monitor
 giornaliero produce solo una issue al rilascio ufficiale verificato;
 non autorizza upgrade automatici, cambi OAuth, deploy o rimozione
 delle protezioni sui dati. La CI verde sulle dipendenze non costituisce
-GO funzionale Kinde/Workers né prova la completa rimozione Firebase.
+GO funzionale Kinde/Workers.
 
 ### Deadline del body delle risposte Kinde (18/11/2026)
 
@@ -931,7 +911,7 @@ Il controllo non allarga le route pubbliche e non emette ACK cloud.
 
 La chiusura della modalita' locale e' nel modulo
 `src/contexts/auth/logoutActiveGuestSession.ts`, richiamato
-dall'AuthProvider attuale. La procedura non importa Firebase:
+dal provider guest. La procedura è indipendente dai trasporti remoti:
 l'identita' guest resta provata dalla generazione corrente,
 si richiede conferma di cancellazione e il Web Lock protegge
 revoca, pulizia e reset. Il chiamante fornisce soltanto
@@ -941,18 +921,9 @@ account, cookie Kinde, UID o consenso account puo' autorizzare
 la cancellazione guest. Una nuova generazione nel frattempo
 annulla l'operazione precedente senza eliminare dati.
 
-### Protezione cancellazione locale indipendente da Firebase (18/11/2026)
+### Protezione cancellazione locale
 
-Il guard di purge `src/lib/db/ownerPurgeIdentityFence.ts` legge la
-sorgente di identita' autenticata condivisa dal runtime, non
-`firebase.auth.currentUser`. Nel vecchio provider la sorgente e'
-gia' registrata da Firebase; un futuro provider Kinde vi potra'
-subentrare soltanto dopo aver rimosso quello precedente ed aver
-verificato la sessione. Un owner hint conserva il proprio ruolo
-di **fence conservativo**, mai di prova Auth. Ogni cancellazione
-rilegge UID e storage sotto il lock: una identita' concorrente,
-storage non leggibile o provider corrotto interrompono il purge.
-Il gate non cambia l'ordine ciphertext → device key.
+Il guard `src/lib/db/ownerPurgeIdentityFence.ts` legge la sorgente di identità autenticata condivisa dal runtime. Un owner hint è un fence conservativo, mai una prova Auth. Ogni cancellazione rilegge UID e storage sotto lock: identità concorrente, storage non leggibile o provider corrotto interrompono il purge. L'ordine ciphertext → device key resta invariato.
 
 ## CF-05 — UI candidata per la copia prima della revoca (19/11/2026)
 
@@ -1471,8 +1442,7 @@ e snapshot RAM del tab corrente, con ri-letture a fine verifica. La prova
 di snapshot **pulito e presente** è obbligatoria; la sua assenza non
 significa che la scheda sia senza modifiche. Il controllo dei ciphertext
 orfani nella nuova attivazione guest è installato nel provider pubblico
-Kinde-first: il bootstrap storico Firebase usa il guard sincrono di
-prenotazione senza pretendere un vault già aperto prima dell'attivazione.
+Kinde-first. Il guard di prenotazione non pretende un vault già aperto prima dell'attivazione.
 Il nuovo comando di verifica nel dialogo candidato è **read-only
 rispetto ai dati business e D1**. La capacità di vault può richiedere
 la riconciliazione dei metadati device già persistiti. Un PASS
