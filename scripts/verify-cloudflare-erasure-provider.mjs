@@ -39,6 +39,7 @@ export async function verifyPrivateErasureWorker({ account, bearer, request = fe
   const base = '/workers/scripts/' + ERASURE_WORKER;
   async function read(path) {
     const response = await request(root + path, { method: 'GET', redirect: 'error',
+      signal: AbortSignal.timeout(10000),
       headers: { Authorization: 'Bearer ' + bearer } });
     assert.ok(response.ok, 'erasure Worker readback HTTP ' + response.status);
     const data = await response.json();
@@ -79,7 +80,8 @@ export async function verifyErasureBootstrapAbsent({ account, bearer, request = 
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account');
   assert.ok(typeof bearer === 'string' && bearer.length > 0, 'missing Workers read token');
   const response = await request('https://api.cloudflare.com/client/v4/accounts/' + account + '/workers/scripts',
-    { method: 'GET', redirect: 'error', headers: { Authorization: 'Bearer ' + bearer } });
+    { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
+      headers: { Authorization: 'Bearer ' + bearer } });
   assert.ok(response.ok, 'erasure bootstrap inventory unavailable');
   const data = await response.json();
   assert.ok(data?.success === true && Array.isArray(data.result)

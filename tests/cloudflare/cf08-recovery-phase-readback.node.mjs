@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
 import {
-  CONTROL_SQL, inspectIdentityRecoveryPhase, verifyRecoveryPhaseControl,
+  CONTROL_SQL, INACTIVITY_CONTROL_SQL, inspectIdentityRecoveryPhase, verifyRecoveryPhaseControl,
 } from '../../scripts/check-cloudflare-recovery-phase-d1.mjs';
 
 import { verifyReleaseRecovery } from '../../scripts/check-cloudflare-release-recovery.mjs';
@@ -216,6 +216,7 @@ const erasureWorker = 'thelogbook-cf06-health-erasure-isolated';
 // Independent expected contract, not derived from the production verifier.
 const lifecycleCrons = ['*/2 * * * *', '1-59/2 * * * *', '17 * * * *'];
 const appDb = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
+const inactivityUrl = '/d1/database/' + appDb + '/query';
 const activeVersionId = 'c0d0e0f0-1000-4000-8000-0123456789ab';
 const deploymentId = '01234567-1000-4000-8000-0123456789ab';
 const releaseKey = generateKeyPairSync('ed25519');
@@ -250,9 +251,11 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
   apiAdmission = [], gateAdmission = [], apiActiveAdmission = apiAdmission,
   kindeLifecycle = apiAdmission.length > 0 && gateAdmission.length > 0,
   omitLifecycleBinding = '', plaintextBinding = '', runnerGeneration = pin,
-  runnerCrons = lifecycleCrons, runnerPublic = false, runnerDb = appDb } = {}) {
+  runnerCrons = lifecycleCrons, runnerPublic = false, runnerDb = appDb,
+  inactivity = [{ singleton: 1, mode: 'enabled', generation: 2 }], lastInactivity = inactivity } = {}) {
   const calls = [];
   let queryCount = 0;
+  let inactivityReads = 0;
   const text = (name, value) => ({ name, type: 'plain_text', text: value });
   const service = { name: 'AUTH_GATE', type: 'service', service: gateWorker };
   const secret = name => ({ name, type: 'secret_text' });
@@ -296,6 +299,14 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
     const path = url.pathname;
     calls.push(path);
     assert.equal(url.origin, 'https://api.cloudflare.com');
+    if (path.endsWith(inactivityUrl)) {
+      assert.equal(options.method, 'POST');
+      assert.equal(options.headers.Authorization, 'Bearer synthetic-d1-read');
+      assert.deepEqual(JSON.parse(options.body), { sql: 'SELECT singleton,mode,generation FROM kinde_inactivity_control WHERE singleton=1' });
+      assert.equal(INACTIVITY_CONTROL_SQL, JSON.parse(options.body).sql);
+      return Response.json({ success: true, result: [{ success: true,
+        results: inactivityReads++ === 0 ? inactivity : lastInactivity }] });
+    }
     if (path.endsWith(expectedUrl)) {
       assert.equal(options.method, 'POST');
       assert.equal(options.headers.Authorization, 'Bearer synthetic-d1-read');
@@ -467,6 +478,8 @@ void test('public admission release requires both active v2 flags, signed armed 
     assert.equal(calls.filter(path => path.endsWith(apiWorker + '/deployments')).length, 2);
     assert.equal(calls.filter(path => path.endsWith(erasureWorker + '/deployments')).length, 2);
     assert.ok(calls.some(path => path.endsWith(erasureWorker + '/schedules')));
+    assert.equal(calls.filter(path => path.endsWith(inactivityUrl)).length, 2);
+    assert.ok(calls[1].endsWith(inactivityUrl) && calls.at(-2).endsWith(inactivityUrl));
   }
   for (const change of [
     { ...both, apiActiveAdmission: [] },
@@ -487,6 +500,12 @@ void test('public admission release requires both active v2 flags, signed armed 
     { ...both, runnerCrons: [...lifecycleCrons, '* * * * *'] },
     { ...both, runnerPublic: true },
     { ...both, runnerDb: 'wrong' },
+    { ...both, inactivity: [{ singleton: 1, mode: 'paused', generation: 1 }] },
+    { ...both, inactivity: [{ singleton: 1, mode: 'enabled', generation: 1 }] },
+    { ...both, inactivity: [] },
+    { ...both, inactivity: [{ singleton: 1, mode: 'enabled', generation: '2' }] },
+    { ...both, lastInactivity: [{ singleton: 1, mode: 'paused', generation: 3 }] },
+    { ...both, lastInactivity: [{ singleton: 1, mode: 'enabled', generation: 4 }] },
   ]) {
     const { request } = releaseProvider(change);
     await assert.rejects(verifyReleaseRecovery({ target: 'frontend', env, request }));
