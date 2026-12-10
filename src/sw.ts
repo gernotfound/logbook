@@ -29,7 +29,8 @@ self.addEventListener('message', (event) => {
         return;
     }
     if (event.data && event.data.type === 'SKIP_WAITING') {
-        void self.skipWaiting().catch(error => console.error('Attivazione Service Worker non riuscita:', error));
+        // Keep the worker alive until the browser accepts the activation request.
+        event.waitUntil(self.skipWaiting().catch(error => console.error('Attivazione Service Worker non riuscita:', error)));
     }
 });
 

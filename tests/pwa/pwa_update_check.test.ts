@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyPWAUpdate, checkForWaitingServiceWorker } from '../../src/lib/pwaUpdate';
+import { applyPWAUpdate, checkForWaitingServiceWorker, PWA_UPDATE_DEADLINE_MS } from '../../src/lib/pwaUpdate';
 import * as pwaRelease from '../../src/lib/pwaRelease';
 
 class FakeServiceWorker extends EventTarget {
@@ -59,7 +59,7 @@ describe('PWA update settling', () => {
     worker.state = 'redundant';
     worker.dispatchEvent(new Event('statechange'));
     await expect(check).resolves.toBe(false);
-    expect(registration.update).toHaveBeenCalledOnce();
+    expect(registration.update).not.toHaveBeenCalled();
   });
 
   it('settles a stalled installation at the timeout rather than hanging the update screen', async () => {
@@ -76,7 +76,7 @@ describe('PWA update settling', () => {
       await Promise.resolve();
       await vi.advanceTimersByTimeAsync(50);
       await expect(check).resolves.toBe(false);
-      expect(registration.update).toHaveBeenCalledOnce();
+      expect(registration.update).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -582,6 +582,101 @@ describe('PWA update activation and navigation', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('recovers a missed statechange and retries activation only on the same waiting worker', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState, postMessage: vi.fn() });
+      const registration = { waiting: worker } as unknown as ServiceWorkerRegistration;
+      const reload = vi.fn();
+      const phases = vi.fn();
+      const update = applyPWAUpdate(fakeContainer(registration), reload, 80, {
+        signal: new AbortController().signal, onPhase: phases,
+      });
+      await vi.advanceTimersByTimeAsync(80);
+      expect(worker.postMessage).toHaveBeenCalledTimes(2);
+      expect(phases).toHaveBeenCalledWith('activating');
+      expect(reload).not.toHaveBeenCalled();
+      worker.state = 'activated'; // WebKit does not deliver either event in this regression.
+      await vi.advanceTimersByTimeAsync(500);
+      await update;
+      expect(reload).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(PWA_UPDATE_DEADLINE_MS);
+      expect(worker.postMessage).toHaveBeenCalledTimes(2);
+      expect(reload).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('bounds a stuck activation and ignores late success; retry can adopt an attested active worker', async () => {
+    vi.useFakeTimers();
+    const witness = vi.spyOn(pwaRelease, 'workerMatchesRelease').mockResolvedValue(true);
+    try {
+      const worker = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState, postMessage: vi.fn() });
+      const registration = { waiting: worker as FakeServiceWorker | null, active: null as FakeServiceWorker | null };
+      const container = fakeContainer(registration as unknown as ServiceWorkerRegistration);
+      const reload = vi.fn();
+      const expectedRelease = { version: '9.99.0', sha: 'b'.repeat(40) };
+      const attempt = applyPWAUpdate(container, reload, 80, { signal: new AbortController().signal, expectedRelease });
+      const rejected = expect(attempt).rejects.toThrow('non ha completato');
+      await vi.advanceTimersByTimeAsync(PWA_UPDATE_DEADLINE_MS);
+      await rejected;
+      expect(worker.postMessage).toHaveBeenCalledTimes(2);
+      worker.state = 'activated';
+      registration.active = worker;
+      registration.waiting = null;
+      worker.dispatchEvent(new Event('statechange'));
+      expect(reload).not.toHaveBeenCalled();
+      await applyPWAUpdate(container, reload, 80, { signal: new AbortController().signal, expectedRelease });
+      expect(reload).toHaveBeenCalledOnce();
+      expect(worker.postMessage).toHaveBeenCalledTimes(2);
+    } finally { witness.mockRestore(); vi.useRealTimers(); }
+  });
+
+  it('bounds a hanging native update and coalesces retry until that browser request settles', async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const registration = { waiting: null, installing: null, update: vi.fn(() => new Promise<void>(resolve => { finish = resolve; })) };
+      const container = fakeContainer(registration as unknown as ServiceWorkerRegistration);
+      const reload = vi.fn();
+      const attempt = () => applyPWAUpdate(container, reload, 80, { signal: new AbortController().signal });
+      for (let i = 0; i < 2; i++) {
+        const failed = expect(attempt()).rejects.toThrow('non ha completato');
+        await vi.advanceTimersByTimeAsync(PWA_UPDATE_DEADLINE_MS);
+        await failed;
+        expect(registration.update).toHaveBeenCalledOnce();
+        expect(reload).not.toHaveBeenCalled();
+      }
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reload).not.toHaveBeenCalled();
+      registration.update.mockResolvedValueOnce(undefined);
+      await attempt();
+      expect(registration.update).toHaveBeenCalledTimes(2);
+      expect(reload).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('never retries activation on a replaced waiting worker', async () => {
+    vi.useFakeTimers();
+    try {
+      const original = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState, postMessage: vi.fn() });
+      const replacement = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState, postMessage: vi.fn() });
+      const registration = { waiting: original };
+      const reload = vi.fn();
+      const abort = new AbortController();
+      const pending = applyPWAUpdate(fakeContainer(registration as unknown as ServiceWorkerRegistration), reload, 80, { signal: abort.signal });
+      const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      await vi.advanceTimersByTimeAsync(0);
+      registration.waiting = replacement;
+      await vi.advanceTimersByTimeAsync(80);
+      expect(original.postMessage).toHaveBeenCalledOnce();
+      expect(replacement.postMessage).not.toHaveBeenCalled();
+      abort.abort();
+      await rejected;
+      expect(reload).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
   });
 
   it('falls back to a protected reload when no service worker is supported', async () => {

@@ -278,6 +278,7 @@
 
 .ui-reload-prompt-1 { font-size: var(--font-size-control); color: var(--text-main); }
 .ui-reload-prompt-2 { color: var(--danger-color); }
+.reload-prompt-progress { color: var(--text-muted); }
 .ui-reload-prompt-3 { font-size: var(--font-size-body); }
 .ui-reload-prompt-4 { font-size: var(--font-size-body); }
 

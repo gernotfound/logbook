@@ -371,7 +371,9 @@ describe('PWA reload activation and data barriers', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
     });
-    screen.getByText(/Il browser sta impiegando più tempo/i);
+    const notice = screen.getByText(/Il browser sta impiegando più tempo/i);
+    expect(notice).toHaveClass('reload-prompt-progress');
+    expect(notice).not.toHaveClass('ui-reload-prompt-2');
     expect(screen.queryByText(/non confermata/i)).toBeNull();
     const close = screen.getByRole('button', { name: /Chiudi notifica/i }) as HTMLButtonElement;
     expect(close.disabled).toBe(false);
@@ -380,6 +382,34 @@ describe('PWA reload activation and data barriers', () => {
     // This hook is mocked with a spy, not a stateful React setter.
     expect(mockSetNeedRefresh).toHaveBeenCalledWith(false);
     expect(mockUpdateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  test('reports real browser phases and offers retry after a bounded update failure', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
+    vi.mocked(useRegisterSW).mockReturnValue({
+      needRefresh: [true, mockSetNeedRefresh],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    });
+    let progress!: (phase: pwaUpdateModule.PWAUpdatePhase) => void;
+    let fail!: (error: Error) => void;
+    vi.mocked(pwaUpdateModule.applyPWAUpdate).mockImplementationOnce((_container, _reload, _timeout, options) =>
+      new Promise<void>((_resolve, reject) => {
+        progress = phase => options?.onPhase?.(phase);
+        fail = reject;
+      }));
+    render(<ReloadPrompt />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Attivazione…'], ['verifying', 'Verifica installazione…']] as const) {
+      act(() => progress(phase));
+      expect(screen.getByRole('button', { name: /Aggiorna/i })).toHaveTextContent(label);
+      expect(screen.getByRole('button', { name: 'Chiudi notifica' })).not.toBeDisabled();
+    }
+    await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
+    expect(screen.getByRole('button', { name: /Aggiorna/i })).toHaveTextContent('Riprova');
+    expect(screen.getByRole('button', { name: /Aggiorna/i })).not.toBeDisabled();
+    expect(screen.getByText('Il browser non ha completato l’aggiornamento.')).toHaveClass('ui-reload-prompt-2');
   });
 
   test('revalidates local data immediately before navigating after activation', async () => {
