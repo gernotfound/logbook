@@ -1,4 +1,4 @@
-import { checkPublishedRelease, PUBLISHED_RELEASE_AVAILABLE_EVENT, workerMatchesRelease, type PWARelease } from './pwaRelease';
+import { observePublishedRelease, workerMatchesRelease, type PWARelease } from './pwaRelease';
 
 const DEFAULT_UPDATE_SETTLE_TIMEOUT_MS = 5000;
 
@@ -74,7 +74,7 @@ function boundedUpdateStep<T>(operation: Promise<T>, timeoutMs: number): Promise
 
 /** Manual checks use the same release observation as the global banner. */
 export async function checkForAvailablePWAUpdate(): Promise<'available' | 'current' | 'unknown'> {
-  const published = checkPublishedRelease();
+  const published = observePublishedRelease();
   let waiting = false;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8_000);
@@ -91,9 +91,6 @@ export async function checkForAvailablePWAUpdate(): Promise<'available' | 'curre
     clearTimeout(timeout);
   }
   const status = await published;
-  if (status.kind === 'available') {
-    window.dispatchEvent(new CustomEvent(PUBLISHED_RELEASE_AVAILABLE_EVENT, { detail: status.release }));
-  }
   if (waiting) window.dispatchEvent(new Event('logbook:pwa-update-waiting'));
   if (waiting || status.kind === 'available') return 'available';
   return status.kind;
@@ -221,24 +218,44 @@ export async function applyPWAUpdate(
       throwIfCancelled(options.signal);
       return verified && active.state === 'activated' && activeWorker() === active ? active : null;
     };
+    const waitingMatches = async (waiting: ServiceWorker): Promise<boolean> => {
+      if (!options.expectedRelease) return true;
+      const verified = await workerMatchesRelease(waiting, options.expectedRelease, options.signal, 'installed');
+      throwIfCancelled(options.signal);
+      return verified && registration?.waiting === waiting && waiting.state === 'installed';
+    };
+    let verifiedWaiting: ServiceWorker | null = null;
     try {
       const registrationRequest = container.getRegistration();
       registration = options.signal
         ? await waitForCancellation(registrationRequest, options.signal)
         : await boundedUpdateStep(registrationRequest, timeoutMs);
       if (registration) {
-        if (!registration.waiting) {
-          // Another tab may already have activated exactly this release. Do
-          // not require a successful network update to use its verified cache.
+        const initialWaiting = registration.waiting;
+        if (initialWaiting && await waitingMatches(initialWaiting)) {
+          verifiedWaiting = initialWaiting;
+        } else {
+          // A different release may already be active, or an older waiting
+          // worker may have survived a rollback or a second deployment.
           verifiedWorker = await verifyActiveRelease();
           if (!verifiedWorker) {
-            const check = checkForWaitingServiceWorker(
-              registration,
-              options.signal ? Number.POSITIVE_INFINITY : timeoutMs,
-              options.signal,
-            );
-            if (options.signal) await check;
-            else await boundedUpdateStep(check, timeoutMs);
+            const check = async () => {
+              if (registration!.waiting) {
+                await waitForCancellation(registration!.update(), options.signal);
+                const installing = registration!.installing;
+                if (installing) await waitForWorkerStateChange(
+                  installing, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
+                );
+              } else {
+                await checkForWaitingServiceWorker(
+                  registration!, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
+                );
+              }
+            };
+            if (options.signal) await check();
+            else await boundedUpdateStep(check(), timeoutMs);
+            const waiting = registration.waiting;
+            if (waiting && await waitingMatches(waiting)) verifiedWaiting = waiting;
           }
         }
       }
@@ -246,8 +263,8 @@ export async function applyPWAUpdate(
       if (slowTimer !== undefined) clearTimeout(slowTimer);
     }
     throwIfCancelled(options.signal);
-    if (registration?.waiting && !verifiedWorker) {
-      await activateWaitingWorker(registration.waiting, container, timeoutMs, options);
+    if (verifiedWaiting && registration?.waiting === verifiedWaiting) {
+      await activateWaitingWorker(verifiedWaiting, container, timeoutMs, options);
       activatedReplacement = true;
     }
     if (options.expectedRelease && (registration || container.controller)) {

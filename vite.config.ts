@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from '@unplugin-pwa/vite'
 import { visualizer } from 'rollup-plugin-visualizer'
+import { parsePWARelease, releaseShellMarker, type PWARelease } from './src/lib/pwaReleaseIdentity';
 
 // The public PWA is deployed through Cloudflare. Legacy Firebase/Vercel modules
 // remain only for isolated contract tests until their replacements are verified.
@@ -14,7 +15,7 @@ export function resolvePublicBuildSha(env: Record<string, string | undefined>): 
 const buildSha = resolvePublicBuildSha(process.env)
 const buildHash = buildSha.slice(0, 7)
 const buildTime = new Date().toISOString()
-let releaseIdentity = '';
+let releaseIdentity: PWARelease | null = null;
 
 // Legacy SDKs remain available for isolated tests, not for the public Cloudflare PWA.
 // Every emitted chunk, including lazy-loaded chunks, must reject diagnostics.
@@ -87,17 +88,19 @@ export default defineConfig({
       configResolved(config) {
         const version = JSON.parse(String(config.define?.__APP_VERSION__));
         const sha = JSON.parse(String(config.define?.__BUILD_SHA__));
-        if (typeof version !== 'string' || typeof sha !== 'string') {
-          throw new Error('Missing build release identity');
-        }
-        releaseIdentity = JSON.stringify({ version, sha });
+        releaseIdentity = parsePWARelease({ version, sha });
+        if (!releaseIdentity) throw new Error('Missing or invalid build release identity');
+      },
+      transformIndexHtml: {
+        order: 'post',
+        handler(html) {
+          if (!releaseIdentity || !html.includes('</head>')) throw new Error('Missing release shell');
+          return html.replace('</head>', '    ' + releaseShellMarker(releaseIdentity) + '\n</head>');
+        },
       },
       generateBundle() {
-        // One build identity, two distinct delivery contracts: network truth and
-        // a revisioned witness bound to the Service Worker's own precache.
-        for (const fileName of ['version.json', 'release-identity.json']) {
-          this.emitFile({ type: 'asset', fileName, source: releaseIdentity });
-        }
+        if (!releaseIdentity) throw new Error('Missing build release identity');
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(releaseIdentity) });
       },
     },
     VitePWA({
@@ -113,7 +116,7 @@ export default defineConfig({
       buildSW: {
         swSrc: 'src/sw.ts',
         // The web manifest is added separately by the PWA plugin.
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}', 'release-identity.json'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         // SDK Firebase/Vercel modules are rejected in every public build, not
         // merely excluded from the offline cache.
         globIgnores: ['social-share.png', 'version.json'],

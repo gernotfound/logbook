@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkPublishedRelease, parsePWARelease } from '../../src/lib/pwaRelease';
+import { MessageChannel as NodeMessageChannel } from 'node:worker_threads';
+import { checkPublishedRelease, observePublishedRelease, parsePWARelease, PUBLISHED_RELEASE_OBSERVED_EVENT, workerMatchesRelease } from '../../src/lib/pwaRelease';
+import { readReleaseFromShell, releaseShellMarker } from '../../src/lib/pwaReleaseIdentity';
 
 vi.unmock('../../src/lib/pwaRelease');
 
@@ -58,6 +60,22 @@ describe('network-only PWA release identity', () => {
     expect(parsePWARelease({ ...replacement, version: 'https://other.invalid' })).toBeNull();
   });
 
+  it('reports both available and current observations, but never invents one offline', async () => {
+    const listener = vi.fn();
+    window.addEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, listener);
+    try {
+      globalThis.fetch = vi.fn(async () => Response.json(replacement));
+      await expect(observePublishedRelease()).resolves.toMatchObject({ kind: 'available' });
+      expect(listener.mock.calls[0][0].detail).toEqual(replacement);
+      globalThis.fetch = vi.fn(async () => Response.json(running));
+      await expect(observePublishedRelease()).resolves.toMatchObject({ kind: 'current' });
+      expect(listener.mock.calls[1][0].detail).toEqual(running);
+      globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+      await expect(observePublishedRelease()).resolves.toEqual({ kind: 'unknown' });
+      expect(listener).toHaveBeenCalledTimes(2);
+    } finally { window.removeEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, listener); }
+  });
+
   it('times out a stalled request without manufacturing an up-to-date result', async () => {
     vi.useFakeTimers();
     globalThis.fetch = vi.fn((_input, init) => new Promise<Response>((_resolve, reject) => {
@@ -68,5 +86,73 @@ describe('network-only PWA release identity', () => {
     await expect(probe).resolves.toEqual({ kind: 'unknown' });
     globalThis.fetch = vi.fn(async () => Response.json(replacement));
     await expect(checkPublishedRelease()).resolves.toMatchObject({ kind: 'available' });
+  });
+});
+
+describe('installed navigation shell identity', () => {
+  it('requires exactly one valid release marker inside the actual cached HTML', () => {
+    const marker = releaseShellMarker(replacement);
+    expect(readReleaseFromShell('<html><head>' + marker + '</head></html>')).toEqual(replacement);
+    expect(readReleaseFromShell('<html><head>' + releaseShellMarker(running) + '</head></html>')).toEqual(running);
+    for (const html of [
+      '<html>old build</html>',
+      marker + marker,
+      '<meta name="logbook-release" content="9.99.0 wrong-sha">',
+      '<meta name="logbook-release" content="9.99.0 ' + replacement.sha + ' extra">',
+    ]) expect(readReleaseFromShell(html)).toBeNull();
+  });
+
+  it('queries the particular installed or activated worker, verifies the response and rejects missing or changed identity', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'MessageChannel');
+    Object.defineProperty(globalThis, 'MessageChannel', { configurable: true, value: NodeMessageChannel });
+    const worker = {
+      state: 'installed' as ServiceWorkerState,
+      postMessage: vi.fn((_message: unknown, ports: MessagePort[]) => {
+        ports[0].postMessage(replacement);
+        ports[0].close();
+      }),
+    };
+    try {
+      await expect(workerMatchesRelease(worker as unknown as ServiceWorker, replacement)).resolves.toBe(false);
+      expect(worker.postMessage).not.toHaveBeenCalled();
+      await expect(workerMatchesRelease(worker as unknown as ServiceWorker, replacement, undefined, 'installed')).resolves.toBe(true);
+      expect(worker.postMessage.mock.calls[0][0]).toEqual({ type: 'LOGBOOK_RELEASE_IDENTITY' });
+      worker.state = 'activated';
+      await expect(workerMatchesRelease(worker as unknown as ServiceWorker, running)).resolves.toBe(false);
+      await expect(workerMatchesRelease(worker as unknown as ServiceWorker, replacement)).resolves.toBe(true);
+      worker.postMessage.mockImplementationOnce((_message, ports) => {
+        worker.state = 'redundant';
+        ports[0].postMessage(replacement);
+        ports[0].close();
+      });
+      await expect(workerMatchesRelease(worker as unknown as ServiceWorker, replacement)).resolves.toBe(false);
+    } finally {
+      if (descriptor) Object.defineProperty(globalThis, 'MessageChannel', descriptor);
+      else Reflect.deleteProperty(globalThis, 'MessageChannel');
+    }
+  });
+
+  it('times out and cancels an unresponsive worker without granting proof', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'MessageChannel');
+    Object.defineProperty(globalThis, 'MessageChannel', { configurable: true, value: NodeMessageChannel });
+    const worker = {
+      state: 'activated',
+      postMessage: vi.fn((_message: unknown, ports: MessagePort[]) => { ports[0].close(); }),
+    } as unknown as ServiceWorker;
+    vi.useFakeTimers();
+    try {
+      const probe = workerMatchesRelease(worker, replacement);
+      await vi.advanceTimersByTimeAsync(3000);
+      await expect(probe).resolves.toBe(false);
+      const controller = new AbortController();
+      const canceled = workerMatchesRelease(worker, replacement, controller.signal);
+      controller.abort();
+      await expect(canceled).resolves.toBe(false);
+      await expect(workerMatchesRelease(worker, replacement, controller.signal)).resolves.toBe(false);
+    } finally {
+      vi.useRealTimers();
+      if (descriptor) Object.defineProperty(globalThis, 'MessageChannel', descriptor);
+      else Reflect.deleteProperty(globalThis, 'MessageChannel');
+    }
   });
 });

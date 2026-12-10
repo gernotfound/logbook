@@ -366,7 +366,11 @@ vi.mock('idb-keyval', () => ({
 // Dedicated PWA tests unmock the real reader or supply a specific observation.
 vi.mock('../src/lib/pwaRelease', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/lib/pwaRelease')>();
-  return { ...actual, checkPublishedRelease: vi.fn(async () => ({ kind: 'unknown' as const })) };
+  return {
+    ...actual,
+    checkPublishedRelease: vi.fn(async () => ({ kind: 'unknown' as const })),
+    observePublishedRelease: vi.fn(async () => ({ kind: 'unknown' as const })),
+  };
 });
 
 // Mock the app's PWA registration boundary

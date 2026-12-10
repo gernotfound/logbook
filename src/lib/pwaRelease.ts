@@ -1,26 +1,14 @@
-export type PWARelease = Readonly<{ version: string; sha: string }>;
+import { parsePWARelease, samePWARelease, type PWARelease } from './pwaReleaseIdentity';
+export { parsePWARelease, samePWARelease, type PWARelease } from './pwaReleaseIdentity';
 export type PublishedReleaseStatus =
   | { kind: 'current' | 'available'; release: PWARelease }
   | { kind: 'unknown' };
 
-export const PUBLISHED_RELEASE_AVAILABLE_EVENT = 'logbook:pwa-release-available';
+export const PUBLISHED_RELEASE_OBSERVED_EVENT = 'logbook:pwa-release-observed';
 export const RELEASE_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 const NETWORK_TIMEOUT_MS = 8_000;
 const WORKER_REPLY_TIMEOUT_MS = 3_000;
 
-export function parsePWARelease(value: unknown): PWARelease | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const { version, sha } = value as Record<string, unknown>;
-  if (Object.keys(value).length !== 2 ||
-      typeof version !== 'string' || version.length > 100 ||
-      !/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version) ||
-      typeof sha !== 'string' || !/^(?:[a-f0-9]{40}|dev)$/.test(sha)) return null;
-  return { version, sha };
-}
-
-export function samePWARelease(a: PWARelease, b: PWARelease): boolean {
-  return a.version === b.version && a.sha === b.sha;
-}
 
 let inFlight: Promise<PublishedReleaseStatus> | undefined;
 
@@ -56,11 +44,21 @@ export function checkPublishedRelease(): Promise<PublishedReleaseStatus> {
   return inFlight;
 }
 
-/** A response comes from the specific worker's revisioned precache, not the live URL. */
+/** Publish as soon as the shared network probe settles, not after a slow native SW check. */
+export async function observePublishedRelease(): Promise<PublishedReleaseStatus> {
+  const status = await checkPublishedRelease();
+  if (status.kind !== 'unknown') {
+    window.dispatchEvent(new CustomEvent(PUBLISHED_RELEASE_OBSERVED_EVENT, { detail: status.release }));
+  }
+  return status;
+}
+
+/** A response comes from the specific worker's cached navigation shell, not the live URL. */
 export async function workerMatchesRelease(
   worker: ServiceWorker, expected: PWARelease, signal?: AbortSignal,
+  requiredState: 'activated' | 'installed' = 'activated',
 ): Promise<boolean> {
-  if (signal?.aborted || worker.state !== 'activated' || typeof MessageChannel === 'undefined') return false;
+  if (signal?.aborted || worker.state !== requiredState || typeof MessageChannel === 'undefined') return false;
   return new Promise<boolean>(resolve => {
     const channel = new MessageChannel();
     let settled = false;
@@ -76,7 +74,7 @@ export async function workerMatchesRelease(
     const timeout = setTimeout(onAbort, WORKER_REPLY_TIMEOUT_MS);
     channel.port1.onmessage = event => {
       const actual = parsePWARelease(event.data);
-      finish(Boolean(actual && samePWARelease(actual, expected) && worker.state === 'activated'));
+      finish(Boolean(actual && samePWARelease(actual, expected) && worker.state === requiredState));
     };
     channel.port1.onmessageerror = onAbort;
     signal?.addEventListener('abort', onAbort, { once: true });

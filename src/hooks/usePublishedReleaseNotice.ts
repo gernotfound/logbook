@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  checkPublishedRelease, parsePWARelease, PUBLISHED_RELEASE_AVAILABLE_EVENT,
+  checkPublishedRelease, parsePWARelease, samePWARelease, PUBLISHED_RELEASE_OBSERVED_EVENT,
   RELEASE_CHECK_INTERVAL_MS, type PWARelease,
 } from '../lib/pwaRelease';
 
@@ -45,19 +45,19 @@ export function usePublishedReleaseNotice() {
       if (event.persisted) { epoch.current++; run(true); }
     };
     const onOnline = () => { epoch.current++; run(true); };
-    const onControllerChange = () => run(true);
+    const onControllerChange = () => { epoch.current++; run(true); };
     const onManualRelease = (event: Event) => {
       const observed = parsePWARelease((event as CustomEvent<unknown>).detail);
       if (!observed) return;
       epoch.current++;
-      setRelease(observed);
+      setRelease(samePWARelease(observed, { version: __APP_VERSION__, sha: __BUILD_SHA__ }) ? null : observed);
     };
     const worker = navigator.serviceWorker;
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('online', onOnline);
     worker?.addEventListener?.('controllerchange', onControllerChange);
-    window.addEventListener(PUBLISHED_RELEASE_AVAILABLE_EVENT, onManualRelease);
+    window.addEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, onManualRelease);
     const interval = setInterval(run, RELEASE_CHECK_INTERVAL_MS);
     run();
     return () => {
@@ -68,7 +68,7 @@ export function usePublishedReleaseNotice() {
       window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('online', onOnline);
       worker?.removeEventListener?.('controllerchange', onControllerChange);
-      window.removeEventListener(PUBLISHED_RELEASE_AVAILABLE_EVENT, onManualRelease);
+      window.removeEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, onManualRelease);
     };
   }, []);
 

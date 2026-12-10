@@ -40,7 +40,7 @@ async function refreshServiceWorkerForRequiredUpdate(): Promise<boolean> {
                 resolve(activated);
             };
             const check = () => {
-                if (waiting.state === 'activated' || navigator.serviceWorker.controller === waiting) {
+                if (waiting.state === 'activated') {
                     finish(true);
                 } else if (waiting.state === 'redundant') {
                     finish(false);

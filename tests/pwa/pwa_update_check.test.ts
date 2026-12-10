@@ -147,7 +147,7 @@ describe('PWA update activation and navigation', () => {
     } finally { witness.mockRestore(); }
   });
 
-  it('waits for complete activation before asking the exact replacement for its release identity', async () => {
+  it('attests the waiting worker and rechecks its shell only after complete activation', async () => {
     const worker = new FakeServiceWorker() as FakeServiceWorker & { postMessage: ReturnType<typeof vi.fn> };
     worker.state = 'installed';
     worker.postMessage = vi.fn();
@@ -164,13 +164,56 @@ describe('PWA update activation and navigation', () => {
       Object.defineProperty(container, 'controller', { value: worker, configurable: true });
       container.dispatchEvent(new Event('controllerchange'));
       await Promise.resolve();
-      expect(witness).not.toHaveBeenCalled();
+      expect(witness).toHaveBeenCalledExactlyOnceWith(worker, expectedRelease, undefined, 'installed');
       expect(reload).not.toHaveBeenCalled();
       worker.state = 'activated';
       worker.dispatchEvent(new Event('statechange'));
       await result;
-      expect(witness).toHaveBeenCalledExactlyOnceWith(worker, expectedRelease, undefined);
+      expect(witness).toHaveBeenCalledTimes(2);
+      expect(witness).toHaveBeenLastCalledWith(worker, expectedRelease, undefined);
       expect(reload).toHaveBeenCalledOnce();
+    } finally { witness.mockRestore(); }
+  });
+
+  it('does not activate a stale waiting worker; requests a replacement and verifies it instead', async () => {
+    const stale = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState, postMessage: vi.fn() });
+    const latest = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState, postMessage: vi.fn() });
+    const active = Object.assign(new FakeServiceWorker(), { state: 'activated' as ServiceWorkerState });
+    const registration = {
+      waiting: stale, active, installing: null,
+      update: vi.fn(async () => { registration.waiting = latest; }),
+    };
+    const container = fakeContainer(registration as unknown as ServiceWorkerRegistration);
+    const expectedRelease = { version: '9.99.0', sha: 'b'.repeat(40) };
+    const reload = vi.fn();
+    const witness = vi.spyOn(pwaRelease, 'workerMatchesRelease')
+      .mockImplementation(async worker => worker === latest as unknown as ServiceWorker);
+    try {
+      const apply = applyPWAUpdate(container, reload, 1000, { expectedRelease });
+      await vi.waitFor(() => expect(latest.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' }));
+      expect(stale.postMessage).not.toHaveBeenCalled();
+      expect(registration.update).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
+      registration.active = latest;
+      latest.state = 'activated';
+      latest.dispatchEvent(new Event('statechange'));
+      await apply;
+      expect(reload).toHaveBeenCalledOnce();
+    } finally { witness.mockRestore(); }
+  });
+
+  it('does not activate an incompatible waiting worker when the published target cannot be installed', async () => {
+    const stale = Object.assign(new FakeServiceWorker(), { state: 'installed' as ServiceWorkerState, postMessage: vi.fn() });
+    const registration = { waiting: stale, active: null, installing: null, update: vi.fn(async () => undefined) };
+    const witness = vi.spyOn(pwaRelease, 'workerMatchesRelease').mockResolvedValue(false);
+    try {
+      const reload = vi.fn();
+      await expect(applyPWAUpdate(fakeContainer(registration as unknown as ServiceWorkerRegistration), reload, 1000, {
+        expectedRelease: { version: '9.99.0', sha: 'b'.repeat(40) },
+      })).rejects.toThrow('non è ancora installata');
+      expect(stale.postMessage).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+      expect(registration.update).toHaveBeenCalledOnce();
     } finally { witness.mockRestore(); }
   });
 

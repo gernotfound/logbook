@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePublishedReleaseNotice } from '../../src/hooks/usePublishedReleaseNotice';
-import { checkPublishedRelease, RELEASE_CHECK_INTERVAL_MS, type PublishedReleaseStatus } from '../../src/lib/pwaRelease';
+import { checkPublishedRelease, PUBLISHED_RELEASE_OBSERVED_EVENT, RELEASE_CHECK_INTERVAL_MS, type PublishedReleaseStatus } from '../../src/lib/pwaRelease';
 
 const release = { version: '9.99.0', sha: 'b'.repeat(40) };
 const available: PublishedReleaseStatus = { kind: 'available', release };
@@ -64,6 +64,42 @@ describe('PWA release notice lifecycle', () => {
     expect(view.result.current.release).toBeNull();
     check.mockResolvedValueOnce(available);
     await act(async () => { window.dispatchEvent(new Event('online')); });
+    expect(view.result.current.release).toEqual(release);
+  });
+
+  it('a manual current observation clears an obsolete notice and invalidates an older pending probe', async () => {
+    let finish!: (status: PublishedReleaseStatus) => void;
+    const check = vi.mocked(checkPublishedRelease);
+    check.mockResolvedValueOnce(available);
+    const view = renderHook(() => usePublishedReleaseNotice());
+    await act(async () => {});
+    expect(view.result.current.release).toEqual(release);
+    check.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    act(() => { window.dispatchEvent(new Event('online')); });
+    act(() => {
+      window.dispatchEvent(new CustomEvent(PUBLISHED_RELEASE_OBSERVED_EVENT, {
+        detail: { version: __APP_VERSION__, sha: __BUILD_SHA__ },
+      }));
+    });
+    expect(view.result.current.release).toBeNull();
+    await act(async () => { finish(available); });
+    expect(view.result.current.release).toBeNull();
+  });
+
+  it('coalesces a burst of controller and reconnect events into one trailing probe', async () => {
+    let finish!: (status: PublishedReleaseStatus) => void;
+    const check = vi.mocked(checkPublishedRelease);
+    check.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const view = renderHook(() => usePublishedReleaseNotice());
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+      worker.dispatchEvent(new Event('controllerchange'));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    expect(check).toHaveBeenCalledOnce();
+    check.mockResolvedValueOnce(available);
+    await act(async () => { finish(unknown); });
+    expect(check).toHaveBeenCalledTimes(2);
     expect(view.result.current.release).toEqual(release);
   });
 
