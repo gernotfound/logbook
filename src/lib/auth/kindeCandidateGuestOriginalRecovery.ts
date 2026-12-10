@@ -78,6 +78,9 @@ export async function recoverOriginalGuestImport({
         || proof.currentCheckpoint?.revision !== proof.d1Revision
         || proof.currentCheckpoint.comparison.kind !== 'incomplete-original'
         || account.guestKindeCompletion || account.guestKindeReconciliationBatch
+        || account.actorId !== replica.slot || replica.slot !== ack.replica.slot
+        || replica.replicaId !== ack.replica.replicaId || replica.generation !== ack.replica.generation
+        || account.consentRevision !== ack.consentRevision
         || account.cloudIntegrityFence || account.cloudflareReplicaClaim
         || account.cloudflareReplicaRetirement || account.cloudflareReplicaCancellation
         || !equal(account.data.legalConsent, legalConsent)) throw new KindeCandidateBoundaryError();

@@ -1,3 +1,4 @@
+import type { GuestOriginalRecoveryAction } from '../../lib/auth/kindeCandidateGuestOriginalRecovery';
 import { useEffect, useRef, useState } from 'react';
 import { KindeCandidateGuestReconciliationPanel } from './KindeCandidateGuestReconciliationPanel';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
@@ -297,7 +298,7 @@ export function KindeCandidateGuestTransitionGate({
 
     const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string,
         resumeForBatchId?: string, selectAccountAfterReadback = false, selectEquivalentForCheckpointDigest?: string,
-        originalImportAction?: import('../../lib/auth/kindeCandidateGuestOriginalRecovery').GuestOriginalRecoveryAction) => {
+        originalImportAction?: GuestOriginalRecoveryAction) => {
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
                 stillCurrent: current, verifyCurrentD1Checkpoint,

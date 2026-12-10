@@ -193,6 +193,71 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
+    it('requires separate original-prefix preparation, submission and readback actions before reconciling late changes', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        const historical = {
+            kind: 'guest-business-comparison-observed' as const,
+            guestCiphertextMatchesEscrow: false,
+            comparison: {
+                kind: 'business-different' as const, rootFieldsChanged: 1,
+                workouts: { additions: 0, edits: 0, removals: 0 },
+                nutritionDays: { additions: 0, edits: 0, removals: 0 },
+                unclassifiedChanges: false,
+            },
+            localAccountComparison: null,
+            historicalD1Readback: { d1Revision: 4, coverage: 'prefix' as const },
+        };
+        const checkpoint = {
+            revision: 4, documentCount: 8, checkpointDigest: 'a'.repeat(64),
+            comparison: { kind: 'incomplete-original' as const, independentGuestChanges: 0,
+                alreadyPresentInCloud: 0, conflictingGuestChanges: 0, causallyUncertainGuestChanges: 0 },
+        };
+        const batchId = 'c'.repeat(32);
+        const inspect = vi.mocked(inspectKindeGuestReconciliationCandidate)
+            .mockResolvedValueOnce({ ...historical, savedD1Checkpoint: checkpoint })
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: { ...checkpoint, revision: 5 } })
+            .mockResolvedValueOnce({ ...historical, currentD1Checkpoint: checkpoint })
+            .mockResolvedValueOnce({ ...historical, historicalD1Readback: undefined,
+                originalImportRecovery: { kind: 'staged', batchId } })
+            .mockResolvedValueOnce({ ...historical, historicalD1Readback: undefined,
+                originalImportRecovery: { kind: 'verify' } })
+            .mockResolvedValueOnce({ ...historical,
+                historicalD1Readback: { d1Revision: 5, coverage: 'complete' },
+                currentD1Checkpoint: { ...checkpoint, revision: 5,
+                    comparison: { ...checkpoint.comparison, kind: 'no-collisions', independentGuestChanges: 1 } } });
+        const reload = vi.fn();
+        mount(ISSUER, vi.fn(), reload);
+        await candidateDialog();
+        fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
+        await screen.findByText(/Ultima verifica D1 salvata/);
+        const prepareName = 'Prepara il prossimo batch del trasferimento originale';
+        const lateName = 'Prepara le modifiche ospite per la sincronizzazione';
+        expect(screen.queryByRole('button', { name: prepareName })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Verifica l’archivio D1 attuale/ }));
+        await screen.findByText(/Archivio D1 autenticato: revisione 5/);
+        expect(screen.queryByRole('button', { name: prepareName })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Verifica l’archivio D1 attuale/ }));
+        fireEvent.click(await screen.findByRole('button', { name: prepareName }));
+        const submit = await screen.findByRole('button', { name: 'Invia il batch originale preparato' });
+        expect(inspect).toHaveBeenCalledTimes(4);
+        expect(inspect.mock.calls[3]?.[0]).toMatchObject({
+            verifyCurrentD1Checkpoint: false, originalImportAction: { kind: 'stage', checkpointDigest: checkpoint.checkpointDigest },
+        });
+        expect(screen.queryByRole('button', { name: lateName })).toBeNull();
+        expect(reload).not.toHaveBeenCalled();
+        fireEvent.click(submit);
+        const verify = await screen.findByRole('button', { name: 'Verifica il trasferimento originale dopo la ricevuta' });
+        expect(inspect).toHaveBeenCalledTimes(5);
+        expect(inspect.mock.calls[4]?.[0]).toMatchObject({ originalImportAction: { kind: 'resume', batchId } });
+        expect(screen.queryByRole('button', { name: lateName })).toBeNull();
+        fireEvent.click(verify);
+        await screen.findByRole('button', { name: lateName });
+        expect(inspect.mock.calls[5]?.[0]).toMatchObject({ originalImportAction: { kind: 'verify' } });
+        expect(reload).not.toHaveBeenCalled();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
+
     it('requires a current matching checkpoint before an equivalent archive can continue without sending', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
         const historical = {
