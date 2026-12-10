@@ -188,19 +188,30 @@ function commandFiles(script) {
   return { config, files };
 }
 
-// Both real-SW journeys must be selected by exactly one Chromium shard.
-// Identity is based on file and full title, not unstable transpiled line numbers.
+// Every required real-SW journey must be selected exactly once on Chromium.
+// Full titles distinguish independent journeys sharing one spec.
 export function validateUpgradeShardAssignment(shards) {
   const failures = [];
-  for (const path of ['e2e/pwa/pwa-upgrade.spec.ts › ', 'e2e/pwa/kinde-pwa-upgrade.spec.ts › ']) {
+  for (const path of [
+    'e2e/pwa/pwa-upgrade.spec.ts › two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab',
+    'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker',
+    'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects a Kinde encrypted offline journal and replays its exact D1 receipt once',
+  ]) {
     const assigned = Object.entries(shards)
-      .flatMap(([shard, tests]) => tests.filter(test => test.startsWith(path)).map(() => shard));
+      .flatMap(([shard, tests]) => tests.filter(test => test === path).map(() => shard));
     if (assigned.length !== 1 || !/^chromium-[1-4]$/.test(assigned[0])) {
       failures.push('real PWA upgrade journey ' + path + ' requires exactly one Chromium shard; observed '
         + (assigned.join(', ') || 'none'));
     }
   }
   return failures;
+}
+
+export function validateReleaseNoticeCoverage(projectListings) {
+  const identity = 'e2e/pwa/pwa-release-notice.spec.ts › published release notice survives Safari-style restore and reconnect without navigation';
+  return ['chromium', 'mobile-safari'].flatMap(project =>
+    (projectListings[project] ?? []).filter(test => test === identity).length === 1
+      ? [] : ['PWA release notice must run exactly once in ' + project]);
 }
 
 export function validateKindeReplicaSafariCoverage(browserFiles, safariTests) {
@@ -300,6 +311,7 @@ async function verify() {
     if (project === 'chromium') failures.push(...validateUpgradeShardAssignment(shards));
   }
   failures.push(...validateKindeReplicaSafariCoverage(browserFiles, projectListings['mobile-safari']));
+  failures.push(...validateReleaseNoticeCoverage(projectListings));
   const browserSeen = [...new Set(Object.values(projectListings).flat().map(test => test.split(' › ')[0]))];
   const browserMissing = browserFiles.filter(file => !browserSeen.includes(file));
   const browserUnexpected = browserSeen.filter(file => !browserFiles.includes(file));

@@ -12,7 +12,7 @@ export function withSafariCIWorkers(args, isCI) {
 /**
  * Playwright fullyParallel can move a PWA journey between shards as tests are
  * added. The runner passes the actual --list selection and only builds the
- * second bundle for a shard containing one of the two real-SW journeys.
+ * second bundle for a shard containing a real-SW journey.
  * Without parseable --list output the decision fails closed; old hard-coded
  * shard indices are not proof that the upgrade test was selected.
  */

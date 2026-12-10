@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useAppearanceStore, type ThemePreference } from '../../store/useAppearanceStore';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
-import { checkForWaitingServiceWorker } from '../../lib/pwaUpdate';
+import { checkForAvailablePWAUpdate } from '../../lib/pwaUpdate';
 import { useDialogStore } from '../../store/useDialogStore';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
 import { TermsAndConditions } from '../../pages/TermsAndConditions';
@@ -33,22 +33,12 @@ export function KindeCandidateSettings({ management, dataExports, onBack, onClos
         if (updating) return;
         setUpdating(true);
         try {
-            if (!('serviceWorker' in navigator)) {
-                await showAlert('Il browser non supporta il controllo aggiornamenti.');
-                return;
-            }
-            const registration = await navigator.serviceWorker.getRegistration();
-            if (!registration) {
-                await showAlert('Nessun Service Worker registrato su questo dispositivo.');
-                return;
-            }
-            if (await checkForWaitingServiceWorker(registration)) {
-                // The existing application update barrier decides when reload is safe.
-                window.dispatchEvent(new Event('logbook:pwa-update-waiting'));
-                await showAlert('Aggiornamento disponibile. Segui il banner per installarlo in sicurezza.');
-            } else {
-                await showAlert('TheLogBook è aggiornato.');
-            }
+            const status = await checkForAvailablePWAUpdate();
+            await showAlert(status === 'available'
+                ? 'Aggiornamento disponibile. Segui il banner per installarlo in sicurezza.'
+                : status === 'current'
+                    ? 'TheLogBook è aggiornato.'
+                    : 'Non è stato possibile verificare la versione pubblicata. Riprova online.');
         } catch {
             await showAlert('Non è stato possibile controllare gli aggiornamenti.');
         } finally { setUpdating(false); }

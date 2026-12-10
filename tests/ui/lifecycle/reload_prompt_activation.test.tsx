@@ -14,6 +14,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { BufferedInput } from '../../../src/components/UI/BufferedInput';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import * as pwaUpdateModule from '../../../src/lib/pwaUpdate';
+import { checkPublishedRelease, observePublishedRelease, PUBLISHED_RELEASE_OBSERVED_EVENT } from '../../../src/lib/pwaRelease';
 import * as reloadBarrierModule from '../../../src/lib/sync/reloadBarrier';
 import { registerKindeCandidateReloadGuard } from '../../../src/lib/sync/kindeCandidateReloadFence';
 import { setupReloadPromptTest, teardownReloadPromptTest, mockSetNeedRefresh, mockUpdateServiceWorker } from './reloadPromptTestFixture';
@@ -213,6 +214,58 @@ describe('PWA reload activation and data barriers', () => {
 
     expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledOnce();
     expect(screen.queryByText(/Sessione cambiata/i)).toBeNull();
+  });
+
+  test('a native waiting signal also resolves the latest published release before activation', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
+    const target = { version: '9.99.0', sha: 'b'.repeat(40) };
+    vi.mocked(observePublishedRelease).mockResolvedValueOnce({ kind: 'available', release: target });
+    vi.mocked(useRegisterSW).mockReturnValue({
+      needRefresh: [true, mockSetNeedRefresh],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    });
+    render(<ReloadPrompt />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledExactlyOnceWith(
+      navigator.serviceWorker, expect.any(Function), undefined, expect.objectContaining({ expectedRelease: target }),
+    );
+  });
+
+  test('an independently discovered release is refreshed on click and the progress/error survives a current observation', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
+    const oldTarget = { version: '9.98.0', sha: 'a'.repeat(40) };
+    const latest = { version: '9.99.0', sha: 'b'.repeat(40) };
+    vi.mocked(checkPublishedRelease).mockResolvedValueOnce({ kind: 'available', release: oldTarget });
+    vi.mocked(observePublishedRelease).mockResolvedValueOnce({ kind: 'available', release: latest });
+    vi.mocked(useRegisterSW).mockReturnValue({
+      needRefresh: [false, mockSetNeedRefresh],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    });
+    let fail!: (error: Error) => void;
+    vi.mocked(pwaUpdateModule.applyPWAUpdate).mockImplementationOnce(() =>
+      new Promise<void>((_resolve, reject) => { fail = reject; }));
+    render(<ReloadPrompt />);
+    await act(async () => {});
+    expect(screen.getByText(/Versione 9\.98\.0 pubblicata/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledWith(
+      navigator.serviceWorker, expect.any(Function), undefined, expect.objectContaining({ expectedRelease: latest }),
+    );
+    act(() => {
+      window.dispatchEvent(new CustomEvent(PUBLISHED_RELEASE_OBSERVED_EVENT, {
+        detail: { version: __APP_VERSION__, sha: __BUILD_SHA__ },
+      }));
+    });
+    expect(screen.getByRole('button', { name: /Aggiorna/i })).toHaveProperty('disabled', true);
+    await act(async () => { fail(new Error('Release sostituita')); });
+    expect(screen.getByText('Release sostituita')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Chiudi notifica' }));
+    expect(screen.queryByText('Release sostituita')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Aggiorna/i })).toBeNull();
   });
 
   test('a Kinde fitness realm with unreadable ciphertext blocks the real PWA button on an otherwise empty login page', async () => {

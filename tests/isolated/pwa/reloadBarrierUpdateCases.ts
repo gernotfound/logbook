@@ -174,7 +174,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         expect(reload).toHaveBeenCalledOnce();
     });
 
-    it('waits for delayed activation of the targeted offline worker before reloading', async () => {
+    it('waits for complete activation even if the targeted offline worker already controls the page', async () => {
         const worker = Object.assign(new EventTarget(), {
             state: 'installed' as ServiceWorkerState,
             postMessage: vi.fn(),
@@ -182,7 +182,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         const onControllerChange = vi.fn();
         const container = Object.assign(new EventTarget(), {
             getRegistration: vi.fn(async () => ({ waiting: worker })),
-            controller: null,
+            controller: null as typeof worker | null,
         });
         const removeWorkerListener = vi.spyOn(worker, 'removeEventListener');
         const removeControllerListener = vi.spyOn(container, 'removeEventListener');
@@ -194,7 +194,13 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' }));
         expect(reload).not.toHaveBeenCalled();
 
-        // Activation can complete after postMessage even with no previous controller.
+        worker.state = 'activating';
+        container.controller = worker;
+        container.dispatchEvent(new Event('controllerchange'));
+        await Promise.resolve();
+        expect(reload).not.toHaveBeenCalled();
+
+        // Control alone does not prove that the activate event finished.
         worker.state = 'activated';
         worker.dispatchEvent(new Event('statechange'));
         await pending;
@@ -202,7 +208,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         expect(reload).toHaveBeenCalledOnce();
         expect(removeWorkerListener).toHaveBeenCalledWith('statechange', expect.any(Function));
         expect(removeControllerListener).toHaveBeenCalledWith('controllerchange', expect.any(Function));
-        expect(onControllerChange).not.toHaveBeenCalled();
+        expect(onControllerChange).toHaveBeenCalledOnce();
     });
 
     it('does not trust an offline waiting worker until it actually activates', async () => {

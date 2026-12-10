@@ -247,7 +247,7 @@ const releaseWorkflow = readFileSync(new URL('../../.github/workflows/cloudflare
 function releaseShellSmoke(shortcut, targetPath = '/') {
   const beginning = shortcut
     ? '          shortcut_verified=false'
-    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js "${workbox_paths[@]}"; do';
+    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /version.json /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js "${workbox_paths[@]}"; do';
   const ending = shortcut ? '\n          # Missing static resources' : '\n          done';
   const start = releaseWorkflow.indexOf(beginning);
   assert.notEqual(start, -1, 'release smoke entry point must exist');
@@ -416,6 +416,23 @@ void test('release checks optional Workbox runtime bytes, MIME and no-store', as
   ], false, '/workbox-synthetic.js');
   assert.equal(result.code, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /Missing no-store on verified public asset: \/workbox-synthetic.js/);
+});
+
+void test('network release metadata requires exact bytes, JSON MIME and no-store', async () => {
+  const path = '/version.json';
+    const good = await runReleaseShellSmoke([
+      { status: 200, mime: 'application/json', body: 'synthetic-icon-bytes' },
+    ], false, path);
+    assert.equal(good.code, 0, good.stdout + good.stderr);
+    assert.deepEqual(good.urls, [path]);
+    for (const response of [
+      { status: 200, mime: 'application/json', body: 'different-release' },
+      { status: 200, mime: 'text/html', body: 'synthetic-icon-bytes' },
+      { status: 200, mime: 'application/json', body: 'synthetic-icon-bytes', cacheControl: null },
+    ]) {
+      const failure = await runReleaseShellSmoke([response], false, path);
+      assert.equal(failure.code, 1, failure.stdout + failure.stderr);
+    }
 });
 
 void test('release bootstrap CSS fails closed on wrong MIME even if all bytes match', async () => {

@@ -128,3 +128,58 @@ test('two real PWA builds wait, reject unsafe reload, then activate without losi
   await expect(page.getByText(exercise, { exact: true })).toBeVisible();
   await expect(background.locator('html')).toHaveAttribute('data-upgrade-realm', 'previous');
 });
+
+test('network release detects a stale signed-out tab even after another tab activated the new worker', async ({ page, context, upgradeServer }) => {
+  test.setTimeout(60_000);
+  const background = await context.newPage();
+  for (const tab of [page, background]) {
+    await tab.goto('/');
+    await expect(tab.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+    await tab.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+    await tab.evaluate(() => { document.documentElement.dataset.upgradeRealm = 'previous'; });
+  }
+  await page.bringToFront();
+  const previous = await page.evaluate(async () => (await fetch('/version.json', { cache: 'no-store' })).json());
+  expect(previous.version).not.toContain('-e2e-next');
+  const previousMarker = previous.version + ' ' + previous.sha;
+  await expect(page.locator('meta[name="logbook-release"]')).toHaveAttribute('content', previousMarker);
+  await expect(background.locator('meta[name="logbook-release"]')).toHaveAttribute('content', previousMarker);
+  const nextVersion = process.env.LOGBOOK_E2E_NEXT_VERSION;
+  expect(nextVersion).toBeTruthy();
+
+  upgradeServer.useNextBuild();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page.getByText('Versione ' + nextVersion + ' pubblicata.', { exact: false })).toBeVisible();
+  const published = await page.evaluate(async () => (await fetch('/version.json', { cache: 'no-store' })).json());
+  expect(published).toMatchObject({ version: nextVersion });
+  const publishedMarker = published.version + ' ' + published.sha;
+  await page.getByRole('button', { name: 'Aggiorna applicazione' }).click();
+  await expect.poll(async () => ({
+    oldDocument: await page.locator('html').getAttribute('data-upgrade-realm'),
+    updateErrors: await page.locator('.reload-prompt-toast p[role="alert"]').allTextContents(),
+  })).toEqual({ oldDocument: null, updateErrors: [] });
+  await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+
+  await expect(page.locator('meta[name="logbook-release"]')).toHaveAttribute('content', publishedMarker);
+  await background.bringToFront();
+  await expect(background.locator('meta[name="logbook-release"]')).toHaveAttribute('content', previousMarker);
+  await expect(background.locator('html')).toHaveAttribute('data-upgrade-realm', 'previous');
+  await expect.poll(() => background.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting))).toBe(false);
+  await expect(background.getByText('Nuova versione disponibile', { exact: true })).toBeVisible();
+  await background.getByRole('button', { name: 'Chiudi notifica' }).click();
+  await background.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(background.getByText('Versione ' + nextVersion + ' pubblicata.', { exact: false })).toBeVisible();
+
+  await context.setOffline(true);
+  expect(await background.evaluate(async () => {
+    try { await fetch('/version.json', { cache: 'no-store' }); return false; }
+    catch { return true; }
+  })).toBe(true);
+  await context.setOffline(false);
+  await expect(background.locator('html')).toHaveAttribute('data-upgrade-realm', 'previous');
+  await background.getByRole('button', { name: 'Aggiorna applicazione' }).click();
+  await expect(background.locator('html')).not.toHaveAttribute('data-upgrade-realm', 'previous');
+  await expect(background.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+  await expect(background.locator('meta[name="logbook-release"]')).toHaveAttribute('content', publishedMarker);
+  await expect(background.getByText('Nuova versione disponibile', { exact: true })).toHaveCount(0);
+});

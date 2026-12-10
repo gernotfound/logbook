@@ -18,6 +18,13 @@ export const test = base.extend<{ upgradeServer: UpgradeServer }>({
     const server = createServer((incoming, outgoing) => {
       // Forward paths only to the two validated loopback previews. Neither an
       // absolute request URL nor a Host header can select an external target.
+      if (incoming.url === '/api/auth/session' && incoming.method === 'POST') {
+        // Serve the real signed-out HTTP contract on the loopback origin.
+        // Playwright routing cannot reliably intercept a controlled page.
+        outgoing.writeHead(401, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+          .end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
       if (!incoming.url?.startsWith('/') || incoming.url.startsWith('//')
         || (incoming.method !== 'GET' && incoming.method !== 'HEAD')) {
         outgoing.writeHead(400).end();
