@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import erasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { createKindeErasureProviderRuntime } from '../../cloudflare/jobs/kinde-erasure-provider-runtime.mjs';
@@ -135,6 +136,21 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
     KINDE_ERASURE_KEY_B64: Buffer.alloc(32, 7).toString('base64'),
     KINDE_ERASURE_KEY_ID: 'synthetic-v1',
   };
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const unrelated = await generateKeyPair('RS256');
+  const keySet = createLocalJWKSet({ keys: [
+    { ...await exportJWK(publicKey), kid: 'management-fixture', alg: 'RS256', use: 'sig' },
+  ] });
+  const now = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: config.KINDE_ISSUER, aud: [config.KINDE_ISSUER + '/api'],
+    azp: config.KINDE_MANAGEMENT_CLIENT_ID, gty: ['client_credentials'],
+    scope: 'delete:users read:users', scp: ['read:users', 'delete:users'],
+    iat: now - 1, exp: now + 3600,
+  };
+  const signToken = (changes = {}, signer = privateKey) => new SignJWT({ ...claims, ...changes })
+    .setProtectedHeader({ alg: 'RS256', kid: 'management-fixture' }).sign(signer);
+  const validToken = await signToken();
   let calls = 0;
   const get = async (request) => {
     calls += 1;
@@ -146,10 +162,10 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
     assert.equal(params.get('audience'), config.KINDE_ISSUER + '/api');
     assert.equal(params.get('grant_type'), 'client_credentials');
     assert.equal(params.get('scope'), 'read:users delete:users');
-    return Response.json({ token_type: 'Bearer', scope: 'delete:users read:users',
-      expires_in: 3600, access_token: 'synthetic.scoped.token' });
+    // The documented successful Kinde envelope does not require scope.
+    return Response.json({ token_type: 'Bearer', expires_in: 3600, access_token: validToken });
   };
-  const runtime = await createKindeErasureProviderRuntime(config, get);
+  const runtime = await createKindeErasureProviderRuntime(config, get, keySet);
   assert.equal(calls, 0);
   const subject = 'kp_synthetic-provider-only';
   const uid = await deriveKindeOwnerId(config.KINDE_ISSUER, subject);
@@ -157,16 +173,32 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
   const enrolled = createKindeErasureTargetCodec({ issuer: config.KINDE_ISSUER,
     keyId: config.KINDE_ERASURE_KEY_ID, key });
   assert.equal(await runtime.codec.open(uid, await enrolled.seal({ uid, subject })), subject);
-  assert.equal(await runtime.accessToken(), 'synthetic.scoped.token');
+  assert.equal(await runtime.accessToken(), validToken);
   assert.equal(calls, 1);
+  const acceptedWithScope = await createKindeErasureProviderRuntime(config, async () =>
+    Response.json({ token_type: 'Bearer', expires_in: 3600, access_token: validToken,
+      scope: 'read:users delete:users' }), keySet);
+  assert.equal(await acceptedWithScope.accessToken(), validToken);
+  const envelope = { token_type: 'Bearer', expires_in: 3600, access_token: validToken };
   for (const body of [
-    { token_type: 'Bearer', scope: 'read:users', expires_in: 3600, access_token: 'token' },
-    { token_type: 'Bearer', scope: 'read:users delete:users update:users', expires_in: 3600, access_token: 'token' },
-    { token_type: 'Bearer', scope: 'read:users delete:users', expires_in: 30, access_token: 'token' },
-    { token_type: 'Bearer', scope: '', expires_in: 3600, access_token: 'token' },
-    { token_type: 'Bearer', scope: 'read:users delete:users', expires_in: 3600, access_token: 'header\ninjection' },
+    { ...envelope, scope: 'read:users' },
+    { ...envelope, scope: 'read:users delete:users update:users' },
+    { ...envelope, expires_in: 30 },
+    { ...envelope, scope: '' },
+    { ...envelope, access_token: 'header\ninjection' },
+    { ...envelope, access_token: await signToken({}, unrelated.privateKey) },
+    ...await Promise.all([
+      { scope: 'read:users' }, { scope: 'read:users delete:users update:users' },
+      { scope: 'read:users read:users' }, { scope: undefined },
+      { azp: 'another-application' }, { iss: 'https://other.kinde.com' },
+      { aud: [config.KINDE_ISSUER + '/api/v1'] },
+      { aud: [...claims.aud, 'https://unrelated.invalid/api'] },
+      { gty: ['authorization_code'] }, { gty: ['client_credentials', 'authorization_code'] },
+      { org_code: 'org_fixture' }, { exp: now - 30 }, { iat: now + 60 },
+      { exp: undefined }, { iat: undefined },
+    ].map(async change => ({ ...envelope, access_token: await signToken(change) }))),
   ]) {
-    const bad = await createKindeErasureProviderRuntime(config, async () => Response.json(body));
+    const bad = await createKindeErasureProviderRuntime(config, async () => Response.json(body), keySet);
     await assert.rejects(bad.accessToken(), /kinde-erasure-provider-token-unavailable/);
   }
   for (const response of [
@@ -176,7 +208,7 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
     Response.json({ token_type: 'Bearer', scope: 'read:users delete:users',
       expires_in: 3600, access_token: 'a'.repeat(8193) }),
   ]) {
-    const bad = await createKindeErasureProviderRuntime(config, async () => response);
+    const bad = await createKindeErasureProviderRuntime(config, async () => response, keySet);
     await assert.rejects(bad.accessToken(), /kinde-erasure-provider-token-unavailable/);
   }
   for (const invalid of [

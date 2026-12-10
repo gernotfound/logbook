@@ -1,3 +1,4 @@
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { validKindeIssuer } from '../auth/kinde-owner-id.mjs';
 import { createKindeErasureKeyring } from './kinde-erasure-keyring.mjs';
 import { boundedKindeManagementJson } from './kinde-management-json.mjs';
@@ -6,7 +7,12 @@ const MANAGEMENT_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.kinde\.com$/;
 const TOKEN_SCOPE = 'read:users delete:users';
 const MAX_TOKEN_RESPONSE_BYTES = 8192;
 
-async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl }) {
+function exactManagementScopes(scope) {
+  const values = typeof scope === 'string' ? scope.split(/\s+/).filter(Boolean) : [];
+  return values.length === 2 && ['read:users', 'delete:users'].every(value => values.includes(value));
+}
+
+async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl, keySet }) {
   const request = new Request(issuer + '/oauth2/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
@@ -18,14 +24,30 @@ async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl
   try { response = await fetchImpl(request); } catch { throw new Error('kinde-erasure-provider-token-unavailable'); }
   try {
     const token = await boundedKindeManagementJson(response, MAX_TOKEN_RESPONSE_BYTES, request.signal);
-    // Kinde's token endpoint returns the requested scope subset. An M2M
-    // credential with extra authority must not enter the deletion worker.
-    const scopes = typeof token?.scope === 'string' ? token.scope.split(/\s+/).filter(Boolean) : [];
     if (token?.token_type !== 'Bearer' || !Number.isSafeInteger(token.expires_in)
-      || token.expires_in < 60 || scopes.length !== 2
-      || !['read:users', 'delete:users'].every(scope => scopes.includes(scope))
-      || typeof token.access_token !== 'string' || token.access_token.length > 8192
-      || !/^[A-Za-z0-9._~-]+$/.test(token.access_token)) throw new Error('invalid-token');
+      || token.expires_in < 60 || typeof token.access_token !== 'string' || token.access_token.length > 8192
+      || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token.access_token)) {
+      throw new Error('invalid-token');
+    }
+    // Kinde documents the granted permissions in the signed Management
+    // JWT. The token response's optional scope field alone is not proof.
+    // Use the Management API audience (/api), not its REST path (/api/v1).
+    const audience = issuer + '/api';
+    const keys = keySet ?? createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'), {
+      timeoutDuration: 3000, cooldownDuration: 30000, cacheMaxAge: 600000,
+    });
+    const { payload } = await jwtVerify(token.access_token, keys, {
+      issuer, audience, algorithms: ['RS256'], clockTolerance: 5,
+    });
+    const now = Math.floor(Date.now() / 1000);
+    const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+    if (payload.azp !== clientId || audiences.length !== 1 || audiences[0] !== audience
+      || !Array.isArray(payload.gty) || payload.gty.length !== 1 || payload.gty[0] !== 'client_credentials'
+      || payload.org_code !== undefined || !exactManagementScopes(payload.scope)
+      || (Object.hasOwn(token, 'scope') && !exactManagementScopes(token.scope))
+      || !Number.isSafeInteger(payload.iat) || !Number.isSafeInteger(payload.exp)
+      || payload.iat > now + 5 || payload.exp <= now || payload.exp <= payload.iat
+      || request.signal.aborted) throw new Error('invalid-token');
     return token.access_token;
   } catch { throw new Error('kinde-erasure-provider-token-unavailable'); }
 }
@@ -37,8 +59,9 @@ async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl
  * neither is present in the Production manifest.
  * @param {any} env
  * @param {typeof fetch} [fetchImpl]
+ * @param {((header: import('jose').JWSHeaderParameters, token: import('jose').FlattenedJWSInput) => Promise<CryptoKey | Uint8Array>) | undefined} [keySet]
  */
-export async function createKindeErasureProviderRuntime(env, fetchImpl = fetch) {
+export async function createKindeErasureProviderRuntime(env, fetchImpl = fetch, keySet) {
   const issuer = env?.KINDE_ISSUER;
   const clientId = env?.KINDE_MANAGEMENT_CLIENT_ID;
   const clientSecret = env?.KINDE_MANAGEMENT_CLIENT_SECRET;
@@ -54,5 +77,5 @@ export async function createKindeErasureProviderRuntime(env, fetchImpl = fetch) 
   try { codec = await createKindeErasureKeyring(issuer, env, false); }
   catch { throw new Error('kinde-erasure-provider-config-unavailable'); }
   return { issuer, codec, fetchImpl,
-    accessToken: () => scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl }) };
+    accessToken: () => scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl, keySet }) };
 }
