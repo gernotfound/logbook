@@ -20,6 +20,7 @@ jobs:
   bootstrap:
     name: Provision only absent private unscheduled erasure Worker
     if: github.ref == 'refs/heads/main'
+    environment: cloudflare-worker-provisioning
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -62,7 +63,7 @@ jobs:
       - name: Deploy only private unscheduled Worker
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          apiToken: ${{ secrets.CLOUDFLARE_WORKER_PROVISION_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: '4.159.0'
           command: deploy --config cloudflare/jobs/wrangler.isolated.jsonc
