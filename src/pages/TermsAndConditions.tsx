@@ -29,7 +29,8 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
             onClick={onClose}
             aria-label="Chiudi termini"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
+            <span>Chiudi</span>
           </button>
         </div>
 

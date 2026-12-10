@@ -128,22 +128,22 @@ function KindeInstallEntry() {
 }
 
 function KindeEntryLegalLinks() {
-    const [document, setDocument] = useState<'privacy' | 'terms' | null>(null);
+    const [legalDocument, setLegalDocument] = useState<'privacy' | 'terms' | null>(null);
     const open = (event: MouseEvent<HTMLAnchorElement>, target: 'privacy' | 'terms') => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
-        setDocument(target);
+        setLegalDocument(target);
     };
     return (
         <nav aria-label="Documenti legali" className="auth-legal-links">
             <a href="/privacy" aria-haspopup="dialog" onClick={event => open(event, 'privacy')}>Informativa sulla privacy</a>
             <a href="/terms" aria-haspopup="dialog" onClick={event => open(event, 'terms')}>Termini e condizioni</a>
-            {document && createPortal(
-                document === 'privacy'
-                    ? <PrivacyPolicy onClose={() => setDocument(null)} />
-                    : <TermsAndConditions onClose={() => setDocument(null)} />,
-                window.document.body,
+            {legalDocument && createPortal(
+                legalDocument === 'privacy'
+                    ? <PrivacyPolicy onClose={() => setLegalDocument(null)} />
+                    : <TermsAndConditions onClose={() => setLegalDocument(null)} />,
+                document.body,
             )}
         </nav>
     );

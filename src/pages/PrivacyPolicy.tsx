@@ -28,7 +28,8 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             onClick={onClose}
             aria-label="Chiudi informativa"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
+            <span>Chiudi</span>
           </button>
         </div>
 
