@@ -286,6 +286,10 @@ void test('duplicate or late write does not undo a durable independent deny', as
     await enrollIndependentOwner(fenceDb, 'owner-a');
     ledger.prepare(`UPDATE recovery_owner_fences SET status='active',
       consent_revision=1,change_seq=2 WHERE uid='owner-a'`).run();
+    // A prepared sealed registry must not publish a live withdrawal.
+    await rejected(armIndependentHealthWithdrawal(fenceDb, a));
+    assert.equal(fence(ledger, 'owner-a').status, 'active');
+    ledger.prepare("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1").run();
     const blocked = await armIndependentHealthWithdrawal(fenceDb, a);
     assert.equal(blocked.status, 'blocked');
     assert.deepEqual(await armIndependentHealthWithdrawal(fenceDb, a), blocked);
@@ -294,7 +298,11 @@ void test('duplicate or late write does not undo a durable independent deny', as
       SET status='active',change_seq=4 WHERE uid='owner-a'`).run(),
       /recovery-fence-regression/);
     assert.equal(fence(ledger, 'owner-a').status, 'blocked');
-    ledger.prepare("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1").run();
+    ledger.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
+    await rejected(armIndependentHealthWithdrawal(fenceDb, a, 2));
+    ledger.prepare("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1").run();
+    await rejected(armIndependentHealthWithdrawal(fenceDb, a, 2));
+    assert.equal(fence(ledger, 'owner-a').change_seq, 3);
     await rejected(requireIndependentOwnerFence(fenceDb, a));
     await rejected(requireIndependentOwnerFence(fenceDb,
       { ...a, uid: 'owner-b' }, 'rights'));

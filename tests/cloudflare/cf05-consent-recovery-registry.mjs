@@ -148,3 +148,128 @@ void test('CF-08 active status cannot publish an old consent proof across Recove
     assert.equal(count(f.sqlite, 'health_consent_acceptances'), 1);
   } finally { f.close(); }
 });
+
+void test('CF-08 sealed Recovery refuses new withdrawal decisions and job creation', async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+    f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+    assert.equal((await call(f, '/v1/consent/withdraw', { body: withdrawal })).status, 503);
+    assert.equal(count(f.sqlite, 'health_erasure_jobs'), 0);
+    assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status, 'active');
+    assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'active');
+  } finally { f.close(); }
+});
+
+void test('CF-08 a withdrawal cannot cross seal/reopen at a decision, job or receipt boundary', async () => {
+  for (const stage of ['before-deny', 'after-deny', 'after-job', 'after-promotion', 'before-receipt']) {
+    const f = await fixture();
+    try {
+      assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+      let interrupted = false;
+      const reopen = () => {
+        assert.equal(interrupted, false, stage);
+        interrupted = true;
+        reopenRegistry(f);
+      };
+      // Execute the real statements; inspect committed state independently.
+      const withRecoverySession = f.recoveryDb.withSession.bind(f.recoveryDb);
+      f.env.RECOVERY_DB = { withSession(mode) {
+        const session = withRecoverySession(mode);
+        return { prepare(sql) {
+          const statement = session.prepare(sql);
+          if (!sql.includes('UPDATE recovery_owner_fences SET')) return statement;
+          return { bind(...args) {
+            const bound = statement.bind(...args);
+            return { async first() {
+              if (stage === 'before-deny' && args[0] === 'blocked' && !interrupted) reopen();
+              const row = await bound.first();
+              if (!interrupted && ((stage === 'after-deny' && args[0] === 'blocked')
+                || (stage === 'after-promotion' && args[0] === 'withdrawn'))) {
+                assert.equal(row?.uid, f.uid);
+                reopen();
+              }
+              return row;
+            } };
+          } };
+        } };
+      } };
+      const prepare = f.db.prepare.bind(f.db);
+      let pendingReads = 0;
+      f.db.prepare = sql => {
+        const statement = prepare(sql);
+        if (stage === 'after-job' && sql.includes('INSERT INTO health_erasure_jobs')) {
+          return { bind(...args) {
+            const bound = statement.bind(...args);
+            return { async run() {
+              const result = await bound.run();
+              assert.equal(result.meta.changes, 1);
+              reopen();
+              return result;
+            } };
+          } };
+        }
+        if (stage === 'before-receipt' && sql.includes('SELECT j.status, j.requested_at_ms')) {
+          return { bind(...args) {
+            const bound = statement.bind(...args);
+            return { async first() {
+              const row = await bound.first();
+              if (++pendingReads === 2) {
+                assert.equal(row?.status, 'pending');
+                reopen();
+              }
+              return row;
+            } };
+          } };
+        }
+        return statement;
+      };
+      const denied = await call(f, '/v1/consent/withdraw', { body: withdrawal });
+      assert.equal(interrupted, true, stage);
+      assert.equal(denied.status, 503, stage);
+      assert.equal('deletionStatus' in denied.body, false, stage);
+      const expectedJobs = ['before-deny', 'after-deny'].includes(stage) ? 0 : 1;
+      assert.equal(count(f.sqlite, 'health_erasure_jobs'), expectedJobs, stage);
+      assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status,
+        expectedJobs ? 'withdrawn' : 'active', stage);
+      const floor = f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status;
+      assert.equal(floor, stage === 'before-deny' ? 'active'
+        : ['after-promotion', 'before-receipt'].includes(stage) ? 'withdrawn' : 'blocked', stage);
+      f.env.RECOVERY_DB = f.recoveryDb;
+      f.db.prepare = prepare;
+      // A fresh authorized server call may reconcile a durable decision in
+      // the new generation; the browser never auto-replays an ambiguous POST.
+      const resumed = await call(f, '/v1/consent/withdraw', { body: withdrawal });
+      assert.equal(resumed.status, 200, stage);
+      assert.equal(count(f.sqlite, 'health_erasure_jobs'), 1, stage);
+      assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'withdrawn', stage);
+    } finally { f.close(); }
+  }
+});
+
+void test('CF-08 lost withdrawal response requires the job and independent deny on the read-only status path', async () => {
+  const f = await fixture();
+  const stale = await fixture();
+  try {
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+    assert.equal((await call(stale, '/v1/consent/initial', { body: acceptance })).status, 200);
+    f.registry.exec(`CREATE TRIGGER synthetic_no_withdrawal_promotion BEFORE UPDATE ON recovery_owner_fences
+      WHEN NEW.status='withdrawn' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`);
+    assert.equal((await call(f, '/v1/consent/withdraw', { body: withdrawal })).status, 503);
+    assert.equal(count(f.sqlite, 'health_erasure_jobs'), 1);
+    const before = f.registry.prepare('SELECT status,change_seq FROM recovery_owner_fences').get();
+    assert.equal(before.status, 'blocked');
+    assert.equal((await call(f, '/v1/consent/status')).body.status, 'withdrawn');
+    assert.deepEqual(f.registry.prepare('SELECT status,change_seq FROM recovery_owner_fences').get(), before);
+    // The earlier independent image has the same generation but no deny.
+    f.env.RECOVERY_DB = stale.recoveryDb;
+    const rejected = await call(f, '/v1/consent/status');
+    assert.equal(rejected.status, 503);
+    assert.equal('revision' in rejected.body, false);
+    assert.equal(count(f.sqlite, 'health_erasure_jobs'), 1);
+    f.env.RECOVERY_DB = f.recoveryDb;
+    f.registry.exec('DROP TRIGGER synthetic_no_withdrawal_promotion');
+    assert.equal((await call(f, '/v1/consent/withdraw', { body: withdrawal })).status, 200);
+    assert.equal((await call(f, '/v1/consent/status')).body.status, 'withdrawn');
+  } finally { stale.close(); f.close(); }
+});

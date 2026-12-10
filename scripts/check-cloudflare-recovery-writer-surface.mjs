@@ -89,7 +89,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'api/cloud-key-store.mjs': [1716309452, 2124299501, 509634687, 2177081405, 578205677],
-  'api/consent-worker.mjs': [4190892668, 2514405377, 4207038267, 3116791719, 3475657293],
+  'api/consent-worker.mjs': [3308058845, 3444093232, 4284780701, 232360385, 3607875188],
   'api/d1-document-store.mjs': [4103704490, 1420064964, 2554729451, 2976636237, 3559564750],
   'api/logout-worker.mjs': [2417383785, 2893395673, 646379592, 628387361, 4125965675],
   'api/replica-maintenance.mjs': [3610756023, 2075434088, 1768733144, 2977447152, 2974641144],
@@ -117,7 +117,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'jobs/kinde-inactivity-enqueue-scheduler.mjs': [3608495967, 3668388300, 3748840061, 1066959328, 2921767624],
   'jobs/kinde-inactivity-enqueue.mjs': [3520604112, 3551329455, 2581245728, 3856013532, 3097494097],
   'recovery/account-erasure-denials.mjs': [1440689189, 1343883292, 321457535, 232550618, 7125852],
-  'recovery/independent-owner-fence.mjs': [4056692775, 2190203961, 1053406040, 136729015, 3324770266],
+  'recovery/independent-owner-fence.mjs': [1238659079, 4005984757, 2573758451, 3591028690, 2649789861],
   'recovery/runtime-sync-fence.mjs': [3044497407, 1346759169, 4252398593, 285659434, 1231462139],
   'recovery/terminal-erasure-cutoff.mjs': [896059329, 2293893703, 30828955, 3685355061, 3097573905],
 });
