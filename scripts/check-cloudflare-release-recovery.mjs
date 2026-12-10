@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { inspectIdentityRecoveryPhase } from './check-cloudflare-recovery-phase-d1.mjs';
 import { verifyPrivateWorkerBindings } from './verify-cloudflare-api-provider.mjs';
 import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-provider.mjs';
+import { erasureProviderReadbackDiagnostic } from './verify-cloudflare-erasure-provider.mjs';
 import { verifyRecoveryPinAttestation } from './verify-cloudflare-recovery-pin-attestation.mjs';
 
 export async function verifyReleaseRecovery({ target, beforeWorkerDeploy = false,
@@ -90,10 +91,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       target, beforeWorkerDeploy: option === '--before-worker-deploy',
     });
     console.log('Cloudflare release readback verified: ' + result.phase + ' (' + result.readback + ')');
-  } catch {
-    // Invalid environment values and provider responses can contain sensitive
-    // metadata. Keep the release log categorical.
-    console.error('Cloudflare release readback failed: check Recovery pin evidence, credentials and active bindings');
+  } catch (error) {
+    // Only the erasure verifier's typed categorical diagnostic is safe.
+    const diagnostic = erasureProviderReadbackDiagnostic(error);
+    console.error('Cloudflare release readback failed: check Recovery pin evidence, credentials and active bindings'
+      + (diagnostic ? ' (' + diagnostic + ')' : ''));
     process.exitCode = 1;
   }
 }

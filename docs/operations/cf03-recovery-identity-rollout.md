@@ -139,7 +139,7 @@ della chiave pubblica e del minimo richiedono evidenze indipendenti.
 La fase `inert` non richiede né genera una firma.
 
 Per `inert` sono richiesti `sealed/generation=1` e l'assenza del valore
-di generazione atteso. Per le fasi successive sono richiesti `open`,
+di generazione atteso, nonché il runner CF-06 già provisionato e dormiente (soli binding D1 attesi, nessun cron, route, flag o secret). Per le fasi successive sono richiesti `open`,
 generazione esatta e avanzata rispetto alla baseline `sealed/1`. Il programma
 effettua una `SELECT` prima delle prove Worker e un'altra `SELECT` dopo.
 Ciascuna lettura include, nella stessa istruzione SQL, modalità/generazione,

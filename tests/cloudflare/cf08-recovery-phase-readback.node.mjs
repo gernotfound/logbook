@@ -58,10 +58,16 @@ function fixture({ first = sealed, second = first, status = 200,
     assert.equal(args.requireConfiguredOAuth, true);
     assert.equal(args.request, request);
   };
+  const verifyErasure = async args => {
+    events.push('Erasure');
+    assert.equal(args.bearer, 'synthetic-worker-read');
+    assert.equal(args.generation, undefined);
+    assert.equal(args.request, request);
+  };
   const params = {
     account: 'a'.repeat(32),
     workerToken: 'synthetic-worker-read', d1ReadToken: 'synthetic-d1-read',
-    request, verifyApi, verifyKinde,
+    request, verifyApi, verifyKinde, verifyErasure,
   };
   return { params, events };
 }
@@ -78,7 +84,8 @@ void test('baseline and every planned phase require matching independent expecta
     assert.equal(status.operationalReadiness, 'not-attested');
     assert.ok(status.limitations.includes('external-pin-authenticity'));
     assert.equal(events[0], 'D1-1');
-    assert.deepEqual(events.slice(1, 3).sort(), ['API', 'Kinde']);
+    assert.deepEqual(events.slice(1, -1).sort(),
+      phase === 'inert' ? ['API', 'Erasure', 'Kinde'] : ['API', 'Kinde']);
     assert.equal(events.at(-1), 'D1-2');
     assert.equal(events.filter(x => x.startsWith('D1')).length, 2);
   }
@@ -251,7 +258,8 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
   apiAdmission = [], gateAdmission = [], apiActiveAdmission = apiAdmission,
   kindeLifecycle = apiAdmission.length > 0 && gateAdmission.length > 0,
   omitLifecycleBinding = '', plaintextBinding = '', runnerGeneration = pin,
-  runnerCrons = lifecycleCrons, runnerPublic = false, runnerDb = appDb,
+  runnerDormant = !kindeLifecycle,
+  runnerCrons = runnerDormant ? [] : lifecycleCrons, runnerPublic = false, runnerDb = appDb,
   inactivity = [{ singleton: 1, mode: 'enabled', generation: 2 }], lastInactivity = inactivity } = {}) {
   const calls = [];
   let queryCount = 0;
@@ -284,11 +292,11 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
         text('CF06_MANUAL_DELETION_ENABLED', 'enabled'), text('CF06_KINDE_WEBHOOK_ENABLED', 'enabled'),
         secret('KINDE_ERASURE_KEY_ID'), secret('KINDE_ERASURE_KEY_B64')] : [])],
     [erasureWorker]: [db(runnerDb), recoveryDb,
-      ...['KINDE_ISSUER', 'KINDE_MANAGEMENT_CLIENT_ID', 'KINDE_MANAGEMENT_CLIENT_SECRET',
+      ...(runnerDormant ? [] : [...['KINDE_ISSUER', 'KINDE_MANAGEMENT_CLIENT_ID', 'KINDE_MANAGEMENT_CLIENT_SECRET',
         'KINDE_ERASURE_KEY_ID', 'KINDE_ERASURE_KEY_B64'].map(secret),
       text('CF06_RECOVERY_GENERATION', runnerGeneration), text('CF06_ERASURE_RUN_ENABLED', 'enabled'),
       text('CF06_ERASURE_RUN_MODE', 'production-lifecycle'), text('CF06_PROVIDER_ERASURE_ENABLED', 'enabled'),
-      text('CF06_INACTIVITY_ENQUEUE_ENABLED', 'enabled')],
+      text('CF06_INACTIVITY_ENQUEUE_ENABLED', 'enabled')])],
   };
   for (const worker of [kindeWorker, erasureWorker]) {
     bindings[worker] = bindings[worker].filter(binding => binding.name !== omitLifecycleBinding)
@@ -370,6 +378,13 @@ void test('release preserves existing inert path and enforces sealed D1 when rea
   assert.equal((await verifyReleaseRecovery({
     target: 'frontend', fitnessEnabled: false, env: readOnlyEnv, request: sealedProvider.request,
   })).readback, 'recovery-d1-and-workers');
+  assert.ok(sealedProvider.calls.some(path => path.endsWith(erasureWorker + '/versions/' + activeVersionId)));
+  assert.equal(sealedProvider.calls.filter(path => path.endsWith(erasureWorker + '/deployments')).length, 2);
+  for (const change of [{ runnerDormant: false }, { runnerCrons: ['*/2 * * * *'] },
+    { runnerDb: 'wrong' }, { runnerPublic: true }]) {
+    await assert.rejects(verifyReleaseRecovery({ target: 'frontend', fitnessEnabled: false,
+      env: readOnlyEnv, request: releaseProvider({ ...inert, ...change }).request }));
+  }
   const openedProvider = releaseProvider({ ...inert, control: opened });
   await assert.rejects(verifyReleaseRecovery({
     target: 'frontend', fitnessEnabled: false, env: readOnlyEnv, request: openedProvider.request,
@@ -467,7 +482,8 @@ void test('normal release rejects partial rollout, drift and OAuth loss even dur
 void test('public admission release requires both active v2 flags, signed armed Recovery and no pilot', async () => {
   const enabled = { name: 'CF07_PUBLIC_FITNESS_ACCESS', type: 'plain_text', text: 'enabled' };
   const env = { ...signedReleaseEnv(), LOGBOOK_PUBLIC_FITNESS_ADMISSION: 'enabled' };
-  const both = { apiAdmission: [enabled], gateAdmission: [enabled] };
+  const foreground = { name: 'CF06_FOREGROUND_ACTIVITY_ENABLED', type: 'plain_text', text: 'enabled' };
+  const both = { apiAdmission: [enabled, foreground], gateAdmission: [enabled] };
   for (const [target, beforeWorkerDeploy] of [
     ['api', true], ['api', false], ['kinde', true], ['kinde', false], ['frontend', false],
   ]) {
@@ -483,6 +499,10 @@ void test('public admission release requires both active v2 flags, signed armed 
   }
   for (const change of [
     { ...both, apiActiveAdmission: [] },
+    { ...both, apiActiveAdmission: [enabled] },
+    { ...both, apiActiveAdmission: [enabled, { ...foreground, text: 'disabled' }] },
+    { ...both, apiActiveAdmission: [enabled, { ...foreground, type: 'secret_text' }] },
+    { ...both, gateAdmission: [enabled, foreground] },
     { ...both, gateAdmission: [] },
     { ...both, apiAdmission: [{ ...enabled, text: 'disabled' }] },
     { ...both, gateAdmission: [{ ...enabled, type: 'secret_text' }] },
@@ -543,7 +563,8 @@ void test('a fitness release cannot be published with inert or only armed privat
   }
   const flag = { name: 'CF07_PUBLIC_FITNESS_ACCESS', type: 'plain_text', text: 'enabled' };
   const env = { ...signedReleaseEnv(), LOGBOOK_PUBLIC_FITNESS_ADMISSION: 'enabled' };
-  const { request } = releaseProvider({ apiAdmission: [flag], gateAdmission: [flag] });
+  const activity = { name: 'CF06_FOREGROUND_ACTIVITY_ENABLED', type: 'plain_text', text: 'enabled' };
+  const { request } = releaseProvider({ apiAdmission: [flag, activity], gateAdmission: [flag] });
   assert.deepEqual(await verifyReleaseRecovery({ target: 'frontend', fitnessEnabled: true, env, request }),
     { phase: 'armed', readback: 'recovery-d1-and-workers' });
 });
