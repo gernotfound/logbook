@@ -107,10 +107,13 @@ void test('OAuth callback accepts cross-site navigation while preserving state a
   const { env, requests } = harness();
   const query = '?code=synthetic&scope=openid%20email%20profile&state=' + 'A'.repeat(43);
   const response = await frontend.fetch(get(paths[2] + query, {
-    'Sec-Fetch-Site': 'cross-site',
+    'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', Accept: 'text/html',
     Cookie: '__Host-logbook_oauth=synthetic',
   }), env);
   assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), 'https://thelogbook.kinde.com/oauth2/auth');
+  assert.match(response.headers.get('set-cookie') ?? '', /__Host-logbook_oauth=/);
+  assert.equal(response.body, null);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, ORIGIN + paths[2] + query);
   assert.equal(requests[0].headers.get('cookie'), '__Host-logbook_oauth=synthetic');
