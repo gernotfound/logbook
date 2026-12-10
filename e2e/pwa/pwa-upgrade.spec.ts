@@ -133,10 +133,7 @@ test('network release detects a stale signed-out tab even after another tab acti
   test.setTimeout(60_000);
   const background = await context.newPage();
   for (const tab of [page, background]) {
-    await tab.route('**/api/auth/session', route => route.fulfill({
-      status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'unauthorized' }),
-    }));
-    await tab.goto('/');
+     await tab.goto('/');
     await expect(tab.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
     await tab.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
     await tab.evaluate(() => { document.documentElement.dataset.upgradeRealm = 'previous'; });
@@ -152,7 +149,10 @@ test('network release detects a stale signed-out tab even after another tab acti
   await expect(page.getByText('Versione ' + nextVersion + ' pubblicata.', { exact: false })).toBeVisible();
   expect(await page.evaluate(async () => (await fetch('/version.json', { cache: 'no-store' })).json())).toMatchObject({ version: nextVersion });
   await page.getByRole('button', { name: 'Aggiorna applicazione' }).click();
-  await expect(page.locator('html')).not.toHaveAttribute('data-upgrade-realm', 'previous');
+  await expect.poll(async () => ({
+    oldDocument: await page.locator('html').getAttribute('data-upgrade-realm'),
+    updateErrors: await page.locator('.reload-prompt-toast p[role="alert"]').allTextContents(),
+  })).toEqual({ oldDocument: null, updateErrors: [] });
   await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 
   await background.bringToFront();

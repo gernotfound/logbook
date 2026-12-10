@@ -143,7 +143,7 @@ const ReloadPrompt: React.FC = () => {
       setUpdatePhase('activating');
       await applyPWAUpdate(
         typeof navigator === 'undefined' ? undefined : navigator.serviceWorker,
-        async () => {
+        async (assertStillInstalled) => {
           if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
           if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
           // The user can keep editing while the browser activates its worker.
@@ -153,6 +153,9 @@ const ReloadPrompt: React.FC = () => {
           if (!isReloadSessionCurrent(session) || !isReloadSessionCurrent(finalSession)) {
             throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
           }
+          // The owner-scoped final barrier awaits storage; a concurrent tab
+          // must not replace the attested worker during that interval.
+          assertStillInstalled?.();
           window.location.reload();
         },
         undefined,

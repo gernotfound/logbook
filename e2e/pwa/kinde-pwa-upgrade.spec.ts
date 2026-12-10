@@ -170,7 +170,10 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     });
     expect(await readKindeSealedArchive(first)).toBe(pending);
     await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
-    await expect(first.locator('html')).not.toHaveAttribute('data-kinde-pwa-build', 'previous');
+    await expect.poll(async () => ({
+      oldDocument: await first.locator('html').getAttribute('data-kinde-pwa-build'),
+      updateErrors: await first.locator('.reload-prompt-toast p[role="alert"]').allTextContents(),
+    })).toEqual({ oldDocument: null, updateErrors: [] });
     await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
     expect(await first.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toContain('/sw.js');
     const nextAppEntry = await first.evaluate(() => document.querySelector<HTMLScriptElement>(

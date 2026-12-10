@@ -195,18 +195,21 @@ await test('rejects Playwright sharding loss and duplicate test identities', () 
   assert.match(compareAssignments(tests, { shard1: [tests[0]], shard2: [tests[0]] }, 'Playwright').join('\n'), /duplicate.*undiscovered/s);
 });
 
-await test('both real PWA upgrade journeys are discovered exactly once regardless of Chromium shard', () => {
-  const guest = 'e2e/pwa/pwa-upgrade.spec.ts › guest two-build journey';
-  const kinde = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › Kinde two-build journey';
+await test('all three real PWA upgrade journeys are discovered exactly once regardless of Chromium shard', () => {
+  const guest = 'e2e/pwa/pwa-upgrade.spec.ts › two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab';
+  const stale = 'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker';
+  const kinde = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects a Kinde encrypted offline journal and replays its exact D1 receipt once';
   assert.deepEqual(validateUpgradeShardAssignment({
-    'chromium-1': [kinde], 'chromium-2': [guest], 'chromium-3': [], 'chromium-4': [],
+    'chromium-1': [kinde], 'chromium-2': [guest, stale], 'chromium-3': [], 'chromium-4': [],
   }), []);
   assert.deepEqual(validateUpgradeShardAssignment({
-    'chromium-1': [guest], 'chromium-2': [], 'chromium-3': [], 'chromium-4': [kinde],
+    'chromium-1': [guest], 'chromium-2': [stale], 'chromium-3': [], 'chromium-4': [kinde],
   }), []);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest] }).join('\n'), /kinde-pwa-upgrade.*none/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [kinde], 'chromium-2': [guest, guest] }).join('\n'), /pwa-upgrade.*chromium-2, chromium-2/);
-  assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [guest], 'chromium-2': [kinde] }).join('\n'), /pwa-upgrade.*mobile-safari/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale] }).join('\n'), /kinde-pwa-upgrade.*none/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, kinde] }).join('\n'), /network release detects.*none/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [kinde], 'chromium-2': [guest, guest, stale] }).join('\n'), /pwa-upgrade.*chromium-2, chromium-2/);
+  assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [guest], 'chromium-2': [kinde, stale] }).join('\n'), /pwa-upgrade.*mobile-safari/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, kinde, stale + ' unrelated'] }).join('\n'), /network release detects.*none/);
 });
 
 await test('Kinde replica domain suites remain in Mobile Safari after splitting', () => {

@@ -152,11 +152,9 @@ function activateWaitingWorker(
         finish(new Error('Il nuovo service worker è stato sostituito. Riprova.'));
       }
     };
-    // A different registration can emit controllerchange. Only the targeted
-    // worker becoming active or taking control authorizes the eventual reload.
-    const onControllerChange = () => {
-      if (container.controller === worker || worker.state === 'activated') finish();
-    };
+    // clientsClaim may change the controller while the targeted worker is
+    // still activating. Its precache cleanup and activation must finish first.
+    const onControllerChange = onWorkerStateChange;
     const onAbort = () => finish(new DOMException('Aggiornamento annullato.', 'AbortError'));
     // Five seconds is a UX threshold, not proof of failed activation. Some
     // browsers activate later; retain listeners until success, replacement or
@@ -175,7 +173,7 @@ function activateWaitingWorker(
     onControllerChange();
     if (settled) return;
     try {
-      worker.postMessage({ type: 'SKIP_WAITING' });
+      if (worker.state !== 'activating') worker.postMessage({ type: 'SKIP_WAITING' });
       onWorkerStateChange();
       onControllerChange();
     } catch (error) {
@@ -196,12 +194,13 @@ function activateWaitingWorker(
  */
 export async function applyPWAUpdate(
   container: ServiceWorkerContainer | undefined,
-  reload: () => void | Promise<void>,
+  reload: (assertStillInstalled?: () => void) => void | Promise<void>,
   timeoutMs = DEFAULT_ACTIVATION_TIMEOUT_MS,
   options: ActivationOptions = {},
 ): Promise<void> {
   throwIfCancelled(options.signal);
   let activatedReplacement = false;
+  let assertStillInstalled: (() => void) | undefined;
   if (container && typeof container.getRegistration === 'function') {
     // The UI supplies an abort signal: a slow browser check is cancellable,
     // but five seconds alone cannot prove the new worker is unavailable.
@@ -209,6 +208,19 @@ export async function applyPWAUpdate(
       if (!options.signal?.aborted) options.onActivationDelayed?.();
     }, timeoutMs) : undefined;
     let registration: ServiceWorkerRegistration | undefined;
+    let verifiedWorker: ServiceWorker | null = null;
+    const activeWorker = () => registration?.active ?? container.controller;
+    const verifyActiveRelease = async (): Promise<ServiceWorker | null> => {
+      if (!options.expectedRelease) return null;
+      const active = activeWorker();
+      if (!active) return null;
+      if (active.state === 'activating') {
+        await activateWaitingWorker(active, container, timeoutMs, options);
+      }
+      const verified = await workerMatchesRelease(active, options.expectedRelease, options.signal);
+      throwIfCancelled(options.signal);
+      return verified && active.state === 'activated' && activeWorker() === active ? active : null;
+    };
     try {
       const registrationRequest = container.getRegistration();
       registration = options.signal
@@ -216,31 +228,37 @@ export async function applyPWAUpdate(
         : await boundedUpdateStep(registrationRequest, timeoutMs);
       if (registration) {
         if (!registration.waiting) {
-          const check = checkForWaitingServiceWorker(
-            registration,
-            options.signal ? Number.POSITIVE_INFINITY : timeoutMs,
-            options.signal,
-          );
-          if (options.signal) await check;
-          else await boundedUpdateStep(check, timeoutMs);
+          // Another tab may already have activated exactly this release. Do
+          // not require a successful network update to use its verified cache.
+          verifiedWorker = await verifyActiveRelease();
+          if (!verifiedWorker) {
+            const check = checkForWaitingServiceWorker(
+              registration,
+              options.signal ? Number.POSITIVE_INFINITY : timeoutMs,
+              options.signal,
+            );
+            if (options.signal) await check;
+            else await boundedUpdateStep(check, timeoutMs);
+          }
         }
       }
     } finally {
       if (slowTimer !== undefined) clearTimeout(slowTimer);
     }
     throwIfCancelled(options.signal);
-    if (registration?.waiting) {
+    if (registration?.waiting && !verifiedWorker) {
       await activateWaitingWorker(registration.waiting, container, timeoutMs, options);
       activatedReplacement = true;
     }
     if (options.expectedRelease && (registration || container.controller)) {
-      const active = registration?.active ?? container.controller;
-      const verified = active && await workerMatchesRelease(active, options.expectedRelease, options.signal);
-      throwIfCancelled(options.signal);
-      if (!verified || !active || active.state !== 'activated' ||
-          (registration?.active ?? container.controller) !== active) {
-        throw new Error('La versione pubblicata non è ancora installata sul dispositivo. Riprova tra poco.');
-      }
+      const active = verifiedWorker ?? await verifyActiveRelease();
+      assertStillInstalled = () => {
+        throwIfCancelled(options.signal);
+        if (!active || active.state !== 'activated' || activeWorker() !== active) {
+          throw new Error('La versione pubblicata non è ancora installata sul dispositivo. Riprova tra poco.');
+        }
+      };
+      assertStillInstalled();
       activatedReplacement = true;
     }
   }
@@ -250,5 +268,5 @@ export async function applyPWAUpdate(
     throw new Error('Sei offline e la nuova versione non è ancora installata. Riprova quando torni online.');
   }
   throwIfCancelled(options.signal);
-  await reload();
+  await reload(assertStillInstalled);
 }
