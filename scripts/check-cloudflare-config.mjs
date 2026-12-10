@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
 import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
 import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy } from '../cloudflare/api-route-policy.mjs';
 
@@ -125,8 +126,14 @@ if (!headers.includes('X-Robots-Tag: noindex, nofollow')) failures.push('Candida
 if (!readFileSync('cloudflare/.assetsignore', 'utf8').split('\n').includes('_headers')) failures.push('Worker must not publicly expose _headers');
 if (/Access-Control-Allow-Origin:\s*\*/i.test(headers)) failures.push('Wildcard CORS forbidden');
 if (!sw.includes('denylist:') || !sw.includes('__')) failures.push('SW must exclude Firebase helper namespace');
-if (!vite.includes('CLOUDFLARE_APP_ORIGIN') || !vite.includes('transformIndexHtml')) {
-  failures.push('Canonical HTML must be transformed before PWA precache generation');
+try {
+  assertCloudflareHtmlOrigin(readFileSync('index.html', 'utf8'), 'https://thelogbook.me');
+} catch {
+  failures.push('Canonical metadata must already use the public origin in the source app shell');
+}
+if (!assetBuild.includes("assertCloudflareHtmlOrigin(readFileSync('dist/index.html', 'utf8'), value)") ||
+    !vite.includes("cloudflareOrigin !== 'https://thelogbook.me'")) {
+  failures.push('Public build must enforce the canonical origin and validate the final HTML without repairing it');
 }
 if (!vite.includes('envDir: cloudflareOrigin ? false : undefined') ||
     !assetBuild.includes('env: withoutLegacyBackend(process.env)')) {

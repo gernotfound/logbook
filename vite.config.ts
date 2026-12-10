@@ -52,12 +52,8 @@ export function assertNoRetiredPublicProviders(moduleIds: Iterable<string>): voi
 
 const basePath = '/'
 const cloudflareOrigin = process.env.CLOUDFLARE_APP_ORIGIN;
-if (cloudflareOrigin) {
-  const url = new URL(cloudflareOrigin);
-  if (url.protocol !== 'https:' || url.origin !== cloudflareOrigin ||
-      url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
-    throw new Error('CLOUDFLARE_APP_ORIGIN must be an exact HTTPS origin without a path');
-  }
+if (cloudflareOrigin && cloudflareOrigin !== 'https://thelogbook.me') {
+  throw new Error('CLOUDFLARE_APP_ORIGIN must match the canonical public origin');
 }
 
 export default defineConfig({
@@ -73,13 +69,6 @@ export default defineConfig({
   envDir: cloudflareOrigin ? false : undefined,
   plugins: [
     react(),
-    // Update canonical metadata before the Service Worker hashes index.html.
-    cloudflareOrigin ? {
-      name: 'thelogbook-cloudflare-canonical-origin',
-      transformIndexHtml(html) {
-        return html.replaceAll('https://thelogbook.me/', cloudflareOrigin + '/');
-      },
-    } : false,
     {
       name: 'thelogbook-no-client-error-monitoring',
       generateBundle(_output, bundle) {

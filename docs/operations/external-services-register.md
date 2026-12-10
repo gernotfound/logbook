@@ -12,7 +12,7 @@
 | **Google Cloud / OAuth** | Client Google dedicato al login tramite Kinde, Search Console e configurazione del progetto | Google Auth Platform e Search Console; non dedurre la pubblicazione OAuth dal solo pulsante nella PWA |
 | **IONOS e DNS Cloudflare** | Registrazione dominio e delega DNS; email/DNSSEC da conservare e validare separatamente | Console di registrar, autorità DNS e Cloudflare DNS; verificare propagazione e proprietà del dominio |
 | **GitHub** | Codice, branch, issue, release e CI/CodeQL; automazioni dei Worker | GitHub HEAD, PR, workflow exact-SHA e regole branch/ruleset |
-| **Firebase / Firestore / App Check** | Percorsi e controlli legacy ancora necessari alle fixture o ai gate non ritirati | Sorgenti e test reali, console Firebase e workflow; **non** riattivare Hosting né rimuovere i gate senza equivalenza |
+| **Firebase / Firestore / App Check** | Fixture, protezioni e riconciliazione Rules/indici legacy; Hosting non è target supportato, stato live da verificare | Sorgenti, test, workflow e console Firebase; [inventario e ritiro](../../.agents/rules/external-services.md#firebase--google-cloud). Non riattivare Hosting né rimuovere gate senza equivalenza |
 | **Vercel `logbook`** | **Dismesso** per decisione del proprietario, 08/12/2026; non è un fallback | Solo prove storiche in Git/PR, nessun servizio da ricreare |
 
 ## Vincoli da non perdere

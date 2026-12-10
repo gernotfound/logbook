@@ -2,7 +2,7 @@
 
 **Perimetro:** trattamento previsto per la PWA completa con Kinde, Cloudflare Workers e D1, a fronte del fresh start senza migrazione dei dati legacy. Questa matrice distingue decisioni di prodotto, configurazioni osservate e gate funzionali non ancora approvati. I vecchi dettagli Firebase/Vercel restano nella cronologia Git e non definiscono la futura conservazione.
 
-**Fonti e contratti:** [registro fornitori](vendor-transfer-register.md), [consenso salute](health-consent-release-gate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md), [stato Cloudflare](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md), [screening DPIA](dpia-screening-template.md), [piano operativo unico #1063](https://github.com/gernotfound/logbook/issues/1063). Readback provider in sola lettura il 30 novembre 2026.
+**Fonti e contratti:** [registro fornitori](vendor-transfer-register.md), [consenso salute](health-consent-release-gate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md), [guida operativa Cloudflare](../operations/current-guide.md), [screening DPIA](dpia-screening-template.md), [piano operativo unico #1063](https://github.com/gernotfound/logbook/issues/1063). Readback provider in sola lettura il 30 novembre 2026.
 
 ## Inattività degli account
 

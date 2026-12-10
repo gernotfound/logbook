@@ -26,7 +26,7 @@ Descrivere problema, comportamento atteso e root cause se pertinente.
 ## Dopo il merge (solo se autorizzato; non anticipare)
 - SHA remoto di `main`, `Main Release Gate` e CodeQL post-merge: riportare soltanto esiti realmente osservati sullo SHA di `main`, separati dalla CI della PR.
 - Per Cloudflare riportare l’esito di API/AuthGate → Kinde → Static Assets sullo SHA di `main`, compresi eventuali deploy saltati con attestazione. Collegare i readback provider e lo smoke applicabile. Indicare il primo passo bloccato e quali verifiche restano da eseguire.
-- Per il legacy registrare la riconciliazione Firestore Rules/indici e, secondo il diff e il mandato, Firebase Hosting e Vercel Production. Distinguere *verificato / non applicabile / mancante* con la relativa prova.
+- Registrare la riconciliazione Firestore Rules/indici e le eventuali verifiche dei servizi legacy pertinenti al diff e al mandato. Non reintrodurre deployment ritirati; distinguere *verificato / non applicabile / mancante*.
 - Limiti, verifiche manuali pendenti e rischi residui.
 
 > Nota: una PR draft non è una dichiarazione di test, deploy o runtime riusciti. Non indebolire i gate per facilitare la conclusione. Prima della CI del candidato per l'integrazione applicare il bump PWA obbligatorio `MAJOR.MINOR.PATCH` → `MAJOR.(MINOR+1).0`, con entrambi i campi root di `package-lock.json` coerenti e il numero calcolato dal `main` remoto corrente; un nuovo merge concorrente impone ricalcolo e nuova verifica.

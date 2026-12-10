@@ -1,6 +1,6 @@
 # Misure tecniche e organizzative — TheLogBook
 
-> Scheda TOM Art. 32 **non validata**. Ricognizione documentale 01/12/2026: il pubblico resta **identity-only Kinde**, il fitness Cloudflare/D1 senza GO. La sezione corrente distingue misure candidate, readback e prove mancanti; le successive tabelle Firebase/Vercel sono un inventario **storico**, non attestazioni del nuovo backend. Vedere [quadro operativo](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
+> Scheda TOM Art. 32 **non validata**. Ricognizione documentale 01/12/2026: il pubblico resta **identity-only Kinde**, il fitness Cloudflare/D1 senza GO. La sezione corrente distingue misure candidate, readback e prove mancanti; le misure legacy non attestano il nuovo backend; i readback storici sono nella cronologia Git. Vedere [guida operativa](../operations/current-guide.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
 
 **Fonte tecnica:** [AGENTS](../../AGENTS.md) e i contratti specialistici collegati. Le righe su provider e smoke descrivono evidenze da acquisire o checkpoint datati, non nuove verifiche live.
 
@@ -30,30 +30,18 @@
 | Cache Firestore | Cache locale persistente Firebase non usata; runtime memory-only | Implementato |
 | Sync | Local durability prima della replica cloud; recovery lost-ack | Implementato/testato |
 | Validazione | Gateway Zod ai boundary persistiti | Implementato |
-| Errori client | Nessuna raccolta o trasmissione automatica di report diagnostici; percorsi di recovery e marker locali preservati | Dismissione consolidata nelle PR #804, #816 e #817; CI exact-SHA e Hosting Production verificati al 5 novembre 2026; traffico browser reale non collaudato |
+| Errori client | Nessuna raccolta o trasmissione automatica di report diagnostici; percorsi di recovery e marker locali preservati | Ritiro consolidato nelle PR #804, #816 e #817; verificare traffico browser e provider sulla release corrente |
 | Analytics di utilizzo | GA4/Firebase Analytics, Vercel Analytics e Speed Insights dismessi; nessun monitoraggio esterno degli errori client | Codice aggiornato; configurazioni provider da verificare |
 | Account deletion | Workflow server-mediated, idempotente, Auth cancellata per ultima | Implementato/testato |
 | Segreti | Firebase Admin, cron e `CLOUD_ACCOUNT_KEK_V1` server-only, esclusi dal bundle; KEK preservata e ruotata solo con processo versionato di rewrap | Contratto repository |
 | HTTP | CSP, frame denial, referrer/permissions policies e cache policy app-shell/SW | `cloudflare/_headers` descrive la policy HTTP pubblica; il manifest Hosting legacy è ritirato; il checkpoint Workers aggiornato è nella sezione precedente, senza attestare browser e runtime autenticato. |
 | CI | Exact-SHA Canonical Verification + M8 | GitHub Actions |
-| Deploy | Riconciliazione Firestore separata; Firebase Hosting dichiarato disabilitato; progetto Vercel legacy eliminato l'08/12/2026 (PO + readback `404`); la CI blocca la reintroduzione di Function/cron e configurazioni Vercel | Questo inventario legacy non documenta rilasci Workers: usare la [guida operativa corrente](../operations/current-guide.md) e i gate Cloudflare verificati sul provider. |
+| Deploy | Riconciliazione Firestore separata; workflow/manifest Hosting ritirati, stato del sito da riconfermare; progetto Vercel legacy eliminato l'08/12/2026 (PO + readback `404`); la CI blocca la reintroduzione di Function/cron e configurazioni Vercel | Questo inventario legacy non documenta rilasci Workers: usare la [guida operativa corrente](../operations/current-guide.md) e i gate Cloudflare verificati sul provider. |
 | PWA update | Reload barrier prima dell'update | Implementato/testato |
 
-## Readback storici dei servizi legacy — non verifiche live di Kinde/D1
+## Controlli residui dei servizi legacy
 
-| Sistema | Controllo | Stato |
-|---|---|---|
-| Firebase | Security Rules live corrispondono al commit approvato | sorgente live identica a `firestore.rules` di `main` — verificato 2026-10-02 |
-| App Check | Enforcement effettivo sui servizi applicabili | `ENFORCED` su Firestore, Authentication e RTDB — verificato 2026-10-02 |
-| Firebase Auth | Authorized domains | Vercel frontend rimosso; Firebase defaults + `thelogbook.web.app` verificati 2026-10-02 |
-| Firebase Auth | Password policy / provider config | ENFORCE: min 8 + maiuscola/minuscola/numero/non-alfanumerico; Improved Email Privacy ON — verificato 2026-10-02 |
-| Google Cloud | Restrizioni Browser API key | referrer Vercel rimosso; Firebase action origin + `thelogbook.web.app` mantenuti — verificato 2026-10-02 |
-| Firestore | Regione/database location | `europe-west12`, Native Standard/free tier — verificato 2026-10-02 |
-| Firestore | Delete protection / Backup-PITR | Delete protection ENABLED; PITR/backup gestiti disabilitati perché richiedono billing — verificato 2026-10-02 |
-| Vercel | Env server trusted nel progetto legacy | Non più verificabili nel progetto eliminato (08/12/2026); la revoca di eventuali credenziali esterne resta un controllo separato |
-| Vercel | Accessi team, MFA, log retention (storico) | Progetto `logbook` eliminato; policy/retention dei dati storici e accessi generali dell'account non attestati dalla cancellazione |
-| GitHub | Ruleset/required check exact-SHA | `[VERIFY]` |
-| Account amministrativi | MFA/2FA | `[VERIFY]` |
+Le osservazioni datate restano nella cronologia Git e nel [registro servizi](../operations/external-services-register.md); non sono attestazioni della configurazione odierna. Prima di dismettere Firebase accertare Rules/indici, App Check, policy password/privacy email e provider Auth, restrizioni OAuth/API key, site Hosting e IAM secondo [Servizi esterni](../../.agents/rules/external-services.md#firebase--google-cloud). Verificare anche localizzazione, protezione cancellazione, retention e copie residue di Firestore; non abilitare billing. Il progetto Vercel è eliminato, ma retention e credenziali esterne richiedono verifica distinta. Ruleset GitHub/required check e MFA degli account amministrativi restano controlli da verificare.
 
 ## Misure organizzative da istituire
 

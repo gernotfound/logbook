@@ -1,6 +1,6 @@
 import { readFileSync, copyFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { assertCloudflareSeo, assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
+import { assertCloudflareSeo, assertCloudflareHtmlOrigin, assertCloudflareLegalPageCanonical } from './cloudflare-seo.mjs';
 import { withoutLegacyBackend } from './public-frontend-environment.mjs';
 
 const value = process.env.CLOUDFLARE_APP_ORIGIN;
@@ -24,4 +24,7 @@ for (const file of ['index.html', 'about.html', 'privacy.html', 'terms.html', 'v
   if (!existsSync('dist/' + file)) throw new Error('Cloudflare artifact missing ' + file);
 }
 assertCloudflareHtmlOrigin(readFileSync('dist/index.html', 'utf8'), value);
+for (const file of ['about.html', 'privacy.html', 'terms.html']) {
+  assertCloudflareLegalPageCanonical(file, readFileSync('dist/' + file, 'utf8'), value);
+}
 console.log('Cloudflare static assets prepared without legacy Firebase/Vercel configuration');

@@ -124,7 +124,7 @@ non autorizza il fitness pubblico.
 
 ## Infrastruttura Cloudflare — readback del 04/12/2026 (checkpoint, non GO)
 
-**Solo evidenza storica:** al 04/12 il frontend e tre Worker privati risultavano separati, con binding D1 applicativa/Recovery distinti e ingressi fitness ancora chiusi; il ledger D1 era 23/5. La topologia e le limitazioni dell'attestazione sono conservate nel [storico Cloudflare nel Git](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md). Prima di qualsiasi intervento verificare nuovamente Worker, DNS, binding, schema/ledger, Recovery e permessi sul provider: nessun checkpoint storico autorizza migrazioni, pubblicazioni o GO.
+Prima di qualsiasi intervento verificare nuovamente Worker, DNS, binding, schema/ledger, Recovery e permessi sul provider: nessun checkpoint storico autorizza migrazioni, pubblicazioni o GO.
 
 ## Semplificazioni integrate nel codice candidato — 04/12/2026
 
@@ -188,4 +188,4 @@ La PR conserva diff, SHA, CI e prove del singolo intervento. Una chat coordina g
 | Kinde e posta | [Setup Kinde](kinde-auth-setup.md) |
 | Recovery e cancellazione | [Recovery D1](cloudflare-d1-recovery.md), [rollout sui Worker](cf03-recovery-identity-rollout.md) e [CF-06](../../.agents/rules/account-cf06-erasure.md) |
 | Quote e capacità | [Gate Free B1–B5 e decisione GO (#1063)](https://github.com/gernotfound/logbook/issues/1063) e readback provider |
-| Provenienza di una prova datata | [cronologia Git del registro Cloudflare](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/cloudflare-current-state.md) e [registro servizi](external-services-register.md) |
+| Provenienza di una prova datata | Cronologia Git/PR, [registro servizi](external-services-register.md) e riferimenti storici della guida |

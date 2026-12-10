@@ -1,7 +1,7 @@
 // Only public guest/Kinde configuration may enter a Cloudflare asset build.
 // Strip inherited legacy env first; the explicit sentinels also prevent a
 // future import from falling back to Firebase or Vercel credentials.
-const legacyEnvironment = /^(?:VITE_(?:FIREBASE_|RECAPTCHA_|VERCEL_|ACCOUNT_(?:DELETION_|INACTIVITY_))|FIREBASE_ADMIN_|VERCEL_|CRON_SECRET$|PUBLIC_(?:APP_ORIGIN|CANDIDATE_APP_ORIGIN)$|GOOGLE_APPLICATION_CREDENTIALS$|FIREBASE_CONFIG$)/;
+const legacyEnvironment = /^(?:VITE_(?:FIREBASE_|RECAPTCHA_|VERCEL_|ACCOUNT_(?:DELETION_|INACTIVITY_))|FIREBASE_ADMIN_|FIREBASE_HOSTING_DEPLOY$|GCLOUD_PROJECT$|GOOGLE_CLOUD_PROJECT$|VERCEL_|CRON_SECRET$|PUBLIC_(?:APP_ORIGIN|CANDIDATE_APP_ORIGIN)$|GOOGLE_APPLICATION_CREDENTIALS$|FIREBASE_CONFIG$)/;
 
 export function withoutLegacyBackend(source) {
   const clean = Object.fromEntries(
