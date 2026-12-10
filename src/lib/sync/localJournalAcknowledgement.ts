@@ -98,7 +98,7 @@ export async function acknowledgeThrough(
             const previousAck = current.guestKindeD1Acknowledgement;
             const recovery = guestOriginalRecoveryDeliveryMatches(current.guestKindeReconciliationProof,
                 previousAck, current.revision, current.cloudflareDelivery.batch.expectedRevision);
-            if ((recovery || delivery.originalRecoveryBatchId !== undefined)
+            if ((current.guestKindeReconciliationProof?.coverage === 'prefix' || delivery.originalRecoveryBatchId !== undefined)
                 && (!recovery || delivery.originalRecoveryBatchId !== current.cloudflareDelivery.batch.batchId)) {
                 throw new Error('ACK del recupero originale senza testimone dedicato.');
             }

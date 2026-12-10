@@ -126,10 +126,11 @@ async function reconcileStoredCloudflareDelivery(
         }
     }
     const originalRecovery = !!intent && !reconciliation && !local.guestKindeCompletion
-        && guestOriginalRecoveryDeliveryMatches(local.guestKindeReconciliationProof,
-            local.guestKindeD1Acknowledgement, local.revision, intent.batch.expectedRevision);
+        && local.guestKindeReconciliationProof?.coverage === 'prefix';
     if (originalRecovery || originalRecoveryBatchId !== undefined) {
-        if (!originalRecovery || intent?.batch.batchId !== originalRecoveryBatchId
+        if (!originalRecovery || !intent || !guestOriginalRecoveryDeliveryMatches(local.guestKindeReconciliationProof,
+            local.guestKindeD1Acknowledgement, local.revision, intent.batch.expectedRevision)
+            || intent.batch.batchId !== originalRecoveryBatchId
             || !trustedLegalConsent || expectedFenceEpoch === undefined || (retryCommit && !beforeCommit)) {
             throw new Error('Batch originale guest: richiesto il percorso esplicito di recupero.');
         }

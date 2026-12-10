@@ -381,7 +381,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
     it.each(['normal', 'lost-receipt', 'multiple-prefixes', 'advanced-before-stage',
         'advanced-before-send', 'advanced-before-readback', 'advanced-observed-before-stage',
         'advanced-with-changed-document', 'advanced-with-independent-document', 'advanced-with-pending-collision',
-        'advanced-with-duplicate-identity', 'advanced-restage-peer', 'advanced-restage', 'advanced-committed-without-receipt',
+        'advanced-with-duplicate-identity', 'advanced-with-deleted-identity', 'stale-recovery-proof',
+        'advanced-restage-peer', 'advanced-restage', 'advanced-committed-without-receipt',
         'advanced-committed-receipt'] as const)(
         'recovers the immutable original tail without overwriting authenticated peer documents (%s)', async scenario => {
         const f = await divergentAccount(true, false, scenario === 'multiple-prefixes' ? 20 : 10);
@@ -434,7 +435,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         let grant = await unlockVaultForOwner('guest');
         try {
             const peerScenario = ['advanced-with-changed-document', 'advanced-with-independent-document',
-                'advanced-with-pending-collision', 'advanced-with-duplicate-identity', 'advanced-restage-peer'].includes(scenario);
+                'advanced-with-pending-collision', 'advanced-with-duplicate-identity',
+                'advanced-with-deleted-identity', 'advanced-restage-peer'].includes(scenario);
             if (scenario === 'advanced-observed-before-stage' || (peerScenario && scenario !== 'advanced-restage-peer')) revision++;
             peerActive = peerScenario && scenario !== 'advanced-restage-peer';
             if (scenario === 'advanced-with-changed-document') {
@@ -470,16 +472,32 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             const pendingPath = f.priorAccount.pending.find(op => op.docPath.startsWith('history_months/'))!.docPath;
             if (scenario === 'advanced-with-pending-collision') addPeerWorkout(pendingPath, 'peer-workout');
             if (scenario === 'advanced-with-independent-document') addPeerWorkout('history_months/2020-01', 'peer-workout');
-            if (scenario === 'advanced-with-duplicate-identity') {
+            if (scenario === 'advanced-with-duplicate-identity' || scenario === 'advanced-with-deleted-identity') {
                 const pendingId = f.escrow.data.history?.find(
                     workout => workout.date?.startsWith(pendingPath.split('/')[1]!),
                 )?.id;
                 if (!pendingId) throw new Error('Missing fixture workout identity in residual month');
                 addPeerWorkout('history_months/2020-01', pendingId);
+                if (scenario === 'advanced-with-deleted-identity') {
+                    const path = peerPath!;
+                    const stored = documents.get(path)!;
+                    const deleted = prepareEncryptedDocumentChanges(principal.uid,
+                        [{ docPath: path, path: [pendingId], actorId: 's01', seq: 2,
+                            clock: { s01: 2 }, isDelete: true }],
+                        new Map([[path, stored.document]]), {},
+                        { slot: 's01', replicaId: peer.replicaId, generation: peer.generation, seq: 2, consentRevision: 1 },
+                        new Uint8Array(32).fill(37));
+                    expect(deleted.documents.get(path)).toEqual({});
+                    expect(Object.values(deleted.syncMeta[path]!.fields).some(stamp => stamp.deleted)).toBe(true);
+                    revision++;
+                    peer.lastSeq = 2;
+                    documents.set(path, { path, revision, document: deleted.sealedDocuments.get(path)! });
+                }
             }
             let observed = await inspect({ verifyCurrentD1Checkpoint: true });
             expect(observed.currentD1Checkpoint?.comparison.kind).toBe('incomplete-original');
-            if (scenario === 'advanced-with-pending-collision' || scenario === 'advanced-with-duplicate-identity') {
+            if (scenario === 'advanced-with-pending-collision' || scenario === 'advanced-with-duplicate-identity'
+                || scenario === 'advanced-with-deleted-identity') {
                 expect(observed.originalImportCanStage).toBeUndefined();
                 const before = await get('logbook:v2:' + OWNER);
                 await expect(inspect({ originalImportAction: { kind: 'stage',
@@ -517,8 +535,16 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 let action = { kind: 'resume' as const, batchId: recovery.batchId };
                 const accountGrant = await unlockVaultForOwner(OWNER);
                 try {
+                    const originalLocal = (await readLocal(OWNER))!;
+                    if (scenario === 'stale-recovery-proof') {
+                        await updateArchiveRecord<LocalEnvelope>(OWNER, saved => {
+                            if (!saved) throw new Error('Missing fixture archive');
+                            return { ...saved, revision: saved.revision + 1 };
+                        });
+                    }
                     const local = (await readLocal(OWNER))!;
                     const before = await get('logbook:v2:' + OWNER);
+                    const networkCalls = f.receipt.mock.calls.length;
                     await expect(resumeCloudflareDelivery(OWNER, new Uint8Array(32).fill(37),
                         transport, cookie().split('=')[1], () => true, local.data.legalConsent!,
                         { expectedFenceEpoch: 1 })).rejects.toThrow(/percorso esplicito di recupero/);
@@ -526,6 +552,14 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                         transport, () => true, { trustedLegalConsent: local.data.legalConsent!, expectedFenceEpoch: 1 }))
                         .rejects.toThrow(/percorso esplicito di recupero/);
                     expect(await get('logbook:v2:' + OWNER)).toBe(before);
+                    expect(f.receipt).toHaveBeenCalledTimes(networkCalls);
+                    if (scenario === 'stale-recovery-proof') {
+                        expect(local.revision).toBe(originalLocal.revision + 1);
+                        await expect(inspect({ originalImportAction: action })).rejects.toThrow();
+                        expect(await get('logbook:v2:' + OWNER)).toBe(before);
+                        expect(f.commit).toHaveBeenCalledOnce();
+                        return;
+                    }
                 } finally { accountGrant.release(); }
                 if (scenario === 'advanced-before-send') {
                     await expectBlockedAtAdvancedRevision(action);

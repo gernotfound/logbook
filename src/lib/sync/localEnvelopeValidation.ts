@@ -260,7 +260,8 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
             ? reconciledCompletion.d1Revision - 1 : guestKindeCompletion.d1Revision)
         || guestKindeReconciliationProof.currentCheckpoint?.comparison.kind !== 'no-collisions'
         || guestKindeReconciliationProof.guestCiphertextDigest !== (reconciledCompletion?.guestCiphertextDigest ?? equivalentDigest)
-        || (equivalentDigest && (guestKindeReconciliationProof.currentCheckpoint.comparison.independentGuestChanges !== 0
+        || (equivalentDigest && (guestKindeReconciliationProof.currentCheckpoint.originalSuccessor
+            || guestKindeReconciliationProof.currentCheckpoint.comparison.independentGuestChanges !== 0
             || guestKindeReconciliationProof.currentCheckpoint.comparison.alreadyPresentInCloud !== 0))
         || record.guestKindeReconciliationBatch !== undefined)) {
         throw new Error('Finalizzazione riconciliata incompatibile con il testimone originale.');
