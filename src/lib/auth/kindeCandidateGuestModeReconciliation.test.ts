@@ -381,7 +381,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
     it.each(['normal', 'lost-receipt', 'multiple-prefixes', 'advanced-before-stage',
         'advanced-before-send', 'advanced-before-readback', 'advanced-observed-before-stage',
         'advanced-with-changed-document', 'advanced-with-independent-document', 'advanced-with-pending-collision',
-        'advanced-restage', 'advanced-committed-without-receipt',
+        'advanced-with-duplicate-identity', 'advanced-restage-peer', 'advanced-restage', 'advanced-committed-without-receipt',
         'advanced-committed-receipt'] as const)(
         'recovers the immutable original tail without overwriting authenticated peer documents (%s)', async scenario => {
         const f = await divergentAccount(true, false, scenario === 'multiple-prefixes' ? 20 : 10);
@@ -396,15 +396,19 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         let receiptUnavailable = scenario === 'lost-receipt'
             || scenario === 'advanced-committed-without-receipt' || scenario === 'advanced-committed-receipt';
         const commitOutcome = vi.fn<() => Promise<CloudReplicaCommitOutcome>>(async () => {
-            if (scenario === 'advanced-restage') return { outcome: 'not-committed', currentRevision: revision };
+            if (scenario === 'advanced-restage' || scenario === 'advanced-restage-peer') {
+                return { outcome: 'not-committed', currentRevision: revision };
+            }
             if (scenario === 'advanced-committed-without-receipt' || scenario === 'advanced-committed-receipt') {
                 receiptUnavailable = scenario === 'advanced-committed-without-receipt';
                 return { outcome: 'committed', currentRevision: revision };
             }
             return { outcome: 'inconclusive', currentRevision: revision };
         });
+        const peer = { ...f.control.replicas.s00, replicaId: 'independent-test-replica', lastSeq: 1 };
+        let peerActive = false;
         f.controlRead.mockImplementation(async () => ({ ...f.control, revision,
-            replicas: { s00: { ...f.control.replicas.s00, lastSeq } } }));
+            replicas: { s00: { ...f.control.replicas.s00, lastSeq }, ...(peerActive ? { s01: peer } : {}) } }));
         f.receipt.mockImplementation(async batch => {
             const saved = receipts.get(batch.batchId);
             if (!saved || !equal(saved, batch) || (receiptUnavailable && batch.batchId !== f.committed.batchId)) return null;
@@ -430,8 +434,9 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         let grant = await unlockVaultForOwner('guest');
         try {
             const peerScenario = ['advanced-with-changed-document', 'advanced-with-independent-document',
-                'advanced-with-pending-collision'].includes(scenario);
-            if (scenario === 'advanced-observed-before-stage' || peerScenario) revision++;
+                'advanced-with-pending-collision', 'advanced-with-duplicate-identity', 'advanced-restage-peer'].includes(scenario);
+            if (scenario === 'advanced-observed-before-stage' || (peerScenario && scenario !== 'advanced-restage-peer')) revision++;
+            peerActive = peerScenario && scenario !== 'advanced-restage-peer';
             if (scenario === 'advanced-with-changed-document') {
                 const root = f.documents.get('')!;
                 const actor = 's01';
@@ -447,14 +452,12 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             }
             let peerPath: string | undefined;
             let peerBytes: unknown;
-            if (scenario === 'advanced-with-independent-document' || scenario === 'advanced-with-pending-collision') {
-                peerPath = scenario === 'advanced-with-pending-collision'
-                    ? f.priorAccount.pending.find(op => op.docPath.startsWith('history_months/'))!.docPath
-                    : 'history_months/2020-01';
+            const addPeerWorkout = (path: string, id: string) => {
+                peerPath = path;
                 const month = peerPath.split('/')[1]!;
-                const workout = { ...f.escrow.data.history![0], id: 'peer-workout', date: month + '-01' };
+                const workout = { ...f.escrow.data.history![0], id, date: month + '-01' };
                 const actor = 's01';
-                const ops = diffDocuments(new Map(), new Map([[peerPath, { 'peer-workout': workout }]]),
+                const ops = diffDocuments(new Map(), new Map([[peerPath, { [id]: workout }]]),
                     actor, 1, { [actor]: 1 });
                 const updated = prepareEncryptedDocumentChanges(principal.uid, ops, new Map(), {},
                     { slot: actor, replicaId: 'independent-test-replica', generation: 1, seq: 1, consentRevision: 1 },
@@ -462,10 +465,18 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 const sealed = updated.sealedDocuments.get(peerPath)!;
                 peerBytes = sealed;
                 documents.set(peerPath, { path: peerPath, revision, document: sealed });
+                peerActive = true;
+            };
+            const pendingPath = f.priorAccount.pending.find(op => op.docPath.startsWith('history_months/'))!.docPath;
+            if (scenario === 'advanced-with-pending-collision') addPeerWorkout(pendingPath, 'peer-workout');
+            if (scenario === 'advanced-with-independent-document') addPeerWorkout('history_months/2020-01', 'peer-workout');
+            if (scenario === 'advanced-with-duplicate-identity') {
+                const pendingId = f.escrow.data.history!.find(workout => workout.date.startsWith(pendingPath.split('/')[1]!))!.id!;
+                addPeerWorkout('history_months/2020-01', pendingId);
             }
             let observed = await inspect({ verifyCurrentD1Checkpoint: true });
             expect(observed.currentD1Checkpoint?.comparison.kind).toBe('incomplete-original');
-            if (scenario === 'advanced-with-pending-collision') {
+            if (scenario === 'advanced-with-pending-collision' || scenario === 'advanced-with-duplicate-identity') {
                 expect(observed.originalImportCanStage).toBeUndefined();
                 const before = await get('logbook:v2:' + OWNER);
                 await expect(inspect({ originalImportAction: { kind: 'stage',
@@ -475,7 +486,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 return;
             }
             expect(observed.originalImportCanStage).toBe(true);
-            if (peerScenario) expect(observed.currentD1Checkpoint?.originalSuccessor).toBe(true);
+            if (peerScenario && scenario !== 'advanced-restage-peer') expect(observed.currentD1Checkpoint?.originalSuccessor).toBe(true);
             const peerRoot = documents.get('')!.document;
             let recoveredBatchId: string | undefined;
             let recoveredCount = 0;
@@ -517,8 +528,9 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                     await expectBlockedAtAdvancedRevision(action);
                     return;
                 }
-                if (scenario === 'advanced-restage') {
+                if (scenario === 'advanced-restage' || scenario === 'advanced-restage-peer') {
                     revision++;
+                    if (scenario === 'advanced-restage-peer') addPeerWorkout('history_months/2020-01', 'peer-workout');
                     const replaced = await inspect({ originalImportAction: action });
                     const newRecovery = replaced.originalImportRecovery;
                     if (newRecovery?.kind !== 'staged') throw new Error('Missing replacement original batch');
@@ -585,6 +597,25 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 if (peerPath) expect(documents.get(peerPath)!.document).toEqual(peerBytes);
                 const repeated = await inspect({ verifyCurrentD1Checkpoint: true });
                 expect(repeated.currentD1Checkpoint).toEqual(complete.currentD1Checkpoint);
+                if (scenario === 'advanced-with-independent-document' || scenario === 'advanced-restage-peer') {
+                    const checkpoint = repeated.currentD1Checkpoint!;
+                    const before = f.commit.mock.calls.length;
+                    const staged = await inspect({ verifyCurrentD1Checkpoint: true,
+                        stageForCheckpointDigest: checkpoint.checkpointDigest });
+                    expect(staged.reconciliationBatch).toBeDefined();
+                    expect(f.commit).toHaveBeenCalledTimes(before);
+                    const accountGrant = await unlockVaultForOwner(OWNER);
+                    try {
+                        const saved = (await readLocal(OWNER))!;
+                        expect(saved.baseline.history?.some(workout => workout.id === 'peer-workout')).toBe(true);
+                        expect(saved.data.history?.some(workout => workout.id === 'peer-workout')).toBe(true);
+                        expect(saved.data.profile?.height).toBe('184');
+                        expect(saved.cloudflareDelivery?.batch.documents.map(doc => doc.path)).toEqual(['']);
+                        expect(saved.guestKindeCompletion).toBeUndefined();
+                    } finally { accountGrant.release(); }
+                    expect(documents.get(peerPath!)!.document).toEqual(peerBytes);
+                    return;
+                }
             }
             expect(complete.accountModeSelected).toBeUndefined();
             const accountGrant = await unlockVaultForOwner(OWNER);

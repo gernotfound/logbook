@@ -55,6 +55,10 @@ export function KindeCandidateGuestReconciliationPanel({
                             {' '}in conflitto: {comparison.conflictingGuestChanges};
                             {' '}da verificare causalmente: {comparison.causallyUncertainGuestChanges}.
                             {comparison.kind === 'unclassified' ? ' Restano differenze non classificabili.' : null}</p>}
+                    {businessComparison.currentD1Checkpoint && comparison.kind === 'incomplete-original'
+                        && !businessComparison.originalImportCanStage && !businessComparison.originalImportRecovery && (
+                        <p>Il prossimo invio non è stato autorizzato: i documenti da importare devono essere distinti dalle scritture account già presenti.</p>
+                    )}
                     {checkpoint.originalSuccessor && (
                         <p>Sono presenti scritture account successive: restano separate dal trasferimento originale e saranno conservate.</p>
                     )}

@@ -2,7 +2,7 @@ import equal from 'fast-deep-equal';
 import type { LocalEnvelope } from './localEnvelopeValidation';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import type { CloudReplicaCompleteScan } from './cloudReplicaTransport';
-import { type DocumentData } from './documentProjection';
+import type { DocumentData } from './documentProjection';
 import { coversVectorClock, parseSyncMeta } from './semanticProjection';
 import { normalizeGuestImportReadbackBusiness } from './guestKindeImportBusinessEquivalence';
 import { assertCloudBusinessPreserved } from './cloudBusinessIntegrity';

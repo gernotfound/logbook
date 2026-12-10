@@ -140,7 +140,8 @@ export function proveGuestKindeImportPrefix(
             ? { ...historical, legalConsent: source.legalConsent }
             : historical);
     }
-    // Never accept invented extra D1 documents or local causal entries.
+    // The local historical prefix must remain exact. A dedicated successor
+    // proof, when requested, validates additional remote documents separately.
     if ((!successorScan && [...checkpoint.documents.keys()].some(path => !confirmedPaths.has(path)))
         || Object.keys(local.syncMetaByDocument)
             .some(path => !confirmedPaths.has(path))) return null;
