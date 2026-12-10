@@ -109,8 +109,8 @@ Le identità correnti di pasti registrati (`LoggedMealItem.id`) e assunzioni di 
 - **Dati cloud critici invalidi:** non sovrascrivere il cloud con default inventati; propagare/classificare l'errore.
 - **MUST:** prima di considerare autorevole un documento root letto dal cloud, confrontare i campi business originali con la normalizzazione Zod/root proiettata usando `assertCloudBusinessPreserved()`; un campo perso, una collezione scartata o un valore sostituito da fallback blocca hydration/checkpoint/guest merge senza modificare la copia cloud o il journal locale.
 
-Il controllo è condiviso con `transactionWriter.ts`, che lo applica prima delle write semantiche. Le conversioni scalari comprovabilmente reversibili restano consentite.
-- **MUST:** dopo il merge semantico, `transactionWriter` verifica nuovamente con `assertCloudBusinessPreserved()` che la normalizzazione finale non perda o sostituisca valori business. Validare il remoto iniziale non prova la validità del risultato delle operazioni. Un fallimento impedisce l'intero commit business/control; il journal locale non viene acknowledged.
+Il controllo è applicato da `cloudMergeEngine.ts` nel candidato D1; le fixture del trasporto isolato conservano la stessa invariante. Le conversioni scalari comprovabilmente reversibili restano consentite.
+- **MUST:** dopo il merge semantico, `cloudMergeEngine.ts` verifica nuovamente con `assertCloudBusinessPreserved()` che la normalizzazione finale non perda o sostituisca valori business. Validare il remoto iniziale non prova la validità del risultato delle operazioni. Un fallimento impedisce l'intero commit business/control; il journal locale non viene acknowledged.
 
 - **MUST:** `TransactionOutcome.documents` restituisce **in memoria e in chiaro** il business normalizzato che è stato passato a `sealCloudDocument()` e cifrato nella transazione; non contiene ciphertext remoto. I metadati causali scritti sono restituiti separatamente in `TransactionOutcome.syncMeta`. L'ACK deve usare questi stessi documenti normalizzati e metadati; lo snapshot precedente alla normalizzazione non è una prova valida.
 - **MUST:** un `activeWorkout` cloud non nullo ma privo di identità valida è un errore di integrità, mai un'autorizzazione a cancellare la sessione corrente.
@@ -152,7 +152,7 @@ Per ogni nuovo campo business del root cifrato verificare e aggiornare, dove app
 
 **MUST:** non assumere che aggiungere un campo a `UserDataSchema` lo renda automaticamente cloud-root. Se manca da `rootKeys`, non verrà proiettato nel documento root dalle semantic write correnti.
 
-**MUST:** un campo local-only non va aggiunto a Rules/root projection soltanto perché è parte di `UserData`.
+**MUST:** un campo local-only non va aggiunto alla proiezione cloud o ai relativi contratti di autorizzazione soltanto perché è parte di `UserData`.
 
 ## Shard mensili
 

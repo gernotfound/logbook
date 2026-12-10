@@ -7,7 +7,7 @@
 
 ## Catalogo locale e pubblicazione statica
 
-Il bootstrap pubblico legge memoria, IndexedDB o seed tramite `getCachedCatalog()`. Il refresh `syncStaticCatalog()` è distinto e non viene avviato dal guest per deduzione. Il manifest statico pubblicato indica riferimenti versionati, conteggi, schema e digest. I client non scrivono il catalogo pubblico.
+Il bootstrap pubblico legge memoria, IndexedDB o seed tramite `getCachedCatalog()`. Il refresh `syncStaticCatalog()` è distinto e non viene avviato dal bootstrap pubblico. Il contratto del manifest statico prevede riferimenti versionati, conteggi, schema e digest. I client non scrivono il catalogo pubblico.
 
 ## Seed locali vuoti — policy "enforce manual input"
 
