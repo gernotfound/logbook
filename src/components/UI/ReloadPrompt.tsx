@@ -148,6 +148,7 @@ const ReloadPrompt: React.FC = () => {
       // a waiting update. Both cases must use the same SW activation path.
       // Never activate or reload until the durable owner-scoped barrier passed.
       const session = await prepareForReload();
+      if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
       if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
       setUpdatePhase('checking');
       // A native waiting signal can precede the network observation, and a
@@ -165,6 +166,7 @@ const ReloadPrompt: React.FC = () => {
           if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
           // The user can keep editing while the browser activates its worker.
           // Recheck durable data immediately before the actual navigation.
+          setActivationDelayed(false);
           setUpdatePhase('reloading');
           const finalSession = await prepareForReload();
           if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
@@ -220,12 +222,12 @@ const ReloadPrompt: React.FC = () => {
       >
         {chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
       </div>
-      {published.release && !updating && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+      {published.release && !updating && !updateError && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
         Versione {published.release.version} pubblicata. Premi Aggiorna per prepararla e applicarla in sicurezza.
       </p>}
       {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
       {activationDelayed && <p role="status" className="reload-prompt-progress" style={{ margin: 0 }}>
-        Il browser sta impiegando più tempo del previsto. Stiamo verificando l’aggiornamento; puoi annullare senza cancellare i dati.
+        Il browser sta impiegando più tempo del previsto. Puoi interrompere l’attesa senza cancellare i dati.
       </p>}
 
       <div className="reload-prompt-actions" style={{ display: "flex", gap: "0.625rem", width: "100%", justifyContent: "center" }}>

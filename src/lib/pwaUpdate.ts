@@ -3,7 +3,7 @@ import { observePublishedRelease, workerMatchesRelease, type PWARelease } from '
 const DEFAULT_UPDATE_SETTLE_TIMEOUT_MS = 5000;
 export const PWA_UPDATE_DEADLINE_MS = 60_000;
 const WORKER_STATE_RECHECK_MS = 500;
-const UPDATE_TIMEOUT_MESSAGE = 'Il browser non ha completato l’aggiornamento. Puoi riprovare senza cancellare i dati.';
+const UPDATE_TIMEOUT_MESSAGE = 'Il browser non ha completato l’aggiornamento. Riprova; se il problema persiste, riapri TheLogBook senza cancellare i dati.';
 export type PWAUpdatePhase = 'downloading' | 'installing' | 'activating' | 'verifying';
 
 function waitForWorkerStateChange(worker: ServiceWorker, timeoutMs: number, signal?: AbortSignal): Promise<void> {
@@ -77,14 +77,26 @@ const DEFAULT_ACTIVATION_TIMEOUT_MS = 5000;
 // Native checks are shared per registration. A timed-out UI observation does
 // not cancel the underlying browser operation, so never start a second one
 // while the browser is still handling the first.
-const nativeUpdates = new WeakMap<ServiceWorkerRegistration, Promise<unknown>>();
-function requestNativeUpdate(registration: ServiceWorkerRegistration): Promise<unknown> {
+type NativeUpdate = {
+  outcome: { kind: 'pending' | 'fulfilled' } | { kind: 'rejected'; error: unknown };
+  listeners: Set<() => void>;
+};
+const nativeUpdates = new WeakMap<ServiceWorkerRegistration, NativeUpdate>();
+function requestNativeUpdate(registration: ServiceWorkerRegistration): NativeUpdate {
   const pending = nativeUpdates.get(registration);
   if (pending) return pending;
-  const update = Promise.resolve(registration.update()).finally(() => {
-    if (nativeUpdates.get(registration) === update) nativeUpdates.delete(registration);
-  });
+  const operation = Promise.resolve(registration.update());
+  const update: NativeUpdate = { outcome: { kind: 'pending' }, listeners: new Set() };
   nativeUpdates.set(registration, update);
+  const settle = (outcome: NativeUpdate['outcome']) => {
+    update.outcome = outcome;
+    if (nativeUpdates.get(registration) === update) nativeUpdates.delete(registration);
+    for (const listener of update.listeners) listener();
+    update.listeners.clear();
+  };
+  // Only one continuation is attached to the native promise. Cancelled UI
+  // observers must not accumulate on an indefinitely pending browser call.
+  void operation.then(() => settle({ kind: 'fulfilled' }), error => settle({ kind: 'rejected', error }));
   return update;
 }
 
@@ -109,11 +121,16 @@ function waitForNativeProgress(
       clearInterval(recheck);
       if (timer !== undefined) clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
+      update.listeners.delete(onNativeSettled);
       return true;
     };
     const complete = () => { if (cleanup()) resolve(); };
     const fail = (error: unknown) => { if (cleanup()) reject(error); };
     const onAbort = () => fail(new DOMException('Aggiornamento annullato.', 'AbortError'));
+    const onNativeSettled = () => {
+      if (update.outcome.kind === 'rejected') fail(update.outcome.error);
+      else if (update.outcome.kind === 'fulfilled') complete();
+    };
     const check = () => {
       if (registration.installing
         || (registration.waiting && registration.waiting !== oldWaiting)
@@ -124,9 +141,9 @@ function waitForNativeProgress(
       timer = setTimeout(() => fail(new Error('Verifica aggiornamento PWA non disponibile. Riprova.')), timeoutMs);
     }
     signal?.addEventListener('abort', onAbort, { once: true });
-    void update.then(complete, fail);
+    update.listeners.add(onNativeSettled);
     if (signal?.aborted) onAbort();
-    else check();
+    else { onNativeSettled(); if (!settled) check(); }
   });
 }
 
@@ -258,7 +275,10 @@ function activateWaitingWorker(
     onControllerChange();
     if (settled) return;
     try {
-      if (worker.state !== 'activating') worker.postMessage({ type: 'SKIP_WAITING' });
+      if (worker.state !== 'activating') {
+        if (!isStillWaiting()) throw new Error('Il nuovo service worker è stato sostituito. Riprova.');
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      }
       onWorkerStateChange();
       onControllerChange();
     } catch (error) {
@@ -290,6 +310,7 @@ export async function applyPWAUpdate(
   let expired = false;
   const onAbort = () => attempt.abort();
   externalSignal.addEventListener('abort', onAbort, { once: true });
+  if (externalSignal.aborted) onAbort();
   const deadline = setTimeout(() => {
     expired = true;
     attempt.abort();
