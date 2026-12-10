@@ -15,7 +15,7 @@ import { PrivacySettingsTab } from './Settings/PrivacySettingsTab';
 import { ApplicationSettingsTab } from './Settings/ApplicationSettingsTab';
 import { ExportSettingsTab } from './Settings/ExportSettingsTab';
 import { useAppearanceStore } from '../store/useAppearanceStore';
-import { checkForWaitingServiceWorker } from '../lib/pwaUpdate';
+import { checkForAvailablePWAUpdate } from '../lib/pwaUpdate';
 import './SettingsView.css';
 
 type SettingsSection = 'account' | 'privacy' | 'data' | 'application';
@@ -57,28 +57,14 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
 
     const handleCheckUpdate = async () => {
         if (checkingForUpdate) return;
-        if (!('serviceWorker' in navigator)) {
-            await useDialogStore.getState().showAlert("Il tuo browser non supporta gli aggiornamenti in background.");
-            return;
-        }
-
         setCheckingForUpdate(true);
         try {
-            const reg = await navigator.serviceWorker.getRegistration();
-            if (!reg) {
-                await useDialogStore.getState().showAlert("Nessun Service Worker trovato. Assicurati che l'app sia installata correttamente.");
-                return;
-            }
-
-            const updateWaiting = await checkForWaitingServiceWorker(reg);
-
-            if (updateWaiting) {
-                window.dispatchEvent(new Event('logbook:pwa-update-waiting'));
-                await useDialogStore.getState().showAlert("Nuova versione trovata. Usa il banner in basso per aggiornare TheLogBook in sicurezza.");
-                return;
-            }
-
-            await useDialogStore.getState().showAlert("Controllo completato. TheLogBook è aggiornato.");
+            const status = await checkForAvailablePWAUpdate();
+            await useDialogStore.getState().showAlert(status === 'available'
+                ? "Nuova versione trovata. Usa il banner in basso per aggiornare TheLogBook in sicurezza."
+                : status === 'current'
+                    ? "Controllo completato. TheLogBook è aggiornato."
+                    : "Non è stato possibile verificare la versione pubblicata. Riprova online.");
         } catch {
             await useDialogStore.getState().showAlert("Errore durante il controllo degli aggiornamenti.");
         } finally {

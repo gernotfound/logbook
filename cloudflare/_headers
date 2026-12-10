@@ -18,6 +18,12 @@
 /manifest.webmanifest
   Cache-Control: no-cache, no-store, must-revalidate
 
+/version.json
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/release-identity.json
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /appearance.js
   Cache-Control: no-cache, no-store, must-revalidate
 

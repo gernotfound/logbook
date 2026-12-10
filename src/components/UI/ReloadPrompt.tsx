@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from '../../lib/pwaRegistration';
 import { isReloadSessionCurrent, prepareForReload } from '../../lib/sync/reloadBarrier';
 import { applyPWAUpdate, checkForWaitingServiceWorker } from '../../lib/pwaUpdate';
+import { usePublishedReleaseNotice } from '../../hooks/usePublishedReleaseNotice';
 
 const ReloadPrompt: React.FC = () => {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -14,6 +15,7 @@ const ReloadPrompt: React.FC = () => {
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [activationDelayed, setActivationDelayed] = useState(false);
   const [chunkFailed, setChunkFailed] = useState(false);
+  const published = usePublishedReleaseNotice();
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -119,7 +121,7 @@ const ReloadPrompt: React.FC = () => {
     return () => window.removeEventListener('logbook:pwa-update-waiting', handleWaitingUpdate);
   }, [setNeedRefresh]);
 
-  if (!needRefresh && !chunkFailed) {
+  if (!needRefresh && !chunkFailed && !published.release) {
     return null;
   }
 
@@ -156,6 +158,7 @@ const ReloadPrompt: React.FC = () => {
         undefined,
         {
           signal: activation.signal,
+          expectedRelease: published.release ?? undefined,
           onActivationDelayed: () => {
             if (!activation.signal.aborted) setActivationDelayed(true);
           },
@@ -178,6 +181,7 @@ const ReloadPrompt: React.FC = () => {
     activationAbortRef.current?.abort();
     setNeedRefresh(false);
     setChunkFailed(false);
+    published.dismiss();
   };
 
   return (
@@ -193,6 +197,9 @@ const ReloadPrompt: React.FC = () => {
       >
         {chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
       </div>
+      {published.release && !updating && <p className="ui-reload-prompt-2" style={{ margin: 0 }}>
+        Versione {published.release.version} pubblicata. Premi Aggiorna per prepararla e applicarla in sicurezza.
+      </p>}
       {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
       {activationDelayed && <p role="status" className="ui-reload-prompt-2" style={{ margin: 0 }}>
         Il browser sta impiegando più tempo per preparare l’aggiornamento. Puoi attendere oppure chiudere l’avviso e riprovare.

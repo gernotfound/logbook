@@ -1,3 +1,5 @@
+import { checkPublishedRelease, PUBLISHED_RELEASE_AVAILABLE_EVENT, workerMatchesRelease, type PWARelease } from './pwaRelease';
+
 const DEFAULT_UPDATE_SETTLE_TIMEOUT_MS = 5000;
 
 function waitForWorkerStateChange(worker: ServiceWorker, timeoutMs: number, signal?: AbortSignal): Promise<void> {
@@ -70,6 +72,33 @@ function boundedUpdateStep<T>(operation: Promise<T>, timeoutMs: number): Promise
   });
 }
 
+/** Manual checks use the same release observation as the global banner. */
+export async function checkForAvailablePWAUpdate(): Promise<'available' | 'current' | 'unknown'> {
+  const published = checkPublishedRelease();
+  let waiting = false;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const registration = await boundedUpdateStep(
+      navigator.serviceWorker?.getRegistration() ?? Promise.resolve(undefined), 8_000,
+    );
+    if (registration && !controller.signal.aborted) {
+      waiting = await checkForWaitingServiceWorker(registration, DEFAULT_UPDATE_SETTLE_TIMEOUT_MS, controller.signal);
+    }
+  } catch {
+    // Network metadata may still prove a changed release without a usable SW.
+  } finally {
+    clearTimeout(timeout);
+  }
+  const status = await published;
+  if (status.kind === 'available') {
+    window.dispatchEvent(new CustomEvent(PUBLISHED_RELEASE_AVAILABLE_EVENT, { detail: status.release }));
+  }
+  if (waiting) window.dispatchEvent(new Event('logbook:pwa-update-waiting'));
+  if (waiting || status.kind === 'available') return 'available';
+  return status.kind;
+}
+
 function waitForCancellation<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return operation;
   throwIfCancelled(signal);
@@ -85,6 +114,7 @@ function waitForCancellation<T>(operation: Promise<T>, signal?: AbortSignal): Pr
 }
 
 type ActivationOptions = {
+  expectedRelease?: PWARelease;
   signal?: AbortSignal;
   onActivationDelayed?: () => void;
 };
@@ -201,6 +231,16 @@ export async function applyPWAUpdate(
     throwIfCancelled(options.signal);
     if (registration?.waiting) {
       await activateWaitingWorker(registration.waiting, container, timeoutMs, options);
+      activatedReplacement = true;
+    }
+    if (options.expectedRelease && (registration || container.controller)) {
+      const active = registration?.active ?? container.controller;
+      const verified = active && await workerMatchesRelease(active, options.expectedRelease, options.signal);
+      throwIfCancelled(options.signal);
+      if (!verified || !active || active.state !== 'activated' ||
+          (registration?.active ?? container.controller) !== active) {
+        throw new Error('La versione pubblicata non è ancora installata sul dispositivo. Riprova tra poco.');
+      }
       activatedReplacement = true;
     }
   }

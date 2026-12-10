@@ -182,7 +182,7 @@ jobs:
           shopt -s nullglob
           workbox_paths=()
           for file in dist/workbox-*.js; do workbox_paths+=("/${file#dist/}"); done
-          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js "${workbox_paths[@]}"; do
+          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /version.json /release-identity.json /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js "${workbox_paths[@]}"; do
             local_file="dist/${path#/}"
             if [ "${path}" = "/" ]; then local_file="dist/index.html"; fi
             if [ "${path}" = "/about" ] || [ "${path}" = "/privacy" ] || [ "${path}" = "/terms" ] || [ "${path}" = "/verifica-accesso" ]; then local_file="dist${path}.html"; fi
@@ -215,14 +215,14 @@ jobs:
               if node scripts/verify-cloudflare-served-asset.mjs \
                   "${path}" "${local_file}" /tmp/cloudflare-served-asset; then
                 case "${path}:${initial_http}" in
-                  /:200\ text/html*|/index.html:200\ text/html*|/about:200\ text/html*|/privacy:200\ text/html*|/terms:200\ text/html*|/verifica-accesso:200\ text/html*|/verifica-accesso.js:200\ text/javascript*|/verifica-accesso.js:200\ application/javascript*|/legal-pages.css:200\ text/css*|/sw.js:200\ text/javascript*|/sw.js:200\ application/javascript*|/workbox-*.js:200\ text/javascript*|/workbox-*.js:200\ application/javascript*|/manifest.webmanifest:200\ application/manifest+json*|/manifest.webmanifest:200\ application/json*|/appearance.js:200\ text/javascript*|/appearance.js:200\ application/javascript*|/appearance.css:200\ text/css*|/loading-wait.svg:200\ image/svg+xml*|/robots.txt:200\ text/plain*|/sitemap.xml:200\ application/xml*|/sitemap.xml:200\ text/xml*|/icon-192.png:200\ image/png*|/icon-512.png:200\ image/png*|/icon-maskable-512.png:200\ image/png*|/apple-touch-icon.png:200\ image/png*|/favicon.png:200\ image/png*|/icon.svg:200\ image/svg+xml*|/favicon.ico:200\ image/x-icon*|/favicon.ico:200\ image/vnd.microsoft.icon*) ;;
+                  /:200\ text/html*|/index.html:200\ text/html*|/about:200\ text/html*|/privacy:200\ text/html*|/terms:200\ text/html*|/verifica-accesso:200\ text/html*|/verifica-accesso.js:200\ text/javascript*|/verifica-accesso.js:200\ application/javascript*|/legal-pages.css:200\ text/css*|/sw.js:200\ text/javascript*|/sw.js:200\ application/javascript*|/workbox-*.js:200\ text/javascript*|/workbox-*.js:200\ application/javascript*|/manifest.webmanifest:200\ application/manifest+json*|/manifest.webmanifest:200\ application/json*|/version.json:200\ application/json*|/release-identity.json:200\ application/json*|/appearance.js:200\ text/javascript*|/appearance.js:200\ application/javascript*|/appearance.css:200\ text/css*|/loading-wait.svg:200\ image/svg+xml*|/robots.txt:200\ text/plain*|/sitemap.xml:200\ application/xml*|/sitemap.xml:200\ text/xml*|/icon-192.png:200\ image/png*|/icon-512.png:200\ image/png*|/icon-maskable-512.png:200\ image/png*|/apple-touch-icon.png:200\ image/png*|/favicon.png:200\ image/png*|/icon.svg:200\ image/svg+xml*|/favicon.ico:200\ image/x-icon*|/favicon.ico:200\ image/vnd.microsoft.icon*) ;;
                   *) echo "Unexpected public page status/MIME: ${path} ${initial_http}"; exit 1 ;;
                 esac
                 # A stale cacheable shell, SW or bootstrap asset can keep an
                 # installed PWA on mixed versions even when bytes match today.
                 # Require the no-store contract on the actual successful response.
                 case "${path}" in
-                  /|/index.html|/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js|/manifest.webmanifest|/appearance.js|/appearance.css|/workbox-*.js)
+                  /|/index.html|/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js|/manifest.webmanifest|/version.json|/release-identity.json|/appearance.js|/appearance.css|/workbox-*.js)
                     if ! node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-served-headers; then
                       echo "Missing no-store on verified public asset: ${path}"
                       exit 1

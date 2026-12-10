@@ -159,12 +159,32 @@ if (firestoreVerifier.includes("searchParams.set('pageSize'")) {
 }
 
 
-for (const output of ['dist/sw.js', 'dist/manifest.webmanifest', 'dist/index.html', 'dist/icon.svg', 'dist/favicon.ico', 'dist/social-share.png', 'dist/loading-wait.svg']) {
+for (const output of ['dist/sw.js', 'dist/manifest.webmanifest', 'dist/version.json', 'dist/release-identity.json', 'dist/index.html', 'dist/icon.svg', 'dist/favicon.ico', 'dist/social-share.png', 'dist/loading-wait.svg']) {
   if (!existsSync(output)) failures.push(`PWA build artifact missing after verify:m6 build: ${output}`);
+}
+
+if (existsSync('dist/version.json') && existsSync('dist/release-identity.json')) {
+  try {
+    const published = readFileSync('dist/version.json', 'utf8');
+    const installed = readFileSync('dist/release-identity.json', 'utf8');
+    const release = JSON.parse(published);
+    if (published !== installed || release.version !== packageJson.version ||
+        !/^(?:[a-f0-9]{40}|dev)$/.test(release.sha) ||
+        Object.keys(release).sort().join(',') !== 'sha,version') {
+      failures.push('PWA release metadata must identify the exact same build in both delivery paths');
+    }
+    const expectedSha = process.env.LOGBOOK_BUILD_SHA || process.env.EXPECTED_SHA || process.env.GITHUB_SHA;
+    if (expectedSha && release.sha !== expectedSha) failures.push('PWA release metadata SHA differs from the verified build');
+  } catch {
+    failures.push('PWA release metadata must be valid JSON');
+  }
 }
 
 if (existsSync('dist/sw.js')) {
   const sw = readFileSync('dist/sw.js', 'utf8');
+  if (!sw.includes('release-identity.json') || /["']version\.json["']/.test(sw)) {
+    failures.push('PWA precache must contain only the installed release witness, not network version.json');
+  }
   if (sw.length < 500) failures.push(`generated service worker is unexpectedly small (${sw.length} bytes)`);
   if (sw.includes('__WB_MANIFEST')) failures.push('generated service worker still contains raw __WB_MANIFEST placeholder');
   if (!sw.includes('index.html')) failures.push('generated service worker does not include index.html in its precache payload');

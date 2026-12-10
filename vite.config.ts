@@ -14,6 +14,7 @@ export function resolvePublicBuildSha(env: Record<string, string | undefined>): 
 const buildSha = resolvePublicBuildSha(process.env)
 const buildHash = buildSha.slice(0, 7)
 const buildTime = new Date().toISOString()
+let releaseIdentity = '';
 
 // Legacy SDKs remain available for isolated tests, not for the public Cloudflare PWA.
 // Every emitted chunk, including lazy-loaded chunks, must reject diagnostics.
@@ -79,6 +80,26 @@ export default defineConfig({
         assertNoRetiredPublicProviders(modules);
       },
     },
+    {
+      name: 'thelogbook-release-identity',
+      apply: 'build',
+      // Use the effective defines, including explicit overrides in the two-build E2E fixture.
+      configResolved(config) {
+        const version = JSON.parse(String(config.define?.__APP_VERSION__));
+        const sha = JSON.parse(String(config.define?.__BUILD_SHA__));
+        if (typeof version !== 'string' || typeof sha !== 'string') {
+          throw new Error('Missing build release identity');
+        }
+        releaseIdentity = JSON.stringify({ version, sha });
+      },
+      generateBundle() {
+        // One build identity, two distinct delivery contracts: network truth and
+        // a revisioned witness bound to the Service Worker's own precache.
+        for (const fileName of ['version.json', 'release-identity.json']) {
+          this.emitFile({ type: 'asset', fileName, source: releaseIdentity });
+        }
+      },
+    },
     VitePWA({
       strategies: 'buildSW',
       filename: 'sw.js',
@@ -92,10 +113,10 @@ export default defineConfig({
       buildSW: {
         swSrc: 'src/sw.ts',
         // The web manifest is added separately by the PWA plugin.
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg}', 'release-identity.json'],
         // SDK Firebase/Vercel modules are rejected in every public build, not
         // merely excluded from the offline cache.
-        globIgnores: ['social-share.png'],
+        globIgnores: ['social-share.png', 'version.json'],
       },
       manifest: {
         id: basePath,

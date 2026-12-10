@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyPWAUpdate, checkForWaitingServiceWorker } from '../../src/lib/pwaUpdate';
+import * as pwaRelease from '../../src/lib/pwaRelease';
 
 class FakeServiceWorker extends EventTarget {
   state: ServiceWorkerState = 'installing';
@@ -125,6 +126,25 @@ describe('PWA update activation and navigation', () => {
     await applyPWAUpdate(fakeContainer(registration), reload);
     expect(registration.update).toHaveBeenCalledOnce();
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('requires an exact installed release witness even when no replacement is waiting', async () => {
+    const worker = new FakeServiceWorker();
+    worker.state = 'activated';
+    const registration = { active: worker, waiting: null, installing: null, update: vi.fn(async () => registration) } as unknown as ServiceWorkerRegistration;
+    const container = fakeContainer(registration);
+    const expectedRelease = { version: '9.99.0', sha: 'b'.repeat(40) };
+    const reload = vi.fn();
+    const witness = vi.spyOn(pwaRelease, 'workerMatchesRelease');
+    try {
+      witness.mockResolvedValueOnce(false);
+      await expect(applyPWAUpdate(container, reload, 1000, { expectedRelease })).rejects.toThrow('non è ancora installata');
+      expect(reload).not.toHaveBeenCalled();
+      witness.mockResolvedValueOnce(true);
+      await applyPWAUpdate(container, reload, 1000, { expectedRelease });
+      expect(witness).toHaveBeenLastCalledWith(worker, expectedRelease, undefined);
+      expect(reload).toHaveBeenCalledOnce();
+    } finally { witness.mockRestore(); }
   });
 
   it('waits for an installing worker to become waiting before activating', async () => {

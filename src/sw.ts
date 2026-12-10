@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { clientsClaim } from '@vite-pwa/workbox-swkit/core';
-import { createHandlerBoundToURL, precacheAndRoute } from '@vite-pwa/workbox-swkit/precaching';
+import { createHandlerBoundToURL, matchPrecache, precacheAndRoute } from '@vite-pwa/workbox-swkit/precaching';
 import { NavigationRoute, registerRoute } from '@vite-pwa/workbox-swkit/routing';
 import { AUTH_HTTP_NAVIGATION_DENYLIST } from './lib/pwaHttpNavigationBoundary';
 
@@ -13,6 +13,20 @@ self.addEventListener('message', (event) => {
     // Validazione origin (Snyk Code fix)
     if (event.origin && event.origin !== self.location.origin) return;
 
+    if (event.data?.type === 'LOGBOOK_RELEASE_IDENTITY' && event.ports[0]) {
+        const port = event.ports[0];
+        // Never answer with the network version: the caller needs proof of
+        // what this particular worker has installed for offline navigation.
+        event.waitUntil((async () => {
+            try {
+                const response = await matchPrecache('/release-identity.json');
+                port.postMessage(response ? await response.json() : null);
+            } catch {
+                port.postMessage(null);
+            }
+        })());
+        return;
+    }
     if (event.data && event.data.type === 'SKIP_WAITING') {
         void self.skipWaiting().catch(error => console.error('Attivazione Service Worker non riuscita:', error));
     }
@@ -28,6 +42,6 @@ precacheAndRoute(self.__WB_MANIFEST, { ignoreURLParametersMatching: [/^v$/] });
 // OAuth callbacks and API navigations must bypass the offline shell too.
 registerRoute(new NavigationRoute(
     createHandlerBoundToURL('/index.html'),
-    { denylist: [/^\/__\//, /^\/(?:about|privacy|terms|verifica-accesso)(?:\/|\.html|$)/, AUTH_HTTP_NAVIGATION_DENYLIST] },
+    { denylist: [/^\/__\//, /^\/(?:about|privacy|terms|verifica-accesso)(?:\/|\.html|$)/, /^\/(?:version|release-identity)\.json(?:\?|$)/, AUTH_HTTP_NAVIGATION_DENYLIST] },
 ));
 

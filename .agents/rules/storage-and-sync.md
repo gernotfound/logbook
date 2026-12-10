@@ -368,6 +368,8 @@ Il salvataggio sincrono e i confronti sul workout osservato prima del flush sono
 
 ## PWA Update Barrier
 
+**MUST:** la rilevazione della release pubblicata usa `/version.json` (versione e SHA effettivi del build, rete senza cache o credenziali), mai il precache. Un risultato sconosciuto/offline non certifica che il client sia aggiornato. Il confronto non conferisce permessi di reload: se la release differisce, la navigazione controllata richiede il riscontro della stessa identità dall'archivio precache del Worker attivo (`release-identity.json`), non dalla risposta HTTP di rete. Una sostituzione del Worker o un'identità non verificata blocca il reload e conserva l'avviso recuperabile. L'osservazione della release non attiva da sola un Worker né autorizza una navigazione; restano entrambe le barriere owner-scoped. I timer/eventi di foreground non promettono esecuzione a PWA sospesa.
+
 Il componente di ricarica della PWA (`src/lib/sync/reloadBarrier.ts`) regola gli aggiornamenti del Service Worker per prevenire perdita/corruzione dati.
 
 **MUST:** se `state.userData` esiste in memoria ma l'envelope persistito è assente, incompatibile o corrotto, l'app deve bloccare il reload tramite un errore della barriera `prepareForReload()`, senza confondere memoria e copia durevole.
