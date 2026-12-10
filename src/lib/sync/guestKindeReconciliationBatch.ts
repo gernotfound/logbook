@@ -288,7 +288,9 @@ export async function prepareUncommittedGuestKindeReplacement({
         revision: scan.revision, fenceEpoch: scan.fenceEpoch, consentRevision: scan.consentRevision,
         documents: paths.map(path => entries.get(path) ?? { path, document: null, revision: null }),
     }, control, replica, batchId, adk, current);
-    assertGuestCheckpointProjection(touchedDocs, prepared.outcome.documents);
+    if (prepared.outcome.documents.size !== touchedDocs.size
+        || paths.some(path => !prepared.outcome.documents.has(path))) return checkpointIntegrityFailure();
+    assertGuestCheckpointProjection(prepared.outcome.documents, touchedDocs);
     const data = sanitizeDocumentValues(applyRemoteDocuments(baseline, touchedDocs, catalog));
     const target = new Map(baseDocs);
     for (const [path, document] of touchedDocs) target.set(path, document);
