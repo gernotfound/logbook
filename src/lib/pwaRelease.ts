@@ -22,7 +22,7 @@ async function readPublishedRelease(): Promise<PublishedReleaseStatus> {
       const response = await fetch('/version.json', {
         cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
       });
-      if (controller.signal.aborted || !response.ok || !/^application\\/json(?:\\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
+      if (controller.signal.aborted || !response.ok || !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
         return unknown;
       }
       const release = parsePWARelease(await response.json());
