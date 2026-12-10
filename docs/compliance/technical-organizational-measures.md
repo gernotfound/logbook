@@ -41,7 +41,7 @@
 
 ## Controlli residui dei servizi legacy
 
-Le osservazioni datate restano nella cronologia Git e nel [registro servizi](../operations/external-services-register.md); non sono attestazioni della configurazione odierna. Prima di dismettere Firebase accertare Rules/indici, App Check, policy password/privacy email e provider Auth, restrizioni OAuth/API key, site Hosting e IAM secondo [Servizi esterni](../../.agents/rules/external-services.md#firebase--google-cloud). Verificare anche localizzazione, protezione cancellazione, retention e copie residue di Firestore; non abilitare billing. Il progetto Vercel è eliminato, ma retention e credenziali esterne richiedono verifica distinta. Ruleset GitHub/required check e MFA degli account amministrativi restano controlli da verificare.
+Le osservazioni datate restano nella cronologia Git e nel [registro servizi](../operations/external-services-register.md); non sono attestazioni della configurazione odierna. Prima di dismettere Firebase accertare Rules/indici, App Check, policy password/privacy email e provider Auth, restrizioni OAuth/API key, site Hosting e IAM secondo [Servizi esterni](../../.agents/rules/residual-provider-checks.md#inventario-e-ritiro-dei-servizi-precedenti). Verificare anche localizzazione, protezione cancellazione, retention e copie residue di Firestore; non abilitare billing. Il progetto Vercel è eliminato, ma retention e credenziali esterne richiedono verifica distinta. Ruleset GitHub/required check e MFA degli account amministrativi restano controlli da verificare.
 
 ## Misure organizzative da istituire
 
