@@ -6,7 +6,8 @@ test('published release notice survives Safari-style restore and reconnect witho
   type Release = { version: string; sha: string };
   let override: Release | 'unavailable' | undefined;
   await page.route('**/api/auth/session', route => route.fulfill({
-    status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'unauthorized' }),
+    status: 401, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    body: JSON.stringify({ error: 'unauthorized' }),
   }));
   await page.route('**/version.json', route => {
     if (!override) return route.continue();
