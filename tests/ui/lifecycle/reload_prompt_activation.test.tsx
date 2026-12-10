@@ -372,8 +372,8 @@ describe('PWA reload activation and data barriers', () => {
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
     });
     const notice = screen.getByText(/Il browser sta impiegando più tempo/i);
-    expect(notice).toHaveClass('reload-prompt-progress');
-    expect(notice).not.toHaveClass('ui-reload-prompt-2');
+    expect(notice.classList.contains('reload-prompt-progress')).toBe(true);
+    expect(notice.classList.contains('ui-reload-prompt-2')).toBe(false);
     expect(screen.queryByText(/non confermata/i)).toBeNull();
     const close = screen.getByRole('button', { name: 'Annulla aggiornamento' }) as HTMLButtonElement;
     expect(close.disabled).toBe(false);
@@ -403,13 +403,13 @@ describe('PWA reload activation and data barriers', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
     for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Attivazione…'], ['verifying', 'Verifica installazione…']] as const) {
       act(() => progress(phase));
-      expect(screen.getByRole('button', { name: /Aggiorna/i })).toHaveTextContent(label);
-      expect(screen.getByRole('button', { name: 'Annulla aggiornamento' })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: /Aggiorna/i }).textContent).toBe(label);
+      expect(screen.getByRole('button', { name: 'Annulla aggiornamento' })).toHaveProperty('disabled', false);
     }
     await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
-    expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).toHaveTextContent('Riprova');
-    expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).not.toBeDisabled();
-    expect(screen.getByText('Il browser non ha completato l’aggiornamento.')).toHaveClass('ui-reload-prompt-2');
+    expect(screen.getByRole('button', { name: 'Riprova aggiornamento' }).textContent).toBe('Riprova');
+    expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).toHaveProperty('disabled', false);
+    expect(screen.getByText('Il browser non ha completato l’aggiornamento.').classList.contains('ui-reload-prompt-2')).toBe(true);
   });
 
   test('revalidates local data immediately before navigating after activation', async () => {

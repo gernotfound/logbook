@@ -149,13 +149,11 @@ describe('PWA reload integration, accessibility and failures', () => {
       registeredCallback!('/sw.js', mockRegistration);
     });
 
-    act(() => {
-      vi.advanceTimersByTime(60 * 60 * 1000);
-    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60 * 1000); });
 
     expect(mockRegistration.update).toHaveBeenCalledTimes(2);
-    await act(async () => { await Promise.resolve(); });
     expect(consoleSpy).toHaveBeenCalledWith('SW update error:', expect.any(Error));
+    expect(consoleSpy.mock.calls.filter(call => call[0] === 'SW update error:')).toHaveLength(2);
 
     unmount();
     consoleSpy.mockRestore();

@@ -346,7 +346,7 @@ describe('service worker registration and visibility checks', () => {
     }
   });
 
-  test('R1: onRegistered checks immediately, keeps the periodic timer and handles errors gracefully', () => {
+  test('R1: onRegistered checks immediately, keeps the periodic timer and handles errors gracefully', async () => {
     vi.useFakeTimers();
     let registeredCallback: ((scriptUrl: string, r: any) => void) | undefined;
     let registerErrorCallback: ((error: any) => void) | undefined;
@@ -378,10 +378,8 @@ describe('service worker registration and visibility checks', () => {
     // Registration performs an immediate check.
     expect(mockRegistration.update).toHaveBeenCalledTimes(1);
 
-    // Advance 60 minutes for the fallback periodic check.
-    act(() => {
-      vi.advanceTimersByTime(60 * 60 * 1000);
-    });
+    // Let the browser promise settle before advancing an hour of wall time.
+    await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60 * 1000); });
 
     expect(mockRegistration.update).toHaveBeenCalledTimes(2);
 
