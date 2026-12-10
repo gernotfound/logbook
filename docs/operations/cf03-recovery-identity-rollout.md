@@ -2,16 +2,22 @@
 
 **Decisione PO 06/12/2026:** il rollback storico D1 è ritirato. Questo piano riguarda l'attivazione coordinata del registro di sicurezza, non una funzione di restore. Pin, deny e floor, pausa fail-closed e recuperabilità essenziale restano obbligatori. Nessun Time Travel autorizzato.
 
-**Procedura candidata · CRITICAL · non autorizza modifiche Production.** Ambito: Worker Kinde HTTP, AuthGate privato, D1 applicativa e Recovery D1 indipendente. Non apre le API fitness né sostituisce le prove CF-05/06/09. Fonti normative: [AGENTS.md](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [Kinde candidato](../../.agents/rules/account-kinde-candidate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md). Le fasi A–D qui sotto riguardano il solo rollout Recovery. Per i prerequisiti del collaudo fitness usare C0–C6 della [#1063](https://github.com/gernotfound/logbook/issues/1063). Prima di eseguire un singolo passo verificare HEAD e provider effettivi: questo file non è un censimento live.
+**Procedura operativa · CRITICAL · non autorizza modifiche Production.** Ambito: Worker Kinde HTTP, AuthGate privato, D1 applicativa e Recovery D1 indipendente. Non apre le API fitness né sostituisce le prove CF-05/06/09. Fonti normative: [AGENTS.md](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [Kinde candidato](../../.agents/rules/account-kinde-candidate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md). Le fasi A–D qui sotto riguardano il solo rollout Recovery. Per i prerequisiti del collaudo fitness usare C0–C6 della [#1063](https://github.com/gernotfound/logbook/issues/1063). Prima di eseguire un singolo passo verificare HEAD e provider effettivi: questo file non è un censimento live.
 
-## Fase A completata. Attivazione in attesa di prove
+## Stato corrente e sequenza di attivazione
+
+**Rollout identità A–C completato; smoke di nuovo login/sessione riuscito (10/12/2026).** Recovery è stata portata da sealed/1 a open/2 con GO specifico. Pin esterno e guard attivi su AuthGate e Kinde HTTP; quattro variabili GitHub di rilascio configurate. Il successivo rilascio 2.999.0 ha superato il gate combinato e il PO ha effettuato un nuovo login, con sessione verificata osservata in Chrome. Non ripetere apertura, provisioning o preparazione del pin. Le prove datate e i limiti sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7586213131). Non è un PASS di C3/C5 o del fitness: il logout è riferito, replay, email/Google distinti e Safari fisico non sono attestati da questo smoke.
+
+La sequenza sottostante resta il contratto per verificare o modificare la configurazione con GO specifico; non è un elenco di passi da rieseguire.
+
+## Fase A completata (baseline precedente all'arming)
 
 - La [PR #1605](https://github.com/gernotfound/logbook/pull/1605) ha distribuito il binding `RECOVERY_DB` inerte su Kinde HTTP e AuthGate, verso la stessa D1 Recovery indipendente dell'API privata. Verificare sempre lo SHA effettivo e la configurazione live.
 - Nel readback del 01/12/2026 la D1 Recovery EU era `sealed` a generazione `1`. I manifest di Kinde HTTP e AuthGate omettono il pin `CF06_RECOVERY_GENERATION` e la flag `CF08_IDENTITY_RECOVERY_FENCE`. Il frontend pubblico serve l'ingresso account identity-only.
 - Prima della fase B servono prove di integrità, isolamento, custodia KEK/pin e continuità essenziale; la copia cifrata locale del registro è differita alla fase E per decisione PO 10/12/2026. Su una Recovery sigillata l'opt-in rifiuta avvio login, callback e session status. Il candidato CF-08 lega il digest dello state OAuth alla generazione esterna verificata; il callback controlla il registro prima di consumare lo state e prima dello scambio del code. Gli state inert o di una generazione precedente non si riutilizzano dopo l'arming/riapertura: occorre ripartire con un nuovo login. Nessuna modifica allo schema e nessuna attivazione implicita.
 - L'account preesistente, identificato dal product owner come account di prova, può restare com'è nel rollout identity-only. L'enrollment necessario alla futura cancellazione CF-06 ha criteri propri.
 
-## Sicurezza dei successivi deployment Wrangler (fase B, senza abilitazione)
+## Sicurezza dei successivi deployment Wrangler
 
 La configurazione dei tre Worker privati (API, AuthGate, Kinde HTTP) usa
 `keep_vars: true`, perché il pin esterno `CF06_RECOVERY_GENERATION` e
@@ -39,12 +45,11 @@ interrotti a metà. Un flag rimosso o una generazione divergente richiede
 La catena di rilascio dopo il gate exact-SHA invoca
 `scripts/check-cloudflare-release-recovery.mjs` per API/AuthGate, Kinde e
 frontend. Con le credenziali indipendenti `CLOUDFLARE_WORKERS_READ_TOKEN` e
-`CLOUDFLARE_D1_READ_TOKEN` verifica il registro sigillato e le versioni attive
-in modalità inerte. Le due credenziali sono di sola lettura, separate tra loro
+`CLOUDFLARE_D1_READ_TOKEN` verifica il registro e le versioni attive nella fase attesa (`armed` dopo il rollout; `inert` soltanto nella baseline precedente). Le due credenziali sono di sola lettura, separate tra loro
 e dal token Wrangler. Finché nessun input Recovery è configurato, conserva
 il percorso inerte con verifica dei binding privati e dell'isolamento.
 
-Per i rilasci ordinari dopo il rollout configurare, da prove esterne approvate,
+Per i rilasci ordinari dopo il rollout conservare, da prove esterne approvate,
 `LOGBOOK_RECOVERY_RELEASE_GENERATION` con la generazione esatta,
 `LOGBOOK_RECOVERY_RELEASE_PIN_ATTESTATION` con il JSON firmato offline,
 `LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI` con la chiave pubblica autenticata e
@@ -209,4 +214,4 @@ I due token account Cloudflare di lettura separati (Worker Scripts + Workers Rou
 
 **Decisione PO successiva del 10/12/2026:** copia cifrata locale del registro, relativo strumento e collaudo del custode rinviati alla fase E della #1063, dopo l'apertura pubblica. Nessun nuovo backup obbligatorio per la baseline vuota. Non equivale a completamento della continuità essenziale.
 
-**Gate residuo:** la firma e la ricostruibilità della baseline vuota non dimostrano continuità delle future decisioni di sicurezza. La generazione non rileva da sola una perdita di decisioni all'interno della stessa generazione. Prima di aprire il registro definire e verificare una strategia di continuità proporzionata che preservi le decisioni irreversibili, con custodia/isolamento e pausa fail-closed in caso di incertezza; nessun ritorno a rollback storico, export Production, nuovo servizio o costo implicito. Mantenere il registro sigillato fino ai prerequisiti e alla sequenza B/C/D. Il fitness ha i propri gate in #1063. Evidenze e decisioni operative nel tracker, non archiviare i valori del pin o il materiale privato nel repository.
+**Gate residuo prima di abilitare writer irreversibili e fitness:** l'apertura autorizzata del registro vuoto per la sola identità non dimostra continuità delle future decisioni di sicurezza. In questa fase i guard identità leggono il registro; fitness, enrollment/erasure/webhook e runner sono disabilitati. Il pin non rileva da solo perdite nella stessa generazione. Preservare il registro e il pin attivi, vietare restore/ricostruzione e fermare i percorsi non attestabili. Prima di abilitare nuove decisioni irreversibili definire e verificare una strategia di continuità proporzionata, con custodia/isolamento e pausa fail-closed in caso di incertezza; nessun ritorno a rollback storico, export Production, nuovo servizio o costo implicito. Il fitness ha i propri gate in #1063. Evidenze e decisioni operative nel tracker, non archiviare i valori del pin o il materiale privato nel repository.
