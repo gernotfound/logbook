@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | **Cloudflare Workers** | Frontend Static Assets; API/AuthGate, Kinde HTTP e CF-06 privati; ciclo account e salute, limiti e route server-side | API Cloudflare (deployment, versioni, binding, route, schedule, `workers.dev`, preview), codice `cloudflare/`, workflow GitHub |
 | **Cloudflare D1** | Database applicativo Production e Recovery **separata**, con generazioni/controlli indipendenti | Ledger e schema letti da Cloudflare su ogni database corretto; manifest/migrazioni SQL nel repository |
-| **Kinde** | Identità account email/password e Google; autenticazione e gestione sessioni server-side | Tenant Kinde, impostazioni applicazione e social connection, flussi autenticati e protezioni delle API |
+| **Kinde** | Identità account email/password e Google; autenticazione e gestione sessioni server-side; M2M separato per cancellazione definitiva e webhook firmato `user.deleted` | Tenant Kinde, impostazioni applicazione e social connection, flussi autenticati e protezioni delle API |
 | **Google Cloud / OAuth** | Client Google dedicato al login tramite Kinde, Search Console e configurazione del progetto | Google Auth Platform e Search Console; non dedurre la pubblicazione OAuth dal solo pulsante nella PWA |
 | **IONOS e DNS Cloudflare** | Registrazione dominio e delega DNS; email/DNSSEC da conservare e validare separatamente | Console di registrar, autorità DNS e Cloudflare DNS; verificare propagazione e proprietà del dominio |
 | **GitHub** | Codice, branch, issue, release e CI/CodeQL; automazioni dei Worker | GitHub HEAD, PR, workflow exact-SHA e regole branch/ruleset |
@@ -22,6 +22,11 @@
 - DNS, OAuth/posta Production, IAM, credenziali, segreti, dati live, billing, dismissioni e restore richiedono autorizzazioni specifiche. La documentazione non sostituisce un readback provider.
 - Cloudflare Web Analytics/RUM **non deve iniettare script** nella PWA: eventuale `auto_install` o tracking deve rimanere disattivo e lo smoke byte-esatto controlla il documento pubblico. La precedente configurazione osservata non attesta quella live.
 - Conservare la verifica di proprietà Google Search Console e le configurazioni DNS necessarie; nessuna modifica automatica del TXT, MX/DKIM/DMARC, HSTS o DNSSEC.
-- Prima del GO verificare separatamente password e reset, Google, consenso, cifratura/chiavi, journal, offline/Safari, diritti, cancellazione e quote. Il piano Free è una decisione da rivalidare con dati effettivi, non una garanzia.
+- Prima del GO verificare separatamente password e reset, Google, consenso, cifratura/chiavi, journal, offline/Safari, diritti, cancellazione e quote. Cloudflare Workers/D1 e Kinde restano sui piani Free: verificare piano, quote e consumi nel provider; la disponibilità delle funzioni non garantisce il margine a runtime.
 
-La provenienza di un deployment o di una modifica ai provider resta nella PR, nel run GitHub e, per lo stato attuale, **nel provider**. Non aggiungere qui riepiloghi per ogni merge.
+## Piani e configurazioni durevoli
+
+- Cloudflare Workers/D1 Free confermati nella console il 10/12/2026: 100.000 richieste Workers/giorno, 10 ms CPU, 50 subrequest per invocazione, 5 Cron Trigger per account; D1 5 GB complessivi, 5 milioni di righe lette e 100.000 scritte al giorno, 10 database, 50 query per invocazione Free. Quote account condivise con eventuali altri progetti ancora presenti; rivalidare limiti, consumo e margine prima del GO. Nessuna garanzia di capacità dal solo piano.
+- Kinde Free confermato il 10/12/2026: 2.000 token M2M/mese, 1 webhook (ora configurato per CF-06), 10.500 MAU, 2 environment. Non acquistare un piano o creare ulteriori applicazioni per il medesimo scopo. [Configurazione Kinde](kinde-auth-setup.md#ciclo-di-eliminazione-account-cf-06) e [stato CF-06](cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
+
+Le informazioni di configurazione necessarie alla manutenzione rimangono nei runbook, indipendentemente dalla durata delle issue. I dettagli dei deploy restano nella PR e nei run GitHub; per lo stato attuale rileggere **il provider**. Non aggiungere qui riepiloghi per ogni merge.

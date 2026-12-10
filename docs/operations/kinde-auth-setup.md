@@ -9,6 +9,14 @@
 - Il frontend Cloudflare monta l'identità **identity-only**. Login, Google OAuth pubblicato, binding D1, deploy e test sintetici **non abilitano** consenso o dati fitness. Il GO funzionale rimane separato.
 - L'owner account deriva dalla prova verificata dell'issuer e del subject Kinde; l'email o un UID inviato dal browser non sostituiscono le prove del callback e dei controlli di autorizzazione. Rispettare epoch, revoca, logout, sessioni e separazione guest/account.
 
+## Ciclo di eliminazione account (CF-06)
+
+Configurazione creata e riletta nel tenant Production il 10–11/12/2026. Non ripetere il provisioning. Verificare nuovamente lo stato live solo quando pertinente; il collaudo reale del lifecycle resta separato.
+
+- Separare l'applicazione OAuth **TheLogBook** (Back-end web) da **TheLogBook Account Lifecycle** (Machine to machine). Quest'ultima è dedicata alla Management API con soli scope `read:users` e `delete:users`; le credenziali Management risiedono esclusivamente nel Worker scheduled privato CF-06.
+- Il webhook **TheLogBook Account Deletion** sottoscrive esclusivamente `user.deleted` verso `https://thelogbook.me/api/auth/kinde/deletion/event`. Verificare nel tenant l'evento, lo stato enabled e le chiavi pubbliche JWKS; non creare un secondo webhook o una seconda app M2M per il medesimo scopo. Il piano Free è sufficiente al provisioning osservato, non prova quote o consegna runtime.
+- Seguire il [runbook CF-06](cf06-deletion-receipt-and-reconciliation.md) per chiave erasure condivisa, gate, ordine di attivazione, verifica JWT, ricevuta e collaudo. Nessun evento webhook sostituisce le prove di pulizia applicativa e Recovery o autorizza una cancellazione.
+
 ## Google OAuth e callback
 
 La **social connection Google di Kinde** usa un client Google OAuth di tipo *Web application*. Verificare nel provider il progetto e il client effettivi, l'associazione univoca all'app TheLogBook e la policy `Verify, then trust`.
