@@ -81,7 +81,8 @@ export async function stageCloudflareReplicaRetirement(
     await updateArchiveRecord<unknown>(owner, raw => {
         current(guard);
         const local = validateLocalEnvelope(raw, owner);
-        if (!local || local.guestKindeReconciliationBatch || local.cloudIntegrityFence || local.cloudflareDelivery
+        if (!local || local.guestKindeReconciliationBatch || (local.guestKindeImport && !local.guestKindeCompletion)
+            || local.cloudIntegrityFence || local.cloudflareDelivery
             || local.cloudflareReplicaClaim || local.cloudflareReplicaRetirement
             || local.consentRevision !== intent.consentRevision
             || (local.replica !== null && sameReplica(local.replica, intent.replica))) {
@@ -138,7 +139,8 @@ async function rebaseUncommittedRetirement(
     await updateArchiveRecord<unknown>(owner, raw => {
         current(guard);
         const saved = validateLocalEnvelope(raw, owner);
-        if (!saved || saved.cloudIntegrityFence || saved.cloudflareDelivery
+        if (!saved || (saved.guestKindeImport && !saved.guestKindeCompletion)
+            || saved.cloudIntegrityFence || saved.cloudflareDelivery
             || saved.cloudflareReplicaClaim || saved.cloudflareReplicaCancellation
             || saved.consentRevision !== intent.consentRevision
             || !equal(saved.cloudflareReplicaRetirement, intent)
@@ -175,6 +177,7 @@ export async function resumeCloudflareReplicaRetirement(
     if (!local) throw new Error('Archivio locale assente: retirement sospeso.');
     const intent = local.cloudflareReplicaRetirement;
     if (!intent) return 'idle';
+    if (local.guestKindeImport && !local.guestKindeCompletion) return 'reconciliation-required';
     if (local.cloudflareReplicaCancellation) return 'reconciliation-required';
     if (local.cloudIntegrityFence || local.cloudflareDelivery || local.cloudflareReplicaClaim
         || local.consentRevision !== intent.consentRevision
@@ -231,7 +234,8 @@ export async function resumeCloudflareReplicaRetirement(
     await updateArchiveRecord<unknown>(owner, raw => {
         current(guard);
         const saved = validateLocalEnvelope(raw, owner);
-        if (!saved || saved.cloudIntegrityFence || saved.cloudflareDelivery
+        if (!saved || (saved.guestKindeImport && !saved.guestKindeCompletion)
+            || saved.cloudIntegrityFence || saved.cloudflareDelivery
             || saved.cloudflareReplicaClaim || saved.cloudflareReplicaCancellation
             || saved.consentRevision !== intent.consentRevision
             || !equal(saved.cloudflareReplicaRetirement, intent)) {

@@ -80,7 +80,8 @@ export async function stageCloudflareReplicaClaim(
     await updateArchiveRecord<unknown>(owner, raw => {
         current(guard);
         const local = validateLocalEnvelope(raw, owner);
-        if (!local || local.guestKindeReconciliationBatch || local.cloudIntegrityFence || local.cloudflareDelivery || local.cloudflareReplicaClaim
+        if (!local || local.guestKindeReconciliationBatch || (local.guestKindeImport && !local.guestKindeCompletion)
+            || local.cloudIntegrityFence || local.cloudflareDelivery || local.cloudflareReplicaClaim
             || local.cloudflareReplicaRetirement || local.consentRevision !== control.consentRevision
             || (expectedLocalRevision !== undefined && local.revision !== expectedLocalRevision)) {
             throw new Error('Claim D1 non installabile: archivio, consenso o sync non coerenti.');
@@ -127,7 +128,8 @@ async function replaceClaimIntent(
     await updateArchiveRecord<unknown>(owner, raw => {
         current(guard);
         const saved = validateLocalEnvelope(raw, owner);
-        if (!saved || saved.cloudIntegrityFence || saved.cloudflareDelivery
+        if (!saved || (saved.guestKindeImport && !saved.guestKindeCompletion)
+            || saved.cloudIntegrityFence || saved.cloudflareDelivery
             || saved.cloudflareReplicaRetirement || saved.cloudflareReplicaCancellation
             || saved.consentRevision !== intent.consentRevision
             || !equal(saved.cloudflareReplicaClaim, intent)
@@ -219,6 +221,7 @@ export async function resumeCloudflareReplicaClaim(
     if (!before) throw new Error('Archivio locale assente: claim sospeso.');
     const intent = before.cloudflareReplicaClaim;
     if (!intent) return 'idle';
+    if (before.guestKindeImport && !before.guestKindeCompletion) return 'reconciliation-required';
     const draft = before.retiredReplicaTransferDraft;
     const transfer = Boolean(before.pending.length && draft && hasIntactRetiredReplicaHandoff(before)
         && draft.cloudRevision <= intent.expectedRevision && draft.fenceEpoch === intent.expectedFenceEpoch);

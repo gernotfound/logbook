@@ -44,10 +44,11 @@ export async function advanceLocalConsentRevisionIfClean(
             ready = 'erased';
             return raw;
         }
-        // A confirmed reconciliation receipt is still part of an unfinished
-        // owner transfer until the complete readback and mode pivot. Advancing
-        // consent here would invalidate its replica/epoch witness in storage.
-        if (current.pending.length > 0 || current.guestKindeReconciliationBatch) { ready = false; return raw; }
+        // The last original or reconciliation ACK can leave an empty journal
+        // before the independent readback and completion. Retain the original
+        // generation for recovery and rights, not as an online consent grant.
+        if (current.pending.length > 0 || current.guestKindeReconciliationBatch
+            || (current.guestKindeImport && !current.guestKindeCompletion)) { ready = false; return raw; }
         ready = true;
         return { ...current, consentRevision: revision, replica: null, revision: current.revision + 1 };
     });

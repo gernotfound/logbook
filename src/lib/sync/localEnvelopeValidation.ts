@@ -18,7 +18,7 @@ import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './gu
 import { parseGuestKindeAccountImportRecord, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
 import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
 import { parseGuestKindeReconciliationBatch, type GuestKindeReconciliationBatch } from './guestKindeReconciliationBatch';
-import { guestOriginalRecoveryDeliveryMatches, parseGuestKindeReconciliationProof,
+import { guestOriginalRecoveryDeliveryBinds, parseGuestKindeReconciliationProof,
     type GuestKindeReconciliationProof } from './guestKindeReconciliationProof';
 import { parseGuestKindeAccountCompletion, type GuestKindeAccountCompletion } from './guestKindeAccountCompletionRecord';
 import { parseGuestKindeEmptyRegistrationRecord, type GuestKindeEmptyRegistrationRecord } from './guestKindeEmptyRegistrationRecord';
@@ -295,7 +295,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         || (!guestKindeCompletion && (
             (record.guestKindeReconciliationBatch === undefined
                 && cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision
-                && !guestOriginalRecoveryDeliveryMatches(guestKindeReconciliationProof,
+                && !guestOriginalRecoveryDeliveryBinds(guestKindeReconciliationProof,
                     guestKindeD1Acknowledgement, record.revision as number, cloudflareDelivery.batch.expectedRevision))
             || cloudflareDelivery.batch.lastSeq <= guestKindeD1Acknowledgement.lastSeq
             || cloudflareDelivery.operations[0]?.seq <= guestKindeD1Acknowledgement.lastSeq

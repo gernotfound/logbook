@@ -125,8 +125,9 @@ export function reconciliationProofMatchesAcknowledgement(
 }
 
 /** A separately staged original prefix may use a later CAS base than its
- * last receipt. This structural link does not replace live witness checks. */
-export function guestOriginalRecoveryDeliveryMatches(
+ * last receipt. A stale local revision is not corruption: keep that archive
+ * readable for rights and recovery, but never let it authorize a send/ACK. */
+export function guestOriginalRecoveryDeliveryBinds(
     proof: GuestKindeReconciliationProof | undefined,
     ack: GuestKindeD1Acknowledgement | undefined,
     revision: number,
@@ -134,8 +135,18 @@ export function guestOriginalRecoveryDeliveryMatches(
 ): boolean {
     return !!proof && !!ack && proof.coverage === 'prefix'
         && reconciliationProofMatchesAcknowledgement(proof, ack)
-        && proof.accountRevision + 1 === revision
+        && proof.accountRevision < revision
         && proof.currentCheckpoint?.comparison.kind === 'incomplete-original'
         && proof.currentCheckpoint.revision === expectedRevision
         && expectedRevision >= ack.revision;
+}
+
+export function guestOriginalRecoveryDeliveryMatches(
+    proof: GuestKindeReconciliationProof | undefined,
+    ack: GuestKindeD1Acknowledgement | undefined,
+    revision: number,
+    expectedRevision: number,
+): boolean {
+    return !!proof && guestOriginalRecoveryDeliveryBinds(proof, ack, revision, expectedRevision)
+        && proof.accountRevision + 1 === revision;
 }

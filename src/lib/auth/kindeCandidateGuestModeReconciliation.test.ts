@@ -20,6 +20,9 @@ import { captureSession, isActiveGuestSession } from '../sync/session';
 import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
 import { inspectKindeGuestImportCompletionLocal } from './kindeCandidateGuestTransferCompletion';
 import { advanceLocalConsentRevisionIfClean } from '../sync/localConsentReconciliation';
+import { adoptReplicaCheckpoint } from '../sync/localReplicaCheckpoint';
+import { stageCloudflareReplicaClaim } from '../sync/cloudReplicaClaimRecovery';
+import { stageCloudflareReplicaRetirement } from '../sync/cloudReplicaRetirementRecovery';
 import { reopenKindeGuestViewForReconciliation,
     reopenOriginalKindeGuestViewCandidate } from './kindeCandidateGuestModeRecovery';
 import { registerKindeGuestEscrowFixture, OWNER, ESCROW_KEY, cookie, guestKey,
@@ -381,7 +384,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
     it.each(['normal', 'lost-receipt', 'multiple-prefixes', 'advanced-before-stage',
         'advanced-before-send', 'advanced-before-readback', 'advanced-observed-before-stage',
         'advanced-with-changed-document', 'advanced-with-independent-document', 'advanced-with-pending-collision',
-        'advanced-with-duplicate-identity', 'advanced-with-deleted-identity', 'stale-recovery-proof',
+        'advanced-with-duplicate-identity', 'advanced-with-deleted-identity', 'stale-recovery-proof', 'stale-advanced-recovery-proof',
         'advanced-restage-peer', 'advanced-restage', 'advanced-committed-without-receipt',
         'advanced-committed-receipt'] as const)(
         'recovers the immutable original tail without overwriting authenticated peer documents (%s)', async scenario => {
@@ -437,7 +440,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             const peerScenario = ['advanced-with-changed-document', 'advanced-with-independent-document',
                 'advanced-with-pending-collision', 'advanced-with-duplicate-identity',
                 'advanced-with-deleted-identity', 'advanced-restage-peer'].includes(scenario);
-            if (scenario === 'advanced-observed-before-stage' || (peerScenario && scenario !== 'advanced-restage-peer')) revision++;
+            if (scenario === 'advanced-observed-before-stage' || scenario === 'stale-advanced-recovery-proof'
+                || (peerScenario && scenario !== 'advanced-restage-peer')) revision++;
             peerActive = peerScenario && scenario !== 'advanced-restage-peer';
             if (scenario === 'advanced-with-changed-document') {
                 const root = f.documents.get('')!;
@@ -536,7 +540,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 const accountGrant = await unlockVaultForOwner(OWNER);
                 try {
                     const originalLocal = (await readLocal(OWNER))!;
-                    if (scenario === 'stale-recovery-proof') {
+                    if (scenario === 'stale-recovery-proof' || scenario === 'stale-advanced-recovery-proof') {
                         await updateArchiveRecord<LocalEnvelope>(OWNER, saved => {
                             if (!saved) throw new Error('Missing fixture archive');
                             return { ...saved, revision: saved.revision + 1 };
@@ -553,7 +557,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                         .rejects.toThrow(/percorso esplicito di recupero/);
                     expect(await get('logbook:v2:' + OWNER)).toBe(before);
                     expect(f.receipt).toHaveBeenCalledTimes(networkCalls);
-                    if (scenario === 'stale-recovery-proof') {
+                    if (scenario === 'stale-recovery-proof' || scenario === 'stale-advanced-recovery-proof') {
                         expect(local.revision).toBe(originalLocal.revision + 1);
                         await expect(inspect({ originalImportAction: action })).rejects.toThrow();
                         expect(await get('logbook:v2:' + OWNER)).toBe(before);
@@ -663,6 +667,24 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 expect(saved.guestKindeD1Acknowledgement?.batchId).toBe(recoveredBatchId);
                 expect(saved.guestKindeD1Acknowledgement?.revision).toBe(complete.historicalD1Readback?.d1Revision);
                 expect(saved.guestKindeCompletion).toBeUndefined();
+                const beforeLifecycle = await get('logbook:v2:' + OWNER);
+                expect(await advanceLocalConsentRevisionIfClean(OWNER, 2, () => true)).toBe(false);
+                const control = await f.controlRead();
+                const verified = { revision: control.revision, fenceEpoch: control.fenceEpoch,
+                    consentRevision: control.consentRevision,
+                    documents: new Map([...documents].map(([path, doc]) => [path,
+                        readAccountCloudDocument(doc.document, 'fixture checkpoint', principal.uid, path, new Uint8Array(32).fill(37))])) };
+                await expect(stageCloudflareReplicaClaim(OWNER, verified, control,
+                    'independent-test-replica', () => true)).rejects.toThrow(/Claim D1 non installabile/);
+                await expect(adoptReplicaCheckpoint(OWNER, { identity: saved.replica!, baseSeq: saved.actorSeq },
+                    { clock: saved.clock, syncMetaByDocument: saved.syncMetaByDocument }, () => true))
+                    .rejects.toThrow(/checkpoint replica sospeso/);
+                const target = { slot: 's01', replicaId: peer.replicaId, generation: peer.generation };
+                await expect(stageCloudflareReplicaRetirement(OWNER, { ...control,
+                    replicas: { ...control.replicas, s01: peer } }, target, () => true, {
+                    lastSeq: peer.lastSeq, checkpointAtMs: peer.checkpointAtMs, leaseUntilMs: peer.leaseUntilMs,
+                })).rejects.toThrow(/Retirement D1 non installabile/);
+                expect(await get('logbook:v2:' + OWNER)).toBe(beforeLifecycle);
                 expect(saved.data.history).toEqual(f.escrow.data.history);
                 expect(saved.data.profile?.height).toBe(f.escrow.data.profile?.height);
             } finally { accountGrant.release(); }
