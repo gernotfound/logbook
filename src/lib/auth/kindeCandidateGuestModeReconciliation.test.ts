@@ -380,7 +380,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
 
     it.each(['normal', 'lost-receipt', 'multiple-prefixes', 'advanced-before-stage',
         'advanced-before-send', 'advanced-before-readback', 'advanced-observed-before-stage',
-        'advanced-with-changed-document'] as const)(
+        'advanced-with-changed-document', 'advanced-restage', 'advanced-committed-without-receipt',
+        'advanced-committed-receipt'] as const)(
         'recovers the immutable original tail only with identical authenticated prefix documents (%s)', async scenario => {
         const f = await divergentAccount(true, false, scenario === 'multiple-prefixes' ? 20 : 10);
         await reopenKindeGuestViewForReconciliation(f.request);
@@ -391,7 +392,16 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
         const receipts = new Map([[f.committed.batchId, f.committed]]);
         let revision = f.control.revision;
         let lastSeq = f.committed.lastSeq;
-        let receiptUnavailable = scenario === 'lost-receipt';
+        let receiptUnavailable = scenario === 'lost-receipt'
+            || scenario === 'advanced-committed-without-receipt' || scenario === 'advanced-committed-receipt';
+        const commitOutcome = vi.fn<() => Promise<CloudReplicaCommitOutcome>>(async () => {
+            if (scenario === 'advanced-restage') return { outcome: 'not-committed', currentRevision: revision };
+            if (scenario === 'advanced-committed-without-receipt' || scenario === 'advanced-committed-receipt') {
+                receiptUnavailable = scenario === 'advanced-committed-without-receipt';
+                return { outcome: 'committed', currentRevision: revision };
+            }
+            return { outcome: 'inconclusive', currentRevision: revision };
+        });
         f.controlRead.mockImplementation(async () => ({ ...f.control, revision,
             replicas: { s00: { ...f.control.replicas.s00, lastSeq } } }));
         f.receipt.mockImplementation(async batch => {
@@ -410,7 +420,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             if (receiptUnavailable) throw new Error('lost original tail receipt');
             return { revision, lastSeq, replayed: false };
         });
-        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport,
+        vi.mocked(transportModule.createCloudflareReplicaTransport).mockReturnValue({ ...transport, commitOutcome,
             scanAll: vi.fn(async () => ({ revision, fenceEpoch: 1, consentRevision: 1,
                 documents: [...documents.values()] })) });
         const request = { stillCurrent: () => true, browserCookies: cookie };
@@ -469,7 +479,7 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 const recovery = staged.originalImportRecovery;
                 if (recovery?.kind !== 'staged') throw new Error('Missing staged original tail');
                 expect(f.commit).toHaveBeenCalledTimes(1 + recoveredCount);
-                const action = { kind: 'resume' as const, batchId: recovery.batchId };
+                let action = { kind: 'resume' as const, batchId: recovery.batchId };
                 const accountGrant = await unlockVaultForOwner(OWNER);
                 try {
                     const local = (await readLocal(OWNER))!;
@@ -486,20 +496,42 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                     await expectBlockedAtAdvancedRevision(action);
                     return;
                 }
+                if (scenario === 'advanced-restage') {
+                    revision++;
+                    const replaced = await inspect({ originalImportAction: action });
+                    const newRecovery = replaced.originalImportRecovery;
+                    if (newRecovery?.kind !== 'staged') throw new Error('Missing replacement original batch');
+                    expect(newRecovery.batchId).not.toBe(recovery.batchId);
+                    expect(commitOutcome).toHaveBeenCalledOnce();
+                    expect(f.commit).toHaveBeenCalledTimes(1 + recoveredCount);
+                    expect(replaced.currentD1Checkpoint).toBeUndefined();
+                    action = { kind: 'resume', batchId: newRecovery.batchId };
+                    await expect(inspect({ originalImportAction: { kind: 'resume', batchId: recovery.batchId } })).rejects.toThrow();
+                }
                 if (receiptUnavailable) {
                     const before = await get('logbook:v2:' + OWNER);
                     await expect(inspect({ originalImportAction: action })).rejects.toThrow(/lost original tail receipt/);
                     expect(await get('logbook:v2:' + OWNER)).toBe(before);
-                    receiptUnavailable = false;
+                    if (scenario === 'advanced-committed-without-receipt' || scenario === 'advanced-committed-receipt') {
+                        // Model a lost response followed by an independent
+                        // revision advance; the original ID has committed.
+                        revision++;
+                        if (scenario === 'advanced-committed-without-receipt') {
+                            await expect(inspect({ originalImportAction: action })).rejects.toThrow();
+                            expect(await get('logbook:v2:' + OWNER)).toBe(before);
+                            expect(f.commit).toHaveBeenCalledTimes(2);
+                        }
+                    } else receiptUnavailable = false;
                 }
                 grant.release();
                 lockAllVaults();
                 grant = await unlockVaultForOwner('guest');
-                expect((await inspect()).originalImportRecovery).toEqual(recovery);
+                expect((await inspect()).originalImportRecovery).toEqual({ kind: 'staged', batchId: action.batchId });
+                if (scenario === 'advanced-committed-without-receipt') receiptUnavailable = false;
                 const delivered = await inspect({ originalImportAction: action });
                 expect(delivered.originalImportRecovery).toEqual({ kind: 'verify' });
                 expect(delivered.currentD1Checkpoint).toBeUndefined();
-                recoveredBatchId = recovery.batchId;
+                recoveredBatchId = action.batchId;
                 recoveredCount++;
                 expect(f.commit).toHaveBeenCalledTimes(1 + recoveredCount);
                 grant.release();
@@ -509,7 +541,9 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
                 const verify = { kind: 'verify' as const };
                 if (scenario === 'advanced-before-readback') revision++;
                 observed = await inspect({ originalImportAction: verify });
-                expect(observed.historicalD1Readback?.d1Revision).toBe(revision - (scenario === 'advanced-before-readback' ? 1 : 0));
+                const advancedAfterReceipt = ['advanced-before-readback', 'advanced-committed-without-receipt',
+                    'advanced-committed-receipt'].includes(scenario);
+                expect(observed.historicalD1Readback?.d1Revision).toBe(revision - (advancedAfterReceipt ? 1 : 0));
                 expect(observed.currentD1Checkpoint?.revision).toBe(revision);
                 expect(observed.accountModeSelected).toBeUndefined();
                 expect(await get(guestKey)).toBe(f.lateGuestCopy);
@@ -518,7 +552,8 @@ describe('candidate guest mode recovery after divergent D1 import', () => {
             expect(recoveredCount).toBe(scenario === 'multiple-prefixes' ? 2 : 1);
             const complete = observed;
             expect(complete.historicalD1Readback).toEqual({
-                d1Revision: revision - (scenario === 'advanced-before-readback' ? 1 : 0), coverage: 'complete' });
+                d1Revision: revision - (['advanced-before-readback', 'advanced-committed-without-receipt',
+                    'advanced-committed-receipt'].includes(scenario) ? 1 : 0), coverage: 'complete' });
             expect(complete.currentD1Checkpoint?.revision).toBe(revision);
             expect(complete.currentD1Checkpoint?.comparison).toMatchObject({
                 kind: 'no-collisions', independentGuestChanges: 1,
