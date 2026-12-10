@@ -1,6 +1,6 @@
 # Sessioni, cancellazione account e purge — contratti condivisi e legacy
 
-**Quando leggere:** revoca sessioni, account deletion, recupero job, logout, purge di owner/guest e cancellazione dei dati locali.
+**Quando leggere:** solo manutenzione esplicita delle fixture isolate di revoca/sessioni/erasure/logout. Per il purge locale corrente usare [Ciclo account](account-lifecycle.md); per Kinde/D1 usare CF-06.
 
 **Non inferire:** assenza Auth o timeout non autorizzano purge; le sezioni Firebase restano transitorie, mentre il candidato Kinde ha gate separati.
 

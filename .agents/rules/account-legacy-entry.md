@@ -1,6 +1,6 @@
 # Verifica email Firebase e ingresso guest — contratti transitori
 
-**Quando leggere:** login e verifica email Firebase legacy, accesso Google redirect, transizione guest→account, provenienza Auth e migrazione locale.
+**Quando leggere:** solo manutenzione esplicita delle fixture isolate del vecchio ingresso account; non leggere nei task ordinari.
 
 **Non inferire:** questa implementazione legacy non impone Firebase nel target Kinde né autorizza la migrazione di account o dati pre-lancio.
 
@@ -16,7 +16,7 @@ L'accesso account/cloud richiede che Firebase Auth riporti `emailVerified === tr
 
 **MUST:** lasciare un account non verificato per usare la modalità locale esegue sign-out Firebase senza il purge dell'owner account; eventuali copie IndexedDB dell'account, progressi guest e intento di migrazione restano preservati. Prima di iniziare un nuovo guest, lo store in memoria non deve riciclare dati di un altro owner. La migrazione riprende soltanto dopo verifica e con scelta guest ancora valida o richiesta nuovamente se scaduta.
 
-La verifica email dei singoli endpoint trusted segue [Consenso salute](health-consent.md) e [Configurazione Firebase](firebase-config.md): alcuni diritti restano disponibili anche senza claim email verificata, senza autorizzare accesso fitness.
+La verifica email dei singoli endpoint trusted segue [Consenso salute](health-consent.md) e [Verifiche residue](residual-provider-checks.md): alcuni diritti restano disponibili anche senza claim email verificata, senza autorizzare accesso fitness.
 
 Il collegamento email/password confermato da Identity Toolkit con il medesimo UID è distinto dal successivo `reload(user)`. Se il refresh locale fallisce, comunicare il collegamento già riuscito, ritirare il form di creazione password per quell’UID e usare soltanto il reload protetto; non invitare a ripetere la mutazione remota. Errori HTTP o risposte prive dell’UID atteso restano esiti non confermati.
 
