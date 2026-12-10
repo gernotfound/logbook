@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | **Cloudflare Workers** | Frontend Static Assets; API/AuthGate, Kinde HTTP e CF-06 privati; ciclo account e salute, limiti e route server-side | API Cloudflare (deployment, versioni, binding, route, schedule, `workers.dev`, preview), codice `cloudflare/`, workflow GitHub |
 | **Cloudflare D1** | Database applicativo Production e Recovery **separata**, con generazioni/controlli indipendenti | Ledger e schema letti da Cloudflare su ogni database corretto; manifest/migrazioni SQL nel repository |
-| **Kinde** | Identità account email/password e Google; autenticazione e gestione sessioni server-side | Tenant Kinde, impostazioni applicazione e social connection, flussi autenticati e protezioni delle API |
+| **Kinde** | Identità account email/password e Google; autenticazione e gestione sessioni server-side; M2M separato per cancellazione definitiva e webhook firmato `user.deleted` | Tenant Kinde, impostazioni applicazione e social connection, flussi autenticati e protezioni delle API |
 | **Google Cloud / OAuth** | Client Google dedicato al login tramite Kinde, Search Console e configurazione del progetto | Google Auth Platform e Search Console; non dedurre la pubblicazione OAuth dal solo pulsante nella PWA |
 | **IONOS e DNS Cloudflare** | Registrazione dominio e delega DNS; email/DNSSEC da conservare e validare separatamente | Console di registrar, autorità DNS e Cloudflare DNS; verificare propagazione e proprietà del dominio |
 | **GitHub** | Codice, branch, issue, release e CI/CodeQL; automazioni dei Worker | GitHub HEAD, PR, workflow exact-SHA e regole branch/ruleset |
@@ -22,6 +22,6 @@
 - DNS, OAuth/posta Production, IAM, credenziali, segreti, dati live, billing, dismissioni e restore richiedono autorizzazioni specifiche. La documentazione non sostituisce un readback provider.
 - Cloudflare Web Analytics/RUM **non deve iniettare script** nella PWA: eventuale `auto_install` o tracking deve rimanere disattivo e lo smoke byte-esatto controlla il documento pubblico. La precedente configurazione osservata non attesta quella live.
 - Conservare la verifica di proprietà Google Search Console e le configurazioni DNS necessarie; nessuna modifica automatica del TXT, MX/DKIM/DMARC, HSTS o DNSSEC.
-- Prima del GO verificare separatamente password e reset, Google, consenso, cifratura/chiavi, journal, offline/Safari, diritti, cancellazione e quote. Il piano Free è una decisione da rivalidare con dati effettivi, non una garanzia.
+- Prima del GO verificare separatamente password e reset, Google, consenso, cifratura/chiavi, journal, offline/Safari, diritti, cancellazione e quote. Cloudflare Workers/D1 e Kinde restano sui piani Free: verificare piano, quote e consumi nel provider; la disponibilità delle funzioni non garantisce il margine a runtime.
 
 La provenienza di un deployment o di una modifica ai provider resta nella PR, nel run GitHub e, per lo stato attuale, **nel provider**. Non aggiungere qui riepiloghi per ogni merge.
