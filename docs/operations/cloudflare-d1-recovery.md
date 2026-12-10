@@ -155,7 +155,30 @@ Le diagnostiche di census/preflight storico e confronto integrale di due coppie 
 
 ## REST-1/4 — integrità e custodia di eventuali copie per incidenti (non rollback)
 
-**Nessun export Production eseguito o autorizzato.** Le verifiche qui mantenute sono diagnostiche di integrità, utili soltanto se la strategia di continuità essenziale approvata richiederà copie indipendenti. Non prescrivono un ciclo di export, snapshot storici, replay, doppio writer o ripristino. L'export SQL D1 è un'operazione provider con possibili interruzioni delle query: se necessario, valutare separatamente impatto, permessi, provenienza e consistenza dei dati, senza trasformarlo in un lavoro di rollback.
+**Nessun export SQL nativo Production, restore o copia della D1 applicativa autorizzati.** Il PO ha autorizzato il 10/12/2026 la sola acquisizione logica e cifratura locale del registro Recovery attualmente vuoto. Le verifiche qui mantenute sono diagnostiche di integrità, utili soltanto se la strategia di continuità essenziale approvata richiederà copie indipendenti. Non prescrivono un ciclo di export, snapshot storici, replay, doppio writer o ripristino. L'export SQL D1 è un'operazione provider con possibili interruzioni delle query: se necessario, valutare separatamente impatto, permessi, provenienza e consistenza dei dati, senza trasformarlo in un lavoro di rollback.
+
+### Copia logica cifrata del solo registro Recovery
+
+Lo strumento locale `scripts/capture-cloudflare-recovery-evidence.mjs` usa il token D1 Read già disponibile al custode, senza export SQL nativo né scritture Production. Una sola interrogazione acquisisce schema, ledger, conteggi e tutte le righe delle quattro tabelle Recovery; convalida target, generazione, schema e completezza prima di cifrare. Non contiene dati fitness né copia della D1 applicativa. Non salvare token, password o file in GitHub, CI, chat o log.
+
+Da una copia locale verificata del codice, eseguire (percorsi nuovi in custodia privata esterna al repository):
+
+```powershell
+node scripts/capture-cloudflare-recovery-evidence.mjs capture 1 "<nuovo-file.enc>"
+node scripts/capture-cloudflare-recovery-evidence.mjs verify 1 "<nuovo-file.enc>"
+```
+
+Usare una passphrase robusta indipendente da KEK e pin Ed25519, da conservare separatamente. La verifica offline deve restituire la stessa impronta SHA-256; custodire separatamente anche l'impronta originale, la generazione e la data. Il file non viene sovrascritto. Il limite di acquisizione è 32 MiB: una risposta incompleta o oltre limite richiede STOP, non una copia parziale. Se il token D1 Read è disponibile solo come secret GitHub non esportabile, fermarsi: non chiedere nuovi privilegi o divulgare segreti.
+
+Dopo specifica autorizzazione al cambio generazione, acquisire la nuova evidenza prima di dati utente e prima/dopo i test autorizzati di revoca o cancellazione. Per la generazione 2 il comando richiede anche il precedente file verificato e la sua impronta originale indipendente:
+
+```powershell
+node scripts/capture-cloudflare-recovery-evidence.mjs capture 2 "<nuovo-file.enc>" 1 "<precedente.enc>" "<sha256-originale>"
+```
+
+Il confronto impedisce di accettare la perdita o regressione delle decisioni già testimoniate; non dimostra l'assenza di decisioni create e perse tra acquisizioni, né RPO zero. Non riaprire accessi o ripopolare il registro partendo da una copia. In caso di dubbio mantenere fail-closed, sospendere le operazioni sensibili e conservare journal ed evidenze. Prima di utenti reali definire frequenza, retention, rischio residuo, RPO/RTO e custodia effettiva proporzionati; nessun PASS della continuità futura deriva dalla sola copia iniziale. La procedura non autorizza successive acquisizioni di dati utente, unseal o restore.
+
+### Diagnostica di archivi già forniti (formato a due file)
 
 Per eventuali copie autorizzate: custodia cifrata e autenticata, credenziali minime, retention e distruzione controllata, recuperabilità delle chiavi indipendente dal provider. Non duplicare la KEK nel pacchetto di backup; nessun segreto, dump o dato utente in GitHub, CI, chat o log. Se si usa il formato firmato esistente, il minimo `checkpointSequence` e la chiave pubblica trusted devono provenire da una fonte indipendente; non dedurli dagli archivi. Firma e hash non attestano completezza, coerenza cross-D1, disponibilità delle chiavi o recuperabilità operativa.
 
