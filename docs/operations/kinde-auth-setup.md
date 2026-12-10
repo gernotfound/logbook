@@ -22,7 +22,7 @@ Configurazione creata e riletta nel tenant Production il 10–11/12/2026. Non ri
 La **social connection Google di Kinde** usa un client Google OAuth di tipo *Web application*. Verificare nel provider il progetto e il client effettivi, l'associazione univoca all'app TheLogBook e la policy `Verify, then trust`.
 
 - Redirect **Google → Kinde** (da confrontare con Kinde e Google Cloud): `https://thelogbook.kinde.com/login/callback`.
-- Redirect **Kinde → Worker TheLogBook**: percorso distinto, definito e verificato dal codice distribuito e dalla configurazione Kinde; non riutilizzare il redirect Google né inventare URI o aggiungere `localhost` in Production.
+- Redirect **Kinde → Worker TheLogBook**: nella app Back-end web `TheLogBook` sono configurati e riletti in Production l'11/12/2026 esclusivamente `https://thelogbook.me/api/auth/kinde/callback` (login) e `https://thelogbook.me/api/auth/kinde/deletion/callback` (riautenticazione dedicata alla cancellazione). Non ricreare né duplicare il callback; rileggere il tenant e confrontare con il codice prima di modifiche. La registrazione non prova la riautenticazione reale; non riutilizzare il redirect Google né aggiungere `localhost` in Production.
 - Limitare gli scope Google all'identità richiesta (`openid`, `email`, `profile`). Branding, pagine pubbliche, dominio e callback richiedono controllo autonomo in Google Auth Platform e, quando pertinente, Search Console.
 - La pubblicazione del progetto Google OAuth riferita dal proprietario e i controlli storici di Branding non provano login, email verified, account linking, sessione Kinde o Safari. Verificare i flussi prima dell'apertura.
 
