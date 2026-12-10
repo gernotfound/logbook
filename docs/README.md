@@ -19,7 +19,7 @@ L'inventario va ricavato dall'albero GitHub di `main` a ogni audit, includendo i
 
 1. **Istruzioni per agenti:** [`AGENTS.md`](../AGENTS.md) è il file comandante e contiene la mappa dei [contratti specialistici](../.agents/rules/), da aprire esplicitamente secondo il task. I sottofile specializzano, senza contraddire o ampliare il mandato.
 2. **Implementazione:** codice, tipi, test e workflow al vero HEAD GitHub di `main` definiscono il comportamento verificabile; indagare divergenze con le istruzioni, non ignorarle.
-3. **Provider esterni:** stato live di Firebase, Google Cloud, GitHub e altri va verificato nel provider, mai dedotto dai documenti. Il progetto Vercel `logbook` è stato eliminato l'08/12/2026 (PO e readback del suo ID `404`); restano soltanto riferimenti/guardrail storici nel repository.
+3. **Provider esterni:** verificare lo stato live presso il servizio competente. Non recuperare la cronologia dei sistemi precedenti nei task ordinari.
 4. **Questa cartella:** contiene decisioni di prodotto, guide, registri e documenti legali incompleti. Le etichette qui descrivono *lo stato del documento*, non certificano runtime, privacy o conformità legale.
 
 Leggere **solo ciò che riguarda il task**; per cambi trasversali consultare tutti i riferimenti pertinenti. Una **PROPOSTA NON IMPLEMENTATA** non diventa un requisito corrente; un **template** non è approvato né firmato.
@@ -46,7 +46,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | [ADR-1: identità stabile Kinde](architecture/kinde-owner-identity.md) | Decisione tecnica adottata nei candidati Workers/D1; gate fitness aperti | UID per owner, sessioni, cifratura e cancellazione account |
 | [ADR-2: confini di fiducia Cloudflare](architecture/cloudflare-trust-boundaries.md) | Matrice architetturale del candidato; prove runtime e GO ancora aperti | Autorizzazioni, Rules→Worker/SQL, crypto, recovery e minacce |
 | [ADR-3: contratti e compatibilità Cloudflare](architecture/cloudflare-contract-evolution.md) | Decisione di evoluzione della baseline candidata; GO ancora aperto | Versioni, sessione, DTO, ACK, expand/contract e rollback sicuro |
-| [ADR-4: separazione dominio/provider](architecture/cloudflare-provider-seams.md) | Mappa dei confini e [censimento dei residui storici](architecture/cloudflare-provider-seams.md#inventario-dei-residui-storici--gruppo-i-codice-github-05122026); nessun cutover | Adapter, chiamanti legacy, script ancora usati e condizioni per la rimozione sicura |
+| [ADR-4: separazione dominio/provider](architecture/cloudflare-provider-seams.md) | Mappa dei confini architetturali | Adapter, chiamanti, condizioni per la rimozione sicura |
 
 ## Operazioni e configurazioni esterne
 
@@ -61,12 +61,6 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Piano e condizioni di apertura del registro; non autorizzazione al rilascio | Preflight CF-03/08 e arresto sicuro |
 | [Riconciliazione erasure CF-06](operations/cf06-deletion-receipt-and-reconciliation.md) | Preflight aggiornato al ledger 23/5; nessun GO per cancellazioni live | Ricevute, retry e recupero dopo errori |
 
-## Diagnostica
-
-| Documento | Stato | Per quale attività |
-|---|---|---|
-| [Debug ripresa sincronizzazione](BACKGROUND_SYNC_DEBUG.md) | Diagnostica del trasporto Firebase legacy, non replica account pubblica | Replay journal, online/foreground, compatibilità browser |
-
 ## Privacy, dati salute e accesso di utenti esterni
 
 La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il catalogo completo: il [pacchetto compliance](compliance/README.md#documenti) indicizza anche istruttoria sulle basi giuridiche, valutazione DPIA estesa, due diligence DPA, presidio privacy e confronto informative/runtime. Il pacchetto distingue l'uso personale del progetto dalla prevista apertura gratuita ad altri utenti maggiorenni. **Il gate per l'accesso di utenti esterni con dati reali è ancora NO-GO**, anche senza accordi commerciali: prima dell'apertura restano da chiudere le verifiche tecniche, privacy e legali indicate nel dossier. Il pacchetto **non certifica conformità GDPR** e richiede revisione professionale.
@@ -78,8 +72,8 @@ La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il
 | [Procedura diritti interessati](compliance/data-subject-rights-procedure.md) | Procedura interna da completare | Accesso, portabilità, rettifica, cancellazione |
 | [Screening DPIA](compliance/dpia-screening-template.md) | Template da completare | Screening dei rischi e decisione DPIA |
 | [Valutazione DPO](compliance/dpo-assessment-template.md) | Template da completare | Obbligo di nomina |
-| [Consenso salute: decisione e gate](compliance/health-consent-release-gate.md) | Revoca implementata nel percorso Firebase legacy; Cloudflare candidato e gate legale aperti | Revoca, diritti ed eventuale riaccettazione |
-| [Consenso salute: protocollo](compliance/health-consent-technical-protocol.md) | Protocollo Firebase legacy; parità Workers/D1 e gate legale non provati | Fence, journal, offline e cross-device |
+| [Consenso salute: decisione e gate](compliance/health-consent-release-gate.md) | Cloudflare candidato e gate legale aperti | Revoca, diritti ed eventuale riaccettazione |
+| [Consenso salute: protocollo](compliance/health-consent-technical-protocol.md) | Contratto tecnico e gate legale | Fence, journal, offline e cross-device |
 | [Runbook incidenti / breach](compliance/incident-breach-runbook.md) | Procedura da assegnare e provare | Gestione, escalation e notifiche |
 | [Registro trattamenti](compliance/processing-record-template.md) | Template Art. 30 da completare | Attività e finalità del trattamento |
 | [Retention schedule](compliance/retention-schedule.md) | Policy da approvare e verificare | Conservazione e cancellazioni |

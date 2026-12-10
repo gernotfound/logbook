@@ -1,13 +1,13 @@
-# Firebase/Firestore legacy — contratti di sicurezza ancora verificati
+# Verifiche residue e dismissione — contratto specialistico
 
-**Quando leggere:** env client/server, App Check, Firestore Rules/indici, WIF, CSP, domini e deployment.
+**Quando leggere:** esclusivamente incarichi sulle fixture legacy, Rules/indici, riconciliazione, IAM residuo o dismissione esplicita dei precedenti servizi. Non aprire per implementazione o debugging ordinario di Kinde/Cloudflare.
 **Non inferire:** permission-denied non discrimina Auth, Rules o App Check; Emulator, provider live e Production sono prove distinte.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
 **Perimetro legacy:** Firebase SDK e trasporti nelle fixture/test, Firestore Rules e indici con riconciliazione Production separata. Non sono funzionalità account fitness della PWA pubblica. Il progetto Vercel è eliminato, i sorgenti del suo deployment ritirati e il controllo M7 ne impedisce la reintroduzione; nessun ritiro implicito di Firebase o dei suoi dati.
 
-**Frontend pubblico:** `src/main.tsx` monta guest e Kinde secondo `config/public-fitness-cutover.json`; `cloudflare/wrangler.jsonc`, `cloudflare/_headers` e `scripts/build-cloudflare-assets.mjs` governano il rilascio Static Assets. `firebase.json` conserva Rules e indici, non Hosting. Le verifiche del sito ritirato e dei provider sono distinte e hanno fonte in [Servizi esterni](external-services.md#firebase--google-cloud).
+**Frontend pubblico:** `src/main.tsx` monta guest e Kinde secondo `config/public-fitness-cutover.json`; `cloudflare/wrangler.jsonc`, `cloudflare/_headers` e `scripts/build-cloudflare-assets.mjs` governano il rilascio Static Assets. `firebase.json` conserva Rules e indici, non Hosting. Le verifiche del sito ritirato e dei provider sono distinte e hanno fonte in [Inventario e ritiro](#inventario-e-ritiro-dei-servizi-precedenti).
 
 **Applicabilità:** `src/main.tsx` non monta `AuthProvider` Firebase; la fixture legacy `tests/fixtures/LegacyFirebaseAuthProvider.tsx` è isolata. Il fail-fast delle quattro env sotto descritto avviene **quando viene importato** `tests/fixtures/firebaseReplica/firebase.ts`, non nel normale bootstrap guest/Kinde. Il build Cloudflare impone le env Firebase client e App Check vuote; Vite rifiuta l'inclusione degli SDK legacy nel bundle. Le fixture specifiche conservano valori sintetici. Conservare guardrail e test finché necessari; non ricreare registrazioni Firebase o migrazioni pre-lancio.
 
@@ -15,7 +15,7 @@
 
 ## Confine legacy e domini
 
-Il vecchio Hosting e i precedenti helper Auth non sono target supportati dal frontend Kinde. Per stato effettivo del sito, allowlist Auth/OAuth/API key/reCAPTCHA, identità IAM e procedura di ritiro usare [Servizi esterni](external-services.md#firebase--google-cloud). Le vecchie schermate, istruzioni di cutover e osservazioni sulle quote restano nella cronologia Git e nell'[incidente #1036](https://github.com/gernotfound/logbook/issues/1036), non sono configurazioni da ripristinare.
+Il vecchio Hosting e i precedenti helper Auth non sono target supportati dal frontend Kinde. Per stato effettivo del sito, allowlist Auth/OAuth/API key/reCAPTCHA, identità IAM e procedura di ritiro usare [Inventario e ritiro](#inventario-e-ritiro-dei-servizi-precedenti). Le vecchie schermate, istruzioni di cutover e osservazioni sulle quote restano nella cronologia Git e nell'[incidente #1036](https://github.com/gernotfound/logbook/issues/1036), non sono configurazioni da ripristinare.
 
 **App Check:** l'esaurimento della quota reCAPTCHA/errore 429 non autorizza il downgrade dell'enforcement o il billing. Il client legacy fallisce chiuso quando il token App Check non è disponibile. Non ridurre le 25 API autorizzate della Browser key senza nuova decisione di prodotto e prove dei chiamanti. Nessuna configurazione di Firebase Auth o callback Firebase da aggiungere a `thelogbook.me`.
 
@@ -141,16 +141,6 @@ Le delete fisiche client-side dei documenti mensili sono sempre negate; la cance
 
 Per i soli servizi legacy ancora necessari, verificare e preservare le restrizioni effettive secondo [Servizi esterni](external-services.md#ritiro-servizi-e-allowlist). Non usare istruzioni Firebase Auth/Hosting per configurare il dominio Kinde.
 
-## CSP e deploy frontend Cloudflare
-
-La CSP e gli header del frontend pubblico derivano da `cloudflare/_headers`, copiato da `scripts/build-cloudflare-assets.mjs` tra gli asset distribuiti; `cloudflare/wrangler.jsonc` definisce entrypoint e binding. `firebase.json` non contiene più Hosting. L'esistenza dei file non certifica la versione servita dal provider.
-
-Prima di modificare gli header della PWA Cloudflare leggere `cloudflare/_headers`, `scripts/build-cloudflare-assets.mjs`, `cloudflare/wrangler.jsonc` e i relativi test di smoke. Restano i seguenti vincoli:
-1. verificare la configurazione effettiva del target, senza usare il file Firebase come fonte della CSP Cloudflare;
-2. **MUST:** il frontend Cloudflare limita script, connessioni e frame allo stesso origin; `form-action` ammette inoltre il tenant Kinde esplicito. Non autorizzare Firebase, reCAPTCHA, Vercel o altri host legacy;
-3. **MUST:** non introdurre wildcard `script-src`, `connect-src` Google API o CORS `*`;
-4. verificare OAuth Kinde, guest offline, isolamento del candidato D1 e PWA; conservare i test App Check e Auth legacy separati finché i relativi contratti sono necessari. Lo smoke confronta la CSP effettiva con quella dell'artefatto.
-
 Il workflow Firebase Hosting è ritirato dal repository. Non reintrodurlo; nessuna modifica a Firebase/GCP live è implicata.
 
 Il workflow separato `.github/workflows/firebase-firestore-production.yml` gestisce esclusivamente Firestore Rules/indici. Dopo ogni gate canonico verde sul push a `main`, ricontrolla l'exact SHA e riconcilia lo stato desiderato di quello SHA con il provider live: se le Rules differiscono o manca un indice desiderato esegue il deploy, se gli indici desiderati o le exemption single-field sono già in una Long Running Operation coerente col target attende e verifica senza rilanciare mutazioni ridondanti, se Rules e indici sono già allineati termina senza mutazioni.
@@ -161,21 +151,65 @@ Le operation di rimozione degli indici single-field vengono riconosciute solo qu
 
 La verifica finale legge nuovamente Rules, indici e operation dal provider; le Rules devono coincidere con la sorgente dell'exact SHA, gli indici compositi desiderati devono essere `READY` e identici anche nella direzione del campo implicito/esplicito `__name__` e nei metadati di indice (`apiScope`, densità e `multikey`, con i default di Firestore Standard), quelli aggiuntivi non dichiarati devono risultare assenti e le exemption devono essere effettivamente applicate. Indici compositi inattesi bloccano il workflow prima del deploy: nessuna rimozione automatica è autorizzata, anche se esistono altre differenze. La finestra di convergenza del job è bounded a 35 minuti dentro il timeout complessivo di 45 minuti.
 
-Root app shell, `index.html`, manifest, service worker e Workbox devono essere esplicitamente revalidati/no-store; soltanto gli asset fingerprinted sotto `/assets/` sono immutable.
-
 ## Guardrail del provider ritirato
 
 Il progetto Vercel è eliminato: `scripts/retired-deployment-boundary.mjs` e il contratto PWA M7 rifiutano la ricomparsa di configurazioni e Function legacy; non rimane alcun output o script di deployment Vercel. Non reinstallare alcuna dipendenza infrastrutturale per eseguire le vecchie procedure. La verifica di eventuali IAM/credenziali Google avviene separatamente.
 
 ## Sicurezza HTTP
 
-Gli header degli Static Assets Cloudflare derivano da `cloudflare/_headers` durante `scripts/build-cloudflare-assets.mjs`. il nuovo controllo M7 impedisce di reintrodurre il backend eliminato; `firebase.json` disciplina soltanto Firestore. Verificare gateway, artefatto `_headers` e risposte effettivamente servite; non inferire lo stato dei provider dal repository.
+Seguire la [regola dei servizi esterni](external-services.md#csp-e-deploy-frontend-cloudflare) per la policy frontend corrente.
 
 ## File di credenziali
 
 **MUST:** `service-account.json` resta nel `.gitignore` e non va mai committato.
 
 **MUST:** nessuna credenziale Firebase Admin privata deve essere copiata in Markdown, `.env.example`, codice client o test fixture committate.
+
+## Inventario e ritiro dei servizi precedenti
+
+**Unico origin pubblico supportato:** `thelogbook.me` su Cloudflare Static Assets. Il vecchio sito Firebase `thelogbook.web.app` (site ID `thelogbook`, progetto `logbook-db-98cc4`) non è un target di deploy, fallback o rollback. Un output CLI del 12/11/2026 indicava il sito disabilitato; il controllo browser del 09/12/2026 ha invece caricato la PWA legacy in due profili, distinta dal frontend Kinde. Nella stessa ricognizione risultavano pubblicate Rules Firestore, sette indici composti, enforcement App Check su Firestore/Auth/RTDB e pool WIF con entrambi i deployer. Sono evidenze datate, non attestazioni attuali; l'origine può essere servita anche da cache/SW. Considerare l'endpoint un consumer potenziale fino a verifica diretta del sito e delle protezioni; non è un obbligo di mantenerlo online. Non riattivare Hosting. Firebase Functions/Scheduler non fanno parte del target.
+
+**Allowlist storiche:** il 12/11 la console Auth non mostrava più l'origin del vecchio sito; l'ultima schermata OAuth Web lo mostrava rimosso da origini e redirect, ma il salvataggio non era riconfermato. Non ripetere una rimozione prima del readback; domini Firebase predefiniti e helper email/action, API key e App Check richiedono verifiche indipendenti. Il modulo OAuth mostrava anche `thelogbook.me` e il callback Firebase `/__/auth/handler`: verificarne l'eventuale residuo sul vecchio client, senza confonderlo con Google→Kinde. Non ripristinare callback Firebase sul dominio Kinde.
+
+**Ritiro separato (VERIFY-LIVE, GO specifico):** censire in console il site ID e gli endpoint assegnati (incluso il default del progetto, distinto), release e HTTP in profilo pulito senza SW/cache; verificare domini Auth, origini e callback OAuth, restrizioni referrer della Browser API key, reCAPTCHA/App Check, identità WIF/IAM e variabili/segreti GitHub per utilizzo effettivo. Separare OAuth Firebase dal login Google Kinde; preservare Search Console del dominio corrente. Non cancellare dati, chiavi o progetto, né rimuovere Rules/App Check mentre il vecchio endpoint è un consumer possibile. Il fresh start non richiede bridge, redirect o SW di migrazione per installazioni inesistenti. Dopo ogni ritiro autorizzato confermare il risultato sul provider e mantenere evidenza nella PR/issue. La [guida operativa](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063) governano il perimetro di rilascio, non la cronologia.
+
+- Google Cloud può presentare reCAPTCHA Enterprise dentro il prodotto più ampio Fraud Defense. Il contratto Firebase legacy usa reCAPTCHA Enterprise tramite App Check; non dichiarare attive Account defense, SMS defense, transaction defense o API Fraud Defense dirette senza evidenza live.
+- Le restrizioni Browser API key e la configurazione OAuth sono controlli di sicurezza esterni e devono essere riesaminati quando cambia l'origin canonico di deployment.
+- **Decisione di prodotto 2026-11-10:** mantenere le **25 API già presenti nell'allowlist della Firebase Browser key**; non proporne o eseguirne la riduzione per mera pulizia. Un eventuale cambiamento necessita nuova decisione di prodotto motivata, verifica chiamanti/SDK e regressioni. Vedi [registro servizi esterni](../../docs/operations/external-services-register.md).
+- **NOTE (T3):** il collegamento email/password tramite REST diretto a Firebase Identity Toolkit era esclusivo della scheda account legacy, ritirata dal frontend Kinde-first. Non ripristinarlo come fallback. Gli altri percorsi Firebase/App Check e le API trusted legacy mantengono i rispettivi gate finché non è verificata la parità Workers/D1.
+
+
+## Divieto di riattivare il provider eliminato
+
+Il progetto Vercel `logbook` è stato eliminato dal PO; readback del suo ID `404 Project not found` (08/12/2026). **MUST NOT** ricrearlo o usarlo per deploy/rollback. `scripts/retired-deployment-boundary.mjs` e M7 rifiutano nuovi file di deploy o Function legacy; nel repository non resta alcun build Vercel da eseguire. Eventuali credenziali/IAM Google e allowlist OAuth sono risorse distinte da censire presso i rispettivi provider prima di interventi autorizzati.
+
+## Permessi e automazione residua
+
+- **Riconciliazione Firestore ancora operativa:** `.github/workflows/firebase-firestore-production.yml` segue il gate su `main`, confronta Rules/indici live e può effettuare scritture Production soltanto per differenze autorizzate (anche tramite `scripts/retire-firestore-field-overrides.mjs`). Una run verde senza mutazioni non prova dismissione. Workflow e manifest Hosting sono ritirati; il confine Vercel eliminato è protetto da `scripts/retired-deployment-boundary.mjs` e M7. Nessun ritiro implicito di IAM o credenziali.
+- **MUST:** non reintrodurre il deploy Firebase Hosting. L'eventuale ritiro della precedente identità WIF o dei ruoli `roles/firebasehosting.admin` e `roles/serviceusage.apiKeysViewer` richiede inventario e permesso specifico; la rimozione dal repository non revoca IAM.
+- **MUST:** il deploy Firestore Production usa un service account WIF separato, senza chiavi private, con il minimo contratto corrente `roles/firebaserules.admin` + `roles/datastore.indexAdmin` + `roles/serviceusage.apiKeysViewer` + `roles/serviceusage.serviceUsageViewer`; non assegnare questi privilegi al deployer Hosting per comodità.
+- **NOTE storica, progetto Vercel eliminato:** l'identità Firebase Admin del vecchio backend era separata e richiedeva `firebaseappcheck.appCheckTokens.verify` per i token App Check limited-use (`roles/firebaseappcheck.tokenVerifier` era il ruolo minimo dedicato). Verificare in Google Cloud eventuali ruoli e credenziali rimasti prima di revocarli con autorizzazione specifica; non assegnare nuovi privilegi per ripristinare il backend.
+
+## Gate CI specifici ancora obbligatori
+
+- NOTE: il progetto Vercel `logbook` è stato eliminato l'08/12/2026 (readback ID `404`). Nessun Vercel Deployment Check è una prova necessaria per questo progetto; restano bloccanti i gate GitHub/CodeQL e la catena Cloudflare effettiva.
+- MUST: non reintrodurre il workflow Firebase Hosting né il manifest di deploy del sito ritirato.
+
+- MUST: Firebase Firestore Production è un workflow separato, parte soltanto dopo lo stesso gate canonico su push a `main`, ricontrolla l'exact SHA e riconcilia sempre lo stato desiderato con il provider live; non usa il commit padre come proxy dell'ultimo stato distribuito.
+- MUST: il deploy Firestore avviene solo quando la riconciliazione rileva Rules divergenti o configurazione indice desiderata realmente mancante/divergente; indici compositi già presenti ma non `READY` e field exemption già associate a una Long Running Operation attiva di soli delta `REMOVE` richiedono attesa/verifica senza un deploy ridondante, mentre uno stato live non determinabile è failure.
+Il read-back globale degli indici compositi MUST rilevare anche indici in collection group rimossi dal manifest. Se il provider restituisce indici compositi inattesi, il workflow fallisce prima di ogni deploy, senza rimuoverli automaticamente: occorre un intervento distinto e verificato.
+Il read-back delle exemption single-field MUST usare la lista esplicita database-wide `collectionGroups/-/fields` con filtro `indexConfig.usesAncestorConfig=false OR ttlConfig:*`; una lettura per singolo collection group non è un oracolo valido per le wildcard collection-level.
+Il confronto MUST tollerare l'omissione JSON di `usesAncestorConfig: false` prevista dalla serializzazione protobuf, ma deve continuare a rifiutare `usesAncestorConfig: true` e qualunque override con indici residui.
+- MUST: il deploy Firestore usa `--only firestore:rules,firestore:indexes`, non usa `--force`, autentica una identità WIF dedicata distinta dall'Hosting deployer e verifica il provider dopo la mutazione.
+- MUST: le action privilegiate dei workflow Cloudflare e Firestore sono pin-nate a commit SHA immutabili; il commento di versione serve solo alla manutenzione/Dependabot.
+- MUST: non reintrodurre Vercel Preview o integrazioni Git per il progetto eliminato. Il test M7 controlla l'assenza dei sorgenti di deploy ritirati; verifiche locali/CI non attestano Cloudflare Production.
+- VERIFY: ruoli IAM Google Cloud e variabili/secret provisionati non sono dimostrati dalla configurazione repository se non esiste IaC/evidenza diretta.
+
+## Ulteriori contratti test-only (solo quando il chiamante li esercita)
+
+- [Ingressi e verifica email](account-legacy-entry.md).
+- [Revoca sessioni ed erasure storiche](account-deletion-and-purge.md), distinguere le regole condivise di purge locale.
+- [Diagnostica trasporto isolato](../../docs/BACKGROUND_SYNC_DEBUG.md).
 
 ## Riferimenti operativi
 
