@@ -45,9 +45,9 @@ export function checkPublishedRelease(): Promise<PublishedReleaseStatus> {
 }
 
 /** Publish as soon as the shared network probe settles, not after a slow native SW check. */
-export async function observePublishedRelease(): Promise<PublishedReleaseStatus> {
+export async function observePublishedRelease(signal?: AbortSignal): Promise<PublishedReleaseStatus> {
   const status = await checkPublishedRelease();
-  if (status.kind !== 'unknown') {
+  if (!signal?.aborted && status.kind !== 'unknown') {
     window.dispatchEvent(new CustomEvent(PUBLISHED_RELEASE_OBSERVED_EVENT, { detail: status.release }));
   }
   return status;

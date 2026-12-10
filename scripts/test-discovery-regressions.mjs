@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfigFromFile } from 'vite';
-import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, normalizePlaywrightTestIdentity, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validateKindeReplicaSafariCoverage, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
+import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, normalizePlaywrightTestIdentity, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validateReleaseNoticeCoverage, validateKindeReplicaSafariCoverage, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
@@ -210,6 +210,13 @@ await test('all three real PWA upgrade journeys are discovered exactly once rega
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [kinde], 'chromium-2': [guest, guest, stale] }).join('\n'), /pwa-upgrade.*chromium-2, chromium-2/);
   assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [guest], 'chromium-2': [kinde, stale] }).join('\n'), /pwa-upgrade.*mobile-safari/);
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, kinde, stale + ' unrelated'] }).join('\n'), /network release detects.*none/);
+});
+
+await test('the lightweight release notice journey remains in both browser engines', () => {
+  const notice = 'e2e/pwa/pwa-release-notice.spec.ts › published release notice survives Safari-style restore and reconnect without navigation';
+  assert.deepEqual(validateReleaseNoticeCoverage({ chromium: [notice], 'mobile-safari': [notice] }), []);
+  assert.match(validateReleaseNoticeCoverage({ chromium: [notice], 'mobile-safari': [] }).join('\n'), /mobile-safari/);
+  assert.match(validateReleaseNoticeCoverage({ chromium: [notice, notice], 'mobile-safari': [notice] }).join('\n'), /chromium/);
 });
 
 await test('Kinde replica domain suites remain in Mobile Safari after splitting', () => {

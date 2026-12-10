@@ -517,8 +517,7 @@ describe('PWA update activation and navigation', () => {
       registration.waiting = worker as unknown as ServiceWorker;
       worker.state = 'installed';
       worker.dispatchEvent(new Event('statechange'));
-      await Promise.resolve();
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(0);
       expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
       expect(reload).not.toHaveBeenCalled();
 

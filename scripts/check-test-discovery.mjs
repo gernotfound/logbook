@@ -207,6 +207,13 @@ export function validateUpgradeShardAssignment(shards) {
   return failures;
 }
 
+export function validateReleaseNoticeCoverage(projectListings) {
+  const identity = 'e2e/pwa/pwa-release-notice.spec.ts › published release notice survives Safari-style restore and reconnect without navigation';
+  return ['chromium', 'mobile-safari'].flatMap(project =>
+    (projectListings[project] ?? []).filter(test => test === identity).length === 1
+      ? [] : ['PWA release notice must run exactly once in ' + project]);
+}
+
 export function validateKindeReplicaSafariCoverage(browserFiles, safariTests) {
   const required = browserFiles.filter(file => /^e2e\/account\/kinde-replica-[a-z-]+\.spec\.ts$/.test(file));
   const included = new Set(safariTests.map(test => test.split(' › ')[0]));
@@ -304,6 +311,7 @@ async function verify() {
     if (project === 'chromium') failures.push(...validateUpgradeShardAssignment(shards));
   }
   failures.push(...validateKindeReplicaSafariCoverage(browserFiles, projectListings['mobile-safari']));
+  failures.push(...validateReleaseNoticeCoverage(projectListings));
   const browserSeen = [...new Set(Object.values(projectListings).flat().map(test => test.split(' › ')[0]))];
   const browserMissing = browserFiles.filter(file => !browserSeen.includes(file));
   const browserUnexpected = browserSeen.filter(file => !browserFiles.includes(file));

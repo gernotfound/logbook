@@ -73,6 +73,14 @@ describe('network-only PWA release identity', () => {
       globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
       await expect(observePublishedRelease()).resolves.toEqual({ kind: 'unknown' });
       expect(listener).toHaveBeenCalledTimes(2);
+      let finish!: (response: Response) => void;
+      globalThis.fetch = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+      const controller = new AbortController();
+      const canceled = observePublishedRelease(controller.signal);
+      controller.abort();
+      finish(Response.json(replacement));
+      await canceled;
+      expect(listener).toHaveBeenCalledTimes(2);
     } finally { window.removeEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, listener); }
   });
 

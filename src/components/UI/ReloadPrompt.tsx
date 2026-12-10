@@ -12,7 +12,7 @@ const ReloadPrompt: React.FC = () => {
   const activationAbortRef = useRef<AbortController | null>(null);
   const visibilityCheckRef = useRef(0);
   const [updating, setUpdating] = useState(false);
-  const [updatePhase, setUpdatePhase] = useState<'saving' | 'activating'>('saving');
+  const [updatePhase, setUpdatePhase] = useState<'saving' | 'checking' | 'activating'>('saving');
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [activationDelayed, setActivationDelayed] = useState(false);
   const [chunkFailed, setChunkFailed] = useState(false);
@@ -141,14 +141,15 @@ const ReloadPrompt: React.FC = () => {
       // Never activate or reload until the durable owner-scoped barrier passed.
       const session = await prepareForReload();
       if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
-      setUpdatePhase('activating');
-      // A shown version can be superseded before the user presses the button.
-      // Keep the last known target offline; online use the latest observation.
-      const observed = published.release ? await observePublishedRelease() : null;
+      setUpdatePhase('checking');
+      // A native waiting signal can precede the network observation, and a
+      // shown version can be superseded. Resolve the target again on click.
+      const observed = await observePublishedRelease(activation.signal);
       if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
       if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
-      const expectedRelease = observed && observed.kind !== 'unknown'
+      const expectedRelease = observed.kind !== 'unknown'
         ? observed.release : published.release ?? undefined;
+      setUpdatePhase('activating');
       await applyPWAUpdate(
         typeof navigator === 'undefined' ? undefined : navigator.serviceWorker,
         async (assertStillInstalled) => {
@@ -226,14 +227,14 @@ const ReloadPrompt: React.FC = () => {
           disabled={updating}
           style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}
         >
-          {updating ? (updatePhase === 'saving' ? 'Salvataggio…' : 'Aggiornamento…') : 'Aggiorna'}
+          {updating ? (updatePhase === 'saving' ? 'Salvataggio…' : updatePhase === 'checking' ? 'Verifica versione…' : 'Aggiornamento…') : 'Aggiorna'}
         </button>
         <button
           type="button"
           aria-label="Chiudi notifica"
           className="btn btn-secondary btn-small ui-reload-prompt-4"
           onClick={handleClose}
-          disabled={updating && !activationDelayed}
+          disabled={updating && updatePhase !== 'checking' && !activationDelayed}
           style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}
         >
           Chiudi

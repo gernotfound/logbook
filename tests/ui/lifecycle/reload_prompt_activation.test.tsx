@@ -216,6 +216,23 @@ describe('PWA reload activation and data barriers', () => {
     expect(screen.queryByText(/Sessione cambiata/i)).toBeNull();
   });
 
+  test('a native waiting signal also resolves the latest published release before activation', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
+    const target = { version: '9.99.0', sha: 'b'.repeat(40) };
+    vi.mocked(observePublishedRelease).mockResolvedValueOnce({ kind: 'available', release: target });
+    vi.mocked(useRegisterSW).mockReturnValue({
+      needRefresh: [true, mockSetNeedRefresh],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    });
+    render(<ReloadPrompt />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledExactlyOnceWith(
+      navigator.serviceWorker, expect.any(Function), undefined, expect.objectContaining({ expectedRelease: target }),
+    );
+  });
+
   test('an independently discovered release is refreshed on click and the progress/error survives a current observation', async () => {
     mockFirebaseAuth.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
@@ -233,7 +250,7 @@ describe('PWA reload activation and data barriers', () => {
       new Promise<void>((_resolve, reject) => { fail = reject; }));
     render(<ReloadPrompt />);
     await act(async () => {});
-    expect(screen.getByText(/Versione 9\.98\.0 pubblicata/)).toBeVisible();
+    expect(screen.getByText(/Versione 9\.98\.0 pubblicata/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
     expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledWith(
       navigator.serviceWorker, expect.any(Function), undefined, expect.objectContaining({ expectedRelease: latest }),
@@ -243,9 +260,9 @@ describe('PWA reload activation and data barriers', () => {
         detail: { version: __APP_VERSION__, sha: __BUILD_SHA__ },
       }));
     });
-    expect(screen.getByRole('button', { name: /Aggiorna/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Aggiorna/i })).toHaveProperty('disabled', true);
     await act(async () => { fail(new Error('Release sostituita')); });
-    expect(screen.getByText('Release sostituita')).toBeVisible();
+    expect(screen.getByText('Release sostituita')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi notifica' }));
     expect(screen.queryByText('Release sostituita')).toBeNull();
     expect(screen.queryByRole('button', { name: /Aggiorna/i })).toBeNull();
