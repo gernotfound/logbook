@@ -24,4 +24,9 @@
 - Conservare la verifica di proprietà Google Search Console e le configurazioni DNS necessarie; nessuna modifica automatica del TXT, MX/DKIM/DMARC, HSTS o DNSSEC.
 - Prima del GO verificare separatamente password e reset, Google, consenso, cifratura/chiavi, journal, offline/Safari, diritti, cancellazione e quote. Cloudflare Workers/D1 e Kinde restano sui piani Free: verificare piano, quote e consumi nel provider; la disponibilità delle funzioni non garantisce il margine a runtime.
 
-La provenienza di un deployment o di una modifica ai provider resta nella PR, nel run GitHub e, per lo stato attuale, **nel provider**. Non aggiungere qui riepiloghi per ogni merge.
+## Piani e configurazioni durevoli
+
+- Cloudflare Workers/D1 Free confermati nella console il 10/12/2026: 100.000 richieste Workers/giorno, 10 ms CPU, 50 subrequest per invocazione, 5 Cron Trigger per account; D1 5 GB complessivi, 5 milioni di righe lette e 100.000 scritte al giorno, 10 database, 50 query per invocazione Free. Quote account condivise con eventuali altri progetti ancora presenti; rivalidare limiti, consumo e margine prima del GO. Nessuna garanzia di capacità dal solo piano.
+- Kinde Free confermato il 10/12/2026: 2.000 token M2M/mese, 1 webhook (ora configurato per CF-06), 10.500 MAU, 2 environment. Non acquistare un piano o creare ulteriori applicazioni per il medesimo scopo. [Configurazione Kinde](kinde-auth-setup.md#ciclo-di-eliminazione-account-cf-06) e [stato CF-06](cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
+
+Le informazioni di configurazione necessarie alla manutenzione rimangono nei runbook, indipendentemente dalla durata delle issue. I dettagli dei deploy restano nella PR e nei run GitHub; per lo stato attuale rileggere **il provider**. Non aggiungere qui riepiloghi per ogni merge.
