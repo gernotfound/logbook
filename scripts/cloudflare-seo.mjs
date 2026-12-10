@@ -1,4 +1,4 @@
-const SOURCE_ORIGIN = 'https://thelogbook.web.app';
+const RETIRED_ORIGIN = 'https://thelogbook.web.app';
 
 function exactTargetOrigin(value) {
   const url = new URL(value);
@@ -9,35 +9,27 @@ function exactTargetOrigin(value) {
   return value;
 }
 
-function rebaseSourceUrl(raw, path, target) {
-  const url = new URL(raw);
-  if (url.href !== SOURCE_ORIGIN + path) {
-    throw new Error('Unexpected SEO URL origin or path');
-  }
-  return target + path;
-}
-
-// SEO inputs are first-party build artifacts. Parse the complete URL, not a
-// substring that can also appear in an attacker-controlled host or query.
-export function rewriteCloudflareSeo(file, content, targetOrigin) {
+// Validate the canonical source bytes; a production build must never repair a
+// stale or unexpected domain by rewriting it after compilation.
+export function assertCloudflareSeo(file, content, targetOrigin) {
   const target = exactTargetOrigin(targetOrigin);
-  let count = 0;
-  let result;
+  let matches;
+  let expected;
   if (file === 'robots.txt') {
-    result = content.replace(/^Sitemap:[ \t]*(\S+)[ \t]*$/gm, (_line, raw) => {
-      count++;
-      return 'Sitemap: ' + rebaseSourceUrl(raw, '/sitemap.xml', target);
-    });
+    matches = [...content.matchAll(/^[ \t]*Sitemap[ \t]*:[ \t]*(.*)$/gmi)];
+    expected = target + '/sitemap.xml';
   } else if (file === 'sitemap.xml') {
-    result = content.replace(/<loc>([^<]*)<\/loc>/g, (_loc, raw) => {
-      count++;
-      return '<loc>' + rebaseSourceUrl(raw, '/', target) + '</loc>';
-    });
+    matches = [...content.matchAll(/<loc>([^<]*)<\/loc>/g)];
+    expected = target + '/';
+    if ((content.match(/<loc\b/gi) ?? []).length !== matches.length) {
+      throw new Error('Malformed sitemap location');
+    }
   } else {
     throw new Error('Unexpected SEO build artifact');
   }
-  if (count !== 1) throw new Error('Expected exactly one canonical SEO URL in ' + file);
-  return result;
+  if (matches.length !== 1 || matches[0][1].trim() !== expected) {
+    throw new Error('Expected exactly one canonical SEO URL in ' + file);
+  }
 }
 
 export function assertCloudflareHtmlOrigin(html, targetOrigin) {
@@ -47,7 +39,7 @@ export function assertCloudflareHtmlOrigin(html, targetOrigin) {
     throw new Error('Cloudflare app shell canonical origin incorrect');
   }
   for (const attribute of html.matchAll(/\b(?:href|content)="(https?:\/\/[^"]+)"/g)) {
-    if (new URL(attribute[1]).origin === SOURCE_ORIGIN) {
+    if (new URL(attribute[1]).origin === RETIRED_ORIGIN) {
       throw new Error('Cloudflare app shell still references the retired frontend origin');
     }
   }

@@ -207,6 +207,13 @@ if (fitnessDenySmoke < productionWorkflow.indexOf('name: Non-destructive smoke o
   failures.push('Cloudflare release must probe the full reviewed fitness route list after deploy');
 }
 
+const transportSmoke = productionWorkflow.indexOf('node scripts/verify-cloudflare-public-transport.mjs');
+if (transportSmoke < fitnessDenySmoke || transportSmoke < 0 ||
+    !JSON.parse(readFileSync('package.json', 'utf8')).scripts['test:pwa:m7']
+      .includes('tests/cloudflare/public-transport.node.mjs')) {
+  failures.push('Cloudflare release must run the public HTTP/HTTPS/HSTS smoke after deploy and its synthetic regressions in CI');
+}
+
 // The PWA build generates launcher icons in prebuild, but the CDN still must
 // deliver the matching files with image MIME instead of an HTML fallback.
 if (!productionWorkflow.includes('/icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico') ||
