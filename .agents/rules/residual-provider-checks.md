@@ -273,6 +273,36 @@ Il manifest indica i documenti dati della versione pubblicata; `exercises_v1` e 
 
 **MUST:** prima della consegna a Firestore, errori esplicitamente ritentabili del token App Check limited-use, errori Auth `auth/network-request-failed`, guasti di rete/timeout del trasporto ADK e risposte HTTP `408`, `429`, `500`, `502`, `503`, `504` mantengono il journal ritentabile dal controller foreground. Configurazione assente, identità/epoch/consenso non più correnti, rifiuti HTTP e payload chiave malformati restano fail-closed. Ricontrollare la sessione anche sul percorso di errore di rete; un wrapper non prova che il risultato complessivo sia sicuro.
 
+## Invarianti delle fixture di storage e hydration
+
+Solo per i test del precedente trasporto, non per l'implementazione D1. Conservare i contratti di cache, batch, source-of-truth e merge finché le relative suite sono obbligatorie.
+
+**MUST:** la cache locale del client Firestore resta **memory-only**. La durabilità offline dei dati utente appartiene all'envelope IndexedDB owner-scoped di TheLogBook; non introdurre `persistentLocalCache()` come seconda copia persistente non gestita dal lifecycle di logout/cancellazione account.
+
+4. `transactionWriter.ts` legge i documenti Firestore toccati, normalizza data schema + sync protocol, valida `_sync`, confronta `FieldStamp` remoto e operation locale, quindi esegue al massimo una write per documento toccato.
+
+5. `replicateJournal.ts` drena lo stesso journal Envelope V5 verso Firestore in gruppi causali completi e bounded. In assenza di rete o dopo timeout sicuro, le operation restano durevoli nel journal.
+
+**MUST:** una singola transazione sync può toccare al massimo 8 documenti business oltre a `sync_control/state`. Il limite è intenzionalmente conservativo rispetto al tetto Firestore di 10 MiB e al guardrail per-documento da 950.000 byte.
+
+**MUST:** `transactionWriter` è l'unico writer client dei documenti business Firestore root/mensili. I vecchi helper diretti `syncHistoryMonths` / `syncNutritionMonths` sono ritirati: nessun percorso client può scrivere documenti business privi di `_schemaVersion` e `_sync` Protocol 3.
+
+**MUST:** le letture Firestore che costruiscono `cloudDocuments` per la hydration (`root`, mesi nella finestra e scansione completa) devono provenire esplicitamente dal server: una risposta `getDoc()` con fallback alla cache in memoria non certifica assenza né freschezza del documento. Ogni lettura logica viene racchiusa tra due osservazioni server di `users/{uid}/sync_control/state`; la stessa versione ai due estremi attesta l'assenza di mutazioni business attraverso il writer Protocol 3 durante la scansione. Se cambia, ricominciare da zero una sola volta e poi fallire senza pubblicare evidenza incompleta; non confondere questa garanzia con una transazione Firestore su write amministrative esterne al protocollo. In caso di timeout/offline, interrompere l'acquisizione cloud senza pubblicare uno snapshot parziale; la riapertura e le mutazioni locali già autorizzate restano fondate sul vault IndexedDB.
+
+**Ambito del flusso seguente:** questi passaggi descrivono la migrazione **legacy guest→Firebase/Firestore**, con `replicateJournal()` come trasporto. Il candidato **guest→Kinde/D1** richiede invece escrow, importazione account atomica, staging cifrato, receipt D1, ACK locale e readback/completion verificati; non riutilizzare i sette passaggi come una scorciatoia per dichiarare concluso il trasferimento o abilitare il fitness pubblico. Fonti: [Storage Cloudflare candidato](storage-cloudflare-candidate.md), `src/lib/auth/kindeCandidateGuestTransferD1Orchestrator.ts` e `src/lib/auth/kindeCandidateGuestTransferCompletion.ts`.
+
+Al collegamento di un account, se esistono dati guest locali:
+
+1. viene eseguita una scansione cloud `all`;
+2. ogni documento viene version-normalizzato prima della composizione;
+3. il risultato viene idratato nell'envelope autenticato;
+4. `mergeUserData()` produce il dataset guest+cloud e lo valida;
+5. `commitLocal()` genera le `SemanticOperation` dell'account autenticato;
+6. `replicateJournal()` tenta il flush;
+7. se l'esito è `local-pending`, il merged authenticated envelope resta la fonte locale.
+
+
+
 ## Ulteriori contratti test-only (solo quando il chiamante li esercita)
 
 - [Ingressi e verifica email](account-legacy-entry.md).

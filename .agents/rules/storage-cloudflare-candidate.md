@@ -423,7 +423,7 @@ La composizione candidata `prepareKindeCandidateOwner()` prima riusa/crea il vau
 
 Se il vault contiene già un claim cifrato, il bootstrap riprende la stessa richiesta prima della hydration. La hydration resta bloccata mentre l'intento attende riconciliazione. In questo caso il bootstrap restituisce `checkpointRevision: null` perché durante quel tentativo non ha installato un nuovo checkpoint. Una richiesta di claim di un'altra epoca Auth resta nel vault e non viene inviata.
 
-Il bootstrap riconcilia anche un batch di consegna già sigillato prima di leggere un nuovo checkpoint. Il bridge di recupero richiede il principal, l'epoca Auth e il consenso attesi e accetta solo la ricevuta esatta del batch. La modalità di recupero lascia al normale sync gli edit successivi, anche se la consegna precedente è già stata risolta da un'altra scheda. Un esito ancora da riconciliare sospende la hydration. La lettura cifrata dello stato workout usata dal commit locale è indipendente dal controllo del consenso Firebase sulle scritture device.
+Il bootstrap riconcilia anche un batch di consegna già sigillato prima di leggere un nuovo checkpoint. Il bridge di recupero richiede il principal, l'epoca Auth e il consenso attesi e accetta solo la ricevuta esatta del batch. La modalità di recupero lascia al normale sync gli edit successivi, anche se la consegna precedente è già stata risolta da un'altra scheda. Un esito ancora da riconciliare sospende la hydration. La lettura cifrata dello stato workout usata dal commit locale è indipendente dal controllo di consenso sulle scritture device.
 
 
 ### CF-03 — Osservazione del checkpoint D1 con sessione Kinde (17/11/2026)
@@ -455,7 +455,7 @@ l'ACK: UID e revisioni uguali dopo un re-login **non** dimostrano la stessa
 sessione. Nessuna ADK viene acquisita per un journal vuoto; la chiave viene
 azzerata anche su errore. Le verifiche non eseguono purge, registrazione
 replica o sincronizzazione iniziale; la composizione **non è ancora collegata**
-a Firebase AuthContext né a route Cloudflare pubbliche. In particolare non
+alle route Cloudflare pubbliche. In particolare non
 certifica recovery, multi-device o integrità E2E Production.
 
 ## Protezione trasporto D1 candidato (CF-04)
@@ -471,12 +471,12 @@ trasporto e richiedono recovery secondo il protocollo. Il trasporto è ancora
 un candidato non collegato al percorso cloud pubblico, dunque questi test
 non equivalgono a un collaudo con Kinde/D1 Production.
 
-## Cloudflare D1 — checkpoint storico di trasporto (CF-01/02/04, pre-fresh start)
+## Cloudflare D1 — invarianti di trasporto
 
-Nel checkpoint della [PR #1070](https://github.com/gernotfound/logbook/pull/1070) erano già presenti migration D1 `0001`/`0002` (verificate allora sulla D1 sintetica ora dismessa), Worker `cloudflare/api/`, trasporto `src/lib/sync/cloudReplicaTransport.ts`, verificatore `cloudReplicaCheckpoint.ts`, batch `cloudReplicaCommit.ts` e motore `cloudMergeEngine.ts` (anche in `transactionWriter.ts`). **Allora** il percorso attivo era Firestore: questa frase non identifica il runtime Production odierno. Le due D1 Production fresh vanno verificate separatamente; il binding frontend `D1_API` presente non equivale a una API fitness autorizzata. Gli invarianti journal/ACK nei paragrafi seguenti restano validi per il candidato.
+La presenza di binding `D1_API`, schema e componenti di replica non autorizza da sola l'accesso fitness. Verificare le due D1 Production separatamente e preservare gli invarianti di journal e ACK seguenti.
 
 - **MUST per l'integrazione futura:** mantenere esattamente la separazione memoria → journal IndexedDB durevole → commit D1/receipt → ACK IndexedDB; timeout o 409 non cancellano pending. La receipt di un batch deve includere il digest degli stessi byte ciphertext, replica, consenso, sequenza, revisione ed **epoch account** che il client verifica. Il commit deve inviare `expectedFenceEpoch` dal suo snapshot, verificato contro la generazione Auth trusted prima del CAS.
-- **MUST (candidate journal→D1):** `cloudReplicaDurableDelivery.stageCloudflareDelivery()` sigilla il batch e registra nell'**envelope cifrato owner-scoped** un intento con batchId, nonce/ciphertext immutabili, identità e operazioni del prefisso consegnato **prima** di ogni chiamata remota. `resumeCloudflareDelivery()` riusa il batch originale e richiede una receipt hash-bound verificata; un errore remoto, una response persa o un ACK locale fallito non autorizzano la pulizia del journal. Il solo `acknowledgeThrough()` protegge la transizione indivisibile: rimuove il prefisso effettivamente confermato e l'intento D1 nello **stesso update IndexedDB**, con guard sessione verificato dentro la callback e replay delle nuove operazioni rimaste. Rifiutare tentativi contemporanei, risquenziamento, checkpoint, rollback/recupero consenso che invaliderebbero un intento non riconciliato. Il Firebase writer attivo NON attraversa questo candidato; nessun ACK D1 è abilitato in Production.
+- **MUST (candidate journal→D1):** `cloudReplicaDurableDelivery.stageCloudflareDelivery()` sigilla il batch e registra nell'**envelope cifrato owner-scoped** un intento con batchId, nonce/ciphertext immutabili, identità e operazioni del prefisso consegnato **prima** di ogni chiamata remota. `resumeCloudflareDelivery()` riusa il batch originale e richiede una receipt hash-bound verificata; un errore remoto, una response persa o un ACK locale fallito non autorizzano la pulizia del journal. Il solo `acknowledgeThrough()` protegge la transizione indivisibile: rimuove il prefisso effettivamente confermato e l'intento D1 nello **stesso update IndexedDB**, con guard sessione verificato dentro la callback e replay delle nuove operazioni rimaste. Rifiutare tentativi contemporanei, risquenziamento, checkpoint, rollback/recupero consenso che invaliderebbero un intento non riconciliato. Nessun ACK D1 è abilitato nel runtime pubblico identity-only.
 - **MUST (recupero receipt di replica ritirata, candidato):** `reconcileCloudflareDeliveryReceiptOnly()` legge esclusivamente la receipt del batch cifrato originale, dopo apertura AEAD e con consenso attendibile/guard del proprietario. Se la ricevuta contenuto-bound è confermata, può completare solo l'ACK locale atomico del prefisso corrispondente; se manca, restituisce `unconfirmed` senza chiamare `commit`, cancellare ciphertext o risquenziare pending. La vecchia identità non ottiene un nuovo grant: eventuali operazioni successive, trasferimento a nuova replica e conflitti restano da riconciliare, senza attivazione nel runtime fitness.
 - **MUST (orchestrazione CF-04 candidata):** `deliverCloudflareJournalCandidate()` legge controllo e documenti sotto lo stesso epoch/consenso, seleziona un prefisso causale bounded, effettua lo staging durevole e riprende la receipt prima di qualsiasi nuovo batch. Un intento già presente viene ripreso senza generare un altro nonce/batchId. Il runner è isolato e richiede un guard sessione, ADK e CSRF forniti dal futuro percorso Auth: **non è collegato a `replicateJournal()`**. Se il CAS perde e una receipt non è dimostrabile, in caso di `409` il candidato può ristadiare l'intento **soltanto** dopo prova SQL primaria `not-committed`, full scan AEAD della nuova revisione, doppio control identico e prova che i documenti interessati siano rimasti invariati oppure siano modificati esclusivamente su campi indipendenti e verificati, con replica/consenso/epoch/sequence invariati. La prova per documenti modificati ammette soltanto leaf scalari `profile` disgiunti o entità mensili indipendenti: allenamenti con ID diversi oppure giornate nutrizionali già esistenti e diverse. Richiede field stamp completi senza guard, delete e clock inspiegati; per la nutrizione i totali derivati devono restare invariati e il replay diagnostico deve ricostruire esattamente il documento cloud. Altri casi richiedono riconciliazione esplicita. Il nuovo batchId e i nuovi ciphertext sono salvati insieme nell'owner-vault con il medesimo prefisso causale; il journal e i nuovi edit non vengono ACKati. `retry-staged` non invia il nuovo batch: il replay avviene soltanto in una successiva invocazione. Qualsiasi risultato `committed`/`inconclusive`, scansione falsificata, documento modificato senza prova di indipendenza o controllo instabile lascia l'intento originale inalterato.
 - **MUST (prova di non-commit D1):** `POST /v1/sync/commit/status` legge dalla **primaria in un'unica SELECT** la revisione account e l'eventuale ricevuta del batch originale, vincolata a owner, consenso, epoch, sessione e hash dell'intero body cifrato. Il solo `409`, il timeout o una lookup separata della receipt non provano l'assenza di commit. Soltanto `not-committed` con revisione ormai avanzata e receipt assente dimostra che quel CAS non può più riuscire nella stessa generazione; `committed` non è un ACK locale e richiede comunque la ricevuta contenuto-vincolata. Il candidato esegue il rebase solo dopo `not-committed` provato, full scan ADK/AEAD, doppio controllo del registro e sostituzione atomica dell'intento (con `retry-staged`), senza ACK o consegna immediata. L'attivazione reale richiede ancora Auth/ADK, claim, consent e test provider.
@@ -500,20 +500,8 @@ con l'UID del provider registrato in `authenticatedIdentitySource`.
 Un hint IndexedDB/localStorage, un owner guest o una sessione precedente
 non autorizzano il replay. Il controllo UID è solo un prerequisito:
 mantenere fence Auth, consenso, generazione, journal durevole e ACK
-verificabile nelle transazioni effettive. Non reintrodurre dipendenze
-Firebase nell'owner-neutral store.
+verificabile nelle transazioni effettive. L'owner-neutral store non dipende dal provider.
 
-## Nessun successo cloud senza identità e prova di journal (18/11/2026)
+## Nessun successo cloud senza identità e prova di journal
 
-`DB.saveUserData()` non deve dichiarare `synced` soltanto perché
-`firebase.auth.currentUser` è `null`. Anche senza sessione del vecchio
-provider, l'owner potrebbe avere un journal IndexedDB durevole da consegnare.
-Il risultato passa sempre attraverso `replicateJournal()`, che verifica
-owner, sessione, consenso, archivio locale, commit remoto e ACK prima di
-consentire lo stato `synced`. Per il guest genuino vale il successo solo
-locale verificato dal medesimo boundary; per un account non autorizzato
-il journal rimane invariato e il cloud non viene attestato.
-
-**MUST:** quando Auth verrà sostituito con Kinde, utilizzare un writer
-Workers/D1 verificato prima di ammettere `synced` per quell'owner;
-assenza di Firebase non autorizza un ACK né un fallback implicito.
+La sola assenza di una sessione autenticata non prova `synced`: un account può avere un journal IndexedDB durevole da consegnare. Il writer D1 deve verificare owner, sessione, consenso, archivio, commit remoto e ricevuta prima dell'ACK locale. Per il guest genuino il successo riguarda soltanto la persistenza locale verificata; per un account non autorizzato il journal rimane invariato. Nessun fallback e nessun ACK dedotto dall'assenza di identità.
