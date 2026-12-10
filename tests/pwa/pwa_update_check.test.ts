@@ -633,6 +633,46 @@ describe('PWA update activation and navigation', () => {
     } finally { witness.mockRestore(); vi.useRealTimers(); }
   });
 
+  it('continues a proven replacement when update() is still pending and no lifecycle event arrives', async () => {
+    vi.useFakeTimers();
+    const witness = vi.spyOn(pwaRelease, 'workerMatchesRelease').mockResolvedValue(true);
+    try {
+      const worker = Object.assign(new FakeServiceWorker(), { postMessage: vi.fn() });
+      let finishNative!: () => void;
+      const registration = {
+        waiting: null as FakeServiceWorker | null, installing: null as FakeServiceWorker | null,
+        active: null as FakeServiceWorker | null,
+        update: vi.fn(() => new Promise<void>(resolve => { finishNative = resolve; })),
+      };
+      const reload = vi.fn();
+      const phase = vi.fn();
+      const result = applyPWAUpdate(fakeContainer(registration as unknown as ServiceWorkerRegistration), reload, 80, {
+        signal: new AbortController().signal, expectedRelease: { version: '9.99.0', sha: 'b'.repeat(40) }, onPhase: phase,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      registration.installing = worker;
+      await vi.advanceTimersByTimeAsync(500);
+      expect(phase).toHaveBeenCalledWith('installing');
+      expect(worker.postMessage).not.toHaveBeenCalled();
+      registration.installing = null;
+      registration.waiting = worker;
+      worker.state = 'installed';
+      await vi.advanceTimersByTimeAsync(500);
+      expect(worker.postMessage).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
+      registration.active = worker;
+      registration.waiting = null;
+      worker.state = 'activated';
+      await vi.advanceTimersByTimeAsync(500);
+      await result;
+      expect(reload).toHaveBeenCalledOnce();
+      expect(registration.update).toHaveBeenCalledOnce();
+      finishNative();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reload).toHaveBeenCalledOnce();
+    } finally { witness.mockRestore(); vi.useRealTimers(); }
+  });
+
   it('bounds a hanging native update and coalesces retry until that browser request settles', async () => {
     vi.useFakeTimers();
     try {

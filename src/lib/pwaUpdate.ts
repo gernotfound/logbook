@@ -59,9 +59,7 @@ export async function checkForWaitingServiceWorker(
   // Do not restart a download that another tab or the native update check
   // already initiated. Browser update() itself can remain pending.
   if (!registration.installing) {
-    const update = requestNativeUpdate(registration);
-    if (signal) await waitForCancellation(update, signal);
-    else await boundedUpdateStep(update, timeoutMs);
+    await waitForNativeProgress(registration, timeoutMs, signal);
   }
   if (registration.waiting) return true;
 
@@ -88,6 +86,48 @@ function requestNativeUpdate(registration: ServiceWorkerRegistration): Promise<u
   });
   nativeUpdates.set(registration, update);
   return update;
+}
+
+/** Native update() may still be pending even when the registration exposes a
+ * replacement. Observe that progress without pretending the request was
+ * cancelled or accepting an old waiting worker as a new one. */
+function waitForNativeProgress(
+  registration: ServiceWorkerRegistration,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  throwIfCancelled(signal);
+  const oldWaiting = registration.waiting;
+  const oldActive = registration.active;
+  const update = requestNativeUpdate(registration);
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => {
+      if (settled) return false;
+      settled = true;
+      clearInterval(recheck);
+      if (timer !== undefined) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      return true;
+    };
+    const complete = () => { if (cleanup()) resolve(); };
+    const fail = (error: unknown) => { if (cleanup()) reject(error); };
+    const onAbort = () => fail(new DOMException('Aggiornamento annullato.', 'AbortError'));
+    const check = () => {
+      if (registration.installing
+        || (registration.waiting && registration.waiting !== oldWaiting)
+        || (registration.active && registration.active !== oldActive)) complete();
+    };
+    const recheck = setInterval(check, WORKER_STATE_RECHECK_MS);
+    if (Number.isFinite(timeoutMs)) {
+      timer = setTimeout(() => fail(new Error('Verifica aggiornamento PWA non disponibile. Riprova.')), timeoutMs);
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+    void update.then(complete, fail);
+    if (signal?.aborted) onAbort();
+    else check();
+  });
 }
 
 function boundedUpdateStep<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
@@ -340,7 +380,9 @@ async function applyPWAUpdateAttempt(
             const check = async () => {
               options.onPhase?.('downloading');
               if (registration!.waiting) {
-                if (!registration!.installing) await waitForCancellation(requestNativeUpdate(registration!), options.signal);
+                if (!registration!.installing) await waitForNativeProgress(
+                  registration!, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
+                );
                 const installing = registration!.installing;
                 if (installing) {
                   options.onPhase?.('installing');

@@ -231,7 +231,7 @@ const ReloadPrompt: React.FC = () => {
       <div className="reload-prompt-actions" style={{ display: "flex", gap: "0.625rem", width: "100%", justifyContent: "center" }}>
         <button
           type="button"
-          aria-label="Aggiorna applicazione"
+          aria-label={updateError && !updating ? "Riprova aggiornamento" : "Aggiorna applicazione"}
           className="btn btn-primary btn-small ui-reload-prompt-3"
           onClick={handleUpdate}
           disabled={updating}
@@ -241,7 +241,7 @@ const ReloadPrompt: React.FC = () => {
         </button>
         <button
           type="button"
-          aria-label="Chiudi notifica"
+          aria-label={updating ? "Annulla aggiornamento" : "Chiudi notifica"}
           className="btn btn-secondary btn-small ui-reload-prompt-4"
           onClick={handleClose}
           disabled={updating && (updatePhase === 'saving' || updatePhase === 'reloading')}

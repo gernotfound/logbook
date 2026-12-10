@@ -375,7 +375,7 @@ describe('PWA reload activation and data barriers', () => {
     expect(notice).toHaveClass('reload-prompt-progress');
     expect(notice).not.toHaveClass('ui-reload-prompt-2');
     expect(screen.queryByText(/non confermata/i)).toBeNull();
-    const close = screen.getByRole('button', { name: /Chiudi notifica/i }) as HTMLButtonElement;
+    const close = screen.getByRole('button', { name: 'Annulla aggiornamento' }) as HTMLButtonElement;
     expect(close.disabled).toBe(false);
     await act(async () => { fireEvent.click(close); });
     expect(wasAborted).toBe(true);
@@ -404,11 +404,11 @@ describe('PWA reload activation and data barriers', () => {
     for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Attivazione…'], ['verifying', 'Verifica installazione…']] as const) {
       act(() => progress(phase));
       expect(screen.getByRole('button', { name: /Aggiorna/i })).toHaveTextContent(label);
-      expect(screen.getByRole('button', { name: 'Chiudi notifica' })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Annulla aggiornamento' })).not.toBeDisabled();
     }
     await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
-    expect(screen.getByRole('button', { name: /Aggiorna/i })).toHaveTextContent('Riprova');
-    expect(screen.getByRole('button', { name: /Aggiorna/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).toHaveTextContent('Riprova');
+    expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).not.toBeDisabled();
     expect(screen.getByText('Il browser non ha completato l’aggiornamento.')).toHaveClass('ui-reload-prompt-2');
   });
 
