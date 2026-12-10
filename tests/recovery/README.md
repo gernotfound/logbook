@@ -29,9 +29,9 @@ For every injected boundary, the durable state must be one of the two legal side
 1. the previous local state, when the IndexedDB transaction did not commit; or
 2. the new local state plus a replayable journal, when the local transaction committed.
 
-A remote Firestore commit that completed before a local acknowledgement was persisted may be delivered again. Replay must be idempotent: business data and causal metadata must not change on the duplicate delivery, and a later successful acknowledgement must clear the journal.
+A remote commit that completed before a local acknowledgement was persisted may be delivered again. Replay must be idempotent: business data and causal metadata must not change on the duplicate delivery, and a later successful acknowledgement must clear the journal.
 
-After an ambiguous remote result or a failed local acknowledgement, `replicateJournal()` returns `local-pending` only if a fresh IndexedDB read proves the entire delivered batch is still durable with identical semantic payloads, including value, clock and guard. A missing, corrupt or partial journal remains `failed`; caller timeout does not cancel the in-flight writer.
+In the isolated transport regression, after an ambiguous remote result or a failed local acknowledgement, `replicateJournal()` returns `local-pending` only if a fresh IndexedDB read proves the entire delivered batch is still durable with identical semantic payloads, including value, clock and guard. A missing, corrupt or partial journal remains `failed`; caller timeout does not cancel the in-flight writer.
 
 A newer local edit created while an older remote write is finishing must never be removed by the older acknowledgement.
 

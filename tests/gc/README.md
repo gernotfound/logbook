@@ -30,7 +30,7 @@ M4's age-based prohibitions remain unchanged: terminal tombstones are never coll
 
 Replica membership is bounded to 16 slots. Expired/retired generations are fenced; slot reuse increments generation and continues the slot sequence. This is what makes removal of a stable terminal barrier safe against a stale device returning later.
 
-With Protocol 3 as the first-account baseline, a client never turns terminal GC into a physical Firestore delete. If the last field disappears, the writer persists an empty business shell in the current `_sealed` format, with `_schemaVersion` + `_sync.writer` so the transition remains attributable to the active replica generation.
+With Protocol 3 as the first-account baseline, a client never turns terminal GC into a physical remote delete. If the last field disappears, the writer persists an empty business shell in the current `_sealed` format, with `_schemaVersion` + `_sync.writer` so the transition remains attributable to the active replica generation.
 ## Required properties
 
 The M4 suite checks:
@@ -41,5 +41,7 @@ The M4 suite checks:
 - bounded replica coordinates remain monotone; retired generations cannot publish stale journals;
 - compaction is idempotent and deterministic;
 - stale, concurrent, delete, recreation and out-of-order future deliveries produce the same business state and compacted causal state from original vs already-compacted metadata;
-- the Firestore write boundary persists compacted `_sync`, returns the same causal state to acknowledgement, and keeps a fenced empty shell instead of issuing a physical delete;
-- Firestore Rules fence stale replica generations and reject retired Protocol 1/2 writers from the first-account baseline onward.
+- the isolated transport write boundary persists compacted `_sync`, returns the same causal state to acknowledgement, and keeps a fenced empty shell instead of issuing a physical delete;
+- the isolated authorization boundary fences stale replica generations and reject retired Protocol 1/2 writers from the first-account baseline onward.
+
+These are shared causal properties and isolated transport regressions; the Worker/D1 candidate needs its own SQL, receipt and runtime evidence.

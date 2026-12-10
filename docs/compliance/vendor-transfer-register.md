@@ -1,5 +1,7 @@
 # Fornitori, subprocessori e trasferimenti — TheLogBook
 
+**Quando leggere:** solo per privacy, DPA, trasferimenti, retention, inventario o dismissioni di fornitori effettivamente pertinenti. Le righe fuori dal target non costituiscono un backlog da riaprire durante sviluppo Kinde/Cloudflare.
+
 **Registro tecnico/legale da validare, NON attestazione GDPR.** Registrare soltanto servizi usati dal codice legacy ancora presente o scelti per la nuova architettura. Localizzazione e condizioni contrattuali richiedono documenti ufficiali e prova nel tenant competente. Il piano Cloudflare è un **fresh start**, senza migrazione di account o dati pre-lancio.
 
 ## Fornitori e trattamenti nel perimetro attuale

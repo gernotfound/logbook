@@ -49,7 +49,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | CI, registro operativo |
 | UI, temi, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
 
-L'[indice `docs/`](docs/README.md) distingue documenti attivi, storici e template; per la migrazione leggere [guida breve](docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063), poi soltanto le fonti pertinenti. Riconfermare il live nel provider.
+L'[indice `docs/`](docs/README.md) orienta la lettura selettiva. Per il completamento funzionale partire dalla [guida breve](docs/operations/current-guide.md) e dai criteri, decisioni e blocchi pertinenti della [#1063](https://github.com/gernotfound/logbook/issues/1063); non rileggere cronache di PR, CI e checkpoint conclusi per routine. Riconfermare il live nel provider.
 
 ## Perimetro supportato e fresh start
 
@@ -157,7 +157,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Esclusioni dal contesto ordinario
 
-**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non recuperare cronologie o istruzioni dei servizi precedenti per routine, né ripristinare endpoint, dipendenze o deployment ritirati. Soltanto per manutenzione dei controlli residui o dismissione esplicitamente in mandato, leggere il [contratto specialistico](.agents/rules/residual-provider-checks.md). I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
+**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non caricare in blocco tutte le regole, tutte le guide, i registri di compliance o lo storico delle issue: selezionare le fonti in base al task, ai chiamanti e ai rischi effettivi. La selettività non autorizza a saltare contratti o verifiche pertinenti. Non recuperare cronologie o istruzioni dei servizi precedenti per routine, né ripristinare endpoint, dipendenze o deployment ritirati. Soltanto per manutenzione dei controlli residui o dismissione esplicitamente in mandato, leggere il [contratto specialistico](.agents/rules/residual-provider-checks.md). I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
 
 ## Branch, versione e PR
 
