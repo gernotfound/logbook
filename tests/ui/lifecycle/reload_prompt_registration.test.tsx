@@ -13,6 +13,7 @@ describe('service worker registration and visibility checks', () => {
   test('R1: Checks for service worker update when tab visibility changes to visible', async () => {
     const mockUpdate = vi.fn().mockResolvedValue(undefined);
     const mockGetRegistration = vi.fn().mockResolvedValue({
+      active: { state: 'activated' },
       update: mockUpdate,
     });
 
@@ -47,6 +48,7 @@ describe('service worker registration and visibility checks', () => {
   test('R1: a waiting worker on foreground restores the update prompt', async () => {
     const mockUpdate = vi.fn().mockResolvedValue(undefined);
     const mockGetRegistration = vi.fn().mockResolvedValue({
+      active: { state: 'activated' },
       update: mockUpdate,
       waiting: {},
     });
@@ -73,6 +75,34 @@ describe('service worker registration and visibility checks', () => {
     expect(mockSetNeedRefresh).toHaveBeenCalledWith(true);
     expect(mockUpdate).not.toHaveBeenCalled();
     unmount();
+  });
+
+  test('initial registration is not an update and periodic discovery resumes after activation', async () => {
+    vi.useFakeTimers();
+    let onRegistered: ((scriptUrl: string, registration: ServiceWorkerRegistration | undefined) => void) | undefined;
+    vi.mocked(useRegisterSW).mockImplementation(options => {
+      onRegistered = options?.onRegisteredSW;
+      return { needRefresh: [false, mockSetNeedRefresh], offlineReady: [false, vi.fn()], updateServiceWorker: mockUpdateServiceWorker };
+    });
+    const first = { state: 'installed' as ServiceWorkerState };
+    const registration = {
+      active: null as { state: ServiceWorkerState } | null,
+      waiting: first as { state: ServiceWorkerState } | null,
+      installing: null,
+      update: vi.fn(async () => { registration.waiting = { state: 'installed' }; }),
+    };
+    const view = render(<ReloadPrompt />);
+    try {
+      await act(async () => { onRegistered?.('/sw.js', registration as unknown as ServiceWorkerRegistration); });
+      expect(registration.update).not.toHaveBeenCalled();
+      expect(mockSetNeedRefresh).not.toHaveBeenCalled();
+      registration.active = first;
+      first.state = 'activated';
+      registration.waiting = null;
+      await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60 * 1000); });
+      expect(registration.update).toHaveBeenCalledOnce();
+      expect(mockSetNeedRefresh).toHaveBeenCalledExactlyOnceWith(true);
+    } finally { view.unmount(); vi.useRealTimers(); }
   });
 
   test('R1: manual update waiting event restores the update prompt', () => {
@@ -110,7 +140,7 @@ describe('service worker registration and visibility checks', () => {
     expect(getRegistration).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi notifica' }));
 
-    const registration = { waiting: {}, update: vi.fn() } as unknown as ServiceWorkerRegistration;
+    const registration = { active: { state: 'activated' }, waiting: {}, update: vi.fn() } as unknown as ServiceWorkerRegistration;
     await act(async () => { completeLookup(registration); });
     expect(registration.update).not.toHaveBeenCalled();
     expect(mockSetNeedRefresh).toHaveBeenCalledWith(false);
@@ -121,6 +151,7 @@ describe('service worker registration and visibility checks', () => {
   test('a foreground worker check completing after unmount cannot update the removed prompt', async () => {
     let finishUpdate!: () => void;
     const registration = {
+      active: { state: 'activated' },
       waiting: null as ServiceWorker | null,
       installing: null,
       update: vi.fn(() => new Promise<void>(resolve => { finishUpdate = resolve; })),
@@ -154,6 +185,7 @@ describe('service worker registration and visibility checks', () => {
   test('R1 Edge Case: Does NOT trigger update when visibility changes to hidden', async () => {
     const mockUpdate = vi.fn().mockResolvedValue(undefined);
     const mockGetRegistration = vi.fn().mockResolvedValue({
+      active: { state: 'activated' },
       update: mockUpdate,
     });
 
@@ -219,6 +251,7 @@ describe('service worker registration and visibility checks', () => {
     });
     let finishUpdate!: () => void;
     const registration = {
+      active: { state: 'activated' },
       waiting: null as ServiceWorker | null,
       installing: null,
       update: vi.fn(() => new Promise<void>(resolve => {
@@ -245,6 +278,7 @@ describe('service worker registration and visibility checks', () => {
     });
     const view = render(<ReloadPrompt />);
     const registration = {
+      active: { state: 'activated' },
       waiting: { state: 'installed' },
       update: vi.fn().mockResolvedValue(undefined),
     } as unknown as ServiceWorkerRegistration;
@@ -268,6 +302,7 @@ describe('service worker registration and visibility checks', () => {
       return { needRefresh: [false, mockSetNeedRefresh], offlineReady: [false, vi.fn()], updateServiceWorker: mockUpdateServiceWorker };
     });
     const registration = {
+      active: { state: 'activated' },
       waiting: null as ServiceWorker | null,
       installing: null,
       update: vi.fn(async () => {
@@ -298,6 +333,7 @@ describe('service worker registration and visibility checks', () => {
     });
     let finishUpdate!: () => void;
     const registration = {
+      active: { state: 'activated' },
       waiting: null as ServiceWorker | null,
       installing: null,
       update: vi.fn(() => new Promise<void>(resolve => {
@@ -319,6 +355,7 @@ describe('service worker registration and visibility checks', () => {
     let finishLookup!: (registration: ServiceWorkerRegistration) => void;
     const lookup = vi.fn(() => new Promise<ServiceWorkerRegistration>(resolve => { finishLookup = resolve; }));
     const registration = {
+      active: { state: 'activated' },
       waiting: { state: 'installed' },
       update: vi.fn(),
     } as unknown as ServiceWorkerRegistration;
@@ -346,7 +383,7 @@ describe('service worker registration and visibility checks', () => {
     }
   });
 
-  test('R1: onRegistered checks immediately, keeps the periodic timer and handles errors gracefully', () => {
+  test('R1: onRegistered checks immediately, keeps the periodic timer and handles errors gracefully', async () => {
     vi.useFakeTimers();
     let registeredCallback: ((scriptUrl: string, r: any) => void) | undefined;
     let registerErrorCallback: ((error: any) => void) | undefined;
@@ -367,6 +404,7 @@ describe('service worker registration and visibility checks', () => {
     expect(registerErrorCallback).toBeDefined();
 
     const mockRegistration = {
+      active: { state: 'activated' },
       update: vi.fn().mockResolvedValue(undefined),
     };
 
@@ -378,10 +416,8 @@ describe('service worker registration and visibility checks', () => {
     // Registration performs an immediate check.
     expect(mockRegistration.update).toHaveBeenCalledTimes(1);
 
-    // Advance 60 minutes for the fallback periodic check.
-    act(() => {
-      vi.advanceTimersByTime(60 * 60 * 1000);
-    });
+    // Let the browser promise settle before advancing an hour of wall time.
+    await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60 * 1000); });
 
     expect(mockRegistration.update).toHaveBeenCalledTimes(2);
 

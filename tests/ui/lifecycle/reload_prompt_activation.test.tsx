@@ -57,7 +57,7 @@ describe('PWA reload activation and data barriers', () => {
     });
     render(<ReloadPrompt />);
     act(() => { window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })); });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
     expect(barrier).toHaveBeenCalledOnce();
     expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledOnce();
     expect(mockUpdateServiceWorker).not.toHaveBeenCalled();
@@ -103,7 +103,7 @@ describe('PWA reload activation and data barriers', () => {
     });
     render(<ReloadPrompt />);
     act(() => { window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })); });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
     screen.getByText('Ultime modifiche non salvate');
     screen.getByText('Aggiornamento richiesto per caricare questa schermata');
     expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
@@ -173,7 +173,7 @@ describe('PWA reload activation and data barriers', () => {
     screen.getByText('Nuova versione disponibile');
 
     // Verify buttons exist
-    const updateBtn = screen.getByRole('button', { name: /Aggiorna/i });
+    const updateBtn = screen.getByRole('button', { name: 'Aggiorna applicazione' });
     const closeBtn = screen.getByRole('button', { name: /Chiudi/i });
     expect(updateBtn).toBeDefined();
     expect(closeBtn).toBeDefined();
@@ -189,7 +189,7 @@ describe('PWA reload activation and data barriers', () => {
 
     render(<ReloadPrompt />);
 
-    const updateBtn = screen.getByRole('button', { name: /Aggiorna/i });
+    const updateBtn = screen.getByRole('button', { name: 'Aggiorna applicazione' });
     await act(async () => {
       fireEvent.click(updateBtn);
     });
@@ -209,7 +209,7 @@ describe('PWA reload activation and data barriers', () => {
 
     render(<ReloadPrompt />);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' }));
     });
 
     expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledOnce();
@@ -227,7 +227,7 @@ describe('PWA reload activation and data barriers', () => {
       updateServiceWorker: mockUpdateServiceWorker,
     });
     render(<ReloadPrompt />);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
     expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledExactlyOnceWith(
       navigator.serviceWorker, expect.any(Function), undefined, expect.objectContaining({ expectedRelease: target }),
     );
@@ -251,7 +251,7 @@ describe('PWA reload activation and data barriers', () => {
     render(<ReloadPrompt />);
     await act(async () => {});
     expect(screen.getByText(/Versione 9\.98\.0 pubblicata/)).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
     expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledWith(
       navigator.serviceWorker, expect.any(Function), undefined, expect.objectContaining({ expectedRelease: latest }),
     );
@@ -260,12 +260,12 @@ describe('PWA reload activation and data barriers', () => {
         detail: { version: __APP_VERSION__, sha: __BUILD_SHA__ },
       }));
     });
-    expect(screen.getByRole('button', { name: /Aggiorna/i })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Aggiorna applicazione' })).toHaveProperty('disabled', true);
     await act(async () => { fail(new Error('Release sostituita')); });
     expect(screen.getByText('Release sostituita')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi notifica' }));
     expect(screen.queryByText('Release sostituita')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Aggiorna/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aggiorna applicazione' })).toBeNull();
   });
 
   test('a Kinde fitness realm with unreadable ciphertext blocks the real PWA button on an otherwise empty login page', async () => {
@@ -331,7 +331,7 @@ describe('PWA reload activation and data barriers', () => {
       updateServiceWorker: mockUpdateServiceWorker,
     });
     render(<ReloadPrompt />);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Aggiorna/i })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
     screen.getByText('Bozza non salvata');
     expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
   });
@@ -371,15 +371,45 @@ describe('PWA reload activation and data barriers', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
     });
-    screen.getByText(/Il browser sta impiegando più tempo/i);
+    const notice = screen.getByText(/Il browser sta impiegando più tempo/i);
+    expect(notice.classList.contains('reload-prompt-progress')).toBe(true);
+    expect(notice.classList.contains('ui-reload-prompt-2')).toBe(false);
     expect(screen.queryByText(/non confermata/i)).toBeNull();
-    const close = screen.getByRole('button', { name: /Chiudi notifica/i }) as HTMLButtonElement;
+    const close = screen.getByRole('button', { name: 'Annulla aggiornamento' }) as HTMLButtonElement;
     expect(close.disabled).toBe(false);
     await act(async () => { fireEvent.click(close); });
     expect(wasAborted).toBe(true);
     // This hook is mocked with a spy, not a stateful React setter.
     expect(mockSetNeedRefresh).toHaveBeenCalledWith(false);
     expect(mockUpdateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  test('reports real browser phases and offers retry after a bounded update failure', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
+    vi.mocked(useRegisterSW).mockReturnValue({
+      needRefresh: [true, mockSetNeedRefresh],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    });
+    let progress!: (phase: pwaUpdateModule.PWAUpdatePhase) => void;
+    let fail!: (error: Error) => void;
+    vi.mocked(pwaUpdateModule.applyPWAUpdate).mockImplementationOnce((_container, _reload, _timeout, options) =>
+      new Promise<void>((_resolve, reject) => {
+        progress = phase => options?.onPhase?.(phase);
+        fail = reject;
+      }));
+    render(<ReloadPrompt />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
+    for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Attivazione…'], ['verifying', 'Verifica installazione…']] as const) {
+      act(() => progress(phase));
+      expect(screen.getByRole('button', { name: 'Aggiorna applicazione' }).textContent).toBe(label);
+      expect(screen.getByRole('button', { name: 'Annulla aggiornamento' })).toHaveProperty('disabled', false);
+    }
+    await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
+    expect(screen.getByRole('button', { name: 'Riprova aggiornamento' }).textContent).toBe('Riprova');
+    expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).toHaveProperty('disabled', false);
+    expect(screen.getByText('Il browser non ha completato l’aggiornamento.').classList.contains('ui-reload-prompt-2')).toBe(true);
   });
 
   test('revalidates local data immediately before navigating after activation', async () => {

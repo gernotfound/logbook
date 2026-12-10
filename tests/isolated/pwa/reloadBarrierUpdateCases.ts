@@ -131,7 +131,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         worker.dispatchEvent(new Event('statechange'));
         await attempt;
     
-        expect(registration.update).toHaveBeenCalledTimes(1);
+        expect(registration.update).not.toHaveBeenCalled(); // already installing
         expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
         expect(reload).toHaveBeenCalledTimes(1);
     });

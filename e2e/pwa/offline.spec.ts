@@ -17,6 +17,25 @@ test.describe('Offline scenarios & Background suspension', () => {
     await expect(page.locator('#view-training')).toHaveCount(0);
   });
 
+  test('first service-worker installation is not an available update', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Continua senza account' })).toBeVisible();
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+    const registration = await page.evaluate(async () => {
+      const current = await navigator.serviceWorker.getRegistration();
+      return { active: current?.active?.state, waiting: Boolean(current?.waiting) };
+    });
+    expect(registration).toEqual({ active: 'activated', waiting: false });
+    await expect(page.locator('.reload-prompt-toast')).toHaveCount(0);
+    await continueAsGuestWithLegalConsent(page);
+    await page.getByRole('button', { name: 'Allenamento', exact: true }).click();
+    await page.getByRole('tab', { name: 'Sessione', exact: true }).click();
+    await page.getByRole('button', { name: 'Allenamento libero' }).click();
+    await page.getByRole('button', { name: 'Salta check-in e inizia' }).click();
+    await expect(page.locator('.workout-sticky-timer')).toBeVisible();
+    await expect(page.locator('.reload-prompt-toast')).toHaveCount(0);
+  });
+
   test('Local workout and durable UserData survive offline page loss', async ({ page, context }) => {
     // 1. Apri l'app
     await page.goto('/');

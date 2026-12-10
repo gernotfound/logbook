@@ -116,7 +116,7 @@ describe('PWA registration adapter', () => {
 
   it('drives the real update prompt and clears its periodic check on unmount', async () => {
     vi.useFakeTimers();
-    const registration = { update: vi.fn(async () => undefined) } as unknown as ServiceWorkerRegistration;
+    const registration = { active: { state: 'activated' }, waiting: null, installing: null, update: vi.fn(async () => undefined) } as unknown as ServiceWorkerRegistration;
     const view = render(<StrictMode><ReloadPrompt /></StrictMode>);
     const options = registrationOptions();
     expect(registerSW).toHaveBeenCalledOnce();
@@ -135,7 +135,7 @@ describe('PWA registration adapter', () => {
 
   it('does not recreate a cleaned update timer when registration finishes after unmount', async () => {
     vi.useFakeTimers();
-    const registration = { update: vi.fn(async () => undefined) } as unknown as ServiceWorkerRegistration;
+    const registration = { active: { state: 'activated' }, waiting: null, installing: null, update: vi.fn(async () => undefined) } as unknown as ServiceWorkerRegistration;
     const view = render(<ReloadPrompt />);
     const options = registrationOptions();
     view.unmount();

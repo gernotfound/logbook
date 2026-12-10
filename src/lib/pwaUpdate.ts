@@ -1,8 +1,14 @@
 import { observePublishedRelease, workerMatchesRelease, type PWARelease } from './pwaRelease';
 
 const DEFAULT_UPDATE_SETTLE_TIMEOUT_MS = 5000;
+export const PWA_UPDATE_DEADLINE_MS = 60_000;
+const WORKER_STATE_RECHECK_MS = 500;
+const UPDATE_TIMEOUT_MESSAGE = 'Il browser non ha completato l’aggiornamento. Riprova; se il problema persiste, riapri TheLogBook senza cancellare i dati.';
+export type PWAUpdatePhase = 'downloading' | 'installing' | 'activating' | 'verifying';
 
-function waitForWorkerStateChange(worker: ServiceWorker, timeoutMs: number, signal?: AbortSignal): Promise<void> {
+function waitForWorkerStateChange(
+  worker: ServiceWorker, timeoutMs: number, signal?: AbortSignal, registration?: ServiceWorkerRegistration,
+): Promise<void> {
   throwIfCancelled(signal);
   if (worker.state === 'installed' || worker.state === 'activated' || worker.state === 'redundant') {
     return Promise.resolve();
@@ -15,15 +21,22 @@ function waitForWorkerStateChange(worker: ServiceWorker, timeoutMs: number, sign
       if (settled) return;
       settled = true;
       if (timer !== undefined) clearTimeout(timer);
+      clearInterval(recheck);
       worker.removeEventListener('statechange', handleStateChange);
       signal?.removeEventListener('abort', onAbort);
       if (error) reject(error);
       else resolve();
     };
     const handleStateChange = () => {
-      if (worker.state === 'installed' || worker.state === 'activated' || worker.state === 'redundant') finish();
+      // A replacement may detach the previous installing worker before its
+      // terminal state is observable. Stop observing that obsolete target.
+      if (worker.state === 'installed' || worker.state === 'activated' || worker.state === 'redundant'
+        || (registration && registration.installing !== worker)) finish();
     };
     const onAbort = () => finish(new DOMException('Aggiornamento annullato.', 'AbortError'));
+    // WebKit can deliver lifecycle events late. Re-read the same worker's
+    // actual state while this bounded observation is alive.
+    const recheck = setInterval(handleStateChange, WORKER_STATE_RECHECK_MS);
     if (Number.isFinite(timeoutMs)) timer = setTimeout(() => finish(), timeoutMs);
     worker.addEventListener('statechange', handleStateChange);
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -43,22 +56,101 @@ export async function checkForWaitingServiceWorker(
   registration: ServiceWorkerRegistration,
   timeoutMs = DEFAULT_UPDATE_SETTLE_TIMEOUT_MS,
   signal?: AbortSignal,
+  onInstalling?: () => void,
 ): Promise<boolean> {
   throwIfCancelled(signal);
   if (registration.waiting) return true;
 
-  await waitForCancellation(registration.update(), signal);
+  // Do not restart a download that another tab or the native update check
+  // already initiated. Browser update() itself can remain pending.
+  if (!registration.installing) {
+    await waitForNativeProgress(registration, timeoutMs, signal);
+  }
   if (registration.waiting) return true;
 
   const candidate = registration.installing;
   if (!candidate) return false;
 
-  await waitForWorkerStateChange(candidate, timeoutMs, signal);
+  onInstalling?.();
+  await waitForWorkerStateChange(candidate, timeoutMs, signal, registration);
   throwIfCancelled(signal);
   return Boolean(registration.waiting);
 }
 
 const DEFAULT_ACTIVATION_TIMEOUT_MS = 5000;
+
+// Native checks are shared per registration. A timed-out UI observation does
+// not cancel the underlying browser operation, so never start a second one
+// while the browser is still handling the first.
+type NativeUpdate = {
+  outcome: { kind: 'pending' | 'fulfilled' } | { kind: 'rejected'; error: unknown };
+  listeners: Set<() => void>;
+};
+const nativeUpdates = new WeakMap<ServiceWorkerRegistration, NativeUpdate>();
+function requestNativeUpdate(registration: ServiceWorkerRegistration): NativeUpdate {
+  const pending = nativeUpdates.get(registration);
+  if (pending) return pending;
+  const operation = Promise.resolve(registration.update());
+  const update: NativeUpdate = { outcome: { kind: 'pending' }, listeners: new Set() };
+  nativeUpdates.set(registration, update);
+  const settle = (outcome: NativeUpdate['outcome']) => {
+    update.outcome = outcome;
+    if (nativeUpdates.get(registration) === update) nativeUpdates.delete(registration);
+    for (const listener of update.listeners) listener();
+    update.listeners.clear();
+  };
+  // Only one continuation is attached to the native promise. Cancelled UI
+  // observers must not accumulate on an indefinitely pending browser call.
+  void operation.then(() => settle({ kind: 'fulfilled' }), error => settle({ kind: 'rejected', error }));
+  return update;
+}
+
+/** Native update() may still be pending even when the registration exposes a
+ * replacement. Observe that progress without pretending the request was
+ * cancelled or accepting an old waiting worker as a new one. */
+function waitForNativeProgress(
+  registration: ServiceWorkerRegistration,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  throwIfCancelled(signal);
+  const oldWaiting = registration.waiting;
+  const oldActive = registration.active;
+  const update = requestNativeUpdate(registration);
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => {
+      if (settled) return false;
+      settled = true;
+      clearInterval(recheck);
+      if (timer !== undefined) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      update.listeners.delete(onNativeSettled);
+      return true;
+    };
+    const complete = () => { if (cleanup()) resolve(); };
+    const fail = (error: unknown) => { if (cleanup()) reject(error); };
+    const onAbort = () => fail(new DOMException('Aggiornamento annullato.', 'AbortError'));
+    const onNativeSettled = () => {
+      if (update.outcome.kind === 'rejected') fail(update.outcome.error);
+      else if (update.outcome.kind === 'fulfilled') complete();
+    };
+    const check = () => {
+      if (registration.installing
+        || (registration.waiting && registration.waiting !== oldWaiting)
+        || (registration.active && registration.active !== oldActive)) complete();
+    };
+    const recheck = setInterval(check, WORKER_STATE_RECHECK_MS);
+    if (Number.isFinite(timeoutMs)) {
+      timer = setTimeout(() => fail(new Error('Verifica aggiornamento PWA non disponibile. Riprova.')), timeoutMs);
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+    update.listeners.add(onNativeSettled);
+    if (signal?.aborted) onAbort();
+    else { onNativeSettled(); if (!settled) check(); }
+  });
+}
 
 function boundedUpdateStep<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -72,6 +164,19 @@ function boundedUpdateStep<T>(operation: Promise<T>, timeoutMs: number): Promise
   });
 }
 
+/** A first installation can briefly be waiting before automatic activation.
+ * Only a registration with an already active release can advertise a native
+ * replacement. The independent network witness can still advertise a release
+ * on an uncontrolled document. */
+export async function checkForWaitingReplacement(
+  registration: ServiceWorkerRegistration,
+  timeoutMs = DEFAULT_UPDATE_SETTLE_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (registration.active?.state !== 'activated') return false;
+  return checkForWaitingServiceWorker(registration, timeoutMs, signal);
+}
+
 /** Manual checks use the same release observation as the global banner. */
 export async function checkForAvailablePWAUpdate(): Promise<'available' | 'current' | 'unknown'> {
   const published = observePublishedRelease();
@@ -83,7 +188,7 @@ export async function checkForAvailablePWAUpdate(): Promise<'available' | 'curre
       navigator.serviceWorker?.getRegistration() ?? Promise.resolve(undefined), 8_000,
     );
     if (registration && !controller.signal.aborted) {
-      waiting = await checkForWaitingServiceWorker(registration, DEFAULT_UPDATE_SETTLE_TIMEOUT_MS, controller.signal);
+      waiting = await checkForWaitingReplacement(registration, DEFAULT_UPDATE_SETTLE_TIMEOUT_MS, controller.signal);
     }
   } catch {
     // Network metadata may still prove a changed release without a usable SW.
@@ -100,7 +205,10 @@ function waitForCancellation<T>(operation: Promise<T>, signal?: AbortSignal): Pr
   if (!signal) return operation;
   throwIfCancelled(signal);
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(new DOMException('Aggiornamento annullato.', 'AbortError'));
+    const onAbort = () => {
+      signal.removeEventListener('abort', onAbort);
+      reject(new DOMException('Aggiornamento annullato.', 'AbortError'));
+    };
     signal.addEventListener('abort', onAbort, { once: true });
     operation.then(
       value => { signal.removeEventListener('abort', onAbort); resolve(value); },
@@ -114,6 +222,7 @@ type ActivationOptions = {
   expectedRelease?: PWARelease;
   signal?: AbortSignal;
   onActivationDelayed?: () => void;
+  onPhase?: (phase: PWAUpdatePhase) => void;
 };
 
 function throwIfCancelled(signal?: AbortSignal): void {
@@ -125,6 +234,7 @@ function activateWaitingWorker(
   container: ServiceWorkerContainer,
   timeoutMs: number,
   options: ActivationOptions,
+  isStillWaiting: () => boolean = () => false,
 ): Promise<void> {
   if (worker.state === 'redundant') {
     return Promise.reject(new Error('Aggiornamento PWA non più disponibile. Riprova.'));
@@ -137,6 +247,8 @@ function activateWaitingWorker(
       if (settled) return;
       settled = true;
       clearTimeout(slowTimer);
+      clearTimeout(deadlineTimer);
+      clearInterval(recheck);
       worker.removeEventListener('statechange', onWorkerStateChange);
       container.removeEventListener('controllerchange', onControllerChange);
       options.signal?.removeEventListener('abort', onAbort);
@@ -153,12 +265,23 @@ function activateWaitingWorker(
     // still activating. Its precache cleanup and activation must finish first.
     const onControllerChange = onWorkerStateChange;
     const onAbort = () => finish(new DOMException('Aggiornamento annullato.', 'AbortError'));
-    // Five seconds is a UX threshold, not proof of failed activation. Some
-    // browsers activate later; retain listeners until success, replacement or
-    // explicit cancellation rather than reporting failure before a real reload.
+    // A delayed event is not a failure. Re-read the target and resend at
+    // most once, only to the same still-waiting, previously checked worker.
     const slowTimer = setTimeout(() => {
-      if (!settled) options.onActivationDelayed?.();
+      onWorkerStateChange();
+      if (settled || options.signal?.aborted) return;
+      options.onActivationDelayed?.();
+      if (worker.state === 'installed' && isStillWaiting()) {
+        try { worker.postMessage({ type: 'SKIP_WAITING' }); }
+        catch { /* The original request may still activate; keep observing. */ }
+        onWorkerStateChange();
+      }
     }, timeoutMs);
+    const recheck = setInterval(onWorkerStateChange, WORKER_STATE_RECHECK_MS);
+    const deadlineTimer = setTimeout(() => {
+      onWorkerStateChange();
+      if (!settled) finish(new Error(UPDATE_TIMEOUT_MESSAGE));
+    }, PWA_UPDATE_DEADLINE_MS);
     worker.addEventListener('statechange', onWorkerStateChange);
     container.addEventListener('controllerchange', onControllerChange);
     options.signal?.addEventListener('abort', onAbort, { once: true });
@@ -170,7 +293,10 @@ function activateWaitingWorker(
     onControllerChange();
     if (settled) return;
     try {
-      if (worker.state !== 'activating') worker.postMessage({ type: 'SKIP_WAITING' });
+      if (worker.state !== 'activating') {
+        if (!isStillWaiting()) throw new Error('Il nuovo service worker è stato sostituito. Riprova.');
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      }
       onWorkerStateChange();
       onControllerChange();
     } catch (error) {
@@ -195,15 +321,57 @@ export async function applyPWAUpdate(
   timeoutMs = DEFAULT_ACTIVATION_TIMEOUT_MS,
   options: ActivationOptions = {},
 ): Promise<void> {
+  if (!options.signal) return applyPWAUpdateAttempt(container, reload, timeoutMs, options);
+  throwIfCancelled(options.signal);
+  const externalSignal = options.signal;
+  const attempt = new AbortController();
+  let expired = false;
+  const onAbort = () => attempt.abort();
+  externalSignal.addEventListener('abort', onAbort, { once: true });
+  if (externalSignal.aborted) onAbort();
+  const deadline = setTimeout(() => {
+    expired = true;
+    attempt.abort();
+  }, PWA_UPDATE_DEADLINE_MS);
+  try {
+    await applyPWAUpdateAttempt(container, async assertInstalled => {
+      throwIfCancelled(attempt.signal);
+      // The browser deadline ends at the proven worker. The separate durable
+      // storage barrier retains ownership and must finish before navigation.
+      clearTimeout(deadline);
+      await reload(assertInstalled);
+    }, timeoutMs, { ...options, signal: attempt.signal });
+  } catch (error) {
+    if (expired && !externalSignal.aborted) throw new Error(UPDATE_TIMEOUT_MESSAGE);
+    throw error;
+  } finally {
+    clearTimeout(deadline);
+    externalSignal.removeEventListener('abort', onAbort);
+  }
+}
+
+async function applyPWAUpdateAttempt(
+  container: ServiceWorkerContainer | undefined,
+  reload: (assertStillInstalled?: () => void) => void | Promise<void>,
+  timeoutMs: number,
+  options: ActivationOptions,
+): Promise<void> {
   throwIfCancelled(options.signal);
   let activatedReplacement = false;
   let assertStillInstalled: (() => void) | undefined;
   if (container && typeof container.getRegistration === 'function') {
     // The UI supplies an abort signal: a slow browser check is cancellable,
     // but five seconds alone cannot prove the new worker is unavailable.
-    const slowTimer = options.signal ? setTimeout(() => {
-      if (!options.signal?.aborted) options.onActivationDelayed?.();
-    }, timeoutMs) : undefined;
+    let delayReported = false;
+    const reportDelay = () => {
+      if (!delayReported && !options.signal?.aborted) {
+        delayReported = true;
+        options.onActivationDelayed?.();
+      }
+    };
+    const activationOptions = { ...options, onActivationDelayed: reportDelay };
+    const slowTimer = options.signal ? setTimeout(reportDelay, timeoutMs) : undefined;
+    options.onPhase?.('verifying');
     let registration: ServiceWorkerRegistration | undefined;
     let verifiedWorker: ServiceWorker | null = null;
     const activeWorker = () => registration?.active ?? container.controller;
@@ -212,16 +380,25 @@ export async function applyPWAUpdate(
       const active = activeWorker();
       if (!active) return null;
       if (active.state === 'activating') {
-        await activateWaitingWorker(active, container, timeoutMs, options);
+        options.onPhase?.('activating');
+        await activateWaitingWorker(active, container, timeoutMs, activationOptions);
       }
+      options.onPhase?.('verifying');
       const verified = await workerMatchesRelease(active, options.expectedRelease, options.signal);
       throwIfCancelled(options.signal);
       return verified && active.state === 'activated' && activeWorker() === active ? active : null;
     };
     const waitingMatches = async (waiting: ServiceWorker): Promise<boolean> => {
       if (!options.expectedRelease) return true;
-      const verified = await workerMatchesRelease(waiting, options.expectedRelease, options.signal, 'installed');
+      options.onPhase?.('verifying');
+      let verified = await workerMatchesRelease(waiting, options.expectedRelease, options.signal, 'installed');
       throwIfCancelled(options.signal);
+      // A suspended waiting worker can miss the first MessageChannel probe.
+      // Retry once only while the same worker is still the waiting target.
+      if (!verified && options.signal && registration?.waiting === waiting && waiting.state === 'installed') {
+        verified = await workerMatchesRelease(waiting, options.expectedRelease, options.signal, 'installed');
+        throwIfCancelled(options.signal);
+      }
       return verified && registration?.waiting === waiting && waiting.state === 'installed';
     };
     let verifiedWaiting: ServiceWorker | null = null;
@@ -240,15 +417,20 @@ export async function applyPWAUpdate(
           verifiedWorker = await verifyActiveRelease();
           if (!verifiedWorker) {
             const check = async () => {
+              options.onPhase?.('downloading');
               if (registration!.waiting) {
-                await waitForCancellation(registration!.update(), options.signal);
-                const installing = registration!.installing;
-                if (installing) await waitForWorkerStateChange(
-                  installing, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
+                if (!registration!.installing) await waitForNativeProgress(
+                  registration!, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
                 );
+                const installing = registration!.installing;
+                if (installing) {
+                  options.onPhase?.('installing');
+                  await waitForWorkerStateChange(installing, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal, registration);
+                }
               } else {
                 await checkForWaitingServiceWorker(
                   registration!, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
+                  () => options.onPhase?.('installing'),
                 );
               }
             };
@@ -264,7 +446,9 @@ export async function applyPWAUpdate(
     }
     throwIfCancelled(options.signal);
     if (verifiedWaiting && registration?.waiting === verifiedWaiting) {
-      await activateWaitingWorker(verifiedWaiting, container, timeoutMs, options);
+      const target = verifiedWaiting;
+      options.onPhase?.('activating');
+      await activateWaitingWorker(target, container, timeoutMs, activationOptions, () => registration?.waiting === target);
       activatedReplacement = true;
     }
     if (options.expectedRelease && (registration || container.controller)) {

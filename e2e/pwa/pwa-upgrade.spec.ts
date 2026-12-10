@@ -101,7 +101,7 @@ test('two real PWA builds wait, reject unsafe reload, then activate without losi
     if (!restore) throw new Error('Missing test read-fault restoration');
     restore();
   });
-  await page.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
+  await page.getByRole('button', { name: 'Riprova aggiornamento', exact: true }).click();
   await expect.poll(async () => ({
     realm: await page.locator('html').getAttribute('data-upgrade-realm'),
     error: await page.locator('.reload-prompt-toast p[role="alert"]').allTextContents(),

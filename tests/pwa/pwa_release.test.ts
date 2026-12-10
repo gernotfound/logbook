@@ -84,6 +84,42 @@ describe('network-only PWA release identity', () => {
     } finally { window.removeEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, listener); }
   });
 
+  it('releases the shared probe even if an aborted response body never settles', async () => {
+    vi.useFakeTimers();
+    let finish!: (value: unknown) => void;
+    const body = new Promise(resolve => { finish = resolve; });
+    const slow = { ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: () => body };
+    const fetchMock = vi.fn().mockResolvedValueOnce(slow).mockResolvedValueOnce(Response.json(running));
+    globalThis.fetch = fetchMock;
+    const listener = vi.fn();
+    window.addEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, listener);
+    try {
+      const old = observePublishedRelease();
+      await vi.advanceTimersByTimeAsync(8_000);
+      await expect(old).resolves.toEqual({ kind: 'unknown' });
+      await expect(observePublishedRelease()).resolves.toEqual({ kind: 'current', release: running });
+      finish(replacement);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(listener).toHaveBeenCalledOnce();
+      expect(listener.mock.calls[0][0].detail).toEqual(running);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally { window.removeEventListener(PUBLISHED_RELEASE_OBSERVED_EVENT, listener); }
+  });
+
+  it('cancels the observer promptly without aborting another observer of the same network probe', async () => {
+    let finish!: (response: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+    globalThis.fetch = fetchMock;
+    const controller = new AbortController();
+    const cancelled = observePublishedRelease(controller.signal);
+    const shared = checkPublishedRelease();
+    controller.abort();
+    await expect(cancelled).resolves.toEqual({ kind: 'unknown' });
+    finish(Response.json(replacement));
+    await expect(shared).resolves.toEqual({ kind: 'available', release: replacement });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('times out a stalled request without manufacturing an up-to-date result', async () => {
     vi.useFakeTimers();
     globalThis.fetch = vi.fn((_input, init) => new Promise<Response>((_resolve, reject) => {

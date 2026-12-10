@@ -1,9 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from '../../lib/pwaRegistration';
 import { isReloadSessionCurrent, prepareForReload } from '../../lib/sync/reloadBarrier';
-import { applyPWAUpdate, checkForWaitingServiceWorker } from '../../lib/pwaUpdate';
+import { applyPWAUpdate, checkForWaitingReplacement, type PWAUpdatePhase } from '../../lib/pwaUpdate';
 import { usePublishedReleaseNotice } from '../../hooks/usePublishedReleaseNotice';
 import { observePublishedRelease } from '../../lib/pwaRelease';
+
+type UpdatePhase = 'saving' | 'checking' | PWAUpdatePhase | 'reloading';
+const UPDATE_PHASE_LABEL: Record<UpdatePhase, string> = {
+  saving: 'Salvataggio…', checking: 'Verifica versione…',
+  downloading: 'Ricerca e download…', installing: 'Installazione…',
+  activating: 'Attivazione…', verifying: 'Verifica installazione…',
+  reloading: 'Controllo finale dei dati…',
+};
 
 const ReloadPrompt: React.FC = () => {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -12,7 +20,7 @@ const ReloadPrompt: React.FC = () => {
   const activationAbortRef = useRef<AbortController | null>(null);
   const visibilityCheckRef = useRef(0);
   const [updating, setUpdating] = useState(false);
-  const [updatePhase, setUpdatePhase] = useState<'saving' | 'checking' | 'activating'>('saving');
+  const [updatePhase, setUpdatePhase] = useState<UpdatePhase>('saving');
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [activationDelayed, setActivationDelayed] = useState(false);
   const [chunkFailed, setChunkFailed] = useState(false);
@@ -30,7 +38,7 @@ const ReloadPrompt: React.FC = () => {
           const requestId = visibilityCheckRef.current;
           // An already-waiting worker may not fire another Workbox callback.
           // The explicit prompt must also discover it at startup and on retries.
-          void checkForWaitingServiceWorker(r)
+          void checkForWaitingReplacement(r)
             .then(waiting => {
               // Dismissal or a newer visibility check invalidates this async result.
               if (waiting && mountedRef.current && requestId === visibilityCheckRef.current) {
@@ -91,7 +99,7 @@ const ReloadPrompt: React.FC = () => {
             if (visibilityLifetime.signal.aborted || requestId !== visibilityCheckRef.current || document.visibilityState !== 'visible') return;
             if (reg && typeof reg.update === 'function') {
               try {
-                void checkForWaitingServiceWorker(reg)
+                void checkForWaitingReplacement(reg)
                   .then(waiting => {
                     if (!visibilityLifetime.signal.aborted && requestId === visibilityCheckRef.current
                       && document.visibilityState === 'visible' && waiting) {
@@ -140,6 +148,7 @@ const ReloadPrompt: React.FC = () => {
       // a waiting update. Both cases must use the same SW activation path.
       // Never activate or reload until the durable owner-scoped barrier passed.
       const session = await prepareForReload();
+      if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
       if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
       setUpdatePhase('checking');
       // A native waiting signal can precede the network observation, and a
@@ -149,7 +158,7 @@ const ReloadPrompt: React.FC = () => {
       if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
       const expectedRelease = observed.kind !== 'unknown'
         ? observed.release : published.release ?? undefined;
-      setUpdatePhase('activating');
+      setUpdatePhase('verifying');
       await applyPWAUpdate(
         typeof navigator === 'undefined' ? undefined : navigator.serviceWorker,
         async (assertStillInstalled) => {
@@ -157,6 +166,8 @@ const ReloadPrompt: React.FC = () => {
           if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
           // The user can keep editing while the browser activates its worker.
           // Recheck durable data immediately before the actual navigation.
+          setActivationDelayed(false);
+          setUpdatePhase('reloading');
           const finalSession = await prepareForReload();
           if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
           if (!isReloadSessionCurrent(session) || !isReloadSessionCurrent(finalSession)) {
@@ -171,6 +182,7 @@ const ReloadPrompt: React.FC = () => {
         {
           signal: activation.signal,
           expectedRelease,
+          onPhase: phase => { if (!activation.signal.aborted) setUpdatePhase(phase); },
           onActivationDelayed: () => {
             if (!activation.signal.aborted) setActivationDelayed(true);
           },
@@ -210,34 +222,34 @@ const ReloadPrompt: React.FC = () => {
       >
         {chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
       </div>
-      {published.release && !updating && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+      {published.release && !updating && !updateError && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
         Versione {published.release.version} pubblicata. Premi Aggiorna per prepararla e applicarla in sicurezza.
       </p>}
       {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
-      {activationDelayed && <p role="status" className="ui-reload-prompt-2" style={{ margin: 0 }}>
-        Il browser sta impiegando più tempo per preparare l’aggiornamento. Puoi attendere oppure chiudere l’avviso e riprovare.
+      {activationDelayed && <p role="status" className="reload-prompt-progress" style={{ margin: 0 }}>
+        Il browser sta impiegando più tempo del previsto. Puoi interrompere l’attesa senza cancellare i dati.
       </p>}
 
       <div className="reload-prompt-actions" style={{ display: "flex", gap: "0.625rem", width: "100%", justifyContent: "center" }}>
         <button
           type="button"
-          aria-label="Aggiorna applicazione"
+          aria-label={updateError && !updating ? "Riprova aggiornamento" : "Aggiorna applicazione"}
           className="btn btn-primary btn-small ui-reload-prompt-3"
           onClick={handleUpdate}
           disabled={updating}
           style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}
         >
-          {updating ? (updatePhase === 'saving' ? 'Salvataggio…' : updatePhase === 'checking' ? 'Verifica versione…' : 'Aggiornamento…') : 'Aggiorna'}
+          {updating ? UPDATE_PHASE_LABEL[updatePhase] : updateError ? 'Riprova' : 'Aggiorna'}
         </button>
         <button
           type="button"
-          aria-label="Chiudi notifica"
+          aria-label={updating ? "Annulla aggiornamento" : "Chiudi notifica"}
           className="btn btn-secondary btn-small ui-reload-prompt-4"
           onClick={handleClose}
-          disabled={updating && updatePhase !== 'checking' && !activationDelayed}
+          disabled={updating && (updatePhase === 'saving' || updatePhase === 'reloading')}
           style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}
         >
-          Chiudi
+          {updating ? 'Annulla' : 'Chiudi'}
         </button>
       </div>
     </div>

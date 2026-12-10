@@ -15,27 +15,35 @@ let inFlight: Promise<PublishedReleaseStatus> | undefined;
 async function readPublishedRelease(): Promise<PublishedReleaseStatus> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { kind: 'unknown' };
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const unknown: PublishedReleaseStatus = { kind: 'unknown' };
+  const read = async (): Promise<PublishedReleaseStatus> => {
+    try {
+      const response = await fetch('/version.json', {
+        cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
+      });
+      if (controller.signal.aborted || !response.ok || !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
+        return unknown;
+      }
+      const release = parsePWARelease(await response.json());
+      if (!release || controller.signal.aborted) return unknown;
+      // The exact SHA matters even for the same version or a rollback.
+      return {
+        kind: samePWARelease(release, { version: __APP_VERSION__, sha: __BUILD_SHA__ }) ? 'current' : 'available',
+        release,
+      };
+    } catch { return unknown; }
+  };
   try {
-    const response = await fetch('/version.json', {
-      cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
-    });
-    if (!response.ok || !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
-      return { kind: 'unknown' };
-    }
-    const release = parsePWARelease(await response.json());
-    if (!release || controller.signal.aborted) return { kind: 'unknown' };
-    // A different SHA is also a different deployment, even for an equal version.
-    // A legitimate rollback must be discoverable without assuming increasing numbers.
-    return {
-      kind: samePWARelease(release, { version: __APP_VERSION__, sha: __BUILD_SHA__ }) ? 'current' : 'available',
-      release,
-    };
-  } catch {
-    return { kind: 'unknown' };
-  } finally {
-    clearTimeout(timeout);
-  }
+    // Abort the transport and independently bound the observation, including
+    // body reads: a delayed native promise must not hold the shared probe.
+    return await Promise.race([
+      read(),
+      new Promise<PublishedReleaseStatus>(resolve => {
+        timeout = setTimeout(() => { controller.abort(); resolve(unknown); }, NETWORK_TIMEOUT_MS);
+      }),
+    ]);
+  } finally { if (timeout !== undefined) clearTimeout(timeout); }
 }
 
 /** Share only the outstanding request; never treat an old result as network truth. */
@@ -46,7 +54,17 @@ export function checkPublishedRelease(): Promise<PublishedReleaseStatus> {
 
 /** Publish as soon as the shared network probe settles, not after a slow native SW check. */
 export async function observePublishedRelease(signal?: AbortSignal): Promise<PublishedReleaseStatus> {
-  const status = await checkPublishedRelease();
+  if (signal?.aborted) return { kind: 'unknown' };
+  const shared = checkPublishedRelease();
+  let onAbort: (() => void) | undefined;
+  const status = await (signal ? Promise.race([
+    shared,
+    new Promise<PublishedReleaseStatus>(resolve => {
+      onAbort = () => resolve({ kind: 'unknown' });
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) onAbort();
+    }),
+  ]).finally(() => { if (onAbort) signal.removeEventListener('abort', onAbort); }) : shared);
   if (!signal?.aborted && status.kind !== 'unknown') {
     window.dispatchEvent(new CustomEvent(PUBLISHED_RELEASE_OBSERVED_EVENT, { detail: status.release }));
   }
