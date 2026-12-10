@@ -119,7 +119,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         expect(screen.queryByRole('button', { name: /unisci|recupera modifiche/i })).toBeNull();
     });
-    it('stages, resumes and selects account mode only through separate explicit actions', async () => {
+    it.each(['unchanged', 'replaced'] as const)('stages, resumes and selects account mode only through separate explicit actions (%s)', async scenario => {
         reservation = { kind: 'own-tab', intent, expired: false };
         const historical = {
             kind: 'guest-business-comparison-observed' as const,
@@ -139,12 +139,16 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
                 alreadyPresentInCloud: 0, conflictingGuestChanges: 0, causallyUncertainGuestChanges: 0 },
         };
         const batch = { format: 1 as const, batchId: 'b'.repeat(32), baseRevision: 5, lastSeq: 2 };
-        const verified = { ...batch, receiptRevision: 6, verifiedRevision: 6 };
-        vi.mocked(inspectKindeGuestReconciliationCandidate)
+        const replaced = scenario === 'replaced';
+        const submitted = replaced ? { ...batch, batchId: 'c'.repeat(32), baseRevision: 6 } : batch;
+        const verified = { ...submitted, receiptRevision: submitted.baseRevision + 1,
+            verifiedRevision: submitted.baseRevision + 1 };
+        const inspect = vi.mocked(inspectKindeGuestReconciliationCandidate)
             .mockResolvedValueOnce(historical)
             .mockResolvedValueOnce({ ...historical, currentD1Checkpoint })
-            .mockResolvedValueOnce({ ...historical, reconciliationBatch: batch })
-            .mockResolvedValueOnce({ ...historical, reconciliationBatch: verified, reconciliationReadbackCurrent: true })
+            .mockResolvedValueOnce({ ...historical, reconciliationBatch: batch });
+        if (replaced) inspect.mockResolvedValueOnce({ ...historical, reconciliationBatch: submitted });
+        inspect.mockResolvedValueOnce({ ...historical, reconciliationBatch: verified, reconciliationReadbackCurrent: true })
             .mockResolvedValueOnce({ ...historical, reconciliationBatch: verified, accountModeSelected: true });
         const reload = vi.fn();
         mount(ISSUER, vi.fn(), reload);
@@ -160,17 +164,30 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const resume = await screen.findByRole('button', { name: /Riprendi la sincronizzazione delle modifiche/ });
         expect(screen.queryByRole('button', { name: /Continua nell’account dopo la verifica/ })).toBeNull();
         expect(reload).not.toHaveBeenCalled();
-        fireEvent.click(resume);
+        await act(async () => { fireEvent.click(resume); });
+        if (replaced) {
+            expect(inspect).toHaveBeenCalledTimes(4);
+            expect(screen.getByText(/Nessun nuovo invio D1 confermato/)).toBeTruthy();
+            expect(screen.queryByRole('button', { name: /Continua nell’account dopo la verifica/ })).toBeNull();
+            expect(reload).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole('button', { name: /Riprendi la sincronizzazione delle modifiche/ }));
+        }
         const continueButton = await screen.findByRole('button', { name: /Continua nell’account dopo la verifica/ });
         expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[3]?.[0]).toMatchObject({
             resumeForBatchId: batch.batchId, verifyCurrentD1Checkpoint: false,
         });
-        expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[3]?.[0].selectAccountAfterReadback).toBeUndefined();
+        expect(inspect.mock.calls[3]?.[0].selectAccountAfterReadback).toBeUndefined();
+        if (replaced) {
+            expect(inspect.mock.calls[4]?.[0]).toMatchObject({
+                resumeForBatchId: submitted.batchId, verifyCurrentD1Checkpoint: false,
+            });
+            expect(inspect.mock.calls[4]?.[0].selectAccountAfterReadback).toBeUndefined();
+        }
         expect(reload).not.toHaveBeenCalled();
         fireEvent.click(continueButton);
         await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-        expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[4]?.[0]).toMatchObject({
-            resumeForBatchId: batch.batchId, selectAccountAfterReadback: true,
+        expect(inspect.mock.calls[replaced ? 5 : 4]?.[0]).toMatchObject({
+            resumeForBatchId: submitted.batchId, selectAccountAfterReadback: true,
         });
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
