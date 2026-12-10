@@ -10,7 +10,7 @@ Aprire un incidente quando esiste o è ragionevole sospettare:
 - leakage fra account/dispositivi;
 - perdita, corruzione o cancellazione non intenzionale di dati;
 - compromissione credenziali/segreti;
-- sessioni Kinde, API Workers, binding D1/Recovery, IAM o regole legacy Firestore/App Check configurati in modo da ampliare accessi;
+- sessioni Kinde, API Workers, binding D1/Recovery, IAM o altri controlli di accesso pertinenti configurati in modo da ampliare accessi;
 - esposizione di log/telemetria con dati personali;
 - violazione presso un fornitore che coinvolga TheLogBook.
 
@@ -86,7 +86,7 @@ Riferimenti: [Garante — Data breach](https://www.garanteprivacy.it/data-breach
 - revoca/rotazione delle credenziali coinvolte; per una chiave di cifratura non sovrascrivere o dismettere l'unica chiave esistente: preservare materiale ed evidenze, contenere gli accessi e seguire il processo versionato di rewrap/verifica di [Cifratura](../../.agents/rules/secure-storage.md); la rotazione di credenziali Auth non equivale alla rotazione di `CLOUD_ACCOUNT_KEK_V1`;
 - chiusura accessi non necessari;
 - correzione root cause via branch/PR/CI, senza bypass dei guardrail;
-- verifica post-fix sui provider pertinenti realmente in uso (GitHub, Cloudflare Workers/D1, Kinde/Google OAuth e, dove ancora pertinenti, Firebase/Google Cloud; verificare log o copie di fornitori dismessi solo se rilevanti all'incidente), distinguendo codice, configurazione live, log e dati;
+- verifica post-fix sui provider pertinenti realmente in uso (GitHub, Cloudflare Workers/D1, Kinde/Google OAuth e gli eventuali servizi residui pertinenti; verificare log o copie di fornitori dismessi solo se rilevanti all'incidente), distinguendo codice, configurazione live, log e dati;
 - restore solo da backup verificato;
 - smoke test su isolamento account, sync, deletion e accessi interessati.
 

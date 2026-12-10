@@ -18,30 +18,9 @@
 | Disponibilità e sicurezza | CI exact-SHA e CodeQL misurano il codice; ripristino delle chiavi, backup, accessi provider, incident response e cancellazione copie sono controlli separati. | Prove runtime e registro incidenti; non considerare test verdi come GO: [gate salute](health-consent-release-gate.md), [runbook](incident-breach-runbook.md). |
 | Diritti e organizzazione | Casella privacy Gmail consumer distinta dall'Auth; richieste entro termini, verifica identità proporzionata e conservazione minima dei fascicoli. | Presidio, retention email, contratti e valutazione professionale ancora assenti: [procedura diritti](data-subject-rights-procedure.md) e [playbook operativo](privacy-operations-playbook.md). |
 
-**Checkpoint Cloudflare separato (03/12/2026):** su `main d2af862c` (v2.895.0) il [workflow Static Assets](https://github.com/gernotfound/logbook/actions/runs/47004630717) ha completato build, deploy e smoke HTTP; i workflow API/AuthGate e Kinde hanno verificato senza ridistribuzione e Firestore ha riconciliato senza deploy. Ledger applicativo/Recovery letti su Cloudflare: **22/5**. Questo comprova soltanto il rilascio e lo schema osservati, non browser fisici, login reale, consenso, cifratura/restore o GO fitness. Rileggere provider e [#1063](https://github.com/gernotfound/logbook/issues/1063) prima di intervenire.
+## Controlli tecnici complementari
 
-## Inventario tecnico storico Firebase/Vercel — non attestazione Cloudflare
-
-| Area | Misura | Evidenza/stato |
-|---|---|---|
-| Separazione account | Dati Firestore owner-scoped; account deletion barrier | Security Rules + test emulator |
-| Persistenza locale | Envelope e snapshot device owner-scoped cifrati tramite vault locale; journal semantico e recovery fail-closed | Implementato e testato nel repository; limiti del modello crittografico in `docs/architecture/secure-local-archive-design.md` |
-| Cifratura cloud | ADK per account, documenti `_sealed`, custodia server-only mediante KEK versionata; vault device indipendente | Codice storico `cloudDocumentCipher.ts`; gli emittenti `server/cloudKeys/` sono ritirati nel candidato CF-09, mentre il sistema Worker `cloudflare/api/cloud-key-store.mjs` ha proprie verifiche; non è E2EE; custodia/ripristino indipendente KEK e runtime da verificare secondo [Cifratura](../../.agents/rules/secure-storage.md) |
-| Cache Firestore | Cache locale persistente Firebase non usata; runtime memory-only | Implementato |
-| Sync | Local durability prima della replica cloud; recovery lost-ack | Implementato/testato |
-| Validazione | Gateway Zod ai boundary persistiti | Implementato |
-| Errori client | Nessuna raccolta o trasmissione automatica di report diagnostici; percorsi di recovery e marker locali preservati | Ritiro consolidato nelle PR #804, #816 e #817; verificare traffico browser e provider sulla release corrente |
-| Analytics di utilizzo | GA4/Firebase Analytics, Vercel Analytics e Speed Insights dismessi; nessun monitoraggio esterno degli errori client | Codice aggiornato; configurazioni provider da verificare |
-| Account deletion | Workflow server-mediated, idempotente, Auth cancellata per ultima | Implementato/testato |
-| Segreti | Firebase Admin, cron e `CLOUD_ACCOUNT_KEK_V1` server-only, esclusi dal bundle; KEK preservata e ruotata solo con processo versionato di rewrap | Contratto repository |
-| HTTP | CSP, frame denial, referrer/permissions policies e cache policy app-shell/SW | `cloudflare/_headers` descrive la policy HTTP pubblica; il manifest Hosting legacy è ritirato; il checkpoint Workers aggiornato è nella sezione precedente, senza attestare browser e runtime autenticato. |
-| CI | Exact-SHA Canonical Verification + M8 | GitHub Actions |
-| Deploy | Riconciliazione Firestore separata; workflow/manifest Hosting ritirati, stato del sito da riconfermare; progetto Vercel legacy eliminato l'08/12/2026 (PO + readback `404`); la CI blocca la reintroduzione di Function/cron e configurazioni Vercel | Questo inventario legacy non documenta rilasci Workers: usare la [guida operativa corrente](../operations/current-guide.md) e i gate Cloudflare verificati sul provider. |
-| PWA update | Reload barrier prima dell'update | Implementato/testato |
-
-## Controlli residui dei servizi legacy
-
-Le osservazioni datate restano nella cronologia Git e nel [registro servizi](../operations/external-services-register.md); non sono attestazioni della configurazione odierna. Prima di dismettere Firebase accertare Rules/indici, App Check, policy password/privacy email e provider Auth, restrizioni OAuth/API key, site Hosting e IAM secondo [Servizi esterni](../../.agents/rules/external-services.md#firebase--google-cloud). Verificare anche localizzazione, protezione cancellazione, retention e copie residue di Firestore; non abilitare billing. Il progetto Vercel è eliminato, ma retention e credenziali esterne richiedono verifica distinta. Ruleset GitHub/required check e MFA degli account amministrativi restano controlli da verificare.
+Verificare sul candidato esatto le misure locali (vault owner-scoped, Zod, journal e recovery, reload barrier), CSP e cache policy di `cloudflare/_headers`, assenza di monitoraggio errori client, CI exact-SHA/CodeQL e protezione dei segreti. Le prove tecniche non attestano l'effettiva configurazione o la conformità GDPR. Per eventuali obblighi residui relativi a dati, log, retention e IAM fuori dal target consultare soltanto il [registro fornitori](vendor-transfer-register.md) e i controlli dedicati quando pertinenti; nessuna dismissione automatica. Ruleset GitHub/required check e MFA degli amministratori restano controlli da verificare.
 
 ## Misure organizzative da istituire
 
@@ -61,8 +40,8 @@ Le osservazioni datate restano nella cronologia Git e nel [registro servizi](../
 Allegare/archiviare:
 
 1. SHA Production e CI verde;
-2. release verificata del frontend/API **Cloudflare** e configurazione D1/Workers/Auth/email, con prove separate del runtime; nessun ritorno a Firebase Hosting come rollback;
-3. sessione Kinde e autorizzazioni owner/epoch/CSRF applicate nei Worker, isolamento D1 e Recovery, chiavi e deny anti-resurrection verificati sul runtime autorizzato; controlli Firestore Rules/App Check solo se ancora pertinenti ai servizi legacy effettivamente attivi;
+2. release verificata del frontend/API **Cloudflare** e configurazione D1/Workers/Auth/email, con prove separate del runtime; nessun ritorno a deployment ritirati;
+3. sessione Kinde e autorizzazioni owner/epoch/CSRF applicate nei Worker, isolamento D1 e Recovery, chiavi e deny anti-resurrection verificati sul runtime autorizzato; verificare separatamente i servizi residui se pertinenti al trattamento;
 4. elenco env richieste senza valori segreti;
 5. risultati smoke account/deletion pertinenti;
 6. data ultima review accessi amministrativi;

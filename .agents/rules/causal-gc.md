@@ -5,13 +5,13 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-### Separazione della replica pura dal trasporto Firestore (18/11/2026)
+## Confine del protocollo puro
 
-`src/lib/sync/replicaProtocol.ts` definisce identità, registro, clock e controlli di causalità senza inizializzare Firebase né leggere il consenso da Firebase. Le operazioni **solo legacy Firestore** `claimReplicaCheckpoint()` e `retireExpiredReplicas()` vivono in `tests/fixtures/firebaseReplica/sync/firebaseReplicaProtocol.ts` e conservano il controllo della sessione/consenso nel callback transazionale e le Security Rules indipendenti. I chiamanti Firebase usano esplicitamente l'adapter; i bridge Kinde/D1 devono dipendere esclusivamente dal protocollo puro. Questa separazione non installa una replica D1, non trasferisce dati e non è un'autorizzazione al cutover.
+`src/lib/sync/replicaProtocol.ts` definisce identità, registro, clock e controlli causali senza dipendenze provider. Il candidato Workers/D1 usa il protocollo puro e i propri boundary SQL/Worker.
 
 ## Obiettivo
 
-**Confine di implementazione:** gli esempi di transazione Firestore, Security Rules e `sync_control` sottostanti descrivono l'adapter legacy e le garanzie del core causale. Il candidato Workers/D1 conserva coordinate, generazioni, lease e prove di copertura, ma membership e ricevute sono verificate nei propri boundary SQL/Worker (vedere [Storage Cloudflare candidato](storage-cloudflare-candidate.md)); la sola equivalenza del reducer o i test Firestore non attestano GC né retirement D1 in Production. Non trasformare questo testo in una procedura di pulizia sul backend.
+**Confine di implementazione:** gli esempi `sync_control`, `transactionWriter` e Rules nelle suite isolate descrivono invarianti del protocollo, non il trasporto pubblico. Membership e ricevute D1 seguono [Storage Cloudflare candidato](storage-cloudflare-candidate.md). Nessuna procedura di pulizia sul backend è autorizzata dalla sola compaction.
 
 M4 riduce la crescita dei metadati `_sync` senza indebolire le garanzie causali stabilite da M2/M3. La compaction deve essere semantics-preserving per business state e causal state osservabile dopo ricompattazione.
 
@@ -82,9 +82,9 @@ Coordinate vector pari a zero possono essere eliminate perché il modello le int
 
 ## Persistenza
 
-La compaction avviene dopo il semantic merge e prima della write Firestore. Il `TransactionOutcome.syncMeta` deve contenere lo stesso metadata compattato scritto nel documento, così `acknowledgeThrough()` conserva localmente il causal state effettivamente persistito.
+La compaction avviene dopo il semantic merge e prima della scrittura remota. Il `TransactionOutcome.syncMeta` deve contenere lo stesso metadata compattato scritto nel documento, così `acknowledgeThrough()` conserva localmente il causal state effettivamente persistito.
 
-Una tombstone terminale conta come `fields` persistito: un documento business vuoto non deve essere eliminato da Firestore se la sua barriera causale è ancora necessaria.
+Una tombstone terminale conta come `fields` persistito: un documento business vuoto non deve essere eliminato dal backend se la sua barriera causale è ancora necessaria.
 
 ## Sync Protocol 3: stable frontier e replica retirement
 
@@ -110,17 +110,17 @@ La `stableFrontier` è il minimo componente-per-componente dei `checkpointClock`
 
 **MUST:** il riuso di uno slot incrementa `generation` e mantiene la sequence almeno al massimo già osservato per quella coordinata.
 
-**MUST:** business write, `_sync.writer` e avanzamento `lastSeq` sono atomici nella stessa transazione Firestore.
+**MUST:** business write, `_sync.writer` e avanzamento `lastSeq` sono atomici nella stessa transazione.
 
 Le Security Rules rendono autorevoli membership, generation e lease tramite `request.time`. Il contenuto del checkpoint è calcolato dal client soltanto dopo full scan ed è un'invariante del protocollo/test, non una read-proof crittografica verificabile dalle Rules.
 
-**MUST (CRITICAL, manutenzione replica remote):** `claimReplicaCheckpoint` e `retireExpiredReplicas` devono ricevere dal chiamante Auth/guest→account un guard di sessione che includa UID, epoch Auth e generazione del consenso. Ricontrollarlo all'avvio e **dopo la lettura Firestore nella callback transazionale**, prima di ogni `transaction.set`. Una vecchia sessione non può registrare/rinnovare checkpoint né ritirare repliche dopo che ha perso l'autorizzazione, anche durante un retry SDK; il solo controllo nel chiamante dopo `await` non annulla una write remota già riuscita. Le Rules continuano a essere il fence server-side indipendente su owner, consenso e lease, ma non conoscono l'epoch Auth della scheda.
+**MUST (CRITICAL, manutenzione replica remota):** ogni claim o retirement richiede owner, epoch e consenso correnti, lease e prova server indipendente. I test delle callback transazionali isolate continuano a controllare il guard dopo ogni lettura e prima di ogni scrittura, inclusi retry. Nel candidato D1 la mutazione richiede intenti durevoli, ricevute, CAS e i fence SQL dedicati. Il solo controllo client dopo `await` non annulla un commit remoto.
 
 ### Empty shell dopo terminal GC
 
 Il client non esegue delete fisiche dei documenti di sync. Se business state e `fields` diventano vuoti dopo stable-frontier GC, `transactionWriter` persiste un empty shell business nel formato cifrato `_sealed`, con `_schemaVersion` e `_sync.writer`. Le Rules negano sempre la delete fisica mensile lato client; la cancellazione fisica resta esclusivamente nel boundary trusted di account deletion.
 
-Questo impedisce che una vecchia generation trasformi una delete Firestore non attribuita in una transizione causale. La cancellazione account trusted/Admin resta separata e può rimuovere fisicamente i documenti.
+Questo impedisce che una vecchia generation trasformi una delete remota non attribuita in una transizione causale. La cancellazione account trusted/Admin resta separata e può rimuovere fisicamente i documenti.
 
 ## Gate
 

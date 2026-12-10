@@ -1,12 +1,12 @@
-# Debug ripresa sincronizzazione — runtime Firebase transitorio
+# Debug ripresa sincronizzazione — regressioni isolate
 
 ## Ambito e precondizioni
 
-Questa guida descrive il **trasporto account Firebase/Firestore legacy ancora presente nel codice**, non il percorso fitness pubblico: il frontend monta Kinde identity-only. La configurazione del Worker frontend dichiara il binding `D1_API`, ma il proxy risponde 404 alle route fitness pubbliche: il binding da solo non abilita la replica account. I Worker API/AuthGate privati richiedono readback del deployment presso Cloudflare e verifica delle route secondo la [guida operativa](operations/current-guide.md); la sola presenza del Worker non prova la disponibilità della replica account. Il riferimento a PR #1070 è storico. I medesimi invarianti di journal e recovery devono sopravvivere nella nuova architettura, ma timer/eventi/retry qui descritti non sono prove del suo comportamento. La guida riguarda la replica cloud di un account autenticato con sessione corrente, consenso salute verificato per il cloud e archivio locale accessibile. La modalità guest conserva i dati sul dispositivo, ma non effettua replica Firestore. Per una ripresa dopo un periodo offline devono già esistere le autorizzazioni e il checkpoint replica necessari: tornare online non li crea automaticamente.
+**Leggere esclusivamente per manutenzione delle suite isolate del precedente trasporto**, non per il normale sviluppo. Per comportamento, timer e receipt del candidato Workers/D1 consultare [contratto D1](../.agents/rules/storage-cloudflare-candidate.md) e codice effettivo. Gli invarianti di journal, recovery e sessione seguenti sono oracoli delle suite, non prove del runtime pubblico. Il guest non effettua replica remota.
 
 `local-pending` è uno **stato del client** (`syncHealth`), non il formato del journal e, da solo, **non prova** che un batch sia presente e durevole in IndexedDB. Una barriera preliminare può segnalare `local-pending` prima della lettura dell'envelope; dopo un errore di trasporto, la classificazione richiede invece la prova del batch riproducibile. Non usare un indicatore UI come attestazione di persistenza o consegna.
 
-## Comportamento del trasporto Firebase conservato (non pubblico)
+## Comportamento verificato nelle suite isolate
 
 Il journal owner-scoped rimane persistito nell'archivio locale cifrato e il client gestisce i tentativi di replica. Il Service Worker non legge credenziali, stato utente o journal e non invia comandi di replay.
 
@@ -14,7 +14,7 @@ La ripresa viene tentata al ritorno della rete (`online`) e quando la pagina tor
 
 Quando `syncHealth` è `local-pending`, il client può pianificare retry con backoff da **20 secondi a 5 minuti**, soltanto se la sessione account è autorizzata, online e in primo piano, senza cancellazione account pendente, sync già attiva, blocco locale o aggiornamento obbligatorio. Il timer non ritenta stati `rejected` o `failed`; i browser possono sospendere o ritardare i timer, quindi l'intervallo non è una garanzia di consegna in background.
 
-I dati locali non vengono scartati a seguito di un errore remoto. Un timeout può verificarsi **dopo** il commit Firestore: occorre preservare il journal e non inventare un ACK. Solo una consegna confermata con ACK locale verificato autorizza a dichiarare completata la replica del batch. Tornare online o vedere sparire un messaggio non è una prova sufficiente.
+I dati locali non vengono scartati a seguito di un errore remoto. Un timeout può verificarsi **dopo** il commit remoto: occorre preservare il journal e non inventare un ACK. Solo una consegna confermata con ACK locale verificato autorizza a dichiarare completata la replica del batch. Tornare online o vedere sparire un messaggio non è una prova sufficiente.
 
 Safari/iOS non deve supportare la Background Sync API per consentire la ripresa **quando la PWA è in esecuzione**; non è garantita una replica mentre l'app è sospesa o chiusa. Non è registrato alcun evento Background Sync `logbook-sync`: il precedente handler, destinato a installazioni pre-lancio, è stato rimosso.
 

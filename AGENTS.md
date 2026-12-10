@@ -31,25 +31,25 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Area del task | Contratto da leggere | Integrare quando pertinente |
 |---|---|---|
 | Storage, journal, hydration, replica, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
-| Vault device, chiavi cloud, ciphertext e provisioning | [Archivio e cifratura](.agents/rules/secure-storage.md) | Storage, account, consenso, Firebase |
+| Vault device, chiavi cloud, ciphertext e provisioning | [Archivio e cifratura](.agents/rules/secure-storage.md) | Storage, account, consenso |
 | Workout/timer, editor, bozze e testimoni fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
 | Nuovi campi, Zod, root e shard mensili | [Modello dati](.agents/rules/data-model-and-zod.md) | Domain Operations, storage, backup, Rules |
 | Mutazioni business, reducer e compiler | [Domain Operations](.agents/rules/domain-operations.md) | Modello dati, crash consistency |
 | Backup JSON, import/restore, share e CSV | [Portabilità](.agents/rules/backup-and-portability.md) | Storage, cifratura, bozze, consenso |
-| Auth, guest→account, logout e cancellazione account | [Ciclo account](.agents/rules/account-lifecycle.md) | Storage, consenso, cifratura, Firebase |
-| Consenso salute, offline, diritti e cancellazione soli dati | [Consenso salute](.agents/rules/health-consent.md) | Account, storage, backup, Firebase |
-| Firebase env, App Check, Rules/indici, domini e CSP | [Configurazione Firebase](.agents/rules/firebase-config.md) | Cifratura, consenso, CI, servizi esterni |
+| Auth, guest→account, logout e cancellazione account | [Ciclo account](.agents/rules/account-lifecycle.md) | Storage, consenso, cifratura |
+| Consenso salute, offline, diritti e cancellazione soli dati | [Consenso salute](.agents/rules/health-consent.md) | Account, storage, backup |
+| Rilascio frontend, domini, CSP e sicurezza HTTP | [Servizi esterni](.agents/rules/external-services.md#csp-e-deploy-frontend-cloudflare) | CI, registro operativo |
 | Analytics Cloudflare, gestione errori client e privacy tecnica | [Telemetria e privacy](.agents/rules/telemetry-and-privacy.md) | Cifratura, consenso, servizi esterni |
 | Commit, lost ack, crash e session fencing | [Crash consistency](.agents/rules/crash-consistency.md) | Storage, Domain Operations |
 | Tombstone, vector clock, checkpoint e retirement | [Causal GC](.agents/rules/causal-gc.md) | Storage, crash consistency, Rules |
 | Test generativi distribuiti e convergenza | [Distributed fuzz](.agents/rules/distributed-fuzz.md) | Causal GC, CI |
 | Test normativi, fixture, mock e oracle | [Verification hardening](.agents/rules/verification-hardening.md) | Contratti dei boundary testati, CI |
-| CI, gate canonico, sicurezza workflow e release | [Verifica CI](.agents/rules/ci-verification.md) | Servizi esterni, Firebase |
-| Catalogo globale, cache e seeding | [Catalogo](.agents/rules/catalog-operations.md) | Modello dati, Firebase |
-| Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | Firebase, CI, registro operativo |
+| CI, gate canonico, sicurezza workflow e release | [Verifica CI](.agents/rules/ci-verification.md) | Servizi esterni |
+| Catalogo globale, cache e seeding | [Catalogo](.agents/rules/catalog-operations.md) | Modello dati |
+| Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | CI, registro operativo |
 | UI, temi, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
 
-L'[indice `docs/`](docs/README.md) distingue documenti attivi, storici e template; per la migrazione leggere [guida breve](docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063), poi soltanto le fonti pertinenti. Riconfermare il live nel provider.
+L'[indice `docs/`](docs/README.md) orienta la lettura selettiva. Per il completamento funzionale partire dalla [guida breve](docs/operations/current-guide.md) e dai criteri, decisioni e blocchi pertinenti della [#1063](https://github.com/gernotfound/logbook/issues/1063); non rileggere cronache di PR, CI e checkpoint conclusi per routine. Riconfermare il live nel provider.
 
 ## Perimetro supportato e fresh start
 
@@ -81,7 +81,7 @@ reale segue i gate necessari. Non usare Production per stress, restore o reset
 di prova; il programma non concede GO a scritture, cron, cifratura/consenso
 salute o dismissioni senza verifiche e autorizzazioni specifiche.
 
-**Fresh start Cloudflare (decisione del proprietario):** non ci sono account o dati applicativi da trasferire nel nuovo backend. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute Firebase/Vercel. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
+**Fresh start Cloudflare (decisione del proprietario):** non ci sono account o dati applicativi da trasferire nel nuovo backend. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
 
 - **MUST:** proteggere guest locale, account, consenso, cifratura, journal, offline, multitab/multi-device, crash recovery, import/export, revoca, cancellazione e update PWA della baseline realmente supportata.
 - **MUST:** dati corrotti, ciphertext orfani e versioni sconosciute non sono archivi vuoti; preservare la prova, fallire chiuso e non inventare owner, consenso o causalità.
@@ -92,7 +92,7 @@ salute o dismissioni senza verifiche e autorizzazioni specifiche.
 
 ## Rischio, analisi e implementazione
 
-Classificare **STANDARD**, **SENSITIVE** o **CRITICAL**. Sono CRITICAL Auth, salute/consenso, cifratura/chiavi, IndexedDB, sync, D1/Firestore, schema/migrazioni, import/export, backup/restore, cancellazione, update PWA e sicurezza. Anche il riordino delle istruzioni critiche richiede preservazione degli invarianti.
+Classificare **STANDARD**, **SENSITIVE** o **CRITICAL**. Sono CRITICAL Auth, salute/consenso, cifratura/chiavi, IndexedDB, sync, database, schema/migrazioni, import/export, backup/restore, cancellazione, update PWA e sicurezza. Anche il riordino delle istruzioni critiche richiede preservazione degli invarianti.
 
 - **MUST:** pianificare lavori strutturali/CRITICAL con profondità proporzionale al rischio. La review indipendente non è automatica per classe: è richiesta solo da ruleset, mandato o vincolo esterno verificato.
 - **MUST (sequenza preflight CRITICAL):** prima di chiedere login, presenza in console, creazione di identità sintetiche o altra azione manuale al proprietario, completare tutti i controlli tecnici non interattivi disponibili: codice e gate exact-SHA, inventario provider, schema/ledger, binding, flag, permessi, quote e condizioni di pausa/rollback. Distinguere **GO del proprietario**, **prontezza runtime verificata** e **singola azione umana necessaria ora**. Un GO anticipato non trasforma una dipendenza ancora assente in una richiesta di accesso urgente. Se il preflight fallisce, correggere prima il blocco tecnico senza creare account di prova o far perdere tempo al proprietario.
@@ -109,7 +109,7 @@ Obiettivo: moduli coesi, provider sostituibili, dipendenze chiare, senza livelli
 - **MUST:** dominio e trasformazioni pure indipendenti da React/Zustand/provider; adapter e orchestratori dipendono dai contratti applicativi. UI usa Domain Operations per mutazioni ordinarie, con eccezioni bulk/recovery documentate. Autorizzazione nel boundary trusted.
 - **MUST:** esplicitare input, output, errori, ownership, stato, epoch e prove di successo; validare input non fidati. Vietati side effect impliciti, singleton senza lifecycle definito e flag ambigui nei boundary critici.
 - **MUST:** una sola fonte autorevole per stato e mutazioni, evitando accessi indiscriminati allo store globale; async, logout, revoca, crash, retry e A→B→A non riutilizzano dati/permessi di owner o epoch precedenti.
-- **MUST:** ritirare Firebase/Firestore/App Check con prove dei contratti Kinde/Workers/D1; niente doppi writer o fallback legacy. Non rimuovere invarianti e test senza copertura equivalente.
+- **MUST:** nessun doppio writer o fallback a servizi ritirati; preservare i contratti Kinde/Workers/D1. Non rimuovere invarianti e test senza copertura equivalente.
 - **MUST:** prima di refactoring esaminare dipendenze, side effect, failure path e test. La PR descrive ownership, contratti, regressioni e debito transitorio; l'estrazione di funzioni da sola non prova disaccoppiamento.
 - **SHOULD:** guardrail strutturali automatici solo quando verificabili, con test positivi/negativi, senza indebolire CI o sostituire revisione semantica.
 
@@ -126,7 +126,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Architettura e invarianti trasversali
 
-**Runtime e migrazione:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde identity-only; fitness account candidato nei Worker privati, NO-GO. Il binding `D1_API` (readback 30/11) non abilita `/v1/*`. Firebase/Firestore/App Check restano nel legacy e nei test; protezioni ritirabili solo dopo parità Kinde/Workers/D1 verificata. Vercel `logbook` eliminato il 08/12/2026 (PO + readback `404`): non è backend né rollback. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
+**Runtime:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde identity-only; fitness account candidato nei Worker privati, NO-GO. Il binding `D1_API` non abilita `/v1/*`. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
 
 **Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Le vecchie istruzioni di migrazione sono conservate nella cronologia Git/PR, non sono runbook attivi né prove dello stato live.
 
@@ -149,19 +149,15 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** il consenso guest non si trasferisce all'account. Revoca sospende il fitness e preserva i percorsi diritti; riaccettazione locale offline non autorizza il cloud né rietichetta il journal precedente.
 - **MUST:** logout/purge preservano i gate di integrità e i dati di altri owner; la cancellazione account è gestita dal server, elimina per ultima l'identità Auth del provider in uso e richiede prova server `complete` prima della pulizia locale.
 - **MUST:** `localWorkout` device e `activeWorkout` cloud sono distinti; il fetch remoto non sovrascrive una sessione locale attiva. Timer basati su timestamp/delta; date business `YYYY-MM-DD` locali tramite helper canonico, istanti evento UTC/epoch.
-- **MUST:** tutti gli ingressi persistiti attraversano formato/versioni e gateway Zod applicabili. Nessun valore non serializzabile nel backend (Firestore/D1), identità inventata o normalizzazione con perdita risigillata come autorevole.
+- **MUST:** tutti gli ingressi persistiti attraversano formato/versioni e gateway Zod applicabili. Nessun valore non serializzabile nel backend, identità inventata o normalizzazione con perdita risigillata come autorevole.
 - **MUST:** reload/update passa dalla barriera di persistenza di ogni scheda. Stato RAM senza envelope leggibile blocca il reload; nessuna navigazione automatica dal solo cambio Service Worker.
-- **MUST (decisione di prodotto):** Cloudflare Web Analytics Free è autorizzato in prospettiva per metriche aggregate, **non attivato automaticamente**; prima verificare quote, privacy e consenso applicabile. Vietati salute, identità, sessioni, credenziali e contenuti; non riattivare GA4/Firebase/Vercel Analytics, error monitoring esterno o session replay. [Telemetria](.agents/rules/telemetry-and-privacy.md).
+- **MUST (decisione di prodotto):** Cloudflare Web Analytics Free è autorizzato in prospettiva per metriche aggregate, **non attivato automaticamente**; prima verificare quote, privacy e consenso applicabile. Vietati salute, identità, sessioni, credenziali e contenuti; non attivare altri Analytics, error monitoring esterno o session replay. [Telemetria](.agents/rules/telemetry-and-privacy.md).
 - **MUST:** UI leggibile in system/light/dark, mobile e safe area; dialoghi tramite `GlobalDialog`/`useDialogStore`. Selettori Zustand stabili e nessuna mutazione dello store globale durante render/recovery React; `useRef(initialValue)` non è lazy initialization.
 - **MUST:** catalogo pubblico in sola lettura client; pubblicazioni reali richiedono input validi e conferma esplicita, senza automatismi legati alla release PWA. Fallback e rollback sono nel [Catalogo](.agents/rules/catalog-operations.md).
 
-**Vercel eliminato (readback 404, 08/12/2026): MUST NOT** riattivare, usare come fallback o deployare. Il controllo M7 rifiuta il ripristino di configurazioni e Function legacy. Firebase/Firestore/IAM da ritirare separatamente ([guida](docs/operations/current-guide.md)).
+## Esclusioni dal contesto ordinario
 
-## Firebase/App Check legacy
-
-Il deploy Firebase Hosting è ritirato, non ripristinarlo. Codice e stato live sono distinti; verificare il sito e il ritiro secondo [Servizi esterni](.agents/rules/external-services.md#firebase--google-cloud).
-
-- **MUST:** preservare gli enforcement App Check/Rules necessari fino a equivalenza Workers verificata. Dismissioni solo con inventario di chiamanti, dati, provider e GO specifico; niente billing.
+**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non caricare in blocco tutte le regole, tutte le guide, i registri di compliance o lo storico delle issue: selezionare le fonti in base al task, ai chiamanti e ai rischi effettivi. La selettività non autorizza a saltare contratti o verifiche pertinenti. Non recuperare cronologie o istruzioni dei servizi precedenti per routine, né ripristinare endpoint, dipendenze o deployment ritirati. Soltanto per manutenzione dei controlli residui o dismissione esplicitamente in mandato, leggere il [contratto specialistico](.agents/rules/residual-provider-checks.md). I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
 
 ## Branch, versione e PR
 
@@ -175,12 +171,12 @@ Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`.
 
 ## Validazione, rilascio e conclusione
 
-Gate locale: `npm run verify:m8`. **PR:** `Milestone Verification` exact-SHA con shard, E2E, CodeQL e `Canonical Verification`. **Push su main:** `Main Release Gate` verifica PR integrata, base, tree e CI candidata; CodeQL controlla `main` senza ripetere suite. I workflow Cloudflare (API/AuthGate, Kinde, Static Assets) e la riconciliazione Firestore dipendono dal gate, senza ripristinare Hosting. [Verifica CI](.agents/rules/ci-verification.md).
+Gate locale: `npm run verify:m8`. **PR:** `Milestone Verification` exact-SHA con shard, E2E, CodeQL e `Canonical Verification`. **Push su main:** `Main Release Gate` verifica PR integrata, base, tree e CI candidata; CodeQL controlla `main` senza ripetere suite. I workflow Cloudflare (API/AuthGate, Kinde, Static Assets) e gli altri workflow obbligatori dipendono dal gate. [Verifica CI](.agents/rules/ci-verification.md).
 
 - **MUST:** registrare l'HEAD candidato prima delle verifiche. Ogni nuovo commit invalida test ed eventuali review del vecchio SHA; subset diagnostici non sostituiscono il gate.
 - **MUST:** non indebolire suite/no-skips, oracle, Emulator, lint/warning baseline, security check, workflow o protezioni GitHub.
 - **MUST:** i test normativi attraversano boundary reali e oracle indipendenti. Il consenso fra agenti non sostituisce evidenze eseguibili.
-- **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare i provider ancora attivi secondo il diff; motivare eventuali skip. **Non ripristinare il deploy Hosting**; verificare il sito separatamente.
+- **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare i provider ancora attivi secondo il diff; motivare eventuali skip. Non ripristinare deployment ritirati.
 - **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali, emulatori e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
 - **MUST:** distinguere risultato osservato, ipotesi, test locali, CI PR, merge, CI main, deploy, runtime, configurazioni esterne e rischi residui. Non dichiarare letto, testato o verificato ciò che non è stato osservato.
 - **MUST:** dichiarare COMPLETATO rispetto al perimetro autorizzato solo con analisi, soluzione, regressioni appropriate, gate obbligatori ed eventuali approvazioni effettivamente richieste, senza blocker noti. Se è richiesto il rilascio, servono anche merge, CI main e verifiche Production/runtime applicabili. Se il mandato termina al branch, dichiarare esplicitamente che non è integrato né rilasciato.

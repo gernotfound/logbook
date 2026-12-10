@@ -66,8 +66,7 @@ and consent to an advisory D1 control read with a second session
 check **and an authenticated owner UID returned by the control Worker**.
 Even an A→B→A tab switch with equal revisions must reject the middle
 owner; a missing control UID fails closed. The adapter cannot claim a
-replica or open the local vault. Public
-Firebase AuthContext and API exposure are unchanged.
+replica or open the local vault or authorize public fitness.
 
 
 
@@ -90,8 +89,7 @@ Kinde tenant or deployed HTTP endpoint. Do not configure a public route,
 cloud KEK or real health data based on synthetic CI success.
 
 
-This is a candidate API, **not an enabled production route**. The existing
-Firebase/Firestore writer, IndexedDB journal and encrypted vault remain active.
+This is a candidate API, **not an enabled public fitness route**. The device vault and IndexedDB journal remain the local persistence boundary.
 
 - Schema: migrations/0001_encrypted_replica.sql through
   migrations/0011_integer_cloud_key_clock.sql. Remote isolated D1 schema
@@ -270,7 +268,7 @@ Firebase/Firestore writer, IndexedDB journal and encrypted vault remain active.
   after a complete AEAD scan, two stable control reads and one atomic local
   intent replacement, but it is NOT wired to the active PWA.
 - The client must verify AEAD and perform Protocol 3 merge **before** commit.
-  The shared `cloudMergeEngine.ts` powers both Firestore writes and the D1
+  The shared `cloudMergeEngine.ts` is shared with the D1
   candidate (`cloudReplicaCommit.ts`); each D1 write binds
   `expectedFenceEpoch` and health consent generation from the same authenticated
   document/control snapshot. Stable frontier and lastSeq are derived from the
@@ -286,7 +284,7 @@ Firebase/Firestore writer, IndexedDB journal and encrypted vault remain active.
   before any D1 commit. On a lost response, it replays these same bytes and
   acknowledges only a content-bound receipt. The receipt and journal prefix
   are reconciled in the very same IndexedDB transaction; unrelated concurrent
-  local edits remain pending. The active Firestore journal is unchanged.
+  local edits remain pending. No second writer is introduced.
   Public writer/HTTP replica objects contain only slot, replicaId and
   generation; never spread local lease/checkpoint timestamps into strict Zod
   or AEAD metadata. No real Auth/ADK or D1 cloud activation is wired yet.
@@ -310,9 +308,7 @@ Firebase/Firestore writer, IndexedDB journal and encrypted vault remain active.
 - The SQL subject fence prevents consent/epoch rollback, same-generation
   reactivation and revival of a deleted UID. It does not itself erase data,
   prove backup anti-resurrection, or implement CF-05/06.
-- This SQL adapter models document writes and fencing, **not** the entire
-  Firestore Rules contract yet. It must not become the application's default
-  until complete differential tests and real Auth integration are validated.
+- The SQL adapter must enforce document writes and fencing at the trusted boundary. It must not become the application's default until required functional, negative and real Auth integration tests are validated.
 
 For disposable local D1 only, Wrangler can apply the versioned migration with
 its local database command. The node:test suite uses a transactional SQLite
@@ -404,8 +400,7 @@ routes public or activating health processing. End-to-end rights-only data
 export, terminal erasure receipts, reacceptance/legal changes, KEK recovery,
 account deletion, real session/consent lifecycle, multi-device recovery and
 provider performance still require independent evidence and the C0–C6 gates
-in [#1063](https://github.com/gernotfound/logbook/issues/1063). Legacy Firebase
-accounts and health data are NOT transferred. Synthetic Node/SQLite tests
+in [#1063](https://github.com/gernotfound/logbook/issues/1063). Pre-launch accounts and health data are NOT transferred. Synthetic Node/SQLite tests
 cannot certify D1 Production behavior or a public route.
 
 
@@ -421,8 +416,7 @@ cannot certify D1 Production behavior or a public route.
   secret is named `CLOUD_ACCOUNT_KEK_V1`. On 19 November 2026, Cloudflare
   readback confirms this `secret_text` binding on the private
   `thelogbook-api-isolated` Worker; its value, matching external copy and
-  ability to restore have **not** been verified. The old Vercel secret
-  value is not imported into Cloudflare.
+  ability to restore have **not** been verified. No previous-provider key is imported.
 - `cloud-key-store.mjs` is an internal boundary, **not a user-facing key API**.
   Its caller must obtain trusted claims from private AuthGate with verified
   email, CSRF and rate admission. A D1 primary SQL statement rechecks current
@@ -483,7 +477,7 @@ issuance, withdrawn rights-only, invalid CSRF/origin/body, expiry,
 revocation and unavailable KEK/D1/rate gate. It runs in the M7 gate.
 
 `src/lib/sync/cloudflareAccountKeyCandidate.ts` implements the candidate browser
-adapter without Firebase initialization, persistent cache or vault/journal writes.
+adapter without persistent cache or vault/journal writes.
 It checks a captured Kinde UID, server epoch, consent revision and operation
 purpose against the complete response; its caller supplies the local Auth
 generation guard, including A→B→A. Same-origin cookie/CSRF requests have a

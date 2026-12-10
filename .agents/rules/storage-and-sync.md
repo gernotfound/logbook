@@ -6,7 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** le integrazioni Cloudflare fitness sono candidate e i trasporti Firebase citati sono legacy. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); i checkpoint storici delle PR/Git non certificano lo stato del provider corrente.
+**Stato:** le integrazioni Cloudflare fitness sono candidate. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); le prove datate non certificano il provider corrente.
 
 ## Percorsi Cloudflare e replica candidata
 
@@ -25,7 +25,7 @@ Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery
 | Stato | Prova disponibile | Cosa non dimostra |
 |---|---|---|
 | Valore soltanto in React/Zustand | Render o edit UI | Durabilità dopo crash/reload |
-| Envelope e journal in IndexedDB | Commit locale atomico autenticato | Firestore aggiornato o ACK cloud |
+| Envelope e journal in IndexedDB | Commit locale atomico autenticato | Commit remoto o ACK cloud |
 | `local-pending` | Per errori di consegna/trasporto serve la prova del batch durevole e riproducibile secondo [Crash consistency](crash-consistency.md); un blocco preliminare del consenso può invece restituire lo stesso status prima di leggere l'envelope | Lo status da solo non prova l'esistenza di pending né l'assenza di una write cloud: il timeout può seguire un commit |
 | Batch cloud confermato e ACK valido | Writer remoto e `acknowledgeThrough()` attestati per quel batch | Integrità di mesi non compresi nella scansione |
 | `replica-fenced` / `update-required` | Integrità o versione non provata | Permesso di reinizializzare o cancellare archivi |
@@ -34,7 +34,7 @@ Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery
 
 ## Architettura di storage
 
-**Modello di storage locale e trasporto cloud legacy:** i livelli e i namespace della tabella descrivono l'implementazione locale e l'adapter Firestore ancora presente nel codice; non attestano una replica fitness pubblica. Il trasporto Workers/D1 resta candidato nel [contratto dedicato](storage-cloudflare-candidate.md).
+**Modello:** i livelli e i namespace locali sono distinti dalla replica Workers/D1, candidata nel [contratto dedicato](storage-cloudflare-candidate.md). La tabella non attesta il fitness pubblico.
 
 L'architettura distingue quattro livelli di storage con ruoli diversi:
 
@@ -43,11 +43,11 @@ L'architettura distingue quattro livelli di storage con ruoli diversi:
 | **Stato operativo** | Zustand (`useAppStore`) | Stato in memoria, single source of truth per i componenti React | Tutto `UserData`, `localWorkout`, `syncing`, `saveError`, `compatibilityStatus` |
 | **Persistenza locale principale** | IndexedDB (`idb-keyval`) | Copia locale transazionale asincrona dell'envelope dati V5 | Chiave `logbook:v2:${owner}`; `v2` è namespace storage storico e NON è la versione dell'envelope |
 | **Persistenza sincrona** | `localStorage` | Dati che richiedono salvataggio sincrono, preferenze e code boundary-specific | Namespace owner-scoped `logbook:v2:${owner}:*`, flag auth/guest, workout/timer e bozze |
-| **Replica remota** | Firestore | Sincronizzazione cloud e condivisione cross-device | Documento utente + subcollection mensilizzate |
+| **Replica remota** | Workers/D1 (candidato) | Sincronizzazione cloud e condivisione cross-device | Root e shard mensili cifrati |
 
 **MUST:** offline, l'app deve avviarsi e operare dai dati locali (IndexedDB + storage sincrono pertinente).
 
-**MUST:** la cache locale del client Firestore resta **memory-only**. La durabilità offline dei dati utente appartiene all'envelope IndexedDB owner-scoped di TheLogBook; non introdurre `persistentLocalCache()` come seconda copia persistente non gestita dal lifecycle di logout/cancellazione account.
+**MUST:** la durabilità offline dei dati utente appartiene all'envelope IndexedDB owner-scoped. Non introdurre seconde copie persistenti non gestite dal lifecycle di logout/cancellazione.
 
 ## Browser storage boundary
 
@@ -72,7 +72,7 @@ L'architettura distingue quattro livelli di storage con ruoli diversi:
 
 Le quattro dimensioni NON devono essere riutilizzate come una sola versione, né incrementate per il semplice bump della versione PWA in `package.json`:
 
-- `data schema`: shape business persistita su Firestore;
+- `data schema`: shape business persistita nei documenti cifrati;
 - `sync protocol`: shape e semantica di `_sync` / Vector Clock;
 - `local envelope`: shape IndexedDB del journal locale;
 - `backup schema`: formato file JSON esportato/importato.
@@ -105,9 +105,9 @@ RAW STORAGE
 
 ### Formati supportati e future evoluzioni
 
-Applicare il fresh start di AGENTS. **La replica D1 in sviluppo non deve leggere, tradurre o backfillare Firestore/Firebase Auth né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali del nuovo backend.** Firestore è soltanto un oracle tecnico temporaneo per verificare gli invarianti del motore comune, non una sorgente dati per la nuova installazione. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
+Applicare il fresh start di AGENTS. **La replica D1 non deve leggere, tradurre o backfillare dati pre-lancio né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali.** Le fixture di regressione non sono sorgenti dati. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
 
-Un documento Firestore presente senza marker data/sync correnti è incompatibile; non inventare causalità. Ogni documento effettivamente toccato da semantic write porta i marker correnti, senza una scansione dedicata al solo aggiornamento dei marker.
+Un documento remoto presente senza marker data/sync correnti è incompatibile; non inventare causalità. Ogni documento effettivamente toccato da semantic write porta i marker correnti, senza una scansione dedicata al solo aggiornamento dei marker.
 
 **MUST:** introdurre una migrazione soltanto quando esiste un formato già rilasciato e supportato da preservare. Gli eventuali step N→N+1 devono essere puri, deterministici e privi di side effect, eseguiti in sequenza senza salti, e devono coprire esplicitamente tutti gli scope persistiti pertinenti. Fino ad allora versioni diverse da quelle correnti sono rifiutate senza riscrittura.
 
@@ -218,15 +218,15 @@ La pipeline V4 mantiene debounce e protocollo causale delle milestone precedenti
 
 3. `documentProjection.ts` proietta `UserData` in root + shard mensili; `semanticProjection.ts` è la fonte di merge policy, Vector Clock, tombstone, `$order` e active-workout guard.
 
-4. `transactionWriter.ts` legge i documenti Firestore toccati, normalizza data schema + sync protocol, valida `_sync`, confronta `FieldStamp` remoto e operation locale, quindi esegue al massimo una write per documento toccato.
+4. Il motore di merge condiviso valida documenti e `_sync`, confronta `FieldStamp` remoto e operation locale; l'adapter D1 prepara il batch cifrato senza inventare causalità.
 
-5. `replicateJournal.ts` drena lo stesso journal Envelope V5 verso Firestore in gruppi causali completi e bounded. In assenza di rete o dopo timeout sicuro, le operation restano durevoli nel journal.
+5. Il candidato D1 consegna il journal Envelope V5 in gruppi causali completi e bounded con intento durevole, receipt verificata e ACK locale; in assenza di rete o esito ambiguo le operation restano durevoli secondo il contratto di ripresa.
 
 6. `hydrateLocal()` assorbe il causal context remoto senza modificare gli stamp delle pending già esistenti e riproduce il journal localmente.
 
-**MUST:** una singola transazione sync può toccare al massimo 8 documenti business oltre a `sync_control/state`. Il limite è intenzionalmente conservativo rispetto al tetto Firestore di 10 MiB e al guardrail per-documento da 950.000 byte.
+**MUST:** un batch sync può toccare al massimo 8 documenti business, con guardrail per-documento da 950.000 byte; controllo/receipt sono nel boundary D1. Rispettare anche i limiti del payload del trasporto e le quote effettive.
 
-**MUST:** il limite non si applica facendo slice arbitrari delle operation. Tutte le operation dello stesso documento restano nello stesso gruppo; se una mutazione bulk tocca più di 8 documenti, `commitLocal` / `commitDomainOperations` assegnano sequence causali successive. `replicateJournal` può coalescere più sequence complete nella stessa transazione finché l’unione resta entro 8 documenti, poi acknowledge fino all’ultima sequence effettivamente consegnata.
+**MUST:** il limite non si applica facendo slice arbitrari delle operation. Tutte le operation dello stesso documento restano nello stesso gruppo; se una mutazione bulk tocca più di 8 documenti, `commitLocal` / `commitDomainOperations` assegnano sequence causali successive. Il writer può coalescere più sequence complete nella stessa transazione finché l’unione resta entro 8 documenti, poi acknowledge fino all’ultima sequence effettivamente consegnata.
 
 **MUST:** un journal nel formato supportato con una singola sequence oltre il limite viene resequenziato atomicamente in IndexedDB prima della prima consegna; questo guard protegge il batching corrente, non importa un protocollo pre-lancio. Una sequence non può essere consegnata parzialmente con lo stesso numero causale. Il candidato D1 applica `ensureBoundedPendingSequences()` sul journal senza intento pendente prima di leggere il controllo remoto o sigillare il batch; una preflight di rete fallita non annulla la normalizzazione già durevole, né autorizza ACK.
 
@@ -251,31 +251,31 @@ I boundary bulk — bootstrap/initialize, hydration, guest→account merge, impo
 
 **MUST:** nessuna ottimizzazione del debounce cloud può posticipare la persistenza IndexedDB immediata.
 
-**MUST:** `transactionWriter` è l'unico writer client dei documenti business Firestore root/mensili. I vecchi helper diretti `syncHistoryMonths` / `syncNutritionMonths` sono ritirati: nessun percorso client può scrivere documenti business privi di `_schemaVersion` e `_sync` Protocol 3.
+**MUST:** ogni owner ha un unico writer cloud autorizzato; nessun percorso alternativo scrive documenti business privi di `_schemaVersion` e `_sync` Protocol 3. Gli esempi `transactionWriter`/`replicateJournal` nelle suite isolate attestano il contratto condiviso, non la consegna D1.
 
 ### Replica checkpoint, lease e stable frontier
 
-**MUST (CRITICAL, sessione durante manutenzione del vault):** il risequenziamento del journal per i batch Firestore e le scritture locali di barriera cloud o checkpoint replica devono ricontrollare la sessione/Auth/consenso corrente nella callback sincrona della transazione IndexedDB. Un'operazione di manutenzione iniziata da una sessione obsoleta non può alterare un journal, un ciphertext o una replica adottati dalla sessione subentrata. Il controllo prima/dopo un `await` nel chiamante non sostituisce questo fence atomico.
+**MUST (CRITICAL, sessione durante manutenzione del vault):** il risequenziamento del journal per i batch remoti e le scritture locali di barriera cloud o checkpoint replica devono ricontrollare la sessione/Auth/consenso corrente nella callback sincrona della transazione IndexedDB. Un'operazione di manutenzione iniziata da una sessione obsoleta non può alterare un journal, un ciphertext o una replica adottati dalla sessione subentrata. Il controllo prima/dopo un `await` nel chiamante non sostituisce questo fence atomico.
 
 **MUST (annullamento esplicito SYNC-7 candidato):** `replica/cancel` riusa il body strict originale claim/retirement e il gate session/CSRF/consenso/epoch. Se la primaria vede receipt assente e la revisione originale ancora corrente, una singola UPDATE CAS su `sync_state` ricontrolla assenza ledger, sessione e chiave scrivibile nella stessa statement; avanza solo la revisione, senza modificare repliche, clock, receipt o documenti. L'esito del write (incluso zero row) non è prova: una nuova lettura primaria congiunta deve attestare `not-committed` e revisione strettamente maggiore. Se la richiesta originale vince la race, `committed` è stato storico e impone recovery, non autorizza rimozione locale. `cancelCloudflareReplicaMutation` salva prima della rete `cloudflareReplicaCancellation` con la mutationId originale, in un update cifrato; il parser rifiuta marker non vincolati all'unico intento. Replay, rebase e adozione normali sono sospesi e ricontrollano il marker dentro l'update IndexedDB. Dopo prova e control owner-bound con consenso/epoch e revisione non precedente, rimuove il marker e l'intento solo se non-committed; in caso committed rimuove solo il marker, conserva l'intento e richiede recovery normale. Verificare sessione/intent/replica nella callback IndexedDB; journal, baseline e dati restano immutati. Se risposta persa riprendere il cancel esatto, mai il claim/retirement normale. Mai invocarlo come retry automatico dopo 409/timeout. L'avanzamento invalida altri CAS alla stessa revisione: misurare abuso/quote con #1054 prima di GO; nessuna nuova tabella, nessuna attivazione pubblica.
 
-Protocol 3 mantiene 16 coordinate causali `s00`…`s15` (legacy `users/{uid}/sync_control/state`, candidato D1 `sync_replicas`). La policy D1 candidata SYNC-7 ammette al massimo cinque incarnazioni con stato `active` e lease ancora valido incluso il margine di skew. La 0018 impone il cap nelle scritture SQL di nuova membership, anche quando una selezione Worker è obsoleta. Un rinnovo della stessa incarnazione valida non consuma una posizione; nessuna espulsione, troncamento del clock o eliminazione di ricevute. `409 replica-capacity` è un rifiuto tipizzato, mai prova di non-commit: preservare intento e journal, senza rebase automatico su questo esito. Il ritiro esplicito candidato 0019 usa lo stesso ledger, modalità separata con CAS e conferma immutabile, senza rendere ritirabili anticipatamente i lease nel percorso automatico; il dispositivo corrente non è ritirabile dal proprio staging locale. Il candidato di annullamento consente di liberare un intento non-committato, anche a cap raggiunto, senza alterare il journal. Il bridge di sola lettura può osservare il registro senza vault, ADK o claim, ma richiede prima/dopo consenso trusted, identità esatta e due control D1 owner-bound identici; la UI candidata non interpreta slot come dispositivi fisici o stato online. Il ritiro esplicito candidato usa il testimone esatto scelto dopo conferma del rischio offline e lo riverifica su due control stabili **dopo** aver sbloccato/creato il vault owner-scoped, idratando con scansione AEAD completa solo quando manca la baseline locale; un device numero sei non deve reclamare uno slot prima di liberarne uno. Staging e ripresa del ritiro richiedono sempre UID del control uguale all'owner, anche con lease scaduto, e journal intatto; un HTTP perso richiede recupero esplicito dell'intento già cifrato, non un nuovo staging. I pulsanti restano confinati al candidato, mai nel pubblico `identityOnly`. Restano annullamento esplicito nella UX, rientro del device ritirato e prove live. Ogni incarnazione di un device ha `replicaId` e `generation`; il riuso dello slot incrementa la generation e continua la sequence monotona.
+Protocol 3 mantiene 16 coordinate causali `s00`…`s15` (registro candidato D1 `sync_replicas`). La policy D1 candidata SYNC-7 ammette al massimo cinque incarnazioni con stato `active` e lease ancora valido incluso il margine di skew. La 0018 impone il cap nelle scritture SQL di nuova membership, anche quando una selezione Worker è obsoleta. Un rinnovo della stessa incarnazione valida non consuma una posizione; nessuna espulsione, troncamento del clock o eliminazione di ricevute. `409 replica-capacity` è un rifiuto tipizzato, mai prova di non-commit: preservare intento e journal, senza rebase automatico su questo esito. Il ritiro esplicito candidato 0019 usa lo stesso ledger, modalità separata con CAS e conferma immutabile, senza rendere ritirabili anticipatamente i lease nel percorso automatico; il dispositivo corrente non è ritirabile dal proprio staging locale. Il candidato di annullamento consente di liberare un intento non-committato, anche a cap raggiunto, senza alterare il journal. Il bridge di sola lettura può osservare il registro senza vault, ADK o claim, ma richiede prima/dopo consenso trusted, identità esatta e due control D1 owner-bound identici; la UI candidata non interpreta slot come dispositivi fisici o stato online. Il ritiro esplicito candidato usa il testimone esatto scelto dopo conferma del rischio offline e lo riverifica su due control stabili **dopo** aver sbloccato/creato il vault owner-scoped, idratando con scansione AEAD completa solo quando manca la baseline locale; un device numero sei non deve reclamare uno slot prima di liberarne uno. Staging e ripresa del ritiro richiedono sempre UID del control uguale all'owner, anche con lease scaduto, e journal intatto; un HTTP perso richiede recupero esplicito dell'intento già cifrato, non un nuovo staging. I pulsanti restano confinati al candidato, mai nel pubblico `identityOnly`. Restano annullamento esplicito nella UX, rientro del device ritirato e prove live. Ogni incarnazione di un device ha `replicaId` e `generation`; il riuso dello slot incrementa la generation e continua la sequence monotona.
 
 - **MUST:** una replica assente, con checkpoint oltre 30 giorni o prossima alla fine lease esegue `loadCloudPayload({ allMonths: true })` e hydration `all` prima di ottenere/rinnovare lo slot.
 - **MUST:** `adoptReplicaCheckpoint()` ribasa eventuali pending locali sul nuovo slot senza perderle.
 - **MUST:** `replicateJournal()` rifiuta journal appartenenti a slot/generation precedenti.
-- **MUST:** `transactionWriter` aggiorna documenti business e `sync_control.lastSeq` nella stessa transazione e persiste `_sync.writer` con slot/replicaId/generation/seq.
+- **MUST:** il commit remoto aggiorna atomicamente documenti business, avanzamento `last_seq` della replica e ricevuta D1; preservare `_sync.writer` con slot/replicaId/generation/seq. I test del trasporto isolato conservano la propria transazione business/control secondo i [controlli residui](residual-provider-checks.md#invarianti-delle-fixture-di-replica-cifrata).
 - **MUST:** la stable frontier usata per terminal GC è il minimo componente-per-componente dei checkpoint delle sole repliche active.
 - **MUST:** la lease/retirement usa il wall clock solo per membership/fencing; non costituisce mai prova causale per rimuovere una tombstone.
 - **MUST:** dopo il cutover Protocol 3 i client non eliminano fisicamente i documenti sync root/mensili; un documento causalmente vuoto resta come empty shell fenced con `_schemaVersion` e `_sync.writer`.
 
-Le Rules rendono autorevoli membership, generation e scadenza lease tramite `request.time`. La completezza del checkpoint deriva invece dal full scan obbligatorio del client ed è un'invariante di protocollo coperta dai test, non una prova di lettura verificabile crittograficamente dalle Rules.
+Nel candidato D1 membership, generation e lease sono verificate dal Worker e dai vincoli SQL pertinenti. La completezza del checkpoint deriva dal full scan obbligatorio del client: non è attestata dalla sola autorizzazione server.
 
 ## Acknowledge causale e race remote commit → local edit → acknowledge
 
 `acknowledgeThrough(owner, expectedSeq, remote, months, syncMeta, delivery, guard?)` è un boundary CRITICAL. Il `delivery` è obbligatorio: senza prefisso effettivamente consegnato e identità della replica, il journal non può essere acknowledged o riconciliato tramite snapshot.
 
-Dopo che Firestore ha accettato un batch, una nuova modifica locale può essere committata prima che arrivi l'ack locale. In quel caso lo snapshot remoto appena confermato è causalmente più nuovo per il batch inviato ma più vecchio rispetto alla nuova modifica locale.
+Dopo che il backend ha accettato un batch, una nuova modifica locale può essere committata prima che arrivi l'ack locale. In quel caso lo snapshot remoto appena confermato è causalmente più nuovo per il batch inviato ma più vecchio rispetto alla nuova modifica locale.
 
 **MUST:** l'ack:
 
@@ -289,7 +289,7 @@ Dopo che Firestore ha accettato un batch, una nuova modifica locale può essere 
 
 **MUST:** non usare `current.data` tal quale come sostituto del replay e non sostituire `data` con lo snapshot remoto quando `actorSeq`/pending sono avanzati: entrambi gli approcci possono perdere rispettivamente modifiche remote o modifiche locali.
 
-La regressione è coperta anche attraverso il reale path transazionale Firestore/emulator: remote commit → edit locale concorrente → acknowledge → secondo flush → convergenza finale.
+La regressione è coperta anche attraverso il path transazionale delle suite isolate: remote commit → edit locale concorrente → acknowledge → secondo flush → convergenza finale.
 
 ## Lost acknowledgement
 
@@ -297,7 +297,7 @@ La regressione è coperta anche attraverso il reale path transazionale Firestore
 
 ## Hydration cloud
 
-**MUST:** distinguere tre condizioni: (1) uno snapshot cloud con documenti confermati mancanti o causalmente obsoleti è una violazione di integrità; (2) un cambio del registro `sync_control` durante la scansione è una lettura concorrente da ripetere con budget limitato; (3) errori di trasporto, capienza replica e checkpoint non costituiscono prova di dati cloud scomparsi. Solo la violazione di integrità impone la barriera owner-scoped che blocca anche il purge/logout. Il rilevamento della violazione e la registrazione del fence avvengono **nello stesso commit IndexedDB**, senza modificare dati business o journal. Lo sblocco richiede una nuova lettura completa dal server e un checkpoint replica verificato; un cambiamento concorrente invalida la prova.
+**MUST:** distinguere tre condizioni: (1) uno snapshot cloud con documenti confermati mancanti o causalmente obsoleti è una violazione di integrità; (2) un cambio della revisione/control autorevole durante la scansione è una lettura concorrente da ripetere con budget limitato; (3) errori di trasporto, capienza replica e checkpoint non costituiscono prova di dati cloud scomparsi. Solo la violazione di integrità impone la barriera owner-scoped che blocca anche il purge/logout. Il rilevamento della violazione e la registrazione del fence avvengono **nello stesso commit IndexedDB**, senza modificare dati business o journal. Lo sblocco richiede una nuova lettura completa dal server e un checkpoint replica verificato; un cambiamento concorrente invalida la prova.
 
 Esistono due coperture distinte e non intercambiabili:
 
@@ -312,7 +312,7 @@ Esistono due coperture distinte e non intercambiabili:
 
 **MUST (CRITICAL):** se una lettura cloud fallisce e non esiste un envelope locale owner-scoped, l'assenza della copia sul dispositivo NON prova che l'account remoto sia vuoto. Il bootstrap autenticato non deve costruire e salvare uno snapshot business predefinito come fallback, né generare un journal causale su una base remota non verificata; espone un errore recuperabile e riprova dopo una lettura cloud riuscita. In presenza di envelope valido, resta accessibile la copia locale senza attribuire un ACK remoto.
 
-**MUST:** le letture Firestore che costruiscono `cloudDocuments` per la hydration (`root`, mesi nella finestra e scansione completa) devono provenire esplicitamente dal server: una risposta `getDoc()` con fallback alla cache in memoria non certifica assenza né freschezza del documento. Ogni lettura logica viene racchiusa tra due osservazioni server di `users/{uid}/sync_control/state`; la stessa versione ai due estremi attesta l'assenza di mutazioni business attraverso il writer Protocol 3 durante la scansione. Se cambia, ricominciare da zero una sola volta e poi fallire senza pubblicare evidenza incompleta; non confondere questa garanzia con una transazione Firestore su write amministrative esterne al protocollo. In caso di timeout/offline, interrompere l'acquisizione cloud senza pubblicare uno snapshot parziale; la riapertura e le mutazioni locali già autorizzate restano fondate sul vault IndexedDB.
+**MUST:** la hydration usa snapshot trusted, non cache come prova di assenza o freschezza. Verificare coerenza di owner, epoch, consenso e revisione del controllo prima e dopo la lettura di root e shard, incluse tutte le pagine dello scope. Un cambio impone restart bounded o errore fail-closed secondo il contratto D1; timeout/offline non autorizzano snapshot parziali. La riapertura e le mutazioni locali già autorizzate restano fondate sul vault IndexedDB.
 
 **MUST (CRITICAL, baseline pre-lancio ritirata):** durante hydration nessun metadato già presente in `syncMetaByDocument` può essere scartato perché privo di `_sync.writer`, `clock` o `FieldStamp`. Il percorso di autoriparazione di placeholder prodotti da release pre-lancio non è supportato. Per la versione corrente ogni voce della mappa rappresenta un documento confermato dal server, anche se causalmente vuoto. Se il documento manca nello scope autorevole, installare il fence di integrità e conservare dati, baseline e journal senza cancellazione automatica.
 
@@ -320,24 +320,24 @@ Esistono due coperture distinte e non intercambiabili:
 
 ## Esiti della sincronizzazione
 
-Il sistema `replicateJournal` / `transactionWriter` gestisce l'esito:
+La classificazione seguente appartiene al contratto comune e alle sue suite isolate; per gli esiti D1 esatti leggere il contratto di trasporto candidato:
 
 | Status | Significato |
 |---|---|
 | `synced` | Tentativo concluso senza pending da consegnare; per un batch account consegnato include conferma remota e ACK locale |
-| `rejected` | `permission-denied`: write rifiutata (App Check, Rules, dominio, auth); il client registra il rigetto |
+| `rejected` | `permission-denied`: write rifiutata (autorizzazione, sessione, policy del backend); il client registra il rigetto |
 | `local-pending` | Offline o esito ambiguo con batch completo provato durevole nel journal; oppure blocco preliminare del consenso, senza attestazione implicita di pending |
 | `failed` | Errore critico/non sicuro o stato locale incompatibile con un retry affidabile |
 
 La classificazione ispeziona solo proprietà proprie degli errori e una catena `cause` limitata. Se restano cause non ispezionate, un codice di rete esterno non basta a classificare l'esito come `local-pending`: serve la prova indipendente del batch ancora durevole, altrimenti l'esito è `failed`. Un `permission-denied` già osservato resta `rejected`, salvo il recupero di un ACK perso con prova indipendente; un rigetto diretto resta sempre `rejected`.
 
-`synced` viene restituito anche per il guest e per un journal già vuoto: da solo non prova una nuova write Firestore della specifica operazione.
+`synced` viene restituito anche per il guest e per un journal già vuoto: da solo non prova una nuova scrittura remota della specifica operazione.
 
 `update-required` è intenzionalmente separato da questi status di trasporto: rappresenta incompatibilità di versione e porta l'intera sessione in fail-closed.
 
 **MUST:** una write rifiutata (`rejected`) non deve mai essere esposta all'utente come confermata.
 
-**MUST:** un journal account con dati business non può replicarsi prima di un consenso account valido (`needsLegalUpdate` falso). La sospensione della replica è `local-pending` con motivo `legal-consent-required`, distinto dalla mancanza di rete; eventuali pending già committate restano durevoli; la riapertura segue la riconciliazione trusted e, per pending di una revisione precedente, il recupero separato esplicito previsto da [Consenso salute](health-consent.md). Il consenso della sessione ospite non costituisce consenso dell'account. Le Rules e la revoca server-autorevole richiedono un gate separato e non si considerano risolte da questo controllo client.
+**MUST:** un journal account con dati business non può replicarsi prima di un consenso account valido (`needsLegalUpdate` falso). La sospensione della replica è `local-pending` con motivo `legal-consent-required`, distinto dalla mancanza di rete; eventuali pending già committate restano durevoli; la riapertura segue la riconciliazione trusted e, per pending di una revisione precedente, il recupero separato esplicito previsto da [Consenso salute](health-consent.md). Il consenso della sessione ospite non costituisce consenso dell'account. L'enforcement trusted Worker/D1/Recovery e la revoca server-autorevole richiedono un gate separato e non si considerano risolte da questo controllo client.
 
 **MUST:** le funzioni di salvataggio devono rigettare se l'accodamento della transazione locale fallisce in maniera critica. Vietato risolvere silenziosamente nel catch.
 
@@ -346,7 +346,7 @@ La classificazione ispeziona solo proprietà proprie degli errori e una catena `
 `initApp` in `src/main.tsx` inizializza aspetto, catalogo e stato storage prima del render, ma non carica un archivio account a partire dal solo hint UID.
 
 - Guest: verificare marker/generazione, preparare il vault owner-scoped e leggere l'envelope prima di pubblicare dati e workout nello store Zustand.
-- Account nell'ingresso pubblico: `bootstrapOwner` resta nullo nel pre-render; `GuestOnlyAuthProvider` non crea un principal fitness account e `KindeAccountSessionProvider` (modalità predefinita `identity`) verifica solo la sessione Kinde. Non apre l'archivio fitness dell'account sulla base del solo hint UID o di un login identity-only. Il vecchio `AuthProvider` Firebase appartiene ai percorsi legacy/test, non al bootstrap montato in `src/main.tsx`. Il percorso fitness Kinde candidato ha un gate vault/realm separato, non attivo nel pubblico.
+- Account nell'ingresso pubblico: `bootstrapOwner` resta nullo nel pre-render; `GuestOnlyAuthProvider` non crea un principal fitness account e `KindeAccountSessionProvider` (modalità predefinita `identity`) verifica solo la sessione Kinde. Non apre l'archivio fitness dell'account sulla base del solo hint UID o di un login identity-only. Il percorso fitness Kinde candidato ha un gate vault/realm separato, non attivo nel pubblico.
 - Cache, business e copie device attraversano gateway di versione, AEAD, Zod e integrità. Byte incompatibili o non leggibili restano preservati; una versione futura porta a `update-required` prima dell'editing.
 - Nessun default sintetico può diventare baseline cloud dopo un caricamento fallito.
 
@@ -358,7 +358,7 @@ La classificazione ispeziona solo proprietà proprie degli errori e una catena `
 
 **MUST:** tutti gli snapshot-save asincroni da store ricevono un guard di sessione verificato all'interno del commit IndexedDB, non solo dopo la persistenza. Logout e reset invalidano la sessione prima del purge.
 
-**MUST:** il logout guest scrive il tombstone `logbook_guest_revoked_v1` prima del purge. Gli altri realm devono invalidare UI, draft e workout e non possono ricreare dati eliminati. `logbook_guest_session_id_v1` lega una generazione alla singola sessione/realm: una nuova entrata guest esplicita non riabilita le schede vecchie. Un purge incompleto mantiene la revoca fino a nuova entrata esplicita che ripulisce il residuo. `localPurgeRecovery` riprende soltanto fence incompleti con i guard di owner; per guest usa lo stesso Web Lock e i guard handoff. Un fence `purge-complete` non avvia altra cancellazione: il provisioning lo riconcilia senza import Firebase.
+**MUST:** il logout guest scrive il tombstone `logbook_guest_revoked_v1` prima del purge. Gli altri realm devono invalidare UI, draft e workout e non possono ricreare dati eliminati. `logbook_guest_session_id_v1` lega una generazione alla singola sessione/realm: una nuova entrata guest esplicita non riabilita le schede vecchie. Un purge incompleto mantiene la revoca fino a nuova entrata esplicita che ripulisce il residuo. `localPurgeRecovery` riprende soltanto fence incompleti con i guard di owner; per guest usa lo stesso Web Lock e i guard handoff. Un fence `purge-complete` non avvia altra cancellazione: il provisioning lo riconcilia localmente.
 
 **MUST:** i salvataggi device-critical (workout, bozze e flush in background) rispettano la revoca guest anche quando non passano da IndexedDB. Storage non leggibile non conferisce autorizzazione alla scrittura.
 
@@ -374,7 +374,7 @@ Il componente di ricarica della PWA (`src/lib/sync/reloadBarrier.ts`) regola gli
 
 **MUST:** dalla schermata di accesso, senza account né generazione guest attiva e senza dati business o salvataggi in memoria, l'aggiornamento PWA può procedere senza creare una sessione guest o leggere/azzerare archivi owner-scoped persistiti. Se esiste stato in memoria non attribuibile, la barriera resta fail-closed.
 
-**MUST (candidato Kinde, CRITICAL):** un realm fitness Kinde aperto ha un archivio cifrato indipendente dal reader Firebase e non trasforma la pagina in un login privo di dati. Prima del fast path di `prepareForReload()` verificare l'owner vault e l'envelope IndexedDB con una capability device temporanea, poi rilasciarla. Un'operazione in corso, una sessione/consenso cambiati, un errore di lettura o la chiusura/sostituzione del realm durante la verifica bloccano l'aggiornamento. Il controllo finale prima della navigazione deve attestare anche l'epoch di quel realm. La scorciatoia sincrona dell'aggiornamento obbligatorio non può presumere la durabilità dell'archivio Kinde. Non integrare questa protezione come un nuovo grant fitness nel percorso pubblico `identityOnly`.
+**MUST (candidato Kinde, CRITICAL):** un realm fitness Kinde aperto ha un archivio cifrato indipendente dal trasporto remoto e non trasforma la pagina in un login privo di dati. Prima del fast path di `prepareForReload()` verificare l'owner vault e l'envelope IndexedDB con una capability device temporanea, poi rilasciarla. Un'operazione in corso, una sessione/consenso cambiati, un errore di lettura o la chiusura/sostituzione del realm durante la verifica bloccano l'aggiornamento. Il controllo finale prima della navigazione deve attestare anche l'epoch di quel realm. La scorciatoia sincrona dell'aggiornamento obbligatorio non può presumere la durabilità dell'archivio Kinde. Non integrare questa protezione come un nuovo grant fitness nel percorso pubblico `identityOnly`.
 
 **MUST:** una differenza tra Zustand e IndexedDB non prova che IndexedDB sia indietro. La tab mantiene in memoria la provenienza causale del proprio snapshot: solo modifiche marcate dirty rispetto a una base osservata possono essere rigiocate, e il replay applica il delta base→desired sopra l'envelope durevole corrente. Una tab clean ma stale si riallinea a IndexedDB senza generare delete/tombstone.
 
@@ -390,17 +390,7 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 
 ## Merge deterministico (Guest → Cloud)
 
-**Ambito del flusso seguente:** questi passaggi descrivono la migrazione **legacy guest→Firebase/Firestore**, con `replicateJournal()` come trasporto. Il candidato **guest→Kinde/D1** richiede invece escrow, importazione account atomica, staging cifrato, receipt D1, ACK locale e readback/completion verificati; non riutilizzare i sette passaggi come una scorciatoia per dichiarare concluso il trasferimento o abilitare il fitness pubblico. Fonti: [Storage Cloudflare candidato](storage-cloudflare-candidate.md), `src/lib/auth/kindeCandidateGuestTransferD1Orchestrator.ts` e `src/lib/auth/kindeCandidateGuestTransferCompletion.ts`.
-
-Al collegamento di un account, se esistono dati guest locali:
-
-1. viene eseguita una scansione cloud `all`;
-2. ogni documento viene version-normalizzato prima della composizione;
-3. il risultato viene idratato nell'envelope autenticato;
-4. `mergeUserData()` produce il dataset guest+cloud e lo valida;
-5. `commitLocal()` genera le `SemanticOperation` dell'account autenticato;
-6. `replicateJournal()` tenta il flush;
-7. se l'esito è `local-pending`, il merged authenticated envelope resta la fonte locale.
+Il candidato **guest→Kinde/D1** richiede escrow, importazione account atomica, staging cifrato, receipt D1, ACK locale e readback/completion verificati; nessuna scorciatoia di merge locale autorizza il completamento o il fitness pubblico. Fonti: [Storage Cloudflare candidato](storage-cloudflare-candidate.md), `src/lib/auth/kindeCandidateGuestTransferD1Orchestrator.ts` e `src/lib/auth/kindeCandidateGuestTransferCompletion.ts`.
 
 La policy business di `mergeUserData()` conserva l'unione deduplicata degli array con ID con priorità guest in collisione, il merge per data/ID dei record giornalieri e i valori scalari guest valorizzati. **Eccezione di sicurezza:** `legalConsent` resta quello dell'account; il guest non autorizza il trattamento account. “Guest wins” non dimostra maggiore recenza: verificare implementazione e test prima di cambiarlo. La pianificazione nutrizionale mantiene il proprio conflitto e le regole di origine in [Modello dati](data-model-and-zod.md).
 
@@ -423,6 +413,5 @@ npm run verify:m8
 ## Documentazione complementare
 
 - [Protezione automatica dell'archivio locale](../../docs/architecture/secure-local-archive-design.md): specifica approvata e modello di minaccia; verificare sempre il codice corrente.
-- [Debug ripresa sincronizzazione](../../docs/BACKGROUND_SYNC_DEBUG.md): procedura diagnostica per replay journal su ritorno online/foreground, non prova di funzionamento Production.
 - [Indice documentazione](../../docs/README.md): ulteriori riferimenti con stato distinto dai presenti contratti normativi.
 
