@@ -1,3 +1,5 @@
+import { JSDOM } from 'jsdom';
+
 function exactTargetOrigin(value) {
   const url = new URL(value);
   if (url.protocol !== 'https:' || url.origin !== value || url.pathname !== '/' ||
@@ -32,34 +34,47 @@ export function assertCloudflareSeo(file, content, targetOrigin) {
 
 export function assertCloudflareHtmlOrigin(html, targetOrigin) {
   const target = exactTargetOrigin(targetOrigin);
-  const canonical = [...html.matchAll(/<link\s+rel="canonical"\s+href="([^"]+)"\s*\/?>/gi)];
-  if (canonical.length !== 1 || canonical[0][1] !== target + '/') {
-    throw new Error('Cloudflare app shell canonical origin incorrect');
-  }
-  for (const [kind, name, path] of [
-    ['property', 'og:url', '/'],
-    ['property', 'og:image', '/social-share.png'],
-    ['property', 'og:image:secure_url', '/social-share.png'],
-    ['name', 'twitter:image', '/social-share.png'],
-  ]) {
-    const pattern = new RegExp('<meta\\s+' + kind + '="' + name + '"\\s+content="([^"]+)"\\s*\\/?>', 'gi');
-    const matches = [...html.matchAll(pattern)];
-    if (matches.length !== 1) throw new Error('Missing or duplicated app shell metadata: ' + name);
-    const url = new URL(matches[0][1]);
-    if (url.origin !== target || url.username || url.password || url.pathname !== path ||
-        url.hash || (path === '/' && url.href !== target + '/')) {
-      throw new Error('Cloudflare app shell metadata URL incorrect: ' + name);
+  // Parse the actual HTML attributes (including unquoted/encoded values and
+  // duplicate tags); default JSDOM parsing executes no scripts or resources.
+  const dom = new JSDOM(html);
+  try {
+    const { document } = dom.window;
+    const canonical = [...document.querySelectorAll('link[rel]')].filter(link =>
+      link.getAttribute('rel').toLowerCase().split(/\s+/).includes('canonical'));
+    if (canonical.length !== 1 || canonical[0].getAttribute('href') !== target + '/') {
+      throw new Error('Cloudflare app shell canonical origin incorrect');
     }
-  }
+    for (const [kind, name, path] of [
+      ['property', 'og:url', '/'],
+      ['property', 'og:image', '/social-share.png'],
+      ['property', 'og:image:secure_url', '/social-share.png'],
+      ['name', 'twitter:image', '/social-share.png'],
+    ]) {
+      const matches = [...document.querySelectorAll('meta[' + kind + ']')].filter(meta =>
+        meta.getAttribute(kind).toLowerCase() === name);
+      if (matches.length !== 1) throw new Error('Missing or duplicated app shell metadata: ' + name);
+      const raw = matches[0].getAttribute('content');
+      if (!raw || !/^https:\/\//i.test(raw)) throw new Error('App shell metadata URL must be absolute: ' + name);
+      const url = new URL(raw);
+      if (url.origin !== target || url.username || url.password || url.pathname !== path ||
+          url.hash || (path === '/' && url.href !== target + '/')) {
+        throw new Error('Cloudflare app shell metadata URL incorrect: ' + name);
+      }
+    }
 
-  // This app shell deliberately has no external absolute resource/metadata
-  // URLs. Check the approved origin, not a list of previously used hosts.
-  for (const attribute of html.matchAll(/\s(?:href|src|content)\s*=\s*(["'])(.*?)\1/gi)) {
-    const value = attribute[2].trim();
-    if (!/^(?:https?:|\/\/|\\\\)/i.test(value)) continue;
-    const url = new URL(value, target);
-    if (!/^https:\/\//i.test(value) || url.origin !== target || url.username || url.password) {
-      throw new Error('Cloudflare app shell contains an unapproved absolute URL');
+    // The app shell has no external absolute HTTP(S) resource/metadata URLs.
+    // Validate the approved origin, not a list of previously used hosts.
+    for (const element of document.querySelectorAll('[href], [src], [content]')) {
+      for (const name of ['href', 'src', 'content']) {
+        const value = element.getAttribute(name)?.trim().replace(/[\t\r\n]/g, '');
+        if (!value || !/^(?:https?:|[\\/]{2})/i.test(value)) continue;
+        const url = new URL(value, target);
+        if (!/^https:\/\//i.test(value) || url.origin !== target || url.username || url.password) {
+          throw new Error('Cloudflare app shell contains an unapproved absolute URL');
+        }
+      }
     }
+  } finally {
+    dom.window.close();
   }
 }
