@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { inspectRetiredDeploymentSources } from './retired-deployment-boundary.mjs';
-import { assertCloudflareHtmlOrigin, assertCloudflareSeo } from './cloudflare-seo.mjs';
+import { assertCloudflareHtmlOrigin, assertCloudflareSeo, assertCloudflareLegalPageCanonical } from './cloudflare-seo.mjs';
 
 const failures = [];
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -206,6 +206,13 @@ if (existsSync('dist/index.html')) {
       assertCloudflareSeo(file, readFileSync('dist/' + file, 'utf8'), socialOrigin);
     } catch {
       failures.push('built ' + file + ' must declare the canonical public URL');
+    }
+  }
+  for (const file of ['about.html', 'privacy.html', 'terms.html']) {
+    try {
+      assertCloudflareLegalPageCanonical(file, readFileSync('dist/' + file, 'utf8'), socialOrigin);
+    } catch {
+      failures.push('built ' + file + ' must declare its own canonical public URL');
     }
   }
   // Compare complete, parsed metadata URLs: a matching URL elsewhere in the HTML

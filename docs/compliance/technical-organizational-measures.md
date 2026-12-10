@@ -1,6 +1,6 @@
 # Misure tecniche e organizzative — TheLogBook
 
-> Scheda TOM Art. 32 **non validata**. Ricognizione documentale 01/12/2026: il pubblico resta **identity-only Kinde**, il fitness Cloudflare/D1 senza GO. La sezione corrente distingue misure candidate, readback e prove mancanti; le successive tabelle Firebase/Vercel sono un inventario **storico**, non attestazioni del nuovo backend. Vedere [guida operativa](../operations/current-guide.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
+> Scheda TOM Art. 32 **non validata**. Ricognizione documentale 01/12/2026: il pubblico resta **identity-only Kinde**, il fitness Cloudflare/D1 senza GO. La sezione corrente distingue misure candidate, readback e prove mancanti; le misure legacy non attestano il nuovo backend; i readback storici sono nella cronologia Git. Vedere [guida operativa](../operations/current-guide.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
 
 **Fonte tecnica:** [AGENTS](../../AGENTS.md) e i contratti specialistici collegati. Le righe su provider e smoke descrivono evidenze da acquisire o checkpoint datati, non nuove verifiche live.
 
@@ -41,7 +41,7 @@
 
 ## Controlli residui dei servizi legacy
 
-Le osservazioni datate restano nella cronologia Git e nel [registro servizi](../operations/external-services-register.md); non sono attestazioni della configurazione odierna. Prima di dismettere Firebase accertare Rules/indici, App Check, Auth e restrizioni OAuth/API key, site Hosting e IAM secondo [Servizi esterni](../../.agents/rules/external-services.md#firebase--google-cloud). Verificare anche localizzazione, protezione cancellazione, retention e copie residue di Firestore; non abilitare billing. Il progetto Vercel è eliminato, ma retention e credenziali esterne richiedono verifica distinta. Ruleset GitHub/required check e MFA degli account amministrativi restano controlli da verificare.
+Le osservazioni datate restano nella cronologia Git e nel [registro servizi](../operations/external-services-register.md); non sono attestazioni della configurazione odierna. Prima di dismettere Firebase accertare Rules/indici, App Check, policy password/privacy email e provider Auth, restrizioni OAuth/API key, site Hosting e IAM secondo [Servizi esterni](../../.agents/rules/external-services.md#firebase--google-cloud). Verificare anche localizzazione, protezione cancellazione, retention e copie residue di Firestore; non abilitare billing. Il progetto Vercel è eliminato, ma retention e credenziali esterne richiedono verifica distinta. Ruleset GitHub/required check e MFA degli account amministrativi restano controlli da verificare.
 
 ## Misure organizzative da istituire
 

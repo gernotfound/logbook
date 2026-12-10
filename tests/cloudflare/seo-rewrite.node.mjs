@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { assertCloudflareSeo, assertCloudflareHtmlOrigin } from '../../scripts/cloudflare-seo.mjs';
+import { assertCloudflareSeo, assertCloudflareHtmlOrigin, assertCloudflareLegalPageCanonical } from '../../scripts/cloudflare-seo.mjs';
 
 const target = 'https://thelogbook.me';
 const robots = 'User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.me/sitemap.xml\n';
@@ -94,4 +94,24 @@ void test('raw app-shell SEO tags use the live public origin even without a buil
   assert.match(html, /<meta property="og:image:secure_url" content="https:\/\/thelogbook\.me\/social-share\.png/);
   assert.match(html, /<meta name="twitter:image" content="https:\/\/thelogbook\.me\/social-share\.png/);
   assert.doesNotThrow(() => assertCloudflareHtmlOrigin(html, target));
+});
+
+void test('public legal pages have one canonical URL for their own route', () => {
+  for (const file of ['about.html', 'privacy.html', 'terms.html']) {
+    const html = readFileSync(new URL('../../public/' + file, import.meta.url), 'utf8');
+    const expected = target + '/' + file.slice(0, -5);
+    assert.doesNotThrow(() => assertCloudflareLegalPageCanonical(file, html, target));
+    const valid = '<head><link rel="canonical" href="' + expected + '"></head>';
+    assert.doesNotThrow(() => assertCloudflareLegalPageCanonical(file, valid + '<body><a href="https://authority.example/">External authority</a></body>', target));
+    for (const bad of [
+      valid.replace(expected, 'https://retired.example/'),
+      valid.replace(expected, target + '/'),
+      valid.replace(expected, expected + '.html'),
+      valid.replace(expected, expected + '?source=legacy'),
+      '<head><!--' + valid + '--></head>',
+      '<body><link rel="canonical" href="' + expected + '"></body>',
+      valid.replace('</head>', '<link href="' + expected + '" rel="CANONICAL"></head>'),
+    ]) assert.throws(() => assertCloudflareLegalPageCanonical(file, bad, target));
+  }
+  assert.throws(() => assertCloudflareLegalPageCanonical('index.html', '', target));
 });

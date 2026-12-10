@@ -48,6 +48,30 @@ export function assertCloudflareSeo(file, content, targetOrigin) {
   }
 }
 
+function assertCanonicalLink(document, expected) {
+  const links = [...document.querySelectorAll('link[rel]')].filter(link =>
+    link.getAttribute('rel').toLowerCase().split(/\s+/).includes('canonical'));
+  if (links.length !== 1 || !document.head.contains(links[0]) ||
+      links[0].getAttribute('href') !== expected) {
+    throw new Error('Cloudflare page canonical URL incorrect');
+  }
+}
+
+// Legal pages intentionally link to external authorities and privacy email;
+// their canonical URL must still be their own first-party route.
+export function assertCloudflareLegalPageCanonical(file, html, targetOrigin) {
+  const target = exactTargetOrigin(targetOrigin);
+  if (!['about.html', 'privacy.html', 'terms.html'].includes(file)) {
+    throw new Error('Unexpected public legal page');
+  }
+  const dom = new JSDOM(html);
+  try {
+    assertCanonicalLink(dom.window.document, target + '/' + file.slice(0, -5));
+  } finally {
+    dom.window.close();
+  }
+}
+
 export function assertCloudflareHtmlOrigin(html, targetOrigin) {
   const target = exactTargetOrigin(targetOrigin);
   // Parse the actual HTML attributes (including unquoted/encoded values and
@@ -55,11 +79,7 @@ export function assertCloudflareHtmlOrigin(html, targetOrigin) {
   const dom = new JSDOM(html);
   try {
     const { document } = dom.window;
-    const canonical = [...document.querySelectorAll('link[rel]')].filter(link =>
-      link.getAttribute('rel').toLowerCase().split(/\s+/).includes('canonical'));
-    if (canonical.length !== 1 || canonical[0].getAttribute('href') !== target + '/') {
-      throw new Error('Cloudflare app shell canonical origin incorrect');
-    }
+    assertCanonicalLink(document, target + '/');
     for (const [kind, name, path] of [
       ['property', 'og:url', '/'],
       ['property', 'og:image', '/social-share.png'],
