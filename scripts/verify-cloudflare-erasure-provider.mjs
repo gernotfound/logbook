@@ -12,6 +12,20 @@ export const ERASURE_KEY_SECRETS = Object.freeze(['KINDE_ERASURE_KEY_ID', 'KINDE
 export const KINDE_ERASURE_FLAGS = Object.freeze([
   'CF06_DELETION_ENROLLMENT_ENABLED', 'CF06_MANUAL_DELETION_ENABLED', 'CF06_KINDE_WEBHOOK_ENABLED',
 ].map(name => Object.freeze([name, 'enabled'])));
+// Only fixed categories and numeric response codes may reach release logs.
+class ErasureProviderReadbackError extends Error {
+  constructor(stage, reason, status, codes = []) {
+    super('erasure Worker readback failed');
+    const numeric = value => Number.isSafeInteger(value) && value >= 0 && value <= 999999;
+    this.diagnostic = [stage, reason, ...(numeric(status) ? ['HTTP ' + status] : []),
+      ...codes.filter(numeric).map(code => 'code ' + code)].join(' / ');
+  }
+}
+
+export function erasureProviderReadbackDiagnostic(error) {
+  return error instanceof ErasureProviderReadbackError ? error.diagnostic : undefined;
+}
+
 const RUNNER_SECRETS = ['KINDE_ISSUER', 'KINDE_MANAGEMENT_CLIENT_ID', 'KINDE_MANAGEMENT_CLIENT_SECRET',
   ...ERASURE_KEY_SECRETS];
 
@@ -38,12 +52,23 @@ export async function verifyPrivateErasureWorker({ account, bearer, request = fe
   const root = 'https://api.cloudflare.com/client/v4/accounts/' + account;
   const base = '/workers/scripts/' + ERASURE_WORKER;
   async function read(path) {
-    const response = await request(root + path, { method: 'GET', redirect: 'error',
-      signal: AbortSignal.timeout(10000),
-      headers: { Authorization: 'Bearer ' + bearer } });
-    assert.ok(response.ok, 'erasure Worker readback HTTP ' + response.status);
-    const data = await response.json();
-    assert.equal(data?.success, true, 'erasure Worker readback failed');
+    const stage = path === '/workers/domains' ? 'domains'
+      : path.endsWith('/deployments') ? 'deployments'
+        : path.includes('/versions/') ? 'version'
+          : path.endsWith('/subdomain') ? 'subdomain' : 'schedules';
+    let response;
+    try {
+      response = await request(root + path, { method: 'GET', redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+        headers: { Authorization: 'Bearer ' + bearer } });
+    } catch { throw new ErasureProviderReadbackError(stage, 'transport'); }
+    let data;
+    try { data = await response.json(); }
+    catch { throw new ErasureProviderReadbackError(stage, 'invalid-json', response.status); }
+    if (!response.ok || data?.success !== true) {
+      const codes = Array.isArray(data?.errors) ? data.errors.slice(0, 3).map(item => item?.code) : [];
+      throw new ErasureProviderReadbackError(stage, 'rejected', response.status, codes);
+    }
     return data.result;
   }
   const [bindings, subdomain, schedules, domains] = await Promise.all([
@@ -100,8 +125,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (mode === 'bootstrap') await verifyErasureBootstrapAbsent(options);
     else await verifyPrivateErasureWorker(options);
     console.log('Private erasure Worker ' + mode + ' readback verified; no active lifecycle attested');
-  } catch {
-    console.error('Erasure Worker readback failed; STOP');
+  } catch (error) {
+    const diagnostic = erasureProviderReadbackDiagnostic(error);
+    console.error('Erasure Worker readback failed; STOP' + (diagnostic ? ' (' + diagnostic + ')' : ''));
     process.exitCode = 1;
   }
 }

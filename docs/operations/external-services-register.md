@@ -6,7 +6,7 @@
 
 | Fornitore | Perimetro applicativo | Dove verificare la configurazione reale |
 | --- | --- | --- |
-| **Cloudflare Workers** | Frontend Static Assets; API/AuthGate e Kinde HTTP privati; limiti e route server-side | API Cloudflare (deployment, versioni, binding, route, schedule, `workers.dev`, preview), codice `cloudflare/`, workflow GitHub |
+| **Cloudflare Workers** | Frontend Static Assets; API/AuthGate, Kinde HTTP e CF-06 privati; ciclo account e salute, limiti e route server-side | API Cloudflare (deployment, versioni, binding, route, schedule, `workers.dev`, preview), codice `cloudflare/`, workflow GitHub |
 | **Cloudflare D1** | Database applicativo Production e Recovery **separata**, con generazioni/controlli indipendenti | Ledger e schema letti da Cloudflare su ogni database corretto; manifest/migrazioni SQL nel repository |
 | **Kinde** | Identità account email/password e Google; autenticazione e gestione sessioni server-side | Tenant Kinde, impostazioni applicazione e social connection, flussi autenticati e protezioni delle API |
 | **Google Cloud / OAuth** | Client Google dedicato al login tramite Kinde, Search Console e configurazione del progetto | Google Auth Platform e Search Console; non dedurre la pubblicazione OAuth dal solo pulsante nella PWA |

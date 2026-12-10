@@ -76,18 +76,22 @@ export async function verifyPrivateWorkerBindings({ account, bearer, request = f
       assert.equal(kek[0].type, 'secret_text', 'private API KEK must remain a secret');
     }
     const hasRecovery = bindings.some(binding => binding.name === 'RECOVERY_DB');
+    // Inactivity decisions may be armed only when the API can record real
+    // foreground activity. The AuthGate does not own this writer.
+    const admissionBindings = publicFitnessAdmission ? [
+      ['CF07_PUBLIC_FITNESS_ACCESS', 'enabled'],
+      ...(name === DATA_WORKER_NAME ? [['CF06_FOREGROUND_ACTIVITY_ENABLED', 'enabled']] : []),
+    ] : [];
     const expectedNames = [
       ...LEGAL_BINDINGS.map(([key]) => key), 'DB',
-      ...(publicFitnessAdmission ? ['CF07_PUBLIC_FITNESS_ACCESS'] : []),
+      ...admissionBindings.map(([key]) => key),
       ...(name === DATA_WORKER_NAME ? ['AUTH_GATE', 'CLOUD_ACCOUNT_KEK_V1', 'RECOVERY_DB']
         : ['API_RATE_LIMITER', ...(hasRecovery || !allowPriorPair ? ['RECOVERY_DB'] : []),
           ...recoveryExpectation.map(([key]) => key)]),
     ].sort();
     assert.deepEqual(bindings.map(binding => binding.name).sort(), expectedNames,
       name + ': missing, duplicated or unapproved binding');
-    if (publicFitnessAdmission) {
-      verifyIdentityRecoveryBindings(bindings, [['CF07_PUBLIC_FITNESS_ACCESS', 'enabled']], name);
-    }
+    verifyIdentityRecoveryBindings(bindings, admissionBindings, name);
     const legalSets = allowPriorLegal ? [LEGAL_BINDINGS, PRIOR_LEGAL_BINDINGS] : [LEGAL_BINDINGS];
     assert.ok(legalSets.some(legal => legal.every(([key, value]) => {
       const binding = bindings.find(item => item.name === key);

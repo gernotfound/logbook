@@ -7,7 +7,7 @@ import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { createKindeErasureProviderRuntime } from '../../cloudflare/jobs/kinde-erasure-provider-runtime.mjs';
 import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasure-target.mjs';
 import { validateErasureCandidate } from '../../scripts/check-cloudflare-erasure-candidate.mjs';
-import { verifyErasureBootstrapAbsent, verifyPrivateErasureWorker } from '../../scripts/verify-cloudflare-erasure-provider.mjs';
+import { verifyErasureBootstrapAbsent, verifyPrivateErasureWorker, erasureProviderReadbackDiagnostic } from '../../scripts/verify-cloudflare-erasure-provider.mjs';
 
 const candidate = JSON.parse(readFileSync('cloudflare/jobs/wrangler.isolated.jsonc', 'utf8'));
 const api = JSON.parse(readFileSync('cloudflare/api/wrangler.isolated.jsonc', 'utf8'));
@@ -363,4 +363,25 @@ void test('dormant provider readback rejects any active binding or schedule', as
   await assert.rejects(call(bindings, ['*/2 * * * *']));
   await assert.rejects(call(bindings, [], true));
   await assert.rejects(call([bindings[0], { ...bindings[1], id: bindings[0].id }]));
+});
+
+void test('erasure provider diagnostics identify endpoint and numeric codes without exposing response text', async () => {
+  const account = 'a'.repeat(32);
+  const request = async (url, options) => {
+    assert.equal(options.method, 'GET');
+    if (url.endsWith('/schedules')) return Response.json({ success: false,
+      errors: [{ code: 10007, message: 'synthetic confidential provider payload' }, { code: 'synthetic sensitive text' }] }, { status: 200 });
+    if (url.endsWith('/deployments')) return Response.json({ success: true, result: { deployments: [{
+      id: '01234567-1000-4000-8000-0123456789ab', versions: [{ version_id: 'c0d0e0f0-1000-4000-8000-0123456789ab', percentage: 100 }],
+    }] } });
+    if (url.endsWith('/versions/c0d0e0f0-1000-4000-8000-0123456789ab')) return Response.json({ success: true, result: {
+      id: 'c0d0e0f0-1000-4000-8000-0123456789ab', resources: { bindings: [] },
+    } });
+    return Response.json({ success: true, result: {} });
+  };
+  await assert.rejects(verifyPrivateErasureWorker({ account, bearer: 'synthetic-read', request }), error => {
+    assert.equal(erasureProviderReadbackDiagnostic(error), 'schedules / rejected / HTTP 200 / code 10007');
+    assert.doesNotMatch(error.message, /confidential|sensitive/);
+    return true;
+  });
 });

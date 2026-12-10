@@ -127,7 +127,11 @@ export async function inspectIdentityRecoveryPhase({
       allowPriorLegal: allowPriorApiLegal, publicFitnessAdmission }),
     verifyKinde({ account, bearer: workerToken, identityRecovery,
       requireConfiguredOAuth: true, request, publicFitnessAdmission }),
-    ...(publicFitnessAdmission ? [verifyErasure({ account, bearer: workerToken, generation, request })] : []),
+    // Reconcile first provisioning through the ordinary read-only release
+    // path; never recreate a runner to repeat a failed readback.
+    ...(phase === 'inert' || publicFitnessAdmission
+      ? [verifyErasure({ account, bearer: workerToken,
+        generation: publicFitnessAdmission ? generation : undefined, request })] : []),
   ]);
   if (publicFitnessAdmission) {
     assert.deepEqual(await readInactivityControl(), policyBefore,

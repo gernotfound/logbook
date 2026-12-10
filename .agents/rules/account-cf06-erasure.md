@@ -28,6 +28,8 @@ L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recove
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); per i gate di migrazione seguire la [#1063](https://github.com/gernotfound/logbook/issues/1063) e verificare sul provider le condizioni del passo CF-06.
 
+Il runner Production è stato provisionato il 10/12/2026, inerte e privato; nessun cron/erasure attivato. Non ripetere il bootstrap o ricreare il token dedicato già ritirato. Il gate pubblico v2 attesta il flag `CF06_FOREGROUND_ACTIVITY_ENABLED=enabled` sul Worker API insieme alla policy inattività abilitata e alle lane del runner: non autorizzare la cancellazione per inattività se manca il writer dei marker. [Contratto operativo](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
+
 ## Contratto e checkpoint del candidato
 
 La UI fitness candidata avvia la cancellazione account con conferma esplicita, CSRF e sessione fissata, poi verifica l’archivio prima di navigare alla riautenticazione Kinde. La ricevuta è leggibile anche dopo la fine della sessione su richiesta del browser. Un esito privo di prova non autorizza alcun purge locale. Il bootstrap pubblico resta identity-only e il flag Worker per la cancellazione manuale è separato.
