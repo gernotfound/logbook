@@ -1,4 +1,7 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
+import { TermsAndConditions } from '../../pages/TermsAndConditions';
 import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSessionContext';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
@@ -109,7 +112,7 @@ function KindeInstallEntry() {
     const { isInstallable, isIOSInstallable, isStandalone, promptInstall } = usePWAInstall();
     if (isStandalone || (!isInstallable && !isIOSInstallable)) return null;
     return (
-        <section aria-label="Installazione TheLogBook">
+        <section className="auth-install-entry" aria-label="Installazione TheLogBook">
             {isInstallable && (
                 <button type="button" className="btn"
                     onClick={() => { void promptInstall(); }}>
@@ -121,6 +124,28 @@ function KindeInstallEntry() {
                     poi “Aggiungi alla schermata Home”.</p>
             )}
         </section>
+    );
+}
+
+function KindeEntryLegalLinks() {
+    const [document, setDocument] = useState<'privacy' | 'terms' | null>(null);
+    const open = (event: MouseEvent<HTMLAnchorElement>, target: 'privacy' | 'terms') => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        event.currentTarget.focus({ preventScroll: true });
+        setDocument(target);
+    };
+    return (
+        <nav aria-label="Documenti legali" className="auth-legal-links">
+            <a href="/privacy" aria-haspopup="dialog" onClick={event => open(event, 'privacy')}>Informativa sulla privacy</a>
+            <a href="/terms" aria-haspopup="dialog" onClick={event => open(event, 'terms')}>Termini e condizioni</a>
+            {document && createPortal(
+                document === 'privacy'
+                    ? <PrivacyPolicy onClose={() => setDocument(null)} />
+                    : <TermsAndConditions onClose={() => setDocument(null)} />,
+                window.document.body,
+            )}
+        </nav>
     );
 }
 
@@ -170,26 +195,26 @@ function KindeAccountEntryView({
                 // clicked content or treat focus/network availability as use.
                 if (event.isTrusted) void session.reportInteraction();
             } : undefined}
-            className="auth-login-card ui-login-box-1"
+            className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
-            <h2 id={titleId}>Accesso con Kinde</h2>
+            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Accesso con Kinde'}</h2>
             {phase === 'checking' && <p role="status">Verifica della sessione…</p>}
             {phase === 'guest-blocked' && (
                 <p role="alert">È presente un archivio ospite. Il trasferimento verso Kinde non è ancora abilitato: i tuoi dati locali sono conservati. Resta nella modalità locale.</p>
             )}
             {phase === 'signed-out' && (
                 <>
+                    <p className="auth-entry-intro">Allenamenti, alimentazione e progressi, in un unico posto.</p>
                     <div className="auth-mode-switch" role="group" aria-label="Tipo di accesso">
                         <button type="button" aria-pressed={authMode === 'login'} disabled={busy}
                             onClick={() => { setAuthMode('login'); setConfirmedAdultForRegistration(false); }}>Accedi</button>
                         <button type="button" aria-pressed={authMode === 'register'} disabled={busy}
                             onClick={() => { setAuthMode('register'); setConfirmedAdultForRegistration(false); }}>Registrati</button>
                     </div>
-                    <p>{authMode === 'login'
+                    <p className="auth-method-description">{authMode === 'login'
                         ? 'Accedi con email e password oppure con Google.'
-                        : 'Crea un account con email e password oppure con Google.'}
-                        {' '}Le credenziali vengono gestite da Kinde, non da TheLogBook.</p>
+                        : 'Crea un account con email e password oppure con Google.'}</p>
                     {authMode === 'register' && (
                         <label className="auth-registration-adult">
                             <input type="checkbox" checked={confirmedAdultForRegistration}
@@ -202,16 +227,19 @@ function KindeAccountEntryView({
                         onClick={() => { if (authMode === 'login' || confirmedAdultForRegistration) void signIn(authMode); }}>
                         {authMode === 'login' ? 'Accedi con Kinde' : 'Registrati con Kinde'}
                     </button>
-                    {onLocalGuest && <button type="button" className="btn auth-guest-action" disabled={busy}
-                        onClick={() => { void enterGuest(onLocalGuest); }}>
-                        <span>Continua senza account</span>
-                        <span className="auth-guest-action__detail">I dati saranno salvati solo sul dispositivo.</span>
-                    </button>}
+                    <p className="auth-provider-note">Le credenziali vengono gestite da Kinde, non da TheLogBook.</p>
+                    {onLocalGuest && (
+                        <>
+                            <div className="auth-entry-divider" aria-hidden="true">oppure</div>
+                            <button type="button" className="btn auth-guest-action" disabled={busy}
+                                onClick={() => { void enterGuest(onLocalGuest); }}>
+                                <span>Continua senza account</span>
+                                <span className="auth-guest-action__detail">I dati saranno salvati solo sul dispositivo.</span>
+                            </button>
+                        </>
+                    )}
                     <KindeInstallEntry />
-                    <nav aria-label="Documenti legali" className="auth-legal-links">
-                        <a href="/privacy">Informativa sulla privacy</a>
-                        <a href="/terms">Termini e condizioni</a>
-                    </nav>
+                    <KindeEntryLegalLinks />
                 </>
             )}
             {phase === 'consent-required' && !fitnessLifecycleMissing && (

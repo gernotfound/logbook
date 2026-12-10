@@ -30,6 +30,32 @@ test('about, privacy and terms are readable anonymously in light and dark mode',
   }
 });
 
+test('public documents retain a visible return link without browser navigation controls', async ({ page }) => {
+  await page.route('**/api/auth/session', route => route.fulfill({
+    status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'unauthorized' }),
+  }));
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      for (const path of ['/privacy.html', '/terms.html']) {
+        await page.goto(path);
+        const back = page.getByRole('link', { name: 'Torna a TheLogBook' });
+        await expect(back).toHaveAttribute('href', '/');
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const box = await back.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+        await back.click();
+        await expect(page.getByRole('heading', { level: 1, name: 'TheLogBook', exact: true })).toBeVisible();
+      }
+    }
+  }
+});
+
 test('native Kinde form POST keeps the real same-origin Origin in Chromium and WebKit', async ({ page }) => {
   await page.goto('/verifica-accesso.html');
   const origin = new URL(page.url()).origin;

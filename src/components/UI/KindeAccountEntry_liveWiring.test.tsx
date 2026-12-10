@@ -79,7 +79,7 @@ describe('shared Kinde session → candidate account entry', () => {
         renderAccount();
         await screen.findByRole('button', { name: 'Accedi con Kinde' });
         expect(screen.getByRole('main').id).toBe('auth-kinde-entry');
-        expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
+        expect(screen.getByRole('heading', { level: 2, name: 'Il tuo diario fitness' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
     });
