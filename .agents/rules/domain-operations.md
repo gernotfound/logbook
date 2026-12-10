@@ -14,7 +14,7 @@ Il percorso normativo per una normale azione utente è:
 1. UI/hook produce una `DomainOperation` tipizzata.
 2. Il reducer puro calcola lo stato e il compiler genera `SemanticOperation`.
 3. Il commit IndexedDB rende durevoli insieme business state e journal nell'envelope corrente.
-4. Solo un adapter cloud autorizzato consegna il journal dopo i gate di replica: `transactionWriter` descrive il trasporto Firestore legacy; il candidato Workers/D1 usa il protocollo cifrato con ACK reali. Nessun doppio writer e nessun GO implicito.
+4. Solo un adapter cloud autorizzato consegna il journal dopo i gate di replica: il candidato Workers/D1 usa il protocollo cifrato con ACK reali. Nessun doppio writer e nessun GO implicito.
 
 `DomainOperation` è un contratto di authoring locale. Non è un formato cloud, non è un nuovo sync protocol e non viene persistita come nuova coda.
 
@@ -166,7 +166,7 @@ Per operazioni `*.patch`:
 - proprietà con valore concreto = upsert;
 - proprietà esplicitamente `undefined` = rimozione locale della proprietà prima della validazione/proiezione.
 
-La proiezione cloud non deve contenere `undefined` prima della sigillatura e della scrittura; la restrizione storica al solo payload Firestore non descrive il nuovo backend.
+La proiezione cloud non deve contenere `undefined` prima della sigillatura e della scrittura.
 
 ## Active workout
 

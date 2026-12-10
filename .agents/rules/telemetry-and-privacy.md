@@ -10,7 +10,7 @@
 **MUST:** il frontend non include SDK o trasporti di Error Monitoring di terze parti, né invia errori React/JavaScript, messaggi, stack, identificativi di sessione o anomalie locali a servizi diagnostici esterni. Non implementare session replay, profilazione individuale, tracing con dati sensibili, code diagnostiche persistenti, invio differito degli errori o upload automatico di source map. Questo divieto **non** riguarda le statistiche aggregate di Cloudflare Web Analytics approvate nel contratto seguente.
 
 - `src/main.tsx` non registra listener globali destinati alla telemetria e usa il normale root React.
-- `src/components/UI/ErrorBoundary.tsx` mantiene le schermate di errore e i percorsi di recupero sicuro: rimuovere il monitoraggio **non** consente reset, reload, commit o purge che violano il contratto storage. Il frontend pubblico importa direttamente il solo purge guest cifrato: non importa `db.ts` né i relativi chunk Firebase/Vercel. Il reset account richiede un adapter esplicito, non installato dal bootstrap Kinde identity-only, e in sua assenza fallisce senza cancellare dati.
+- `src/components/UI/ErrorBoundary.tsx` mantiene le schermate di errore e i percorsi di recupero sicuro: rimuovere il monitoraggio **non** consente reset, reload, commit o purge che violano il contratto storage. Il frontend pubblico importa direttamente il solo purge guest cifrato: non importa `db.ts` né adapter di rete estranei al target. Il reset account richiede un adapter esplicito, non installato dal bootstrap Kinde identity-only, e in sua assenza fallisce senza cancellare dati.
 - `src/lib/storageIntegrity.ts` conserva soltanto i marker e la classificazione locale dello stato di IndexedDB; nessuna anomalìa viene inviata all'esterno.
 - `src/lib/sync/syncFailure.ts` classifica gli esiti sync; i consumer di `dispatchDurableOperation` non trasformano una rejection in conferma di salvataggio attraverso messaggi o codici dell'errore.
 - I fallback Zod mantengono la logica di validazione e recupero prevista dagli schemi, senza callback o emissioni diagnostiche.
@@ -34,7 +34,7 @@
 
 ## Servizi tecnici necessari
 
-Firebase Authentication, Firestore e App Check rimangono dipendenze del codice legacy; Hosting Firebase risulta disabilitato nel checkpoint documentato e il progetto Vercel `logbook` è stato eliminato (PO e readback ID `404`, 08/12/2026). Kinde e Cloudflare possono trattare metadati tecnici per il servizio, da verificare con contratti e impostazioni live. Nessun SDK di Error Monitoring client esterno deve essere aggiunto; un futuro beacon Cloudflare Analytics resta soggetto alle condizioni sopra e non è attivato da questa revisione.
+Kinde e Cloudflare possono trattare metadati tecnici per il servizio, da verificare con contratti e impostazioni live. Nessun SDK di Error Monitoring client esterno deve essere aggiunto; un futuro beacon Cloudflare Analytics resta soggetto alle condizioni sopra e non è attivato da questa revisione.
 
 Il client non scrive raccolte diagnostiche e il backend non ha più processi di retention dedicati a diagnostica pre-lancio. Le Security Rules negano per impostazione predefinita gli accessi a raccolte non previste. Cancellazione account, erasure dei dati salute, isolamento owner e verifica fail-closed delle sottoraccolte inattese restano invariati.
 

@@ -258,8 +258,7 @@ impedendo nuove operazioni replica anche se la risposta viene persa.
 D1 primaria deve attestare sessione, revoca e job prima della risposta
 `deletionStatus: pending`. La richiesta di revoca non è bloccata dalla
 perdita successiva di `emailVerified` o da una revisione legale nuova.
-Non confondere il job `pending` con dati cancellati, né richiamare il
-vecchio job Firestore per completare un job D1. Il runner D1, la gestione
+Non confondere il job `pending` con dati cancellati, né riutilizzare job di altri protocolli per completare un job D1. Il runner D1, la gestione
 dei diritti, ADK, riaccettazione, recovery e prove runtime sono ancora
 mancanti. L'UI deve fermare localmente il trattamento fitness prima
 della richiesta HTTP, offrendo l'export facoltativo prima della conferma.
@@ -320,5 +319,5 @@ riconciliazione in una singola transazione del registro.
 
 **MUST (ordine dei job):** il runner ordinario seleziona la richiesta eleggibile più vecchia fra `data` e `awaiting-keys`, senza priorità fissa alla fase dati. Nuove richieste non possono rimandare indefinitamente una finalizzazione precedente. La selezione non attribuisce il lease: il CAS successivo ricontrolla fase, owner, generazione ed epoch; un lease non scaduto resta escluso. Il helper dedicato alle sole chiavi conserva il filtro esplicito.
 
-**VERIFY:** presenza dello schema D1 e codice del runner non provano l'esecuzione dei job. Per le migrazioni effettivamente applicate partire dalla [guida operativa corrente](../../docs/operations/current-guide.md) e rileggere direttamente il ledger del provider. Il vecchio runbook di migrazione è soltanto un archivio di checkpoint. Cron, OAuth rights-only, account deletion, retention, continuità essenziale e anti-resurrection restano gate separati; nessun rollback storico D1 supportato. I contratti Firestore/Vercel sopra descrivono ancora il vecchio codice applicativo e non provano la migrazione del runtime.
+**VERIFY:** presenza dello schema D1 e codice del runner non provano l'esecuzione dei job. Per le migrazioni effettivamente applicate partire dalla [guida operativa corrente](../../docs/operations/current-guide.md) e rileggere direttamente il ledger del provider. Cron, OAuth rights-only, account deletion, retention, continuità essenziale e anti-resurrection restano gate separati; nessun rollback storico D1 supportato.
 
