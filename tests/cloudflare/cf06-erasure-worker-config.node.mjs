@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import erasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
@@ -313,6 +313,8 @@ void test('bootstrap workflow is manual exact-main, verifies sealed schema and n
   assert.match(source, /on:\n  workflow_dispatch:/);
   assert.doesNotMatch(source, /workflow_run:|schedule:|push:|pull_request:/);
   assert.match(source, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(source, /^    environment: cloudflare-worker-provisioning$/m);
+  assert.match(source, /^permissions:\n  contents: read\n  actions: read$/m);
   const firstGate = source.indexOf('run: node scripts/verify-cf06-d1-release-gate.mjs');
   const schema = source.indexOf('run: node scripts/verify-cloudflare-production-recovery-preflight.mjs');
   const absent = source.indexOf('run: node scripts/verify-cloudflare-erasure-provider.mjs bootstrap');
@@ -321,6 +323,19 @@ void test('bootstrap workflow is manual exact-main, verifies sealed schema and n
   const dormant = source.indexOf('run: node scripts/verify-cloudflare-erasure-provider.mjs dormant');
   assert.ok(firstGate >= 0 && schema > firstGate && absent > schema && finalGate > absent && deploy > finalGate && dormant > deploy);
   assert.doesNotMatch(source, /d1 migrations apply|secret put|CF06_ERASURE_RUN_ENABLED|triggers:|--var\b/);
+  const provisionCredential = 'CLOUDFLARE_WORKER_PROVISION_TOKEN';
+  const bindings = [...source.matchAll(/\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/g)].map(match => match[1]);
+  assert.deepEqual(bindings, ['CLOUDFLARE_D1_READ_TOKEN', 'CLOUDFLARE_WORKERS_READ_TOKEN',
+    provisionCredential, 'CLOUDFLARE_WORKERS_READ_TOKEN']);
+  const deployStep = source.slice(source.indexOf('      - name: Deploy only private unscheduled Worker'),
+    source.indexOf('      - name: Verify active Worker remains private and dormant'));
+  assert.ok(deployStep.includes('apiToken: ${{ secrets.' + provisionCredential + ' }}'));
+  const workflows = new URL('../../.github/workflows/', import.meta.url);
+  for (const file of readdirSync(workflows).filter(name => /\.ya?ml$/.test(name) && name !== 'cloudflare-erasure-bootstrap.yml')) {
+    const other = readFileSync(new URL(file, workflows), 'utf8');
+    assert.ok(!other.includes(provisionCredential), file + ': administrative provisioning credential is not a release credential');
+    assert.doesNotMatch(other, /^\s*environment:\s*cloudflare-worker-provisioning\s*$/m);
+  }
 });
 
 void test('dormant provider readback rejects any active binding or schedule', async () => {
