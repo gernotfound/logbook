@@ -47,7 +47,7 @@ test('hosted sign-in and guest action retain safe responsive hierarchy', async (
       const title = overlay.getByRole('heading', { name: 'TheLogBook', exact: true });
       const card = page.locator('#auth-kinde-entry');
       const guestAction = card.getByRole('button', { name: /Continua senza account/ });
-      const primaryAction = card.getByRole('button', { name: 'Accedi con Kinde' });
+      const primaryAction = card.getByRole('button', { name: 'Accedi al tuo account' });
       await expect(primaryAction).toBeVisible();
       await expect(card.getByRole('group', { name: 'Tipo di accesso' })).toBeVisible();
       await expect(guestAction).toBeVisible();
@@ -65,7 +65,7 @@ test('hosted sign-in and guest action retain safe responsive hierarchy', async (
       expect(brandBox!.y + brandBox!.height).toBeLessThan(cardBox!.y);
       const cardTop = cardBox!.y;
       await card.getByRole('button', { name: 'Registrati', exact: true }).click();
-      await expect(card.getByRole('button', { name: 'Registrati con Kinde' })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Crea account' })).toBeVisible();
       expect((await card.boundingBox())!.y).toBe(cardTop);
       await expect(guestAction).toBeVisible();
       const guidance = guestAction.getByText('I dati saranno salvati solo sul dispositivo.');
@@ -85,13 +85,13 @@ test('Kinde entry scrolls without leaking local registration inputs or overflowi
     const card = page.locator('#auth-kinde-entry');
     const overlay = page.locator('#auth-overlay');
     await expect(card).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Accedi con Kinde' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
     await card.getByRole('button', { name: 'Registrati', exact: true }).click();
-    await expect(card.getByRole('button', { name: 'Registrati con Kinde' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Crea account' })).toBeVisible();
     await expect(card.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
     await expect(page.locator('#auth-login-box')).toHaveCount(0);
     const adult = card.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
-    const registration = card.getByRole('button', { name: 'Registrati con Kinde' });
+    const registration = card.getByRole('button', { name: 'Crea account' });
     await expect(adult).not.toBeChecked();
     await expect(registration).toBeDisabled();
     // Exactly one input is allowed: the age declaration, not local credentials or other fields.
@@ -155,7 +155,7 @@ test('legal documents close inside the PWA without losing the registration choic
       await expect(link).toBeFocused();
       expect(page.url()).toBe(original);
       await expect(adult).toBeChecked();
-      await expect(card.getByRole('button', { name: 'Registrati con Kinde' })).toBeEnabled();
+      await expect(card.getByRole('button', { name: 'Crea account' })).toBeEnabled();
     }
   }
 });
@@ -172,9 +172,9 @@ test('hosted Kinde password handling never appears inside the PWA', async ({ pag
     await page.emulateMedia({ colorScheme: theme });
     await page.goto('/');
     const card = page.locator('#auth-kinde-entry');
-    await expect(card.getByRole('button', { name: 'Accedi con Kinde' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
     await card.getByRole('button', { name: 'Registrati', exact: true }).click();
-    await expect(card.getByRole('button', { name: 'Registrati con Kinde' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Crea account' })).toBeVisible();
     await expect(card.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
     await expect(card.locator('input[type="password"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Mostra password' })).toHaveCount(0);
