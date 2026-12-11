@@ -2,7 +2,7 @@
 
 > CF-06 #1404/#1405: moduli account deletion e inattività integrati; il percorso `production-lifecycle` è configurato sul Worker privato dal 11/12/2026. Schema applicativo, recovery, Worker e scheduler sono gate distinti; per il checkpoint di rilascio documentato consultare la [guida corrente](../../docs/operations/current-guide.md), con readback aggiornato del ledger sul provider prima di operare. Il runner account deve provare cleanup owner-scoped (incluso marker attività), floor indipendente e Kinde-last con ACK/readback esatti. Vedere la [guida CF-06](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md) e il [contratto account](../../.agents/rules/account-cf06-erasure.md).
 
-**Stato:** runner Production privato, cinque flag e tre cron configurati e riletti l'11/12/2026; l'avanzamento dello scheduler account non prova cancellazione completa. Il manifesto `wrangler.isolated.jsonc` resta inerte: la configurazione operativa e il relativo mandato sono esterni. Consultare il runbook CF-06 per readback, policy, limiti delle prove e sospensione; non ripetere il provisioning.
+**Stato:** runner Production privato, cinque flag e tre cron configurati e riletti l'11/12/2026; l'avanzamento dei checkpoint account e inattività non prova cancellazione completa. Il manifesto `wrangler.isolated.jsonc` resta inerte: la configurazione operativa e il relativo mandato sono esterni. Consultare il runbook CF-06 per readback, policy, limiti delle prove e sospensione; non ripetere il provisioning.
 
 La conferma manuale candidata in `kinde-manual-erasure-confirmation.mjs`
 compone il callback Kinde monouso con intento e deny nelle due D1, vincolata
