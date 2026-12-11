@@ -11,19 +11,33 @@ export const APP_DECISIONS_SQL = `SELECT 'health' AS kind,uid,
   FROM kinde_account_erasure_intents i
   LEFT JOIN kinde_account_erasure_requests r ON r.uid=i.uid` + ORDER;
 
-export const RECOVERY_DECISIONS_SQL = `SELECT 'health' AS kind,f.uid,
-  f.consent_revision - (f.erased_before_revision=f.consent_revision) AS revision,
-  f.fence_epoch - (f.erased_before_revision=f.consent_revision) AS epoch,
-  CASE WHEN f.erased_before_revision=f.consent_revision THEN
-    CASE WHEN EXISTS (SELECT 1 FROM recovery_erasure_cutoffs c
-      WHERE c.uid=f.uid AND c.consent_revision=f.consent_revision-1
-        AND c.fence_epoch=f.fence_epoch-1 AND c.finalized=1)
-    THEN 'complete' ELSE 'cutoff-unconfirmed' END
-    ELSE f.status END AS stage
+// The current owner floor advances on re-consent. Finalized cutoffs survive
+// that transition and must still pair with the application's retained jobs.
+// Include an unmatched cutoff as uncertain, never as an active grant.
+export const RECOVERY_DECISIONS_SQL = `WITH current_health AS (
+  SELECT 'health' AS kind,f.uid,
+    f.consent_revision - (f.erased_before_revision=f.consent_revision) AS revision,
+    f.fence_epoch - (f.erased_before_revision=f.consent_revision) AS epoch,
+    CASE WHEN f.erased_before_revision=f.consent_revision THEN
+      CASE WHEN EXISTS (SELECT 1 FROM recovery_erasure_cutoffs c
+        WHERE c.uid=f.uid AND c.consent_revision=f.consent_revision-1
+          AND c.fence_epoch=f.fence_epoch-1 AND c.finalized=1)
+      THEN 'complete' ELSE 'cutoff-unconfirmed' END
+      ELSE f.status END AS stage
   FROM recovery_owner_fences f
-  WHERE f.status IN ('blocked','withdrawn') AND f.consent_revision>0
-  UNION ALL
-  SELECT 'account',uid,0,0,'deny' FROM recovery_account_erasure_denials` + ORDER;
+  WHERE (f.status IN ('blocked','withdrawn')
+    OR (f.status='deleted' AND f.erased_before_revision=f.consent_revision))
+    AND f.consent_revision>0
+)
+SELECT kind,uid,revision,epoch,stage FROM current_health
+UNION ALL
+SELECT 'health',c.uid,c.consent_revision,c.fence_epoch,
+  CASE WHEN c.finalized=1 THEN 'complete' ELSE 'cutoff-unconfirmed' END
+FROM recovery_erasure_cutoffs c
+WHERE NOT EXISTS (SELECT 1 FROM current_health f WHERE f.uid=c.uid
+  AND f.revision=c.consent_revision AND f.epoch=c.fence_epoch)
+UNION ALL
+SELECT 'account',uid,0,0,'deny' FROM recovery_account_erasure_denials` + ORDER;
 
 const APP_STAGES = { health: ['pending', 'processing', 'complete', 'failed'], account: ['intent', 'accepted'] };
 const RECOVERY_STAGES = { health: ['blocked', 'withdrawn', 'complete', 'cutoff-unconfirmed'], account: ['deny'] };
