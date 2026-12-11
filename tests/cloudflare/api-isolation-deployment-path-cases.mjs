@@ -36,6 +36,7 @@ export function registerPrivateDeploymentPathTests() {
       ...importedPrivateSources('cloudflare/api/worker.mjs'),
       ...importedPrivateSources('cloudflare/auth/session-gate.mjs'),
       ...importedPrivateSources('cloudflare/auth/kinde-http-worker.mjs'),
+      ...importedPrivateSources('cloudflare/jobs/health-erasure-worker.mjs'),
     ])].sort();
     const kindeSources = importedPrivateSources('cloudflare/auth/kinde-http-worker.mjs');
     assert.deepEqual(missingPrivateSources(apiPaths, apiSources), []);
@@ -47,13 +48,15 @@ export function registerPrivateDeploymentPathTests() {
       ['cloudflare/api-route-policy.mjs', 'cloudflare/api-route-policy.mjs'],
       ['cloudflare/recovery/**', 'cloudflare/recovery/runtime-sync-fence.mjs'],
       ['cloudflare/sql/**', 'cloudflare/sql/d1-time.mjs'],
-      ['cloudflare/jobs/kinde-erasure-intent.mjs', 'cloudflare/jobs/kinde-erasure-intent.mjs'],
-      ['cloudflare/jobs/kinde-inactivity-time.mjs', 'cloudflare/jobs/kinde-inactivity-time.mjs'],
-      ['cloudflare/jobs/kinde-erasure-target.mjs', 'cloudflare/jobs/kinde-erasure-target.mjs'],
-      ['cloudflare/jobs/kinde-erasure-keyring.mjs', 'cloudflare/jobs/kinde-erasure-keyring.mjs'],
-      ['cloudflare/jobs/kinde-erasure-target-store.mjs', 'cloudflare/jobs/kinde-erasure-target-store.mjs'],
-      ['cloudflare/jobs/kinde-account-erasure-requests.mjs', 'cloudflare/jobs/kinde-account-erasure-requests.mjs'],
-      ['cloudflare/jobs/kinde-manual-erasure-confirmation.mjs', 'cloudflare/jobs/kinde-manual-erasure-confirmation.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/kinde-erasure-intent.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/kinde-inactivity-time.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/kinde-erasure-target.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/kinde-erasure-keyring.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/kinde-erasure-target-store.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/kinde-account-erasure-requests.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/kinde-manual-erasure-confirmation.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/health-erasure-worker.mjs'],
+      ['cloudflare/jobs/**', 'cloudflare/jobs/kinde-account-erasure-app-step.mjs'],
       ['cloudflare/http/**', 'cloudflare/http/strict-empty-post.mjs'],
     ]) {
       assert.ok(apiSources.includes(source), source + ': no longer reached by private API');
@@ -96,6 +99,10 @@ export function registerPrivateDeploymentPathTests() {
         assert.ok(paths.includes(file), file);
       }
     }
+    for (const source of importedPrivateSources('scripts/verify-sec3-d1-migration.mjs')) {
+      assert.ok(apiPaths.includes(source), source + ': missing schema attestation dependency');
+    }
+    assert.ok(apiPaths.includes('scripts/check-cloudflare-erasure-candidate.mjs'));
     assert.ok(apiPaths.includes('scripts/verify-cloudflare-api-provider.mjs'));
     assert.ok(kindePaths.includes('scripts/verify-cloudflare-kinde-private-provider.mjs'));
     assert.ok(apiPaths.includes('scripts/verify-cloudflare-zone-routes.mjs'));
@@ -115,8 +122,8 @@ export function registerPrivateDeploymentPathTests() {
       'cloudflare/api-route-policy.mjs',
       'cloudflare/jobs/kinde-erasure-intent.mjs', 'cloudflare/jobs/kinde-inactivity-time.mjs',
       'cloudflare/jobs/kinde-erasure-target.mjs', 'cloudflare/jobs/kinde-erasure-target-store.mjs',
-      'cloudflare/jobs/kinde-erasure-keyring.mjs',
-      'scripts/verify-cloudflare-api-provider.mjs', 'scripts/verify-cloudflare-zone-routes.mjs']) {
+      'cloudflare/jobs/kinde-erasure-keyring.mjs', 'cloudflare/jobs/kinde-account-erasure-app-step.mjs',
+      'scripts/verify-sec3-d1-migration.mjs', 'scripts/verify-cloudflare-api-provider.mjs', 'scripts/verify-cloudflare-zone-routes.mjs']) {
       assert.equal(mustDeployPrivateWorker({ ...base, changed: [...base.changed, file] }), true);
     }
     assert.equal(mustDeployPrivateWorker({ ...base, currentPackage: {

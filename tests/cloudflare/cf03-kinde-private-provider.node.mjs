@@ -270,7 +270,9 @@ void test('both private release planners track the transitive lifecycle verifier
     const paths = privateDeploymentPaths('.github/workflows/' + workflow);
     for (const dependency of ['scripts/verify-cloudflare-erasure-provider.mjs',
       'cloudflare/jobs/production-lifecycle-schedule.mjs', 'config/public-fitness-cutover.json']) {
-      assert.ok(paths.includes(dependency), workflow + ': missing ' + dependency);
+      assert.ok(paths.some(pattern => pattern.endsWith('/**')
+        ? dependency.startsWith(pattern.slice(0, -3) + '/') : dependency === pattern),
+      workflow + ': missing ' + dependency);
     }
   }
 });
