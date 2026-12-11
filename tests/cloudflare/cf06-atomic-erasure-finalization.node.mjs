@@ -434,5 +434,9 @@ void test('subject erasure bound cannot be advanced directly, resurrected or con
     verifyComplete(f, 'destroyed');
     assert.throws(() => f.sqlite.prepare(
       "UPDATE sync_subjects SET status='active' WHERE uid='owner-a'"
-    ).run(), /subject-fence-regression/);
+    ).run(), /subject-fence-regression|consent-reaccept-fenced/);
+    assert.throws(() => f.sqlite.prepare(
+      "UPDATE sync_subjects SET status='active', consent_revision=3, fence_epoch=3 WHERE uid='owner-a'"
+    ).run(), /consent-reaccept-fenced/);
+    verifyComplete(f, 'destroyed');
   }));

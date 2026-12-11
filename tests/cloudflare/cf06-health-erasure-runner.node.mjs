@@ -277,7 +277,7 @@ void test('direct writes and premature reacceptance cannot resurrect a withdrawn
     /withdrawn-replica-write|replica-cloud-key-required/);
     assert.throws(() => f.sqlite.prepare(`UPDATE sync_subjects
       SET status='active', consent_revision=2, fence_epoch=2
-      WHERE uid='owner-a'`).run(), /erasure-not-complete/);
+      WHERE uid='owner-a'`).run(), /erasure-not-complete|consent-reaccept-fenced/);
     assert.equal(count(f, 'sync_documents', 'owner-a'), 1);
     assert.equal(count(f, 'cloud_account_keys', 'owner-a'), 1);
     assert.equal(count(f, 'sync_replicas', 'owner-a'), 0);

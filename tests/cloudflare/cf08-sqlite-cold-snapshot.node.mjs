@@ -19,7 +19,7 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
       recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed', generation=3");
       const appMigrations = addRealD1ProviderMetadata(app.sqlite, '../../cloudflare/api/migrations/');
       const recoveryMigrations = addRealD1ProviderMetadata(recovery.sqlite, '../../cloudflare/recovery/migrations/');
-      assert.equal(appMigrations, 23);
+      assert.equal(appMigrations, 24);
       assert.equal(recoveryMigrations, 5);
       app.sqlite.prepare('VACUUM INTO ?').run(applicationPath);
       recovery.sqlite.prepare('VACUUM INTO ?').run(recoveryPath);
@@ -137,7 +137,7 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
       const absentMigration = join(dir, 'missing-migration.sqlite');
       copyFileSync(applicationPath, absentMigration);
       const missing = new DatabaseSync(absentMigration);
-      try { missing.exec('DELETE FROM d1_migrations WHERE id = 23'); }
+      try { missing.exec('DELETE FROM d1_migrations WHERE id = 24'); }
       finally { missing.close(); }
       assert.throws(() => inspectOfflineRecoverySqlitePair({
         ...opts, applicationPath: absentMigration, expectedGeneration: '5',
