@@ -1,11 +1,8 @@
-# CF-06 — candidato Worker di cancellazione sanitaria
+# CF-06 — Worker di cancellazione sanitaria e account
 
-> CF-06 #1404/#1405: moduli candidati account deletion e inattività integrati, con ingresso account application-only candidato, non distribuito/schedulato. Schema applicativo, recovery, Worker e scheduler sono gate distinti; per il checkpoint di rilascio documentato consultare la [guida corrente](../../docs/operations/current-guide.md), con readback aggiornato del ledger sul provider prima di operare. Il runner account deve provare cleanup owner-scoped (incluso marker attività), floor indipendente e Kinde-last con ACK/readback esatti. Vedere la [guida CF-06](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md) e il [contratto account](../../.agents/rules/account-cf06-erasure.md).
+> CF-06 #1404/#1405: moduli account deletion e inattività integrati; il percorso `production-lifecycle` è configurato sul Worker privato dal 11/12/2026. Schema applicativo, recovery, Worker e scheduler sono gate distinti; per il checkpoint di rilascio documentato consultare la [guida corrente](../../docs/operations/current-guide.md), con readback aggiornato del ledger sul provider prima di operare. Il runner account deve provare cleanup owner-scoped (incluso marker attività), floor indipendente e Kinde-last con ACK/readback esatti. Vedere la [guida CF-06](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md) e il [contratto account](../../.agents/rules/account-cf06-erasure.md).
 
-**Stato:** configurazione candidata **non distribuita e non schedulata**.
-Questo manifesto prepara il Worker `health-erasure-worker.mjs` ai test di
-compilazione isolata, ma **non** lo attiva su Cloudflare né concede il GO per
-cron, account deletion o inattività.
+**Stato:** runner Production privato, cinque flag e tre cron configurati e riletti l'11/12/2026; l'avanzamento dello scheduler account non prova cancellazione completa. Il manifesto `wrangler.isolated.jsonc` resta inerte: la configurazione operativa e il relativo mandato sono esterni. Consultare il runbook CF-06 per readback, policy, limiti delle prove e sospensione; non ripetere il provisioning.
 
 La conferma manuale candidata in `kinde-manual-erasure-confirmation.mjs`
 compone il callback Kinde monouso con intento e deny nelle due D1, vincolata
@@ -54,7 +51,7 @@ dal runner, senza ritentare il callback OAuth consumato.
   assegnare una lane o toccare il DB applicativo. La ripresa dopo restore
   richiede nuova verifica operativa della continuità e del pin autorizzato;
   la sola coincidenza numerica non prova la quiescenza cross-D1.
-  Nessuna variabile o cron è attivata.
+  Il manifesto non abilita variabili o cron; la configurazione live è distinta.
   Il test sintetico CF-06 inietta un errore D1 persistente dopo ciascuna
   delle 19 operazioni della fixture di enqueue (entrambe le D1): nessun tick
   fallito restituisce conferma, la decisione già committata non si duplica e
