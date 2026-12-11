@@ -880,3 +880,95 @@ void test('current application D1 denies accepted erasure decisions after isolat
   // no current witness. This test proves neither two-database loss recovery
   // nor safety inside the incomplete cross-D1 decision interval.
 });
+
+void test('fitness v2 preserves an independent erasure block and can reconcile a rejected application commit', async (t) => {
+  const issuer = 'https://synthetic-kinde.example';
+  const subjects = ['kp_pending_health', 'kp_pending_account', 'kp_pending_control'];
+  const owners = await Promise.all(subjects.map(subject => deriveKindeOwnerId(issuer, subject)));
+  const [healthOwner, accountOwner, unaffectedOwner] = owners;
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(32).fill(13), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const enroll = createKindeErasureTargetWriter(createKindeErasureTargetCodec({ issuer, keyId: 'fixture-v1', key }));
+  const f = await createCloudKeyHttpFixture(owners);
+  t.after(() => f.close());
+
+  Object.assign(f.gateEnv, {
+    CF07_PUBLIC_FITNESS_ACCESS: 'enabled', CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
+    CF06_RECOVERY_GENERATION: '2', RECOVERY_DB: f.recoveryDb,
+  });
+  f.env.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
+  const gateway = {
+    APP_ORIGIN: ORIGIN,
+    D1_API: { fetch: request => api.fetch(request, f.env) },
+  };
+  function through(owner, route, body) {
+    const session = f.sessions.get(owner);
+    return routePublicFitnessFirstPartyApi(new Request(ORIGIN + route, {
+      method: 'POST',
+      headers: {
+        origin: ORIGIN, 'sec-fetch-site': 'same-origin',
+        cookie: session.cookies, 'x-csrf-token': session.csrf,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }), gateway);
+  }
+  for (const [i, owner] of owners.entries()) {
+    await enroll(f.db, { uid: owner, subject: subjects[i], authEpoch: 1 });
+    assert.equal((await through(owner, '/v1/consent/initial', ACCEPT)).status, 200);
+    assert.equal((await through(owner, SYNC)).status, 200);
+    assert.equal((await through(owner, '/v1/sync/control', {})).status, 200);
+    seedReplica(f, owner);
+  }
+
+  f.sqlite.exec(`
+    CREATE TRIGGER synthetic_reject_health_job BEFORE INSERT ON health_erasure_jobs
+      BEGIN SELECT RAISE(ABORT, 'synthetic health commit failure'); END;
+    CREATE TRIGGER synthetic_reject_account_request BEFORE INSERT ON kinde_account_erasure_requests
+      BEGIN SELECT RAISE(ABORT, 'synthetic account commit failure'); END;
+  `);
+  const withdrawal = { action: 'withdraw', expectedRevision: 1, confirmsErasure: true };
+  const failedWithdrawal = await through(healthOwner, '/v1/consent/withdraw', withdrawal);
+  assert.equal(failedWithdrawal.status, 503);
+  assert.equal(f.count('health_erasure_jobs', healthOwner), 0);
+  assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects WHERE uid=?').get(healthOwner).status, 'active');
+  assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences WHERE uid=?').get(healthOwner).status, 'blocked');
+
+  const token = f.sessions.get(accountOwner).cookies.split('; ')[0].split('=')[1];
+  const intent = await recordKindeAccountErasureIntent(f.db, {
+    uid: accountOwner, authEpoch: 1, sessionHash: createHash('sha256').update(token).digest('hex'),
+    receiptHash: 'b'.repeat(64), authenticatedAtMs: Math.floor(Date.now() / 1000) * 1000,
+  });
+  assert.ok(intent);
+  await assert.rejects(acceptKindeAccountErasure(f.db, f.recoveryDb, intent, 2), /kinde-erasure-request-unavailable/);
+  assert.equal(f.count('kinde_account_erasure_intents', accountOwner), 1);
+  assert.equal(f.count('kinde_account_erasure_requests', accountOwner), 0);
+  assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(accountOwner).status, 'active');
+  assert.equal(f.registry.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials WHERE uid=?')
+    .get(accountOwner).n, 1);
+
+  const batch = commitBody('batch000000009903');
+  for (const owner of [healthOwner, accountOwner]) {
+    assert.equal((await through(owner, SYNC)).status, 503);
+    assert.equal((await through(owner, '/v1/sync/control', {})).status, 503);
+    assert.equal((await through(owner, '/v1/sync/commit', batch)).status, 503);
+    assert.equal(f.count('cloud_key_issuance', owner), 1);
+    assert.equal(f.count('sync_documents', owner), 0);
+    assert.equal(f.count('sync_receipts', owner), 0);
+  }
+  assert.equal((await through(unaffectedOwner, '/v1/sync/commit', batch)).status, 200);
+  assert.equal(f.count('sync_receipts', unaffectedOwner), 1);
+
+  f.sqlite.exec('DROP TRIGGER synthetic_reject_health_job; DROP TRIGGER synthetic_reject_account_request;');
+  f.env.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
+  f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
+  assert.equal((await through(unaffectedOwner, '/v1/sync/control', {})).status, 503);
+  const retried = await through(healthOwner, '/v1/consent/withdraw', withdrawal);
+  assert.equal(retried.status, 200);
+  assert.equal((await retried.json()).deletionStatus, 'pending');
+  assert.equal(await acceptKindeAccountErasure(f.db, f.recoveryDb, intent, 2), true);
+  assert.equal(f.count('health_erasure_jobs', healthOwner), 1);
+  assert.equal(f.count('kinde_account_erasure_intents', accountOwner), 1);
+  assert.equal(f.count('kinde_account_erasure_requests', accountOwner), 1);
+  assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects WHERE uid=?').get(healthOwner).status, 'withdrawn');
+  assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(accountOwner).status, 'disabled');
+});
