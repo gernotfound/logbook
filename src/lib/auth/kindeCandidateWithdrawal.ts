@@ -50,6 +50,23 @@ function originalConsentingPrincipal(expected: Readonly<Principal>): boolean {
         && Number.isSafeInteger(expected.fenceEpoch) && expected.fenceEpoch >= 1;
 }
 
+async function readWithdrawalIdentityRevision(
+    expected: Principal, send: typeof fetch, current: () => boolean,
+    browserCookies: () => string, allowTerminal = false,
+): Promise<number> {
+    const identity = await readKindeCandidateIdentity({
+        send, stillCurrent: current, browserCookies,
+    });
+    if (!current() || identity.kind === 'signed-out'
+        || identity.principal.uid !== expected.uid
+        || identity.principal.fenceEpoch !== expected.fenceEpoch
+        || (identity.principal.healthConsentRevision !== 1
+            && !(allowTerminal && identity.principal.healthConsentRevision === 2))) {
+        throw new KindeCandidateBoundaryError();
+    }
+    return identity.principal.healthConsentRevision;
+}
+
 /**
  * Rights and revocation remain available if email verification was lost AFTER
  * the original acceptance. The fitness reader intentionally rejects that
@@ -60,19 +77,9 @@ async function readWithdrawalState(
     expected: Principal, send: typeof fetch, current: () => boolean,
     browserCookies: () => string, csrf: string, allowTerminal = false,
 ): Promise<TrustedWithdrawalState> {
-    const confirmIdentity = async () => {
-        const identity = await readKindeCandidateIdentity({
-            send, stillCurrent: current, browserCookies,
-        });
-        if (!current() || identity.kind === 'signed-out'
-            || identity.principal.uid !== expected.uid
-            || identity.principal.fenceEpoch !== expected.fenceEpoch
-            || (identity.principal.healthConsentRevision !== 1
-                && !(allowTerminal && identity.principal.healthConsentRevision === 2))) {
-            throw new KindeCandidateBoundaryError();
-        }
-        return identity.principal.healthConsentRevision;
-    };
+    const confirmIdentity = () => readWithdrawalIdentityRevision(
+        expected, send, current, browserCookies, allowTerminal,
+    );
     const identityRevision = await confirmIdentity();
     let response: Response;
     try {
@@ -129,15 +136,17 @@ async function readWithdrawalState(
  * Candidate-only revocation. The caller must offer export before invoking it.
  * A staged marker fences fitness before any network preflight. It proves no
  * withdrawal POST has been attempted, unlike pending:1 (ambiguous after a
- * failed/unknown send). Only an explicit renewed action may send a staged
- * decision; neither a lost reply nor a session change reopens fitness.
+ * failed/unknown send). A pending intent can resume only through a distinct,
+ * freshly confirmed action against the same owner and original revision.
+ * Neither a lost reply nor a session change reopens fitness.
  * A verified receipt proves a queued erasure, never its completion or purge.
  */
 export async function withdrawKindeCandidateHealthConsent({
-    confirmsErasure, expected, stillCurrent, send = fetch,
+    confirmsErasure, resumePending = false, expected, stillCurrent, send = fetch,
     browserCookies = () => document.cookie,
 }: {
     confirmsErasure: boolean;
+    resumePending?: boolean;
     expected: Readonly<Principal>;
     stillCurrent: () => boolean;
     send?: typeof fetch;
@@ -161,8 +170,10 @@ export async function withdrawKindeCandidateHealthConsent({
     // consent POST. Preserve the negative decision locally but do not send.
     if (typeof navigator === 'undefined' || typeof navigator.locks?.request !== 'function') {
         const previous = readBrowserValueStrict(marker);
-        if (previous !== null && previous !== 'staged:1') throw new KindeCandidateBoundaryError();
-        if (previous === null) writeBrowserValue(marker, 'staged:1');
+        if (!resumePending) {
+            if (previous !== null && previous !== 'staged:1') throw new KindeCandidateBoundaryError();
+            if (previous === null) writeBrowserValue(marker, 'staged:1');
+        }
         check();
         throw new KindeCandidateBoundaryError();
     }
@@ -174,25 +185,30 @@ export async function withdrawKindeCandidateHealthConsent({
             { mode: 'exclusive', ifAvailable: true }, async lock => {
         if (!lock) throw new KindeCandidateBoundaryError();
         // Persist the user's negative decision before any network dependency.
-        // A staged intent is the only resumable state: no destructive POST has
-        // been attempted. Pending/withdrawn/unknown states must never be resent.
         const previous = readBrowserValueStrict(marker);
-        if (previous !== null && previous !== 'staged:1') throw new KindeCandidateBoundaryError();
-        if (previous === null) writeBrowserValue(marker, 'staged:1');
-        check();
-        if (readBrowserValueStrict(marker) !== 'staged:1') throw new KindeCandidateBoundaryError();
-
-        const status = await readWithdrawalState(
-            expected, send, current, browserCookies, fence.csrfToken,
-        );
-        check();
-        if (status !== 'active' || readBrowserValueStrict(marker) !== 'staged:1') {
-            throw new KindeCandidateBoundaryError();
+        if (resumePending) {
+            if (previous !== 'pending:1') throw new KindeCandidateBoundaryError();
+            // The first request may have blocked Recovery before the primary
+            // job was inserted. Consent status can then fail closed, but the
+            // withdrawal endpoint can reconcile the exact original revision.
+            // A fresh explicit confirmation and the current identity (not a
+            // cached consent or a mere network error) are required.
+            await readWithdrawalIdentityRevision(expected, send, current, browserCookies);
+        } else {
+            if (previous !== null && previous !== 'staged:1') throw new KindeCandidateBoundaryError();
+            if (previous === null) writeBrowserValue(marker, 'staged:1');
+            check();
+            if (readBrowserValueStrict(marker) !== 'staged:1') throw new KindeCandidateBoundaryError();
+            const status = await readWithdrawalState(
+                expected, send, current, browserCookies, fence.csrfToken,
+            );
+            check();
+            if (status !== 'active' || readBrowserValueStrict(marker) !== 'staged:1') {
+                throw new KindeCandidateBoundaryError();
+            }
+            // Transition to ambiguous BEFORE invoking fetch.
+            writeBrowserValue(marker, 'pending:1');
         }
-
-        // Transition to ambiguous BEFORE invoking fetch. A crash or lost reply
-        // after this point must never license another destructive POST.
-        writeBrowserValue(marker, 'pending:1');
         check();
         if (readBrowserValueStrict(marker) !== 'pending:1') throw new KindeCandidateBoundaryError();
 
@@ -239,7 +255,7 @@ export async function withdrawKindeCandidateHealthConsent({
     } catch (error) {
         // A rejected lock request may never run its callback. Do not lose the
         // confirmed local decision when it failed before staging or network.
-        if (current() && readBrowserValueStrict(marker) === null) {
+        if (!resumePending && current() && readBrowserValueStrict(marker) === null) {
             writeBrowserValue(marker, 'staged:1');
         }
         throw error;

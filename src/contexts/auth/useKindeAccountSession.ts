@@ -84,7 +84,21 @@ export function useKindeAccountSession({
                 });
                 return;
             }
-            const access = await readKindeCandidateAccess({ stillCurrent: session.stillCurrent });
+            let access;
+            try {
+                access = await readKindeCandidateAccess({ stillCurrent: session.stillCurrent });
+            } catch (error) {
+                if (!candidatePreparationEnabled || !candidateLifecycleEnabled
+                    || principal.healthConsentRevision !== 1
+                    || (error instanceof KindeCandidateBoundaryError && error.status === 429)) throw error;
+                const { readKindeCandidateWithdrawalMarker } = await import('../../lib/auth/kindeCandidateWithdrawal');
+                if (!session.stillCurrent() || readKindeCandidateWithdrawalMarker(principal.uid) !== 'pending') throw error;
+                // Identity was verified, but a pending withdrawal can make
+                // the consent read fail closed. Keep only recovery actions
+                // reachable; do not publish a consent or fitness grant.
+                publish({ phase: 'withdrawal-pending', generation: token, principal });
+                return;
+            }
             if (!current()) return;
             if (!session.stillCurrent() || access.kind === 'signed-out'
                 || access.principal.uid !== principal.uid
@@ -106,7 +120,7 @@ export function useKindeAccountSession({
                     rateLimited: error instanceof KindeCandidateBoundaryError && error.status === 429 });
             }
         }
-    }, [guestArchivePresent, identityOnly, publish]);
+    }, [guestArchivePresent, identityOnly, candidatePreparationEnabled, candidateLifecycleEnabled, publish]);
 
     useEffect(() => {
         mounted.current = true;

@@ -12,14 +12,17 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
      * Destructive Kinde consent withdrawal remains behind a second,
      * explicit candidate lifecycle flag. The caller must have shown the
      * optional pre-withdrawal export before requesting confirmation.
-     * A lost response leaves the durable local marker pending; no retry
-     * of the POST occurs from either this action or the reconciler.
+     * A lost response leaves the durable local marker pending. Only a
+     * distinct explicit confirmation can resume that same revision; the
+     * reconciler never sends a withdrawal POST.
      */
-    const withdrawCandidateConsent = async (confirmsErasure: boolean):
+    const withdrawCandidateConsent = async (confirmsErasure: boolean, resumePending = false):
         Promise<Awaited<ReturnType<typeof withdrawKindeCandidateHealthConsent>>> => {
         if (!confirmsErasure || identityOnly || !candidatePreparationEnabled
             || !candidateLifecycleEnabled || !canAct()
-            || (view.phase !== 'consent-confirmed' && view.phase !== 'email-unverified')
+            || (view.phase !== 'consent-confirmed' && view.phase !== 'email-unverified'
+                && !(resumePending && (view.phase === 'consent-suspended'
+                    || view.phase === 'withdrawal-pending')))
             || view.principal.healthConsentRevision !== 1) {
             throw new KindeCandidateBoundaryError();
         }
@@ -36,6 +39,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
             if (!current()) throw new KindeCandidateBoundaryError();
             const proof = await withdraw({
                 confirmsErasure: true, expected, stillCurrent: current,
+                ...(resumePending ? { resumePending: true } : {}),
             });
             if (!current()) throw new KindeCandidateBoundaryError();
             // A verified withdrawal receipt does not prove that the erasure
@@ -49,7 +53,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
         Promise<Awaited<ReturnType<typeof reconcileKindeCandidateWithdrawal>>> => {
         if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
             || !canAct() || !('principal' in view)
-            || !['consent-confirmed', 'consent-suspended', 'email-unverified'].includes(view.phase)
+            || !['consent-confirmed', 'consent-suspended', 'email-unverified', 'withdrawal-pending'].includes(view.phase)
             // Revision 2 is a terminal, read-only status observation. Only a
             // pre-existing local withdrawal marker can be reconciled; there
             // is no new revocation POST or fitness grant in this phase.

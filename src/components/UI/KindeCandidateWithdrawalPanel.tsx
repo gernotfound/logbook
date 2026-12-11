@@ -11,8 +11,9 @@ type Phase = 'idle' | 'working' | 'pending' | 'confirmed' | 'error';
 /**
  * The optional backup is offered before an irreversible consent decision.
  * A staged offline intent may be sent only with renewed explicit confirmation.
- * Once the POST becomes ambiguous (pending), the UI permits only read-only
- * reconciliation; no retry or loss of the owner-scoped local denial.
+ * Once the POST becomes ambiguous (pending), read-only reconciliation
+ * remains available. Resuming the same revocation requires a new explicit
+ * confirmation; the owner-scoped local denial is never cleared.
  */
 export function KindeCandidateWithdrawalPanel({
     session, allowBackup = true, allowWithdrawal = true,
@@ -25,7 +26,7 @@ export function KindeCandidateWithdrawalPanel({
     const [marker, setMarker] = useState<KindeCandidateWithdrawalMarker>(
         () => readKindeCandidateWithdrawalMarker(uid),
     );
-    const [confirmedErasure, setConfirmedErasure] = useState(false);
+    const [confirmedMarker, setConfirmedMarker] = useState<KindeCandidateWithdrawalMarker | null>(null);
     const [phase, setPhase] = useState<Phase>('idle');
     const [localPurge, setLocalPurge] = useState<'idle' | 'working' | 'complete' | 'error'>('idle');
     const busy = useRef(false);
@@ -44,11 +45,15 @@ export function KindeCandidateWithdrawalPanel({
         };
     }, [uid]);
 
+    const canResume = marker === 'pending' && 'principal' in session.view
+        && session.view.principal.healthConsentRevision === 1;
+    const canConfirm = canResume || (allowWithdrawal && (marker === 'none' || marker === 'staged'));
     const tryWithdraw = () => {
-        if (!allowWithdrawal || busy.current || session.busy || (marker !== 'none' && marker !== 'staged') || !confirmedErasure) return;
+        if (!canConfirm || busy.current || session.busy || confirmedMarker !== marker) return;
         busy.current = true;
+        setConfirmedMarker(null);
         setPhase('working');
-        void session.withdrawCandidateConsent(true).then(() => {
+        void session.withdrawCandidateConsent(true, canResume).then(() => {
             if (mounted.current) {
                 setMarker(readKindeCandidateWithdrawalMarker(uid));
                 setPhase('confirmed');
@@ -108,18 +113,19 @@ export function KindeCandidateWithdrawalPanel({
                 <p>Il clic sul download non dimostra che il file sia stato
                     conservato: verifica personalmente la copia, se la desideri,
                     prima di avviare la cancellazione.</p>
-                {allowWithdrawal && (marker === 'none' || marker === 'staged') && phase !== 'confirmed' && (
+                {canConfirm && phase !== 'confirmed' && (
                     <>
                         <label>
-                            <input type="checkbox" checked={confirmedErasure}
+                            <input type="checkbox" checked={confirmedMarker === marker}
                                 disabled={inFlight}
-                                onChange={event => setConfirmedErasure(event.target.checked)} />
+                                onChange={event => setConfirmedMarker(event.target.checked ? marker : null)} />
                             Confermo di voler revocare il consenso e avviare la cancellazione dei dati sanitari cloud.
                         </label>
                         <button type="button" className="btn btn-danger"
-                            disabled={!confirmedErasure || inFlight}
+                            disabled={confirmedMarker !== marker || inFlight}
                             onClick={tryWithdraw}>
-                            {marker === 'staged' ? 'Conferma e invia la revoca salvata' : 'Revoca consenso e avvia cancellazione'}
+                            {marker === 'pending' ? 'Conferma e completa la revoca'
+                                : marker === 'staged' ? 'Conferma e invia la revoca salvata' : 'Revoca consenso e avvia cancellazione'}
                         </button>
                     </>
                 )}
@@ -137,7 +143,7 @@ export function KindeCandidateWithdrawalPanel({
                     <>
                         <p role="status">{terminalErasure
                             ? 'La cancellazione sanitaria è attestata dal server. Verifica la revoca locale senza inviare altre richieste di cancellazione.'
-                            : 'Revoca in verifica. La risposta può essere andata persa o il job di cancellazione può essere già iniziato. Non invieremo una seconda richiesta di revoca.'}</p>
+                            : 'Revoca in verifica. La risposta può essere andata persa o il job di cancellazione può essere già iniziato. Puoi verificarne lo stato oppure confermare di nuovo la stessa revoca, se disponibile. Nessun invio automatico.'}</p>
                         <button type="button" className="btn"
                             disabled={inFlight} onClick={reconcile}>
                             Verifica stato della revoca

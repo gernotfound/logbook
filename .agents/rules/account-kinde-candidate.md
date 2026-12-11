@@ -751,18 +751,16 @@ questo opt-in, l'entry **non raccoglie un nuovo consenso sanitario**, **non mont
 esplicito anche con consenso D1 verificato, sia con sessione condivisa
 sia con entry autonoma. Il `KindeAccountSessionProvider` pubblico
 rimane identity-only e non monta tali azioni. Il componente
-`KindeCandidateWithdrawalPanel` nella vista `consent-suspended` è solo
-riconciliazione read-only quando esiste un marker pendente, anche dopo
-reload: non mostra una seconda azione distruttiva. Nel consenso attivo
+`KindeCandidateWithdrawalPanel` nella vista `consent-suspended` offre riconciliazione read-only e, soltanto con marker pending e revisione 1, una distinta conferma per completare la stessa revoca. La vista withdrawal-pending conserva la sola identità verificata quando lo status consenso non è disponibile dopo un invio ambiguo, senza montare il fitness. Nel consenso attivo
 contiene l'offerta volontaria
 di backup seguita da conferma esplicita della cancellazione; un
 cambio marker anche da un'altra scheda sopprime il backup e la
 richiesta distruttiva. Il marker `staged:1` viene salvato prima del preflight HTTP e blocca
 il fitness anche offline, senza attestare l'invio della revoca;
-la UI offre una nuova conferma esplicita soltanto per tale marker.
+la UI offre una nuova conferma esplicita per inviare tale marker.
 Il marker `pending:1` (POST potenzialmente inviato) non viene
 cancellato né convertito in successo dal solo client, né reinviato
-dopo timeout o reload. Il boundary di invio usa Web Locks esclusivi
+automaticamente dopo timeout o reload. Una nuova conferma distinta consente la ripresa idempotente della stessa revoca, con marker, identità e revisione verificati secondo CF-05. Il boundary di invio usa Web Locks esclusivi
 per owner per serializzare le schede durante preflight, POST e readback.
 La conferma concorrente non entra in coda (`ifAvailable:true`): il
 recupero dopo un preflight fallito richiede un gesto successivo;

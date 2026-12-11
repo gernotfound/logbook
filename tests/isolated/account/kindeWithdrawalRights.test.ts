@@ -417,6 +417,10 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
                 kind: 'consent-suspended', status: 'withdrawn',
                 principal: { uid, fenceEpoch: 1, healthConsentRevision: 2 },
             });
+            await expect(withdrawKindeCandidateHealthConsent({
+                ...client, expected, confirmsErasure: true, resumePending: true,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(destructivePosts).toBe(1);
             await expect(reconcileKindeCandidateWithdrawal({ ...client, expected }))
                 .resolves.toEqual({ kind: 'withdrawal-proven' });
             expect(readKindeCandidateWithdrawalMarker(uid)).toBe('withdrawn');
@@ -511,6 +515,103 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
         } finally {
             fixture.close();
         }
+    });
+
+    it.each(['before-send', 'blocked-recovery', 'after-commit'] as const)(
+        'resumes only a newly confirmed pending withdrawal (%s), preserving one job and the deny',
+        async failure => {
+            const other = 'k_' + 'B'.repeat(43);
+            const fixture = await createCloudKeyHttpFixture([uid, other]);
+            try {
+                await fixture.consent(uid);
+                await fixture.consent(other);
+                const client = browser(fixture);
+                let sends = 0;
+                if (failure === 'blocked-recovery') {
+                    fixture.sqlite.exec(`CREATE TRIGGER synthetic_reject_withdrawal
+                        BEFORE INSERT ON health_erasure_jobs
+                        BEGIN SELECT RAISE(ABORT, 'synthetic commit failure'); END`);
+                }
+                const interrupted: typeof fetch = async (input, init) => {
+                    if (String(input) !== '/v1/consent/withdraw') return client.send(input, init);
+                    sends += 1;
+                    if (failure === 'before-send') throw new TypeError('not delivered');
+                    const response = await client.send(input, init);
+                    if (failure === 'after-commit') {
+                        expect(response.status).toBe(200);
+                        throw new TypeError('reply lost');
+                    }
+                    expect(response.status).toBe(503);
+                    return response;
+                };
+                await expect(withdrawKindeCandidateHealthConsent({
+                    ...client, send: interrupted, expected, confirmsErasure: true,
+                })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(readKindeCandidateWithdrawalMarker(uid)).toBe('pending');
+                const priorJob = fixture.sqlite.prepare('SELECT * FROM health_erasure_jobs WHERE uid=?').get(uid);
+                expect(Boolean(priorJob)).toBe(failure === 'after-commit');
+                if (failure === 'blocked-recovery') {
+                    expect(fixture.registry.prepare('SELECT status FROM recovery_owner_fences WHERE uid=?').get(uid))
+                        .toMatchObject({ status: 'blocked' });
+                    expect((await fixture.call(uid, '/v1/consent/status')).response.status).toBe(503);
+                    fixture.sqlite.exec('DROP TRIGGER synthetic_reject_withdrawal');
+                }
+                await expect(withdrawKindeCandidateHealthConsent({
+                    ...client, send: interrupted, expected, confirmsErasure: true,
+                })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(sends).toBe(1);
+                expect(isKindeAccountLocalFitnessClear(owner, 1)).toBe(false);
+
+                const resumed = browser(fixture, (path, response) => {
+                    if (path === '/v1/consent/withdraw') sends += 1;
+                    return response;
+                });
+                await expect(withdrawKindeCandidateHealthConsent({
+                    ...resumed, expected, confirmsErasure: true, resumePending: true,
+                })).resolves.toEqual({ kind: 'withdrawal-recorded', deletionStatus: 'pending' });
+                expect(sends).toBe(2);
+                expect(fixture.count('health_erasure_jobs', uid)).toBe(1);
+                if (priorJob) expect(fixture.sqlite.prepare('SELECT * FROM health_erasure_jobs WHERE uid=?').get(uid))
+                    .toEqual(priorJob);
+                expect(readKindeCandidateWithdrawalMarker(uid)).toBe('withdrawn');
+                expect(isKindeAccountLocalFitnessClear(owner, 1)).toBe(false);
+                expect((await fixture.call(uid, '/v1/cloud-key/sync')).response.status).not.toBe(200);
+                expect(fixture.count('health_erasure_jobs', other)).toBe(0);
+                expect((await fixture.call(other, '/v1/cloud-key/sync')).response.status).toBe(200);
+                await expect(withdrawKindeCandidateHealthConsent({
+                    ...resumed, expected, confirmsErasure: true, resumePending: true,
+                })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(sends).toBe(2);
+            } finally { fixture.close(); }
+        },
+    );
+
+    it('does not resume a pending withdrawal after the identity or marker changes', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            localStorage.setItem(marker, 'pending:1');
+            const client = browser(fixture);
+            const paths: string[] = [];
+            const send: typeof fetch = async (input, init) => {
+                paths.push(String(input));
+                const response = await client.send(input, init);
+                localStorage.setItem(marker, 'withdrawn');
+                return response;
+            };
+            await expect(withdrawKindeCandidateHealthConsent({
+                ...client, send, expected, confirmsErasure: true, resumePending: true,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(paths).not.toContain('/v1/consent/withdraw');
+            expect(fixture.count('health_erasure_jobs', uid)).toBe(0);
+            localStorage.setItem(marker, 'pending:1');
+            await expect(withdrawKindeCandidateHealthConsent({
+                ...client, expected: { ...expected, fenceEpoch: 2 },
+                confirmsErasure: true, resumePending: true,
+            })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(fixture.count('health_erasure_jobs', uid)).toBe(0);
+            expect(readKindeCandidateWithdrawalMarker(uid)).toBe('pending');
+        } finally { fixture.close(); }
     });
 
     it('refuses missing, malformed and cross-owner pending markers before network access', async () => {

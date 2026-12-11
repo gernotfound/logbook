@@ -33,6 +33,7 @@ const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required'
     'consent-confirmed': 'Identità e consenso verificati. I dati rimangono bloccati finché archivio e sincronizzazione Kinde non saranno attivati e collaudati.',
     'legal-update-required': 'Le versioni dei documenti legali non sono più attuali. Le funzioni fitness restano bloccate.',
     'consent-suspended': 'Il consenso è revocato o la cancellazione è in corso. Le funzioni fitness sono sospese.',
+    'withdrawal-pending': 'La revoca è salvata sul dispositivo, ma lo stato cloud non è ancora verificabile. Le funzioni fitness restano sospese.',
     unavailable: 'Impossibile verificare la sessione in modo sicuro. Nessun dato è stato sbloccato.',
 };
 
@@ -278,7 +279,7 @@ function KindeAccountEntryView({
                     </Suspense>
                 )}
             {candidateEnabled && candidateLifecycleEnabled
-                && phase === 'consent-suspended' && 'principal' in view
+                && (phase === 'consent-suspended' || phase === 'withdrawal-pending') && 'principal' in view
                 && (view.principal.healthConsentRevision === 1 || view.principal.healthConsentRevision === 2) && (
                     <Suspense fallback={<p role="status">Caricamento stato della revoca…</p>}>
                         <KindeCandidateWithdrawalPanel key={String(view.generation) + ':' + view.principal.uid
@@ -335,7 +336,7 @@ function CandidateGuestModeRecoveryBoundary({
     const phase = session.view.phase;
     if (candidateMode !== 'fitness'
         || phase === 'consent-confirmed' || phase === 'consent-suspended'
-        || phase === 'legal-update-required' || phase === 'guest-blocked') {
+        || phase === 'legal-update-required' || phase === 'withdrawal-pending' || phase === 'guest-blocked') {
         return <>{children}</>;
     }
     let pending = false;

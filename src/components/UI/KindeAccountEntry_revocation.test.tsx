@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { A, REPLACEMENT_CSRF, browserWitness, principal, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
-import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
+import { KindeCandidateBoundaryError, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { prepareKindeCandidatePortableBackupJson } from '../../lib/auth/kindeCandidatePortableBackup';
@@ -174,6 +174,39 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Verifica stato della revoca' }));
         await waitFor(() => expect(reconcileKindeCandidateWithdrawal).toHaveBeenCalledTimes(2));
         expect(withdrawKindeCandidateHealthConsent).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps only withdrawal recovery available when consent status is unavailable after a pending decision', async () => {
+        localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'pending:1');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockRejectedValue(new KindeCandidateBoundaryError(503));
+        vi.mocked(withdrawKindeCandidateHealthConsent).mockImplementationOnce(async () => {
+            localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'withdrawn');
+            vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+                kind: 'consent-suspended', principal: confirmed.principal, status: 'withdrawn',
+            });
+            return { kind: 'withdrawal-recorded', deletionStatus: 'pending' };
+        });
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
+        const resume = await screen.findByRole('button', { name: 'Conferma e completa la revoca' });
+        expect(resume).toHaveProperty('disabled', true);
+        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Prepara backup JSON' })).toBeNull();
+        expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica stato della revoca' }));
+        await waitFor(() => expect(reconcileKindeCandidateWithdrawal).toHaveBeenCalledOnce());
+        expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler revocare/ }));
+        fireEvent.click(resume);
+        await waitFor(() => expect(withdrawKindeCandidateHealthConsent).toHaveBeenCalledOnce());
+        expect(withdrawKindeCandidateHealthConsent).toHaveBeenCalledWith({
+            confirmsErasure: true, resumePending: true,
+            expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
+            stillCurrent: expect.any(Function),
+        });
+        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
     });
 
     it('denies withdrawal on corrupted owner marker and in public identity-only mode', async () => {
