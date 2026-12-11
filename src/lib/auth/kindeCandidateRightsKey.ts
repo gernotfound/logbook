@@ -1,3 +1,4 @@
+import { isActiveConsentRevision } from './kindeConsentRevision';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
 } from './kindeCandidateClient';
@@ -5,7 +6,7 @@ import { readKindeCandidateIdentity } from './kindeCandidateIdentity';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 
-type Expected = { uid: string; fenceEpoch: number; healthConsentRevision: 1 };
+type Expected = { uid: string; fenceEpoch: number; healthConsentRevision: number };
 
 /**
  * An existing ADK may be read for rights after withdrawal, without granting
@@ -27,7 +28,7 @@ export async function withKindeCandidateRightsKey<T>({
     send?: typeof fetch;
     browserCookies?: () => string;
 }): Promise<T> {
-    if (expected?.healthConsentRevision !== 1
+    if (!isActiveConsentRevision(expected?.healthConsentRevision)
         || typeof expected.uid !== 'string' || !/^k_[A-Za-z0-9_-]{43}$/.test(expected.uid)
         || !Number.isSafeInteger(expected.fenceEpoch) || expected.fenceEpoch < 1
         || typeof consumeKey !== 'function') throw new KindeCandidateBoundaryError();
@@ -47,7 +48,7 @@ export async function withKindeCandidateRightsKey<T>({
         if (identity.kind === 'signed-out'
             || identity.principal.uid !== expected.uid
             || identity.principal.fenceEpoch !== expected.fenceEpoch
-            || identity.principal.healthConsentRevision !== 1) {
+            || identity.principal.healthConsentRevision !== expected.healthConsentRevision) {
             throw new KindeCandidateBoundaryError();
         }
     };
@@ -56,7 +57,7 @@ export async function withKindeCandidateRightsKey<T>({
     let key: Uint8Array | undefined;
     try {
         key = await acquireCloudflareAccountKeyCandidate({
-            expected: { uid: expected.uid, fenceEpoch: expected.fenceEpoch, consentRevision: 1 },
+            expected: { uid: expected.uid, fenceEpoch: expected.fenceEpoch, consentRevision: expected.healthConsentRevision },
             purpose: 'rights-export', stillCurrent: current,
             csrfToken: () => fence.csrfToken, send,
         });

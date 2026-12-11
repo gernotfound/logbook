@@ -160,3 +160,7 @@ La PR conserva diff, SHA, CI e prove del singolo intervento. Una chat coordina g
 | Recovery e cancellazione | [Recovery D1](cloudflare-d1-recovery.md), [rollout sui Worker](cf03-recovery-identity-rollout.md) e [CF-06](../../.agents/rules/account-cf06-erasure.md) |
 | Quote e capacità | [Gate Free B1–B5 e decisione GO (#1063)](https://github.com/gernotfound/logbook/issues/1063) e readback provider |
 | Provenienza di una prova datata | Cronologia Git/PR, [registro servizi](external-services-register.md) e riferimenti storici della guida |
+
+## SEC-3 — ciclo consenso rinnovato (candidato, non distribuito)
+
+PR [#1802](https://github.com/gernotfound/logbook/pull/1802): backend multi-generazione con prove immutabili, nuove chiavi e revoche successive; client candidato con nuova autenticazione e preparazione esplicita del nuovo archivio device. Il pubblico resta identity-only. I nuovi schemi applicativi 0024/0025 e Recovery 0006 richiedono un preflight e GO puntuale prima delle scritture Production, verifica del ledger e rilascio coordinato dei Worker dipendenti. Il workflow 0023 è storico e non applica questi incrementi. Non dedurre integrazione, distribuzione o collaudo reale da questa nota; verificare PR, CI e provider. [Tracker #1063](https://github.com/gernotfound/logbook/issues/1063).

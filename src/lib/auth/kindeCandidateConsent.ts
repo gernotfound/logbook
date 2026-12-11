@@ -1,4 +1,5 @@
 import { LEGAL_VERSIONS } from '../legalVersions';
+import { isTerminalConsentRevision } from './kindeConsentRevision';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     parseKindeConsentProof, readKindeCandidateAccess, readKindeCandidateJson,
@@ -23,7 +24,7 @@ function confirmation(value: unknown, uid: string, epoch: number): boolean {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const data = value as Record<string, unknown>;
     const proof = parseKindeConsentProof(data);
-    return proof !== null && data.uid === uid && data.fenceEpoch === epoch
+    return proof !== null && data.revision === 1 && data.uid === uid && data.fenceEpoch === epoch
         && proof.privacyVersion === LEGAL_VERSIONS.privacy && proof.termsVersion === LEGAL_VERSIONS.terms;
 }
 
@@ -93,4 +94,44 @@ export async function acceptKindeCandidateInitialConsent({
         || after.principal.healthConsentRevision !== 1
         || !fence.stillCurrent()) throw new KindeCandidateBoundaryError();
     return after;
+}
+
+/** A renewal is not an active grant. Its commit invalidates the session;
+ * on an ambiguous reply the caller must refresh identity, never replay.
+ */
+export async function acceptKindeCandidateRenewedConsent({
+    decision, expectedOwner, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    decision: InitialDecision;
+    expectedOwner: { uid: string; fenceEpoch: number; healthConsentRevision: number };
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<void> {
+    const revision = expectedOwner.healthConsentRevision;
+    if (!approved(decision) || !isTerminalConsentRevision(revision)) throw new KindeCandidateBoundaryError();
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const initial = await readKindeCandidateAccess({ send, stillCurrent: fence.stillCurrent, browserCookies });
+    if (initial.kind !== 'consent-suspended' || initial.status !== 'withdrawn'
+        || initial.principal.uid !== expectedOwner.uid
+        || initial.principal.fenceEpoch !== expectedOwner.fenceEpoch
+        || initial.principal.healthConsentRevision !== revision || !fence.stillCurrent()) {
+        throw new KindeCandidateBoundaryError();
+    }
+    const response = await send('/v1/consent/reaccept', {
+        method: 'POST', credentials: 'same-origin', mode: 'same-origin',
+        cache: 'no-store', redirect: 'error',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': fence.csrfToken },
+        body: JSON.stringify({ action: 'accept-new', expectedRevision: revision,
+            acceptance: { ...decision, privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms } }),
+        signal: AbortSignal.timeout(5000),
+    });
+    if (!fence.stillCurrent() || response.status !== 200 || response.redirected
+        || ['opaque', 'opaqueredirect', 'error'].includes(response.type)) throw new KindeCandidateBoundaryError(response.status);
+    const result = await readKindeCandidateJson(response);
+    if (!fence.stillCurrent() || !result || typeof result !== 'object'
+        || Object.keys(result).join(',') !== 'kind'
+        || (result as Record<string, unknown>).kind !== 'reauthentication-required') {
+        throw new KindeCandidateBoundaryError();
+    }
 }

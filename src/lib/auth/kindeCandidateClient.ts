@@ -1,3 +1,4 @@
+import { isActiveConsentRevision, isTerminalConsentRevision } from './kindeConsentRevision';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import type { LegalConsent } from '../../types';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
@@ -48,7 +49,7 @@ function revision(value: unknown, minimum = 0): value is number {
 
 export function parseKindeConsentProof(value: Record<string, unknown>) {
     if (!exactKeys(value, ['uid', 'status', 'revision', 'fenceEpoch', 'acceptedAt', 'observedAtMs', 'privacyVersion', 'termsVersion'])
-        || value.status !== 'active' || value.revision !== 1
+        || value.status !== 'active' || !isActiveConsentRevision(value.revision)
         || typeof value.privacyVersion !== 'string' || !VERSION.test(value.privacyVersion)
         || typeof value.termsVersion !== 'string' || !VERSION.test(value.termsVersion)
         || typeof value.acceptedAt !== 'string'
@@ -183,7 +184,7 @@ function consentState(value: unknown, owner: CandidatePrincipal): KindeCandidate
         // of an otherwise valid identity session. This is suspension ONLY:
         // it must never make an active fitness grant appear current.
         || (value.fenceEpoch > owner.fenceEpoch
-            && !(value.status === 'withdrawn' && value.revision === 2
+            && !(value.status === 'withdrawn' && isTerminalConsentRevision(value.revision)
                 && value.fenceEpoch === owner.fenceEpoch + 1))) {
         throw new KindeCandidateBoundaryError();
     }

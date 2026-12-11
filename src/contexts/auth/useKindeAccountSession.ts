@@ -1,3 +1,4 @@
+import { isActiveConsentRevision, isTerminalConsentRevision } from '../../lib/auth/kindeConsentRevision';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     captureKindeCandidatePresenceFence, KindeCandidateBoundaryError, readKindeCandidateAccess,
@@ -89,10 +90,10 @@ export function useKindeAccountSession({
                 access = await readKindeCandidateAccess({ stillCurrent: session.stillCurrent });
             } catch (error) {
                 if (!candidatePreparationEnabled || !candidateLifecycleEnabled
-                    || principal.healthConsentRevision !== 1
+                    || !isActiveConsentRevision(principal.healthConsentRevision)
                     || (error instanceof KindeCandidateBoundaryError && error.status === 429)) throw error;
                 const { readKindeCandidateWithdrawalMarker } = await import('../../lib/auth/kindeCandidateWithdrawal');
-                if (!session.stillCurrent() || readKindeCandidateWithdrawalMarker(principal.uid) !== 'pending') throw error;
+                if (!session.stillCurrent() || readKindeCandidateWithdrawalMarker(principal.uid, principal.healthConsentRevision) !== 'pending') throw error;
                 // Identity was verified, but a pending withdrawal can make
                 // the consent read fail closed. Keep only recovery actions
                 // reachable; do not publish a consent or fitness grant.
@@ -241,12 +242,27 @@ export function useKindeAccountSession({
     };
 
     const acceptConsent = async (decision: Decision) => {
-        if (identityOnly || view.phase !== 'consent-required' || !('principal' in view)) return;
+        if (identityOnly || !('principal' in view)) return;
+        const renewed = candidatePreparationEnabled && candidateLifecycleEnabled && view.phase === 'consent-suspended'
+            && isTerminalConsentRevision(view.principal.healthConsentRevision);
+        if (view.phase !== 'consent-required' && !renewed) return;
         if (!decision.confirmsOver18 || !decision.acceptedTerms || !decision.acceptedHealthData) return;
         const { principal } = view;
         await runAction(async () => {
             const session = observed.current;
             if (!session?.stillCurrent()) throw new KindeCandidateBoundaryError();
+            if (renewed) {
+                const { acceptKindeCandidateRenewedConsent } = await import('../../lib/auth/kindeCandidateConsent');
+                // A failed response may follow a committed epoch change.
+                // Always refresh identity; never replay the acceptance.
+                try {
+                    await acceptKindeCandidateRenewedConsent({ expectedOwner: principal, decision,
+                        stillCurrent: () => viewIsCurrent() && session.stillCurrent() });
+                } finally {
+                    if (viewIsCurrent()) await refresh();
+                }
+                return;
+            }
             const accepted = await acceptKindeCandidateInitialConsent({
                 expectedOwner: principal, decision,
                 stillCurrent: () => viewIsCurrent() && session.stillCurrent(),
@@ -266,6 +282,20 @@ export function useKindeAccountSession({
         view, identityOnly, candidatePreparationEnabled, candidateLifecycleEnabled,
         canAct, viewIsCurrent, getObserved: () => observed.current, runCandidate, refresh,
     };
+    const prepareRenewedDevice = async (confirmsRemoval: boolean) => {
+        if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
+            || !canAct() || view.phase !== 'consent-confirmed'
+            || view.principal.healthConsentRevision <= 1) throw new KindeCandidateBoundaryError();
+        const session = observed.current;
+        if (!session?.stillCurrent()) throw new KindeCandidateBoundaryError();
+        return runCandidate(async () => {
+            const { prepareKindeCandidateRenewedDevice } = await import('../../lib/auth/kindeCandidateRenewedDevice');
+            await prepareKindeCandidateRenewedDevice({ confirmsRemoval, expected: view.principal,
+                stillCurrent: () => viewIsCurrent() && session.stillCurrent() });
+            if (!viewIsCurrent() || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
+            await refresh();
+        });
+    };
     const replicaActions = useKindeCandidateReplicaSessionActions(candidateContext);
     const portableActions = useKindeCandidatePortableSessionActions(candidateContext);
     const lifecycleActions = useKindeCandidateLifecycleSessionActions(candidateContext);
@@ -283,7 +313,7 @@ export function useKindeAccountSession({
     };
 
     return {
-        view, busy, reportInteraction, signIn, enterGuest, acceptConsent, logout,
+        view, busy, reportInteraction, signIn, enterGuest, acceptConsent, logout, prepareRenewedDevice,
         ...replicaActions, ...portableActions, ...lifecycleActions,
         retry: async () => { if (canAct()) await refresh(); },
     };

@@ -1,3 +1,6 @@
+import { isActiveConsentRevision, isTerminalConsentRevision } from '../../lib/auth/kindeConsentRevision';
+import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
+import { KindeCandidateRenewedDevicePanel } from './KindeCandidateRenewedDevicePanel';
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
@@ -162,7 +165,10 @@ function KindeAccountEntryView({
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
     // Never mount fitness without the separately authorized consent lifecycle.
     const fitnessLifecycleMissing = candidateEnabled && candidateMode === 'fitness' && !candidateLifecycleEnabled;
-    const showFitnessEntry = candidateEnabled && !fitnessLifecycleMissing
+    const requiresRenewedDevice = candidateEnabled && phase === 'consent-confirmed'
+        && view.principal.healthConsentRevision > 1
+        && !isKindeAccountLocalFitnessClear('user:' + view.principal.uid, view.principal.healthConsentRevision);
+    const showFitnessEntry = candidateEnabled && !fitnessLifecycleMissing && !requiresRenewedDevice
         && candidateMode === 'fitness' && phase === 'consent-confirmed';
     const titleId = useId();
     const accountDeletion = candidateEnabled && candidateMode === 'fitness' && candidateLifecycleEnabled && (
@@ -264,6 +270,10 @@ function KindeAccountEntryView({
                                 <KindeCandidateFitnessPanel session={session} management={management} />
                             </KindeCandidateGuestImportProgressGate>
                         </Suspense>
+                    ) : requiresRenewedDevice && !fitnessLifecycleMissing && candidateLifecycleEnabled ? (
+                        <><KindeCandidateRenewedDevicePanel session={session} />
+                            <Suspense fallback={null}><KindeCandidateWithdrawalPanel session={session} allowBackup={false} /></Suspense>
+                            {accountDeletion}</>
                     ) : fitnessLifecycleMissing ? (
                         <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
                     ) : <><KindeCandidatePreparation session={session} />{management}</>}
@@ -271,24 +281,32 @@ function KindeAccountEntryView({
             )}
             {candidateEnabled && candidateLifecycleEnabled
                 && phase === 'email-unverified' && 'principal' in view
-                && (view.principal.healthConsentRevision === 1 || view.principal.healthConsentRevision === 2) && (
+                && (isActiveConsentRevision(view.principal.healthConsentRevision) || isTerminalConsentRevision(view.principal.healthConsentRevision)) && (
                     <Suspense fallback={<p role="status">Caricamento gestione del consenso…</p>}>
                         <KindeCandidateWithdrawalPanel key={String(view.generation) + ':' + view.principal.uid
                             + ':' + String(view.principal.fenceEpoch)} session={session} allowBackup={false}
-                            allowWithdrawal={view.principal.healthConsentRevision === 1} />
+                            allowWithdrawal={isActiveConsentRevision(view.principal.healthConsentRevision)} />
                     </Suspense>
                 )}
             {candidateEnabled && candidateLifecycleEnabled
                 && (phase === 'consent-suspended' || phase === 'withdrawal-pending') && 'principal' in view
-                && (view.principal.healthConsentRevision === 1 || view.principal.healthConsentRevision === 2) && (
+                && (isActiveConsentRevision(view.principal.healthConsentRevision) || isTerminalConsentRevision(view.principal.healthConsentRevision)) && (
                     <Suspense fallback={<p role="status">Caricamento stato della revoca…</p>}>
                         <KindeCandidateWithdrawalPanel key={String(view.generation) + ':' + view.principal.uid
                             + ':' + String(view.principal.fenceEpoch)} session={session}
                             allowBackup={false} allowWithdrawal={false} />
                     </Suspense>
                 )}
+            {candidateEnabled && candidateLifecycleEnabled && phase === 'consent-suspended'
+                && isTerminalConsentRevision(view.principal.healthConsentRevision) && (
+                    <section aria-label="Nuovo consenso sanitario">
+                        <h2>Riattiva le funzioni fitness</h2>
+                        <p>I dati della precedente generazione sono stati cancellati dal cloud. Un nuovo consenso richiede un nuovo accesso e la preparazione dell’archivio sul dispositivo. I dati precedenti non saranno reimportati.</p>
+                        <KindeInitialConsentForm key={view.generation} busy={busy} onAccept={acceptConsent} />
+                    </section>
+                )}
             {candidateEnabled && candidateLifecycleEnabled
-                && 'principal' in view && view.principal.healthConsentRevision === 1
+                && 'principal' in view && isActiveConsentRevision(view.principal.healthConsentRevision)
                 && (phase === 'consent-suspended' || phase === 'email-unverified') && (
                     <Suspense fallback={<p role="status">Caricamento accesso ai dati…</p>}>
                         <KindeCandidateRightsPanel key={String(view.generation) + ':' + view.principal.uid

@@ -1,3 +1,4 @@
+import { isActiveConsentRevision, isTerminalConsentRevision } from '../../lib/auth/kindeConsentRevision';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import type {
     withdrawKindeCandidateHealthConsent, reconcileKindeCandidateWithdrawal,
@@ -23,7 +24,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
             || (view.phase !== 'consent-confirmed' && view.phase !== 'email-unverified'
                 && !(resumePending && (view.phase === 'consent-suspended'
                     || view.phase === 'withdrawal-pending')))
-            || view.principal.healthConsentRevision !== 1) {
+            || !isActiveConsentRevision(view.principal.healthConsentRevision)) {
             throw new KindeCandidateBoundaryError();
         }
         const session = getObserved();
@@ -31,7 +32,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
             uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: 1 as const,
+            healthConsentRevision: view.principal.healthConsentRevision,
         };
         return runCandidate(async () => {
             const { withdrawKindeCandidateHealthConsent: withdraw } =
@@ -57,8 +58,8 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
             // Revision 2 is a terminal, read-only status observation. Only a
             // pre-existing local withdrawal marker can be reconciled; there
             // is no new revocation POST or fitness grant in this phase.
-            || (view.principal.healthConsentRevision !== 1 && !(
-                view.principal.healthConsentRevision === 2
+            || (!isActiveConsentRevision(view.principal.healthConsentRevision) && !(
+                isTerminalConsentRevision(view.principal.healthConsentRevision)
                 && (view.phase === 'consent-suspended' || view.phase === 'email-unverified')))) {
             throw new KindeCandidateBoundaryError();
         }
@@ -67,7 +68,8 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
             uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: 1 as const,
+            healthConsentRevision: isTerminalConsentRevision(view.principal.healthConsentRevision)
+                ? view.principal.healthConsentRevision - 1 : view.principal.healthConsentRevision,
         };
         return runCandidate(async () => {
             const { reconcileKindeCandidateWithdrawal: reconcile } =
@@ -83,7 +85,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
     const finalizeCandidateHealthLocalErasure = async () => {
         if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
             || !canAct() || (view.phase !== 'consent-suspended' && view.phase !== 'email-unverified')
-            || view.principal.healthConsentRevision !== 2) {
+            || !isTerminalConsentRevision(view.principal.healthConsentRevision)) {
             throw new KindeCandidateBoundaryError();
         }
         const session = getObserved();
@@ -91,7 +93,8 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
             uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: 1 as const,
+            healthConsentRevision: isTerminalConsentRevision(view.principal.healthConsentRevision)
+                ? view.principal.healthConsentRevision - 1 : view.principal.healthConsentRevision,
         };
         return runCandidate(async () => {
             const { finalizeKindeCandidateHealthLocalErasure: finalize } =
@@ -111,7 +114,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
         if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
             || !canAct() || !('principal' in view)
             || (view.phase !== 'consent-suspended' && view.phase !== 'email-unverified')
-            || view.principal.healthConsentRevision !== 1) {
+            || !isActiveConsentRevision(view.principal.healthConsentRevision)) {
             throw new KindeCandidateBoundaryError();
         }
         const session = getObserved();
@@ -119,7 +122,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
         const current = () => viewIsCurrent() && session.stillCurrent();
         const expected = {
             uid: view.principal.uid, fenceEpoch: view.principal.fenceEpoch,
-            healthConsentRevision: 1 as const,
+            healthConsentRevision: view.principal.healthConsentRevision,
         };
         return runCandidate(async () => {
             const [{ prepareKindeCandidateRightsJson }, { createKindeCandidatePreparedJson }] =

@@ -36,7 +36,8 @@ function collectLocalPurgeKeys(owner: string, scope: LocalPurgeScope): Set<strin
     for (const storageKey of stableStorageKeyInventory('Inventario localStorage modificato durante la pulizia.')) {
         if (storageKey.startsWith(prefix) && !storageKey.endsWith(':account-deletion')
             && !storageKey.endsWith(':secure-vault-control')
-            && !(scope === 'health' && storageKey === healthWithdrawal)) {
+            && !(scope === 'health' && (storageKey === healthWithdrawal
+                || (/^user:k_[A-Za-z0-9_-]{43}$/.test(owner) && storageKey === prefix + 'health-consent-generation')))) {
             keys.add(storageKey);
         }
     }
@@ -55,6 +56,8 @@ function remainingLocalPurgeKeys(owner: string, scope: LocalPurgeScope): Set<str
 type PurgeGate = {
     preflight: () => Promise<void>;
     afterFence: () => Promise<void>;
+    /** Publish the successor fence under the same archive lock, only after complete purge. */
+    afterComplete?: () => void;
     allowHealthUpgrade?: true;
     /** Recheck after every asynchronous deletion before touching shared data. */
     assertStillSafe?: () => void;
@@ -141,6 +144,8 @@ export async function purgeOwnerLocalData(
             if (scope === 'health' && gate) await gate.preflight();
             gate?.assertStillSafe?.();
             if (gate) await gate.afterFence();
+            gate?.assertStillSafe?.();
+            gate?.afterComplete?.();
             return;
         }
         // Health-only cleanup requires a fresh proof under the vault lock,
@@ -217,6 +222,7 @@ export async function purgeOwnerLocalData(
         // were verified deleted. New versions recover an interrupted owner purge.
         gate?.assertStillSafe?.();
         markLocalPurgeComplete(owner);
+        gate?.afterComplete?.();
         // Keep the non-secret fence after removal. If the last suspended tab sees
         // no vault control, it must not fall back to plaintext legacy storage.
         // The next verified owner will release it only AFTER installing a new vault.

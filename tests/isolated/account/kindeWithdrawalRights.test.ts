@@ -1,5 +1,9 @@
 import 'fake-indexeddb/auto';
-import { get, set } from 'idb-keyval';
+import { get, set, del } from 'idb-keyval';
+import { acceptKindeCandidateRenewedConsent } from '../../../src/lib/auth/kindeCandidateConsent';
+import { prepareKindeCandidateRenewedDevice } from '../../../src/lib/auth/kindeCandidateRenewedDevice';
+import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
+import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../fixtures/firebaseReplica/firebase', () => {
@@ -18,6 +22,8 @@ import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecov
 import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
 import { isLocalPurgeIncomplete, readLocalPurgeScope } from '../../../src/lib/sync/localPurgeFence';
 import { deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';
+import { vaultControlMirrorId } from '../../../src/lib/sync/secureArchiveControlRecovery';
+import { lockVault } from '../../../src/lib/sync/secureArchiveSession';
 import { withKindeCandidateRightsKey } from '../../../src/lib/auth/kindeCandidateRightsKey';
 import { isKindeAccountLocalFitnessClear } from '../../../src/lib/sync/kindeOwnerLocalFitnessFence';
 import { uid, owner, expected, marker, browser, provisionKey, installWithdrawalWebLocks } from './kindeWithdrawalRightsFixture';
@@ -641,6 +647,90 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
             expect(localStorage.getItem(marker)).toBe('pending:1');
         } finally {
             fixture.close();
+        }
+    });
+});
+
+describe('Kinde renewed health device lifecycle', () => {
+    it('authenticates renewal, retires only the old archive and fences old tabs across lost local marker removal', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const archive = 'logbook:v2:' + owner;
+        const gen = archive + ':health-consent-generation';
+        const draft = archive + ':synthetic-draft';
+        const other = 'logbook:v2:user:k_' + 'C'.repeat(43);
+        try {
+            await f.consent(uid);
+            const first = browser(f);
+            localStorage.setItem(gen, '1');
+            await withdrawKindeCandidateHealthConsent({ ...first, expected, confirmsErasure: true });
+            const env = { ...f.env, CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2' };
+            expect((await healthErasureWorker.scheduled({}, env)).outcome).toBe('awaiting-keys');
+            f.sqlite.prepare("UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=? AND status='processing'")
+                .run(Date.now() - 1000, uid);
+            expect(await healthErasureWorker.scheduled({}, env)).toEqual({ outcome: 'complete', keyDisposition: 'never-issued' });
+            await set(archive, 'old-ciphertext');
+            await set(other, 'other-owner-ciphertext');
+            localStorage.setItem(draft, 'old-draft');
+            const terminal = { ...expected, healthConsentRevision: 2 };
+            const decision = { confirmsOver18: true, acceptedTerms: true, acceptedHealthData: true };
+            await expect(acceptKindeCandidateRenewedConsent({ ...first, expectedOwner: terminal,
+                decision: { ...decision, acceptedHealthData: false } })).rejects.toThrow();
+            expect(f.sqlite.prepare('SELECT COUNT(*) AS n FROM health_consent_acceptances').get().n).toBe(1);
+            await acceptKindeCandidateRenewedConsent({ ...first, expectedOwner: terminal, decision });
+            expect(await readKindeCandidateIdentity(first)).toEqual({ kind: 'signed-out' });
+            expect(await get(archive)).toBe('old-ciphertext');
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const current = browser(f);
+            const access = await readKindeCandidateAccess(current);
+            expect(access.kind).toBe('consent-confirmed');
+            if (access.kind !== 'consent-confirmed') throw new Error('missing renewed proof');
+            const principal = access.principal;
+            expect(principal.healthConsentRevision).toBe(3);
+            expect(isKindeAccountLocalFitnessClear(owner, 3)).toBe(false);
+            expect(await get(archive)).toBe('old-ciphertext');
+            await expect(prepareKindeCandidateRenewedDevice({ ...current, expected: principal,
+                confirmsRemoval: false })).rejects.toThrow();
+            expect(await get(archive)).toBe('old-ciphertext');
+            const remove = localStorage.removeItem.bind(localStorage);
+            const loseMarkerRemoval = vi.spyOn(localStorage, 'removeItem').mockImplementation(key => {
+                if (key === marker) throw new Error('interrupted successor publication');
+                remove(key);
+            });
+            await expect(prepareKindeCandidateRenewedDevice({ ...current, expected: principal,
+                confirmsRemoval: true })).rejects.toThrow();
+            loseMarkerRemoval.mockRestore();
+            expect(await get(archive)).toBeUndefined();
+            expect(await get(other)).toBe('other-owner-ciphertext');
+            expect(localStorage.getItem(gen)).toBe('3');
+            expect(localStorage.getItem(marker)).toBe('withdrawn');
+            expect(isKindeAccountLocalFitnessClear(owner, 1)).toBe(false);
+            expect(isKindeAccountLocalFitnessClear(owner, 3)).toBe(false);
+            expect(readLocalPurgeScope(owner)).toBe('health');
+            await prepareKindeCandidateRenewedDevice({ ...current, expected: principal, confirmsRemoval: true });
+            expect(localStorage.getItem(marker)).toBeNull();
+            expect(isKindeAccountLocalFitnessClear(owner, 1)).toBe(false);
+            expect(isKindeAccountLocalFitnessClear(owner, 3)).toBe(true);
+            expect(localStorage.getItem(draft)).toBeNull();
+            const vault = await createAndMigrateVault(owner);
+            vault.release();
+            await set(archive, 'new-ciphertext-witness');
+            await expect(finalizeKindeCandidateHealthLocalErasure({ ...first, expected })).rejects.toThrow();
+            await expect(withdrawKindeCandidateHealthConsent({ ...first, expected,
+                confirmsErasure: true })).rejects.toThrow();
+            expect(await get(archive)).toBe('new-ciphertext-witness');
+            await prepareKindeCandidateRenewedDevice({ ...current, expected: principal, confirmsRemoval: true });
+            expect(await get(archive)).toBe('new-ciphertext-witness');
+            const withdrawn = await withdrawKindeCandidateHealthConsent({ ...current,
+                expected: principal, confirmsErasure: true });
+            expect(withdrawn.kind).toBe('withdrawal-recorded');
+            expect(localStorage.getItem(marker)).toBe('withdrawn:3');
+            expect(isKindeAccountLocalFitnessClear(owner, 3)).toBe(false);
+        } finally {
+            f.close();
+            lockVault(owner);
+            await Promise.all([archive, other, deviceVaultKeyId(owner), vaultControlMirrorId(owner)].map(key => del(key)));
         }
     });
 });

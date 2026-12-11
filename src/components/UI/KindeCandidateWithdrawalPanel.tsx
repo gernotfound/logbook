@@ -1,3 +1,4 @@
+import { isActiveConsentRevision, isTerminalConsentRevision } from '../../lib/auth/kindeConsentRevision';
 import { useEffect, useRef, useState } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import {
@@ -21,10 +22,12 @@ export function KindeCandidateWithdrawalPanel({
     session: Session; allowBackup?: boolean; allowWithdrawal?: boolean;
 }) {
     const uid = 'principal' in session.view ? session.view.principal.uid : '';
+    const revision = 'principal' in session.view ? session.view.principal.healthConsentRevision : 0;
+    const activeRevision = isTerminalConsentRevision(revision) ? revision - 1 : revision;
     const terminalErasure = (session.view.phase === 'consent-suspended' || session.view.phase === 'email-unverified')
-        && session.view.principal.healthConsentRevision === 2;
+        && isTerminalConsentRevision(session.view.principal.healthConsentRevision);
     const [marker, setMarker] = useState<KindeCandidateWithdrawalMarker>(
-        () => readKindeCandidateWithdrawalMarker(uid),
+        () => readKindeCandidateWithdrawalMarker(uid, activeRevision),
     );
     const [confirmedMarker, setConfirmedMarker] = useState<KindeCandidateWithdrawalMarker | null>(null);
     const [phase, setPhase] = useState<Phase>('idle');
@@ -34,7 +37,7 @@ export function KindeCandidateWithdrawalPanel({
 
     useEffect(() => {
         mounted.current = true;
-        const observe = () => setMarker(readKindeCandidateWithdrawalMarker(uid));
+        const observe = () => setMarker(readKindeCandidateWithdrawalMarker(uid, activeRevision));
         observe();
         window.addEventListener('storage', observe);
         window.addEventListener('focus', observe);
@@ -43,10 +46,10 @@ export function KindeCandidateWithdrawalPanel({
             window.removeEventListener('storage', observe);
             window.removeEventListener('focus', observe);
         };
-    }, [uid]);
+    }, [uid, activeRevision]);
 
     const canResume = marker === 'pending' && 'principal' in session.view
-        && session.view.principal.healthConsentRevision === 1;
+        && isActiveConsentRevision(session.view.principal.healthConsentRevision);
     const canConfirm = canResume || (allowWithdrawal && (marker === 'none' || marker === 'staged'));
     const tryWithdraw = () => {
         if (!canConfirm || busy.current || session.busy || confirmedMarker !== marker) return;
@@ -55,12 +58,12 @@ export function KindeCandidateWithdrawalPanel({
         setPhase('working');
         void session.withdrawCandidateConsent(true, canResume).then(() => {
             if (mounted.current) {
-                setMarker(readKindeCandidateWithdrawalMarker(uid));
+                setMarker(readKindeCandidateWithdrawalMarker(uid, activeRevision));
                 setPhase('confirmed');
             }
         }).catch(() => {
             if (!mounted.current) return;
-            const observed = readKindeCandidateWithdrawalMarker(uid);
+            const observed = readKindeCandidateWithdrawalMarker(uid, activeRevision);
             setMarker(observed);
             setPhase(observed === 'staged' || observed === 'pending' || observed === 'withdrawn' ? 'pending' : 'error');
         }).finally(() => { busy.current = false; });
@@ -72,11 +75,11 @@ export function KindeCandidateWithdrawalPanel({
         setPhase('working');
         void session.reconcileCandidateWithdrawal().then(proof => {
             if (!mounted.current) return;
-            setMarker(readKindeCandidateWithdrawalMarker(uid));
+            setMarker(readKindeCandidateWithdrawalMarker(uid, activeRevision));
             setPhase(proof.kind === 'withdrawal-proven' ? 'confirmed' : 'pending');
         }).catch(() => {
             if (!mounted.current) return;
-            setMarker(readKindeCandidateWithdrawalMarker(uid));
+            setMarker(readKindeCandidateWithdrawalMarker(uid, activeRevision));
             setPhase('pending');
         }).finally(() => { busy.current = false; });
     };
