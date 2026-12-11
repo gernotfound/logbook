@@ -306,7 +306,7 @@ void test('new consent rotates the primary generation and identity atomically, b
     const privateGrant = await authClaims(f,'/v1/sync/control',cookie,csrf);
     assert.equal(privateGrant.status,200);
     await assert.rejects(requireCurrentIndependentSyncFence(f.env,privateGrant.body,2),/independent-sync-fence-unavailable/);
-    assert.equal((await call({...f,cookie,csrf},'/v1/consent/status')).status,503);
+    assert.equal((await call({...f,cookie,csrf},'/v1/consent/status',{csrf:''})).status,503);
     assert.equal(count(f.sqlite,'cloud_account_keys'),0);
     assert.equal(count(f.sqlite,'sync_documents'),0);
   } finally { f.close(); }
@@ -566,6 +566,99 @@ void test('renewed key issuance rejects a broken terminal CAS and cannot recreat
       await assert.rejects(releaseCloudAccountDataKey(f.db,env,current),/cloud-account-key-unavailable/);
       assert.equal(count(f.sqlite,'cloud_account_keys'),0);
       assert.equal(count(f.sqlite,'cloud_key_issuance'),failure==='lost-key'?1:0);
+    } finally {f.close();}
+  }
+});
+
+async function newBrowserSession(f) {
+  const session=await issueVerifiedSession(f.db,f.uid);
+  return {...f,cookie:session.setCookies.map(x=>x.split(';')[0]).join('; '),
+    csrf:session.setCookies[1].split(';')[0].split('=')[1]};
+}
+async function finishCurrentErasure(f,env,revision,disposition) {
+  const runner={...env,CF06_ERASURE_RUN_ENABLED:'enabled',
+    CF06_RECOVERY_GENERATION:String(f.registry.prepare('SELECT generation FROM recovery_control').get().generation)};
+  assert.deepEqual(await erasureWorker.scheduled({},runner),{outcome:'awaiting-keys'});
+  f.sqlite.prepare("UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=? AND consent_revision=? AND status='processing'")
+    .run(Date.now()-1000,f.uid,revision);
+  assert.deepEqual(await erasureWorker.scheduled({},runner),{outcome:'complete',keyDisposition:disposition});
+}
+
+void test('trusted consent HTTP lifecycle supports two successive renewals, fresh sessions and independent keys', async () => {
+  const f=await fixture(renewalUid);
+  const env={...f.env,CLOUD_ACCOUNT_KEK_V1:Buffer.alloc(32,23).toString('base64')};
+  try {
+    await finishFirstErasure(f);
+    let current=f;
+    let previousKey;
+    for(const terminal of [2,4]) {
+      const expected=terminal+1;
+      const decision={...newAcceptance,expectedRevision:terminal};
+      assert.equal((await call(current,'/v1/consent/reaccept',{body:decision,csrf:'bad'})).status,403);
+      assert.equal((await call(current,'/v1/consent/reaccept',{body:{...decision,expectedRevision:terminal+2}})).status,409);
+      const accepted=await call(current,'/v1/consent/reaccept',{body:decision});
+      assert.deepEqual(accepted,{status:200,body:{kind:'reauthentication-required'}});
+      assert.equal((await call(current,'/v1/consent/status')).status,401);
+      const previous=current;
+      current=await newBrowserSession(f);
+      assert.equal((await call(current,'/v1/consent/status',{csrf:''})).status,503);
+      assert.equal(floor(f).consent_revision,terminal);
+      const status=await call(current,'/v1/consent/status');
+      assert.equal(status.status,200);
+      assert.equal(status.body.revision,expected);
+      assert.equal(status.body.status,'active');
+      assert.equal(floor(f).consent_revision,expected);
+      const claims=await authClaims(f,'/v1/cloud-key/sync',current.cookie,current.csrf);
+      assert.equal(claims.status,200);
+      const key=await releaseCloudAccountDataKey(f.db,env,claims.body);
+      if(previousKey) assert.notEqual(Buffer.from(key).toString('base64'),previousKey);
+      previousKey=Buffer.from(key).toString('base64');
+      key.fill(0);
+      assert.equal((await call(previous,'/v1/consent/withdraw',{body:{...withdrawal,expectedRevision:expected}})).status,401);
+      assert.equal((await call(current,'/v1/consent/withdraw',{body:withdrawal})).status,409);
+      const erased=await call(current,'/v1/consent/withdraw',{body:{...withdrawal,expectedRevision:expected}});
+      assert.equal(erased.status,200);
+      assert.equal(erased.body.revision,expected);
+      const pending=await call(current,'/v1/consent/status');
+      assert.deepEqual(pending.body,{uid:f.uid,status:'withdrawn',revision:expected,fenceEpoch:status.body.fenceEpoch});
+      await finishCurrentErasure(f,env,expected,'destroyed');
+      const completed=await call(current,'/v1/consent/status');
+      assert.deepEqual(completed.body,{uid:f.uid,status:'withdrawn',revision:expected+1,fenceEpoch:status.body.fenceEpoch+1});
+      assert.equal(count(f.sqlite,'cloud_account_keys'),0);
+      assert.equal(floor(f).erased_before_revision,expected+1);
+    }
+    assert.deepEqual(f.sqlite.prepare('SELECT consent_revision FROM health_consent_acceptances ORDER BY consent_revision').all().map(row=>row.consent_revision),[1,3,5]);
+    assert.deepEqual(f.sqlite.prepare('SELECT consent_revision FROM health_erasure_finalizations ORDER BY consent_revision').all().map(row=>row.consent_revision),[1,3,5]);
+    assert.equal(count(f.registry,'recovery_consent_reacceptances'),2);
+    assert.equal(count(f.registry,'recovery_erasure_cutoffs'),3);
+  } finally {f.close();}
+});
+
+void test('fresh health withdrawal blocks an unpromoted renewal even after the Recovery pin changes', async () => {
+  for(const generation of [2,4]) {
+    const f=await fixture(renewalUid);
+    try {
+      await finishFirstErasure(f);
+      assert.deepEqual(await call(f,'/v1/consent/reaccept',{body:newAcceptance}),
+        {status:200,body:{kind:'reauthentication-required'}});
+      const current=await newBrowserSession(f);
+      if(generation===4) {
+        f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3; UPDATE recovery_control SET mode='open',generation=4");
+        assert.equal((await call(current,'/v1/consent/status')).status,503);
+      }
+      assert.equal(floor(f).consent_revision,2);
+      assert.equal((await call(current,'/v1/consent/withdraw',{body:{...withdrawal,expectedRevision:3},csrf:'bad'})).status,403);
+      assert.equal(count(f.registry,'recovery_consent_reacceptances'),0);
+      const result=await call(current,'/v1/consent/withdraw',{body:{...withdrawal,expectedRevision:3}});
+      assert.equal(result.status,200);
+      assert.equal(result.body.revision,3);
+      assert.equal(floor(f).status,'withdrawn');
+      assert.equal(f.registry.prepare('SELECT target_status FROM recovery_consent_reacceptances').get().target_status,'blocked');
+      assert.equal((await authClaims(f,'/v1/cloud-key/sync',current.cookie,current.csrf)).status,401);
+      assert.equal(count(f.sqlite,'cloud_account_keys'),0);
+      await finishCurrentErasure(f,f.env,3,'never-issued');
+      assert.equal(floor(f).erased_before_revision,4);
+      assert.equal((await call(current,'/v1/consent/status')).body.revision,4);
     } finally {f.close();}
   }
 });

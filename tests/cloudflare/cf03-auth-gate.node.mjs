@@ -98,6 +98,7 @@ void test('route policy covers the exact trusted D1 surface with independent aut
     ['/v1/cloud-key/recovery-inspect', true, true, true, 0],
     ['/v1/consent/status', true, false, false, 0],
     ['/v1/consent/initial', true, true, true, 2048],
+    ['/v1/consent/reaccept', true, true, true, 2048],
     ['/v1/consent/withdraw', true, true, false, 2048],
     ['/v1/cloud-key/rights-export', true, true, false, 0],
     ['/v1/rights/scan', true, true, false, 256],
@@ -117,7 +118,8 @@ void test('route policy covers the exact trusted D1 surface with independent aut
         csrfRequired, emailVerifiedRequired, maxBodyBytes }, route);
       assert.equal(requiresCandidatePilotAdmission(route),
         route.startsWith('/v1/sync/') || route === '/v1/cloud-key/sync'
-          || route === '/v1/cloud-key/recovery-inspect' || route === '/v1/consent/initial',
+          || route === '/v1/cloud-key/recovery-inspect' || route === '/v1/consent/initial'
+          || route === '/v1/consent/reaccept',
         'pilot admission must exclude rights and lifecycle: ' + route);
       if (route.startsWith('/v1/sync/') || route === '/v1/account/activity'
         || route === '/v1/rights/scan') {
@@ -195,6 +197,7 @@ void test('private pilot attestation binds exactly one verified Kinde owner to R
     assert.equal(await approved.text(), '', 'do not reveal UID or session hash');
     assert.equal(approved.headers.get('cache-control'), 'no-store');
     assert.equal((await ask(configured, '/v1/consent/initial')).status, 204);
+    assert.equal((await ask(configured, '/v1/consent/reaccept')).status, 204);
     assert.equal((await ask(configured, '/v1/sync/control', undefined)).status, 204);
 
     // Rights and lifecycle remain accessible even after pilot access is disabled.
@@ -420,7 +423,7 @@ void test('rights-only AuthGate accepts a renewed unverified session, never sync
     assert.equal((await status(env, { route: '/v1/cloud-key/rights-export',
       csrfValue: csrf })).status, 401);
     for (const route of ['/v1/cloud-key/sync', '/v1/cloud-key/recovery-inspect',
-      '/v1/consent/initial', '/v1/sync/read']) {
+      '/v1/consent/initial', '/v1/consent/reaccept', '/v1/sync/read']) {
       assert.equal((await status(env, { route, cookie: newToken,
         csrfValue: newCsrf })).status, 401, route);
     }

@@ -1,6 +1,6 @@
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../sql/terminal-health-erasure-proof.mjs';
-import { IndependentFenceUnavailableError, requireIndependentOwnerFence } from './independent-owner-fence.mjs';
+import { IndependentFenceUnavailableError, requireIndependentOwnerFence, armIndependentHealthWithdrawal } from './independent-owner-fence.mjs';
 
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
@@ -63,7 +63,7 @@ export async function renewedConsentDecisionDigest(row) {
  * before passing its digest. An interrupted positive promotion is retried
  * only from primary evidence; an account denial always wins inside Recovery.
  */
-export async function recordVerifiedRenewedConsent(appDb, fenceDb, uid, generation, accountDenialDigest = null) {
+export async function recordVerifiedRenewedConsent(appDb, fenceDb, uid, generation, accountDenialDigest = null, withdrawalClaims = null) {
   try {
     if (!UID.test(uid) || !appDb || !fenceDb || appDb === fenceDb
       || !Number.isSafeInteger(generation) || generation < 1
@@ -71,10 +71,28 @@ export async function recordVerifiedRenewedConsent(appDb, fenceDb, uid, generati
     // A changed global pin cannot revive a positive pending grant. An
     // irreversible account denial may still advance the blocked floor under
     // the current pin, so sealing/reopening cannot strand account erasure.
-    const blocked = accountDenialDigest !== null;
+    const userWithdrawal = withdrawalClaims !== null;
+    if (userWithdrawal && (accountDenialDigest !== null || withdrawalClaims.uid !== uid
+      || withdrawalClaims.authenticated !== true || withdrawalClaims.csrfVerified !== true
+      || withdrawalClaims.rateGatePassed !== true || !HASH.test(withdrawalClaims.sessionHash ?? '')
+      || !Number.isSafeInteger(withdrawalClaims.fenceEpoch) || withdrawalClaims.fenceEpoch < 1
+      || !Number.isSafeInteger(withdrawalClaims.healthConsentRevision) || withdrawalClaims.healthConsentRevision < 3
+      || withdrawalClaims.healthConsentRevision % 2 !== 1)) throw Error();
+    const blocked = accountDenialDigest !== null || userWithdrawal;
     const target = blocked ? 'blocked' : 'active';
     const readPrimary = () => appDb.withSession('first-primary').prepare(
-      PRIMARY_PROOF + (blocked ? ACCOUNT_BLOCKED : ACTIVE)).bind(uid, generation).first();
+      PRIMARY_PROOF + (userWithdrawal ? `
+        AND live.status = 'active' AND p.status = 'active' AND p.auth_epoch = ?
+        AND live.consent_revision = ?
+        AND EXISTS (SELECT 1 FROM auth_sessions t WHERE t.uid = p.uid AND t.token_hash = ?
+          AND t.auth_epoch = p.auth_epoch AND t.revoked_at_ms IS NULL
+          AND t.issued_at_ms <= ${D1_NOW_MS} AND t.idle_expires_at_ms > ${D1_NOW_MS}
+          AND t.absolute_expires_at_ms > ${D1_NOW_MS})
+        AND NOT EXISTS (SELECT 1 FROM health_erasure_jobs j WHERE j.uid = live.uid AND j.status != 'complete')
+        AND NOT EXISTS (SELECT 1 FROM kinde_account_erasure_intents i WHERE i.uid = live.uid)
+        AND NOT EXISTS (SELECT 1 FROM kinde_account_erasure_requests r WHERE r.uid = live.uid)
+      ` : blocked ? ACCOUNT_BLOCKED : ACTIVE)).bind(uid, generation,
+        ...(userWithdrawal ? [withdrawalClaims.fenceEpoch, withdrawalClaims.healthConsentRevision, withdrawalClaims.sessionHash] : [])).first();
     const row = await readPrimary();
     if (row?.uid !== uid || !Number.isSafeInteger(row.consent_revision)
       || !Number.isSafeInteger(row.fence_epoch) || !Number.isSafeInteger(row.prior_fence_epoch)
@@ -117,4 +135,23 @@ export async function recordVerifiedRenewedConsent(appDb, fenceDb, uid, generati
     await requireIndependentOwnerFence(fenceDb, subject, blocked ? 'erasure' : 'fitness', generation);
     return subject;
   } catch { throw new IndependentFenceUnavailableError(); }
+}
+
+/** A confirmed revocation wins even if a new primary acceptance has not
+ * yet been promoted. Never publish an active floor merely to withdraw it.
+ * A concurrent positive promotion can be blocked by the ordinary transition.
+ */
+export async function armRenewedHealthWithdrawal(appDb, fenceDb, activeSubject, claims, generation) {
+  try {
+    return await armIndependentHealthWithdrawal(fenceDb, activeSubject, generation);
+  } catch {
+    try {
+      const blocked = await recordVerifiedRenewedConsent(appDb, fenceDb, activeSubject.uid, generation, null, claims);
+      if (blocked.consentRevision !== activeSubject.consentRevision || blocked.fenceEpoch !== activeSubject.fenceEpoch
+        || blocked.erasedBeforeRevision !== activeSubject.erasedBeforeRevision) throw new IndependentFenceUnavailableError();
+      return blocked;
+    } catch {
+      return await armIndependentHealthWithdrawal(fenceDb, activeSubject, generation);
+    }
+  }
 }

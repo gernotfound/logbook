@@ -483,7 +483,7 @@ export default {
     if (route === CANDIDATE_PILOT_ATTESTATION_PATH || route === PUBLIC_FITNESS_ATTESTATION_PATH) {
       return attestCandidatePilot(request, env);
     }
-    if (route === '/v1/consent/status' || route === '/v1/consent/initial' || route === '/v1/consent/withdraw') {
+    if (route === '/v1/consent/status' || route === '/v1/consent/initial' || route === '/v1/consent/reaccept' || route === '/v1/consent/withdraw') {
       return consentWorker.fetch(request, env);
     }
     if (route === '/v1/auth/logout') return logoutWorker.fetch(request, env);
