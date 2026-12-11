@@ -381,7 +381,13 @@ void test('Recovery renewal does not promote a diverging primary, an independent
     try {
       await commitRenewal(f);
       const before=floor(f);
-      if(failure==='primary') f.sqlite.prepare('UPDATE sync_state SET revision=revision+1 WHERE uid=?').run(f.uid);
+      if(failure==='primary') {
+        const advance = () => f.sqlite.prepare('UPDATE sync_state SET revision=revision+1 WHERE uid=?').run(f.uid);
+        assert.throws(advance,/replica-cloud-key-required/);
+        // Model a damaged primary image, not a permitted application write.
+        f.sqlite.exec('DROP TRIGGER sync_state_advance_requires_cloud_key');
+        advance();
+      }
       if(failure==='denial') f.registry.prepare('INSERT INTO recovery_account_erasure_denials VALUES (?,?)').run(f.uid,'a'.repeat(64));
       if(failure==='pin') f.registry.exec("UPDATE recovery_control SET mode='open',generation=3");
       if(failure==='cutoff') {
