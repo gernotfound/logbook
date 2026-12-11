@@ -3,7 +3,7 @@ import { KindeCandidateBoundaryError, type captureKindeCandidatePresenceFence } 
 
 type Status = 'checking' | 'signed-out' | 'guest-blocked';
 type AccountStatus = 'email-unverified' | 'identity-verified' | 'consent-required'
-    | 'consent-confirmed' | 'legal-update-required' | 'consent-suspended';
+    | 'consent-confirmed' | 'legal-update-required' | 'consent-suspended' | 'withdrawal-pending';
 type Principal = Exclude<Awaited<ReturnType<typeof readKindeCandidateIdentity>>,
     { kind: 'signed-out' }>['principal'];
 export type KindeSessionView = { phase: Status; generation: number }

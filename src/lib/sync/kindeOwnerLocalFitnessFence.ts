@@ -17,7 +17,7 @@ export function isKindeAccountLocalFitnessClear(owner: string, consentRevision: 
             return false;
         }
         const generation = readBrowserValueStrict(`logbook:v2:${owner}:health-consent-generation`);
-        return generation === null || generation === String(consentRevision);
+        return generation === String(consentRevision) || (generation === null && consentRevision === 1);
     } catch {
         return false;
     }

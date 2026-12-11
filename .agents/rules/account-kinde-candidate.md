@@ -751,18 +751,16 @@ questo opt-in, l'entry **non raccoglie un nuovo consenso sanitario**, **non mont
 esplicito anche con consenso D1 verificato, sia con sessione condivisa
 sia con entry autonoma. Il `KindeAccountSessionProvider` pubblico
 rimane identity-only e non monta tali azioni. Il componente
-`KindeCandidateWithdrawalPanel` nella vista `consent-suspended` è solo
-riconciliazione read-only quando esiste un marker pendente, anche dopo
-reload: non mostra una seconda azione distruttiva. Nel consenso attivo
+`KindeCandidateWithdrawalPanel` nella vista `consent-suspended` offre riconciliazione read-only e, soltanto con marker pending e revisione 1, una distinta conferma per completare la stessa revoca. La vista withdrawal-pending conserva la sola identità verificata quando lo status consenso non è disponibile dopo un invio ambiguo, senza montare il fitness. Nel consenso attivo
 contiene l'offerta volontaria
 di backup seguita da conferma esplicita della cancellazione; un
 cambio marker anche da un'altra scheda sopprime il backup e la
 richiesta distruttiva. Il marker `staged:1` viene salvato prima del preflight HTTP e blocca
 il fitness anche offline, senza attestare l'invio della revoca;
-la UI offre una nuova conferma esplicita soltanto per tale marker.
+la UI offre una nuova conferma esplicita per inviare tale marker.
 Il marker `pending:1` (POST potenzialmente inviato) non viene
 cancellato né convertito in successo dal solo client, né reinviato
-dopo timeout o reload. Il boundary di invio usa Web Locks esclusivi
+automaticamente dopo timeout o reload. Una nuova conferma distinta consente la ripresa idempotente della stessa revoca, con marker, identità e revisione verificati secondo CF-05. Il boundary di invio usa Web Locks esclusivi
 per owner per serializzare le schede durante preflight, POST e readback.
 La conferma concorrente non entra in coda (`ifAvailable:true`): il
 recupero dopo un preflight fallito richiede un gesto successivo;
@@ -1515,3 +1513,5 @@ medesimo owner, epoch e intento immutabile. I vecchi cookie vengono invalidati.
 La protezione contro la perdita dei cookie è verificata con fixture SQLite sintetiche, **non** con una prova live del callback interrotto su Production. Rimangono aperti il collaudo browser/provider di questo recupero, la continuità PWA, il percorso fitness D1 e Safari. Il guest resta conservato: **nessun GO fitness**.
 
 Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.
+
+**SEC-3 candidato:** `/v1/consent/reaccept` richiede sessione verificata, CSRF, ammissione e terminale pari esatto. La risposta `reauthentication-required` invalida la vecchia sessione; non è una prova active. Lo status con nuova autenticazione riconcilia il witness indipendente, sotto lo stesso pin e con ammissione corrente. Le generazioni dispari successive possono essere revocate anche prima della promozione del witness (solo blocked). Il client candidato presenta una nuova accettazione esplicita, reautentica dopo il commit (refresh identity, nessun replay) e richiede preparazione esplicita del dispositivo prima di montare il nuovo fitness. Il marker della generazione successiva è pubblicato sotto il lock archivio soltanto dopo purge verificato, prima di rimuovere il marker di revoca. Il vecchio realm non può tornare scrivibile; un errore mantiene il blocco e permette ripresa esplicita. Il selettore pubblico resta identity-only.

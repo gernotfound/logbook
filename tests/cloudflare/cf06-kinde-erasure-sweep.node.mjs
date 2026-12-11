@@ -58,7 +58,7 @@ void test('alternating lanes advance a health account only with the real SQL era
   const intent = await recordKindeAccountErasureIntent(db, proof);
   sqlite.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(identity.uid);
   sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,0)').run(identity.uid);
-  sqlite.prepare("INSERT INTO health_consent_acceptances VALUES (?,1,'privacy-v1','terms-v1',?,1)")
+  sqlite.prepare("INSERT INTO health_consent_acceptances (uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed) VALUES (?,1,'privacy-v1','terms-v1',?,1)")
     .run(identity.uid, Date.now());
   recovery.sqlite.prepare("INSERT INTO recovery_owner_fences VALUES (?, 'pending', 0, 1, 0, 1)").run(identity.uid);
   recovery.sqlite.prepare("UPDATE recovery_owner_fences SET status='active', consent_revision=1, change_seq=2 WHERE uid=?").run(identity.uid);
@@ -101,7 +101,7 @@ void test('account erasure recovers a committed consent whose independent floor 
   const intent = await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt));
   sqlite.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(identity.uid);
   sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,0)').run(identity.uid);
-  sqlite.prepare("INSERT INTO health_consent_acceptances VALUES (?,1,'privacy-v1','terms-v1',?,1)")
+  sqlite.prepare("INSERT INTO health_consent_acceptances (uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed) VALUES (?,1,'privacy-v1','terms-v1',?,1)")
     .run(identity.uid, Date.now());
   const otherUid = await deriveKindeOwnerId(issuer, 'kp_pending_other');
   const enroll = recovery.sqlite.prepare("INSERT INTO recovery_owner_fences VALUES (?, 'pending', 0, 1, 0, 1)");

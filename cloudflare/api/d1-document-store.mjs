@@ -110,7 +110,8 @@ const RIGHTS_HEAD_SQL = `
     AND j.consent_revision = a.consent_revision
     AND j.fence_epoch = a.fence_epoch
   WHERE a.uid = ? AND a.status = 'withdrawn'
-    AND a.consent_revision = ? AND a.erased_before_revision = 0
+    AND a.consent_revision = ? AND a.consent_revision % 2 = 1
+    AND a.erased_before_revision = a.consent_revision - 1
     AND a.fence_epoch <= p.auth_epoch
     AND p.status = 'active' AND p.auth_epoch = ?
     AND t.token_hash = ? AND t.auth_epoch = p.auth_epoch

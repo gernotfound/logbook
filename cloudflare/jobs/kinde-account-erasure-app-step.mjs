@@ -97,8 +97,9 @@ export async function verifyKindeAccountErasureAppComplete(appDb, recoveryDb, in
   if (observed.status !== null) {
     if (observed.status !== 'withdrawn' || !Number.isSafeInteger(observed.consent_revision)
       || observed.consent_revision < 2 || observed.erased_before_revision !== observed.consent_revision) {
-      if (observed.status === 'withdrawn' && observed.consent_revision === 1
-        && observed.erased_before_revision === 0) {
+      if (observed.status === 'withdrawn' && Number.isSafeInteger(observed.consent_revision)
+        && observed.consent_revision >= 1 && observed.consent_revision % 2 === 1
+        && observed.erased_before_revision === (observed.consent_revision === 1 ? 0 : observed.consent_revision - 1)) {
         await reconcileAccountErasureHealthFence(appDb, recoveryDb, intent, generation);
       }
       return { outcome: 'health-pending' };

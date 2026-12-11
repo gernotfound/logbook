@@ -86,7 +86,7 @@
       "consent-proof",
       "retain-proof",
       "retain-proof",
-      "Version, time, adult confirmation; currently retained; legal purpose, minimization and duration not closed.",
+      "Separate immutable acceptance per consent generation: versions, time, adult confirmation; later generations additionally bind activation epoch and Recovery generation. No health payload. Legal retention review separate.",
       "Never treat restored proof as active consent without independent floor."
     ],
     "health_erasure_jobs": [
@@ -274,6 +274,14 @@
       "retain-proof",
       "Independent owner and decision digest; permanent technical denial currently enforced, legal retention review open.",
       "No restored application principal can bypass this denial."
+    ],
+    "recovery_consent_reacceptances": [
+      "uid",
+      "anti-resurrection-proof",
+      "retain-proof",
+      "retain-proof",
+      "Immutable digest of accepted generation, predecessor and activation epochs, pinned Recovery generation and initial active/blocked disposition. No health payload.",
+      "Never reconstruct a missing witness from counters alone; require exact accepted proof and prior finalized independent cutoff."
     ]
   },
   "reviewedSchemaColumns": {
@@ -366,9 +374,11 @@
       ],
       "health_consent_acceptances": [
         "accepted_at_ms",
+        "activation_epoch",
         "consent_revision",
         "over_18_confirmed",
         "privacy_version",
+        "recovery_generation",
         "terms_version",
         "uid"
       ],
@@ -546,6 +556,15 @@
       "recovery_account_erasure_denials": [
         "intent_digest",
         "uid"
+      ],
+      "recovery_consent_reacceptances": [
+        "consent_revision",
+        "decision_digest",
+        "fence_epoch",
+        "prior_fence_epoch",
+        "recovery_generation",
+        "target_status",
+        "uid"
       ]
     }
   },
@@ -640,6 +659,10 @@
       "recovery_erasure_cutoffs": [
         "recovery_owner_fences",
         "NO ACTION"
+      ],
+      "recovery_consent_reacceptances": [
+        "recovery_owner_fences",
+        "RESTRICT"
       ]
     }
   }

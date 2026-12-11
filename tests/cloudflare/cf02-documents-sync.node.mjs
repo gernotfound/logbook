@@ -284,29 +284,30 @@ void test('revision-2 consent cannot reuse the initial proof or old receipts', (
 void test('D1 account generation cannot regress or reactivate without fresh consent and epoch', () => withFixture(async db => {
   db.sqlite.prepare("UPDATE sync_subjects SET status = 'withdrawn' WHERE uid = ?").run(owner);
   assert.throws(() => db.sqlite.prepare("UPDATE sync_subjects SET status = 'active' WHERE uid = ?").run(owner),
-    /subject-fence-regression/);
+    /subject-fence-regression|consent-reaccept-fenced/);
   assert.throws(() => db.sqlite.prepare('UPDATE sync_subjects SET consent_revision = 0 WHERE uid = ?').run(owner),
-    /subject-fence-regression/);
+    /subject-fence-regression|consent-reaccept-fenced/);
   assert.throws(() => db.sqlite.prepare('UPDATE sync_subjects SET fence_epoch = 4 WHERE uid = ?').run(owner),
-    /subject-fence-regression/);
+    /subject-fence-regression|consent-reaccept-fenced/);
   assert.throws(() => db.sqlite.prepare("UPDATE sync_subjects SET status = 'active', consent_revision = 2 WHERE uid = ?").run(owner),
-    /subject-fence-regression/);
+    /subject-fence-regression|consent-reaccept-fenced/);
   assert.throws(() => db.sqlite.prepare("UPDATE sync_subjects SET status = 'active', fence_epoch = 6 WHERE uid = ?").run(owner),
-    /subject-fence-regression/);
-  db.sqlite.prepare("UPDATE sync_subjects SET status = 'active', consent_revision = 2, fence_epoch = 6 WHERE uid = ?").run(owner);
-  const reactivated = db.sqlite.prepare(
+    /subject-fence-regression|consent-reaccept-fenced/);
+  assert.throws(() => db.sqlite.prepare("UPDATE sync_subjects SET status = 'active', consent_revision = 2, fence_epoch = 6 WHERE uid = ?").run(owner),
+    /consent-reaccept-fenced/);
+  const suspended = db.sqlite.prepare(
     'SELECT status, consent_revision, fence_epoch FROM sync_subjects WHERE uid = ?',
   ).get(owner);
-  assert.equal(reactivated.status, 'active');
-  assert.equal(reactivated.consent_revision, 2);
-  assert.equal(reactivated.fence_epoch, 6);
-  // An old consent/epoch request cannot write even if the control revision
-  // is reused after a trusted reset in a future lifecycle implementation.
+  assert.equal(suspended.status, 'withdrawn');
+  assert.equal(suspended.consent_revision, 1);
+  assert.equal(suspended.fence_epoch, 5);
+  // Advancing counters without terminal proof and a new acceptance cannot
+  // grant access. The separate stale-epoch test still checks the CAS fence.
   const old = await call(db, 'commit', attempt('batch000000000079'));
   assert.equal(old.status, 403);
   db.sqlite.prepare("UPDATE sync_subjects SET status = 'deleted' WHERE uid = ?").run(owner);
   assert.throws(() => db.sqlite.prepare("UPDATE sync_subjects SET status = 'active', consent_revision = 3, fence_epoch = 7 WHERE uid = ?").run(owner),
-    /subject-fence-regression/);
+    /subject-fence-regression|consent-reaccept-fenced/);
 }));
 
 void test('a batch from an erased account epoch cannot resurrect data at reset revision', () => withFixture(async db => {

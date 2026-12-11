@@ -139,8 +139,9 @@ async function authorize(request, env) {
     WHERE t.token_hash = ? AND t.revoked_at_ms IS NULL
       AND p.status = 'active' AND p.verified_at_ms IS NOT NULL
       AND t.auth_epoch = p.auth_epoch
-      AND s.status = 'active' AND s.consent_revision = 1
-      AND accepted.consent_revision = 1 AND accepted.over_18_confirmed = 1
+      AND s.status = 'active' AND s.consent_revision >= 1 AND s.consent_revision % 2 = 1
+    AND s.erased_before_revision = s.consent_revision - 1
+      AND accepted.consent_revision = s.consent_revision AND accepted.over_18_confirmed = 1
       AND accepted.accepted_at_ms > 0
       AND accepted.privacy_version = ?
       AND accepted.terms_version = ?

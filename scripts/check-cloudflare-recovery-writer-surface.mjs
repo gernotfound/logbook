@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // Generated SQL, triggers and runtime authorization remain separate checks.
 const REVIEWED = Object.freeze({
   'api/cloud-key-store.mjs': ['cloud_account_keys'],
+  'api/consent-reacceptance.mjs': ['health_consent_acceptances'],
   'api/consent-worker.mjs': [
     'health_consent_acceptances', 'health_erasure_jobs', 'sync_state', 'sync_subjects',
   ],
@@ -42,6 +43,7 @@ const REVIEWED = Object.freeze({
     'recovery_account_erasure_denials', 'recovery_owner_fences',
   ],
   'recovery/independent-owner-fence.mjs': ['recovery_owner_fences'],
+  'recovery/renewed-consent-fence.mjs': ['recovery_consent_reacceptances'],
   'recovery/terminal-erasure-cutoff.mjs': ['recovery_erasure_cutoffs'],
 });
 // Baseline of D1 execution points in every candidate module, including
@@ -50,6 +52,7 @@ const REVIEWED = Object.freeze({
 // This is a conservative change detector, not a proof of SQL semantics.
 const REVIEWED_D1_CALLS = Object.freeze({
   'api/cloud-key-store.mjs': [2, 0, 0, 2],
+  'api/consent-reacceptance.mjs': [3, 0, 0, 3],
   'api/consent-worker.mjs': [6, 0, 1, 2],
   'api/d1-document-store.mjs': [17, 0, 5, 9],
   'api/logout-worker.mjs': [2, 0, 0, 1],
@@ -80,6 +83,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
   'recovery/account-erasure-denials.mjs': [5, 0, 0, 5],
   'recovery/independent-owner-fence.mjs': [7, 0, 0, 1],
   'recovery/runtime-sync-fence.mjs': [1, 0, 0, 1],
+  'recovery/renewed-consent-fence.mjs': [3, 0, 0, 3],
   'recovery/terminal-erasure-cutoff.mjs': [4, 0, 0, 4],
 });
 
@@ -88,9 +92,10 @@ const REVIEWED_D1_CALLS = Object.freeze({
 // These IDs are change detectors, not proof of runtime authorization.
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
-  'api/cloud-key-store.mjs': [1716309452, 2124299501, 509634687, 2177081405, 578205677],
-  'api/consent-worker.mjs': [4014008259, 483242672, 2096997506, 3122111669, 2419592808],
-  'api/d1-document-store.mjs': [4103704490, 1420064964, 2554729451, 2976636237, 3559564750],
+  'api/cloud-key-store.mjs': [2543629821, 402630124, 4038527060, 2268346912, 2577657223],
+  'api/consent-reacceptance.mjs': [739399109, 2629074739, 3719289507, 3276545602, 2125467168],
+  'api/consent-worker.mjs': [2980691806, 3483758443, 3683928860, 3126909970, 1714763641],
+  'api/d1-document-store.mjs': [1598146394, 155972818, 77409877, 4039432681, 4163346151],
   'api/logout-worker.mjs': [2417383785, 2893395673, 646379592, 628387361, 4125965675],
   'api/replica-maintenance.mjs': [3610756023, 2075434088, 1768733144, 2977447152, 2974641144],
   'auth/kinde-deletion-attempts.mjs': [3032207612, 3134535475, 152552805, 3907871211, 2918721715],
@@ -101,10 +106,10 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'auth/kinde-manual-deletion-http.mjs': [3603719502, 2920723532, 4241785067, 4269797168, 2927508637],
   'auth/kinde-oauth-flow.mjs': [1070829290, 2122706995, 3891154202, 3928727916, 708643162],
   'auth/kinde-principal-provisioner.mjs': [3497539294, 214431286, 2560170179, 3775271031, 4131412798],
-  'auth/session-gate.mjs': [99055379, 3828216462, 405758465, 793419748, 3676813120],
+  'auth/session-gate.mjs': [441909919, 111743157, 2427983780, 2650769373, 894267068],
   'auth/session-issuer.mjs': [1857020676, 3233373666, 1016039623, 2739683448, 865078948],
   'jobs/health-erasure-worker.mjs': [1782265849, 2536756070, 542702895, 1087208561, 2746349226],
-  'jobs/kinde-account-erasure-app-step.mjs': [3063903182, 1552874976, 1004013977, 1620051890, 1134477350],
+  'jobs/kinde-account-erasure-app-step.mjs': [3388430656, 445025324, 3816183232, 3249516244, 3445162990],
   'jobs/kinde-account-erasure-provider-step.mjs': [662428616, 3915544312, 3993001374, 1192622548, 2945553437],
   'jobs/kinde-account-erasure-requests.mjs': [296786100, 2642038109, 3399065171, 3427044788, 3249376949],
   'jobs/kinde-account-erasure-runner.mjs': [786684739, 977698097, 3446516908, 1632697548, 3597497616],
@@ -116,9 +121,10 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'jobs/kinde-inactivity-enqueue-scan.mjs': [3247222246, 3287450029, 3107617708, 1158493552, 571507583],
   'jobs/kinde-inactivity-enqueue-scheduler.mjs': [3608495967, 3668388300, 3748840061, 1066959328, 2921767624],
   'jobs/kinde-inactivity-enqueue.mjs': [3520604112, 3551329455, 2581245728, 3856013532, 3097494097],
-  'recovery/account-erasure-denials.mjs': [3319410055, 854483414, 1212200934, 1796882630, 1566459295],
-  'recovery/independent-owner-fence.mjs': [1238659079, 4005984757, 2573758451, 3591028690, 2649789861],
-  'recovery/runtime-sync-fence.mjs': [3044497407, 1346759169, 4252398593, 285659434, 1231462139],
+  'recovery/account-erasure-denials.mjs': [3537897911, 1750630788, 3180647081, 4225993776, 1374425552],
+  'recovery/independent-owner-fence.mjs': [546088263, 2235253459, 338242333, 4066557069, 3305433336],
+  'recovery/runtime-sync-fence.mjs': [2454728386, 4207884582, 1493160001, 187819510, 3665895991],
+  'recovery/renewed-consent-fence.mjs': [3700156112, 361383532, 3870891878, 3791936300, 2362656450],
   'recovery/terminal-erasure-cutoff.mjs': [896059329, 2293893703, 30828955, 3685355061, 3097573905],
 });
 

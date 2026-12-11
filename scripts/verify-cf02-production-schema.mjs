@@ -19,8 +19,13 @@ function migrationNames(target, historicalNames) {
   if (historicalNames === null) return verifyGuestRegistrationRecoverySource().app;
   // Historical ledgers are allowed only for explicitly-scoped preflight/tests;
   // the default live attestation always requires the complete current schema.
+  if (historicalNames.length === 23) {
+    return verifyGuestRegistrationRecoverySource({ appNames: historicalNames,
+      recoveryNames: verifyPinnedMigrationSource(TARGETS.recovery) }).app;
+  }
   if (historicalNames.length === 22) {
-    return verifyGuestMigrationSource({ appNames: historicalNames }).app;
+    return verifyGuestMigrationSource({ appNames: historicalNames,
+      recoveryNames: verifyPinnedMigrationSource(TARGETS.recovery) }).app;
   }
   return verifyCf06MigrationSource({ names: historicalNames });
 }

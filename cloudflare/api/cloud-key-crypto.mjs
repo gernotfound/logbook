@@ -29,9 +29,14 @@ function canonicalBase64(raw, length) {
 function bytesToBase64(bytes) {
   return btoa(String.fromCharCode(...bytes));
 }
-function aad(uid) {
-  if (!validUid(uid)) throw new CloudKeyUnavailableError();
-  return encoder.encode(AAD_PREFIX + uid);
+function aad(uid, revision) {
+  if (!validUid(uid) || !Number.isSafeInteger(revision) || revision < 1 || revision % 2 !== 1) {
+    throw new CloudKeyUnavailableError();
+  }
+  // The supported initial envelope retains its exact authenticated bytes.
+  // Later generations have their own domain; no fallback to another AAD.
+  return encoder.encode(revision === 1 ? AAD_PREFIX + uid
+    : 'thelogbook:server-wrapped-adk:v1:consent:' + JSON.stringify([uid, revision]));
 }
 function validateEnvelope(uid, raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)
@@ -56,7 +61,7 @@ async function wrappingKey(secret) {
 }
 
 /** Workers WebCrypto equivalent of the existing AES-256-GCM wrapping contract. */
-export async function wrapCloudAccountDataKey(uid, dataKey, secret) {
+export async function wrapCloudAccountDataKey(uid, dataKey, secret, revision = 1) {
   if (!validUid(uid) || !(dataKey instanceof Uint8Array) || dataKey.length !== 32) {
     throw new CloudKeyUnavailableError();
   }
@@ -64,7 +69,7 @@ export async function wrapCloudAccountDataKey(uid, dataKey, secret) {
     const key = await wrappingKey(secret);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const encoded = new Uint8Array(await crypto.subtle.encrypt({
-      name: 'AES-GCM', iv, additionalData: aad(uid), tagLength: 128,
+      name: 'AES-GCM', iv, additionalData: aad(uid, revision), tagLength: 128,
     }, key, Uint8Array.from(dataKey)));
     return {
       format: FORMAT, version: 1, keyVersion: 1, uid,
@@ -78,7 +83,7 @@ export async function wrapCloudAccountDataKey(uid, dataKey, secret) {
 }
 
 /** Refuse owner swaps, unsupported versions, malformed base64 and any AEAD failure. */
-export async function unwrapCloudAccountDataKey(uid, wrapped, secret) {
+export async function unwrapCloudAccountDataKey(uid, wrapped, secret, revision = 1) {
   const { iv, ciphertext, tag } = validateEnvelope(uid, wrapped);
   try {
     const key = await wrappingKey(secret);
@@ -86,7 +91,7 @@ export async function unwrapCloudAccountDataKey(uid, wrapped, secret) {
     combined.set(ciphertext);
     combined.set(tag, 32);
     return new Uint8Array(await crypto.subtle.decrypt({
-      name: 'AES-GCM', iv, additionalData: aad(uid), tagLength: 128,
+      name: 'AES-GCM', iv, additionalData: aad(uid, revision), tagLength: 128,
     }, key, combined));
   } catch {
     throw new CloudKeyUnavailableError();

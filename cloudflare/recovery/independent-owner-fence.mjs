@@ -1,6 +1,8 @@
 // The separate registry is an independent,
 // rollback-resistant floor only if its own IAM/restore lifecycle stays separate.
 // Both databases must be read from first-primary; there is no cross-D1 transaction.
+import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../sql/terminal-health-erasure-proof.mjs';
+
 const STATUSES = new Set(['pending', 'active', 'blocked', 'withdrawn', 'deleted']);
 
 export class IndependentFenceUnavailableError extends Error {
@@ -42,20 +44,26 @@ function shape(row) {
   };
 }
 
-async function readRegistry(db, uid, checkRights = false) {
+async function readRegistry(db, uid, checkRights = false, checkRenewal = false) {
   const cutoffSql = checkRights ? `, EXISTS (
     SELECT 1 FROM recovery_erasure_cutoffs c WHERE c.uid = f.uid
       AND c.consent_revision = f.consent_revision AND c.fence_epoch = f.fence_epoch
   ) AS erasure_cutoff, EXISTS (
     SELECT 1 FROM recovery_account_erasure_denials a WHERE a.uid = f.uid
   ) AS account_erasure_denied` : '';
+  const renewalSql = checkRenewal ? `, (SELECT w.decision_digest FROM recovery_consent_reacceptances w
+    WHERE w.uid = f.uid AND w.consent_revision = f.consent_revision
+      AND w.fence_epoch = f.fence_epoch AND w.target_status = 'active'
+      AND w.recovery_generation <= c.generation
+      AND NOT EXISTS (SELECT 1 FROM recovery_account_erasure_denials a WHERE a.uid = w.uid)
+  ) AS renewal_digest` : '';
   const row = await primary(db).prepare(`SELECT c.mode, f.uid, f.status,
-    f.consent_revision, f.fence_epoch, f.erased_before_revision, f.change_seq, c.generation${cutoffSql}
+    f.consent_revision, f.fence_epoch, f.erased_before_revision, f.change_seq, c.generation${cutoffSql}${renewalSql}
     FROM recovery_control c LEFT JOIN recovery_owner_fences f ON f.uid = ?
     WHERE c.singleton = 1`).bind(uid).first();
   return row ? { mode: row.mode, generation: row.generation,
     owner: row.uid ? shape(row) : null, erasureCutoff: row.erasure_cutoff,
-    accountErasureDenied: row.account_erasure_denied } : null;
+    accountErasureDenied: row.account_erasure_denied, renewalDigest: row.renewal_digest } : null;
 }
 
 /**
@@ -65,12 +73,17 @@ async function readRegistry(db, uid, checkRights = false) {
  * unavailable, lacks the owner, or differs from current main D1 evidence.
  * Returns the generation from the same primary proof, not a later read.
  */
-export async function requireIndependentOwnerFence(fenceDb, subject, purpose = 'fitness', expectedRecoveryGeneration = null) {
+export async function requireIndependentOwnerFence(fenceDb, subject, purpose = 'fitness', expectedRecoveryGeneration = null, expectedRenewalDigest = null) {
   try {
     if (!validFence(subject) || !['fitness', 'rights', 'erasure', 'terminal'].includes(purpose)) {
       throw new IndependentFenceUnavailableError();
     }
-    const current = await readRegistry(fenceDb, subject.uid, purpose === 'rights');
+    const renewed = purpose === 'fitness' && subject.consentRevision > 1;
+    const current = await readRegistry(fenceDb, subject.uid, purpose === 'rights', renewed);
+    if (renewed && (!/^[a-f0-9]{64}$/.test(current?.renewalDigest ?? '')
+      || (expectedRenewalDigest !== null && current.renewalDigest !== expectedRenewalDigest))) {
+      throw new IndependentFenceUnavailableError();
+    }
     const floor = current?.owner;
     const expected = purpose === 'erasure' && floor?.status === 'blocked'
       ? { ...subject, status: 'blocked' } : subject;
@@ -302,36 +315,7 @@ export async function recordVerifiedTerminalErasure(appDb, fenceDb, uid, expecte
     const row = await primary(appDb).prepare(`SELECT s.uid, s.status,
       s.consent_revision, s.fence_epoch, s.erased_before_revision
       FROM sync_subjects s
-      JOIN health_erasure_finalizations f ON f.uid = s.uid
-      JOIN health_erasure_jobs j ON j.uid = f.uid
-        AND j.consent_revision = f.consent_revision
-      WHERE s.uid = ? AND s.status = 'withdrawn'
-        AND j.status = 'complete' AND j.phase = 'awaiting-keys'
-        AND j.fence_epoch = f.fence_epoch AND j.lease_epoch = f.lease_epoch
-        AND j.lease_token = f.lease_token
-        AND j.completed_at_ms = f.completed_at_ms
-        AND j.erased_before_revision = f.erased_before_revision
-        AND j.key_disposition = f.key_disposition
-        AND s.consent_revision = f.erased_before_revision
-        AND s.fence_epoch = f.fence_epoch + 1
-        AND s.erased_before_revision = f.erased_before_revision
-        AND f.erased_before_revision = f.consent_revision + 1
-        AND EXISTS (SELECT 1 FROM sync_state r
-          WHERE r.uid = s.uid AND r.revision = f.sync_revision_at_erasure)
-        AND NOT EXISTS (SELECT 1 FROM cloud_account_keys k WHERE k.uid = s.uid)
-        AND NOT EXISTS (SELECT 1 FROM sync_documents d WHERE d.uid = s.uid)
-        AND NOT EXISTS (SELECT 1 FROM sync_receipts r WHERE r.uid = s.uid)
-        AND NOT EXISTS (SELECT 1 FROM sync_replica_mutations m WHERE m.uid = s.uid)
-        AND NOT EXISTS (SELECT 1 FROM sync_replicas r WHERE r.uid = s.uid)
-        AND (
-          (f.key_disposition = 'destroyed' AND EXISTS (
-            SELECT 1 FROM cloud_key_issuance i WHERE i.uid = s.uid
-              AND i.consent_revision = f.consent_revision AND i.issued_at_ms = f.key_issued_at_ms
-          ))
-          OR (f.key_disposition = 'never-issued' AND NOT EXISTS (
-            SELECT 1 FROM cloud_key_issuance i WHERE i.uid = s.uid AND i.consent_revision = f.consent_revision
-          ))
-        )
+      WHERE s.uid = ? AND ${TERMINAL_HEALTH_ERASURE_PROVEN_SQL}
     `).bind(uid).first();
     const next = shape(row);
     if (!validFence(next) || next.consentRevision < 2

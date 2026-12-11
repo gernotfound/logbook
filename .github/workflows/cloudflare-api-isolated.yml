@@ -63,6 +63,11 @@ jobs:
           required="$(node scripts/cloudflare-private-deploy-plan.mjs .github/workflows/cloudflare-api-isolated.yml)"
           [[ "${required}" == true || "${required}" == false ]]
           echo "required=${required}" >> "$GITHUB_OUTPUT"
+      - name: Attest both Production D1 schemas before any Worker deployment or skip
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+        run: node scripts/verify-sec3-d1-migration.mjs release
       - name: Verify unchanged private Worker on deploy skip
         if: steps.relevance.outputs.required == 'false'
         env:
@@ -82,6 +87,7 @@ jobs:
           set -euo pipefail
           node scripts/check-install-scripts.mjs
           node scripts/check-cloudflare-api-isolation.mjs
+          node scripts/check-cloudflare-erasure-candidate.mjs
           npm ci
           node --test tests/cloudflare/cf02-api-isolation.node.mjs
       - name: Verify Worker bundling without provider side effects
@@ -90,6 +96,7 @@ jobs:
           set -euo pipefail
           npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/auth/wrangler.isolated.jsonc
           npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/api/wrangler.isolated.jsonc
+          npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/jobs/wrangler.isolated.jsonc --keep-vars
           # Candidate Kinde HTTP is compile-only: never deploy or publish it at this gate.
           npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/auth/wrangler.kinde.isolated.jsonc
       - name: Preflight private API KEK and existing Worker isolation before any provider write
@@ -106,6 +113,20 @@ jobs:
           LOGBOOK_PUBLIC_FITNESS_ADMISSION: ${{ vars.LOGBOOK_PUBLIC_FITNESS_ADMISSION }}
         run: node scripts/check-cloudflare-release-recovery.mjs api --before-worker-deploy
       - name: Verify main lease again immediately before provider writes
+        if: steps.relevance.outputs.required == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')" = "${EXPECTED_SHA}"
+      - name: Update existing private lifecycle runner before dependent API
+        if: steps.relevance.outputs.required == 'true' && vars.LOGBOOK_PUBLIC_FITNESS_ADMISSION == 'enabled'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.159.0'
+          command: deploy --config cloudflare/jobs/wrangler.isolated.jsonc --keep-vars
+      - name: Verify main lease before Auth Gate update
         if: steps.relevance.outputs.required == 'true'
         shell: bash
         run: |
