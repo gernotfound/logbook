@@ -49,7 +49,7 @@ async function manualDeletionFixture(t, { enrollTarget = true } = {}) {
     method: 'POST', headers: { origin: appOrigin, 'sec-fetch-site': 'same-origin', cookie },
   });
   async function reauthenticate() {
-    const started = await f.deletion.start(f.db, startRequest, claims);
+    const started = await f.deletion.start(f.db, startRequest, claims, 2);
     assert.equal(started.status, 303);
     f.sqlite.exec('UPDATE kinde_deletion_oauth_attempts SET issued_at_ms = issued_at_ms - 5000, expires_at_ms = expires_at_ms - 5000');
     const fullCookie = cookie + '; ' + started.headers.getSetCookie()[0].split(';')[0];
@@ -164,9 +164,9 @@ void test('deletion OAuth forces new authentication and yields one owner-bound p
   const deletionStart = new Request(appOrigin + '/api/auth/kinde/deletion/start', {
     method: 'POST', headers: { origin: appOrigin, 'sec-fetch-site': 'same-origin', cookie },
   });
-  assert.equal((await f.deletion.start(f.db, deletionStart, { ...claims, csrfVerified: false })).status, 403);
-  assert.equal((await f.deletion.start(f.db, deletionStart, { ...claims, sessionHash: 'f'.repeat(64) })).status, 403);
-  const first = await f.deletion.start(f.db, deletionStart, claims);
+  assert.equal((await f.deletion.start(f.db, deletionStart, { ...claims, csrfVerified: false }, 2)).status, 403);
+  assert.equal((await f.deletion.start(f.db, deletionStart, { ...claims, sessionHash: 'f'.repeat(64) }, 2)).status, 403);
+  const first = await f.deletion.start(f.db, deletionStart, claims, 2);
   assert.equal(first.status, 303);
   const auth = new URL(first.headers.get('Location'));
   const [deletionCookie] = first.headers.getSetCookie();
@@ -179,28 +179,30 @@ void test('deletion OAuth forces new authentication and yields one owner-bound p
   assert.equal(auth.searchParams.get('prompt'), 'login');
   assert.equal(auth.searchParams.get('redirect_uri'), appOrigin + '/api/auth/kinde/deletion/callback');
   const saved = f.sqlite.prepare('SELECT * FROM kinde_deletion_oauth_attempts').get();
+  assert.equal(saved.state_hash, createHash('sha256')
+    .update('TheLogBook:CF08:deletion-oauth-state:v1:2:' + auth.searchParams.get('state')).digest('hex'));
   assert.equal(auth.searchParams.get('code_challenge'),
     createHash('sha256').update(saved.code_verifier).digest('base64url'));
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
   const wrongBrowser = f.deletionCallback(auth, 'wrong-browser', cookie, true);
-  assert.equal(await f.deletion.complete(f.db, wrongBrowser), null);
+  assert.equal(await f.deletion.complete(f.db, wrongBrowser, 2), null);
   assert.equal(f.calls(), 1);
 
   const cookies = cookie + '; ' + deletionCookie.split(';')[0];
   const oldSso = f.deletionCallback(auth, 'stale-sso', cookies, false);
-  assert.equal(await f.deletion.complete(f.db, oldSso), null);
+  assert.equal(await f.deletion.complete(f.db, oldSso, 2), null);
   assert.equal(f.calls(), 2);
-  assert.equal(await f.deletion.complete(f.db, oldSso), null);
+  assert.equal(await f.deletion.complete(f.db, oldSso, 2), null);
   assert.equal(f.calls(), 2);
 
-  const second = await f.deletion.start(f.db, deletionStart, claims);
+  const second = await f.deletion.start(f.db, deletionStart, claims, 2);
   assert.equal(second.status, 303);
   const secondCookies = cookie + '; ' + second.headers.getSetCookie()[0].split(';')[0];
   // Make room for the synthetic user's reauthentication without sleeping.
   f.sqlite.exec('UPDATE kinde_deletion_oauth_attempts SET issued_at_ms = issued_at_ms - 5000, expires_at_ms = expires_at_ms - 5000');
   const reauthenticated = f.deletionCallback(new URL(second.headers.get('Location')), 'fresh-reauth', secondCookies, true);
   const candidates = await Promise.all([
-    f.deletion.complete(f.db, reauthenticated), f.deletion.complete(f.db, reauthenticated),
+    f.deletion.complete(f.db, reauthenticated, 2), f.deletion.complete(f.db, reauthenticated, 2),
   ]);
   assert.equal(candidates.filter(Boolean).length, 1);
   const proof = candidates.find(Boolean);
@@ -235,18 +237,18 @@ void test('deletion OAuth fails closed when Kinde cannot attest authentication t
     { ...supported, claims_supported: [] },
   ]) {
     f.setDiscovery(discovery);
-    const rejected = await f.deletion.start(f.db, request, claims);
+    const rejected = await f.deletion.start(f.db, request, claims, 2);
     assert.equal(rejected.status, 503);
     assert.equal(rejected.headers.has('Location'), false);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 0);
   }
   f.setDiscovery(supported);
-  const valid = await f.deletion.start(f.db, request, claims);
+  const valid = await f.deletion.start(f.db, request, claims, 2);
   assert.equal(valid.status, 303);
   f.setDiscovery({ issuer: f.config.issuer, claims_supported: ['auth_time'] });
   const callback = f.deletionCallback(new URL(valid.headers.get('Location')), 'unsupported-discovery',
     cookie + '; ' + valid.headers.getSetCookie()[0].split(';')[0], true);
-  assert.equal(await f.deletion.complete(f.db, callback), null);
+  assert.equal(await f.deletion.complete(f.db, callback, 2), null);
   assert.equal(f.calls(), 1, 'only the ordinary login exchanged a code');
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 0);
 });
@@ -266,7 +268,7 @@ void test('deletion OAuth accepts Free-plan discovery with auth assurance but no
     authenticated: true, csrfVerified: true, rateGatePassed: true, uid, fenceEpoch: 1, sessionHash,
   };
   f.setDiscovery({ issuer: f.config.issuer, claims_supported: ['acr', 'amr', 'auth_time'] });
-  const start = await f.deletion.start(f.db, request, claims);
+  const start = await f.deletion.start(f.db, request, claims, 2);
   assert.equal(start.status, 303);
   const auth = new URL(start.headers.get('Location'));
   assert.equal(auth.searchParams.get('prompt'), 'login');
@@ -274,7 +276,7 @@ void test('deletion OAuth accepts Free-plan discovery with auth assurance but no
   f.sqlite.exec('UPDATE kinde_deletion_oauth_attempts SET issued_at_ms = issued_at_ms - 5000, expires_at_ms = expires_at_ms - 5000');
   const boundCookies = cookie + '; ' + start.headers.getSetCookie()[0].split(';')[0];
   const proof = await f.deletion.complete(f.db,
-    f.deletionCallback(auth, 'free-plan-fresh-reauth', boundCookies, true));
+    f.deletionCallback(auth, 'free-plan-fresh-reauth', boundCookies, true), 2);
   assert.ok(proof);
   assert.equal(proof.uid, uid);
   assert.equal(proof.sessionHash, sessionHash);

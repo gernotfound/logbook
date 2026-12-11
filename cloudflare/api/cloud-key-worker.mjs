@@ -63,7 +63,9 @@ async function authorize(request, env, route) {
   }
   try {
     const claims = result.claims;
-    return { claims };
+    const recoveryGeneration = result.recoveryGeneration ?? null;
+    if (recoveryGeneration === null && env.CF07_PUBLIC_FITNESS_ACCESS !== undefined) return { status: 503 };
+    return { claims, recoveryGeneration };
   } catch {
     return { status: 503 };
   }
@@ -94,13 +96,13 @@ export default {
     const purpose = pathname === SYNC ? 'sync'
       : pathname === RECOVERY_INSPECT ? 'recovery-inspect' : 'rights-export';
     let adk;
-    let recoveryGeneration = null;
+    let recoveryGeneration = granted.recoveryGeneration ?? null;
     try {
       // An application D1 restore can resurrect an old consent. Require the
       // independent fitness fence before provisioning and again before release.
       if (fitness) {
         await requireCandidatePilotOperation(request, env, pathname);
-        recoveryGeneration = await requireCurrentIndependentSyncFence(env, granted.claims);
+        recoveryGeneration = await requireCurrentIndependentSyncFence(env, granted.claims, recoveryGeneration);
       }
       // The store checks current SQL on either side of crypto and checks
       // the independent withdrawal before unwrapping a rights-only key.

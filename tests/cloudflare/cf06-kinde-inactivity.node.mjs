@@ -383,12 +383,17 @@ void test('candidate activity HTTP boundary uses real AuthGate, identity-only se
     .run(sessionHash, UID, await hashSessionSecret(csrf), VISIT - 1000, VISIT + 4 * IDLE_TTL, VISIT + 4 * IDLE_TTL);
   let rateAllowed = true;
   let gateCalls = 0;
+  let recoveryPin = '2';
+  let afterAuthorization = null;
   const env = { DB: db, RECOVERY_DB: recovery, API_ORIGIN: origin,
     CF06_FOREGROUND_ACTIVITY_ENABLED: 'enabled', AUTH_GATE: {
       async fetch(request) {
         gateCalls += 1;
-        return gate.fetch(request, { DB: db, API_ORIGIN: origin,
+        const result = await gate.fetch(request, { DB: db, API_ORIGIN: origin,
+          RECOVERY_DB: recovery, CF08_IDENTITY_RECOVERY_FENCE: 'enabled', CF06_RECOVERY_GENERATION: recoveryPin,
           API_RATE_LIMITER: { async limit() { return { success: rateAllowed }; } } });
+        if (result.status === 200) afterAuthorization?.();
+        return result;
       },
     },
   };
@@ -419,6 +424,16 @@ void test('candidate activity HTTP boundary uses real AuthGate, identity-only se
   assert.equal((await fetch()).status, 503);
   assert.equal(markers().length, 0);
   registry.exec("UPDATE recovery_control SET mode='open', generation=4");
+  assert.equal((await fetch()).status, 503, 'old deployed pin cannot adopt the reopened generation');
+  recoveryPin = '4';
+  afterAuthorization = () => {
+    registry.exec("UPDATE recovery_control SET mode='sealed', generation=5");
+    registry.exec("UPDATE recovery_control SET mode='open', generation=6");
+    recoveryPin = '6';
+    afterAuthorization = null;
+  };
+  assert.equal((await fetch()).status, 503, 'old authorization cannot write in the new generation');
+  assert.equal(markers().length, 0);
   // A genuine identity session need not have verified email or health consent.
   assert.equal(sqlite.prepare('SELECT verified_at_ms FROM auth_principals WHERE uid=?').get(UID).verified_at_ms, null);
   const response = await fetch();
@@ -432,8 +447,9 @@ void test('candidate activity HTTP boundary uses real AuthGate, identity-only se
   advance(ACTIVITY_WRITE_INTERVAL_MS);
   hooks.afterFirst = sql => {
     if (sql.includes('INSERT INTO kinde_account_activity')) {
-      registry.exec("UPDATE recovery_control SET mode='sealed', generation=5");
-      registry.exec("UPDATE recovery_control SET mode='open', generation=6");
+      registry.exec("UPDATE recovery_control SET mode='sealed', generation=7");
+      registry.exec("UPDATE recovery_control SET mode='open', generation=8");
+      recoveryPin = '8';
     }
   };
   assert.equal((await fetch()).status, 503);

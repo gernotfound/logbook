@@ -236,6 +236,9 @@ export async function withKindeReplicaDevices<T>(
     const consentClient = initialConsent ? null : await buildClient('consent');
     const withdrawalClient = enableWithdrawal ? await buildClient('withdrawal') : null;
     const fixture = await createCloudKeyHttpFixture([uid]);
+    if (foregroundActivity) Object.assign(fixture.gateEnv, {
+        RECOVERY_DB: fixture.recoveryDb, CF08_IDENTITY_RECOVERY_FENCE: 'enabled', CF06_RECOVERY_GENERATION: '2',
+    });
     // Only the test runner's local Vite previews are eligible as assets.
     let pwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.previous) : null;
     const nextPwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.next) : null;

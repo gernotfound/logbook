@@ -126,7 +126,9 @@ export async function createKindeOAuthFixture() {
     fetchImpl, keySet,
   };
   const oauth = createKindeOAuthFlow(config, dependencies);
-  const deletion = createKindeDeletionOAuthFlow(config, dependencies);
+  const deletion = createKindeDeletionOAuthFlow(config, {
+    ...dependencies, requireRecoveryReady: async () => 2,
+  });
   function startRequest(cookie = '', mode = 'login') {
     return new Request(appOrigin + (mode === 'register' ? '/api/auth/kinde/register' : '/api/auth/kinde/start'), {
       method: 'POST', headers: { origin: appOrigin, 'sec-fetch-site': 'same-origin', cookie },

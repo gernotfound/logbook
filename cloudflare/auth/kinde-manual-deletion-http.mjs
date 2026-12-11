@@ -23,8 +23,8 @@ function externalGeneration(env) {
   return Number.isSafeInteger(number) ? number : null;
 }
 
-async function verifiedDeletionClaims(request, env) {
-  const { status, claims } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
+async function verifiedDeletionClaims(request, env, generation) {
+  const { status, claims, recoveryGeneration } = await fetchPrivateAuthGate(env.AUTH_GATE, new Request(INTERNAL_AUTH, {
     method: 'POST', signal: request.signal, headers: {
       origin: env.APP_ORIGIN, 'x-original-method': 'POST',
       'x-original-route': '/v1/account/deletion/start',
@@ -33,6 +33,7 @@ async function verifiedDeletionClaims(request, env) {
     },
   }));
   if (status < 200 || status >= 300) return null;
+  if (recoveryGeneration !== generation) throw new Error('unproven-deletion-generation');
   return claims?.authenticated === true && claims.csrfVerified === true
     && claims.rateGatePassed === true && typeof claims.emailVerified === 'boolean'
     && UID.test(claims.uid) && Number.isSafeInteger(claims.fenceEpoch) && claims.fenceEpoch >= 1
@@ -49,13 +50,13 @@ async function verifiedDeletionClaims(request, env) {
  */
 export async function handleKindeManualDeletion(request, env, flow) {
   const generation = externalGeneration(env);
-  if (generation === null || !env.RECOVERY_DB || env.RECOVERY_DB === env.DB
+  if (generation === null || env.CF08_IDENTITY_RECOVERY_FENCE !== 'enabled' || !env.RECOVERY_DB || env.RECOVERY_DB === env.DB
     || typeof env.RECOVERY_DB.withSession !== 'function'
     || !env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') return unavailable();
   try {
     if (new URL(request.url).pathname === DELETION_START_PATH) {
       await readOpenRecoveryGeneration(env.RECOVERY_DB, generation);
-      const claims = await verifiedDeletionClaims(request, env);
+      const claims = await verifiedDeletionClaims(request, env, generation);
       if (!claims) return unavailable(403);
       await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid, generation);
       const target = await env.DB.withSession('first-primary').prepare(`
@@ -64,7 +65,7 @@ export async function handleKindeManualDeletion(request, env, flow) {
         WHERE target.uid = ? AND principal.status = 'active' AND principal.auth_epoch = ?
       `).bind(claims.uid, claims.fenceEpoch).first();
       if (target?.uid !== claims.uid) return unavailable();
-      const started = await flow.start(env.DB, request, claims);
+      const started = await flow.start(env.DB, request, claims, generation);
       if (started.status !== 303 && started.status !== 200) return started;
       await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid, generation);
       return started;

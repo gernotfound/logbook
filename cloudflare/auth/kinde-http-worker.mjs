@@ -257,12 +257,14 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
         },
       };
       if (deletion) {
-        const flow = createKindeDeletionOAuthFlow(configuration, dependencies);
+        const flow = createKindeDeletionOAuthFlow(configuration, {
+          ...dependencies, requireRecoveryReady: () => requirePinnedIdentityRecoveryReady(env),
+        });
         return handleKindeManualDeletion(request, env, flow);
       }
       const flow = createKindeOAuthFlow(configuration, {
         ...dependencies, ensureErasureTarget: await optionalErasureEnrollment(env),
-        requireAccountAccess: uid => requirePinnedIdentityRecoveryAccess(env, uid),
+        requireAccountAccess: async uid => { await requirePinnedIdentityRecoveryAccess(env, uid); },
         requireRecoveryReady: () => requirePinnedIdentityRecoveryReady(env),
       });
       return callback ? flow.complete(env.DB, request) : flow.start(env.DB, request);
