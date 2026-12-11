@@ -3,12 +3,15 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
+import { applyCurrentD1RecoverySchema, applyCurrentD1Schema } from './current-d1-schema.mjs';
 import {
   CONTROL_SQL, INACTIVITY_CONTROL_SQL, inspectIdentityRecoveryPhase, verifyRecoveryPhaseControl,
 } from '../../scripts/check-cloudflare-recovery-phase-d1.mjs';
 
 import { verifyReleaseRecovery } from '../../scripts/check-cloudflare-release-recovery.mjs';
+import {
+  APP_DECISIONS_SQL, RECOVERY_DECISIONS_SQL, reviewErasureContinuity,
+} from '../../scripts/review-cloudflare-erasure-continuity.mjs';
 
 const expectedRecoveryDatabaseId = 'b06447f8-47f2-476e-9772-332af43f1c29';
 const expectedRecoveryFormat = 'thelogbook-cf08-recovery-pin-v1';
@@ -587,4 +590,83 @@ void test('a fitness release cannot be published with inert or only armed privat
   const { request } = releaseProvider({ apiAdmission: [flag, activity], gateAdmission: [flag] });
   assert.deepEqual(await verifyReleaseRecovery({ target: 'frontend', fitnessEnabled: true, env, request }),
     { phase: 'armed', readback: 'recovery-d1-and-workers' });
+});
+
+void test('armed operator readback pairs current erasure evidence without exposing owners or changing either database', async (t) => {
+  const app = new DatabaseSync(':memory:');
+  const recovery = new DatabaseSync(':memory:');
+  t.after(() => { app.close(); recovery.close(); });
+  applyCurrentD1Schema(app);
+  applyCurrentD1RecoverySchema(recovery);
+  recovery.exec("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1");
+
+  for (const owner of ['owner-paired', 'owner-recovery-only']) {
+    app.prepare("INSERT INTO auth_principals VALUES (?,'active',?,1)").run(owner, Date.now());
+    app.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(owner);
+    recovery.prepare(`INSERT INTO recovery_owner_fences
+      (uid,status,consent_revision,fence_epoch,erased_before_revision,change_seq)
+      VALUES (?,'pending',0,1,0,1)`).run(owner);
+    recovery.prepare("UPDATE recovery_owner_fences SET status='active',consent_revision=1,change_seq=2 WHERE uid=?").run(owner);
+    recovery.prepare("UPDATE recovery_owner_fences SET status='blocked',change_seq=3 WHERE uid=?").run(owner);
+  }
+  app.prepare(`INSERT INTO health_erasure_jobs(uid,consent_revision,fence_epoch,requested_at_ms)
+    VALUES ('owner-paired',1,1,?)`).run(Date.now());
+  const sample = database => database.prepare('SELECT total_changes() AS n').get().n;
+  const previous = [sample(app), sample(recovery)];
+  const reads = [];
+  const noopWorker = async () => {};
+  const result = await inspectIdentityRecoveryPhase({
+    account: 'a'.repeat(32), workerToken: 'synthetic-worker-read', d1ReadToken: 'synthetic-d1-read',
+    phase: 'armed', generation: '2', reviewDecisions: true,
+    verifyApi: noopWorker, verifyKinde: noopWorker,
+    request: async (target, options) => {
+      const { sql } = JSON.parse(options.body);
+      const isRecovery = target.endsWith(expectedUrl);
+      assert.equal(options.headers.Authorization, 'Bearer synthetic-d1-read');
+      assert.ok(isRecovery || target.endsWith(inactivityUrl));
+      assert.ok((isRecovery ? [CONTROL_SQL, RECOVERY_DECISIONS_SQL] : [APP_DECISIONS_SQL]).includes(sql));
+      reads.push(sql);
+      return Response.json({ success: true, result: [{ success: true,
+        results: (isRecovery ? recovery : app).prepare(sql).all() }] });
+    },
+  });
+  assert.deepEqual(reads, [CONTROL_SQL, RECOVERY_DECISIONS_SQL, APP_DECISIONS_SQL,
+    APP_DECISIONS_SQL, RECOVERY_DECISIONS_SQL, CONTROL_SQL]);
+  assert.deepEqual(result.decisions.health, { agreement: 1, applicationOnly: 0, recoveryOnly: 1, stageDifference: 0 });
+  assert.equal(result.decisions.operationalReadiness, 'not-attested');
+  assert.doesNotMatch(JSON.stringify(result), /owner-paired|owner-recovery-only/);
+  assert.deepEqual([sample(app), sample(recovery)], previous);
+});
+
+void test('decision review distinguishes empty, changed, oversize and inconsistent observations', async () => {
+  const account = (uid, stage) => ({ kind: 'account', uid, revision: 0, epoch: 0, stage });
+  const health = (uid, revision, epoch, stage) => ({ kind: 'health', uid, revision, epoch, stage });
+  const reviews = (a, r) => reviewErasureContinuity({ readApp: async () => a, readRecovery: async () => r });
+  assert.equal((await reviews([], [])).result, 'no-current-decisions-to-pair');
+  assert.equal((await reviews(Array.from({ length: 65 }, (_, i) => account('subject-' + i, 'intent')), [])).result,
+    'decision-review-limit-exceeded');
+
+  const pending = account('owner-in-progress', 'intent');
+  assert.equal((await reviewErasureContinuity({
+    readApp: async () => [pending],
+    readRecovery: async () => [],
+  })).account.intentOnly, 1);
+  let observations = 0;
+  assert.equal((await reviewErasureContinuity({
+    readApp: async () => (++observations === 1 ? [pending] : [{ ...pending, stage: 'accepted' }]),
+    readRecovery: async () => [],
+  })).result, 'decision-review-changed-during-readback');
+
+  const report = await reviews([
+    pending, account('owner-paired', 'accepted'), account('owner-missing-deny', 'accepted'),
+    health('owner-drift', 1, 1, 'complete'), health('owner-lone-job', 1, 1, 'pending'),
+  ], [
+    account(pending.uid, 'deny'), account('owner-paired', 'deny'), account('owner-lone-deny', 'deny'),
+    health('owner-drift', 1, 1, 'cutoff-unconfirmed'), health('owner-other-epoch', 1, 2, 'blocked'),
+  ]);
+  assert.deepEqual(report.account, {
+    acceptedWithDeny: 1, intentOnly: 0, intentWithDeny: 1, acceptedWithoutDeny: 1, recoveryOnly: 1,
+  });
+  assert.deepEqual(report.health, { agreement: 0, applicationOnly: 1, recoveryOnly: 1, stageDifference: 1 });
+  await assert.rejects(reviews([pending, pending], []), /duplicate decision rows/);
 });

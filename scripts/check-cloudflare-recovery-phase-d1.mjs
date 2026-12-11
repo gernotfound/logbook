@@ -7,6 +7,7 @@ import { verifyPrivateKindeWorker } from './verify-cloudflare-kinde-private-prov
 import { verifyPrivateErasureWorker } from './verify-cloudflare-erasure-provider.mjs';
 import { expectedIdentityRecoveryBindings } from './verify-cloudflare-identity-recovery.mjs';
 import { verifyRecoveryPinAttestation } from './verify-cloudflare-recovery-pin-attestation.mjs';
+import { reviewErasureContinuity } from './review-cloudflare-erasure-continuity.mjs';
 
 const RECOVERY_DB_ID = 'b06447f8-47f2-476e-9772-332af43f1c29';
 const APP_DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
@@ -79,7 +80,7 @@ export function verifyRecoveryPhaseControl({ before, after, phase, generation })
 
 export async function inspectIdentityRecoveryPhase({
   account, workerToken, d1ReadToken, phase, generation, allowPriorApiLegal = false,
-  publicFitnessAdmission = false,
+  publicFitnessAdmission = false, reviewDecisions = false,
   request = fetch, verifyApi = verifyPrivateWorkerBindings,
   verifyKinde = verifyPrivateKindeWorker, verifyErasure = verifyPrivateErasureWorker,
 }) {
@@ -87,6 +88,8 @@ export async function inspectIdentityRecoveryPhase({
   assert.ok(typeof publicFitnessAdmission === 'boolean'
     && (!publicFitnessAdmission || phase === 'armed'),
     'public fitness admission requires armed Recovery');
+  assert.ok(typeof reviewDecisions === 'boolean' && (!reviewDecisions || phase === 'armed'),
+    'decision review requires armed Recovery');
   assert.match(account ?? '', /^[a-f0-9]{32}$/, 'invalid Cloudflare account');
   assert.ok(typeof workerToken === 'string' && workerToken.length > 0,
     'missing Workers read-only token');
@@ -142,14 +145,20 @@ export async function inspectIdentityRecoveryPhase({
     assert.deepEqual(await readInactivityControl(), policyBefore,
       'inactivity policy changed during Worker readback');
   }
+  const decisions = reviewDecisions ? await reviewErasureContinuity({
+    readApp: sql => readRows(APP_DB_ID, sql),
+    readRecovery: sql => readRows(RECOVERY_DB_ID, sql),
+  }) : null;
   const after = await readRows(RECOVERY_DB_ID, CONTROL_SQL);
-  return verifyRecoveryPhaseControl({ before, after, phase, generation });
+  return { ...verifyRecoveryPhaseControl({ before, after, phase, generation }),
+    ...(decisions ? { decisions } : {}) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [phase, ...rest] = process.argv.slice(2);
-  assert.ok(phase && rest.length === 0,
-    'usage: check-cloudflare-recovery-phase-d1.mjs inert|pinned|auth-gate-only|armed');
+  const reviewDecisions = rest.length === 1 && rest[0] === '--review-decisions';
+  assert.ok(phase && (rest.length === 0 || (phase === 'armed' && reviewDecisions)),
+    'usage: check-cloudflare-recovery-phase-d1.mjs inert|pinned|auth-gate-only|armed [--review-decisions]');
   Promise.resolve().then(() => {
     if (phase !== 'inert') {
       // An operator-supplied generation string is not proof of provenance.
@@ -173,7 +182,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       workerToken: process.env.CLOUDFLARE_API_TOKEN,
       d1ReadToken: process.env.CLOUDFLARE_D1_READ_TOKEN,
       phase, generation: process.env.LOGBOOK_EXPECTED_RECOVERY_GENERATION,
-      publicFitnessAdmission: admission === 'enabled',
+      publicFitnessAdmission: admission === 'enabled', reviewDecisions,
     });
   }).then(value => console.log(JSON.stringify(value)), () => {
     console.error('Recovery D1/Worker phase or external pin evidence mismatch: STOP, no rollout attested');
