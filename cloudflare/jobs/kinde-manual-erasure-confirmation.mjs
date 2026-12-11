@@ -14,7 +14,7 @@ import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from './ki
  *
  * @param {{withSession: (policy: 'first-primary') => any}} db
  * @param {{withSession: (policy: 'first-primary') => any}} recoveryDb
- * @param {(db: any, request: Request) => Promise<{
+ * @param {(db: any, request: Request, generation: number) => Promise<{
  *   uid: string, authEpoch: number, authenticatedAtMs: number, sessionHash: string, receiptHash: string
  * } | null>} completeReauthentication
  * @param {Request} request
@@ -26,7 +26,7 @@ export async function confirmKindeManualErasure(db, recoveryDb, completeReauthen
     throw new Error('kinde-manual-erasure-unavailable');
   }
   const generation = await readOpenRecoveryGeneration(recoveryDb, expectedRecoveryGeneration);
-  const proof = await completeReauthentication(db, request);
+  const proof = await completeReauthentication(db, request, generation);
   if (!proof) return { outcome: 'reauthentication-rejected' };
   await readOpenRecoveryGeneration(recoveryDb, generation);
 

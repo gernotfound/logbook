@@ -257,7 +257,9 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
         },
       };
       if (deletion) {
-        const flow = createKindeDeletionOAuthFlow(configuration, dependencies);
+        const flow = createKindeDeletionOAuthFlow(configuration, {
+          ...dependencies, requireRecoveryReady: () => requirePinnedIdentityRecoveryReady(env),
+        });
         return handleKindeManualDeletion(request, env, flow);
       }
       const flow = createKindeOAuthFlow(configuration, {

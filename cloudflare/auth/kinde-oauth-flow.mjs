@@ -457,21 +457,34 @@ export function createKindeOAuthFlow(configuration, {
  * callback returns a proof to its server caller and never sets login cookies.
  * The caller must recheck session hash and epoch in the job write.
  * @param {Parameters<typeof createKindeOAuthFlow>[0]} configuration
- * @param {Parameters<typeof createKindeOAuthFlow>[1]} dependencies
+ * @param {NonNullable<Parameters<typeof createKindeOAuthFlow>[1]> & {requireRecoveryReady: () => Promise<number | null>}} dependencies
  */
-export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchImpl, keySet }) {
+export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchImpl, keySet, requireRecoveryReady }) {
   const config = requireConfiguration(configuration, DELETION_CALLBACK_PATH);
-  if (typeof rateLimit !== 'function' || typeof fetchImpl !== 'function') {
+  if (typeof rateLimit !== 'function' || typeof fetchImpl !== 'function'
+    || typeof requireRecoveryReady !== 'function') {
     throw new TypeError('invalid-kinde-oauth-dependencies');
   }
   const verify = createKindeDeletionReauthVerifier(config, keySet);
+
+  function stateDigest(state, generation) {
+    // Domain separation invalidates outstanding deletion attempts from any
+    // previous generation (including attempts created before this fence).
+    return digestHex('TheLogBook:CF08:deletion-oauth-state:v1:' + generation + ':' + state);
+  }
+
+  async function requireCurrentGeneration(generation) {
+    if (!Number.isSafeInteger(generation) || generation < 1
+      || await requireRecoveryReady() !== generation) throw new KindeOAuthError();
+  }
 
   /**
    * @param {any} db @param {Request} request
    * @param {{authenticated: boolean, csrfVerified: boolean, rateGatePassed: boolean, uid: string,
    *  fenceEpoch: number, sessionHash: string}} claims
+   * @param {number} generation Trusted Recovery pin captured by the HTTP boundary.
    */
-  async function start(db, request, claims) {
+  async function start(db, request, claims, generation) {
     const url = requestUrl(request, config.appOrigin, DELETION_START_PATH, 'POST');
     if (!url || url.search || request.headers.get('origin') !== config.appOrigin
       || (request.headers.has('sec-fetch-site') && request.headers.get('sec-fetch-site') !== 'same-origin')
@@ -484,6 +497,7 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       if (await rateLimit(request) !== true) return denied(429);
       const sessionHash = await digestHex(session);
       if (sessionHash !== claims.sessionHash) return denied(403);
+      await requireCurrentGeneration(generation);
       await requireProviderAuthenticationTime(config, fetchImpl);
       const state = randomSecret();
       const nonce = randomSecret();
@@ -493,12 +507,15 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       // random proof is bound to this OAuth state in the primary D1.
       const browser = randomSecret();
       const browserHash = await digestHex(browser);
+      const stateHash = await stateDigest(state, generation);
+      await requireCurrentGeneration(generation);
       const saved = await saveKindeDeletionAttempt(db, {
         uid: claims.uid, authEpoch: claims.fenceEpoch, sessionHash, nonce, verifier,
-        stateHash: await digestHex(state), browserHash,
+        stateHash, browserHash,
       });
       if (!saved) return denied(403);
       const codeChallenge = await pkceChallenge(verifier);
+      await requireCurrentGeneration(generation);
       const headers = noStoreHeaders();
       const authorizationUrl = authorizeUrl(config, { state, nonce, codeChallenge }, 'login').href;
       headers.append('Set-Cookie', DELETION_BROWSER_COOKIE + '=' + browser +
@@ -518,8 +535,8 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
     } catch { return denied(503); }
   }
 
-  /** @param {any} db @param {Request} request */
-  async function complete(db, request) {
+  /** @param {any} db @param {Request} request @param {number} generation */
+  async function complete(db, request, generation) {
     const url = requestUrl(request, config.appOrigin, DELETION_CALLBACK_PATH, 'GET');
     if (!url) return null;
     const input = callbackParameters(url);
@@ -530,15 +547,19 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
     try {
       if (await rateLimit(request) !== true) return null;
       const sessionHash = await digestHex(session);
-      const saved = await consumeKindeDeletionAttempt(db, {
-        stateHash: await digestHex(input.state), browserHash: await digestHex(browser), sessionHash,
-      });
+      const stateHash = await stateDigest(input.state, generation);
+      const browserHash = await digestHex(browser);
+      await requireCurrentGeneration(generation);
+      const saved = await consumeKindeDeletionAttempt(db, { stateHash, browserHash, sessionHash });
       if (!saved || input.error !== null) return null;
       await requireProviderAuthenticationTime(config, fetchImpl);
+      // Discovery and one-use SQL consumption can straddle a Recovery stop.
+      await requireCurrentGeneration(generation);
       const tokenSignal = AbortSignal.timeout(5000);
       const response = await exchangeCode(fetchImpl, config, input.code, saved.verifier, tokenSignal);
       const tokens = await tokenResponse(response, tokenSignal);
       const proof = await verify({ ...tokens, expectedNonce: saved.nonce }, saved);
+      await requireCurrentGeneration(generation);
       return { ...proof, authEpoch: saved.authEpoch, sessionHash,
         receiptHash: await digestHex(browser) };
     } catch { return null; }

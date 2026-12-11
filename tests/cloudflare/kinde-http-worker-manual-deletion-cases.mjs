@@ -70,6 +70,7 @@ export function registerManualDeletionHttpTests() {
     try {
       f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
       f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
       const login = await f.login();
       assert.equal((await f.handler(f.post(DELETION_START, login.cookie, login.csrf), f.env)).status, 503,
         'a principal without an encrypted provider reference cannot request deletion');
@@ -84,6 +85,7 @@ export function registerManualDeletionHttpTests() {
       f.env.CF06_RECOVERY_GENERATION = '3';
       assert.equal((await f.handler(f.post(DELETION_START, enrolled.cookie, enrolled.csrf), f.env)).status, 503);
       f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
       f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
       assert.equal((await f.handler(f.post(DELETION_START, enrolled.cookie, enrolled.csrf), f.env)).status, 503);
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 0);
@@ -99,6 +101,7 @@ export function registerManualDeletionHttpTests() {
       const login = await f.login();
       f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
       f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
       const started = await beginManualDeletion(f, login);
       assert.equal((await readDeletionStatus(f, started.receiptCookie)).status, 404);
       const callback = manualDeletionCallback(f, login, started);
@@ -142,6 +145,7 @@ export function registerManualDeletionHttpTests() {
       f.env.KINDE_ERASURE_KEY_ID = 'synthetic-v1';
       const login = await f.login();
       f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
       const gateway = { APP_ORIGIN: ORIGIN, KINDE_HTTP: { fetch: request => f.handler(request, f.env) } };
       const start = csrf => {
         const request = f.post(DELETION_START, login.cookie, csrf);
@@ -204,6 +208,7 @@ export function registerManualDeletionHttpTests() {
       const login = await f.login();
       f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
       f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
       const first = await beginManualDeletion(f, login);
       const second = await beginManualDeletion(f, login);
       assert.notEqual(first.receiptCookie, second.receiptCookie);
@@ -249,6 +254,7 @@ export function registerManualDeletionHttpTests() {
       const login = await f.login();
       f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
       f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
       const started = await beginManualDeletion(f, login);
       const callback = manualDeletionCallback(f, login, started);
       // Recovery write failure after the immutable primary intent records the
@@ -283,14 +289,38 @@ export function registerManualDeletionHttpTests() {
       const login = await f.login();
       f.env.CF06_MANUAL_DELETION_ENABLED = 'enabled';
       f.env.CF06_RECOVERY_GENERATION = '2';
+      f.env.CF08_IDENTITY_RECOVERY_FENCE = 'enabled';
+      const gate = f.env.AUTH_GATE;
+      for (const proof of [null, '4']) {
+        f.env.AUTH_GATE = { async fetch(req) {
+          const response = await gate.fetch(req);
+          assert.equal(response.status, 200);
+          if (proof === null) response.headers.delete('x-logbook-private-recovery-generation');
+          else response.headers.set('x-logbook-private-recovery-generation', proof);
+          return response;
+        } };
+        assert.equal((await f.handler(f.post(DELETION_START, login.cookie, login.csrf), f.env)).status, 503);
+        assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 0);
+      }
+      f.env.AUTH_GATE = gate;
       const started = await beginManualDeletion(f, login);
       const callback = manualDeletionCallback(f, login, started);
       f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='sealed',generation=3");
       f.env.RECOVERY_DB.sqlite.exec("UPDATE recovery_control SET mode='open',generation=4");
       assert.equal((await f.handler(callback, f.env)).status, 503);
+      // A coordinated new pin must not renew the old five-minute attempt.
+      f.env.CF06_RECOVERY_GENERATION = '4';
+      assert.equal((await f.handler(callback, f.env)).status, 403);
+      assert.equal(f.calls(), 1, 'stale state cannot exchange its provider code');
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 0);
       assert.equal(f.env.RECOVERY_DB.sqlite.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 0);
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_deletion_oauth_attempts').get().n, 1);
+      const fresh = await beginManualDeletion(f, login);
+      const accepted = await f.handler(manualDeletionCallback(f, login, fresh), f.env);
+      assert.equal(accepted.status, 200);
+      assert.equal(f.calls(), 2);
+      assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
+      assert.equal(f.env.RECOVERY_DB.sqlite.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 1);
     } finally { f.close(); }
   });
 }
