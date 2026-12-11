@@ -81,6 +81,8 @@ reale segue i gate necessari. Non usare Production per stress, restore o reset
 di prova; il programma non concede GO a scritture, cron, cifratura/consenso
 salute o dismissioni senza verifiche e autorizzazioni specifiche.
 
+**PO 11/12:** niente chiusura registrazioni; revisione legale separata. [Guida](docs/operations/current-guide.md).
+
 **Fresh start Cloudflare (decisione del proprietario):** non ci sono account o dati applicativi da trasferire nel nuovo backend. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
 
 - **MUST:** proteggere guest locale, account, consenso, cifratura, journal, offline, multitab/multi-device, crash recovery, import/export, revoca, cancellazione e update PWA della baseline realmente supportata.

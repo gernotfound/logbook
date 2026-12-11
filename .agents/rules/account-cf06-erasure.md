@@ -9,7 +9,7 @@
 L'autorizzazione a creare e cancellare un account sintetico è distinta dalla
 prontezza tecnica. Prima di chiedere al proprietario login o interventi in Kinde,
 completare tutti i preflight automatici possibili: `main` e CI/CodeQL esatti,
-ledger D1 effettivo rispetto al manifesto (readback 04/12: app 0023/23, Recovery 0005/5; **checkpoint da riverificare**), Worker/binding/flag privati, M2M con
+ledger D1 effettivo rispetto al manifesto (readback 11/12 dopo SEC-3: app 0025/25, Recovery 0006/6; **checkpoint da riverificare**), Worker/binding/flag privati, M2M con
 soli scope richiesti, segreti in custodia, quota, eventi firmati e protezione
 dell'owner reale. Se un gate manca, **STOP**: niente account fittizio, cron,
 DELETE o apertura Recovery. Non riutilizzare account o UID già presenti.
@@ -31,6 +31,8 @@ L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recove
 Il runner Production è stato provisionato inerte e privato il 10/12/2026; configurazione lifecycle e tre cron autorizzati e riletti l'11/12. I checkpoint account e inattività sono avanzati; la lane salute e il ciclo completo restano da collaudare. Non ripetere bootstrap, token o attivazione già eseguita; consultare il runbook e il provider prima di operare. Il gate pubblico v2 attesta il flag `CF06_FOREGROUND_ACTIVITY_ENABLED=enabled` sul Worker API insieme alla policy inattività abilitata e alle lane del runner: non autorizzare la cancellazione per inattività se manca il writer dei marker. [Contratto operativo](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
 
 ## Contratto e checkpoint del candidato
+
+**Stato operativo 11/12:** runner CF-06 esistente, tre cron e flag attivi, admission v2 configurata; codice aggiornato con #1802 e readback strict riuscito. I checkpoint precedenti di codice non schedulato o flag non configurati descrivono lo stato antecedente, non istruzioni per un nuovo bootstrap. Per stato live, aggiornamenti ordinari e permessi vedere il [runbook CF-06](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner). Nessuna cancellazione terminale Production è attestata.
 
 La UI fitness candidata avvia la cancellazione account con conferma esplicita, CSRF e sessione fissata, poi verifica l’archivio prima di navigare alla riautenticazione Kinde. La ricevuta è leggibile anche dopo la fine della sessione su richiesta del browser. Un esito privo di prova non autorizza alcun purge locale. Il bootstrap pubblico resta identity-only e il flag Worker per la cancellazione manuale è separato.
 
