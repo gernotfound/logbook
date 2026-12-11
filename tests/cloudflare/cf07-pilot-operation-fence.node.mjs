@@ -24,13 +24,13 @@ function enablePilot(f, owner = uid) {
   f.env.CF07_PILOT_ACCESS = 'enabled';
 }
 
-function seedReplica(f) {
+function seedReplica(f, owner = uid) {
   const now = Date.now();
   f.sqlite.prepare(`INSERT INTO sync_replicas (
     uid, slot, replica_id, generation, lease_until_ms, checkpoint_at_ms,
     checkpoint_clock_json, last_seq, status
   ) VALUES (?,?,?,?,?,?,?,?,?)`).run(
-    uid, replica.slot, replica.replicaId, replica.generation,
+    owner, replica.slot, replica.replicaId, replica.generation,
     now + 86_400_000, now, '{}', 0, 'active',
   );
 }
@@ -701,5 +701,89 @@ void test('public admission supports distinct verified Kinde owners without pilo
     assert.equal((await through(ownerB, '/v1/sync/control', {})).status, 200);
     f.registry.exec("UPDATE recovery_control SET mode='open',generation=3 WHERE singleton=1");
     assert.equal((await through(ownerB, '/v1/sync/control', {})).status, 503);
+  } finally { f.close(); }
+});
+
+void test('public fitness cannot renew the generation of an already authorized API request', async () => {
+  const issuer = 'https://synthetic-kinde.example';
+  const subject = 'kp_public_recovery_transition';
+  const owner = await deriveKindeOwnerId(issuer, subject);
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(32).fill(13), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const enroll = createKindeErasureTargetWriter(createKindeErasureTargetCodec({ issuer, keyId: 'fixture-v1', key }));
+  const f = await createCloudKeyHttpFixture([owner]);
+  try {
+    Object.assign(f.gateEnv, {
+      CF07_PUBLIC_FITNESS_ACCESS: 'enabled', CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
+      CF06_RECOVERY_GENERATION: '2', RECOVERY_DB: f.recoveryDb,
+    });
+    f.env.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
+    await enroll(f.db, { uid: owner, subject, authEpoch: 1 });
+    const original = f.env.AUTH_GATE;
+    const generationHeader = 'x-logbook-private-recovery-generation';
+    const crossed = async (route, body) => {
+      let switched = false;
+      const before = Number(f.gateEnv.CF06_RECOVERY_GENERATION);
+      const env = { ...f.env, AUTH_GATE: { async fetch(req) {
+        const response = await original.fetch(req);
+        if (!switched && new URL(req.url).pathname === '/__internal/authorize' && response.status === 200) {
+          assert.equal(response.headers.get(generationHeader), String(before));
+          f.registry.exec(`UPDATE recovery_control SET mode='sealed',generation=${before + 1} WHERE singleton=1`);
+          f.registry.exec(`UPDATE recovery_control SET mode='open',generation=${before + 2} WHERE singleton=1`);
+          f.gateEnv.CF06_RECOVERY_GENERATION = String(before + 2);
+          switched = true;
+        }
+        return response;
+      } } };
+      const result = await f.call(owner, route, { body, env });
+      assert.equal(switched, true, route + ': must cross the actual successful AuthGate response');
+      assert.equal(result.response.status, 503, route);
+      assert.equal(result.response.headers.has(generationHeader), false);
+    };
+
+    // A previous private version without the witness, and malformed or
+    // ambiguous witnesses, cannot authorize a configured public API.
+    for (const value of [null, '02', '2, 4', '9007199254740992']) {
+      const env = { ...f.env, AUTH_GATE: { async fetch(req) {
+        const response = await original.fetch(req);
+        assert.equal(response.status, 200);
+        if (value === null) response.headers.delete(generationHeader);
+        else response.headers.set(generationHeader, value);
+        return response;
+      } } };
+      assert.equal((await f.call(owner, '/v1/consent/status', { env })).response.status, 503);
+    }
+    await crossed('/v1/consent/status');
+    await crossed('/v1/consent/initial', ACCEPT);
+    assert.equal(f.count('health_consent_acceptances', owner), 0);
+    assert.equal(f.registry.prepare('SELECT COUNT(*) AS n FROM recovery_owner_fences').get().n, 0);
+    await f.consent(owner);
+
+    await crossed('/v1/consent/status');
+    await crossed(SYNC);
+    assert.equal(f.count('cloud_key_issuance', owner), 0);
+    const issued = await f.call(owner, SYNC);
+    assert.equal(issued.response.status, 200);
+    assert.equal(issued.response.headers.has(generationHeader), false);
+    seedReplica(f, owner);
+
+    const batch = commitBody('batch000000009901');
+    await crossed('/v1/sync/commit', batch);
+    assert.equal(f.count('sync_receipts', owner), 0);
+    assert.equal(f.count('sync_documents', owner), 0);
+    const committed = await f.call(owner, '/v1/sync/commit', { body: batch });
+    assert.equal(committed.response.status, 200);
+    assert.equal(committed.response.headers.has(generationHeader), false);
+    assert.equal(f.count('sync_receipts', owner), 1);
+
+    await crossed('/v1/consent/withdraw', { action: 'withdraw', expectedRevision: 1, confirmsErasure: true });
+    assert.equal(f.count('health_erasure_jobs', owner), 0);
+    assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences WHERE uid=?').get(owner).status, 'active');
+    await f.withdraw(owner);
+    await crossed('/v1/consent/status');
+    await crossed(RIGHTS);
+    await crossed('/v1/rights/scan', { after: null, expectedRevision: null });
+    assert.equal((await f.call(owner, RIGHTS)).response.status, 200);
+    assert.equal((await f.call(owner, '/v1/rights/scan', { body: { after: null, expectedRevision: null } })).response.status, 200);
+    assert.equal(f.count('sync_receipts', owner), 1);
   } finally { f.close(); }
 });

@@ -262,7 +262,7 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
       }
       const flow = createKindeOAuthFlow(configuration, {
         ...dependencies, ensureErasureTarget: await optionalErasureEnrollment(env),
-        requireAccountAccess: uid => requirePinnedIdentityRecoveryAccess(env, uid),
+        requireAccountAccess: async uid => { await requirePinnedIdentityRecoveryAccess(env, uid); },
         requireRecoveryReady: () => requirePinnedIdentityRecoveryReady(env),
       });
       return callback ? flow.complete(env.DB, request) : flow.start(env.DB, request);

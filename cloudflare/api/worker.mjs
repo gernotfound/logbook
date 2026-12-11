@@ -151,7 +151,15 @@ async function authorize(request, env, route) {
   // scope. The underlying SQL/session/consent fences remain independent.
   if (policy.emailVerifiedRequired && !claims.emailVerified) throw new BadInput('unauthorized', 403);
   if (policy.csrfRequired && !claims.csrfVerified) throw new BadInput('csrf-required', 403);
-  return { claims, initialPilotAttested: initialPilotRequired };
+  const recoveryGeneration = response.recoveryGeneration ?? null;
+  // A v2 or foreground-enabled API cannot consume a stale unpinned grant
+  // during a mixed Worker rollout. Inert synthetic boundaries still read
+  // their own registry; a configured public admission never does that.
+  if (recoveryGeneration === null
+    && (env.CF07_PUBLIC_FITNESS_ACCESS !== undefined || route === '/v1/account/activity')) {
+    throw new BadInput('auth-unavailable', 503);
+  }
+  return { claims, initialPilotAttested: initialPilotRequired, recoveryGeneration };
 }
 
 async function handler(request, env) {
@@ -177,11 +185,11 @@ async function handler(request, env) {
     if (env.CF06_FOREGROUND_ACTIVITY_ENABLED !== 'enabled') return reply({ error: 'activity-unavailable' }, 503);
     if (!env.DB || !env.RECOVERY_DB || env.DB === env.RECOVERY_DB) return reply({ error: 'activity-unavailable' }, 503);
     checkJsonRequestHeaders(request, maxBodyBytes);
-    const { claims } = await authorize(request, env, route);
+    const { claims, recoveryGeneration } = await authorize(request, env, route);
     if (!z.strictObject({}).safeParse(await jsonBounded(request, maxBodyBytes)).success) {
       throw new BadInput('invalid-input', 400);
     }
-    const generation = await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid);
+    const generation = await requireIndependentAccountAccess(env.RECOVERY_DB, claims.uid, recoveryGeneration);
     const result = await recordKindeForegroundActivity(env.DB, claims);
     if (result.outcome === 'unauthorized') throw new BadInput('unauthorized', 403);
     if (result.outcome !== 'recorded' && result.outcome !== 'observed') throw new BadInput('activity-unavailable', 503);
@@ -195,7 +203,7 @@ async function handler(request, env) {
   // spending private AuthGate rate-limit, crypto or D1 read budget.
   // Streaming size checks still run after Auth on untrusted/chunked bodies.
   checkJsonRequestHeaders(request, maxBodyBytes);
-  const { claims, initialPilotAttested } = await authorize(request, env, route);
+  const { claims, initialPilotAttested, recoveryGeneration: authorizedGeneration } = await authorize(request, env, route);
   const uid = claims.uid;
   const consentRevision = claims.healthConsentRevision;
   const fenceEpoch = claims.fenceEpoch;
@@ -207,7 +215,7 @@ async function handler(request, env) {
     // Only the first pilot check is folded into authorization.
     // Pre-CAS and pre-ACK rechecks below remain independently mandatory.
     if (!initialPilotAttested) await recheckPilot();
-    recoveryGeneration = await requireCurrentIndependentSyncFence(env, claims);
+    recoveryGeneration = await requireCurrentIndependentSyncFence(env, claims, authorizedGeneration);
   }
   // Reopening Recovery cannot renew an in-flight operation's first proof.
   // This is a pre-write check, not a cross-D1 lock.
@@ -241,7 +249,7 @@ async function handler(request, env) {
     if (!parsed.success || !env.RECOVERY_DB || env.RECOVERY_DB === env.DB) {
       throw new BadInput('rights-unavailable', parsed.success ? 503 : 400);
     }
-    const rightsGeneration = await readOpenRecoveryGeneration(env.RECOVERY_DB);
+    const rightsGeneration = await readOpenRecoveryGeneration(env.RECOVERY_DB, authorizedGeneration);
     const page = await readRightsDocumentPage(env.DB, uid, consentRevision, fenceEpoch,
       parsed.data.after, parsed.data.expectedRevision, claims.sessionHash);
     if (page.kind === 'access-revoked') throw new BadInput('access-revoked', 403);

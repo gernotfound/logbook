@@ -11,7 +11,7 @@ const MAX_CHUNKS = 256;
  * @param {{fetch(request: Request): Promise<Response>}} service
  * @param {Request} request
  * @param {{ allowEmptyPilotAttestation?: boolean }} [options]
- * @returns {Promise<{status: number, claims: any}>}
+ * @returns {Promise<{status: number, claims: any, recoveryGeneration?: number}>}
  */
 export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAttestation = false } = {}) {
   if (request.signal.aborted) throw new Error('auth-gate-unavailable');
@@ -108,7 +108,13 @@ export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAt
       offset += part.byteLength;
     }
     const claims = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    return { status: response.status, claims };
+    const generationHeader = response.headers.get('x-logbook-private-recovery-generation');
+    if (generationHeader === null) return { status: response.status, claims };
+    if (!/^[1-9][0-9]{0,14}$/.test(generationHeader)
+      || !Number.isSafeInteger(Number(generationHeader))) {
+      throw new Error('auth-gate-invalid-recovery-generation');
+    }
+    return { status: response.status, claims, recoveryGeneration: Number(generationHeader) };
   } finally {
     clearTimeout(totalTimer);
     request.signal.removeEventListener('abort', onDisconnect);

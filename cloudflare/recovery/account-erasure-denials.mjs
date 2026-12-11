@@ -73,11 +73,11 @@ export async function requirePinnedIdentityRecoveryReady(env) {
  */
 export async function requirePinnedIdentityRecoveryAccess(env, uid) {
   const pinned = pinnedIdentityRecovery(env);
-  if (!pinned) return;
+  if (!pinned) return null;
   const generation = await requireIndependentAccountAccess(pinned.db, uid, pinned.generation);
   // A denial inserted between primary reads must be observed before this
   // request can emit cookies or AuthGate claims.
-  await requireIndependentAccountAccess(pinned.db, uid, generation);
+  return await requireIndependentAccountAccess(pinned.db, uid, generation);
 }
 
 /** @param {import('../jobs/kinde-erasure-intent.mjs').ErasureIntent} intent */

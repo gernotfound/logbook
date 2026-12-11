@@ -4,6 +4,7 @@ import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { candidateApiRoutePolicy } from '../api-route-policy.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
+import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
 import { PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
 import {
   armIndependentHealthWithdrawal, enrollIndependentOwner,
@@ -41,7 +42,9 @@ async function trustedClaims(request, env, route) {
     || !Number.isSafeInteger(claims.healthConsentRevision) || claims.healthConsentRevision < 0
     || !HASH.test(claims.sessionHash ?? '') || typeof claims.emailVerified !== 'boolean'
     || typeof claims.csrfVerified !== 'boolean') return null;
-  return claims;
+  const recoveryGeneration = result.recoveryGeneration ?? null;
+  if (recoveryGeneration === null && env.CF07_PUBLIC_FITNESS_ACCESS !== undefined) return null;
+  return { ...claims, recoveryGeneration };
 }
 
 async function readConsent(db, claims, { forWithdrawal = false, includeSessionExpiry = false } = {}) {
@@ -150,7 +153,7 @@ async function confirmActiveConsent(env, claims, result, includeSessionExpiry = 
   const subject = activeSubject(result);
   // Reconciliation may promote a pending floor, but never under a different
   // Recovery generation from the one first observed by this request.
-  const generation = expectedRecoveryGeneration ?? await readOpenRecoveryGeneration(recovery);
+  const generation = expectedRecoveryGeneration ?? claims.recoveryGeneration ?? await readOpenRecoveryGeneration(recovery);
   try {
     await requireIndependentOwnerFence(recovery, subject, 'fitness', generation);
   } catch (error) {
@@ -384,7 +387,7 @@ export default {
           const recovery = independentDb(env);
           const subject = { uid: result.uid, status: 'withdrawn', consentRevision: result.revision,
             fenceEpoch: result.fenceEpoch, erasedBeforeRevision: 0 };
-          const generation = await requireIndependentOwnerFence(recovery, subject, 'erasure');
+          const generation = await requireIndependentOwnerFence(recovery, subject, 'erasure', claims.recoveryGeneration);
           if (!await pendingWithdrawal(env.DB, claims)) throw new Error('unproven-withdrawal');
           await requireIndependentOwnerFence(recovery, subject, 'erasure', generation);
         }
@@ -392,13 +395,18 @@ export default {
           const recovery = independentDb(env);
           const subject = { uid: result.uid, status: result.status, consentRevision: result.revision,
             fenceEpoch: result.fenceEpoch, erasedBeforeRevision: result.revision };
-          const generation = await requireIndependentOwnerFence(recovery, subject, 'terminal');
+          const generation = await requireIndependentOwnerFence(recovery, subject, 'terminal', claims.recoveryGeneration);
           const current = await readConsent(env.DB, claims);
           if (current.status !== result.status || current.revision !== result.revision
             || current.fenceEpoch !== result.fenceEpoch) throw new Error('unproven-terminal-status');
           await requireIndependentOwnerFence(recovery, subject, 'terminal', generation);
         }
-        if (result.status !== 'active') return json(result);
+        if (result.status !== 'active') {
+          if (result.status !== 'withdrawn' && claims.recoveryGeneration !== null) {
+            await requireIndependentAccountAccess(independentDb(env), claims.uid, claims.recoveryGeneration);
+          }
+          return json(result);
+        }
         const includeSessionExpiry = claims.emailVerified && claims.csrfVerified
           && claims.healthConsentRevision === result.revision && sameLegalVersions(result, env);
         const { sessionExpiresAtMs, ...active } = await confirmActiveConsent(
@@ -417,7 +425,7 @@ export default {
           return json({ error: 'consent-conflict' }, 409);
         }
         const recovery = independentDb(env);
-        const generation = await readOpenRecoveryGeneration(recovery);
+        const generation = await readOpenRecoveryGeneration(recovery, claims.recoveryGeneration);
         const state = await readConsent(env.DB, claims, { forWithdrawal: true });
         if (state.status === 'unregistered') return json({ error: 'consent-conflict' }, 409);
         if (state.status === 'active') {
@@ -437,7 +445,7 @@ export default {
       const current = await readConsent(env.DB, claims);
       if (current.status !== 'unregistered') return json({ error: 'consent-conflict' }, 409);
       const recovery = independentDb(env);
-      const generation = await readOpenRecoveryGeneration(recovery);
+      const generation = await readOpenRecoveryGeneration(recovery, claims.recoveryGeneration);
       await enrollIndependentOwner(recovery, claims.uid, claims.fenceEpoch, { requireOpen: true, expectedRecoveryGeneration: generation });
       await requireCandidatePilotOperation(request, env, url.pathname);
       await readOpenRecoveryGeneration(recovery, generation);

@@ -212,13 +212,13 @@ async function authorize(request, env) {
   }
   // With the opt-in enabled, a restored active principal/session cannot
   // bypass a terminal erasure decision in the independent Recovery D1.
-  await requirePinnedIdentityRecoveryAccess(env, row.uid);
+  const recoveryGeneration = await requirePinnedIdentityRecoveryAccess(env, row.uid);
   if (witness) {
     // An attestation is not a session grant or an ACK; never return UID,
     // a token digest or a redirect to a future edge caller.
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
   }
-  return json({
+  const response = json({
     uid: row.uid,
     authenticated: true,
     emailVerified,
@@ -230,6 +230,12 @@ async function authorize(request, env) {
     sessionHash: tokenHash,
     ...(verifyPilot ? { pilotAdmissionConfirmed: true } : {}),
   }, 200);
+  // Bind the downstream API's first proof to the generation already checked
+  // here. The private response header is never a browser-supplied grant.
+  if (recoveryGeneration !== null) {
+    response.headers.set('x-logbook-private-recovery-generation', String(recoveryGeneration));
+  }
+  return response;
 }
 
 export default {
