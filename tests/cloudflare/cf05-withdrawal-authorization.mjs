@@ -74,7 +74,7 @@ void test('revocation between private AuthGate and D1 cannot enqueue or withdraw
   } finally { f.close(); }
 });
 
-void test('a failed trigger cannot leave a pending job without a withdrawn subject', async () => {
+void test('failure to stage the application block leaves no job or independent decision', async () => {
   const f = await fixture();
   try {
     assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
@@ -84,9 +84,8 @@ void test('a failed trigger cannot leave a pending job without a withdrawn subje
     assert.equal(result.status, 503);
     assert.equal(count(f.sqlite, 'health_erasure_jobs'), 0);
     assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status, 'active');
-    assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'blocked');
-    assert.equal((await call(f, '/v1/consent/status')).status, 503);
-    assert.equal((await apiWorker.fetch(request('/v1/sync/control', f, { body: {} }), f.env)).status, 503);
+    assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'active');
+    assert.equal((await call(f, '/v1/consent/status')).body.status, 'active');
     f.sqlite.exec('DROP TRIGGER synthetic_no_withdraw');
     assert.equal((await call(f, '/v1/consent/withdraw', { body: withdrawal })).status, 200);
     assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'withdrawn');

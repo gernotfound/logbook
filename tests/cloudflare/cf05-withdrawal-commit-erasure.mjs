@@ -18,6 +18,44 @@ import { recordVerifiedTerminalErasure, IndependentFenceUnavailableError } from 
 import { ORIGIN, acceptance, withdrawal, fixture, call, count } from './cf05-consent-fixture.mjs';
 import { reviewErasureContinuity } from '../../scripts/review-cloudflare-erasure-continuity.mjs';
 
+void test('a lost application intent reply leaves a visible block without queuing erasure', async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+    const prepare = f.db.prepare.bind(f.db);
+    f.db.prepare = sql => {
+      const statement = prepare(sql);
+      if (!sql.includes('UPDATE sync_subjects AS s')) return statement;
+      return { bind(...args) { return { async first() {
+        assert.equal((await statement.bind(...args).first()).uid, f.uid);
+        throw Error('synthetic lost intent ACK after commit');
+      } }; } };
+    };
+    const interrupted = await call(f, '/v1/consent/withdraw', { body: withdrawal });
+    assert.equal(interrupted.status, 503);
+    assert.equal('deletionStatus' in interrupted.body, false);
+    assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status, 'withdrawn');
+    assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'active');
+    assert.equal(count(f.sqlite, 'health_erasure_jobs'), 0);
+    assert.equal((await call(f, '/v1/consent/status')).status, 503);
+    assert.deepEqual(await runOneHealthErasureStep(f.db), { outcome: 'idle' });
+    const review = await reviewErasureContinuity({
+      readApp: sql => f.sqlite.prepare(sql).all(),
+      readRecovery: sql => f.registry.prepare(sql).all(),
+    });
+    assert.deepEqual(review.health, { agreement: 0, applicationOnly: 1, recoveryOnly: 0, stageDifference: 0 });
+
+    f.db.prepare = prepare;
+    const retries = await Promise.all([
+      call(f, '/v1/consent/withdraw', { body: withdrawal }),
+      call(f, '/v1/consent/withdraw', { body: withdrawal }),
+    ]);
+    assert.ok(retries.some(response => response.status === 200 && response.body.deletionStatus === 'pending'));
+    assert.equal(count(f.sqlite, 'health_erasure_jobs'), 1);
+    assert.equal((await call(f, '/v1/consent/withdraw', { body: withdrawal })).status, 200);
+  } finally { f.close(); }
+});
+
 void test('lost write acknowledgement is accepted only with a matching primary job and current session', async () => {
   const f = await fixture();
   try {
@@ -420,6 +458,20 @@ void test('account erasure wins in the gap before renewal promotion, including a
       const csrf=session.setCookies[1].split(';')[0].split('=')[1];
       const claims=await authClaims(f,'/v1/consent/status',cookie,csrf);
       assert.equal(claims.status,200);
+      if (generation === 4) {
+        // Account deletion must take over a staged renewal even when the
+        // health request could never reach the independent write.
+        f.registry.exec(`CREATE TRIGGER synthetic_reject_health_block
+          BEFORE INSERT ON recovery_consent_reacceptances
+          BEGIN SELECT RAISE(ABORT, 'synthetic Recovery failure'); END`);
+        const interrupted = await call(f, '/v1/consent/withdraw', {
+          body: { ...withdrawal, expectedRevision: 3 }, cookie, csrf,
+        });
+        assert.equal(interrupted.status, 503);
+        assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status, 'withdrawn');
+        assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM health_erasure_jobs WHERE consent_revision=3').get().n, 0);
+        f.registry.exec('DROP TRIGGER synthetic_reject_health_block');
+      }
       f.sqlite.prepare('INSERT INTO kinde_erasure_targets(uid,format_version,key_id,iv,ciphertext) VALUES (?,1,?,?,?)')
         .run(f.uid,'test-key','a'.repeat(16),'a'.repeat(28));
       const intent=await recordKindeAccountErasureIntent(f.db,{uid:f.uid,authEpoch:3,

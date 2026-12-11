@@ -237,9 +237,9 @@ export async function recordVerifiedInitialConsent(appDb, fenceDb, uid, { requir
 }
 
 /**
- * This deny MUST become durable in the independent D1 BEFORE the application
- * D1 accepts any revocation request. If the second write fails, leave this
- * owner blocked until trusted reconciliation; never roll the deny back.
+ * The independent deny must be durable before the consent Worker queues a
+ * health erasure job. An interrupted request leaves its owner blocked until
+ * trusted reconciliation.
  */
 export async function armIndependentHealthWithdrawal(fenceDb, activeSubject, expectedRecoveryGeneration = null) {
   try {

@@ -365,14 +365,17 @@ Migration `0005_health_withdrawal_queue.sql` introduces a durable, owner-
 and revision-scoped `health_erasure_jobs` record. The strictly validated
 withdrawal intent `{ action: "withdraw", expectedRevision: 1,
 confirmsErasure: true }` requires the private current Auth session and
-CSRF but does not require the email to remain verified. The independent D1
-first persists a deny for the exact subject generation. Its migration
-`0003_withdraw_pending_health_consent.sql` allows a stranded pending floor
-to move directly to blocked. A single conditional
-SQL INSERT rechecks the current session, account status and immutable first
-consent proof. Its AFTER INSERT trigger flips `sync_subjects.status`
-to `withdrawn` in the same statement, rejecting a mismatched generation
-rather than retaining a job with a writable subject. A replay or lost ACK
+CSRF but does not require the email to remain verified. The primary D1
+first sets `sync_subjects.status = 'withdrawn'` for the exact odd consent
+revision, epoch and current session. Without a matching job this is a
+durable access block. It prevents key release and sync and cannot start
+erasure or attest a withdrawal receipt. The independent D1 then records
+the deny for the same subject. A single conditional SQL INSERT rechecks
+the current session, account status and consent proof before queuing the
+job. Migration `0026_stage_health_withdrawal.sql` lets the queue trigger
+complete this transition, preserves atomic queueing from active for older
+writers and allows accepted account deletion to take over an intent.
+A replay or lost ACK
 returns `{ status: "withdrawn", revision: 1, fenceEpoch, deletionStatus:
 "pending" }` only when primary D1 confirms the user's still-valid session,
 withdrawn grant and pending job, and the independent registry confirms the
@@ -381,8 +384,8 @@ receipt retain the same open Recovery generation. A seal/reopen invalidates the
 in-flight proof without undoing durable effects. Read-only status of the original
 withdrawn revision also requires the matching current job and independent deny
 before and after its primary proof; a blocked floor can prove a queued decision
-but cannot release rights. An application write failure leaves the independent deny in
-place for retries. Auth epoch advances may not hide the
+but cannot release rights. An interruption leaves any committed block in
+place for an explicit, authorized retry. Auth epoch advances may not hide the
 right to withdraw; the old consent fence is preserved as job metadata.
 No withdrawal request may claim erasure `complete`: its ACK covers the durable
 withdrawal and pending job, not terminal deletion. This paragraph describes

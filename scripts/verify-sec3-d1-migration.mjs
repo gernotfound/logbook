@@ -12,12 +12,17 @@ const APP_0025_SHA256 = '248bbcbb75431e640f4e331646563c52d1dff021c98ec3171039ee0
 const APP_NEW = [
   ['0024_health_consent_generations.sql', '87c5d0dbe7d7fb8fff9f3c92c2d7ec93bc42c930c57a50dd9535d5fc1629c2a5'],
   ['0025_renewed_cloud_key_issuance.sql', APP_0025_SHA256],
+  ['0026_stage_health_withdrawal.sql', '60d0bc83a352c52e32f156038550bafc8fa826848264fda59ec570e501fab7a0'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],
 ];
 const PHASES = Object.freeze({ before: [23, 5], recovery: [23, 6], app24: [24, 6],
-  after: [25, 6], release: [25, 6] });
+  after: [25, 6], 'before-withdrawal': [25, 6], release: [26, 6] });
+
+function isSec3Transition(phase) {
+  return phase !== 'release' && phase !== 'before-withdrawal';
+}
 
 function list(target) {
   return readdirSync(target.dir).filter(name => name.endsWith('.sql')).sort();
@@ -99,14 +104,14 @@ export function verifySec3MigrationSnapshot(snapshot, phase) {
   const names = expectedPhase(phase);
   const app = verifyDatabase(snapshot.app, TARGETS.app, names.app);
   const recovery = verifyDatabase(snapshot.recovery, TARGETS.recovery, names.recovery);
-  if (phase !== 'release') {
+  if (isSec3Transition(phase)) {
     assert.deepEqual(snapshot.recovery.control, [{ mode: 'open', generation: 2 }],
       'Recovery pin changed during SEC-3 transition');
     assertEmpty(snapshot.app.counts, APP_EMPTY);
     assertEmpty(snapshot.recovery.counts, recoveryTables(phase));
   }
-  // Release mode has no empty-data assumption; the separate signed Recovery
-  // gate attests the live generation and Worker bindings on every release.
+  // The later withdrawal preflight and release do not assume empty data.
+  // The separate signed Recovery gate attests live generation and bindings.
   return { phase, app, recovery, providerWrites: 0 };
 }
 
@@ -133,20 +138,20 @@ export async function inspectSec3Migration({ phase, account, token, request = fe
   const countSql = tables => 'SELECT ' + tables.map(t => '(SELECT count(*) FROM '
     + t + ') AS ' + t).join(', ');
   async function inventory(target, tables) {
-    const countsBefore = phase !== 'release' ? await read(target, '/query', countSql(tables)) : null;
+    const countsBefore = isSec3Transition(phase) ? await read(target, '/query', countSql(tables)) : null;
     const metadata = await read(target, '');
     const bookmark = (await read(target, '/time_travel/bookmark'))?.bookmark;
     const ledger = await read(target, '/query', 'SELECT id, name FROM d1_migrations ORDER BY id');
     const schema = await read(target, '/query', D1_SCHEMA_OBJECTS_SQL);
-    const counts = phase !== 'release' ? await read(target, '/query', countSql(tables)) : null;
+    const counts = isSec3Transition(phase) ? await read(target, '/query', countSql(tables)) : null;
     assert.deepEqual(counts, countsBefore, 'D1 census changed during readback');
     return { metadata, bookmark, ledger, schema, counts };
   }
   const controlSql = 'SELECT mode, generation FROM recovery_control WHERE singleton = 1';
-  const before = phase !== 'release' ? await read(TARGETS.recovery, '/query', controlSql) : null;
+  const before = isSec3Transition(phase) ? await read(TARGETS.recovery, '/query', controlSql) : null;
   const app = await inventory(TARGETS.app, APP_EMPTY);
   const recovery = await inventory(TARGETS.recovery, recoveryTables(phase));
-  recovery.control = phase !== 'release' ? await read(TARGETS.recovery, '/query', controlSql) : null;
+  recovery.control = isSec3Transition(phase) ? await read(TARGETS.recovery, '/query', controlSql) : null;
   assert.deepEqual(recovery.control, before, 'Recovery control changed during readback');
   return verifySec3MigrationSnapshot({ app, recovery }, phase);
 }
@@ -159,7 +164,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       account: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_D1_READ_TOKEN })));
   } catch {
     // Do not emit live SQL or account data into CI logs.
-    console.error('SEC-3 D1 exact schema readback failed: STOP, no provider write');
+    console.error('D1 exact schema readback failed: STOP, no provider write');
     process.exitCode = 1;
   }
 }
