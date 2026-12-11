@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { clear, get } from 'idb-keyval';
+import { clear, get, set } from 'idb-keyval';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import { UserDataSchema } from '../schema';
@@ -511,4 +511,29 @@ export async function readCompletionFixture() {
             escrow: await readGuestKindeAccountEscrow(OWNER),
         };
     } finally { grant.release(); }
+}
+
+export async function divergentAccount(partial = false, unchangedLateBusiness = false, extraGuestMonths = 10) {
+    const f = partial ? await preparedGuestPartialD1Readback(extraGuestMonths) : await preparedGuestD1Readback(unchangedLateBusiness);
+    useAppStore.getState().resetStore({ force: true });
+    await set(guestKey, f.lateGuestCopy);
+    const accountBytes = await get('logbook:v2:' + OWNER);
+    const escrowBytes = await get(ESCROW_KEY);
+    const grant = await unlockVaultForOwner(OWNER);
+    const priorAccount = await readLocal(OWNER);
+    grant.release();
+    if (!priorAccount) throw new Error('Missing fixture account');
+    const access = mockedAccess(false, 2);
+    const witness = vi.fn(async () => reply({
+        status: 'matched', uid: principal.uid, fenceEpoch: principal.fenceEpoch,
+    }));
+    const send: typeof fetch = (route, init) => {
+        if (route !== '/api/auth/kinde/transfer/status') return access(route, init);
+        expect(new Headers(init?.headers).get('X-Logbook-Guest-Transfer-Intent'))
+            .toBe(f.escrow.handoff.intentId);
+        return witness();
+    };
+    return { ...f, accountBytes, escrowBytes, priorAccount, witness, request: {
+        expected: principal, stillCurrent: () => true, browserCookies: cookie, send,
+    } };
 }
