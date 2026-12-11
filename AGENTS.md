@@ -81,6 +81,8 @@ reale segue i gate necessari. Non usare Production per stress, restore o reset
 di prova; il programma non concede GO a scritture, cron, cifratura/consenso
 salute o dismissioni senza verifiche e autorizzazioni specifiche.
 
+**Decisione PO 11/12/2026:** non introdurre una chiusura temporanea delle registrazioni per il collaudo; il selettore pubblico `fitness` non isola un solo account e il relativo GO deve considerare l'apertura reale. Revisione giuridica di Privacy/Termini, GDPR, DPIA, DPA e trasferimenti rinviata a un legale: non riaprirla nel backlog tecnico. Conservare il dossier e i controlli tecnici di consenso, sicurezza, diritti e retention; nessuna attestazione legale implicita.
+
 **Fresh start Cloudflare (decisione del proprietario):** non ci sono account o dati applicativi da trasferire nel nuovo backend. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
 
 - **MUST:** proteggere guest locale, account, consenso, cifratura, journal, offline, multitab/multi-device, crash recovery, import/export, revoca, cancellazione e update PWA della baseline realmente supportata.

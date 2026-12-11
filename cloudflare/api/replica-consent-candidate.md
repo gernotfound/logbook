@@ -502,6 +502,6 @@ key endpoint until the complete Kinde/consent/device journal/rights+erasure,
 secret custody/recovery, quota/WAF and Safari gates are verified.
 
 
-### SEC-3 candidato: nuova accettazione
+### SEC-3: nuova accettazione (backend privato distribuito)
 
-`POST /v1/consent/reaccept` usa lo stesso boundary identity-only verificato e CSRF del primo consenso, ma `action: 'accept-new'`, `expectedRevision` pari terminale e nuova acceptance esplicita. Restituisce esclusivamente `{ kind: 'reauthentication-required' }`; nessun grant, chiave o ACK fitness. Lo status della nuova sessione può promuovere il witness esatto dopo preflight ammissione. Withdraw accetta la revisione dispari corrente, non una revisione storica; se la primaria ha committato ma il witness non esiste ancora, arma direttamente blocked. Le migrazioni coordinate 0024/0025 e Recovery 0006 sono candidate, non distribuibili senza completare client e gate.
+`POST /v1/consent/reaccept` usa lo stesso boundary identity-only verificato e CSRF del primo consenso, ma `action: 'accept-new'`, `expectedRevision` pari terminale e nuova acceptance esplicita. Restituisce esclusivamente `{ kind: 'reauthentication-required' }`; nessun grant, chiave o ACK fitness. Lo status della nuova sessione può promuovere il witness esatto dopo preflight ammissione. Withdraw accetta la revisione dispari corrente, non una revisione storica; se la primaria ha committato ma il witness non esiste ancora, arma direttamente blocked. Le migrazioni coordinate 0024/0025 e Recovery 0006 sono applicate in Production dal rilascio #1802; il pubblico resta identity-only. Consultare la guida operativa e il gate `verify-sec3-d1-migration.mjs release`; non rieseguire migrazioni e non inferire GO o collaudo reale.
