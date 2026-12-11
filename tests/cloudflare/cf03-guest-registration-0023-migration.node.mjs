@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { TARGETS } from '../../scripts/verify-cloudflare-freshstart-d1.mjs';
@@ -7,7 +7,13 @@ import { verifyCf02ProductionSchema } from '../../scripts/verify-cf02-production
 import { MIGRATION, verifyGuestRegistrationRecoverySource,
   verifyGuestRegistrationRecoverySnapshot } from '../../scripts/verify-cf03-0023-d1-migration.mjs';
 
-const manifests = verifyGuestRegistrationRecoverySource();
+// Exercise the historical operator's exact source set, without granting
+// approval for a later candidate migration on the current checkout.
+const historicalSources = { appNames: readdirSync(TARGETS.app.dir)
+  .filter(name => name.endsWith('.sql')).sort().slice(0, 23) };
+const manifests = verifyGuestRegistrationRecoverySource(historicalSources);
+const verifySnapshot = (snapshot, phase) =>
+  verifyGuestRegistrationRecoverySnapshot(snapshot, phase, historicalSources);
 const through22 = manifests.app.slice(0, -1);
 
 function open(target, names) {
@@ -119,16 +125,18 @@ function snapshot(phase) {
 }
 
 void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modified or unknown DDL', () => {
-  assert.deepEqual(verifyGuestRegistrationRecoverySnapshot(snapshot('before'), 'before'),
+  assert.deepEqual(verifySnapshot(snapshot('before'), 'before'),
     { phase: 'before', appMigrations: 22, recoveryMigrations: 5, providerWrites: 0 });
-  assert.deepEqual(verifyGuestRegistrationRecoverySnapshot(snapshot('after'), 'after'),
+  assert.deepEqual(verifySnapshot(snapshot('after'), 'after'),
     { phase: 'after', appMigrations: 23, recoveryMigrations: 5, providerWrites: 0 });
-  assert.equal(verifyCf02ProductionSchema(snapshot('after')).application.migrations, 23);
-  assert.throws(() => verifyCf02ProductionSchema(snapshot('before')), /migration ledger differs/);
+  assert.equal(verifyCf02ProductionSchema(snapshot('after'), { historicalNames: manifests.app }).application.migrations, 23);
+  assert.throws(() => verifyCf02ProductionSchema(snapshot('before'), { historicalNames: manifests.app }), /migration ledger differs/);
+  assert.throws(() => verifyGuestRegistrationRecoverySource(), /sole new application/);
+  assert.throws(() => verifyCf02ProductionSchema(snapshot('after')), /sole new application/);
   assert.equal(verifyCf02ProductionSchema(snapshot('before'),
     { historicalNames: through22 }).application.migrations, 22);
-  assert.throws(() => verifyGuestRegistrationRecoverySnapshot(snapshot('before'), 'after'));
-  assert.throws(() => verifyGuestRegistrationRecoverySnapshot(snapshot('after'), 'before'));
+  assert.throws(() => verifySnapshot(snapshot('before'), 'after'));
+  assert.throws(() => verifySnapshot(snapshot('after'), 'before'));
   for (const mutate of [
     x => { x.app.metadata.uuid = TARGETS.recovery.id; },
     x => { x.app.ledger[22].name = '0023_other.sql'; },
@@ -144,7 +152,7 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
   ]) {
     const broken = snapshot('after');
     mutate(broken);
-    assert.throws(() => verifyGuestRegistrationRecoverySnapshot(broken, 'after'));
+    assert.throws(() => verifySnapshot(broken, 'after'));
   }
   assert.throws(() => verifyGuestRegistrationRecoverySource({
     appNames: [...manifests.app, '0024_unapproved.sql'],

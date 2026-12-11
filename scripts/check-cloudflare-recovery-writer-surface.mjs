@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // Generated SQL, triggers and runtime authorization remain separate checks.
 const REVIEWED = Object.freeze({
   'api/cloud-key-store.mjs': ['cloud_account_keys'],
+  'api/consent-reacceptance.mjs': ['health_consent_acceptances'],
   'api/consent-worker.mjs': [
     'health_consent_acceptances', 'health_erasure_jobs', 'sync_state', 'sync_subjects',
   ],
@@ -50,6 +51,7 @@ const REVIEWED = Object.freeze({
 // This is a conservative change detector, not a proof of SQL semantics.
 const REVIEWED_D1_CALLS = Object.freeze({
   'api/cloud-key-store.mjs': [2, 0, 0, 2],
+  'api/consent-reacceptance.mjs': [3, 0, 0, 3],
   'api/consent-worker.mjs': [6, 0, 1, 2],
   'api/d1-document-store.mjs': [17, 0, 5, 9],
   'api/logout-worker.mjs': [2, 0, 0, 1],
@@ -89,7 +91,8 @@ const REVIEWED_D1_CALLS = Object.freeze({
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'api/cloud-key-store.mjs': [1716309452, 2124299501, 509634687, 2177081405, 578205677],
-  'api/consent-worker.mjs': [2856001956, 596329823, 3925573676, 1663042765, 1185551895],
+  'api/consent-reacceptance.mjs': [739399109, 2629074739, 3719289507, 3276545602, 2125467168],
+  'api/consent-worker.mjs': [1854808641, 3715982252, 1553095964, 317173423, 16281319],
   'api/d1-document-store.mjs': [4103704490, 1420064964, 2554729451, 2976636237, 3559564750],
   'api/logout-worker.mjs': [2417383785, 2893395673, 646379592, 628387361, 4125965675],
   'api/replica-maintenance.mjs': [3610756023, 2075434088, 1768733144, 2977447152, 2974641144],

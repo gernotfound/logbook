@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
+import { commitKindeHealthReacceptance } from '../../cloudflare/api/consent-reacceptance.mjs';
 import erasureWorker, { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import sessionGate from '../../cloudflare/auth/session-gate.mjs';
 import { recordVerifiedTerminalErasure, IndependentFenceUnavailableError } from '../../cloudflare/recovery/independent-owner-fence.mjs';
@@ -184,5 +188,129 @@ void test('a forged future withdrawn epoch without an immutable erasure proof is
     assert.equal('status' in result.body, false);
     assert.equal(count(f.sqlite, 'health_erasure_finalizations'), 0);
     assert.equal(f.sqlite.prepare('SELECT status FROM health_erasure_jobs').get().status, 'pending');
+  } finally { f.close(); }
+});
+
+const renewalUid = 'k_' + 'R'.repeat(43);
+const newAcceptance = { ...acceptance, action: 'accept-new', expectedRevision: 2 };
+const migrationDir = new URL('../../cloudflare/api/migrations/', import.meta.url);
+
+async function finishFirstErasure(f) {
+  assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+  assert.equal((await call(f, '/v1/consent/withdraw', { body: withdrawal })).status, 200);
+  const env = { ...f.env, CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2' };
+  assert.deepEqual(await erasureWorker.scheduled({}, env), { outcome: 'awaiting-keys' });
+  f.sqlite.prepare("UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=? AND status='processing'")
+    .run(Date.now() - 1000, f.uid);
+  assert.deepEqual(await erasureWorker.scheduled({}, env), { outcome: 'complete', keyDisposition: 'never-issued' });
+}
+async function authClaims(f, route = '/v1/consent/status', cookie = f.cookie, csrf = f.csrf) {
+  const response = await f.env.AUTH_GATE.fetch(new Request('https://auth-gate.internal/__internal/authorize', {
+    method: 'POST', headers: { origin: ORIGIN, cookie, 'x-csrf-token': csrf,
+      'x-original-method': 'POST', 'x-original-route': route },
+  }));
+  return { status: response.status, body: await response.json() };
+}
+
+void test('0024 preserves the existing acceptance and dependent SQL schema on upgrade', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('PRAGMA foreign_keys=ON');
+    const names = readdirSync(migrationDir).filter(x => x.endsWith('.sql')).sort();
+    assert.equal(names[23], '0024_health_consent_generations.sql');
+    for (const name of names.slice(0,23)) db.exec(readFileSync(new URL(name,migrationDir),'utf8'));
+    db.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)").run(renewalUid, Date.now()-1000);
+    db.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(renewalUid);
+    db.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,0)').run(renewalUid);
+    const cols = 'uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed';
+    db.prepare('INSERT INTO health_consent_acceptances ('+cols+") VALUES (?,1,'1.3.10','1.2.6',?,1)").run(renewalUid, Date.now()-1000);
+    const before = db.prepare('SELECT '+cols+' FROM health_consent_acceptances').all();
+    const guards = db.prepare("SELECT name,sql FROM sqlite_master WHERE type IN ('view','trigger') AND name != 'health_consent_acceptance_immutable' ORDER BY name").all();
+    db.exec('BEGIN IMMEDIATE');
+    db.exec(readFileSync(new URL(names[23],migrationDir),'utf8'));
+    db.exec('COMMIT');
+    assert.deepEqual(db.prepare('SELECT '+cols+' FROM health_consent_acceptances').all(),before);
+    for(const guard of guards) assert.equal(db.prepare('SELECT sql FROM sqlite_master WHERE name=?').get(guard.name).sql,guard.sql,guard.name);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+    assert.deepEqual(db.prepare('SELECT * FROM sync_writable_cloud_key').all(),[]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='health_consent_acceptances_next'").get().n,0);
+    assert.throws(()=>db.prepare('INSERT OR REPLACE INTO health_consent_acceptances ('+cols+") VALUES (?,1,'changed','1.2.6',?,1)").run(renewalUid,Date.now()),/consent-acceptance-immutable/);
+  } finally { db.close(); }
+});
+
+void test('new consent rotates the primary generation and identity atomically, but cannot open fitness before Recovery', async () => {
+  const f = await fixture(renewalUid);
+  try {
+    await finishFirstErasure(f);
+    const claims = await authClaims(f);
+    assert.equal(claims.status,200);
+    assert.equal(claims.body.healthConsentRevision,2);
+    assert.equal(claims.body.fenceEpoch,1);
+    const before = f.registry.prepare('SELECT * FROM recovery_owner_fences').get();
+    const proof = f.sqlite.prepare('SELECT * FROM health_erasure_finalizations').get();
+    const cas = f.sqlite.prepare('SELECT revision FROM sync_state').get().revision;
+    assert.throws(()=>f.sqlite.exec("UPDATE sync_subjects SET status='active',consent_revision=3,fence_epoch=3"),/consent-reaccept-fenced/);
+    await assert.rejects(commitKindeHealthReacceptance(f.env,claims.body,newAcceptance,3),/consent-reaccept-unavailable/);
+    await assert.rejects(commitKindeHealthReacceptance(f.env,claims.body,{...newAcceptance,acceptance:{...newAcceptance.acceptance,confirmsOver18:false}},2),/consent-reaccept-unavailable/);
+    await assert.rejects(commitKindeHealthReacceptance(f.env,{...claims.body,sessionHash:'f'.repeat(64)},newAcceptance,2),/consent-reaccept-unavailable/);
+    f.sqlite.exec("CREATE TRIGGER synthetic_reaccept_failure BEFORE UPDATE ON auth_principals WHEN NEW.auth_epoch>OLD.auth_epoch BEGIN SELECT RAISE(ABORT,'synthetic'); END");
+    await assert.rejects(commitKindeHealthReacceptance(f.env,claims.body,newAcceptance,2),/consent-reaccept-unavailable/);
+    assert.equal(count(f.sqlite,'health_consent_acceptances'),1);
+    assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status,'withdrawn');
+    assert.equal(f.sqlite.prepare('SELECT auth_epoch FROM auth_principals').get().auth_epoch,1);
+    assert.equal((await authClaims(f)).status,200);
+    f.sqlite.exec('DROP TRIGGER synthetic_reaccept_failure');
+    const db = f.db;
+    let committed = 0;
+    const lostAck = { withSession(mode) {
+      const session = db.withSession(mode);
+      return { prepare(sql) {
+        const statement = session.prepare(sql);
+        if (!sql.includes('INSERT INTO health_consent_acceptances')) return statement;
+        return { bind(...args) { return { async run() {
+          await statement.bind(...args).run();
+          committed += 1;
+          throw Error('synthetic lost ACK after commit');
+        }}; } };
+      }};
+    }};
+    assert.deepEqual(await commitKindeHealthReacceptance({...f.env,DB:lostAck},claims.body,newAcceptance,2),
+      { kind:'reauthentication-required' });
+    assert.equal(committed,1);
+    assert.deepEqual(f.sqlite.prepare('SELECT consent_revision,activation_epoch,recovery_generation FROM health_consent_acceptances ORDER BY consent_revision').all().map(row=>({...row})),[
+      {consent_revision:1,activation_epoch:null,recovery_generation:null},
+      {consent_revision:3,activation_epoch:3,recovery_generation:2},
+    ]);
+    assert.deepEqual({...f.sqlite.prepare('SELECT status,consent_revision,fence_epoch,erased_before_revision FROM sync_subjects').get()},
+      {status:'active',consent_revision:3,fence_epoch:3,erased_before_revision:2});
+    assert.equal(f.sqlite.prepare('SELECT auth_epoch FROM auth_principals').get().auth_epoch,3);
+    assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state').get().revision,cas);
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM health_erasure_finalizations').get(),proof);
+    assert.deepEqual(f.registry.prepare('SELECT * FROM recovery_owner_fences').get(),before);
+    assert.equal((await authClaims(f)).status,401);
+    await assert.rejects(commitKindeHealthReacceptance(f.env,claims.body,newAcceptance,2),/consent-reaccept-unavailable/);
+    const session = await issueVerifiedSession(f.db,f.uid);
+    const cookie = session.setCookies.map(x=>x.split(';')[0]).join('; ');
+    const csrf = session.setCookies[1].split(';')[0].split('=')[1];
+    const current = await authClaims(f,'/v1/consent/status',cookie,csrf);
+    assert.equal(current.status,200);
+    assert.equal(current.body.healthConsentRevision,3);
+    assert.equal((await authClaims(f,'/v1/sync/control',cookie,csrf)).status,401);
+    assert.equal((await call({...f,cookie,csrf},'/v1/consent/status')).status,503);
+    assert.equal(count(f.sqlite,'cloud_account_keys'),0);
+    assert.equal(count(f.sqlite,'sync_documents'),0);
+  } finally { f.close(); }
+});
+
+void test('new consent refuses an independently denied account even with matching terminal primary evidence', async () => {
+  const f = await fixture(renewalUid);
+  try {
+    await finishFirstErasure(f);
+    const claims = await authClaims(f);
+    f.registry.prepare('INSERT INTO recovery_account_erasure_denials(uid,intent_digest) VALUES (?,?)').run(f.uid,'a'.repeat(64));
+    await assert.rejects(commitKindeHealthReacceptance(f.env,claims.body,newAcceptance,2),/consent-reaccept-unavailable/);
+    assert.equal(count(f.sqlite,'health_consent_acceptances'),1);
+    assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status,'withdrawn');
+    assert.equal(f.sqlite.prepare('SELECT auth_epoch FROM auth_principals').get().auth_epoch,1);
   } finally { f.close(); }
 });

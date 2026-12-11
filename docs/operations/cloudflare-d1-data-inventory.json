@@ -86,7 +86,7 @@
       "consent-proof",
       "retain-proof",
       "retain-proof",
-      "Version, time, adult confirmation; currently retained; legal purpose, minimization and duration not closed.",
+      "Separate immutable acceptance per consent generation: versions, time, adult confirmation; later generations additionally bind activation epoch and Recovery generation. No health payload. Legal retention review separate.",
       "Never treat restored proof as active consent without independent floor."
     ],
     "health_erasure_jobs": [
@@ -366,9 +366,11 @@
       ],
       "health_consent_acceptances": [
         "accepted_at_ms",
+        "activation_epoch",
         "consent_revision",
         "over_18_confirmed",
         "privacy_version",
+        "recovery_generation",
         "terms_version",
         "uid"
       ],

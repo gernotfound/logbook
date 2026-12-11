@@ -62,9 +62,9 @@ function verifyDatabase(database, target, names) {
     'Unexpected D1 objects/trigger DDL');
 }
 
-export function verifyGuestRegistrationRecoverySnapshot(snapshot, phase) {
+export function verifyGuestRegistrationRecoverySnapshot(snapshot, phase, historicalSources) {
   assert.ok(phase === 'before' || phase === 'after', 'Unrecognized 0023 phase');
-  const manifest = verifyGuestRegistrationRecoverySource();
+  const manifest = verifyGuestRegistrationRecoverySource(historicalSources);
   const app = phase === 'before' ? manifest.app.slice(0, -1) : manifest.app;
   verifyDatabase(snapshot?.app, TARGETS.app, app);
   verifyDatabase(snapshot?.recovery, TARGETS.recovery, manifest.recovery);

@@ -63,7 +63,10 @@ async function readConsent(db, claims, { forWithdrawal = false, includeSessionEx
     JOIN auth_sessions t ON t.uid = p.uid
     LEFT JOIN sync_subjects s ON s.uid = p.uid
     LEFT JOIN sync_state state ON state.uid = s.uid
-    LEFT JOIN health_consent_acceptances a ON a.uid = p.uid
+    LEFT JOIN health_consent_acceptances a ON a.uid = p.uid AND (s.uid IS NULL
+      OR a.consent_revision = CASE WHEN s.status = 'withdrawn'
+        AND s.erased_before_revision = s.consent_revision THEN s.consent_revision - 1
+        ELSE s.consent_revision END)
     WHERE p.uid = ? AND p.status = 'active' AND p.auth_epoch = ?
       AND t.token_hash = ? AND t.auth_epoch = p.auth_epoch
       AND t.revoked_at_ms IS NULL
