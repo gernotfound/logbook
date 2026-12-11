@@ -4,6 +4,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { commitKindeHealthReacceptance } from '../../cloudflare/api/consent-reacceptance.mjs';
+import api from '../../cloudflare/api/worker.mjs';
+import { releaseCloudAccountDataKey } from '../../cloudflare/api/cloud-key-store.mjs';
+import { unwrapCloudAccountDataKey } from '../../cloudflare/api/cloud-key-crypto.mjs';
+import { requireCurrentIndependentSyncFence } from '../../cloudflare/recovery/runtime-sync-fence.mjs';
 import { recordVerifiedRenewedConsent } from '../../cloudflare/recovery/renewed-consent-fence.mjs';
 import { requireIndependentOwnerFence } from '../../cloudflare/recovery/independent-owner-fence.mjs';
 import { recordKindeAccountErasureIntent, acceptKindeAccountErasure } from '../../cloudflare/jobs/kinde-account-erasure-requests.mjs';
@@ -299,7 +303,9 @@ void test('new consent rotates the primary generation and identity atomically, b
     const current = await authClaims(f,'/v1/consent/status',cookie,csrf);
     assert.equal(current.status,200);
     assert.equal(current.body.healthConsentRevision,3);
-    assert.equal((await authClaims(f,'/v1/sync/control',cookie,csrf)).status,401);
+    const privateGrant = await authClaims(f,'/v1/sync/control',cookie,csrf);
+    assert.equal(privateGrant.status,200);
+    await assert.rejects(requireCurrentIndependentSyncFence(f.env,privateGrant.body,2),/independent-sync-fence-unavailable/);
     assert.equal((await call({...f,cookie,csrf},'/v1/consent/status')).status,503);
     assert.equal(count(f.sqlite,'cloud_account_keys'),0);
     assert.equal(count(f.sqlite,'sync_documents'),0);
@@ -437,5 +443,99 @@ void test('account erasure wins in the gap before renewal promotion, including a
       assert.equal(count(f.registry,'recovery_account_erasure_denials'),1);
       assert.deepEqual(await runKindeAccountErasureAppStep(f.db,f.recoveryDb,intent,generation),{outcome:'application-complete'});
     } finally { f.close(); }
+  }
+});
+
+void test('renewed ADK is distinct, generation-authenticated and issued once at the preserved CAS', async () => {
+  const f=await fixture(renewalUid);
+  const env={...f.env,CLOUD_ACCOUNT_KEK_V1:Buffer.alloc(32,83).toString('base64')};
+  const keyRequest = async (cookie=f.cookie,csrf=f.csrf,path='/v1/cloud-key/sync') => {
+    const response=await api.fetch(new Request(ORIGIN+path,{method:'POST',
+      headers:{origin:ORIGIN,cookie,'x-csrf-token':csrf}}),env);
+    return {status:response.status,body:await response.json()};
+  };
+  try {
+    assert.equal((await call(f,'/v1/consent/initial',{body:acceptance})).status,200);
+    const old=await keyRequest();
+    assert.equal(old.status,200);
+    assert.equal(old.body.consentRevision,1);
+    const oldEnvelope=f.sqlite.prepare('SELECT * FROM cloud_account_keys').get();
+    const before=f.sqlite.prepare('SELECT revision FROM sync_state').get().revision;
+    assert.equal((await call(f,'/v1/consent/withdraw',{body:withdrawal})).status,200);
+    const runner={...env,CF06_ERASURE_RUN_ENABLED:'enabled',CF06_RECOVERY_GENERATION:'2'};
+    assert.deepEqual(await erasureWorker.scheduled({},runner),{outcome:'awaiting-keys'});
+    f.sqlite.prepare("UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=? AND status='processing'").run(Date.now()-1000,f.uid);
+    assert.deepEqual(await erasureWorker.scheduled({},runner),{outcome:'complete',keyDisposition:'destroyed'});
+    const terminal=f.sqlite.prepare('SELECT revision FROM sync_state').get().revision;
+    assert.ok(terminal>=before);
+    const terminalProof=f.sqlite.prepare('SELECT * FROM health_erasure_finalizations').get();
+    const claims=await authClaims(f);
+    await commitKindeHealthReacceptance(env,claims.body,newAcceptance,2);
+    const session=await issueVerifiedSession(f.db,f.uid);
+    const cookie=session.setCookies.map(x=>x.split(';')[0]).join('; ');
+    const csrf=session.setCookies[1].split(';')[0].split('=')[1];
+    const current=(await authClaims(f,'/v1/sync/control',cookie,csrf)).body;
+    assert.equal(current.healthConsentRevision,3);
+    await assert.rejects(releaseCloudAccountDataKey(f.db,env,current),/cloud-account-key-unavailable/);
+    assert.equal((await keyRequest(cookie,csrf)).status,503);
+    assert.equal(count(f.sqlite,'cloud_account_keys'),0);
+    await recordVerifiedRenewedConsent(f.db,f.recoveryDb,f.uid,2);
+    assert.equal((await keyRequest(cookie,csrf,'/v1/cloud-key/recovery-inspect')).status,503);
+    assert.equal(count(f.sqlite,'cloud_account_keys'),0);
+    assert.equal((await keyRequest()).status,401);
+    const results=await Promise.all(Array.from({length:3},()=>keyRequest(cookie,csrf)));
+    for(const result of results) {
+      assert.equal(result.status,200);
+      assert.equal(result.body.consentRevision,3);
+      assert.equal(result.body.fenceEpoch,3);
+      assert.equal(result.body.key,results[0].body.key);
+    }
+    assert.notEqual(results[0].body.key,old.body.key);
+    assert.equal(count(f.sqlite,'cloud_account_keys'),1);
+    assert.deepEqual(f.sqlite.prepare('SELECT consent_revision FROM cloud_key_issuance ORDER BY consent_revision').all().map(row=>row.consent_revision),[1,3]);
+    assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state').get().revision,terminal);
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM health_erasure_finalizations').get(),terminalProof);
+    const fresh=f.sqlite.prepare('SELECT * FROM cloud_account_keys').get();
+    const envelope=row=>({uid:row.uid,format:row.format,version:row.version,keyVersion:row.key_version,iv:row.iv,ciphertext:row.ciphertext,tag:row.tag});
+    await assert.rejects(unwrapCloudAccountDataKey(f.uid,envelope(oldEnvelope),env.CLOUD_ACCOUNT_KEK_V1,3));
+    await assert.rejects(unwrapCloudAccountDataKey(f.uid,envelope(fresh),env.CLOUD_ACCOUNT_KEK_V1,1));
+    const key=await unwrapCloudAccountDataKey(f.uid,envelope(fresh),env.CLOUD_ACCOUNT_KEK_V1,3);
+    assert.equal(Buffer.from(key).toString('base64'),results[0].body.key);
+    key.fill(0);
+    // A corrupted same-generation primary proof must not use a matching
+    // counter as a substitute for the independent acceptance digest.
+    f.sqlite.exec('DROP TRIGGER health_consent_acceptance_immutable');
+    f.sqlite.prepare('UPDATE health_consent_acceptances SET accepted_at_ms=accepted_at_ms-1 WHERE uid=? AND consent_revision=3').run(f.uid);
+    assert.equal((await keyRequest(cookie,csrf)).status,503);
+    assert.equal(count(f.sqlite,'cloud_account_keys'),1);
+    assert.equal(count(f.sqlite,'cloud_key_issuance'),2);
+  } finally {f.close();}
+});
+
+void test('renewed key issuance rejects a broken terminal CAS and cannot recreate a lost issued ADK', async () => {
+  for(const failure of ['cas','lost-key','witness']) {
+    const f=await fixture(renewalUid);
+    try {
+      await commitRenewal(f);
+      await recordVerifiedRenewedConsent(f.db,f.recoveryDb,f.uid,2);
+      const env={...f.env,CLOUD_ACCOUNT_KEK_V1:Buffer.alloc(32,83).toString('base64')};
+      const session=await issueVerifiedSession(f.db,f.uid);
+      const cookie=session.setCookies.map(x=>x.split(';')[0]).join('; ');
+      const csrf=session.setCookies[1].split(';')[0].split('=')[1];
+      const current=(await authClaims(f,'/v1/sync/control',cookie,csrf)).body;
+      if(failure==='cas') {
+        f.sqlite.exec('DROP TRIGGER sync_state_advance_requires_cloud_key');
+        f.sqlite.prepare('UPDATE sync_state SET revision=revision+1 WHERE uid=?').run(f.uid);
+      }
+      if(failure==='lost-key') {
+        const key=await releaseCloudAccountDataKey(f.db,env,current);
+        key.fill(0);
+        f.sqlite.exec('DROP TRIGGER cloud_key_erasure_only; DELETE FROM cloud_account_keys');
+      }
+      if(failure==='witness') f.registry.exec('DROP TRIGGER recovery_reacceptance_no_delete; DELETE FROM recovery_consent_reacceptances');
+      await assert.rejects(releaseCloudAccountDataKey(f.db,env,current),/cloud-account-key-unavailable/);
+      assert.equal(count(f.sqlite,'cloud_account_keys'),0);
+      assert.equal(count(f.sqlite,'cloud_key_issuance'),failure==='lost-key'?1:0);
+    } finally {f.close();}
   }
 });

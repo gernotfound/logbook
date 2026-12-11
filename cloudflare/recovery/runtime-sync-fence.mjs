@@ -1,5 +1,6 @@
 import { requireIndependentOwnerFence } from './independent-owner-fence.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
+import { renewedConsentDecisionDigest } from './renewed-consent-fence.mjs';
 
 // The registry is independent of the application's Time Travel timeline.
 // Both primary reads are necessary: neither trusted AuthGate claims nor the
@@ -54,16 +55,21 @@ export async function requireCurrentIndependentSyncFence(env, claims, expectedRe
   try {
     row = await env.DB.withSession('first-primary').prepare(`
       SELECT s.uid, s.status, s.consent_revision, s.fence_epoch,
-        s.erased_before_revision
+        s.erased_before_revision, c.privacy_version, c.terms_version, c.accepted_at_ms,
+        c.activation_epoch, c.recovery_generation, previous.fence_epoch + 1 AS prior_fence_epoch
       FROM sync_subjects s
       JOIN auth_principals p ON p.uid = s.uid
       JOIN auth_sessions t ON t.uid = s.uid
       JOIN health_consent_acceptances c ON c.uid = s.uid
+      LEFT JOIN health_erasure_finalizations previous ON previous.uid = s.uid
+        AND previous.erased_before_revision = s.erased_before_revision
       WHERE s.uid = ? AND p.status = 'active'
         AND p.auth_epoch = ? AND p.verified_at_ms > 0
         AND p.verified_at_ms <= ${D1_NOW_MS} AND s.status = 'active'
         AND s.fence_epoch = p.auth_epoch
         AND s.consent_revision = ? AND c.consent_revision = s.consent_revision
+        AND s.consent_revision >= 1 AND s.consent_revision % 2 = 1
+    AND s.erased_before_revision = s.consent_revision - 1
         AND c.over_18_confirmed = 1 AND c.accepted_at_ms > 0
         AND c.accepted_at_ms <= ${D1_NOW_MS}
         AND c.privacy_version = ? AND c.terms_version = ?
@@ -81,11 +87,20 @@ export async function requireCurrentIndependentSyncFence(env, claims, expectedRe
   }
   if (!row) throw new RuntimeSyncAccessRevokedError();
   try {
+    let renewalDigest = null;
+    if (row.consent_revision > 1) {
+      if (!Number.isSafeInteger(row.prior_fence_epoch) || row.prior_fence_epoch < 1
+        || !Number.isSafeInteger(row.recovery_generation) || row.recovery_generation < 1
+        || row.activation_epoch !== row.fence_epoch || row.activation_epoch <= row.prior_fence_epoch) {
+        throw new RuntimeSyncFenceUnavailableError();
+      }
+      renewalDigest = await renewedConsentDecisionDigest(row);
+    }
     return await requireIndependentOwnerFence(env.RECOVERY_DB, {
       uid: row.uid, status: row.status,
       consentRevision: row.consent_revision, fenceEpoch: row.fence_epoch,
       erasedBeforeRevision: row.erased_before_revision,
-    }, 'fitness', expectedRecoveryGeneration);
+    }, 'fitness', expectedRecoveryGeneration, renewalDigest);
   } catch {
     throw new RuntimeSyncFenceUnavailableError();
   }

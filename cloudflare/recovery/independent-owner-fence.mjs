@@ -44,20 +44,26 @@ function shape(row) {
   };
 }
 
-async function readRegistry(db, uid, checkRights = false) {
+async function readRegistry(db, uid, checkRights = false, checkRenewal = false) {
   const cutoffSql = checkRights ? `, EXISTS (
     SELECT 1 FROM recovery_erasure_cutoffs c WHERE c.uid = f.uid
       AND c.consent_revision = f.consent_revision AND c.fence_epoch = f.fence_epoch
   ) AS erasure_cutoff, EXISTS (
     SELECT 1 FROM recovery_account_erasure_denials a WHERE a.uid = f.uid
   ) AS account_erasure_denied` : '';
+  const renewalSql = checkRenewal ? `, (SELECT w.decision_digest FROM recovery_consent_reacceptances w
+    WHERE w.uid = f.uid AND w.consent_revision = f.consent_revision
+      AND w.fence_epoch = f.fence_epoch AND w.target_status = 'active'
+      AND w.recovery_generation <= c.generation
+      AND NOT EXISTS (SELECT 1 FROM recovery_account_erasure_denials a WHERE a.uid = w.uid)
+  ) AS renewal_digest` : '';
   const row = await primary(db).prepare(`SELECT c.mode, f.uid, f.status,
-    f.consent_revision, f.fence_epoch, f.erased_before_revision, f.change_seq, c.generation${cutoffSql}
+    f.consent_revision, f.fence_epoch, f.erased_before_revision, f.change_seq, c.generation${cutoffSql}${renewalSql}
     FROM recovery_control c LEFT JOIN recovery_owner_fences f ON f.uid = ?
     WHERE c.singleton = 1`).bind(uid).first();
   return row ? { mode: row.mode, generation: row.generation,
     owner: row.uid ? shape(row) : null, erasureCutoff: row.erasure_cutoff,
-    accountErasureDenied: row.account_erasure_denied } : null;
+    accountErasureDenied: row.account_erasure_denied, renewalDigest: row.renewal_digest } : null;
 }
 
 /**
@@ -67,12 +73,17 @@ async function readRegistry(db, uid, checkRights = false) {
  * unavailable, lacks the owner, or differs from current main D1 evidence.
  * Returns the generation from the same primary proof, not a later read.
  */
-export async function requireIndependentOwnerFence(fenceDb, subject, purpose = 'fitness', expectedRecoveryGeneration = null) {
+export async function requireIndependentOwnerFence(fenceDb, subject, purpose = 'fitness', expectedRecoveryGeneration = null, expectedRenewalDigest = null) {
   try {
     if (!validFence(subject) || !['fitness', 'rights', 'erasure', 'terminal'].includes(purpose)) {
       throw new IndependentFenceUnavailableError();
     }
-    const current = await readRegistry(fenceDb, subject.uid, purpose === 'rights');
+    const renewed = purpose === 'fitness' && subject.consentRevision > 1;
+    const current = await readRegistry(fenceDb, subject.uid, purpose === 'rights', renewed);
+    if (renewed && (!/^[a-f0-9]{64}$/.test(current?.renewalDigest ?? '')
+      || (expectedRenewalDigest !== null && current.renewalDigest !== expectedRenewalDigest))) {
+      throw new IndependentFenceUnavailableError();
+    }
     const floor = current?.owner;
     const expected = purpose === 'erasure' && floor?.status === 'blocked'
       ? { ...subject, status: 'blocked' } : subject;

@@ -49,7 +49,7 @@ const ACCOUNT_BLOCKED = `
     )
 `;
 
-async function digest(row) {
+export async function renewedConsentDecisionDigest(row) {
   const value = JSON.stringify(['thelogbook:health-consent-reacceptance:v1',
     row.uid, row.consent_revision, row.fence_epoch, row.erased_before_revision,
     row.prior_fence_epoch, row.privacy_version, row.terms_version,
@@ -84,7 +84,7 @@ export async function recordVerifiedRenewedConsent(appDb, fenceDb, uid, generati
       || (!blocked && row.recovery_generation !== generation)
       || row.recovery_generation > generation
       || !Number.isSafeInteger(row.accepted_at_ms)) throw Error();
-    const decision = await digest(row);
+    const decision = await renewedConsentDecisionDigest(row);
     const subject = { uid, status: blocked ? 'withdrawn' : 'active', consentRevision: row.consent_revision,
       fenceEpoch: row.fence_epoch, erasedBeforeRevision: row.erased_before_revision };
     try {
@@ -113,7 +113,7 @@ export async function recordVerifiedRenewedConsent(appDb, fenceDb, uid, generati
       target, target, accountDenialDigest, accountDenialDigest).first();
     if (readback?.decision_digest !== decision) throw Error();
     const latest = await readPrimary();
-    if (!latest || await digest(latest) !== decision) throw Error();
+    if (!latest || await renewedConsentDecisionDigest(latest) !== decision) throw Error();
     await requireIndependentOwnerFence(fenceDb, subject, blocked ? 'erasure' : 'fitness', generation);
     return subject;
   } catch { throw new IndependentFenceUnavailableError(); }

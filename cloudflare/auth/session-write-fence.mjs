@@ -2,8 +2,8 @@ import { D1_NOW_MS } from '../sql/d1-time.mjs';
 
 // Authorization must be rechecked in the SQL transaction accessing protected
 // data. The private gate may have seen a session/consent that was later revoked.
-// This mirrors the current revision-1 consent gate; future consent revisions
-// must update both predicates together before enabling cloud sync.
+// This mirrors the active-generation consent gate. The auth epoch changes
+// with each new consent, so an earlier session cannot authorize a new writer.
 export const activeSessionPredicateSql = `EXISTS (
   SELECT 1 FROM auth_sessions t
   JOIN auth_principals p ON p.uid = t.uid
@@ -13,7 +13,9 @@ export const activeSessionPredicateSql = `EXISTS (
     AND t.revoked_at_ms IS NULL AND p.status = 'active'
     AND p.auth_epoch = t.auth_epoch AND p.verified_at_ms IS NOT NULL
     AND s.status = 'active' AND s.fence_epoch = p.auth_epoch
-    AND s.consent_revision = 1 AND c.consent_revision = s.consent_revision
+    AND s.consent_revision >= 1 AND s.consent_revision % 2 = 1
+    AND s.erased_before_revision = s.consent_revision - 1
+    AND c.consent_revision = s.consent_revision
     AND c.over_18_confirmed = 1
     AND c.accepted_at_ms > 0
     AND c.accepted_at_ms <= ${D1_NOW_MS}

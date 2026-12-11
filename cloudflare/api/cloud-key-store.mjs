@@ -3,6 +3,7 @@ import {
 } from './cloud-key-crypto.mjs';
 
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
+import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
 import { requireIndependentOwnerFence, readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
 
 const HASH = /^[a-f0-9]{64}$/;
@@ -35,6 +36,8 @@ const ACTIVE_SQL = `
   AND p.verified_at_ms IS NOT NULL
   AND p.verified_at_ms > 0 AND p.verified_at_ms <= ${NOW}
   AND s.status = 'active' AND s.fence_epoch = p.auth_epoch
+  AND s.consent_revision >= 1 AND s.consent_revision % 2 = 1
+    AND s.erased_before_revision = s.consent_revision - 1
   AND c.privacy_version = ? AND c.terms_version = ?
   AND NOT EXISTS (SELECT 1 FROM health_erasure_jobs j
     WHERE j.uid = s.uid AND j.status != 'complete')
@@ -43,6 +46,8 @@ const RIGHTS_SQL = `
   -- Rights-only depends on the live session and original acceptance, not
   -- current email verification. It cannot issue keys or enable fitness sync.
   AND s.status = 'withdrawn' AND s.fence_epoch <= p.auth_epoch
+  AND s.consent_revision >= 1 AND s.consent_revision % 2 = 1
+    AND s.erased_before_revision = s.consent_revision - 1
   AND EXISTS (SELECT 1 FROM health_erasure_jobs j
     WHERE j.uid = s.uid AND j.consent_revision = s.consent_revision
       AND j.fence_epoch = s.fence_epoch
@@ -125,7 +130,9 @@ const PROVISION_SQL = `
   JOIN health_consent_acceptances c ON c.uid = s.uid
   WHERE s.uid = ? AND s.status = 'active'
     AND s.consent_revision = ? AND s.fence_epoch = ?
-    AND state.revision = 0
+    AND ((s.consent_revision = 1 AND s.erased_before_revision = 0 AND state.revision = 0)
+          OR EXISTS (SELECT 1 FROM sync_renewed_generation_start start
+            WHERE start.uid = s.uid AND start.consent_revision = s.consent_revision))
     AND p.status = 'active' AND p.auth_epoch = s.fence_epoch
     AND p.verified_at_ms > 0 AND p.verified_at_ms <= ${NOW}
     AND t.token_hash = ? AND t.auth_epoch = p.auth_epoch
@@ -166,15 +173,22 @@ export async function releaseCloudAccountDataKey(db, env, claims, purpose = 'syn
     }
     const primary = db.withSession('first-primary');
 
+    // The later-generation store boundary itself must verify the independent
+    // witness. A trusted caller cannot provision from a primary-only consent.
+    const renewed = activePurpose(purpose) && claims.healthConsentRevision > 1;
+    const verifyRenewed = generation => requireCurrentIndependentSyncFence(
+      {...env, DB: db}, claims, generation);
+    if (renewed) expectedRecoveryGeneration = await verifyRenewed(expectedRecoveryGeneration);
     let { wrapped, recoveryGeneration } = await readAuthorized(primary, args, purpose, recovery, expectedRecoveryGeneration);
     if (!wrapped && purpose === 'sync') {
       candidate = crypto.getRandomValues(new Uint8Array(32));
-      const envelope = await wrapCloudAccountDataKey(claims.uid, candidate, env.CLOUD_ACCOUNT_KEK_V1);
+      const envelope = await wrapCloudAccountDataKey(claims.uid, candidate, env.CLOUD_ACCOUNT_KEK_V1, claims.healthConsentRevision);
       candidate.fill(0);
       candidate = undefined;
 
       // Recheck the HTTP caller's independent proof after asynchronous crypto.
-      if (recoveryGeneration !== null) await readOpenRecoveryGeneration(recovery, recoveryGeneration);
+      if (renewed) await verifyRenewed(recoveryGeneration);
+      else if (recoveryGeneration !== null) await readOpenRecoveryGeneration(recovery, recoveryGeneration);
 
       // A lost/ambiguous D1 reply cannot establish a new key. Re-read from
       // the primary and unwrap ONLY the stored winner, never the candidate.
@@ -191,10 +205,11 @@ export async function releaseCloudAccountDataKey(db, env, claims, purpose = 'syn
     }
     if (!wrapped) throw new CloudKeyUnavailableError();
 
-    const adk = await unwrapCloudAccountDataKey(claims.uid, wrapped, env.CLOUD_ACCOUNT_KEK_V1);
+    const adk = await unwrapCloudAccountDataKey(claims.uid, wrapped, env.CLOUD_ACCOUNT_KEK_V1, claims.healthConsentRevision);
     try {
       const latest = await readAuthorized(db.withSession('first-primary'), args, purpose, recovery, recoveryGeneration);
       if (!sameKey(wrapped, latest.wrapped)) throw new CloudKeyUnavailableError();
+      if (renewed) await verifyRenewed(recoveryGeneration);
       return adk;
     } catch {
       adk.fill(0);
