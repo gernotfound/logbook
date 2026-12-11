@@ -16,6 +16,7 @@ import erasureWorker, { runOneHealthErasureStep } from '../../cloudflare/jobs/he
 import sessionGate from '../../cloudflare/auth/session-gate.mjs';
 import { recordVerifiedTerminalErasure, IndependentFenceUnavailableError } from '../../cloudflare/recovery/independent-owner-fence.mjs';
 import { ORIGIN, acceptance, withdrawal, fixture, call, count } from './cf05-consent-fixture.mjs';
+import { reviewErasureContinuity } from '../../scripts/review-cloudflare-erasure-continuity.mjs';
 
 void test('lost write acknowledgement is accepted only with a matching primary job and current session', async () => {
   const f = await fixture();
@@ -589,6 +590,18 @@ void test('trusted consent HTTP lifecycle supports two successive renewals, fres
   const env={...f.env,CLOUD_ACCOUNT_KEK_V1:Buffer.alloc(32,23).toString('base64')};
   try {
     await finishFirstErasure(f);
+    const review = () => reviewErasureContinuity({
+      readApp: async sql => f.sqlite.prepare(sql).all(),
+      readRecovery: async sql => f.registry.prepare(sql).all(),
+    });
+    const assertPaired = async expected => {
+      const result = await review();
+      assert.deepEqual(result.health, { agreement: expected, applicationOnly: 0,
+        recoveryOnly: 0, stageDifference: 0 });
+      assert.equal(result.operationalReadiness, 'not-attested');
+      assert.ok(!JSON.stringify(result).includes(f.uid));
+    };
+    await assertPaired(1);
     let current=f;
     let previousKey;
     for(const terminal of [2,4]) {
@@ -608,6 +621,8 @@ void test('trusted consent HTTP lifecycle supports two successive renewals, fres
       assert.equal(status.body.revision,expected);
       assert.equal(status.body.status,'active');
       assert.equal(floor(f).consent_revision,expected);
+      // A newer active floor must not hide an older finalized cutoff.
+      await assertPaired(terminal / 2);
       const claims=await authClaims(f,'/v1/cloud-key/sync',current.cookie,current.csrf);
       assert.equal(claims.status,200);
       const key=await releaseCloudAccountDataKey(f.db,env,claims.body);
@@ -621,16 +636,23 @@ void test('trusted consent HTTP lifecycle supports two successive renewals, fres
       assert.equal(erased.body.revision,expected);
       const pending=await call(current,'/v1/consent/status');
       assert.deepEqual(pending.body,{uid:f.uid,status:'withdrawn',revision:expected,fenceEpoch:status.body.fenceEpoch});
+      await assertPaired(terminal / 2 + 1);
       await finishCurrentErasure(f,env,expected,'destroyed');
       const completed=await call(current,'/v1/consent/status');
       assert.deepEqual(completed.body,{uid:f.uid,status:'withdrawn',revision:expected+1,fenceEpoch:status.body.fenceEpoch+1});
       assert.equal(count(f.sqlite,'cloud_account_keys'),0);
       assert.equal(floor(f).erased_before_revision,expected+1);
+      await assertPaired(terminal / 2 + 1);
     }
     assert.deepEqual(f.sqlite.prepare('SELECT consent_revision FROM health_consent_acceptances ORDER BY consent_revision').all().map(row=>row.consent_revision),[1,3,5]);
     assert.deepEqual(f.sqlite.prepare('SELECT consent_revision FROM health_erasure_finalizations ORDER BY consent_revision').all().map(row=>row.consent_revision),[1,3,5]);
     assert.equal(count(f.registry,'recovery_consent_reacceptances'),2);
     assert.equal(count(f.registry,'recovery_erasure_cutoffs'),3);
+    // Model loss of one historical witness in a synthetic copy only. The
+    // currently terminal floor is intact; the older loss must remain visible.
+    f.registry.exec('DROP TRIGGER recovery_erasure_cutoff_no_delete; DELETE FROM recovery_erasure_cutoffs WHERE consent_revision=1');
+    assert.deepEqual((await review()).health, { agreement: 2, applicationOnly: 1,
+      recoveryOnly: 0, stageDifference: 0 });
   } finally {f.close();}
 });
 
