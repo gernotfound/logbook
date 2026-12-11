@@ -50,19 +50,20 @@ export async function requireCurrentIndependentSyncFence(env, claims, expectedRe
     throw new RuntimeSyncFenceUnavailableError();
   }
   let row;
+  const renewed = claims.healthConsentRevision > 1;
   // Consent and session timestamps are issued by D1. Evaluate their bounds
   // on the same primary that reads them, including after AuthGate returns.
   try {
     row = await env.DB.withSession('first-primary').prepare(`
       SELECT s.uid, s.status, s.consent_revision, s.fence_epoch,
-        s.erased_before_revision, c.privacy_version, c.terms_version, c.accepted_at_ms,
-        c.activation_epoch, c.recovery_generation, previous.fence_epoch + 1 AS prior_fence_epoch
+        s.erased_before_revision${renewed ? `, c.privacy_version, c.terms_version, c.accepted_at_ms,
+        c.activation_epoch, c.recovery_generation, previous.fence_epoch + 1 AS prior_fence_epoch` : ''}
       FROM sync_subjects s
       JOIN auth_principals p ON p.uid = s.uid
       JOIN auth_sessions t ON t.uid = s.uid
       JOIN health_consent_acceptances c ON c.uid = s.uid
-      LEFT JOIN health_erasure_finalizations previous ON previous.uid = s.uid
-        AND previous.erased_before_revision = s.erased_before_revision
+      ${renewed ? `JOIN health_erasure_finalizations previous ON previous.uid = s.uid
+        AND previous.erased_before_revision = s.erased_before_revision` : ''}
       WHERE s.uid = ? AND p.status = 'active'
         AND p.auth_epoch = ? AND p.verified_at_ms > 0
         AND p.verified_at_ms <= ${D1_NOW_MS} AND s.status = 'active'

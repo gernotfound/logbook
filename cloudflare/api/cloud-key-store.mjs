@@ -117,7 +117,7 @@ async function readAuthorized(primary, args, purpose, recoveryDb, expectedRecove
 // provision is a single conditional SQLite write; its trigger creates the
 // permanent per-consent issuance marker in the SAME transaction. The readback
 // is mandatory after an ambiguous response or a racing provisioner.
-const PROVISION_SQL = `
+const provisionSql = renewed => `
   INSERT INTO cloud_account_keys(
     uid, consent_revision, format, version, key_version,
     iv, ciphertext, tag, issued_at_ms
@@ -130,9 +130,9 @@ const PROVISION_SQL = `
   JOIN health_consent_acceptances c ON c.uid = s.uid
   WHERE s.uid = ? AND s.status = 'active'
     AND s.consent_revision = ? AND s.fence_epoch = ?
-    AND ((s.consent_revision = 1 AND s.erased_before_revision = 0 AND state.revision = 0)
-          OR EXISTS (SELECT 1 FROM sync_renewed_generation_start start
-            WHERE start.uid = s.uid AND start.consent_revision = s.consent_revision))
+    AND ${renewed ? `EXISTS (SELECT 1 FROM sync_renewed_generation_start start
+      WHERE start.uid = s.uid AND start.consent_revision = s.consent_revision)`
+      : 's.consent_revision = 1 AND s.erased_before_revision = 0 AND state.revision = 0'}
     AND p.status = 'active' AND p.auth_epoch = s.fence_epoch
     AND p.verified_at_ms > 0 AND p.verified_at_ms <= ${NOW}
     AND t.token_hash = ? AND t.auth_epoch = p.auth_epoch
@@ -193,7 +193,7 @@ export async function releaseCloudAccountDataKey(db, env, claims, purpose = 'syn
       // A lost/ambiguous D1 reply cannot establish a new key. Re-read from
       // the primary and unwrap ONLY the stored winner, never the candidate.
       try {
-        await primary.prepare(PROVISION_SQL).bind(
+        await primary.prepare(provisionSql(renewed)).bind(
           envelope.format, envelope.iv, envelope.ciphertext, envelope.tag,
           claims.uid, claims.healthConsentRevision, claims.fenceEpoch,
           claims.sessionHash, env.CONSENT_PRIVACY_VERSION, env.CONSENT_TERMS_VERSION,

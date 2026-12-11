@@ -92,7 +92,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
 // These IDs are change detectors, not proof of runtime authorization.
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
-  'api/cloud-key-store.mjs': [2057793278, 29455259, 3164050491, 1020164703, 2589887585],
+  'api/cloud-key-store.mjs': [2543629821, 402630124, 4038527060, 2268346912, 2577657223],
   'api/consent-reacceptance.mjs': [739399109, 2629074739, 3719289507, 3276545602, 2125467168],
   'api/consent-worker.mjs': [1854808641, 3715982252, 1553095964, 317173423, 16281319],
   'api/d1-document-store.mjs': [1598146394, 155972818, 77409877, 4039432681, 4163346151],
@@ -123,7 +123,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'jobs/kinde-inactivity-enqueue.mjs': [3520604112, 3551329455, 2581245728, 3856013532, 3097494097],
   'recovery/account-erasure-denials.mjs': [3537897911, 1750630788, 3180647081, 4225993776, 1374425552],
   'recovery/independent-owner-fence.mjs': [546088263, 2235253459, 338242333, 4066557069, 3305433336],
-  'recovery/runtime-sync-fence.mjs': [2792782552, 2852250482, 2105426866, 3340333669, 2344348876],
+  'recovery/runtime-sync-fence.mjs': [2454728386, 4207884582, 1493160001, 187819510, 3665895991],
   'recovery/renewed-consent-fence.mjs': [223623970, 4224683388, 726153592, 3356705551, 2127172364],
   'recovery/terminal-erasure-cutoff.mjs': [896059329, 2293893703, 30828955, 3685355061, 3097573905],
 });

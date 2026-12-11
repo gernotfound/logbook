@@ -502,6 +502,36 @@ void test('renewed ADK is distinct, generation-authenticated and issued once at 
     const key=await unwrapCloudAccountDataKey(f.uid,envelope(fresh),env.CLOUD_ACCOUNT_KEK_V1,3);
     assert.equal(Buffer.from(key).toString('base64'),results[0].body.key);
     key.fill(0);
+    const sync = async (path, body, sessionCookie=cookie, sessionCsrf=csrf) => {
+      const response=await api.fetch(new Request(ORIGIN+'/v1/sync/'+path,{method:'POST',
+        headers:{origin:ORIGIN,cookie:sessionCookie,'x-csrf-token':sessionCsrf,'content-type':'application/json'},
+        body:JSON.stringify(body)}),env);
+      return {status:response.status,body:await response.json()};
+    };
+    const control=await sync('control',{});
+    assert.equal(control.status,200);
+    assert.equal(control.body.revision,terminal);
+    assert.deepEqual(control.body.replicas,[]);
+    const claim={mutationId:'renewed-mutation-0001',expectedRevision:terminal,expectedFenceEpoch:3,
+      consentRevision:3,candidateReplicaId:'new-replica',currentReplica:null,checkpointClock:{}};
+    assert.equal((await sync('replica/claim',{...claim,consentRevision:1,expectedFenceEpoch:1})).status,403);
+    assert.equal((await sync('replica/claim',claim,f.cookie,f.csrf)).status,401);
+    const registered=await sync('replica/claim',claim);
+    assert.equal(registered.status,200);
+    const {slot,replicaId,generation}=registered.body.replica;
+    const replica={slot,replicaId,generation};
+    const batch={batchId:'renewed-batch-00000001',expectedRevision:terminal+1,expectedFenceEpoch:3,consentRevision:3,
+      replica,lastSeq:1,documents:[{path:'',document:{
+        _schemaVersion:1,_sync:{protocolVersion:3,clock:{[slot]:1},fields:{},
+          writer:{...replica,seq:1,consentRevision:3}},
+        _sealed:{format:'thelogbook-cloud-document',version:1,nonce:'A'.repeat(32),ciphertext:'B'.repeat(48)}
+      }}]};
+    const saved=await sync('commit',batch);
+    assert.equal(saved.status,200);
+    assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state').get().revision,terminal+2);
+    assert.equal(count(f.sqlite,'sync_documents'),1);
+    assert.equal((await sync('commit',batch)).body.replayed,true);
+    assert.equal(count(f.sqlite,'sync_receipts'),1);
     // A corrupted same-generation primary proof must not use a matching
     // counter as a substitute for the independent acceptance digest.
     f.sqlite.exec('DROP TRIGGER health_consent_acceptance_immutable');
