@@ -511,7 +511,7 @@ void test('renewed ADK is distinct, generation-authenticated and issued once at 
     const control=await sync('control',{});
     assert.equal(control.status,200);
     assert.equal(control.body.revision,terminal);
-    assert.deepEqual(control.body.replicas,[]);
+    assert.deepEqual(control.body.replicas,{});
     const claim={mutationId:'renewed-mutation-0001',expectedRevision:terminal,expectedFenceEpoch:3,
       consentRevision:3,candidateReplicaId:'new-replica',currentReplica:null,checkpointClock:{}};
     assert.equal((await sync('replica/claim',{...claim,consentRevision:1,expectedFenceEpoch:1})).status,403);

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { releaseCloudAccountDataKey } from '../../cloudflare/api/cloud-key-store.mjs';
+import { wrapCloudAccountDataKey } from '../../cloudflare/api/cloud-key-crypto.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { writeReplicaMutation } from '../../cloudflare/api/replica-maintenance.mjs';
 import { commitEncryptedBatch } from '../../cloudflare/api/d1-document-store.mjs';
@@ -229,11 +230,52 @@ void test('current schema: drained encrypted data, ADK destruction, durable proo
     ).run('a'.repeat(16),'a'.repeat(44),'a'.repeat(24),Date.now()), /cloud-key-provision-fenced/);
   }));
 
+// Construct the populated 0009 image using its own schema and triggers.
+// The current store/adapter intentionally requires the erased-before column
+// introduced by 0010; never add a production fallback for this fixture.
+async function populate0009(f) {
+  const uid = 'owner-a', id = 'replica-' + uid, now = Date.now();
+  const adk = crypto.getRandomValues(new Uint8Array(32));
+  let wrapped;
+  try { wrapped = await wrapCloudAccountDataKey(uid, adk, KEK); }
+  finally { adk.fill(0); }
+  f.sqlite.exec('BEGIN IMMEDIATE');
+  try {
+    f.sqlite.prepare(`INSERT INTO cloud_account_keys
+      (uid,consent_revision,format,version,key_version,iv,ciphertext,tag,issued_at_ms)
+      VALUES (?,1,?,1,1,?,?,?,?)`).run(uid, wrapped.format, wrapped.iv, wrapped.ciphertext, wrapped.tag, now);
+    f.sqlite.prepare(`INSERT INTO sync_replica_mutations
+      (uid,mutation_id,request_hash,action,expected_revision,committed_revision,
+       consent_revision,fence_epoch,slot,replica_id,generation,last_seq,
+       checkpoint_at_ms,lease_until_ms,checkpoint_clock_json)
+      VALUES (?,?,?,'register',0,1,1,1,'s00',?,1,0,?,?,'{}')`)
+      .run(uid,'mutation-0000000001','f'.repeat(64),id,now,now+86400000);
+    f.sqlite.prepare(`INSERT INTO sync_replicas
+      (uid,slot,replica_id,generation,lease_until_ms,checkpoint_at_ms,checkpoint_clock_json,last_seq,status)
+      VALUES (?,'s00',?,1,?,?,'{}',0,'active')`).run(uid,id,now+86400000,now);
+    f.sqlite.prepare('UPDATE sync_state SET revision=1 WHERE uid=? AND revision=0').run(uid);
+    f.sqlite.prepare(`INSERT INTO sync_receipts
+      (uid,batch_id,request_hash,expected_revision,committed_revision,
+       consent_revision,fence_epoch,slot,replica_id,generation,last_seq,document_count)
+      VALUES (?,?,?,1,2,1,1,'s00',?,1,1,1)`).run(uid,'batch-000000000001','d'.repeat(64),id);
+    const document = { _schemaVersion: 1, _sync: { protocolVersion: 3, clock: {s00:1},
+      writer:{slot:'s00',replicaId:id,generation:1,seq:1,consentRevision:1}, fields:{} },
+      _sealed:{format:'thelogbook-cloud-document',version:1,nonce:'A'.repeat(32),ciphertext:'B'.repeat(48)} };
+    f.sqlite.prepare("INSERT INTO sync_documents (uid,path,envelope_json,revision) VALUES (?,'',?,2)").run(uid,JSON.stringify(document));
+    f.sqlite.prepare("UPDATE sync_replicas SET last_seq=1 WHERE uid=? AND slot='s00'").run(uid);
+    f.sqlite.prepare('UPDATE sync_state SET revision=2 WHERE uid=? AND revision=1').run(uid);
+    f.sqlite.exec('COMMIT');
+  } catch(error) { f.sqlite.exec('ROLLBACK'); throw error; }
+  for(const table of ['cloud_account_keys','cloud_key_issuance','sync_replicas','sync_replica_mutations','sync_receipts','sync_documents']) {
+    assert.equal(count(f,table,uid),1,table);
+  }
+  assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(uid).revision,2);
+}
+
 void test('0010 applies additively to an existing 0009 database with a withdrawn awaiting-keys job', () =>
   fixture(async f => {
     owner(f, 'owner-a');
-    await provision(f);
-    await populate(f);
+    await populate0009(f);
     withdraw(f);
     await awaitKeys(f);
     const before = {
