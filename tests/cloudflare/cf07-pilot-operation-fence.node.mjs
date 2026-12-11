@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import api from '../../cloudflare/api/worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
 import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasure-target.mjs';
 import { createKindeErasureTargetWriter } from '../../cloudflare/jobs/kinde-erasure-target-store.mjs';
+import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from '../../cloudflare/jobs/kinde-account-erasure-requests.mjs';
+import { requireIndependentAccountAccess } from '../../cloudflare/recovery/account-erasure-denials.mjs';
 import { routePilotAdmittedFirstPartyApi, routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_ATTESTATION_PATH } from '../../cloudflare/api-route-policy.mjs';
 import { attempt, replica } from './cf02-documents-fixture.mjs';
-import { createCloudKeyHttpFixture, ORIGIN, SYNC, RIGHTS, ACCEPT } from './cloud-key-http-fixture.mjs';
+import { createCloudKeyHttpFixture, D1, ORIGIN, SYNC, RIGHTS, ACCEPT } from './cloud-key-http-fixture.mjs';
 
 const uid = 'k_' + 'P'.repeat(43);
 const other = 'k_' + 'Q'.repeat(43);
@@ -786,4 +792,91 @@ void test('public fitness cannot renew the generation of an already authorized A
     assert.equal((await f.call(owner, '/v1/rights/scan', { body: { after: null, expectedRevision: null } })).response.status, 200);
     assert.equal(f.count('sync_receipts', owner), 1);
   } finally { f.close(); }
+});
+
+void test('current application D1 denies accepted erasure decisions after isolated Recovery record loss', async (t) => {
+  const issuer = 'https://synthetic-kinde.example';
+  const subjects = ['kp_single_registry_loss_health', 'kp_single_registry_loss_account', 'kp_single_registry_loss_control'];
+  const owners = await Promise.all(subjects.map(subject => deriveKindeOwnerId(issuer, subject)));
+  const [healthOwner, accountOwner, unaffectedOwner] = owners;
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(32).fill(13), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const enroll = createKindeErasureTargetWriter(createKindeErasureTargetCodec({ issuer, keyId: 'fixture-v1', key }));
+  const f = await createCloudKeyHttpFixture(owners);
+  const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-single-registry-loss-'));
+  const batch = commitBody('batch000000009902');
+  let older;
+  t.after(() => {
+    older?.close();
+    f.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  Object.assign(f.gateEnv, {
+    CF07_PUBLIC_FITNESS_ACCESS: 'enabled', CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
+    CF06_RECOVERY_GENERATION: '2', RECOVERY_DB: f.recoveryDb,
+  });
+  f.env.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
+  for (const [i, owner] of owners.entries()) {
+    await enroll(f.db, { uid: owner, subject: subjects[i], authEpoch: 1 });
+    await f.consent(owner);
+    assert.equal((await f.call(owner, SYNC)).response.status, 200);
+    seedReplica(f, owner);
+    assert.equal((await f.call(owner, '/v1/sync/control', { body: {} })).response.status, 200);
+  }
+
+  // This is a fault model confined to synthetic SQLite, not a supported
+  // restore procedure. The old registry passes the unchanged pin and has
+  // valid active owner floors, so a denial cannot rely on its corruption.
+  const snapshot = join(dir, 'before-decisions.sqlite');
+  f.registry.prepare('VACUUM INTO ?').run(snapshot);
+  await f.withdraw(healthOwner);
+  const token = f.sessions.get(accountOwner).cookies.split('; ')[0].split('=')[1];
+  const sessionHash = createHash('sha256').update(token).digest('hex');
+  const intent = await recordKindeAccountErasureIntent(f.db, {
+    uid: accountOwner, authEpoch: 1, sessionHash, receiptHash: 'a'.repeat(64),
+    authenticatedAtMs: Math.floor(Date.now() / 1000) * 1000,
+  });
+  assert.ok(intent);
+  assert.equal(await acceptKindeAccountErasure(f.db, f.recoveryDb, intent, 2), true);
+  assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects WHERE uid=?').get(healthOwner).status, 'withdrawn');
+  assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(accountOwner).status, 'disabled');
+  assert.equal(f.count('health_erasure_jobs', healthOwner), 1);
+  assert.equal(f.count('kinde_account_erasure_requests', accountOwner), 1);
+
+  older = new DatabaseSync(snapshot, { readOnly: true });
+  assert.equal(older.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  const staleRecovery = new D1(older);
+  assert.equal(await requireIndependentAccountAccess(staleRecovery, accountOwner, 2), 2);
+  assert.equal(older.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 0);
+  assert.equal(older.prepare('SELECT status FROM recovery_owner_fences WHERE uid=?').get(healthOwner).status, 'active');
+  f.env.RECOVERY_DB = staleRecovery;
+  f.gateEnv.RECOVERY_DB = staleRecovery;
+
+  for (const owner of [healthOwner, accountOwner]) {
+    const keyRead = await f.call(owner, SYNC);
+    assert.ok([401, 403, 503].includes(keyRead.response.status), 'a stale registry cannot authorize a key');
+    const control = await f.call(owner, '/v1/sync/control', { body: {} });
+    assert.ok([401, 403, 503].includes(control.response.status), 'a stale registry cannot authorize sync');
+    const write = await f.call(owner, '/v1/sync/commit', { body: batch });
+    assert.ok([401, 403, 503].includes(write.response.status), 'a stale registry cannot authorize a write');
+    assert.equal(f.count('sync_receipts', owner), 0);
+    assert.equal(f.count('sync_documents', owner), 0);
+    assert.equal(f.count('cloud_key_issuance', owner), 1);
+    assert.equal(f.count('health_consent_acceptances', owner), 1);
+  }
+  await assert.rejects(issueVerifiedSession(f.db, accountOwner), /session-issuance-unavailable/);
+  assert.equal((await f.call(unaffectedOwner, SYNC)).response.status, 200);
+  assert.equal((await f.call(unaffectedOwner, '/v1/sync/control', { body: {} })).response.status, 200);
+  // The exact same batch must be valid for an unaffected owner, otherwise
+  // a malformed payload could make every negative assertion pass vacuously.
+  assert.equal((await f.call(unaffectedOwner, '/v1/sync/commit', { body: batch })).response.status, 200);
+  assert.equal(f.count('sync_receipts', unaffectedOwner), 1);
+  assert.equal(f.count('sync_documents', unaffectedOwner), batch.documents.length);
+  assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects WHERE uid=?').get(healthOwner).status, 'withdrawn');
+  assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(accountOwner).status, 'disabled');
+  assert.equal(f.count('kinde_account_erasure_requests', accountOwner), 1);
+  assert.equal(f.count('health_erasure_jobs', healthOwner), 1);
+  // A separate preexisting test preserves the counterexample when there is
+  // no current witness. This test proves neither two-database loss recovery
+  // nor safety inside the incomplete cross-D1 decision interval.
 });
