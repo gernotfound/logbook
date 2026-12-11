@@ -26,6 +26,14 @@ La **social connection Google di Kinde** usa un client Google OAuth di tipo *Web
 - Limitare gli scope Google all'identità richiesta (`openid`, `email`, `profile`). Branding, pagine pubbliche, dominio e callback richiedono controllo autonomo in Google Auth Platform e, quando pertinente, Search Console.
 - La pubblicazione del progetto Google OAuth riferita dal proprietario e i controlli storici di Branding non provano login, email verified, account linking, sessione Kinde o Safari. Verificare i flussi prima dell'apertura.
 
+## Registrazione circoscritta durante C6
+
+Il workflow candidato `TheLogBook C6 test registration` usa il trigger di pre-registrazione Kinde. Durante una finestra autorizzata ammette una sola nuova identità, confrontando l’email dall’evento Kinde con il valore riservato `THELOGBOOK_C6_REGISTRATION_EMAIL`. Configurazione assente, indirizzo estraneo e identità mancante chiudono la registrazione. Il controllo opera prima della creazione del record utente e conserva le verifiche di identità di Kinde e della PWA. [Trigger Kinde](https://docs.kinde.com/workflows/example-workflows/pre-user-registration-workflow/) · [Binding e segreti](https://docs.kinde.com/workflows/configuration/environment-variables-and-secrets/)
+
+Prima di attivarlo, verificare gli account e le sessioni già ammessi, i percorsi amministrativi e gli inviti, oltre alle due connessioni abilitate. Il workflow riguarda le nuove registrazioni, mentre gli account già presenti restano soggetti ai normali controlli. Tenere il fitness chiuso durante le verifiche. Sul reale flusso di registrazione con email/password e Google attestare rifiuto degli estranei e successo della sola identità ammessa, quindi verificare i gate applicativi prima del collaudo sanitario. Nessun indirizzo di collaudo entra nel repository o nei log del workflow.
+
+Il tenant è collegato a `main`. Impostare la configurazione riservata prima del sync autorizzato di Kinde. La pubblicazione e l’eventuale successiva riapertura delle registrazioni seguono i rispettivi mandati. Al termine della finestra, sospendere prima l’ammissione fitness dove richiesto, verificare il readback e poi gestire la disattivazione del workflow nel tenant secondo il piano C6. [Deploy Kinde](https://docs.kinde.com/workflows/manage-workflows/manage-code-and-deployments/) · [Gate #1063](https://github.com/gernotfound/logbook/issues/1063)
+
 ## Segreti e sicurezza
 
 Nel novembre 2026 una schermata di onboarding aveva mostrato un **Kinde Client Secret**; il proprietario ne ha dichiarato la rotazione il 14/11. L'affermazione non è un readback di revoca del valore precedente. Non diffondere mai i valori o ripetere una rotazione senza motivo e autorizzazione; verificare le implicazioni del provider quando pertinente.

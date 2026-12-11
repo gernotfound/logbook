@@ -65,3 +65,5 @@ void test('unexpected provider event and missing widget do not pass silently', a
     if (old !== undefined) globalThis.kinde = old;
   }
 });
+
+import './cf03-kinde-registration-workflow-cases.mjs';
