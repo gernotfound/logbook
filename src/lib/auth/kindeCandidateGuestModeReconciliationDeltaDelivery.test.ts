@@ -7,7 +7,7 @@ import { reconcileCloudflareDeliveryReceiptOnly, resumeCloudflareDelivery } from
 import * as transportModule from '../sync/cloudReplicaTransport';
 import { get } from 'idb-keyval';
 import { prepareEncryptedDocumentChanges } from '../sync/cloudMergeEngine';
-import { diffDocuments } from '../sync/semanticProjection';
+import { diffDocuments, parseSyncMeta } from '../sync/semanticProjection';
 import { describe, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
 import { readLocal } from '../sync/localArchiveBootstrap';
