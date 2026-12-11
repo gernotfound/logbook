@@ -12,7 +12,7 @@ export const status = (state: string, revision: number, epoch = 1, uid = A) => (
     ...(state === 'active' ? {
         acceptedAt: '2026-11-14T10:00:00.000Z',
         observedAtMs: Date.parse('2026-11-14T10:00:00.000Z'),
-        privacyVersion: '1.3.10', termsVersion: '1.2.6',
+        privacyVersion: '1.3.11', termsVersion: '1.2.6',
     } : {}),
 });
 export const reply = (payload: unknown, statusCode = 200) => new Response(JSON.stringify(payload), {

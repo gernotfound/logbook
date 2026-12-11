@@ -336,7 +336,7 @@ export function registerCandidateJournalRebaseCases({
             const record = raw as { baseline: Record<string, unknown>; data: Record<string, unknown> };
             const trustedLegal = { hasAcceptedTerms: true, hasAcceptedHealthData: true,
                 acceptedAt: '2026-11-20T00:00:00.000Z',
-                privacyVersion: '1.3.10', termsVersion: '1.2.6' };
+                privacyVersion: '1.3.11', termsVersion: '1.2.6' };
             return { ...record,
                 baseline: { ...record.baseline, legalConsent: trustedLegal },
                 data: { ...record.data, legalConsent: trustedLegal },

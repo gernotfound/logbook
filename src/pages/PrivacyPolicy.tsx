@@ -18,7 +18,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               Informativa sulla privacy
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Aggiornata al 30 novembre 2026
+              Aggiornata all'11 dicembre 2026
             </p>
           </div>
           <button
@@ -68,7 +68,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
             <h3 style={h3Style}>Sicurezza e statistiche tecniche</h3>
             <p>
-              Cloudflare e Kinde possono trattare indirizzi IP, informazioni sulle richieste, eventi di autenticazione e registri tecnici per erogare e proteggere il servizio. Cloudflare Web Analytics è utilizzato per statistiche aggregate sul traffico e sulle prestazioni, senza profilazione individuale e senza inviare dati sanitari, contenuti dei diari o credenziali. Non utilizziamo Google Analytics 4. Non inviamo automaticamente a servizi esterni report degli errori dell'applicazione.
+              Cloudflare e Kinde possono trattare indirizzi IP, informazioni sulle richieste, eventi di autenticazione e registri tecnici per erogare e proteggere il servizio. Cloudflare Web Analytics non è attivo. Prima di un'eventuale attivazione aggiorneremo questa informativa per descrivere i trattamenti effettivi. Non utilizziamo Google Analytics 4. Non inviamo automaticamente a servizi esterni report degli errori dell'applicazione.
             </p>
           </Section>
 
@@ -86,7 +86,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
           <Section title="Conservazione locale, cifratura ed esportazioni">
             <p>
-              TheLogBook utilizza IndexedDB e localStorage per funzionamento offline, dati e bozze locali, preferenze tecniche e continuità delle operazioni. I servizi di autenticazione utilizzano i dati di sessione e gli identificatori tecnici necessari a mantenere sicuro l'accesso. Le statistiche Web Analytics non richiedono cookie di tracciamento pubblicitario.
+              TheLogBook utilizza IndexedDB e localStorage per funzionamento offline, dati e bozze locali, preferenze tecniche e continuità delle operazioni. I servizi di autenticazione utilizzano i dati di sessione e gli identificatori tecnici necessari a mantenere sicuro l'accesso.
             </p>
             <p>
               Gli archivi fitness locali e i contenuti sincronizzati sono protetti con cifratura. La protezione non costituisce cifratura end-to-end: componenti server autorizzati possono gestire le chiavi necessarie al funzionamento, al recupero e alla cancellazione. La cifratura non protegge da una compromissione del dispositivo o del profilo del browser. Le esportazioni JSON e CSV, se scaricate, sono file leggibili in chiaro e devono essere custodite dall'utente.
@@ -117,7 +117,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           <Section title="Fornitori e trasferimenti internazionali">
             <p>Per il funzionamento di TheLogBook utilizziamo i seguenti fornitori:</p>
             <ul style={ulStyle}>
-              <li><strong style={{ color: 'var(--text-main)' }}>Cloudflare</strong> — distribuzione della PWA, API, protezione delle richieste, database D1 e statistiche Web Analytics. I database D1 sono vincolati all'Unione europea; questo non significa che l'intera rete Cloudflare o tutti i log siano trattati esclusivamente nell'UE.</li>
+              <li><strong style={{ color: 'var(--text-main)' }}>Cloudflare</strong> — distribuzione della PWA, API, protezione delle richieste, database D1. I database D1 sono vincolati all'Unione europea; questo non significa che l'intera rete Cloudflare o tutti i log siano trattati esclusivamente nell'UE.</li>
               <li><strong style={{ color: 'var(--text-main)' }}>Kinde</strong> — registrazione, email/password, accesso con Google, sessioni, verifica dell'email e recupero dell'accesso. Kinde si avvale anche di <strong style={{ color: 'var(--text-main)' }}>Amazon Web Services (AWS)</strong>; per l'invio delle email di autenticazione il servizio Kinde può coinvolgere infrastrutture in Australia.</li>
               <li><strong style={{ color: 'var(--text-main)' }}>Google</strong> — accesso facoltativo con Google e servizio Gmail utilizzato per ricevere e gestire le comunicazioni indirizzate al contatto privacy. L'accesso con Google non comporta l'accesso alla casella Gmail dell'utente.</li>
             </ul>

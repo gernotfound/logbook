@@ -22,7 +22,7 @@ async function fixture(uid = 'account-a') {
     .run(uid, 'active', 1, epoch);
   sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,?)').run(uid, 0);
   sqlite.prepare('INSERT INTO health_consent_acceptances(uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed) VALUES (?,1,?,?,?,1)')
-    .run(uid, '1.3.10', '1.2.6', Date.now() - 1000);
+    .run(uid, '1.3.11', '1.2.6', Date.now() - 1000);
   sqlite.prepare('INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,?,?,?)')
     .run(uid, 'active', now - 10000, epoch);
   sqlite.prepare('INSERT INTO auth_sessions(token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms) VALUES (?,?,?,?,?,?,?)')
@@ -51,7 +51,7 @@ async function fixture(uid = 'account-a') {
   };
   const env = {
     DB: db,
-    API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.10', CONSENT_TERMS_VERSION: '1.2.6',
+    API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.11', CONSENT_TERMS_VERSION: '1.2.6',
     API_RATE_LIMITER: {
       async limit({ key }) {
         rateChecks += 1;

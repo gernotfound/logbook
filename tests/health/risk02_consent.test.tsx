@@ -35,7 +35,8 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     };
 
     it('richiede un nuovo consenso quando una versione legale precedente non coincide', () => {
-        expect(LEGAL_VERSIONS.privacy).toBe('1.3.10');
+        expect(LEGAL_VERSIONS.privacy).toBe('1.3.11');
+        expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.10' })).toBe(true);
         expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.9' })).toBe(true);
         expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.3' })).toBe(true);
         expect(LEGAL_VERSIONS.terms).toBe('1.2.6');
@@ -195,8 +196,8 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
     it('descrive la telemetria effettiva e la data dell’informativa', () => {
         render(<PrivacyPolicy onClose={vi.fn()} />);
         const policy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
-        expect(policy).toContain('Aggiornata al 30 novembre 2026');
-        expect(policy).toContain('Cloudflare Web Analytics');
+        expect(policy).toContain("Aggiornata all'11 dicembre 2026");
+        expect(policy).toContain('Cloudflare Web Analytics non è attivo');
         expect(policy).toContain('Non utilizziamo Google Analytics 4');
         expect(policy).not.toContain('cookie first-party tecnici/analitici');
     });

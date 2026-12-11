@@ -36,7 +36,9 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.match(document, /Google/);
     assert.match(document, /Amazon Web Services/);
     assert.match(document, /12 mesi/);
-    assert.match(document, /30 novembre 2026/);
+    assert.match(document, /11 dicembre 2026/);
+    assert.match(document, /Cloudflare Web Analytics non è attivo/);
+    assert.doesNotMatch(document, /Web Analytics (?:è utilizzato|fornisce statistiche)/);
     assert.doesNotMatch(document, /Firebase|Vercel|in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
   }
   assert.match(privacy, /non vengono venduti/);

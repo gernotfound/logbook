@@ -96,7 +96,7 @@ async function checkPilot(app, recovery, kek, witness, generation) {
   const gateEnv = {
     DB: new D1(app), RECOVERY_DB: new D1(recovery), API_ORIGIN: ORIGIN,
     API_RATE_LIMITER: { limit: async () => ({ success: true }) },
-    CONSENT_PRIVACY_VERSION: '1.3.10', CONSENT_TERMS_VERSION: '1.2.6',
+    CONSENT_PRIVACY_VERSION: '1.3.11', CONSENT_TERMS_VERSION: '1.2.6',
     CF07_PILOT_ACCESS: 'enabled', CF07_PILOT_OWNER_SHA256: digest('thelogbook:pilot-owner:v1:' + owner),
     CF08_IDENTITY_RECOVERY_FENCE: 'enabled', CF06_RECOVERY_GENERATION: '2',
   };

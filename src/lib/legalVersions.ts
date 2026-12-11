@@ -6,7 +6,7 @@ import type { LegalConsent } from '../types.js';
  * Gli utenti esistenti vedranno l'overlay di adeguamento se le versioni non corrispondono.
  */
 export const LEGAL_VERSIONS = {
-  privacy: "1.3.10",
+  privacy: "1.3.11",
   terms: "1.2.6",
 } as const;
 
