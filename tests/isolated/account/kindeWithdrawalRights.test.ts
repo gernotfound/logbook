@@ -675,7 +675,7 @@ describe('Kinde renewed health device lifecycle', () => {
             const decision = { confirmsOver18: true, acceptedTerms: true, acceptedHealthData: true };
             await expect(acceptKindeCandidateRenewedConsent({ ...first, expectedOwner: terminal,
                 decision: { ...decision, acceptedHealthData: false } })).rejects.toThrow();
-            expect(f.sqlite.prepare('SELECT COUNT(*) AS n FROM health_consent_acceptances').get().n).toBe(1);
+            expect(f.sqlite.prepare('SELECT COUNT(*) AS n FROM health_consent_acceptances').get()).toMatchObject({ n: 1 });
             await acceptKindeCandidateRenewedConsent({ ...first, expectedOwner: terminal, decision });
             expect(await readKindeCandidateIdentity(first)).toEqual({ kind: 'signed-out' });
             expect(await get(archive)).toBe('old-ciphertext');
