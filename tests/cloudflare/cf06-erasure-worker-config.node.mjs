@@ -385,3 +385,21 @@ void test('erasure provider diagnostics identify endpoint and numeric codes with
     return true;
   });
 });
+
+void test('active runner update is gated by schema, signed Recovery readback and exact main, preserves vars and never bootstraps', () => {
+  const source = readFileSync(new URL('../../.github/workflows/cloudflare-api-isolated.yml', import.meta.url), 'utf8');
+  const schema = source.indexOf('run: node scripts/verify-sec3-d1-migration.mjs release');
+  const preflight = source.indexOf('run: node scripts/check-cloudflare-release-recovery.mjs api --before-worker-deploy');
+  const lease = source.indexOf('Verify main lease again immediately before provider writes');
+  const runner = source.indexOf('Update existing private lifecycle runner before dependent API');
+  const authGate = source.indexOf('Deploy private auth gate (no route, workers.dev or preview)');
+  const api = source.indexOf('Deploy private API service binding (no public route)');
+  const postflight = source.lastIndexOf('run: node scripts/check-cloudflare-release-recovery.mjs api');
+  assert.ok(schema >= 0 && preflight > schema && lease > preflight && runner > lease
+    && authGate > runner && api > authGate && postflight > api);
+  const step = source.slice(runner, source.indexOf('      - name: Verify main lease before Auth Gate update', runner));
+  assert.match(step, /vars\.LOGBOOK_PUBLIC_FITNESS_ADMISSION == 'enabled'/);
+  assert.match(step, /command: deploy --config cloudflare\/jobs\/wrangler\.isolated\.jsonc --keep-vars/);
+  assert.doesNotMatch(step, /--triggers|--schedule|--var\b|CLOUDFLARE_WORKER_PROVISION_TOKEN|secret put/);
+  assert.equal(Object.hasOwn(candidate, 'triggers'), false, 'do not reconcile the live cron schedules');
+});

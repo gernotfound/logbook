@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { TARGETS } from '../../scripts/verify-cloudflare-freshstart-d1.mjs';
+import { verifySec3MigrationSource, verifySec3MigrationSnapshot } from '../../scripts/verify-sec3-d1-migration.mjs';
+import { D1_SCHEMA_OBJECTS_SQL } from '../../scripts/cloudflare-d1-baseline-schema.mjs';
 import { verifyCf02ProductionSchema } from '../../scripts/verify-cf02-production-schema.mjs';
 import { MIGRATION, verifyGuestRegistrationRecoverySource,
   verifyGuestRegistrationRecoverySnapshot } from '../../scripts/verify-cf03-0023-d1-migration.mjs';
@@ -161,4 +163,62 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
   assert.throws(() => verifyGuestRegistrationRecoverySource({
     recoveryNames: [...manifests.recovery, '0006_unapproved.sql'],
   }));
+});
+
+void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration state', () => {
+  const manifest = verifySec3MigrationSource();
+  assert.throws(() => verifySec3MigrationSource({
+    appNames: [...manifest.app, '0026_unreviewed.sql'], recoveryNames: manifest.recovery,
+  }));
+  function evidence(appCount, recoveryCount) {
+    function database(target, names) {
+      const db = open(target, names);
+      try {
+        return {
+          metadata: { uuid: target.id, name: target.name, jurisdiction: 'eu',
+            read_replication: { mode: 'disabled' } },
+          bookmark: 'synthetic-bookmark', ledger: names.map((name, i) => ({ id: i + 1, name })),
+          schema: db.prepare(D1_SCHEMA_OBJECTS_SQL).all().map(row => ({ ...row })),
+          counts: [Object.fromEntries(db.prepare("SELECT name FROM sqlite_schema WHERE type='table'")
+            .all().filter(row => target === TARGETS.app
+              ? ['health_consent_acceptances', 'cloud_account_keys', 'cloud_key_issuance',
+                'sync_subjects', 'sync_state', 'sync_documents', 'sync_replicas', 'sync_receipts',
+                'sync_replica_mutations', 'health_erasure_jobs', 'health_erasure_finalizations',
+                'kinde_account_erasure_intents', 'kinde_account_erasure_requests',
+                'kinde_erasure_targets'].includes(row.name)
+              : row.name.startsWith('recovery_') && row.name !== 'recovery_control')
+            .map(row => [row.name, db.prepare('SELECT count(*) AS n FROM ' + row.name).get().n]))],
+        };
+      } finally { db.close(); }
+    }
+    const app = database(TARGETS.app, manifest.app.slice(0, appCount));
+    const recovery = database(TARGETS.recovery, manifest.recovery.slice(0, recoveryCount));
+    recovery.control = [{ mode: 'open', generation: 2 }];
+    return { app, recovery };
+  }
+  for (const [phase, a, r] of [['before', 23, 5], ['recovery', 23, 6],
+    ['app24', 24, 6], ['after', 25, 6]]) {
+    const sample = evidence(a, r);
+    const proof = verifySec3MigrationSnapshot(sample, phase);
+    assert.equal(proof.app.migrations, a);
+    assert.equal(proof.recovery.migrations, r);
+    console.log('SEC-3 reviewed synthetic schema fingerprint ' + JSON.stringify(proof));
+    for (const mutate of [
+      x => { x.app.metadata.uuid = TARGETS.recovery.id; },
+      x => { x.recovery.ledger.pop(); },
+      x => { x.app.schema[0].sql += ' -- altered'; },
+      x => { x.app.counts[0].sync_subjects = 1; },
+      x => { x.recovery.control[0].generation++; },
+      x => { x.recovery.counts[0].recovery_owner_fences = 1; },
+    ]) {
+      const bad = structuredClone(sample);
+      mutate(bad);
+      assert.throws(() => verifySec3MigrationSnapshot(bad, phase));
+    }
+    if (phase !== 'after') assert.throws(() => verifySec3MigrationSnapshot(sample, 'release'));
+  }
+  const active = evidence(25, 6);
+  active.app.counts[0].sync_subjects = 1;
+  active.recovery.control[0].generation = 3;
+  assert.equal(verifySec3MigrationSnapshot(active, 'release').app.migrations, 25);
 });
