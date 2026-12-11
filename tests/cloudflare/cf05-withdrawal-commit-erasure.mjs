@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import erasureWorker, { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import sessionGate from '../../cloudflare/auth/session-gate.mjs';
+import { recordVerifiedTerminalErasure, IndependentFenceUnavailableError } from '../../cloudflare/recovery/independent-owner-fence.mjs';
 import { ORIGIN, acceptance, withdrawal, fixture, call, count } from './cf05-consent-fixture.mjs';
 
 void test('lost write acknowledgement is accepted only with a matching primary job and current session', async () => {
@@ -132,6 +133,41 @@ void test('terminal erasure keeps consent status readable without restoring the 
     assert.equal(denied.status, 401);
     assert.equal(count(f.sqlite, 'cloud_account_keys'), 0);
     assert.equal(count(f.sqlite, 'sync_documents'), 0);
+  } finally { f.close(); }
+});
+
+void test('terminal consent status cannot attest erasure when the current primary diverges from its receipt', async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+    assert.equal((await call(f, '/v1/consent/withdraw', { body: withdrawal })).status, 200);
+    const env = { ...f.env, CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2' };
+    assert.deepEqual(await erasureWorker.scheduled({}, env), { outcome: 'awaiting-keys' });
+    f.sqlite.prepare("UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=? AND status='processing'")
+      .run(Date.now() - 1000, f.uid);
+    assert.deepEqual(await erasureWorker.scheduled({}, env), { outcome: 'complete', keyDisposition: 'never-issued' });
+    const read = () => call(f, '/v1/consent/status');
+    assert.deepEqual(await read(), {
+      status: 200, body: { uid: f.uid, status: 'withdrawn', revision: 2, fenceEpoch: 2 },
+    });
+    const before = f.registry.prepare('SELECT * FROM recovery_owner_fences WHERE uid=?').get(f.uid);
+    const proof = f.sqlite.prepare('SELECT * FROM health_erasure_finalizations WHERE uid=?').get(f.uid);
+    assert.equal(before.erased_before_revision, 2);
+    assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(f.uid).revision,
+      proof.sync_revision_at_erasure);
+    // Model an out-of-band monotone revision change: the old immutable receipt
+    // and independent terminal floor still exist, but no longer prove the
+    // current application's state. This uses the real schema without bypassing
+    // its triggers; neither browser nor registry may attest terminal erasure.
+    f.sqlite.prepare('UPDATE sync_state SET revision=revision+1 WHERE uid=?').run(f.uid);
+    const result = await read();
+    assert.equal(result.status, 503);
+    assert.equal('revision' in result.body, false);
+    await assert.rejects(recordVerifiedTerminalErasure(f.db, f.recoveryDb, f.uid), IndependentFenceUnavailableError);
+    assert.deepEqual(f.registry.prepare('SELECT * FROM recovery_owner_fences WHERE uid=?').get(f.uid), before);
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM health_erasure_finalizations WHERE uid=?').get(f.uid), proof);
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 503);
+    assert.equal(count(f.sqlite, 'cloud_account_keys'), 0);
   } finally { f.close(); }
 });
 

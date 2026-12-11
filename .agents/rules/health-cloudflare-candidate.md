@@ -149,6 +149,8 @@ Se la primaria D1 attesta `withdrawn` (inclusa la generazione terminale ammessa 
 
 ## Lettura dello stato dopo erasure terminale D1 (16/11/2026)
 
+La prova SQL terminale usata da `/v1/consent/status` e dalla promozione del floor indipendente è condivisa in `cloudflare/sql/terminal-health-erasure-proof.mjs`: oltre a finalizzazione/job immutabili, richiede la revisione CAS esatta, assenza corrente di chiavi, documenti, ricevute, mutazioni e repliche e coerenza con la prova di emissione della chiave. Una primaria divergente, anche con ricevuta e floor terminale ancora presenti, non può attestare il completamento al client. Questa prova non concede riaccettazione, che richiede il protocollo distinto e nuovi fence.
+
 Quando il finalizzatore SQL `0010` porta `sync_subjects` da consenso 1/epoch 1 a
 consenso 2/epoch 2, l'epoch del principal Auth può rimanere 1: la sessione
 valida non diventa automaticamente una nuova autorizzazione fitness.

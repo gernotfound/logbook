@@ -1,6 +1,8 @@
 // The separate registry is an independent,
 // rollback-resistant floor only if its own IAM/restore lifecycle stays separate.
 // Both databases must be read from first-primary; there is no cross-D1 transaction.
+import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../sql/terminal-health-erasure-proof.mjs';
+
 const STATUSES = new Set(['pending', 'active', 'blocked', 'withdrawn', 'deleted']);
 
 export class IndependentFenceUnavailableError extends Error {
@@ -302,36 +304,7 @@ export async function recordVerifiedTerminalErasure(appDb, fenceDb, uid, expecte
     const row = await primary(appDb).prepare(`SELECT s.uid, s.status,
       s.consent_revision, s.fence_epoch, s.erased_before_revision
       FROM sync_subjects s
-      JOIN health_erasure_finalizations f ON f.uid = s.uid
-      JOIN health_erasure_jobs j ON j.uid = f.uid
-        AND j.consent_revision = f.consent_revision
-      WHERE s.uid = ? AND s.status = 'withdrawn'
-        AND j.status = 'complete' AND j.phase = 'awaiting-keys'
-        AND j.fence_epoch = f.fence_epoch AND j.lease_epoch = f.lease_epoch
-        AND j.lease_token = f.lease_token
-        AND j.completed_at_ms = f.completed_at_ms
-        AND j.erased_before_revision = f.erased_before_revision
-        AND j.key_disposition = f.key_disposition
-        AND s.consent_revision = f.erased_before_revision
-        AND s.fence_epoch = f.fence_epoch + 1
-        AND s.erased_before_revision = f.erased_before_revision
-        AND f.erased_before_revision = f.consent_revision + 1
-        AND EXISTS (SELECT 1 FROM sync_state r
-          WHERE r.uid = s.uid AND r.revision = f.sync_revision_at_erasure)
-        AND NOT EXISTS (SELECT 1 FROM cloud_account_keys k WHERE k.uid = s.uid)
-        AND NOT EXISTS (SELECT 1 FROM sync_documents d WHERE d.uid = s.uid)
-        AND NOT EXISTS (SELECT 1 FROM sync_receipts r WHERE r.uid = s.uid)
-        AND NOT EXISTS (SELECT 1 FROM sync_replica_mutations m WHERE m.uid = s.uid)
-        AND NOT EXISTS (SELECT 1 FROM sync_replicas r WHERE r.uid = s.uid)
-        AND (
-          (f.key_disposition = 'destroyed' AND EXISTS (
-            SELECT 1 FROM cloud_key_issuance i WHERE i.uid = s.uid
-              AND i.consent_revision = f.consent_revision AND i.issued_at_ms = f.key_issued_at_ms
-          ))
-          OR (f.key_disposition = 'never-issued' AND NOT EXISTS (
-            SELECT 1 FROM cloud_key_issuance i WHERE i.uid = s.uid AND i.consent_revision = f.consent_revision
-          ))
-        )
+      WHERE s.uid = ? AND ${TERMINAL_HEALTH_ERASURE_PROVEN_SQL}
     `).bind(uid).first();
     const next = shape(row);
     if (!validFence(next) || next.consentRevision < 2
