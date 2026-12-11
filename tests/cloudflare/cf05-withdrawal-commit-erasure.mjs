@@ -4,6 +4,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { commitKindeHealthReacceptance } from '../../cloudflare/api/consent-reacceptance.mjs';
+import { recordVerifiedRenewedConsent } from '../../cloudflare/recovery/renewed-consent-fence.mjs';
+import { requireIndependentOwnerFence } from '../../cloudflare/recovery/independent-owner-fence.mjs';
+import { recordKindeAccountErasureIntent, acceptKindeAccountErasure } from '../../cloudflare/jobs/kinde-account-erasure-requests.mjs';
+import { runKindeAccountErasureAppStep } from '../../cloudflare/jobs/kinde-account-erasure-app-step.mjs';
 import erasureWorker, { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import sessionGate from '../../cloudflare/auth/session-gate.mjs';
 import { recordVerifiedTerminalErasure, IndependentFenceUnavailableError } from '../../cloudflare/recovery/independent-owner-fence.mjs';
@@ -313,4 +317,119 @@ void test('new consent refuses an independently denied account even with matchin
     assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status,'withdrawn');
     assert.equal(f.sqlite.prepare('SELECT auth_epoch FROM auth_principals').get().auth_epoch,1);
   } finally { f.close(); }
+});
+
+async function commitRenewal(f) {
+  await finishFirstErasure(f);
+  const claims = await authClaims(f);
+  assert.deepEqual(await commitKindeHealthReacceptance(f.env, claims.body, newAcceptance, 2),
+    {kind:'reauthentication-required'});
+}
+function floor(f) {
+  return f.registry.prepare('SELECT * FROM recovery_owner_fences WHERE uid=?').get(f.uid);
+}
+const renewedSubject = {uid:renewalUid,status:'active',consentRevision:3,fenceEpoch:3,erasedBeforeRevision:2};
+
+void test('Recovery renewal requires the prior terminal cutoff and cannot be performed by a generic UPDATE', async () => {
+  const f = await fixture(renewalUid);
+  try {
+    await commitRenewal(f);
+    const before = floor(f);
+    const cutoff = f.registry.prepare('SELECT * FROM recovery_erasure_cutoffs WHERE uid=?').get(f.uid);
+    assert.equal(cutoff.finalized,1);
+    assert.throws(() => f.registry.prepare("UPDATE recovery_owner_fences SET status='active',consent_revision=3,fence_epoch=3,change_seq=change_seq+1 WHERE uid=?").run(f.uid),/recovery-fence-regression/);
+    await assert.rejects(requireIndependentOwnerFence(f.recoveryDb,renewedSubject),IndependentFenceUnavailableError);
+    const original = f.recoveryDb;
+    let writes = 0;
+    const lostAck = { withSession(mode) {
+      const session = original.withSession(mode);
+      return { prepare(sql) {
+        const statement = session.prepare(sql);
+        if (!sql.includes('INSERT INTO recovery_consent_reacceptances')) return statement;
+        return { bind(...args) { return { async run() {
+          await statement.bind(...args).run();
+          writes += 1;
+          throw Error('synthetic lost ACK after commit');
+        }}; } };
+      }};
+    }};
+    assert.deepEqual(await recordVerifiedRenewedConsent(f.db,lostAck,f.uid,2),renewedSubject);
+    assert.equal(writes,1);
+    assert.equal(await requireIndependentOwnerFence(f.recoveryDb,renewedSubject,'fitness',2),2);
+    const witness = f.registry.prepare('SELECT * FROM recovery_consent_reacceptances').get();
+    assert.equal(witness.target_status,'active');
+    assert.equal(witness.recovery_generation,2);
+    assert.equal(witness.prior_fence_epoch,2);
+    assert.equal(floor(f).change_seq,before.change_seq+1);
+    assert.deepEqual(await recordVerifiedRenewedConsent(f.db,f.recoveryDb,f.uid,2),renewedSubject);
+    assert.equal(floor(f).change_seq,before.change_seq+1);
+    assert.deepEqual(f.registry.prepare('SELECT * FROM recovery_erasure_cutoffs').get(),cutoff);
+    assert.throws(()=>f.registry.prepare('INSERT OR REPLACE INTO recovery_consent_reacceptances VALUES (?,?,?,?,?,?,?)').run(f.uid,3,2,3,2,'a'.repeat(64),'active'),/recovery-reacceptance-fenced/);
+    assert.throws(()=>f.registry.exec('DELETE FROM recovery_consent_reacceptances'),/recovery-reacceptance-immutable/);
+    assert.throws(()=>f.registry.exec("UPDATE recovery_consent_reacceptances SET decision_digest='"+'a'.repeat(64)+"'"),/recovery-reacceptance-immutable/);
+    assert.deepEqual(f.registry.prepare('SELECT * FROM recovery_consent_reacceptances').get(),witness);
+    // An obsolete subject may not read fitness or even claim the old terminal
+    // floor after the new independent proof has advanced.
+    await assert.rejects(requireIndependentOwnerFence(f.recoveryDb,{...renewedSubject,consentRevision:1,fenceEpoch:1,erasedBeforeRevision:0}),IndependentFenceUnavailableError);
+    await assert.rejects(requireIndependentOwnerFence(f.recoveryDb,{...renewedSubject,status:'withdrawn',consentRevision:2,fenceEpoch:2},'terminal'),IndependentFenceUnavailableError);
+  } finally { f.close(); }
+});
+
+void test('Recovery renewal does not promote a diverging primary, an independently denied account or a stale pin', async () => {
+  for (const failure of ['primary','denial','pin','cutoff']) {
+    const f=await fixture(renewalUid);
+    try {
+      await commitRenewal(f);
+      const before=floor(f);
+      if(failure==='primary') f.sqlite.prepare('UPDATE sync_state SET revision=revision+1 WHERE uid=?').run(f.uid);
+      if(failure==='denial') f.registry.prepare('INSERT INTO recovery_account_erasure_denials VALUES (?,?)').run(f.uid,'a'.repeat(64));
+      if(failure==='pin') f.registry.exec("UPDATE recovery_control SET mode='open',generation=3");
+      if(failure==='cutoff') {
+        // Model a damaged independent image, not a supported maintenance operation.
+        f.registry.exec('DROP TRIGGER recovery_erasure_cutoff_no_delete; DELETE FROM recovery_erasure_cutoffs');
+      }
+      await assert.rejects(recordVerifiedRenewedConsent(f.db,f.recoveryDb,f.uid,2),IndependentFenceUnavailableError);
+      assert.deepEqual(floor(f),before);
+      assert.equal(count(f.registry,'recovery_consent_reacceptances'),0);
+      assert.equal(count(f.sqlite,'cloud_account_keys'),0);
+      await assert.rejects(requireIndependentOwnerFence(f.recoveryDb,renewedSubject),IndependentFenceUnavailableError);
+    } finally { f.close(); }
+  }
+});
+
+void test('account erasure wins in the gap before renewal promotion, including after a global pin change', async () => {
+  for(const generation of [2,4]) {
+    const f=await fixture(renewalUid);
+    try {
+      await commitRenewal(f);
+      const session=await issueVerifiedSession(f.db,f.uid);
+      const cookie=session.setCookies.map(x=>x.split(';')[0]).join('; ');
+      const csrf=session.setCookies[1].split(';')[0].split('=')[1];
+      const claims=await authClaims(f,'/v1/consent/status',cookie,csrf);
+      assert.equal(claims.status,200);
+      f.sqlite.prepare('INSERT INTO kinde_erasure_targets(uid,format_version,key_id,iv,ciphertext) VALUES (?,1,?,?,?)')
+        .run(f.uid,'test-key','a'.repeat(16),'a'.repeat(28));
+      const intent=await recordKindeAccountErasureIntent(f.db,{uid:f.uid,authEpoch:3,
+        authenticatedAtMs:Math.floor(Date.now()/1000)*1000,sessionHash:claims.body.sessionHash,receiptHash:'c'.repeat(64)});
+      assert.ok(intent);
+      if(generation===4) f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3; UPDATE recovery_control SET mode='open',generation=4");
+      assert.equal(await acceptKindeAccountErasure(f.db,f.recoveryDb,intent,generation),true);
+      assert.equal(floor(f).consent_revision,2);
+      assert.equal((await runKindeAccountErasureAppStep(f.db,f.recoveryDb,intent,generation)).outcome,'progress');
+      assert.deepEqual(await runKindeAccountErasureAppStep(f.db,f.recoveryDb,intent,generation),{outcome:'health-pending'});
+      assert.equal(floor(f).status,'blocked');
+      assert.equal(floor(f).consent_revision,3);
+      assert.equal(f.registry.prepare('SELECT target_status FROM recovery_consent_reacceptances').get().target_status,'blocked');
+      await assert.rejects(recordVerifiedRenewedConsent(f.db,f.recoveryDb,f.uid,generation),IndependentFenceUnavailableError);
+      await assert.rejects(requireIndependentOwnerFence(f.recoveryDb,renewedSubject,'fitness',generation),IndependentFenceUnavailableError);
+      const env={...f.env,CF06_ERASURE_RUN_ENABLED:'enabled',CF06_RECOVERY_GENERATION:String(generation)};
+      assert.deepEqual(await erasureWorker.scheduled({},env),{outcome:'awaiting-keys'});
+      f.sqlite.prepare("UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=? AND status='processing'").run(Date.now()-1000,f.uid);
+      assert.deepEqual(await erasureWorker.scheduled({},env),{outcome:'complete',keyDisposition:'never-issued'});
+      assert.equal(floor(f).consent_revision,4);
+      assert.equal(floor(f).erased_before_revision,4);
+      assert.equal(count(f.registry,'recovery_account_erasure_denials'),1);
+      assert.deepEqual(await runKindeAccountErasureAppStep(f.db,f.recoveryDb,intent,generation),{outcome:'application-complete'});
+    } finally { f.close(); }
+  }
 });

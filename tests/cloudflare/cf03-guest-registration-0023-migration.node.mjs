@@ -10,7 +10,8 @@ import { MIGRATION, verifyGuestRegistrationRecoverySource,
 // Exercise the historical operator's exact source set, without granting
 // approval for a later candidate migration on the current checkout.
 const historicalSources = { appNames: readdirSync(TARGETS.app.dir)
-  .filter(name => name.endsWith('.sql')).sort().slice(0, 23) };
+  .filter(name => name.endsWith('.sql')).sort().slice(0, 23),
+  recoveryNames: readdirSync(TARGETS.recovery.dir).filter(name => name.endsWith('.sql')).sort().slice(0, 5) };
 const manifests = verifyGuestRegistrationRecoverySource(historicalSources);
 const verifySnapshot = (snapshot, phase) =>
   verifyGuestRegistrationRecoverySnapshot(snapshot, phase, historicalSources);
@@ -131,8 +132,8 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
     { phase: 'after', appMigrations: 23, recoveryMigrations: 5, providerWrites: 0 });
   assert.equal(verifyCf02ProductionSchema(snapshot('after'), { historicalNames: manifests.app }).application.migrations, 23);
   assert.throws(() => verifyCf02ProductionSchema(snapshot('before'), { historicalNames: manifests.app }), /migration ledger differs/);
-  assert.throws(() => verifyGuestRegistrationRecoverySource(), /sole new application/);
-  assert.throws(() => verifyCf02ProductionSchema(snapshot('after')), /sole new application/);
+  assert.throws(() => verifyGuestRegistrationRecoverySource(), /unchanged/);
+  assert.throws(() => verifyCf02ProductionSchema(snapshot('after')), /unchanged/);
   assert.equal(verifyCf02ProductionSchema(snapshot('before'),
     { historicalNames: through22 }).application.migrations, 22);
   assert.throws(() => verifySnapshot(snapshot('before'), 'after'));
@@ -155,7 +156,7 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
     assert.throws(() => verifySnapshot(broken, 'after'));
   }
   assert.throws(() => verifyGuestRegistrationRecoverySource({
-    appNames: [...manifests.app, '0024_unapproved.sql'],
+    ...historicalSources, appNames: [...manifests.app, '0024_unapproved.sql'],
   }), /sole new application/);
   assert.throws(() => verifyGuestRegistrationRecoverySource({
     recoveryNames: [...manifests.recovery, '0006_unapproved.sql'],

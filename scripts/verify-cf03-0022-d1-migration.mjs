@@ -74,9 +74,9 @@ function verifyDatabase(database, target, names, expectedLedger, label) {
  * registry. It does NOT apply a migration, authenticate a session or authorize
  * the later Worker deploy. A separate Production approval is required.
  */
-export function verifyGuestMigrationSnapshot(snapshot, phase) {
+export function verifyGuestMigrationSnapshot(snapshot, phase, historicalSources) {
   assert.ok(phase === 'before' || phase === 'after', 'Unrecognized 0022 phase');
-  const manifests = verifyGuestMigrationSource();
+  const manifests = verifyGuestMigrationSource(historicalSources);
   const appNames = phase === 'before' ? manifests.app.slice(0, -1) : manifests.app;
   verifyDatabase(snapshot?.app, TARGETS.app, appNames, appNames, 'application');
   verifyDatabase(snapshot?.recovery, TARGETS.recovery,
@@ -99,10 +99,10 @@ export function verifyGuestMigrationSnapshot(snapshot, phase) {
 
 export async function inspectGuestMigrationProduction({
   phase, account, token, request = fetch,
-}) {
-  verifyGuestMigrationSource();
+}, historicalSources) {
+  verifyGuestMigrationSource(historicalSources);
   const snapshot = await readCf06Inventory({ account, token, request });
-  return verifyGuestMigrationSnapshot(snapshot, phase);
+  return verifyGuestMigrationSnapshot(snapshot, phase, historicalSources);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

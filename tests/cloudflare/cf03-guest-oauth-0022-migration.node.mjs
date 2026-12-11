@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { TARGETS } from '../../scripts/verify-cloudflare-freshstart-d1.mjs';
@@ -7,7 +7,10 @@ import { verifyCf02ProductionSchema } from '../../scripts/verify-cf02-production
 import { inspectGuestMigrationProduction, MIGRATION, verifyGuestMigrationSnapshot,
   verifyGuestMigrationSource } from '../../scripts/verify-cf03-0022-d1-migration.mjs';
 
-const manifests = verifyGuestMigrationSource();
+const historicalSources = { recoveryNames: readdirSync(TARGETS.recovery.dir)
+  .filter(name => name.endsWith('.sql')).sort().slice(0, 5) };
+const manifests = verifyGuestMigrationSource(historicalSources);
+const verifySnapshot = (snapshot, phase) => verifyGuestMigrationSnapshot(snapshot, phase, historicalSources);
 const appNames21 = manifests.app.slice(0, -1);
 
 function open(target, names) {
@@ -105,15 +108,15 @@ function snapshot(phase) {
 }
 
 void test('0022 Production verifier requires full DDL, exact 21→22 ledger and unchanged sealed Recovery', () => {
-  assert.deepEqual(verifyGuestMigrationSnapshot(snapshot('before'), 'before'),
+  assert.deepEqual(verifySnapshot(snapshot('before'), 'before'),
     { phase: 'before', appMigrations: 21, recoveryMigrations: 5, recovery: 'sealed', providerWrites: 0 });
-  assert.deepEqual(verifyGuestMigrationSnapshot(snapshot('after'), 'after'),
+  assert.deepEqual(verifySnapshot(snapshot('after'), 'after'),
     { phase: 'after', appMigrations: 22, recoveryMigrations: 5, recovery: 'sealed', providerWrites: 0 });
   const periodic = verifyCf02ProductionSchema(snapshot('after'), { historicalNames: manifests.app });
   assert.equal(periodic.application.migrations, 22);
   assert.equal(periodic.recovery.migrations, 5);
-  assert.throws(() => verifyGuestMigrationSnapshot(snapshot('before'), 'after'), /ledger mismatch/);
-  assert.throws(() => verifyGuestMigrationSnapshot(snapshot('after'), 'before'), /ledger mismatch/);
+  assert.throws(() => verifySnapshot(snapshot('before'), 'after'), /ledger mismatch/);
+  assert.throws(() => verifySnapshot(snapshot('after'), 'before'), /ledger mismatch/);
   for (const mutate of [
     x => { x.app.metadata.uuid = TARGETS.recovery.id; },
     x => { x.app.metadata.read_replication.mode = 'enabled'; },
@@ -130,10 +133,10 @@ void test('0022 Production verifier requires full DDL, exact 21→22 ledger and 
   ]) {
     const invalid = snapshot('after');
     mutate(invalid);
-    assert.throws(() => verifyGuestMigrationSnapshot(invalid, 'after'));
+    assert.throws(() => verifySnapshot(invalid, 'after'));
   }
   assert.throws(() => verifyGuestMigrationSource({
-    appNames: [...manifests.app, '0023_surprise.sql'],
+    ...historicalSources, appNames: [...manifests.app, '0023_surprise.sql'],
   }), /sole migration/);
   assert.throws(() => verifyGuestMigrationSource({
     recoveryNames: [...manifests.recovery, '0006_unapproved.sql'],
@@ -163,7 +166,7 @@ void test('0022 verifier uses only finite read-only Cloudflare metadata and SELE
   };
   const result = await inspectGuestMigrationProduction({
     phase: 'before', account: 'a'.repeat(32), token: 'synthetic', request,
-  });
+  }, historicalSources);
   assert.equal(result.providerWrites, 0);
   assert.equal(calls.length, 11);
   for (const call of calls) {
@@ -173,5 +176,6 @@ void test('0022 verifier uses only finite read-only Cloudflare metadata and SELE
   const rejected = async () => ({ ok: false, status: 403 });
   await assert.rejects(inspectGuestMigrationProduction({
     phase: 'before', account: 'a'.repeat(32), token: 'synthetic', request: rejected,
-  }));
+  }, historicalSources));
+  assert.throws(() => verifyGuestMigrationSource(), /unchanged/);
 });

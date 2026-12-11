@@ -43,6 +43,7 @@ const REVIEWED = Object.freeze({
     'recovery_account_erasure_denials', 'recovery_owner_fences',
   ],
   'recovery/independent-owner-fence.mjs': ['recovery_owner_fences'],
+  'recovery/renewed-consent-fence.mjs': ['recovery_consent_reacceptances'],
   'recovery/terminal-erasure-cutoff.mjs': ['recovery_erasure_cutoffs'],
 });
 // Baseline of D1 execution points in every candidate module, including
@@ -82,6 +83,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
   'recovery/account-erasure-denials.mjs': [5, 0, 0, 5],
   'recovery/independent-owner-fence.mjs': [7, 0, 0, 1],
   'recovery/runtime-sync-fence.mjs': [1, 0, 0, 1],
+  'recovery/renewed-consent-fence.mjs': [3, 0, 0, 3],
   'recovery/terminal-erasure-cutoff.mjs': [4, 0, 0, 4],
 });
 
@@ -107,7 +109,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'auth/session-gate.mjs': [99055379, 3828216462, 405758465, 793419748, 3676813120],
   'auth/session-issuer.mjs': [1857020676, 3233373666, 1016039623, 2739683448, 865078948],
   'jobs/health-erasure-worker.mjs': [1782265849, 2536756070, 542702895, 1087208561, 2746349226],
-  'jobs/kinde-account-erasure-app-step.mjs': [3063903182, 1552874976, 1004013977, 1620051890, 1134477350],
+  'jobs/kinde-account-erasure-app-step.mjs': [3388430656, 445025324, 3816183232, 3249516244, 3445162990],
   'jobs/kinde-account-erasure-provider-step.mjs': [662428616, 3915544312, 3993001374, 1192622548, 2945553437],
   'jobs/kinde-account-erasure-requests.mjs': [296786100, 2642038109, 3399065171, 3427044788, 3249376949],
   'jobs/kinde-account-erasure-runner.mjs': [786684739, 977698097, 3446516908, 1632697548, 3597497616],
@@ -119,9 +121,10 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'jobs/kinde-inactivity-enqueue-scan.mjs': [3247222246, 3287450029, 3107617708, 1158493552, 571507583],
   'jobs/kinde-inactivity-enqueue-scheduler.mjs': [3608495967, 3668388300, 3748840061, 1066959328, 2921767624],
   'jobs/kinde-inactivity-enqueue.mjs': [3520604112, 3551329455, 2581245728, 3856013532, 3097494097],
-  'recovery/account-erasure-denials.mjs': [3319410055, 854483414, 1212200934, 1796882630, 1566459295],
+  'recovery/account-erasure-denials.mjs': [3537897911, 1750630788, 3180647081, 4225993776, 1374425552],
   'recovery/independent-owner-fence.mjs': [2618673558, 2498313295, 2619416033, 619091870, 3464275846],
   'recovery/runtime-sync-fence.mjs': [3044497407, 1346759169, 4252398593, 285659434, 1231462139],
+  'recovery/renewed-consent-fence.mjs': [304295513, 3423674176, 3694450364, 3884171995, 2942445784],
   'recovery/terminal-erasure-cutoff.mjs': [896059329, 2293893703, 30828955, 3685355061, 3097573905],
 });
 

@@ -1,5 +1,7 @@
 import { IndependentFenceUnavailableError, readOpenRecoveryGeneration, requireIndependentOwnerFence } from './independent-owner-fence.mjs';
 
+import { recordVerifiedRenewedConsent } from './renewed-consent-fence.mjs';
+
 import { INTENT_SCOPE, inactivityReceiptHash, intentScopeArgs, validErasureIntent } from '../jobs/kinde-erasure-intent.mjs';
 
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
@@ -180,7 +182,7 @@ export async function reconcileAccountErasureHealthFence(appDb, recoveryDb, inte
   try {
     const generation = await verifyStoredDenial(recoveryDb, uid, digest, expected);
     const subject = await appDb.withSession('first-primary').prepare(`
-      SELECT s.uid, s.fence_epoch
+      SELECT s.uid, s.fence_epoch, s.consent_revision, s.erased_before_revision
       FROM kinde_account_erasure_requests r
       JOIN kinde_account_erasure_intents i ON i.uid = r.uid
       JOIN auth_principals p ON p.uid = r.uid
@@ -189,12 +191,26 @@ export async function reconcileAccountErasureHealthFence(appDb, recoveryDb, inte
       JOIN health_erasure_jobs j ON j.uid = s.uid AND j.consent_revision = s.consent_revision
       WHERE ${INTENT_SCOPE}
         AND p.status = 'disabled' AND p.auth_epoch = r.prior_auth_epoch + 1
-        AND s.status = 'withdrawn' AND s.consent_revision = 1 AND s.erased_before_revision = 0
-        AND c.consent_revision = 1 AND c.over_18_confirmed = 1
+        AND s.status = 'withdrawn' AND s.consent_revision % 2 = 1
+        AND s.erased_before_revision = CASE WHEN s.consent_revision = 1 THEN 0 ELSE s.consent_revision - 1 END
+        AND c.consent_revision = s.consent_revision AND c.over_18_confirmed = 1
         AND j.fence_epoch = s.fence_epoch AND j.status IN ('pending', 'processing')
     `).bind(...intentScopeArgs(intent)).first();
     if (subject?.uid !== uid || !Number.isSafeInteger(subject.fence_epoch) || subject.fence_epoch < 1) {
       throw new IndependentFenceUnavailableError();
+    }
+    if (subject.consent_revision > 1) {
+      const withdrawn = { uid, status: 'withdrawn', consentRevision: subject.consent_revision,
+        fenceEpoch: subject.fence_epoch, erasedBeforeRevision: subject.erased_before_revision };
+      try {
+        await requireIndependentOwnerFence(recoveryDb, withdrawn, 'erasure', generation);
+      } catch {
+        // New consent may have committed only in the application D1. The
+        // accepted account decision must recover a blocked, never active, floor.
+        await recordVerifiedRenewedConsent(appDb, recoveryDb, uid, generation, digest);
+      }
+      await verifyStoredDenial(recoveryDb, uid, digest, generation);
+      return;
     }
     try {
       await recoveryDb.withSession('first-primary').prepare(`
