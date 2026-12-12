@@ -220,7 +220,7 @@ describe('Kinde synthetic owner: journal durability and lost-ACK recovery', () =
             let commits = 0;
             let sessionReads = 0;
             const session = firstPartySession(fixture, (path, _init, response) => {
-                if (path === '/api/auth/session') sessionReads += 1;
+                if (path === '/v1/consent/status') sessionReads += 1;
                 if (path === '/v1/sync/commit') {
                     expect(response.status).toBe(200);
                     commits += 1;

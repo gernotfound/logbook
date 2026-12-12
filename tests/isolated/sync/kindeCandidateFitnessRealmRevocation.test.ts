@@ -122,7 +122,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             await expect(openKindeCandidateFitnessRealm({
                 ...foreign, expected,
             })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(foreign.paths).toContain('/api/auth/session');
+            expect(foreign.paths).toContain('/v1/consent/status');
             expect(await get('logbook:v2:' + owner)).toBeUndefined();
             expect(fixture.count('sync_documents', uid)).toBe(0);
             expect(fixture.count('sync_documents', otherUid)).toBe(0);

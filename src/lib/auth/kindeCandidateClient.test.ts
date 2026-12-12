@@ -1,10 +1,51 @@
 import { describe, expect, it, vi } from 'vitest';
-import { KindeCandidateBoundaryError, inspectKindeCandidateReplicaControl, readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from './kindeCandidateClient';
+import { KindeCandidateBoundaryError, inspectKindeCandidateReplicaControl, readKindeCandidateAccess, readPinnedKindeFitnessAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from './kindeCandidateClient';
 import { A, B, session, status, reply, responses, cookie, read, registerKindeCandidateClientTestCleanup } from './kindeCandidateClientFixture';
 
 registerKindeCandidateClientTestCleanup();
 
 describe('candidate first-party Kinde client boundary', () => {
+    it('revalidates only the pinned fitness principal with one current session proof', async () => {
+        const expected = { uid: A, fenceEpoch: 1, healthConsentRevision: 1 };
+        const body = status('active', 1);
+        const valid = reply(body);
+        const expiresAt = body.observedAtMs! + 60_000;
+        valid.headers.set('X-Logbook-Session-Expires-At-Ms', String(expiresAt));
+        const send = responses(valid);
+        const request = { expected, send, browserCookies: cookie, stillCurrent: () => true };
+        await expect(readPinnedKindeFitnessAccess(request)).resolves.toMatchObject({
+            kind: 'consent-confirmed', principal: expected, sessionDeadline: { expiresAtMs: expiresAt },
+        });
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send).toHaveBeenCalledWith('/v1/consent/status', expect.objectContaining({
+            headers: expect.objectContaining({ 'X-CSRF-Token': 'A'.repeat(43) }),
+        }));
+
+        for (const [payload, expiry] of [
+            [body, undefined],
+            [body, body.observedAtMs],
+            [status('active', 1, 1, B), expiresAt],
+            [status('active', 3), expiresAt],
+            [status('active', 1, 2), expiresAt],
+            [status('withdrawn', 1), expiresAt],
+        ] as const) {
+            const response = reply(payload);
+            if (expiry !== undefined) response.headers.set('X-Logbook-Session-Expires-At-Ms', String(expiry));
+            await expect(readPinnedKindeFitnessAccess({ ...request, send: responses(response) }))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        }
+
+        const changed = reply(body);
+        changed.headers.set('X-Logbook-Session-Expires-At-Ms', String(expiresAt));
+        let currentCookie = cookie();
+        const changeDuringRead = vi.fn<typeof fetch>().mockImplementation(async () => {
+            currentCookie = currentCookie.replace('A'.repeat(43), 'B'.repeat(43));
+            return changed;
+        });
+        await expect(readPinnedKindeFitnessAccess({
+            ...request, send: changeDuringRead, browserCookies: () => currentCookie,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+    });
     it('does not call a backend until explicitly invoked; reads session and first-consent gate without writes', async () => {
         const send = responses(reply(session()), reply(status('unregistered', 0)), reply(session()));
         expect(send).not.toHaveBeenCalled();

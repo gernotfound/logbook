@@ -93,7 +93,7 @@ export async function submitKindeCandidateDomainIntent({
             let outcome: Awaited<ReturnType<typeof deliverKindeCandidateJournal>> | undefined;
             try {
                 outcome = await deliverKindeCandidateJournal({
-                    stillCurrent: isCurrent, send, browserCookies,
+                    expected: access.principal, stillCurrent: isCurrent, send, browserCookies,
                 });
             } catch (error) {
                 assertCurrent();

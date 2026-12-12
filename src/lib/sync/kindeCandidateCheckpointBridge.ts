@@ -1,6 +1,6 @@
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
-    readKindeCandidateAccess, type KindeCandidateAccess,
+    readKindeCandidateAccess, readPinnedKindeFitnessAccess, type KindeCandidateAccess,
 } from '../auth/kindeCandidateClient';
 import { readBrowserValueStrict } from './browserStorage';
 import { acquireCloudflareAccountKeyCandidate } from './cloudflareAccountKeyCandidate';
@@ -28,10 +28,11 @@ export type KindeCandidateCheckpointObservation = {
  */
 export async function inspectKindeCandidateCloudCheckpoint({
     stillCurrent, expected, send = fetch, browserCookies = () => document.cookie,
-    keyPurpose = 'sync', maxScanBytes,
+    keyPurpose = 'sync', maxScanBytes, pinnedFitnessOwner,
 }: {
     stillCurrent: () => boolean;
     expected?: Readonly<Principal>;
+    pinnedFitnessOwner?: Readonly<Principal>;
     send?: typeof fetch;
     browserCookies?: () => string;
     /** Evidence-only reads must not issue a missing cloud key. */
@@ -52,7 +53,10 @@ export async function inspectKindeCandidateCloudCheckpoint({
     // Both consent checks must see the same browser cookie source as this
     // checkpoint, including when the caller supplies the session reader.
     const accessRequest = { send, stillCurrent: current, browserCookies };
-    const before = await readKindeCandidateAccess(accessRequest);
+    const readAccess = () => pinnedFitnessOwner
+        ? readPinnedKindeFitnessAccess({ ...accessRequest, expected: pinnedFitnessOwner })
+        : readKindeCandidateAccess(accessRequest);
+    const before = await readAccess();
     if (before.kind !== 'consent-confirmed' || !current()) {
         throw new KindeCandidateBoundaryError();
     }
@@ -79,7 +83,7 @@ export async function inspectKindeCandidateCloudCheckpoint({
 
         // A complete AEAD scan alone cannot attest that this is still the
         // same identity and consent. Recheck them after all pages were opened.
-        const after = await readKindeCandidateAccess(accessRequest);
+        const after = await readAccess();
         if (after.kind !== 'consent-confirmed' || after.principal.uid !== uid
             || after.principal.fenceEpoch !== fenceEpoch
             || after.principal.healthConsentRevision !== healthConsentRevision

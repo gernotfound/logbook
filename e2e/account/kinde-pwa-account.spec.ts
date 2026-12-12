@@ -46,6 +46,11 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await first.getByLabel(/^Altezza/).fill('184');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
         await expect.poll(receipts).toBe(1);
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
+        await first.getByLabel(/^Altezza/).fill('185');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(2);
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
 
         await signIn(second);
         expect(oauthStatuses).toEqual([...exchange, ...exchange]);
@@ -53,8 +58,8 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         expect(sessions()).toBe(2);
         await expect(second.getByRole('button', { name: 'Conferma consenso' })).toHaveCount(0);
         await openKindeAccountArchive(second, 'data', 'Biometria');
-        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
-        expect(receipts()).toBe(1);
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('185');
+        expect(receipts()).toBe(2);
 
         // The same browser now switches to another Kinde owner. Neither its
         // previous vault nor its first consent is permission for this owner.
@@ -68,11 +73,11 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await second.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await otherConsent.click();
         await openKindeAccountArchive(second, 'data', 'Biometria');
-        await expect(second.getByLabel(/^Altezza/)).not.toHaveValue('184');
-        expect(receipts()).toBe(1);
+        await expect(second.getByLabel(/^Altezza/)).not.toHaveValue('185');
+        expect(receipts()).toBe(2);
         await second.getByLabel(/^Altezza/).fill('176');
         await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect.poll(receipts).toBe(2);
+        await expect.poll(receipts).toBe(3);
 
         // Returning to A must recover A's own ciphertext, not B's latest
         // profile, even though A and B have used the same browser origin.
@@ -81,10 +86,10 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await signIn(second);
         await expect(second.getByRole('button', { name: 'Conferma consenso' })).toHaveCount(0);
         await openKindeAccountArchive(second, 'data', 'Biometria');
-        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
-        expect(receipts()).toBe(2);
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('185');
+        expect(receipts()).toBe(3);
         expect(tokenExchanges()).toBe(4);
-    });
+    }, { authGateBudget: 60 });
 });
 
 test('downloads and restores a Kinde account backup from Settings across two profiles', async ({ browser }) => {

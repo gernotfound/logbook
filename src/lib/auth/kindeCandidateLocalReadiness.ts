@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
-    readKindeCandidateAccess, type KindeCandidateAccess,
+    readPinnedKindeFitnessAccess, type KindeCandidateAccess,
 } from './kindeCandidateClient';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
@@ -76,7 +76,7 @@ export async function withKindeCandidateLocalReadiness<T>(
 
         // The local consent is a sealed copy, not authority: read the D1
         // consent again under the pinned session after every bootstrap await.
-        const access = await readKindeCandidateAccess({ send, stillCurrent: scoped, browserCookies });
+        const access = await readPinnedKindeFitnessAccess({ expected: principal, send, stillCurrent: scoped, browserCookies });
         if (!scoped() || access.kind !== 'consent-confirmed'
             || access.principal.uid !== principal.uid
             || access.principal.fenceEpoch !== principal.fenceEpoch

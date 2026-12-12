@@ -68,10 +68,10 @@ export async function withKindeHostedPwa<T>(
         setSubject: (subject: string) => void;
         finishHealthErasure: () => Promise<void>;
     }) => Promise<T>,
-    { guestTransfer = false }: { guestTransfer?: boolean } = {},
+    { guestTransfer = false, authGateBudget }: { guestTransfer?: boolean; authGateBudget?: number } = {},
 ): Promise<T> {
     const client = await buildClient('account-app');
-    const provider = await createKindeHttpFixture({ publicFitness: true });
+    const provider = await createKindeHttpFixture({ publicFitness: true, authGateBudget });
     const frontend = createPublicAuthProxy({ fitnessEnabled: true });
     const apiEnv = {
         API_ORIGIN: ORIGIN, DB: provider.env.DB, RECOVERY_DB: provider.env.RECOVERY_DB,

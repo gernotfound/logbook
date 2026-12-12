@@ -48,7 +48,8 @@ class DB {
   }
 }
 
-export async function fixture({ publicFitness = false } = {}) {
+/** @param {{ publicFitness?: boolean, authGateBudget?: number }} [options] */
+export async function fixture({ publicFitness = false, authGateBudget } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
   // The identity gate joins sync_subjects even before consent. Exercise the
@@ -107,6 +108,17 @@ export async function fixture({ publicFitness = false } = {}) {
     return Response.json({ access_token: accessToken, id_token: idToken });
   };
   let allowLogin = true;
+  const authGateCounts = new Map();
+  const authGateLimiter = {
+    async limit({ key }) {
+      if (authGateBudget === undefined) return { success: true };
+      // Model a single request window deterministically for each synthetic
+      // session, independent of Playwright runner speed.
+      const count = (authGateCounts.get(key) ?? 0) + 1;
+      authGateCounts.set(key, count);
+      return { success: count <= authGateBudget };
+    },
+  };
   const env = {
     APP_ORIGIN: ORIGIN, KINDE_ISSUER: ISSUER,
     KINDE_CLIENT_ID: CLIENT, KINDE_CLIENT_SECRET: 'synthetic-private-secret',
@@ -123,7 +135,7 @@ export async function fixture({ publicFitness = false } = {}) {
           DB: db, API_ORIGIN: ORIGIN,
           CONSENT_PRIVACY_VERSION: '1.3.10',
           CONSENT_TERMS_VERSION: '1.2.6',
-          API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+          API_RATE_LIMITER: authGateLimiter,
           RECOVERY_DB: env.RECOVERY_DB,
           CF06_RECOVERY_GENERATION: env.CF06_RECOVERY_GENERATION,
           CF08_IDENTITY_RECOVERY_FENCE: env.CF08_IDENTITY_RECOVERY_FENCE,

@@ -10,6 +10,7 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const KINDE_UID = /^k_[A-Za-z0-9_-]{43}$/;
 const PILOT_UID_CONTEXT = 'thelogbook:pilot-owner:v1:';
+const FITNESS_SNAPSHOT_ROUTES = new Set(['/v1/sync/control', '/v1/sync/read', '/v1/sync/scan']);
 
 function json(payload, status) {
   return new Response(JSON.stringify(payload), {
@@ -106,7 +107,16 @@ async function authorize(request, env) {
   const tokenHash = await hashSessionSecret(token);
   // Per-location session budget remains independent of the public network
   // budget. The private routes still need authorization before touching D1.
-  const limited = await env.API_RATE_LIMITER.limit({ key: 'sync:' + tokenHash });
+  // Public reads cannot spend the writer quota. Receipt verification has
+  // its own budget so recovery remains available after either sync bucket
+  // fills. All private checks for a route charge the same session key.
+  let bucket = 'sync:';
+  if (env.CF07_PUBLIC_FITNESS_ACCESS === 'enabled') {
+    if (!verifyPilot && route === '/v1/consent/status') bucket = 'status:';
+    if (publicAdmission && FITNESS_SNAPSHOT_ROUTES.has(route)) bucket = 'sync-read:';
+    if (publicAdmission && route === '/v1/sync/receipt') bucket = 'sync-receipt:';
+  }
+  const limited = await env.API_RATE_LIMITER.limit({ key: bucket + tokenHash });
   if (!limited || limited.success !== true) return json({ error: 'rate-limited' }, 429);
 
   // Consent bootstrap must authenticate an account with *no* consent row.

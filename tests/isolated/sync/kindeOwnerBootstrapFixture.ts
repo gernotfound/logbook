@@ -38,8 +38,10 @@ export const catalog = {
 
 export function server(mode: 'active' | 'unregistered' | 'withdrawn' | 'unverified' | 'scan-error' = 'active'): typeof fetch {
     return vi.fn<typeof fetch>().mockImplementation(async path => {
-        const json = (value: unknown, status = 200) => Response.json(value, {
-            status, headers: { 'Cache-Control': 'no-store' },
+        const now = Date.now();
+        const json = (value: unknown, status = 200, sessionExpiresAtMs?: number) => Response.json(value, {
+            status, headers: { 'Cache-Control': 'no-store',
+                ...(sessionExpiresAtMs && { 'X-Logbook-Session-Expires-At-Ms': String(sessionExpiresAtMs) }) },
         });
         if (path === '/api/auth/session') return json({ authenticated: true, ...principal,
             emailVerified: mode !== 'unverified' });
@@ -48,8 +50,8 @@ export function server(mode: 'active' | 'unregistered' | 'withdrawn' | 'unverifi
             : mode === 'withdrawn' ? json({ uid, status: 'withdrawn', revision: 1, fenceEpoch: 1 })
                 : json({ uid, status: 'active', revision: 1, fenceEpoch: 1,
                     acceptedAt: legal.acceptedAt, privacyVersion: legal.privacyVersion,
-                    observedAtMs: Date.parse(legal.acceptedAt),
-                    termsVersion: legal.termsVersion });
+                    observedAtMs: now,
+                    termsVersion: legal.termsVersion }, 200, mode !== 'unverified' ? now + 60_000 : undefined);
         if (path === '/v1/cloud-key/sync') return json({
             format: 'thelogbook-account-data-key', version: 1, uid,
             fenceEpoch: 1, consentRevision: 1, purpose: 'sync',

@@ -1,5 +1,5 @@
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
-    readKindeCandidateAccess, type KindeCandidateAccess } from '../auth/kindeCandidateClient';
+    readKindeCandidateAccess, readPinnedKindeFitnessAccess, type KindeCandidateAccess } from '../auth/kindeCandidateClient';
 import { isKindeAccountLocalFitnessClear } from './kindeOwnerLocalFitnessFence';
 import { readBrowserValueStrict } from './browserStorage';
 import { readLocal } from './localArchiveBootstrap';
@@ -23,11 +23,12 @@ type ConsentingPrincipal = Extract<KindeCandidateAccess, { kind: 'consent-confir
  * It never provisions an account vault, adopts a replica or clears local data.
  */
 export async function deliverKindeCandidateJournal({
-    stillCurrent, send = fetch, browserCookies = () => document.cookie, recoverStagedFor,
+    stillCurrent, send = fetch, browserCookies = () => document.cookie, expected, recoverStagedFor,
 }: {
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
+    expected?: Readonly<ConsentingPrincipal>;
     recoverStagedFor?: Readonly<ConsentingPrincipal>;
 }): Promise<JournalOutcome> {
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
@@ -42,7 +43,11 @@ export async function deliverKindeCandidateJournal({
 
     // A live, signed first-consent check is necessary even when there is
     // already an encrypted local delivery intent.
-    const access = await readKindeCandidateAccess({ send, stillCurrent: current, browserCookies });
+    const request = { send, stillCurrent: current, browserCookies };
+    const principal = recoverStagedFor ?? expected;
+    const access = principal
+        ? await readPinnedKindeFitnessAccess({ ...request, expected: principal })
+        : await readKindeCandidateAccess(request);
     if (access.kind !== 'consent-confirmed' || !current()) {
         throw new KindeCandidateBoundaryError();
     }

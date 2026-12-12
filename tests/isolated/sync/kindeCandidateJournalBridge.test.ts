@@ -42,6 +42,12 @@ function responses(...data: Response[]): typeof fetch {
 function acceptedSession(uid = UID): typeof fetch {
     return responses(reply(principal(uid)), reply(accepted(uid)), reply(principal(uid)));
 }
+function pinnedAcceptedSession(): typeof fetch {
+    const now = Date.now();
+    return responses(Response.json({ ...accepted(), observedAtMs: now }, {
+        headers: { 'Cache-Control': 'no-store', 'X-Logbook-Session-Expires-At-Ms': String(now + 60_000) },
+    }));
+}
 function mockLocal(pending: unknown[] = [], extra: Record<string, unknown> = {}): void {
     vi.mocked(readLocal).mockResolvedValue({
         pending, consentRevision: 1, ...extra,
@@ -115,12 +121,12 @@ describe('Kinde candidate trusted D1 journal bridge (no Firebase or production b
             { ...observed, healthConsentRevision: 2 },
         ]) {
             await expect(deliverKindeCandidateJournal({
-                ...session, send: acceptedSession(), recoverStagedFor,
+                ...session, send: pinnedAcceptedSession(), recoverStagedFor,
             })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         }
         expect(readLocal).not.toHaveBeenCalled();
         await expect(deliverKindeCandidateJournal({
-            ...session, send: acceptedSession(), recoverStagedFor: observed,
+            ...session, send: pinnedAcceptedSession(), recoverStagedFor: observed,
         })).resolves.toBe('idle');
         expect(acquireCloudflareAccountKeyCandidate).not.toHaveBeenCalled();
         expect(deliverCloudflareJournalCandidate).not.toHaveBeenCalled();
