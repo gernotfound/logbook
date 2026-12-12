@@ -6,7 +6,8 @@ import { openKindeAccountArchive, readKindeSealedArchive } from './kindeReplicaF
 async function signIn(page: Page) {
     await page.getByRole('button', { name: 'Accedi al tuo account' }).click();
     await expect(page.getByText('Identità e consenso verificati.', { exact: true })
-        .or(page.getByRole('button', { name: 'Conferma consenso' }))).toBeVisible();
+        .or(page.getByRole('button', { name: 'Conferma consenso' }))
+        .or(page.getByRole('navigation', { name: 'Navigazione principale' })).first()).toBeVisible();
     const cookies = await page.context().cookies(page.url());
     expect(cookies.find(cookie => cookie.name === '__Host-logbook_session')).toMatchObject({
         httpOnly: true, secure: true, sameSite: 'Lax',
@@ -43,6 +44,9 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirm.click();
+        // The public PWA must enter the verified diary without a second click.
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await first.getByLabel(/^Altezza/).fill('184');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
@@ -54,6 +58,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
 
         await signIn(second);
+        await expect(second.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
         expect(oauthStatuses).toEqual([...exchange, ...exchange]);
         expect(tokenExchanges()).toBe(2);
         expect(sessions()).toBe(2);
@@ -163,7 +168,8 @@ test('downloads and restores a Kinde account backup from Settings across two pro
 
         // Open Settings with an active realm again to exercise the restore's suspension.
         await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
-        await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
+        await first.getByRole('button', { name: 'Torna alla Home' }).click();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
         await openKindeAccountArchive(first, 'home');
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
         await first.getByRole('button', { name: /Dati e backup/ }).click();

@@ -18,9 +18,10 @@ export interface KindeAccountManagementSections {
 }
 
 /** Device preferences are shared with guest, but no guest business state or writer is read here. */
-export function KindeCandidateSettings({ management, dataExports, onBack, onCloseArchive, onLogout, busy }: {
+export function KindeCandidateSettings({ management, dataExports, onBack, onCloseArchive, onLogout, busy, returnToDiary = false }: {
     management: KindeAccountManagementSections;
     dataExports?: ReactNode;
+    returnToDiary?: boolean;
     onBack: () => void;
     onCloseArchive?: () => void;
     onLogout: () => Promise<void>;
@@ -71,7 +72,7 @@ export function KindeCandidateSettings({ management, dataExports, onBack, onClos
     return (
         <div id="view-settings" className="view-section active settings-view" aria-label="Impostazioni account">
             <SettingsNavigation activeSection={activeSection} onSelect={section => { if (!busy && !updating) setActiveSection(section); }} onBack={back}
-                diaryOpen={!!onCloseArchive} disabled={busy || updating} accountMode />
+                diaryOpen={!!onCloseArchive || returnToDiary} disabled={busy || updating} accountMode />
             {/* Preserve the selected operation during realm suspension, but
                 release prepared files and recovery previews when leaving its section. */}
             {activeSection === 'application' && <div className="settings-detail-stack">

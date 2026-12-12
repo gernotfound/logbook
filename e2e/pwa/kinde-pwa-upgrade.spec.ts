@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '../fixtures';
 import { chromium } from '@playwright/test';
-import { readKindeSealedArchive, withKindeReplicaDevices } from '../account/kindeReplicaFixture';
+import { closeKindeAccountArchive, openKindeAccountArchive, readKindeSealedArchive, withKindeReplicaDevices } from '../account/kindeReplicaFixture';
 
 const preview = process.env.LOGBOOK_TEST_URL;
 const next = process.env.LOGBOOK_E2E_NEXT_URL;
@@ -94,6 +94,8 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
         diagnostics, pageErrors, browserLog, error: String(error),
       }));
     }
+    await first.bringToFront();
+    await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
     await first.reload();
     await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', null, { timeout: 15_000 });
     expect(pageErrors, 'PWA bootstrap errors before Kinde realm open').toEqual([]);
@@ -104,6 +106,12 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     )?.getAttribute('src'));
     expect(originalAppEntry).toMatch(/^\/assets\/.+\.js$/);
 
+    // The bridge is a separate realm in the same document. Suspend the real
+    // diary first, so it cannot compete for the same archive or drain the test
+    // journal on the reconnect before the update is installed.
+    await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
+    await closeKindeAccountArchive(first);
+    await expect(first.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
     await first.addScriptTag({ type: 'module', url: new URL(oldBridge, first.url()).href });
     await first.waitForFunction(() => Boolean(window.kindePwaBridge), null, { timeout: 15_000 });
     await openKindeWithDeadline(first);
@@ -182,8 +190,16 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     expect(nextAppEntry).toMatch(/^\/assets\/.+\.js$/);
     expect(nextAppEntry).not.toBe(originalAppEntry);
 
-    // The new JavaScript realm has no retained plaintext, so reopen using the
-    // same test entry *from the next build* and verify the actual pending batch.
+    // The new document must reopen the public diary through readiness and
+    // reconcile the exact pending batch once. Then suspend it before inspecting
+    // the same persisted state through the next-build bridge.
+    await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
+    await openKindeAccountArchive(first, 'data', 'Biometria');
+    await expect(first.getByLabel(/^Altezza/)).toHaveValue('183');
+    expect(firstCommitStatuses).toEqual([200]);
+    expect(receipts()).toBe(1);
+    await closeKindeAccountArchive(first);
+    await expect(first.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
     await first.addScriptTag({ type: 'module', url: new URL(newBridge, first.url()).href });
     await first.waitForFunction(() => Boolean(window.kindePwaBridge));
     expect(await first.evaluate(() => window.kindePwaBridge!.version)).toBe(process.env.LOGBOOK_E2E_NEXT_VERSION);

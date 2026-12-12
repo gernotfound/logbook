@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -159,7 +159,10 @@ export async function selectKindeAccountSubTab(page: Page, section: Exclude<Kind
 }
 
 export async function openKindeAccountArchive(page: Page, section: KindeAccountSection = 'training', subTab?: string) {
-    await page.getByRole('button', { name: 'Apri archivio account' }).click();
+    const manualOpen = page.getByRole('button', { name: 'Apri archivio account' });
+    const navigation = page.getByRole('navigation', { name: 'Navigazione principale' });
+    await expect(manualOpen.or(navigation)).toBeVisible();
+    if (await manualOpen.isVisible()) await manualOpen.click();
     await selectKindeAccountSection(page, section);
     if (section !== 'home' && subTab) await selectKindeAccountSubTab(page, section, subTab);
 }

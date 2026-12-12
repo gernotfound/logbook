@@ -28,13 +28,11 @@ type State =
 const CLOSED: State = { phase: 'closed' };
 
 /**
- * Candidate-only React lifecycle. A verified Kinde observer can request an
- * explicit, bounded fitness realm; changes in its view generation, cookie,
- * visibility, page cache or cross-tab lifecycle invalidate the plaintext view.
- *
- * This hook is intentionally not mounted in the public GuestOnlyAuthProvider:
- * the legacy Zustand writer and consent gate still belong to Firebase. No
- * effect installs an identity reader, loads data automatically or starts sync.
+ * Bounded account realm lifecycle. The public diary may request open()
+ * automatically after its entry gates; isolated callers request it explicitly.
+ * View generation, cookie, visibility, page cache or cross-tab lifecycle
+ * changes still invalidate the plaintext view. The hook itself never starts
+ * an operation from an effect or installs the guest/legacy identity reader.
  */
 export function useKindeCandidateFitnessLifecycle({
     session, enabled = false,

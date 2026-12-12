@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
@@ -195,6 +196,76 @@ describe('Kinde account navigation', () => {
         expect(screen.queryByRole('button', { name: 'Verifica salvataggio' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
         expect(suspend).toHaveBeenCalledOnce();
+    });
+
+    it('requests readiness once automatically in the public diary, including StrictMode, without exposing unverified data', async () => {
+        setRealmState({ phase: 'closed' });
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true };
+        const { rerender } = render(<StrictMode><KindeCandidateFitnessPanel {...props} /></StrictMode>);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
+        expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        setRealmState({ phase: 'opening', view: trustedView } as typeof ready);
+        rerender(<StrictMode><KindeCandidateFitnessPanel {...props} /></StrictMode>);
+        expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        setRealmState(ready);
+        rerender(<StrictMode><KindeCandidateFitnessPanel {...props} /></StrictMode>);
+        expect(screen.getByText('Riepilogo verificato')).toBeDefined();
+        expect(open).toHaveBeenCalledOnce();
+    });
+
+    it('does not automatically open during account work or when the page is hidden or offline', async () => {
+        setRealmState({ phase: 'closed' });
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true };
+        try {
+            const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+            await act(async () => {});
+            expect(open).not.toHaveBeenCalled();
+            visibility.mockReturnValue('visible');
+            online.mockReturnValue(false);
+            rerender(<KindeCandidateFitnessPanel {...props} />);
+            await act(async () => {});
+            expect(open).not.toHaveBeenCalled();
+            online.mockReturnValue(true);
+            rerender(<KindeCandidateFitnessPanel {...props} session={{ ...session, busy: true }} />);
+            await act(async () => {});
+            expect(open).not.toHaveBeenCalled();
+            rerender(<KindeCandidateFitnessPanel {...props} />);
+            await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        } finally { visibility.mockRestore(); online.mockRestore(); }
+    });
+
+    it('pauses automatic reopening after failure and requires an explicit retry', async () => {
+        setRealmState({ phase: 'closed' });
+        const pause = vi.fn();
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        setRealmState({ phase: 'unavailable', view: trustedView } as typeof ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(pause).toHaveBeenCalled());
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(open).toHaveBeenCalledOnce();
+        fireEvent.click(screen.getByRole('button', { name: 'Riapri il diario' }));
+        expect(suspend).toHaveBeenCalledOnce();
+        expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not reopen automatically after the user deliberately closes the archive', async () => {
+        const pause = vi.fn();
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Chiudi archivio account' }));
+        expect(pause).toHaveBeenCalledOnce();
+        setRealmState({ phase: 'closed' });
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        await act(async () => {});
+        expect(open).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Apri archivio account' })).toBeDefined();
     });
 
     it('requires explicit archive opening before exposing the account shell', () => {
