@@ -172,7 +172,7 @@ export function KindeCandidateWorkout({ realm }: { realm: Realm }) {
         }));
     };
 
-    return <section className="training-sub-view" aria-label="Allenamento account">
+    return <section className="training-sub-view active" aria-label="Allenamento account">
         <h2>Allenamento</h2>
         {error && <p role="alert">{error}</p>}
         {!current || !workout ? <>
