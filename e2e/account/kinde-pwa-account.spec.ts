@@ -102,6 +102,9 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await first.getByRole('button', { name: 'Conferma consenso' }).click();
         await openKindeAccountArchive(first, 'training', 'Sessione');
+        await expect(first.locator('#app-container')).toBeVisible();
+        await expect(first.locator('#auth-overlay')).toHaveCSS('position', 'static');
+        expect(await first.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
         await expect(workout.getByRole('button', { name: 'Allenamento libero', exact: true })).toBeVisible();
         await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();

@@ -158,13 +158,13 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
                             {phase === 'ready' && <>
                                 <KindeCandidateMeasurementTabs realm={realm} dataId={dataId} activeTab={dataTab}
-                                    onSelectMeasurements={() => setDataTab('measurements')} />
-                                <div id={`${dataId}-panel-sleep`} role="tabpanel" aria-labelledby={`${dataId}-tab-sleep`}
+                                    onSelectMeasurements={() => setDataTab('measurements')} onOpenBiometry={() => setDataTab('biometry')} />
+                                <div id={`${dataId}-panel-sleep`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-sleep`}
                                     style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><KindeCandidateSleep realm={realm} /></div>
                             </>}
-                            <div id={`${dataId}-panel-activity`} role="tabpanel" aria-labelledby={`${dataId}-tab-activity`}
+                            <div id={`${dataId}-panel-activity`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-activity`}
                                 style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><KindeCandidateActivity realm={realm} /></div>
-                            <div id={`${dataId}-panel-biometry`} role="tabpanel" aria-labelledby={`${dataId}-tab-biometry`}
+                            <div id={`${dataId}-panel-biometry`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-biometry`}
                                 style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} /></div>
                         </div>
                     </>}

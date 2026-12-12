@@ -66,7 +66,7 @@ function ActivityDay({ realm, data, date, today, select }: {
     return (
         <section className="kinde-candidate-activity" aria-label="Attività account">
             <div className="activity-view data-page-grid">
-                <AccountDataDateNavigation date={date} today={today} label="Giorno attività selezionato"
+                <AccountDataDateNavigation date={date} today={today} label="Navigazione data attività"
                     inputLabel="Giorno attività" disabled={locked !== null}
                     onChange={value => { if (active.current === null) select(value); }} />
                 <ActivityOverview {...overview} />
