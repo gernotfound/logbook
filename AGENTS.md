@@ -53,38 +53,15 @@ L'[indice `docs/`](docs/README.md) orienta la lettura selettiva. Per il completa
 
 ## Perimetro supportato e fresh start
 
-**Identità scelta: Kinde (CRITICAL)** per email/password (minimo 15 caratteri), Google e verifica/reset. Dal cutover pubblico autorizzato del 12/12/2026 ([#1796](https://github.com/gernotfound/logbook/pull/1796)), la baseline versionata seleziona guest + account fitness attraverso l'ammissione v2. Il rilascio non equivale ad accettazione funzionale completa: verificare tenant, browser/dispositivi, consenso, sync e lifecycle nella [guida operativa](docs/operations/current-guide.md) e nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Kinde (CRITICAL):** email/password (minimo 15 caratteri), Google, verifica/reset. Cutover pubblico autorizzato 12/12/2026 ([#1796](https://github.com/gernotfound/logbook/pull/1796)): guest + account fitness v2. Il rilascio non prova tenant, dispositivi, consenso, sync o lifecycle completi.
 
-**Percorso di prova Production autorizzato:** si prova gradualmente la normale
-registrazione e autenticazione Kinde nell'app pubblica, non un sito di collaudo
-separato. Login e registrazione hanno avvii OAuth first-party distinti, ma la
-sessione server è comune. La route storica `/?collaudo-kinde=1` non concede
-privilegi. Il confine v2 controlla ogni richiesta fitness; il collaudo
-autorizzato usa l'account di prova del PO e dati fittizi, senza operazioni
-distruttive. Le prove manuali possono evidenziare anomalie da diagnosticare,
-senza considerarle automaticamente risolte.
+**Confine account:** `config/public-fitness-cutover.json` governa bootstrap, gateway e smoke. In `fitness` servono ammissione v2, sessione/consenso trusted, ADK/realm cifrato, isolamento guest e D1/Recovery; `identity` non concede fitness. I nomi storici `candidate` non indicano lo stato del rilascio. Il wiring React non prova il runtime: verificare [guida](docs/operations/current-guide.md), provider e [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
-**Confine UI account:** il selettore versionato `config/public-fitness-cutover.json`
-governa insieme bootstrap, gateway e smoke. In `fitness`, il ramo Kinde
-`candidateMode="fitness"` richiede sessione/consenso trusted, ADK/realm
-cifrato, isolamento guest e disponibilità D1/Recovery. In `identity` non
-concede accesso fitness. Non confondere nomi storici `candidate` con lo stato
-del rilascio né attenuare i gate; il solo wiring React non prova il runtime.
-Verificare il provider e i residui nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
-
-**Destinazione e collaudo (decisione PO 29/11/2026):** unica PWA pubblica
-`thelogbook.me` e D1 **applicativa Production**; la D1 **Recovery Production**
-separata è un registro di protezione anti-resurrection, non un database di prova.
-Non creare né conservare nuove D1 remote test/staging o percorsi fitness di
-collaudo paralleli. Regressioni sintetiche e prove distruttive restano locali/CI;
-un'unica accettazione integrata con owner autorizzato e dati fittizi sul percorso
-reale segue i gate necessari. Non usare Production per stress, restore o reset
-di prova; il programma non concede GO a scritture, cron, cifratura/consenso
-salute o dismissioni senza verifiche e autorizzazioni specifiche.
+**Collaudo Production autorizzato:** unica PWA `thelogbook.me`, D1 **applicativa Production** e D1 **Recovery Production** separata (anti-resurrection, non test). Login e registrazione OAuth first-party distinti, sessione server comune; `/?collaudo-kinde=1` non concede privilegi. Collaudo graduale con owner di prova PO, dati fittizi, senza operazioni distruttive; diagnosticare le anomalie reali. Vietati nuovi ambienti D1 test/staging, stress, reset e restore di prova in Production: usare fixture sintetiche locali/CI. Scritture critiche, cron, cifratura/consenso salute e dismissioni richiedono i gate e i permessi specifici.
 
 **PO 11/12:** niente chiusura registrazioni; revisione legale separata. [Guida](docs/operations/current-guide.md).
 
-**Fresh start Cloudflare (decisione del proprietario):** la migrazione pre-lancio non prevedeva account o dati applicativi da trasferire. Questa decisione non è un censimento corrente e non permette di considerare sacrificabili account o archivi della baseline aperta. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
+**Fresh start (decisione PO):** nessuna migrazione di utenti/dati pre-lancio; gli archivi post-cutover non sono sacrificabili per questo motivo. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
 
 - **MUST:** proteggere guest locale, account, consenso, cifratura, journal, offline, multitab/multi-device, crash recovery, import/export, revoca, cancellazione e update PWA della baseline realmente supportata.
 - **MUST:** dati corrotti, ciphertext orfani e versioni sconosciute non sono archivi vuoti; preservare la prova, fallire chiuso e non inventare owner, consenso o causalità.
