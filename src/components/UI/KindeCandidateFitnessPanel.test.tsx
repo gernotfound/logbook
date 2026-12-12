@@ -194,7 +194,9 @@ describe('Kinde account navigation', () => {
         expect(screen.queryByRole('button', { name: 'Prepara file CSV' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Dati e backup/ }));
         expect(screen.getByRole('button', { name: 'Prepara file CSV' })).toBeDefined();
+        expect(screen.getByRole('region', { name: 'Condividi con altri atleti' })).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
+        expect(screen.queryByRole('region', { name: 'Condividi con altri atleti' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
         expect(screen.getByText('Gestione repliche').closest('.settings-detail-stack')).toHaveProperty('style.display', '');
         fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));

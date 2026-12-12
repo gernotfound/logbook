@@ -19,9 +19,11 @@ export function createKindeCandidatePreparedJson(
     const url = URL.createObjectURL(new Blob([file.json], {
         type: 'application/json;charset=utf-8',
     }));
-    if (!stillCurrent()) {
+    try {
+        if (!stillCurrent()) throw new KindeCandidateBoundaryError();
+    } catch (error) {
         URL.revokeObjectURL(url);
-        throw new KindeCandidateBoundaryError();
+        throw error;
     }
     let disposed = false;
     return {
