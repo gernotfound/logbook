@@ -268,7 +268,7 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('button', { name: 'Apri archivio account' })).toBeDefined();
     });
 
-    it('requires explicit archive opening before exposing the account shell', () => {
+    it('requires explicit opening in the isolated entry before exposing the account shell', () => {
         setRealmState({ phase: 'closed' });
         render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();

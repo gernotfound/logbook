@@ -5,9 +5,11 @@ import { openKindeAccountArchive, readKindeSealedArchive } from './kindeReplicaF
 
 async function signIn(page: Page) {
     await page.getByRole('button', { name: 'Accedi al tuo account' }).click();
-    await expect(page.getByText('Identità e consenso verificati.', { exact: true })
-        .or(page.getByRole('button', { name: 'Conferma consenso' }))
-        .or(page.getByRole('navigation', { name: 'Navigazione principale' })).first()).toBeVisible();
+    await expect.poll(async () =>
+        await page.getByText('Identità e consenso verificati.', { exact: true }).isVisible()
+        || await page.getByRole('button', { name: 'Conferma consenso' }).isVisible()
+        || await page.getByRole('navigation', { name: 'Navigazione principale' }).isVisible()
+    ).toBe(true);
     const cookies = await page.context().cookies(page.url());
     expect(cookies.find(cookie => cookie.name === '__Host-logbook_session')).toMatchObject({
         httpOnly: true, secure: true, sameSite: 'Lax',
