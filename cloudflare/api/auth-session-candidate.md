@@ -15,12 +15,7 @@ Il bootstrap monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`; il g
 Migration `0003_auth_session_gate.sql` adds owner-scoped Auth principals and only
 SHA-256 hashes of 32-byte random session/CSRF tokens. This schema is a **fresh-start baseline**, not an account migration. Verify the applied ledger on the current provider.
 
-`cloudflare/auth/session-gate.mjs` answers only
-`POST https://auth-gate.internal/__internal/authorize` over an internal
-service binding. The API binds this private Worker; local fixtures use separate placeholder configs. The gate must not be exposed on workers.dev or a custom route. The gate rejects any missing configuration, external route,
-invalid/duplicated cookie, expired/revoked session, unverified or disabled
-account, stale account epoch, missing/withdrawn consent and unmatched D1
-fence. The second SQL fence inside protected reads and write batches also
+`cloudflare/auth/session-gate.mjs` accepts only internal POSTs on its exact origin: `/__internal/authorize` and admission witnesses selected by `api-route-policy.mjs`. The public v2 path uses `/__internal/fitness-authorize`; the pilot witness is retained only for private fixture/limited-mode contracts, not public admission. The gate must not be exposed directly on workers.dev or a custom route. It rejects missing configuration, invalid/duplicated cookie, expired/revoked session, disabled account and stale account epoch; fitness additionally requires verified email, active current consent and exact primary/Recovery fence. Identity-only rights, withdrawal and logout follow the distinct route policy and must not lose their permission solely because health consent was withdrawn or email verification changed. The second SQL fence inside protected reads and write batches also
 requires the actual active subject, current odd revision, matching immutable acceptance and preceding erased barrier. Removing the acceptance after the private gate cannot authorize a ciphertext read, mutation or historical receipt. SEC-3 supports subsequent generations; never restore a fixed revision-1 predicate. It performs one primary SQL read joining session, principal and
 consent, and validates a session-bound CSRF header on mutations. An
 approximate Cloudflare rate-limit binding must approve before the D1 query,
