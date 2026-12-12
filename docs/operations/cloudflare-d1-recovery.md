@@ -2,7 +2,7 @@
 
 **Perimetro corrente (PO 06/12/2026):** consultare la decisione in [AGENTS.md](../../AGENTS.md). Il rollback storico D1 completo/selettivo è ritirato; le diagnostiche rimaste nel codice non costituiscono un piano di implementazione. Il registro Recovery resta una risorsa di sicurezza, non un database di backup. Continuità essenziale, custodia chiavi e valutazione del rischio rimangono obbligatorie.
 
-**Stato: guida operativa di sicurezza; rollback storico D1 non supportato.** Il [rollout del guard identità](cf03-recovery-identity-rollout.md) è completato in fase armed; usare i gate e il readback del provider corrente. Il cutover fitness v2 è stato autorizzato e distribuito il 12/12. Il preflight sealed/1 e le prove a freddo qui sotto riguardano la baseline storica o fixture sintetiche, non una nuova apertura da eseguire. Continuità delle decisioni irreversibili e recuperabilità essenziale restano da attestare per l'accettazione funzionale completa e per eventuali nuove operazioni protette.
+**Stato: guida operativa di sicurezza; rollback storico D1 non supportato.** Il [rollout del guard identità](cf03-recovery-identity-rollout.md) è completato in fase armed; usare i gate e il readback del provider corrente. Il cutover fitness v2 è stato autorizzato e distribuito il 12/12. Le prove a freddo qui sotto riguardano fixture sintetiche, non una nuova apertura da eseguire. Continuità delle decisioni irreversibili e recuperabilità essenziale restano da attestare per l'accettazione funzionale completa e per eventuali nuove operazioni protette.
 Perimetro: backend Workers/D1 candidato, registro di revoca indipendente e
 chiavi cloud. Fonte degli invarianti: `AGENTS.md`,
 `.agents/rules/backup-and-portability.md`,
@@ -28,64 +28,11 @@ e `cloudflare/auth/wrangler*.isolated.jsonc`; verificare comunque i binding
 sul provider prima di operare. Nessun workflow Production esaminato in
 questa verifica distribuisce il manifesto Recovery legacy.
 
-**Time Travel — readback limitato 04/12/2026:** entrambe le D1 Production
-restituiscono un bookmark con il solo endpoint GET di Cloudflare, senza
-eseguire alcun restore. Ciò prova la disponibilità **dell'API di bookmark**
-nel momento della lettura, non la finestra storica effettivamente recuperabile,
-una copia off-site, la recuperabilità della KEK, una barriera anti-rollback
-né la sicurezza di un ripristino per più owner. I bookmark non sono
-pubblicati nel repository.
+## Preflight corrente — registro armed, non baseline sigillata
 
-## Fase B — inventario Production sigillata, senza abilitazione (01/12/2026)
+Verificare il ledger/schema della coppia Production con il gate release corrente e il registro/Worker con il controllo combinato armed qui sotto. Il precedente preflight sigillato, `scripts/verify-cloudflare-production-recovery-preflight.mjs`, è esclusivamente storico: non sigillare né ricreare il registro per farlo passare. Il vecchio verificatore della D1 di collaudo non è utilizzabile in Production. Non usare bookmark, conteggi aggregati o assenza di eventi Audit Logs come prova di recuperabilità o continuità.
 
-Il verificatore storico `scripts/verify-cloudflare-recovery-d1-schema.mjs` controlla la
-**D1 di collaudo del 16/11, oggi ritirata**: non usarlo come attestazione delle due D1
-Production fresh start. Il preflight read-only del perimetro Recovery è
-`node scripts/verify-cloudflare-production-recovery-preflight.mjs`, con
-`CLOUDFLARE_ACCOUNT_ID` e un `CLOUDFLARE_API_TOKEN` limitato alle letture D1.
-Il comando accetta solo metadata/bookmark GET e query D1 SQL `SELECT`, non
-contiene operazioni di mutazione e non legge né stampa segreti, UID o ciphertext.
-
-Il risultato `consistent-sealed-inventory-only` attesta **soltanto** l'inventario
-non distruttivo e sigillato: target UUID distinti e previsti nei manifest,
-giurisdizione EU, replica disabilitata, entrambi i ledger completi e confronto
-esatto di nome, tipo, tabella e DDL degli oggetti di entrambe le D1 con il
-risultato delle migrazioni applicate a SQLite in memoria, `sealed/generation=1`,
-assenza di floor,
-cutoff e deny, due letture del controllo Recovery uguali che racchiudono
-l'inventario applicativo. All'interno di queste letture il verificatore confronta
-**due aggregati applicativi** (chiavi wrapped, issuance, identità, documenti,
-ricevute e somma delle revisioni sync): una scrittura osservabile durante
-l'inventario deve bloccare il preflight. Questi contatori non sono una prova
-di recuperabilità e non rilevano ogni modifica in-place, aggiornamento ABA
-o scrittura fuori dalla finestra di lettura. Un mismatch, drift o errore API
-fallisce chiuso. Le letture non creano uno snapshot
-atomico cross-D1, non escludono un rollback ABA fra controlli e non attestano
-custodia esterna, cold-restore KEK, pin, IAM o readiness di rollout. Se il
-registro è già stato aperto, questo **preflight della sola baseline sigillata**
-deve rifiutare l'esito: usare il piano fase-specifico CF-03/08, non modificarne
-i limiti o correggere i dati Production per farlo passare.
-
-**Checkpoint storico — readback eseguito il 01/12/2026 senza scritture:** API/AuthGate/Kinde con D1
-app e Recovery indipendenti, secret `CLOUD_ACCOUNT_KEK_V1` presente per nome e
-tipo sul Worker API, D1 app ledger 21/21, Recovery ledger 5/5,
-`sealed/generation=1`, owner/cutoff/deny zero, ADK wrapped/issuance zero,
-cron zero. Presenza del secret e dati zero **non provano** una copia indipendente
-della medesima KEK; non c'è una ADK Production emessa con cui dimostrare un
-ripristino storico. **Aggiornamento ledger:** la lettura del 03/12/2026 dopo la migrazione additiva 0022 ha confermato app **22/22** e Recovery **5/5**, non più 21/5; il checkpoint del 01/12 resta soltanto storico. La verifica della stessa KEK, pin e Recovery operativa rimane distinta. Il requisito SEC-1 resta aperto e va affrontato tramite
-la procedura di custodia non delegabile, con GO specifico per qualsiasi
-esercitazione operativa e senza condividere segreti in chat o GitHub.
-
-**Checkpoint successivo — readback Cloudflare del 04/12/2026, solo letture:** D1 applicativa con **23 migrazioni** e ultimo record `0023_guest_registration_recovery.sql`, D1 Recovery ancora **5/5** con `sealed/generation=1`. Le coppie `21/5` e `22/5` sopra sono checkpoint storici, non condizioni per rilanciare SQL. La presenza dei due DB e dei binding non dimostra backup indipendenti, recuperabilità della KEK né alcuna autorizzazione al restore Production.
-
-**Readback del 05/12/2026:** il confronto ha verificato **130 oggetti** nella D1
-applicativa e **21** in Recovery, con ledger **23/5**. Il confronto esclude
-gli oggetti interni SQLite e le tabelle gestite da Cloudflare `_cf_KV` e
-`d1_migrations`. Il contenuto del ledger è verificato separatamente. La lettura
-DDL e i conteggi aggregati non dimostrano l'integrità fisica, la storia
-post-bookmark o la recuperabilità dei dati Production.
-
-## Preflight delle fasi B/C: coerenza D1 + Worker, non un GO (01/12/2026)
+## Controllo combinato D1 + Worker
 
 Il controllo `npm run verify:cloudflare:identity-recovery -- <fase>` (fase corrente `armed`, non `inert`)
 richiede credenziali di sola lettura **separate** per Worker
@@ -144,10 +91,7 @@ replay di una generazione precedente, registry sigillato con guard armato,
 cambiamento dello stato tra le due letture e indisponibilità del provider.
 **Non** garantisce un snapshot atomico cross-D1, che i dati non cambino
 tra due letture identiche (ABA), un backup indipendente completo o un
-restore senza perdita di dati per altri owner. La baseline sigillata
-continua a richiedere
-`scripts/verify-cloudflare-production-recovery-preflight.mjs`,
-che effettua inventario esteso di metadati, schema e migrazioni.
+restore senza perdita di dati per altri owner. Non tornare alla baseline sigillata per ottenere un esito positivo.
 
 ## REST-1 — ritiro degli strumenti di rollback storico
 
@@ -305,31 +249,15 @@ Il comando `node --test --test-name-pattern='REST-4/SEC-1' tests/cloudflare/cf05
 | **SEC-1A — recupero software** | **PASS su dati sintetici**, con KEK fittizia, due D1 SQLite isolate, ADK, documenti, ricevute, fallimenti e riapertura a freddo. [PR #1592](https://github.com/gernotfound/logbook/pull/1592), [CI exact-SHA #46490007490](https://github.com/gernotfound/logbook/actions/runs/46490007490); il test `REST-4/SEC-1` documenta il percorso esteso. Non è una prova sul secret live. | Solo per modifiche pertinenti a contratto crittografico, schema, recovery o codice che invalidino questi test; non a ogni PR o deploy. |
 | **SEC-1B — disponibilità della copia esterna** | **CONFERMATA DAL PROPRIETARIO il 05/12/2026**: copia accessibile riservatamente fuori da Cloudflare, senza comunicare posizione o valore. È una dichiarazione del custode, non prova di custodia futura continua. | Solo se la copia diventa indisponibile, cambia custode/procedura o emergono evidenze contrarie; non richiedere nuove conferme di routine. |
 | **SEC-1C — identità della KEK Production** | **VERIFICATA PERSONALMENTE E DICHIARATA DAL CUSTODE/PO** (05/12/2026): il proprietario comunica di aver già controllato più volte che la copia KEK è quella corretta e **non autorizza altre ripetizioni per routine**. **Limite della fonte:** gli agenti non hanno osservato una prova crittografica live SEC-1C né ricevuto evidenza verificabile indipendente; il binding `secret_text` conferma solo nome e tipo. La dichiarazione viene accettata operativamente senza trasformarla in un test tecnico PASS. | **NON ripetere** per passaggio di chat, nuova PR, aggiornamento `main` o C3 ancora parziale. Solo cambio/rotazione della KEK, copia persa o compromessa, nuova evidenza contraria o specifica richiesta successiva del PO possono riaprire la valutazione, senza automatismi. |
-| **SEC-1D — ripristino documentale Production** | **NON COLLAUDATO / campione storico assente**: il readback D1 riporta zero ADK wrappate, issuance, documenti e ricevute. La prova sintetica non dimostra recupero di dati Production preesistenti. | Un solo collaudo circoscritto su campione autorizzato quando esiste davvero, senza creare dati sanitari per far passare il preflight. |
+| **SEC-1D — ripristino documentale Production** | **NON COLLAUDATO**: il readback pre-cutover non aveva campioni ADK/documenti; non dedurre l'assenza di dati correnti. La prova sintetica non dimostra recupero di dati Production preesistenti. | Un solo collaudo circoscritto su campione autorizzato quando esiste davvero, senza creare dati sanitari per far passare il preflight. |
 
 **Regola anti-duplicazione (decisione PO più recente del 05/12/2026):** non ripetere **A**, **B** né il confronto **C** dichiarato dal custode. **Non chiedere nuovi token Cloudflare, accesso remoto, copie della KEK o una cerimonia SEC-1C** per sanare un'assenza di log dell'agente. La distinzione tra attestazione del custode e prova live indipendente rimane documentata per audit; non basta a dichiarare il ripristino D1 o il GO fitness. SEC-1D (recuperabilità documentale), pin indipendente, sicurezza Recovery e gli altri gate C3 restano distinti. La storia post-bookmark non è più un requisito di implementazione. Qualsiasi nuova azione su chiavi, Worker, D1 o Recovery richiede necessità tecnica reale e relativo mandato.
 
-### SEC-1C — meccanismo opzionale archiviato (non attivo, non ripetere per routine)
+### SEC-1C — confronto già attestato dal custode
 
-**Codice preparato, non raggiungibile in Production:** `cloudflare/api/sec1c-kek-proof.mjs` calcola una prova AEAD AES-256-GCM su **32 byte casuali di challenge**, con IV generato dal Worker e AAD dedicata al solo SEC-1C. Non utilizza UID, ADK, documenti, DB applicativa o Recovery; non cambia la KEK. Il confronto offline con la copia esterna è in `scripts/verify-cf05-sec1c-offline.mjs`, che usa l'oracle **indipendente** `scripts/cf05-sec1c-independent-verifier.mjs` (Node `aes-256-gcm`, non il codice WebCrypto del Worker). **Il Worker API ordinario `cloudflare/api/worker.mjs` resta invariato**: il bundle esplicitamente selezionabile `cloudflare/api/worker.sec1c.mjs` ri-esporta il Worker predefinito e aggiunge l'entrypoint nominato `Sec1cOperator` da `cloudflare/api/sec1c-operator-entrypoint.mjs`. Tale bundle non è richiamato dalla configurazione Wrangler Production e **non crea una route HTTP**. Il proxy pubblico e i manifest non contengono la route interna. L'entrypoint non è raggiungibile senza una distribuzione **specificamente autorizzata del bundle alternativo** e un service binding dichiarato con `entrypoint: "Sec1cOperator"` da un chiamante operatore autorizzato; nessuno dei due è configurato né distribuito. **Non è un endpoint già disponibile.**
+Non ripetere la cerimonia, attivare bundle/entrypoint alternativi o richiedere token, password o chiavi per routine. Il Worker ordinario non espone SEC-1C. L'opzione precedente è conservata nella [revisione Git antecedente alla pulizia](https://github.com/gernotfound/logbook/blob/6ba065c0835f38b5ff384373058c682b3eeb4ab7/docs/operations/cloudflare-d1-recovery.md); rivalutarla soltanto in presenza di fatti invalidanti e mandato specifico, sul codice e provider correnti. Una prova di corrispondenza della copia non dimostra recuperabilità documentale o continuità; nessun valore segreto in chat, CI o Git.
 
-Il modulo `cloudflare/api/sec1c-operator-handler.mjs` resta il gestore HTTP **esclusivamente dietro l'entrypoint nominato**. Il chiamante candidato `cloudflare/sec1c-private-service-caller.mjs` crea una richiesta verso il binding privato, limita i byte e valida la forma della risposta: non è un Worker operatore autenticato, non dispone di URL pubblica e **non può essere avviato da solo**. Richiede contemporaneamente **quattro secret binding temporanei**: `CF05_SEC1C_ENABLED=one-off`, `CF05_SEC1C_OPERATOR_SESSION`, `CF05_SEC1C_OPERATOR_PUBLIC_KEY` (ECDSA P-256) e `CF05_SEC1C_SESSION_EXPIRES_AT_MS`. Quest'ultimo impedisce l'uso se la pulizia si interrompe: scadenza verificata dal Worker, mai oltre 10 minuti; la challenge firmata dura al massimo 60 secondi. Il custode prepara in locale sessione e chiave pubblica tramite `prepareLocalSec1cOperator`, conservando la chiave privata **non esportabile solo nella memoria del processo**. Dopo il readback della configurazione, `signChallenge` crea e firma challenge e scadenza, avviando soltanto allora la finestra di 60 secondi; `createLocalSec1cChallenge` è la scorciatoia sintetica che esegue entrambe le fasi immediatamente; il Worker rifiuta firma/sessione/configurazione errata o scadenza oltre 60 secondi. Il gestore limita input e tempo, rifiuta cookie, Origin, Authorization e URL non esatta, e restituisce una sola risposta di prova `no-store`, senza valori segreti. La firma dimostra solo l'autorizzazione del challenge: la **provenienza dal vero Worker Production** andrà verificata separatamente sul canale privato e sul deployment/provider.
-
-**Limite intenzionale:** senza scritture a un registro durevole, il Worker non può garantire matematicamente che un challenge non venga richiesto due volte, anche fra istanze o retry. La finestra temporale è limitata e la coppia operatore deve essere disabilitata/rimossa a fine cerimonia; non presentare questo protocollo come un rate limit persistente o una prova di invocazione strettamente una sola volta. Se un singolo utilizzo server-side attestato diventasse obbligatorio, progettare un gate durevole separato prima di abilitarlo, con autorizzazione esplicita alle relative scritture.
-
-**Sequenza storica, NON da eseguire senza un nuovo fatto invalidante e una nuova autorizzazione specifica:** il precedente mandato del 05/12/2026 prevedeva una cerimonia privata, ma il PO ha successivamente confermato il proprio confronto e richiesto di **interrompere le ripetizioni**. La procedura sottostante resta solo come documentazione di un'opzione di emergenza; non è un gate operativo da pianificare, non implica permessi su DNS/IAM, D1, dati, account o fitness pubblico.
-
-1. Verificare che `main`, CI, Worker API Production, route pubbliche (fitness 404), binding `secret_text`, D1 e Recovery coincidano con l'inventario live. La presenza del secret non prova l'identità della copia.
-2. Il chiamante `cloudflare/sec1c-local-operator.mjs` è eseguito da **Wrangler locale esclusivamente su `127.0.0.1`**, con service binding `remote: true`, `service: "thelogbook-api-isolated"` e `entrypoint: "Sec1cOperator"`. L'autenticazione del canale al provider usa la credenziale Cloudflare **solo nel computer del custode**. Il file `cloudflare/sec1c-local-operator.jsonc` non dispone di route pubbliche, D1, preview o credenziali incorporate. L'API ordinaria resta in `worker.mjs`; solo la configurazione opt-in `cloudflare/api/wrangler.sec1c.jsonc` distribuisce il bundle alternativo senza nuove route. Identità e versione Worker vengono verificate tramite readback autenticato Cloudflare prima e dopo il campione. Una simulazione locale non è prova di compatibilità runtime né di provenienza; è richiesto un esito reale del binding.
-3. Dal clone Git `main` **pulito, esatto e aggiornato** sul computer del custode, con Node/npm e credenziale Cloudflare limitata ai Worker configurata **localmente**, eseguire prima `npm run sec1c:preflight`: solo letture di GitHub/Cloudflare, verifica del `Main Release Gate` e di CodeQL sullo SHA esatto, binding, versioni e isolamento. Per repository privati o limiti delle API GitHub, impostare `GH_TOKEN` **solo sul computer locale**; l'operatore non lo inoltra a Wrangler. Dopo il PASS, `npm run sec1c:run` esegue un deploy esplicitamente opt-in, apre Wrangler locale con binding remoto, prepara sessione e chiave pubblica nella RAM, aggiunge i quattro secret binding temporanei (flag per ultimo), controlla il readback, firma e invia una challenge entro 60 secondi, registra il solo campione cifrato insieme a identità/versione osservata e rimuove il flag e gli altri secret. Se `main` è invariato, ripristina il normale bundle API. Il risultato della prova **non equivale** al confronto offline. Richiede `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN` sul dispositivo, **mai in chat**. Il token deve permettere Worker Read/Edit e la **lettura delle Workers Routes della zona** per la verifica di isolamento; non sono necessarie autorizzazioni per scrivere D1, DNS, IAM o billing. Configurare il token solo sul computer custodito e dismetterlo dopo la prova se creato appositamente. Non salvare chiavi private dell'operatore o la KEK nel provider. Se la procedura si interrompe, avviare `npm run sec1c:cleanup` e verificare il readback: il TTL protegge il fail-closed, ma **non sostituisce** la pulizia. In caso di conflitto o errore non forzare alcun rollback su versioni concorrenti.
-4. Il custode trasferisce **solo challenge e prova non segreti** sul dispositivo isolato, verifica che la fonte sia quella attestata e avvia `node scripts/verify-cf05-sec1c-offline.mjs <challenge.json> <proof.json>` (equivalente allo script npm `sec1c:verify-offline`, registrato per la verifica dei file non orfani). La copia KEK viene inserita nella console locale con input nascosto; il programma restituisce **PASS/FAIL** senza pubblicarla. **I 60 secondi limitano solo l'emissione della prova nel Worker; la verifica offline di una prova già emessa può avvenire successivamente.** Non eseguire questo programma in CI, ChatGPT, browser, shell remota o su computer di terzi.
-5. Registrare esclusivamente esito tipizzato, data, SHA del verificatore, versione Worker osservata e limiti. Un PASS dimostra la corrispondenza **di quella copia** con la KEK usata per produrre **quel campione**, non RPO/RTO, custodia continuativa, recupero di dati D1 o GO salute. Un FAIL implica STOP, conservazione della copia e nessuna rotazione/sostituzione automatica del secret.
-
-**Limiti inderogabili:** niente nuovi endpoint pubblici, nuovi Worker di dominio, IAM, DNS, export/rotazione della KEK, account, dati sanitari, scritture D1/Recovery o stress Production. Non inviare token/KEK o i file di prova a ChatGPT/GitHub/CI. Prima della prima esecuzione serve CI exact-SHA e release del codice candidato verificata; la configurazione API ordinaria non abilita SEC-1C. Senza controlli provider completi o in caso di rollback dubbio, **STOP**; la disponibilità SEC-1B è già confermata e non va richiesta di nuovo senza motivo.
-
-Prima di C6, **non confondere il confronto KEK già dichiarato dal custode con il recupero documentale**: nessun canale SEC-1C o token è da attivare nuovamente senza fatti invalidanti. La dichiarazione copre la decisione del custode sulla copia, **non** la dimostrazione di un restore Production, dei pin di Recovery o della disponibilità di dati reali. Per il recupero documentale usare solo i campioni eventualmente autorizzati e i gate indipendenti descritti sotto; non anticipare scritture sanitarie per produrre un testimone.
-
-**Precondizioni per una richiesta di GO separata:**
+**Precondizioni per un eventuale collaudo autorizzato di recuperabilità documentale (SEC-1D, distinto da SEC-1C):**
 
 1. Identificare tramite readback autorizzato, senza valori segreti, Worker API
    Production, secret binding `secret_text`, D1 app, D1 Recovery, ledger,
@@ -376,7 +304,7 @@ eccessivi, accesso inatteso a dati reali, errore AEAD, output sensibile,
 impossibilità di distinguere errore da risposta persa o qualunque rischio
 per i record Production. Non ritentare creando un'altra ADK, modificando
 il secret live o facendo rollback Time Travel. Preservare l'originale,
-tenere chiuse le route fitness, annotare soltanto esito tipizzato e
+mantenere bloccati i percorsi non attestabili, annotare soltanto esito tipizzato e
 metadati non sensibili, tornare al PO per un nuovo GO. In mancanza della
 stessa copia originaria, **il codice non può ricostruire la KEK**.
 
@@ -404,7 +332,7 @@ Le fixture `cf08-independent-owner-fence.node.mjs` e `cf08-restore-preflight.nod
 - Verificare schema/ledger, integrità, isolamento, disponibilità delle chiavi, diritti, versioni e quote. Guasto, drift, perdita di prova o dati incoerenti bloccano riapertura, non autorizzano inizializzazione vuota.
 - Definire con il PO obiettivi di disponibilità e recuperabilità adeguati al rischio, capacità effettiva del provider, escalation e procedura di incidente; validare con fixture locali/CI e verifiche non distruttive autorizzate. Nessun Time Travel come rollback software. Una futura strategia che richieda immagini storiche necessita di una nuova decisione di prodotto e di un protocollo sicuro prima di qualunque operazione reale.
 
-## Continuità essenziale prima del cutover
+## Continuità essenziale e accettazione finale
 
 **Limite già dimostrato, non nuova regressione:** `CF-08 limitation: an intact older Recovery image can match the pin but lack a later irreversible denial` in `tests/cloudflare/cf08-independent-owner-fence.node.mjs` prova che una copia integra con la stessa generazione può perdere un deny successivo e superare il controllo del pin. Un pin firmato, i conteggi stabili e un readback riuscito non sono una prova di conservazione delle future decisioni. Non eliminare la regressione negativa né riaprire il rollback storico per aggirarla.
 
@@ -416,11 +344,9 @@ Le fixture `cf08-independent-owner-fence.node.mjs` e `cf08-restore-preflight.nod
 
 **Transizione app 0026 completata il 12/12/2026 (checkpoint, non procedura da rieseguire):** su mandato specifico PO è stata applicata solo `0026_stage_health_withdrawal.sql`, che sostituisce due trigger e mantiene il percorso di accodamento dal precedente Worker. Schema/ledger attestati 25/6 → 26/6 e conteggi invariati, Recovery open/2. [Prova e integrazione #1806](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7640299444). Il comando `node scripts/verify-sec3-d1-migration.mjs before-withdrawal` riguarda la baseline storica 25/6; `release` verifica 26/6. Il gate pin/binding resta distinto; future migrazioni richiedono un nuovo mandato specifico e i relativi pin e preflight.
 
-**Preflight 11/12/2026, sole letture:** UUID D1 distinti, EU, replica di lettura disabilitata, bookmark accessibili (non stampati); ledger 23/5 coerenti con il candidato, inventario 130/21 oggetti confrontato con le dichiarazioni delle migrazioni e le successive aggiunte di colonne (confronto sorgente/DDL, non `integrity_check` fisico). Audit Logs v2 Cloudflare consultati per le due risorse dal 29/11 fino alle 08:40 UTC dell'11/12, senza operazioni restore/delete/undelete osservate nelle pagine ottenute. Le voci `database.query` non attestano da sole l'assenza di mutazioni SQL; l'assenza di eventi non prova continuità futura. Il gate combinato di rilascio ha verificato `armed (recovery-d1-and-workers)` e la catena identity-only è riuscita; C3/C5 non sono per questo PASS.
+**Minimo privilegio:** il token account `thelogbook-d1-migrations` con D1 Write e il repository secret `CLOUDFLARE_D1_API_TOKEN` sono stati rimossi l'11/12 con mandato specifico e verifica. Non ricreare credenziali permanenti di scrittura: per migrazioni autorizzate usare credenziali limitate alla finestra, poi revocarle e rimuovere il secret dopo readback. Conservare i token Worker e D1 Read. I token utente non sono leggibili dal connettore. Audit mirato prima delle transizioni critiche e in caso di incidente; automazione aggiuntiva in E. La riduzione del privilegio non elimina il rischio di perdita silenziosa lato provider.
 
-**Minimo privilegio rilevante al divieto di restore:** l'11/12/2026, su autorizzazione specifica PO, è stato revocato il token account `thelogbook-d1-migrations` (unico ruolo `D1 Write` a livello account, che comprende anche il ripristino storico), dopo aver verificato la migrazione 0023 completata e l'assenza di workflow schema in corso o in coda. Readback Cloudflare: token assente, altri quattro token account invariati per ID/stato/policy, cinque versioni Worker attive invariate al 100%, ledger 23/5, Recovery open/2 e policy inattività enabled/2. Nessuna scrittura D1. Il workflow manuale schema usa `CLOUDFLARE_D1_API_TOKEN`, non il normale deploy né il gate combinato: il corrispondente repository secret GitHub è stato rimosso dal PO l'11/12/2026, con verifica nella console Actions Secrets: assente `CLOUDFLARE_D1_API_TOKEN`, presenti i tre secret Cloudflare ordinari. Non ricreare credenziali permanenti di scrittura: per future migrazioni predisporre credenziali limitate alla finestra autorizzata, con revoca e rimozione del secret dopo readback. Conservare i token Worker e D1 Read. I token a livello utente non sono leggibili dalla connessione corrente. Audit manuale sulle operazioni D1 prima delle transizioni critiche e in caso di incidente; automazione e hardening non indispensabili restano E. La riduzione del privilegio non elimina una perdita silenziosa lato provider.
-
-**Transizione SEC-3 completata (11/12/2026):** schema app 25 / Recovery 6, 135/26 oggetti conformi, FK pulite, Recovery open/2, un principal e nessun dato sanitario/erasure al readback. Migrazioni autorizzate e applicate una sola volta nella sequenza Recovery 0006, app 0024, app 0025; non ripeterle. Il gate `node scripts/verify-sec3-d1-migration.mjs release` verifica DDL e ledger completi prima del rilascio privato; il gate pin/binding resta distinto. La release #1802 è stata verificata in Production identity-only. Vedere [SEC-3](current-guide.md#sec-3--ciclo-consenso-rinnovato-integrato-e-distribuito). Nessuna nuova prova di recuperabilità storica o RPO zero.
+**Schema corrente:** SEC-3 e app 0026 già applicate; ledger attestato 26/6 prima del cutover. Il gate `node scripts/verify-sec3-d1-migration.mjs release` verifica DDL e ledger; pin/binding restano distinti. Non ripetere le migrazioni. Vedere [SEC-3](current-guide.md#sec-3--ciclo-consenso-rinnovato-integrato-e-distribuito).
 
 **Confronto delle decisioni correnti durante il triage:** con il pin indipendente e le credenziali di sola lettura già previste per la fase armed, eseguire `node scripts/check-cloudflare-recovery-phase-d1.mjs armed --review-decisions`. Usarlo prima della ripresa in avanti, quando i writer sono fermi o la loro quiescenza è già attestata. Il controllo confronta fino a 64 decisioni per D1 e ripete le letture. Per la salute confronta owner, revisione, epoca, fase e cutoff, compresi quelli finalizzati delle generazioni precedenti: una riaccettazione avanza il floor corrente senza eliminare le testimonianze delle revoche precedenti. Un cutoff non finalizzato senza il floor corrispondente resta incerto. Il confronto non costituisce una prova di un grant né di integrità storica completa. Per gli account distingue intento, richiesta accettata e presenza del deny dello stesso owner. La verifica del digest esatto resta al percorso di riconciliazione CF-06. L’output contiene solo conteggi, limite ed esito del confronto.
 
@@ -433,7 +359,7 @@ Un solo registro con testimonianza, un cutoff non confermato o una differenza di
 3. I flag riguardano nuove esecuzioni e non certificano la quiescenza. Un'eventuale transizione del registro a sealed per invalidare anche prove già emesse richiede autorizzazione specifica, incremento monotono della generazione, custodia indipendente del pin e readback; nessun restore, reset o ricostruzione automatica. Verificare tutte le versioni attive e i confini coinvolti, non aggirare il gate di rilascio strict durante una configurazione parziale. Preservare journal, ricevute, decisioni irrevocabili e prove dei provider, anche per operazioni già in volo.
 4. Riprendere soltanto dopo aver provato la continuità del dato corrente, riconciliato gli esiti incerti e, se necessario, attestato un nuovo pin monotono indipendente prima di riaprire i percorsi. Nessun semplice reset dei flag costituisce questa prova. I test sintetici dei guard e della propagazione della generazione coprono il comportamento applicativo; non attestano un arresto atomico tra servizi né la continuità contro perdita silenziosa nella stessa generazione. Nessuna prova distruttiva in Production.
 
-**Obiettivi da concordare col PO:** nessuna perdita tollerata delle decisioni irreversibili (obiettivo RPO 0, non attestazione di recuperabilità); nessuna promessa di recupero per dati cloud di cui non esiste prova corrente o copia supportata. Per guasti transitori riprendere appena provata la coerenza, senza un tempo garantito di ripristino in caso di perdita definitiva; fissare il target operativo RTO prima del GO. Il backup locale Recovery rimane differito in E; non considerare questa strategia una prova di RPO/RTO o una deroga ai gate C3/C5. Nessun nuovo servizio, costo o restore introdotto.
+**Obiettivi da concordare col PO:** nessuna perdita tollerata delle decisioni irreversibili (obiettivo RPO 0, non attestazione di recuperabilità); nessuna promessa di recupero per dati cloud di cui non esiste prova corrente o copia supportata. Per guasti transitori riprendere appena provata la coerenza, senza un tempo garantito di ripristino in caso di perdita definitiva; fissare il target operativo RTO per l'accettazione finale. Il backup locale Recovery rimane differito in E; non considerare questa strategia una prova di RPO/RTO o una deroga ai gate C3/C5. Nessun nuovo servizio, costo o restore introdotto.
 
 ## Matrice di esercitazione locale/CI (REST-2 e REST-4)
 
