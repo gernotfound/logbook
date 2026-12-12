@@ -5,6 +5,7 @@ import {
 } from '../auth/kindeCandidateClient';
 import { readBrowserValueStrict } from './browserStorage';
 import { createCloudflareReplicaTransport } from './cloudReplicaTransport';
+import { cancelCloudflareReplicaMutation } from './cloudReplicaMutationCancellation';
 import { resumeCloudflareReplicaRetirement, stageCloudflareReplicaRetirement } from './cloudReplicaRetirementRecovery';
 import { hydrateKindeCandidateArchive } from './kindeCandidateArchiveHydration';
 import { inspectKindeCandidateReplicaRegistry } from './kindeCandidateReplicaRegistry';
@@ -110,25 +111,46 @@ async function manageRetirement({ expected, stillCurrent, send, browserCookies, 
                 throw new KindeCandidateBoundaryError();
             }
 
-            const observation = await inspectKindeCandidateReplicaRegistry({
-                expected: principal, stillCurrent: scoped, send, browserCookies,
-            });
-            requireScoped();
-            if (observation.control.uid !== principal.uid
-                || observation.control.fenceEpoch !== principal.fenceEpoch
-                || observation.control.consentRevision !== principal.healthConsentRevision) {
-                throw new KindeCandidateBoundaryError();
-            }
-            const entry = observation.control.replicas[witness.slot];
-            if (!entry || entry.status !== 'active' || entry.replicaId !== witness.replicaId
-                || entry.generation !== witness.generation || entry.lastSeq !== witness.lastSeq
-                || entry.checkpointAtMs !== witness.checkpointAtMs || entry.leaseUntilMs !== witness.leaseUntilMs) {
-                throw new KindeCandidateBoundaryError();
+            const inspectTarget = async () => {
+                const observation = await inspectKindeCandidateReplicaRegistry({
+                    expected: principal, stillCurrent: scoped, send, browserCookies,
+                });
+                requireScoped();
+                const control = observation.control;
+                const entry = control.replicas[witness.slot];
+                if (control.uid !== principal.uid || control.fenceEpoch !== principal.fenceEpoch
+                    || control.consentRevision !== principal.healthConsentRevision
+                    || !entry || entry.status !== 'active' || entry.replicaId !== witness.replicaId
+                    || entry.generation !== witness.generation || entry.lastSeq !== witness.lastSeq
+                    || entry.checkpointAtMs !== witness.checkpointAtMs || entry.leaseUntilMs !== witness.leaseUntilMs) {
+                    throw new KindeCandidateBoundaryError();
+                }
+                return control;
+            };
+            let control = await inspectTarget();
+            const claim = local.cloudflareReplicaClaim;
+            if (claim) {
+                // A failed first claim may already be durable on the sixth
+                // browser. Retirement and claim must not coexist. The user
+                // confirmed this cancellation with the selected retirement;
+                // only the primary's proof of non-commit permits proceeding.
+                if (local.replica !== null || claim.currentReplica !== null
+                    || claim.expectedFenceEpoch !== principal.fenceEpoch
+                    || claim.consentRevision !== principal.healthConsentRevision
+                    || local.guestKindeReconciliationBatch || (local.guestKindeImport && !local.guestKindeCompletion)
+                    || local.cloudIntegrityFence || local.cloudflareDelivery) throw new KindeCandidateBoundaryError();
+                const outcome = await cancelCloudflareReplicaMutation(owner, claim.mutationId,
+                    createCloudflareReplicaTransport(send), fence.csrfToken, scoped);
+                requireScoped();
+                if (outcome !== 'cancelled') return 'reconciliation-required';
+                // Cancellation advances the primary revision. The exact
+                // confirmed target must still match a fresh observation.
+                control = await inspectTarget();
             }
             const priorToStage = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
             requireScoped();
             verify(priorToStage, principal, before.legalConsent);
-            await stageCloudflareReplicaRetirement(owner, observation.control, witness, scoped, {
+            await stageCloudflareReplicaRetirement(owner, control, witness, scoped, {
                 lastSeq: witness.lastSeq, checkpointAtMs: witness.checkpointAtMs,
                 leaseUntilMs: witness.leaseUntilMs,
             });

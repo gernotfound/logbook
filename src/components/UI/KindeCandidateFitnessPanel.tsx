@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
+import { CloudReplicaCapacityError, CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
+import { KindeCandidateReplicaRegistryPanel } from './KindeCandidateReplicaRegistryPanel';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
 import { KindeCandidateBiometry } from '../Data/KindeCandidateBiometry';
 import { KindeCandidateMeasurementTabs } from '../Data/KindeCandidateMeasurements';
@@ -51,7 +54,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     onResumeAutoOpen?: () => void;
 }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
-    const [failed, setFailed] = useState(false);
+    const [failed, setFailed] = useState<false | 'capacity' | 'rate-limited' | 'archive'>(false);
+    const [showReplicaRecovery, setShowReplicaRecovery] = useState(false);
     const attempted = useRef(false);
     const [openingAttempted, setOpeningAttempted] = useState(false);
     const [section, setSection] = useState<Section>(() => isSection(startupTab) ? startupTab : 'home');
@@ -121,7 +125,15 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     };
     const run = useCallback((action: () => Promise<void>) => {
         setFailed(false);
-        void action().catch(() => setFailed(true));
+        setShowReplicaRecovery(false);
+        void action().catch(error => {
+            if (error instanceof CloudReplicaCapacityError) {
+                setFailed('capacity');
+                setShowReplicaRecovery(true);
+            } else if ((error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
+                && error.status === 429) setFailed('rate-limited');
+            else setFailed('archive');
+        });
     }, []);
 
     // This panel is mounted only behind the verified consent and guest-transfer
@@ -177,6 +189,22 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const startingAutomatically = autoOpenDiary && !openingAttempted && !session.busy
         && navigator.onLine && document.visibilityState !== 'hidden';
 
+    // Keep recovery mounted across session.busy: registry actions suspend the
+    // realm, but their verified result must survive until the user can retry.
+    if (showReplicaRecovery) return (
+        <section aria-label="Accesso al diario">
+            {failed === 'capacity' ? <p role="alert">Hai raggiunto il limite di cinque registrazioni di sincronizzazione del tuo account. Rimuovi una registrazione che non utilizzi più per accedere da questo browser.</p>
+                : <p>Controlla le registrazioni del tuo account. Un archivio non verificato non dimostra che il limite sia stato raggiunto.</p>}
+            <KindeCandidateReplicaRegistryPanel session={session} entryRecovery />
+            <button type="button" className="btn btn-primary" disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>
+            <button type="button" className="btn" disabled={session.busy} onClick={() => {
+                setShowReplicaRecovery(false);
+                setFailed(false);
+                closeDiary();
+                setSettingsOpen(true);
+            }}>Torna alla gestione account</button>
+        </section>
+    );
     const appVisible = phase === 'ready' || showSettings;
     return (
         <section id={appVisible ? 'app-container' : undefined}
@@ -304,7 +332,12 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                 </div>
             )}
             {(failed || phase === 'unavailable') && (
-                <p role="alert">Impossibile verificare l’archivio. Riprova dopo aver verificato la sessione.</p>
+                <>
+                    <p role="alert">{failed === 'rate-limited'
+                        ? 'Troppe richieste di verifica. Attendi prima di riprovare ad aprire il diario.'
+                        : 'Impossibile verificare l’archivio. Riprova dopo aver verificato la sessione.'}</p>
+                    <button type="button" className="btn" disabled={session.busy} onClick={() => setShowReplicaRecovery(true)}>Gestisci registrazioni di sincronizzazione</button>
+                </>
             )}
         </section>
     );
