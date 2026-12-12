@@ -1,6 +1,6 @@
 # CF-01 / ADR-2 — confini di fiducia e modello delle minacce Cloudflare
 
-**Stato:** decisione architetturale per i componenti *candidati* Workers/D1. È una matrice di responsabilità, **non** un collaudo del percorso fitness pubblico, una certificazione privacy o un GO. Le autorizzazioni effettive restano nel codice trusted, nei vincoli SQL e nel provider. [ADR-1](kinde-owner-identity.md) definisce l'UID Kinde; [#1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa per ADR-1…4**; le verifiche di implementazione, provider e GO restano nella [checklist unica #1063](https://github.com/gernotfound/logbook/issues/1063).
+**Stato:** decisione architetturale per i componenti Workers/D1 del percorso pubblico v2. È una matrice di responsabilità, **non** un collaudo del percorso fitness pubblico, una certificazione privacy o un GO. Le autorizzazioni effettive restano nel codice trusted, nei vincoli SQL e nel provider. [ADR-1](kinde-owner-identity.md) definisce l'UID Kinde; [#1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa per ADR-1…4**; le verifiche residue di implementazione, provider e accettazione restano nella [checklist unica #1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Fonti:** [AGENTS](../../AGENTS.md), [account](../../.agents/rules/account-lifecycle.md), [storage e sync](../../.agents/rules/storage-and-sync.md), [cifratura](../../.agents/rules/secure-storage.md), [consenso](../../.agents/rules/health-consent.md), [servizi](../../.agents/rules/external-services.md). La matrice mappa [gateway](../../cloudflare/auth-proxy.mjs), [policy route](../../cloudflare/api-route-policy.mjs), [Auth Gate](../../cloudflare/auth/session-gate.mjs), [API privata](../../cloudflare/api/worker.mjs) e [migrazioni D1](../../cloudflare/api/migrations/).
 
@@ -48,7 +48,7 @@ D1 è accessibile solo ai Worker. Il controllo per ciascun percorso deve trovars
 
 ## Minacce, protezioni attuali e limiti
 
-| Minaccia / causa | Protezione candidata ispezionata | Residuo da verificare prima del GO |
+| Minaccia / causa | Protezione candidata ispezionata | Residuo per l'accettazione finale |
 | --- | --- | --- |
 | Impersonificazione, login replay, CSRF, session fixation | PKCE/state/nonce e JWT verificati nel Worker Kinde; cookie random hashati; Auth Gate e SQL con expiry/epoch; origine/metodo e allowlist al gateway | Tenant email/password/Google, linking, reset/reauth e comportamento browser reali [autenticazione Kinde (#1063)](https://github.com/gernotfound/logbook/issues/1063) |
 | XSS, furto del profilo o chiave device | Vault AEAD device owner-scoped, ADK non persistita dal browser, chiavi device/cloud indipendenti | Nessuna promessa di E2EE; un codice malevolo same-origin e la perdita totale del profilo non sono mitigati da una chiave nello stesso profilo [consenso e chiavi (#1063)](https://github.com/gernotfound/logbook/issues/1063) |

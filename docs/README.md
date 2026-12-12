@@ -43,9 +43,9 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | Documento | Stato | Per quale attività |
 |---|---|---|
 | [Archivio locale cifrato](architecture/secure-local-archive-design.md) | Specifica approvata e rilasciata; smoke reali separati | Cifratura, migrazione, recovery, modello di minaccia |
-| [ADR-1: identità stabile Kinde](architecture/kinde-owner-identity.md) | Decisione tecnica adottata nei candidati Workers/D1; gate fitness aperti | UID per owner, sessioni, cifratura e cancellazione account |
-| [ADR-2: confini di fiducia Cloudflare](architecture/cloudflare-trust-boundaries.md) | Matrice architetturale del candidato; prove runtime e GO ancora aperti | Autorizzazioni Worker/SQL, crypto, recovery e minacce |
-| [ADR-3: contratti e compatibilità Cloudflare](architecture/cloudflare-contract-evolution.md) | Decisione di evoluzione della baseline candidata; GO ancora aperto | Versioni, sessione, DTO, ACK, expand/contract e rollback sicuro |
+| [ADR-1: identità stabile Kinde](architecture/kinde-owner-identity.md) | Decisione adottata nel percorso pubblico v2; collaudo residuo | UID per owner, sessioni, cifratura e cancellazione account |
+| [ADR-2: confini di fiducia Cloudflare](architecture/cloudflare-trust-boundaries.md) | Matrice dei confini correnti; accettazione runtime parziale | Autorizzazioni Worker/SQL, crypto, recovery e minacce |
+| [ADR-3: contratti e compatibilità Cloudflare](architecture/cloudflare-contract-evolution.md) | Contratto di evoluzione della baseline pubblica | Versioni, sessione, DTO, ACK, expand/contract e rollback sicuro |
 | [ADR-4: separazione dominio/provider](architecture/cloudflare-provider-seams.md) | Mappa dei confini architetturali | Adapter, chiamanti, condizioni per la rimozione sicura |
 
 ## Operazioni e configurazioni esterne
@@ -58,16 +58,16 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery (#1063) |
 | [Continuità e Recovery D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove; rollback storico D1 ritirato | Custodia chiavi, continuità e registro Recovery (#1063) |
 | [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida con matrice G52–G56: test Chromium con due build dello stesso candidato, WebKit simulato; collaudi Safari/iOS fisici separati | UI pubblica/candidata, PWA update, accessibilità, browser e multi-dispositivo |
-| [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Piano e condizioni di apertura del registro; non autorizzazione al rilascio | Preflight CF-03/08 e arresto sicuro |
-| [Riconciliazione erasure CF-06](operations/cf06-deletion-receipt-and-reconciliation.md) | Preflight aggiornato al ledger 23/5; nessun GO per cancellazioni live | Ricevute, retry e recupero dopo errori |
+| [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Registro già armed; controlli e procedura di incidente, non ripetere apertura | Preflight CF-03/08 e arresto sicuro |
+| [Riconciliazione erasure CF-06](operations/cf06-deletion-receipt-and-reconciliation.md) | Runner e cron configurati, ledger 26/6 attestato; prove reali residue | Ricevute, retry e recupero dopo errori |
 
 ## Privacy, dati salute e accesso di utenti esterni
 
-La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il catalogo completo: il [pacchetto compliance](compliance/README.md#documenti) indicizza anche istruttoria sulle basi giuridiche, valutazione DPIA estesa, due diligence DPA, presidio privacy e confronto informative/runtime. Il pacchetto distingue l'uso personale del progetto dalla prevista apertura gratuita ad altri utenti maggiorenni. **Il gate per l'accesso di utenti esterni con dati reali è ancora NO-GO**, anche senza accordi commerciali: prima dell'apertura restano da chiudere le verifiche tecniche, privacy e legali indicate nel dossier. Il pacchetto **non certifica conformità GDPR** e richiede revisione professionale.
+La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il catalogo completo: il [pacchetto compliance](compliance/README.md#documenti) indicizza anche istruttoria sulle basi giuridiche, valutazione DPIA estesa, due diligence DPA, presidio privacy e confronto informative/runtime. Il pacchetto distingue l'uso personale del progetto dalla prevista apertura gratuita ad altri utenti maggiorenni. **Il cutover tecnico pubblico è avvenuto; il trattamento di dati reali di terzi e l'accettazione finale non sono per questo autorizzati.** La revisione legale è separata dalla #1063 e il dossier non è una lista di lavori di migrazione. Il pacchetto **non certifica conformità GDPR** e richiede revisione professionale.
 
 | Documento | Stato | Per quale attività |
 |---|---|---|
-| [Pacchetto compliance / utenti esterni](compliance/README.md) | Gate pre-utenti esterni NO-GO | Requisiti tecnici, privacy e legali prima di qualsiasi apertura a terzi |
+| [Pacchetto compliance / utenti esterni](compliance/README.md) | Dossier da sottoporre a revisione professionale | Requisiti per trattamento reale di terzi, non nuovo cutover tecnico |
 | [Ruolo privacy del gestore e dei fornitori](compliance/controller-role-decision.md) | Valutazione da validare | Finalità, ruoli e fornitori tecnici |
 | [Procedura diritti interessati](compliance/data-subject-rights-procedure.md) | Procedura interna da completare | Accesso, portabilità, rettifica, cancellazione |
 | [Screening DPIA](compliance/dpia-screening-template.md) | Template da completare | Screening dei rischi e decisione DPIA |

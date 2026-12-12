@@ -273,13 +273,10 @@ la preflight di trasferimento mantiene il consenso trusted obbligatorio.
 Sessioni cambiate, cookie CSRF, sorgente obsoleta, prenotazioni scadute e
 risposte anomale falliscono senza adottare né eliminare il guest.
 
-**Gate guest→account — checkpoint storico v2.899.0; oggi montato in modalità fitness:**
+**Gate guest→account montato in modalità fitness:**
 `GuestKindeTransitionGate` conserva la schermata di blocco se non
 riceve una configurazione esplicita `candidateIssuerOrigin` fidata.
-Solo un chiamante candidato può montare via import lazy
-`KindeCandidateGuestTransitionGate`: **questo checkpoint v2.899.0 è superato
-per la scelta di accesso**. La UI del trasferimento (decisione 03/12)
-espone solo «Crea un account» e avvia `register` con controllo del vault
+Il chiamante autorizzato monta via import lazy `KindeCandidateGuestTransitionGate`. La UI del trasferimento espone solo la nuova registrazione e avvia `register` con controllo del vault
 e della prenotazione; non consente login/import verso account già presenti.
 Il callback è verificato nella scheda originaria senza adottare dati,
 e il Worker richiede ammissione iniziale di un nuovo principal
@@ -1462,8 +1459,7 @@ operazioni in corso. Questi eventi non sono una prova atomica di assenza di
 writer nella scheda vecchia. Lo stato locale cifrato, il journal e un nuovo
 readback D1 restano le sole evidenze dell'eventuale importazione completa.
 
-**Checkpoint storico del candidato #1668 prima della migrazione 0023 (04/12):** il
-nuovo `kinde_guest_registration_bindings` in D1 applicativa associa
+**Contratto SQL di ammissione guest:** il `kinde_guest_registration_bindings` in D1 applicativa associa
 immutabilmente `uid` e digest `new-principal-guest:v2`. Una transazione
 `D1DatabaseSession.batch` con FK differita inserisce prima questa
 ammissione solo quando il principal non esiste, poi il principal con lo
@@ -1479,13 +1475,12 @@ o `disabled`, ma un trigger sullo stato terminale `deleted` elimina
 il digest pseudonimo insieme alla cancellazione definitiva dell'account;
 questa pulizia non conferisce accesso né riabilita login o guest.
 
-Per integrare e distribuire #1668 era obbligatoria una **migrazione SQL 0023 Production esplicitamente autorizzata e verificata 22→23** prima del codice che legge la nuova tabella. Tale gate è stato soddisfatto tramite il [workflow SQL #47307825335](https://github.com/gernotfound/logbook/actions/runs/47307825335), con readback applicativo 23/23 e Recovery 5/5; la [PR #1668](https://github.com/gernotfound/logbook/pull/1668) è poi stata integrata e distribuita come codice candidato. Il readback del **04/12/2026** riconferma `0023_guest_registration_recovery.sql` quale ultima migrazione nella D1 applicativa. **Non rieseguire la 0023**, né trattare un deploy applicativo come un'operazione SQL.
-Nel candidato #1668 il caso del callback che ha emesso la **sessione** ma i
+La migration 0023 è già applicata; non rieseguirla. Il ledger/schema corrente è nel gate release e nella guida operativa. Nel percorso corrente il caso del callback che ha emesso la **sessione** ma i
 cui cookie sono andati perduti è gestito con una nuova verifica OIDC/PKCE e
 rotazione atomica della sola sessione guest ancora attiva, vincolata al
 medesimo owner, epoch e intento immutabile. I vecchi cookie vengono invalidati.
-La protezione contro la perdita dei cookie è verificata con fixture SQLite sintetiche, **non** con una prova live del callback interrotto su Production. Rimangono aperti il collaudo browser/provider di questo recupero, la continuità PWA, il percorso fitness D1 e Safari. Il guest resta conservato: **nessun GO fitness**.
+La protezione contro la perdita dei cookie è verificata con fixture SQLite sintetiche, **non** con una prova live del callback interrotto su Production. Rimangono da attestare il recupero su browser/provider, continuità PWA e Safari fisico. Il guest resta conservato.
 
-Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.
+Il collegamento pubblico guest→Kinde richiede: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest. Il collaudo pubblico non distruttivo già autorizzato usa dati fittizi dopo preflight tecnico; mantenere i permessi specifici per ogni operazione protetta. Non ripetere il cutover.
 
 **SEC-3 integrato nel percorso fitness:** `/v1/consent/reaccept` richiede sessione verificata, CSRF, ammissione e terminale pari esatto. La risposta `reauthentication-required` invalida la vecchia sessione; non è una prova active. Lo status con nuova autenticazione riconcilia il witness indipendente, sotto lo stesso pin e con ammissione corrente. Le generazioni dispari successive possono essere revocate anche prima della promozione del witness (solo blocked). Il client candidato presenta una nuova accettazione esplicita, reautentica dopo il commit (refresh identity, nessun replay) e richiede preparazione esplicita del dispositivo prima di montare il nuovo fitness. Il marker della generazione successiva è pubblicato sotto il lock archivio soltanto dopo purge verificato, prima di rimuovere il marker di revoca. Il vecchio realm non può tornare scrivibile; un errore mantiene il blocco e permette ripresa esplicita. Il selettore pubblico fitness non sostituisce le prove di nuova generazione.

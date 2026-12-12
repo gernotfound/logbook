@@ -6,54 +6,28 @@
 
 **Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [Ciclo account](../../.agents/rules/account-lifecycle.md), [Auth candidate](../../.agents/rules/account-kinde-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
 
-## Stato verificato il 04/12/2026 — ingresso Kinde identity-only
+## Confine pubblico corrente
 
-Il bootstrap `src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`. `cloudflare/auth-proxy.mjs` inoltra le route Kinde di avvio, registrazione, callback, sessione e logout al Worker HTTP privato tramite `KINDE_HTTP`, con `AUTH_GATE` privato. Il frontend distribuito possiede i binding `KINDE_HTTP` e `D1_API` (readback Cloudflare 04/12); il gateway restituisce comunque **404 per tutte le route fitness D1 pubbliche**. Il ledger applicativo letto sul provider è **23/23**, Recovery **5/5**; il solo ledger non dimostra l'attivazione di consenso, ADK, erasure o fitness. Il GO sanitario resta separato.
+Il bootstrap monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`; il gateway inoltra le route Kinde attraverso `KINDE_HTTP` e le route D1 ammesse attraverso `D1_API`, con `AUTH_GATE` privato. Modalità pubblica fitness v2 dal 12/12; identity nega fitness. Ledger/schema 26/6 attestati prima del cutover, Recovery armed; non ripetere migrazioni, provisioning o apertura. Provider e prove residue: [guida operativa](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
-**Come leggere il seguito:** i capitoli sottostanti descrivono incrementi iniziali successivi della migrazione, conservati per i contratti/failure path. Le frasi «not mounted», «not deployed», «no binding» e analoghe sono **storiche**, non prescrizioni né affermazioni sul runtime attuale. Le prove correnti appartengono a codice, provider, [guida operativa](../../docs/operations/current-guide.md) e [issue #1063](https://github.com/gernotfound/logbook/issues/1063).
-
-## CF-03 private session gate candidate (not activated)
-
-> **Checkpoint di implementazione iniziale, non stato corrente.** Le affermazioni su route, binding e migrazioni non ancora presenti valgono alla data dell'incremento qui descritto. Per l'ingresso attualmente montato vedere la sezione di stato qui sopra.
+## CF-03 private session gate
 
 Migration `0003_auth_session_gate.sql` adds owner-scoped Auth principals and only
 SHA-256 hashes of 32-byte random session/CSRF tokens. This schema is a **fresh-start baseline**, not an account migration. Verify the applied ledger on the current provider.
 
-`cloudflare/auth/session-gate.mjs` answers only
-`POST https://auth-gate.internal/__internal/authorize` over an internal
-service binding. The local-only Wrangler configs bind the D1 replica candidate
-to this private Worker; neither config exposes the gate on workers.dev or a
-custom route. The gate rejects any missing configuration, external route,
-invalid/duplicated cookie, expired/revoked session, unverified or disabled
-account, stale account epoch, missing/withdrawn consent and unmatched D1
-fence. The second SQL fence inside protected reads and write batches also
-requires the actual active subject and immutable revision-1 acceptance,
-so removing the acceptance after the private gate cannot authorize a
-ciphertext read, mutation, or historical receipt. Future reacceptance must
-update both the gate and this SQL predicate together. It performs one primary SQL read joining session, principal and
+`cloudflare/auth/session-gate.mjs` accepts only internal POSTs on its exact origin: `/__internal/authorize` and admission witnesses selected by `api-route-policy.mjs`. The public v2 path uses `/__internal/fitness-authorize`; the pilot witness is retained only for private fixture/limited-mode contracts, not public admission. The gate must not be exposed directly on workers.dev or a custom route. It rejects missing configuration, invalid/duplicated cookie, expired/revoked session, disabled account and stale account epoch; fitness additionally requires verified email, active current consent and exact primary/Recovery fence. Identity-only rights, withdrawal and logout follow the distinct route policy and must not lose their permission solely because health consent was withdrawn or email verification changed. The second SQL fence inside protected reads and write batches also
+requires the actual active subject, current odd revision, matching immutable acceptance and preceding erased barrier. Removing the acceptance after the private gate cannot authorize a ciphertext read, mutation or historical receipt. SEC-3 supports subsequent generations; never restore a fixed revision-1 predicate. It performs one primary SQL read joining session, principal and
 consent, and validates a session-bound CSRF header on mutations. An
 approximate Cloudflare rate-limit binding must approve before the D1 query,
 otherwise no trusted claim is returned. Rate limiting is per-session and
 per-location; global anonymous flood defense, password/email/Google antiabuse
 and Free quota measurements remain CF-00/07 requirements.
 
-**No account-creation, password verification, Google OAuth, email verification,
-session issuance, token refresh, consent provisioning or key delivery exists
-in this increment.** Only the future trusted Auth service may mint/revoke
-sessions and synchronize `auth_epoch` with `sync_subjects.fence_epoch`.
-Never seed a synthetic session in a deployed service or treat this gate's
-unit tests as real authentication. The current Kinde identity-only route is distinct from public fitness availability.
-Production integration needs authenticated issuer, verified consent, logout
-and session revocation/recovery, edge abuse controls and runtime tests.
+Only the trusted Kinde flow may mint/revoke sessions and synchronize `auth_epoch` with `sync_subjects.fence_epoch`. Never seed synthetic sessions in Production or treat tests as real authentication. Session/consent/logout, recovery, edge abuse controls and runtime verification remain distinct.
 
+## CF-03 trusted session issuance (private helper)
 
-## CF-03 trusted session issuance candidate (not a login endpoint)
-
-> **Checkpoint storico della helper privata**, non una descrizione del wiring pubblico successivo. Il helper non autentica un UID fornito dal browser.
-
-`cloudflare/auth/session-issuer.mjs` is a private helper for the future
-password/Google handler **after** it verifies credentials and verified-email
-ownership. It does not authenticate the supplied UID and therefore **MUST
+`cloudflare/auth/session-issuer.mjs` is a private helper used by the trusted Kinde flow **after** verified identity proof. It does not authenticate the supplied UID and therefore **MUST
 NEVER** be exposed as a public route or invoked from a user-provided UID.
 A single conditional D1 `INSERT ... SELECT` requires an active,
 email-verified principal and copies its current `auth_epoch` atomically;
@@ -68,25 +42,17 @@ stored in a `__Host-logbook_csrf` host-only Secure/Lax cookie readable by
 the same-origin PWA for `X-CSRF-Token`. D1 contains only SHA-256 token hashes.
 The companion cookie survives reload and works across same-origin tabs,
 without persisting the HttpOnly session token in JavaScript or IndexedDB.
-Future logout and recovery must clear **both** cookies, preserve local
+Logout and recovery must clear **both** cookies, preserve local
 pending journal, and verify server revocation/epoch. The returned `setCookies`
 are for the trusted Auth response only; never log, echo or cache them.
 
 Issuance is possible before the first health consent, but the separate
 `AUTH_GATE` still blocks every sync operation until the trusted consent
-record is active. No code yet verifies actual password/Google credentials,
-reissues login tokens, rotates sessions, provides first consent, or maps a
-real signup result to `auth_principals`. The Node/SQLite tests are
-synthetic and cannot validate provider CPU, OAuth or email delivery.
+record is active. Kinde OAuth is wired; Node/SQLite tests do not validate provider CPU, OAuth or email delivery.
 
-## CF-03 trusted OAuth candidate (not mounted)
+## CF-03 trusted OAuth
 
-> **Checkpoint storico precedente al montaggio Kinde identity-only**: i divieti di esposizione qui sotto si riferiscono al codice incompleto di quell'incremento, non alla route Kinde verificata oggi.
-
-`cloudflare/auth/kinde-oauth-flow.mjs` contains an isolated server-only
-start/callback pair using Kinde Authorization Code + S256 PKCE. `POST /api/auth/kinde/start`
-was **not yet routed at that checkpoint**; the companion `GET /api/auth/kinde/callback`
-was then only a candidate callback path, not an allowed URL configured at Kinde.
+`cloudflare/auth/kinde-oauth-flow.mjs` contains the server-only start/callback pair using Kinde Authorization Code + S256 PKCE. The first-party gateway routes `POST /api/auth/kinde/start` and `GET /api/auth/kinde/callback`; verify tenant callbacks independently.
 The start request requires a same-origin `Origin` and an injected trusted
 abuse limiter. D1 migration `0008_kinde_oauth_attempts.sql` stores only
 a hash of the state, a browser-binding cookie hash, and short-lived
@@ -101,28 +67,15 @@ The state is intentionally **not retryable** on token-provider timeout,
 signature failure or ambiguous response. A crashed callback can leave a
 short-lived unused principal/session, never an authorized response. Browser
 binding is reused across concurrent tabs. The start handler prunes at most
-16 expired attempts before each new state; independent low-traffic retention
-and provider-side operational checks are still required before deployment. Perimeter rate limits, Kinde API
-audience registration, PKCE with confidential client verified on the actual
-tenant, provider credentials, live browser session/CSRF lifecycle, account
-linking, multi-device, Safari and Free quotas remain **NO-GO**. Do not add
-this module to `auth-proxy.mjs` or the published frontend until
-the missing gates are satisfied. No provider/Production migration has been
-applied here.
+16 expired attempts before each new state; independent low-traffic retention remains to be verified. Perimeter rate limits, audience, confidential client/PKCE, actual tenant lifecycle, account linking, multi-device, Safari and Free quota need separate evidence; do not reinstall the existing gateway.
 
-
-## CF-03 candidate HTTP bridge (not routed; branch increment)
-
-> **Checkpoint storico prima dell'integrazione HTTP Kinde.** Il routing identity-only è stato successivamente collegato; la pubblicazione delle route fitness rimane vietata.
+## CF-03 HTTP bridge
 
 `cloudflare/auth/kinde-http-worker.mjs` composes the already-tested
 Kinde code+PKCE exchange with a same-origin HTTP boundary and the existing
-D1 session/CSRF gate. At this early checkpoint, this module had **no** published route or service
-binding on `thelogbook-frontend`. The current Kinde identity-only routes are
-wired through the frontend; do not infer fitness availability or authorization
-from that integration.
+D1 session/CSRF gate. The gateway is wired through the private binding; the session does not itself grant fitness.
 
-Candidate endpoints (same HTTPS origin as the PWA):
+Core endpoints (same HTTPS origin as the PWA; complete allowlist in gateway/policy):
 - `POST /api/auth/kinde/start` (navigation, no body; Origin and
   Fetch Metadata checked). Returns 303 to Kinde hosted login and sets a
   host-only HttpOnly browser-binding cookie.
@@ -151,8 +104,7 @@ Tests in `cf03-kinde-http-worker.node.mjs` traverse signed
 OIDC/PKCE -> stored D1 principal/session -> private gate -> session status
 -> CSRF-protected logout, plus failures. This does not validate the
 Kinde tenant, a deployed Worker, mobile Safari, or the production frontend
-lifecycle. Before public mounting: register Kinde API Audience and authorize
-the Back-end web application to request it; verify exact callback URL and
+lifecycle. For acceptance, verify Kinde API Audience and the Back-end web application authorization, exact callback URL and
 confidential client+PKCE, password≥15 including reset, email verification,
 Google, account linking, Kinde SSO logout, session concurrency and revocation,
 device vault, consent/erasure, provider CPU/Free and privacy.

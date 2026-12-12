@@ -18,10 +18,10 @@ does not change status when a later account-erasure denial is inserted. Both
 query** as the withdrawn floor and terminal cutoff. An account decision
 supersedes rights-only retrieval even with a still-valid restored app session,
 original acceptance, pending health-erasure job and wrapped ADK. This remains
-a candidate-only private API, not a Public fitness release.
+a private API behind the first-party v2 gateway, not an independent authorization or proof of terminal erasure.
 
 
-## CF-05 rights-only encrypted document read (candidate, not publicly deployed)
+## CF-05 rights-only encrypted document read
 
 `POST /v1/rights/scan` is deliberately separate from the active-fitness
 `/v1/sync/scan` endpoint. After the original consent is withdrawn, an
@@ -39,12 +39,10 @@ existing ADK with purpose `rights-export`, reads every revision-pinned page,
 authenticates every document with owner/path-bound AEAD, and delivers only a
 complete checkpoint to an explicit consumer before zeroing ADK bytes. It does
 not authorize sync, mutate IndexedDB, create or adopt an owner, or install a
-fitness vault. A **separate candidate-only** `prepareKindeCandidateRightsJson`
+fitness vault. A separate `prepareKindeCandidateRightsJson`
 formats the authenticated checkpoint as a downloadable rights JSON;
 `KindeCandidateRightsPanel` requires an explicit browser gesture to request
-the download. This JSON is not a restorable backup; the candidate panel
-remains unmounted in the public identity-only app. Device-only edits and
-drafts cannot be recovered from the cloud. The public frontend already has the private `D1_API` service binding (Cloudflare readback 04/12/2026), but the public gateway still returns 404 for fitness routes; E2E/provider/browser release gates still apply.
+the download. This JSON is not a restorable backup; the panel is mounted in fitness mode under the rights-only guard. Device-only edits and drafts cannot be recovered from the cloud. Actual tenant/browser lifecycle still requires acceptance evidence.
 
 ## Candidate CF-03/04: cloud-key precondition and Kinde read boundary
 
@@ -89,7 +87,7 @@ Kinde tenant or deployed HTTP endpoint. Do not configure a public route,
 cloud KEK or real health data based on synthetic CI success.
 
 
-This is a candidate API, **not an enabled public fitness route**. The device vault and IndexedDB journal remain the local persistence boundary.
+This API is private; only allowlisted routes are reachable through the first-party fitness v2 gateway. The device vault and IndexedDB journal remain the local persistence boundary.
 
 - Schema: migrations/0001_encrypted_replica.sql through
   migrations/0011_integer_cloud_key_clock.sql. Remote isolated D1 schema
@@ -257,7 +255,7 @@ This is a candidate API, **not an enabled public fitness route**. The device vau
   reject revision and replica sequence regressions. POST /v1/sync/commit atomically
   advances a guarded replica, up to eight documents and a receipt;
   POST /v1/sync/receipt retrieves the content-bound receipt.
-- POST /v1/sync/commit/status is a **candidate-only** small-body, CSRF-gated
+- POST /v1/sync/commit/status is a small-body, CSRF-gated
   primary SQL read. The SAME SELECT checks account revision and the original
   batch receipt under the current session/owner/consent/fence. Absence of a
   receipt at the expected revision is `inconclusive`; only a later revision
@@ -266,7 +264,7 @@ This is a candidate API, **not an enabled public fitness route**. The device vau
   ACK: the client must still validate the exact `/receipt` before local
   acknowledgement. The candidate can restage only a proven uncommitted batch
   after a complete AEAD scan, two stable control reads and one atomic local
-  intent replacement, but it is NOT wired to the active PWA.
+  intent replacement; the fitness bootstrap uses this recovery boundary.
 - The client must verify AEAD and perform Protocol 3 merge **before** commit.
   The shared `cloudMergeEngine.ts` is shared with the D1
   candidate (`cloudReplicaCommit.ts`); each D1 write binds
@@ -276,10 +274,7 @@ This is a candidate API, **not an enabled public fitness route**. The device vau
   checkpoint is computed from a complete AEAD-verified scan; the server also
   compares the submitted clock with JSON1 aggregation of public `_sync.clock`
   metadata, **not** with encrypted private health/candidate fields. This does
-  not prove the client actually decrypted every document. Local replica
-  adoption and the D1 journal ACK are not wired into the **application runtime**;
-  the isolated candidate stages and acknowledges only in tests.
-  The isolated client candidate stores the **exact ciphertext, nonce, batch ID
+  not prove the client actually decrypted every document. Local replica adoption and journal delivery are integrated in the account bootstrap; the client stores the **exact ciphertext, nonce, batch ID
   and delivered causal prefix** into the owner-encrypted IndexedDB envelope
   before any D1 commit. On a lost response, it replays these same bytes and
   acknowledges only a content-bound receipt. The receipt and journal prefix
@@ -287,7 +282,7 @@ This is a candidate API, **not an enabled public fitness route**. The device vau
   local edits remain pending. No second writer is introduced.
   Public writer/HTTP replica objects contain only slot, replicaId and
   generation; never spread local lease/checkpoint timestamps into strict Zod
-  or AEAD metadata. No real Auth/ADK or D1 cloud activation is wired yet.
+  or AEAD metadata. The public v2 path requires trusted Auth/ADK and consent.
   A rejected/stale CAS requires a fresh read and merge. Receipt replay requires
   the same immutable sealed bytes, batch ID and SHA-256 receipt digest; it never
   infers success from a timeout. Full checkpoint, account-key transport and consent/erasure flows
@@ -298,29 +293,24 @@ This is a candidate API, **not an enabled public fitness route**. The device vau
   The API allows up to eight 950 KB ciphertext envelopes per request plus
   bounded JSON overhead; this does NOT establish that an 8-envelope canonical
   hash/parse fits the Workers Free **10 ms CPU** limit. Benchmark on real
-  provider Free and design bounded recovery before release.
-- Migration 0002 fences reused replica identities against the immutable
-  mutation ledger even after their original slot is replaced. The existing
-  EU-jurisdiction D1 sandbox now has the index and trigger from 0002 verified
-  by provider schema readback (13/11/2026). The resource remains disconnected
-  from the published static-asset Worker; this does not prove remote HTTP
-  enforcement or activate the API.
+  provider Free and verify bounded recovery for final acceptance.
+- Migration 0002 fences reused replica identities against the immutable mutation ledger even after their original slot is replaced. Do not recreate the retired test D1; verify the current Production ledger and HTTP enforcement independently.
 - The SQL subject fence prevents consent/epoch rollback, same-generation
   reactivation and revival of a deleted UID. It does not itself erase data,
   prove backup anti-resurrection, or implement CF-05/06.
-- The SQL adapter must enforce document writes and fencing at the trusted boundary. It must not become the application's default until required functional, negative and real Auth integration tests are validated.
+- The SQL adapter must enforce document writes and fencing at the trusted boundary. The public fitness path uses this adapter; functional, negative and actual Auth acceptance evidence remain distinct.
 
 For disposable local D1 only, Wrangler can apply the versioned migration with
 its local database command. The node:test suite uses a transactional SQLite
 adapter and is not evidence of remote D1 performance, IAM or quota.
 
 
-## CF-05 — candidate first-consent boundary (not deployed)
+## CF-05 — consent boundary
 
 `cloudflare/api/consent-worker.mjs` accepts identity-only requests
 `POST /v1/consent/status`, `POST /v1/consent/initial` and
 `POST /v1/consent/withdraw`.
-These are candidate HTTP routes not bound to the public frontend or domain.
+These routes are allowed through the public fitness v2 boundary under their distinct route/session policies.
 The private `AUTH_GATE` accepts these routes only with a valid, non-revoked
 host-only session. The first-accept mutation additionally requires session
 CSRF, verified email, exact legal versions and three explicit booleans
@@ -338,33 +328,23 @@ batch. The initial insert revalidates the still-live auth session and account
 epoch **within the SQL transaction** so a revocation between the AuthGate
 and writer cannot silently authorize processing. A late failure rolls back
 the entire grant; the caller must reread status after a lost response, not
-invent an ACK or create a new owner. The sync gate now requires the actual immutable acceptance, exactly the
-first revision, **and the current server-configured legal versions** before
-accepting cloud writes. An older accepted document remains available as a
-status read, but does not authorize sync until an explicit current consent
-flow is implemented. Both status reads and writes recheck that the original hashed session
-is still active in D1, including expiry and revocation after the private
-gate has returned. The status read also denies an active revision other than
-1; the immutable first receipt cannot be relabelled as a later consent.
+invent an ACK or create a new owner. The sync gate requires an active odd consent revision, matching immutable acceptance, previous erased barrier and current legal versions. The current session remains checked in primary SQL, including expiry and revocation. A previous legal receipt is not a fitness grant; SEC-3 never relabels revision 1 as a later generation.
 The independent `RECOVERY_DB` must be open before pending enrollment and
 must prove the same active generation before the API reports `active`.
 If the application batch committed but the registry transition failed, a
 CSRF-verified status request from a verified session with current legal documents
 may promote the existing pending floor from primary proof. A missing floor
 cannot be enrolled from a restored application snapshot.
-Future reacceptance (revisions 2+) needs separate proofs and an
-explicit gate extension; it cannot reuse revision-1 consent as authorization.
+Reacceptance uses the separate SEC-3 proof below and cannot reuse a previous generation as authorization.
 
 `cloudflare/api/wrangler.local.jsonc` is the unified local-only API
-configuration. Its placeholder legal versions must match
-`src/lib/legalVersions.ts` before any future deployment. The separate
-consent config was removed in PR #1081. Missing or inconsistent provider
+configuration. The legal versions used by the Worker must match `src/lib/legalVersions.ts` at release. Missing or inconsistent provider
 configuration denies acceptance.
 
 Migration `0005_health_withdrawal_queue.sql` introduces a durable, owner-
 and revision-scoped `health_erasure_jobs` record. The strictly validated
-withdrawal intent `{ action: "withdraw", expectedRevision: 1,
-confirmsErasure: true }` requires the private current Auth session and
+withdrawal intent `{ action: "withdraw", expectedRevision: r,
+confirmsErasure: true }` (r = current active odd revision) requires the private current Auth session and
 CSRF but does not require the email to remain verified. The primary D1
 first sets `sync_subjects.status = 'withdrawn'` for the exact odd consent
 revision, epoch and current session. Without a matching job this is a
@@ -376,8 +356,7 @@ job. Migration `0026_stage_health_withdrawal.sql` lets the queue trigger
 complete this transition, preserves atomic queueing from active for older
 writers and allows accepted account deletion to take over an intent.
 A replay or lost ACK
-returns `{ status: "withdrawn", revision: 1, fenceEpoch, deletionStatus:
-"pending" }` only when primary D1 confirms the user's still-valid session,
+returns the authenticated withdrawal result for revision r with `fenceEpoch` and `deletionStatus: pending|processing` only when primary D1 confirms the user's still-valid session,
 withdrawn grant and pending job, and the independent registry confirms the
 withdrawal. The deny CAS, primary readback before queueing, promotion and final
 receipt retain the same open Recovery generation. A seal/reopen invalidates the
@@ -388,24 +367,14 @@ but cannot release rights. An interruption leaves any committed block in
 place for an explicit, authorized retry. Auth epoch advances may not hide the
 right to withdraw; the old consent fence is preserved as job metadata.
 No withdrawal request may claim erasure `complete`: its ACK covers the durable
-withdrawal and pending job, not terminal deletion. This paragraph describes
-an earlier candidate baseline. The current code separately contains a
-candidate erasure runner/finalizer and the private
-`POST /v1/cloud-key/rights-export` endpoint for an existing ADK under
+withdrawal and pending job, not terminal deletion. The separate erasure runner/finalizer handles terminal erasure; the
+`POST /v1/cloud-key/rights-export` endpoint releases only an existing ADK under
 owner/session/independent-withdrawal checks. Key release is **not** a
 complete rights-only archive export, a final erasure receipt or proof that
 the lifecycle has run on Production. Missing migrations, an unavailable D1
 or an ambiguous readback must still fail closed.
 
-**Current release boundary (04/12/2026): NO-GO for public fitness.**
-Private Workers and candidate routes may be deployed without making these
-routes public or activating health processing. End-to-end rights-only data
-export, terminal erasure receipts, reacceptance/legal changes, KEK recovery,
-account deletion, real session/consent lifecycle, multi-device recovery and
-provider performance still require independent evidence and the C0–C6 gates
-in [#1063](https://github.com/gernotfound/logbook/issues/1063). Pre-launch accounts and health data are NOT transferred. Synthetic Node/SQLite tests
-cannot certify D1 Production behavior or a public route.
-
+**Current acceptance boundary:** public fitness v2 is deployed. Rights-only export, terminal erasure, reacceptance, KEK recoverability, account deletion, actual session/consent lifecycle, multi-device recovery and capacity still require independent evidence under #1063. No pre-launch data transfer, no new cutover, no destructive Production fixtures.
 
 ## CF-05 — candidate ADK/KEK custody in Workers/D1 (historical implementation baseline)
 
@@ -416,10 +385,7 @@ cannot certify D1 Production behavior or a public route.
 - `cloud-key-crypto.mjs` uses Workers WebCrypto AES-256-GCM to wrap only a
   **random 32-byte account ADK**, with a random 12-byte IV, owner/version AAD,
   canonical base64 fields and authenticated 16-byte tag. The separate Workers
-  secret is named `CLOUD_ACCOUNT_KEK_V1`. On 19 November 2026, Cloudflare
-  readback confirms this `secret_text` binding on the private
-  `thelogbook-api-isolated` Worker; its value, matching external copy and
-  ability to restore have **not** been verified. No previous-provider key is imported.
+  secret is named `CLOUD_ACCOUNT_KEK_V1` on the private API Worker. The custodian's SEC-1C confirmation is already accepted; do not repeat it for routine work. Recoverability remains distinct from name/type readback and custody declaration. No previous-provider key is imported.
 - `cloud-key-store.mjs` is an internal boundary, **not a user-facing key API**.
   Its caller must obtain trusted claims from private AuthGate with verified
   email, CSRF and rate admission. A D1 primary SQL statement rechecks current
@@ -432,7 +398,7 @@ cannot certify D1 Production behavior or a public route.
 - SQL blocks blind key overwrites and key deletion unless the account is
   withdrawn and an erasure worker holds an active `awaiting-keys` lease.
   The issuance marker survives erasure for anti-rekey; separate completed-job
-  and selective-restore fences remain open.
+  and independent terminal proof remain required. Historical D1 restore is not supported.
 - `tests/cloudflare/cf05-cloud-key-custody.node.mjs` exercises the actual
   WebCrypto codec, D1/SQLite triggers, private AuthGate, lost response,
   concurrent issuance, wrong KEK/AAD, missing key, revocation and rights-only.
@@ -440,7 +406,7 @@ cannot certify D1 Production behavior or a public route.
   stored KEK. A later Cloudflare readback confirms only that the private API
   Worker and its secret binding exist, **not** functional fitness cloud access.
 
-## CF-05 candidate HTTP key boundary (not publicly deployed)
+## CF-05 HTTP key boundary
 
 The *same* candidate `cloudflare/api/worker.mjs` dispatches three
 exact HTTPS same-origin POST routes with **empty request bodies**:
@@ -460,7 +426,7 @@ exact HTTPS same-origin POST routes with **empty request bodies**:
   health-consent withdrawal with a pending/processing erasure job. It must
   not provision a new key or reactivate fitness writes.
 
-Both call `cloud-key-store.mjs`, which verifies D1 PRIMARY
+These routes call `cloud-key-store.mjs`, which verifies D1 PRIMARY
 principal/session/consent/erasure before and after WebCrypto unwrap. The
 response (only when proven) is JSON
 `{format:'thelogbook-account-data-key',version:1,key:'<canonical base64>',uid,fenceEpoch,consentRevision,purpose}`.
@@ -495,16 +461,8 @@ SQLite fixture shared with the Node HTTP suite: wrapped winner, lost response,
 owner isolation, AEAD and unverified rights-only recovery are synthetic proofs,
 not live Kinde, durable journal ACK, restore or public activation.
 
-**NO-GO (Cloudflare readback 19/11/2026):** the live Static Assets Worker
-`thelogbook-frontend` has neither `D1_API` nor a KEK secret; the separate
-private `thelogbook-api-isolated` Worker does have `CLOUD_ACCOUNT_KEK_V1`
-as `secret_text`, plus `DB`, `RECOVERY_DB` and `AUTH_GATE`. The local Wrangler
-configuration remains synthetic. The presence of private bindings does not
-prove the live Kinde/consent, ADK, journal or restore flow. Do not expose the
-key endpoint until the complete Kinde/consent/device journal/rights+erasure,
-secret custody/recovery, quota/WAF and Safari gates are verified.
-
+The private API uses `DB`, `RECOVERY_DB`, `AUTH_GATE` and the KEK secret. The frontend has a private `D1_API` binding, not the KEK; the public v2 gateway does not confer any grant by itself. Verify the current provider and distinct scope/owner/consent/Recovery guards. Do not reintroduce the old identity-only block or expose the private Worker directly.
 
 ### SEC-3: nuova accettazione (backend privato distribuito)
 
-`POST /v1/consent/reaccept` usa lo stesso boundary identity-only verificato e CSRF del primo consenso, ma `action: 'accept-new'`, `expectedRevision` pari terminale e nuova acceptance esplicita. Restituisce esclusivamente `{ kind: 'reauthentication-required' }`; nessun grant, chiave o ACK fitness. Lo status della nuova sessione può promuovere il witness esatto dopo preflight ammissione. Withdraw accetta la revisione dispari corrente, non una revisione storica; se la primaria ha committato ma il witness non esiste ancora, arma direttamente blocked. Le migrazioni coordinate 0024/0025 e Recovery 0006 sono applicate in Production dal rilascio #1802; il pubblico resta identity-only. Consultare la guida operativa e il gate `verify-sec3-d1-migration.mjs release`; non rieseguire migrazioni e non inferire GO o collaudo reale.
+`POST /v1/consent/reaccept` usa lo stesso boundary identity-only verificato e CSRF del primo consenso, ma `action: 'accept-new'`, `expectedRevision` pari terminale e nuova acceptance esplicita. Restituisce esclusivamente `{ kind: 'reauthentication-required' }`; nessun grant, chiave o ACK fitness. Lo status della nuova sessione può promuovere il witness esatto dopo preflight ammissione. Withdraw accetta la revisione dispari corrente, non una revisione storica; se la primaria ha committato ma il witness non esiste ancora, arma direttamente blocked. Le migrazioni 0024–0026 e Recovery 0006 sono applicate; il percorso è montato in modalità fitness v2. Consultare la guida operativa e il gate `verify-sec3-d1-migration.mjs release`; non rieseguire migrazioni e non inferire GO o collaudo reale.

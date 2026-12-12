@@ -1,6 +1,6 @@
 # CF-01 / ADR-1 — identità stabile del proprietario Kinde
 
-**Stato:** ADR-1 adottata per la baseline *candidata* Workers/D1; [CF-01 #1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa nel perimetro architetturale**, con ADR-1…4 completate. Non autorizza fitness pubblico né prova Kinde/Workers/D1 live. **Ambito:** mapping dell'identità, namespace e cancellazione account; i gate di implementazione, runtime e rilascio restano nelle issue CF competenti.
+**Stato:** ADR-1 adottata per la baseline Workers/D1; [CF-01 #1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa nel perimetro architetturale**, con ADR-1…4 completate. Non autorizza fitness pubblico né prova Kinde/Workers/D1 live. **Ambito:** mapping dell'identità, namespace e cancellazione account; le prove residue di implementazione, runtime e accettazione restano nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Fonti del contratto:** [AGENTS](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [archivio cifrato](../../.agents/rules/secure-storage.md), [consenso salute](../../.agents/rules/health-consent.md). Questo documento descrive una scelta tecnica verificabile nel codice; lo stato di D1, Kinde e del browser va rilevato separatamente al momento dell'uso.
 
