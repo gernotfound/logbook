@@ -89,6 +89,29 @@ describe('Kinde account navigation', () => {
         expect((draft as HTMLInputElement).value).toBe('Serie in corso');
     });
 
+    it('returns to the default subtab when the selected main section is tapped again', () => {
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+        fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+        const draft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
+        fireEvent.change(draft, { target: { value: 'Serie in corso' } });
+        fireEvent.click(screen.getByRole('tab', { name: 'Schede' }));
+        fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+        expect(screen.getByRole('tab', { name: 'Sessione', selected: true })).toBeDefined();
+        expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBe(draft);
+        expect(draft).toHaveProperty('value', 'Serie in corso');
+
+        fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Pianificazione' }));
+        fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
+        expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
+
+        fireEvent.click(within(nav).getByRole('button', { name: 'Dati e statistiche' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Attività' }));
+        fireEvent.click(within(nav).getByRole('button', { name: 'Dati e statistiche' }));
+        expect(screen.getByRole('tab', { name: 'Misurazioni', selected: true })).toBeDefined();
+    });
+
     it('shows one subpanel per category without remounting the Kinde diary or activity editors', () => {
         render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });

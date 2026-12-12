@@ -225,7 +225,16 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                     </>}
                     {phase === 'ready' && <BottomNavContent
                         activeTab={settingsOpen ? 'home' : section}
-                        setActiveTab={tab => { if (!session.busy) { setSettingsOpen(false); setSection(tab as Section); } }}
+                        setActiveTab={tab => {
+                            if (session.busy) return;
+                            setSettingsOpen(false);
+                            if (tab === section) {
+                                if (tab === 'training') setTrainingTab('session');
+                                if (tab === 'nutrition') changeNutritionTab('meals');
+                                if (tab === 'data') setDataTab('measurements');
+                            }
+                            setSection(tab as Section);
+                        }}
                         hasNutritionConflict={!!realm.state.snapshot.data.pendingConflicts?.nutritionPlanning} />}
                 </>
             )}
