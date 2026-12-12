@@ -329,6 +329,11 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             expect(sessions()).toBe(1);
             expect(receipts()).toBe(0);
             await progress.getByRole('button', { name: 'Riprendi il trasferimento' }).click();
+            // The import's receipt and its finalization precede the ordinary
+            // automatic archive readiness. Do not retry the transfer or click
+            // a manual recovery button to hide an automatic-entry failure.
+            await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible({ timeout: 30_000 });
+            await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
             await openKindeAccountArchive(first, 'data', 'Biometria');
             await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
             expect(await readKindeSealedArchive(first, 'guest')).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));

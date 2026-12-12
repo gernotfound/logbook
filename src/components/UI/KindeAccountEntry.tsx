@@ -168,7 +168,10 @@ function KindeAccountEntryView({
     const diaryScope = 'principal' in view
         ? JSON.stringify([view.principal.uid, view.principal.fenceEpoch, view.principal.healthConsentRevision]) : null;
     useEffect(() => {
-        if (phase === 'signed-out' || phase === 'guest-blocked') setPausedDiaryScope(null);
+        if (phase !== 'signed-out' && phase !== 'guest-blocked') return;
+        let active = true;
+        queueMicrotask(() => { if (active) setPausedDiaryScope(null); });
+        return () => { active = false; };
     }, [phase]);
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
     // Never mount fitness without the separately authorized consent lifecycle.

@@ -161,7 +161,10 @@ export async function selectKindeAccountSubTab(page: Page, section: Exclude<Kind
 export async function openKindeAccountArchive(page: Page, section: KindeAccountSection = 'training', subTab?: string) {
     const manualOpen = page.getByRole('button', { name: 'Apri archivio account' });
     const navigation = page.getByRole('navigation', { name: 'Navigazione principale' });
-    await expect(manualOpen.or(navigation)).toBeVisible();
+    // Opening after a transfer now includes the full verified archive bootstrap.
+    // Previously two separate clicks each had Playwright's action deadline.
+    // Keep a bounded journey-level wait rather than the 5 s assertion default.
+    await expect(manualOpen.or(navigation)).toBeVisible({ timeout: 30_000 });
     if (await manualOpen.isVisible()) await manualOpen.click();
     await selectKindeAccountSection(page, section);
     if (section !== 'home' && subTab) await selectKindeAccountSubTab(page, section, subTab);
