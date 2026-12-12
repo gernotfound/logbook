@@ -5,6 +5,8 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+**Decisione PO 12/12/2026:** il catalogo globale di alimenti ed esercizi è un progetto futuro del proprietario, fuori dalla migrazione e dalla #1063 (SYNC-4 fuori perimetro, non un PASS). Le sezioni di pubblicazione valgono soltanto per un futuro incarico dedicato. Non completare, attivare, popolare o rimuovere la predisposizione per la migrazione; conservare librerie personali, dati custom e protezioni della cache/seed.
+
 ## Catalogo locale e pubblicazione statica
 
 Il bootstrap pubblico legge memoria, IndexedDB o seed tramite `getCachedCatalog()`. Il refresh `syncStaticCatalog()` è distinto e non viene avviato dal bootstrap pubblico. Il contratto del manifest statico prevede riferimenti versionati, conteggi, schema e digest. I client non scrivono il catalogo pubblico.

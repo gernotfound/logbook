@@ -45,7 +45,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Test generativi distribuiti e convergenza | [Distributed fuzz](.agents/rules/distributed-fuzz.md) | Causal GC, CI |
 | Test normativi, fixture, mock e oracle | [Verification hardening](.agents/rules/verification-hardening.md) | Contratti dei boundary testati, CI |
 | CI, gate canonico, sicurezza workflow e release | [Verifica CI](.agents/rules/ci-verification.md) | Servizi esterni |
-| Catalogo globale, cache e seeding | [Catalogo](.agents/rules/catalog-operations.md) | Modello dati |
+| Librerie, cache e futuro catalogo globale (solo incarico dedicato) | [Catalogo](.agents/rules/catalog-operations.md) | Modello dati |
 | Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | CI, registro operativo |
 | UI, temi, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
 
@@ -59,7 +59,7 @@ L'[indice `docs/`](docs/README.md) orienta la lettura selettiva. Per il completa
 
 **Collaudo Production autorizzato:** unica PWA `thelogbook.me`, D1 **applicativa Production** e D1 **Recovery Production** separata (anti-resurrection, non test). Login e registrazione OAuth first-party distinti, sessione server comune; `/?collaudo-kinde=1` non concede privilegi. Collaudo graduale con owner di prova PO, dati fittizi, senza operazioni distruttive; diagnosticare le anomalie reali. Vietati nuovi ambienti D1 test/staging, stress, reset e restore di prova in Production: usare fixture sintetiche locali/CI. Scritture critiche, cron, cifratura/consenso salute e dismissioni richiedono i gate e i permessi specifici.
 
-**PO 11/12:** niente chiusura registrazioni; revisione legale separata. [Guida](docs/operations/current-guide.md).
+**PO 11–12/12:** niente chiusura registrazioni; revisione legale separata. Catalogo globale alimenti/esercizi: progetto futuro del PO, fuori dalla migrazione/#1063 (SYNC-4). Preservare librerie personali e predisposizione esistente; nessun lavoro sul catalogo in questo mandato. [Guida](docs/operations/current-guide.md).
 
 **Fresh start (decisione PO):** nessuna migrazione di utenti/dati pre-lancio; gli archivi post-cutover non sono sacrificabili per questo motivo. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
 

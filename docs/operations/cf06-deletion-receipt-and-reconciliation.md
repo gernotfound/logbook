@@ -1,6 +1,6 @@
 # CF-06 — Ricevuta account Kinde, recupero e preflight
 
-**Ledger verificato il 04/12/2026 (checkpoint, non GO):** readback Cloudflare in sola lettura: D1 applicativa **23/23** (ultima `0023_guest_registration_recovery.sql`), Recovery **5/5**. Le migrazioni `0021`, `0022` e `0023` sono già presenti; non rieseguire workflow o verificatori storici come se fossero una nuova procedura. Dal 10/12 la Recovery è passata alla fase armed per la sola identità (vedere il [runbook](cf03-recovery-identity-rollout.md)); per qualunque azione futura ricontrollarla sul provider. Non ripetere unseal o pin. Nessuna autorizzazione a cron, webhook, enrollment, DELETE Kinde o cancellazioni Production deriva dal ledger. [Fonte operativa](current-guide.md) · [checklist #1063](https://github.com/gernotfound/logbook/issues/1063).
+**Baseline post-cutover (12/12/2026):** schema e ledger attestati 26/6 prima del cutover, Recovery open/2 e rilascio fitness v2 autorizzato ([#1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7640496315)). Le migrazioni app 0021–0026 e Recovery 0006 sono già applicate; non rieseguire workflow o transizioni storiche, provisioning, unseal o pin. Rileggere provider, ledger e gate correnti prima di ogni intervento. Nessuna autorizzazione a DELETE Kinde o cancellazioni Production deriva dal ledger o dal cutover. [Fonte operativa](current-guide.md) · [checklist #1063](https://github.com/gernotfound/logbook/issues/1063).
 
 ## Checkpoint storico di preflight (01/12/2026, T1; schema 21/5 superato)
 
@@ -18,7 +18,7 @@ Per binding Kinde/AuthGate e flag Recovery usare
 [piano CF-03/08](cf03-recovery-identity-rollout.md), non ancora attivato al checkpoint storico qui descritto; dal 10/12 Recovery armata per l'identità.
 
 
-**Lifecycle non attivato integralmente in Production.** Questo documento riguarda la cancellazione completa dell'account; revoca dei soli dati salute, esportazione e pulizia del dispositivo sono operazioni distinte. Contratto normativo: [CF-06](../../.agents/rules/account-cf06-erasure.md). Registro servizi: [inventario](external-services-register.md).
+**Lifecycle configurato e percorso pubblico montato; collaudo end-to-end reale non completato.** Questo documento riguarda la cancellazione completa dell'account; revoca dei soli dati salute, esportazione e pulizia del dispositivo sono operazioni distinte. Contratto normativo: [CF-06](../../.agents/rules/account-cf06-erasure.md). Registro servizi: [inventario](external-services-register.md).
 
 ## Ordine di attivazione e collaudo — STOP prima di chiedere login
 
@@ -145,4 +145,4 @@ Il trigger SQL 0021 ammette questa prova firmata al posto dell'ACK HTTP mancante
 
 La suite locale usa interi Worker, AuthGate, due SQLite indipendenti, OAuth firmato sintetico e simulate Management GET/DELETE: include perdita della callback, replay/seconda scheda, denial, logout, quota, chiavi diverse, uscita incerta e risposta terminale. I test non accedono a un tenant Kinde reale né a D1 Production e non sostituiscono la CI exact-SHA.
 
-**Prima del collaudo distruttivo reale:** verificare inventario live, autorizzazione specifica per l'identità di prova, ledger/schema delle due D1 (readback 11/12 dopo SEC-3: 25/6), trigger webhook 0021 e firma JWKS, stato del runner/flag/pin e binding, custodia delle chiavi già confermata e ricevute provider. Non ripetere provisioning, unseal o verifica SEC-1C per routine. Restano prova di consegna del webhook, criterio per evento mai ricevuto, lifecycle reale, retention tecnica e procedura di pausa/ripresa; la valutazione legale è separata. **Non eseguire una DELETE reale con il solo GO al codice.** Il frontend pubblico resta identity-only; le abilitazioni private non attestano un ciclo utente completo.
+**Prima del collaudo distruttivo reale:** verificare inventario live, autorizzazione specifica per l'identità di prova, ledger/schema delle due D1 (ultimo readback integrale pre-cutover 12/12: 26/6; rivalidare), trigger webhook 0021 e firma JWKS, stato del runner/flag/pin e binding, custodia delle chiavi già confermata e ricevute provider. Non ripetere provisioning, unseal o verifica SEC-1C per routine. Restano prova di consegna del webhook, criterio per evento mai ricevuto, lifecycle reale, retention tecnica e procedura di pausa/ripresa; la valutazione legale è separata. **Non eseguire una DELETE reale con il solo GO al codice.** Il frontend pubblico seleziona fitness dal cutover autorizzato del 12/12; le abilitazioni private e il rilascio non attestano un ciclo utente completo.
