@@ -193,6 +193,10 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await expect(restore).toBeDisabled();
         await first.getByRole('checkbox', { name: /Confermo di voler ripristinare/ }).check();
         await restore.click();
+        const preview = first.getByRole('alertdialog', { name: 'Anteprima ripristino' });
+        await expect(preview).toBeVisible();
+        expect(receipts()).toBe(2);
+        await preview.getByRole('button', { name: 'Conferma', exact: true }).click();
         await expect(first.getByText('Ripristino confermato dal server e journal locale senza operazioni in attesa.')).toBeVisible();
         await expect.poll(receipts).toBe(3);
 

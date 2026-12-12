@@ -368,11 +368,39 @@ describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
             expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('1 collisioni'));
             expect(fixture.count('sync_receipts', uid)).toBe(count + 1);
             lockAllVaults();
-            await prepareKindeCandidateOwner({ ...request, expected: principal, drainPendingJournal: true });
+            localStorage.clear();
+            await clear();
+            const issued = await issueVerifiedSession(fixture.db, uid);
+            const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
+            const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
+            fixture.sessions.set(uid, { cookies, csrf });
+            await prepareKindeCandidateOwner({ ...session(fixture), expected: principal, drainPendingJournal: true });
             const after = await readLocal(owner);
-            expect(after?.data.library?.map(item => [item.id, item.name])).toEqual([['existing', 'Originale'], ['new', 'Nuovo']]);
+            expect(after?.data.library?.map(item => [item.id, item.name]).sort()).toEqual([['existing', 'Originale'], ['new', 'Nuovo']]);
             expect(after?.data.profile?.height).toBe('180');
             expect(after?.pending).toEqual([]);
+        } finally { fixture.close(); }
+    });
+
+    it('invalidates an incremental import when the local baseline changes during confirmation', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const request = session(fixture);
+            const file = createShareBackup({ library: parse({ library: [{ id: 'incoming', name: 'Nuovo' }] }).library });
+            await expect(importKindeCandidateBackup({ ...request, expected: principal, backup: file,
+                confirm: async () => {
+                    const local = await readLocal(owner);
+                    await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '182' } }, local!.data);
+                    return true;
+                },
+            })).rejects.toThrow(/Archivio cambiato durante l’anteprima/);
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            await unlockVaultForOwner(owner);
+            const after = await readLocal(owner);
+            expect(after?.data.library?.some(item => item.id === 'incoming')).toBe(false);
+            expect(after?.data.profile?.height).toBe('182');
+            expect(after?.pending.length).toBeGreaterThan(0);
         } finally { fixture.close(); }
     });
 
@@ -391,6 +419,11 @@ describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
         ]) {
             await expect(restoreKindeCandidateBackup({ ...opts, backup: invalid })).rejects.toThrow();
         }
+        const confirm = vi.fn().mockResolvedValue(true);
+        for (const invalid of [{ ...backup(), owner: 'user:' + otherUid }, { ...backup(), owner: null }]) {
+            await expect(importKindeCandidateBackup({ ...opts, backup: invalid, confirm })).rejects.toThrow();
+        }
+        expect(confirm).not.toHaveBeenCalled();
         expect(send).not.toHaveBeenCalled();
         expect(await get('logbook:v2:' + owner)).toBeUndefined();
         expect(readVaultControl(owner)).toBeNull();

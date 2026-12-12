@@ -57,6 +57,7 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
         };
         running.current = true;
         setPhase('working');
+        setConfirmed(false);
         void (async () => {
             if (input.size === 0) throw new Error('Backup vuoto.');
             const backup = input.size <= STREAMING_THRESHOLD
@@ -82,10 +83,12 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
     const blocked = phase === 'working' || session.busy;
     return (
         <section aria-label="Ripristino backup account Kinde">
-            <h2>Importa o ripristina JSON</h2>
+            <h2>{mode === 'merge' ? 'Importa dati mancanti' : 'Ripristina backup account'}</h2>
             <label>Operazione
                 <select value={mode} disabled={blocked} onChange={event => {
+                    if (running.current) return;
                     generation.current += 1;
+                    setPendingCount(0);
                     setMode(event.target.value === 'merge' ? 'merge' : 'restore');
                     setConfirmed(false);
                     setPhase('idle');
@@ -117,7 +120,7 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
             </button>
             {phase === 'cancelled' && <p role="status">Operazione annullata: nessuna nuova importazione eseguita.</p>}
             {phase === 'cloud-acknowledged' && (
-                <p role="status">{mode === 'merge' ? 'Importazione' : 'Ripristino'} confermato dal server e journal locale senza operazioni in attesa.</p>
+                <p role="status">{mode === 'merge' ? 'Importazione confermata' : 'Ripristino confermato'} dal server e journal locale senza operazioni in attesa.</p>
             )}
             {phase === 'cloud-acknowledged-with-other-edits' && (
                 <p role="status">Il server ha confermato l’operazione. Ci sono anche altre modifiche

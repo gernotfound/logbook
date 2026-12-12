@@ -135,10 +135,10 @@ async function applyKindePortableFile({
                 + (restored.library?.length ?? 0) + ' esercizi, ' + (restored.routines?.length ?? 0)
                 + ' schede, ' + (restored.trainingCycles?.length ?? 0) + ' cicli, '
                 + (restored.history?.length ?? 0) + ' allenamenti e '
-                + Object.keys(restored.nutrition ?? {}).length + ' giornate dopo l’operazione.\\n'
-                + prepared.collisions + ' collisioni su identificativi o giornate.\\n'
+                + Object.keys(restored.nutrition ?? {}).length + ' giornate dopo l’operazione.\n'
+                + prepared.collisions + ' collisioni su identificativi o giornate.\n'
                 + (mode === 'merge' ? 'I valori esistenti vengono conservati.' : 'I campi presenti nel file sostituiranno quelli correnti.')
-                + '\\nConsenso, sessioni e prove di recupero device non vengono importati. Procedere?';
+                + '\nConsenso, sessioni e prove di recupero device non vengono importati. Procedere?';
             const accepted = await confirm(summary);
             requireCurrent(scoped);
             if (!accepted) return { kind: 'cancelled' };
