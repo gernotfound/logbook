@@ -98,10 +98,12 @@
 
 @media (min-width: 48rem) {
     #app-container { max-width: 48rem; }
+    .kinde-candidate-app-content { max-width: 48rem; }
 }
 
 @media (min-width: 64rem) {
     #app-container { max-width: 60rem; }
+    .kinde-candidate-app-content { max-width: 60rem; }
 }
 
 /* The manifest uses black-translucent system icons in installed iOS mode. */

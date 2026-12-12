@@ -50,6 +50,18 @@ describe('owner-scoped Kinde Home projection', () => {
         expect(onOpenSettings).toHaveBeenCalledOnce();
     });
 
+    it('routes a completed workout to history rather than a new session', () => {
+        const date = getLocalDateString();
+        const snapshot = {
+            owner: 'user:k_' + 'H'.repeat(43), principal: { uid: 'k_' + 'H'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 },
+            data: { history: [{ id: 'completed', date, exercises: [], routineName: 'Allenamento completato' }] },
+        } as unknown as KindeCandidateFitnessSnapshot;
+        const onNavigate = vi.fn();
+        render(<KindeCandidateHome realm={createRealm(snapshot)} onNavigate={onNavigate} onOpenSettings={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Vai allo storico degli allenamenti' }));
+        expect(onNavigate).toHaveBeenCalledWith('training-history');
+    });
+
     it('submits one pain toggle through the fenced account realm, not the guest store', async () => {
         const snapshot = { owner: 'user:k_' + 'H'.repeat(43), principal: { uid: 'k_' + 'H'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 }, data: { activePains: ['muscle-1'] } } as unknown as KindeCandidateFitnessSnapshot;
         const realm = createRealm(snapshot);

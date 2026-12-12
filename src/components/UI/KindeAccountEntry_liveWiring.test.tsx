@@ -114,7 +114,7 @@ describe('shared Kinde session → candidate account entry', () => {
         vi.mocked(acceptKindeCandidateInitialConsent).mockResolvedValue(confirmed);
         renderAccount();
         const submit = await screen.findByRole('button', { name: 'Conferma consenso' });
-        expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
+        expect(screen.getByRole('heading', { level: 2, name: 'Il tuo account' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
         const card = screen.getByRole('main');
         expect(card.id).toBe('auth-kinde-entry');

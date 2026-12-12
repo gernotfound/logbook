@@ -87,12 +87,14 @@ describe('Kinde account navigation', () => {
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
         fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
         const nutritionTabs = screen.getByRole('tablist', { name: 'Sotto-menu Nutrizione account' });
+        expect(within(nutritionTabs).getAllByRole('tab').map(tab => tab.textContent))
+            .toEqual(['Pasti', 'Pianificazione', 'Integratori', 'Alimenti', 'Storico']);
         const diary = screen.getByText('Diario account');
         fireEvent.click(within(nutritionTabs).getByRole('tab', { name: 'Pianificazione' }));
         expect(diary.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
         expect(screen.getByText('Piano alimentare account').closest('[role="tabpanel"]'))
             .toHaveProperty('style.display', 'block');
-        fireEvent.click(within(nutritionTabs).getByRole('tab', { name: 'Diario e alimenti' }));
+        fireEvent.click(within(nutritionTabs).getByRole('tab', { name: 'Pasti' }));
         expect(screen.getByText('Diario account')).toBe(diary);
 
         fireEvent.click(within(nav).getByRole('button', { name: 'Dati e statistiche' }));

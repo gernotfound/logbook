@@ -223,8 +223,12 @@ describe('Viewport CSS and source conformance', () => {
             expect(mobile, 'Must collapse the actual home grid on narrow screens').not.toBeNull();
             expect(mobile![1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 
-            const homeView = fs.readFileSync(path.resolve(__dirname, '../../../src/components/Home/HomeView.tsx'), 'utf8');
-            expect(homeView).toContain('className="home-bento-grid"');
+            const homeDashboard = fs.readFileSync(path.resolve(__dirname, '../../../src/components/Home/HomeDashboard.tsx'), 'utf8');
+            expect(homeDashboard).toContain('className="home-bento-grid"');
+            for (const adapter of ['HomeView', 'KindeCandidateHome']) {
+                const source = fs.readFileSync(path.resolve(__dirname, `../../../src/components/Home/${adapter}.tsx`), 'utf8');
+                expect(source).toContain('<HomeDashboard');
+            }
         });
 
         it('1.3: .section-divider and .section-divider-last are defined with proper border, padding and margin', () => {

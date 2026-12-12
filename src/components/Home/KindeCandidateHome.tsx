@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { buildHomeWeightChart, selectLatestHomeMeasurements, calculateHomeWeightSeries, summarizeHomeNutrition, type HomeWeightPeriod } from '../../lib/calc/homeHealthMetrics';
 import { buildHomeMuscleExposureIndex, calculateHomeWorkoutStreak, getHomeWorkoutDate, getRecentHomeMuscles } from '../../lib/calc/homeTrainingMetrics';
@@ -6,24 +6,14 @@ import { getPainMuscleColors } from '../../lib/calc/muscleMapPresentation';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { useHomeClock } from '../../hooks/useHomeClock';
 import { useDialogStore } from '../../store/useDialogStore';
-import HeaderDashboard from './widgets/HeaderDashboard';
-import HomeWorkoutWidget from './widgets/HomeWorkoutWidget';
-import HomeNutritionWidget from './widgets/HomeNutritionWidget';
-import BiometryBentoCard from './widgets/BiometryBentoCard';
-import RecoveryBentoCard from './widgets/RecoveryBentoCard';
-import ReadinessTrendCard from './widgets/ReadinessTrendCard';
-import HomeWeightTrendCard from './HomeWeightTrendCard';
-import HomeChartLoading from './HomeChartLoading';
-import './home.css';
+import { HomeDashboard } from './HomeDashboard';
 
-const WeeklyVolumeChart = lazy(() => import('../analytics/WeeklyVolumeChart'));
-const VolumeCaloriesCorrelationChart = lazy(() => import('../analytics/VolumeCaloriesCorrelationChart'));
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
 /** Account Home uses only the verified realm; the guest Zustand writer stays isolated. */
 export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive = true }: {
     realm: Realm;
-    onNavigate: (section: 'training' | 'nutrition') => void;
+    onNavigate: (section: 'training' | 'training-history' | 'nutrition') => void;
     onOpenSettings: () => void;
     isActive?: boolean;
 }) {
@@ -63,47 +53,23 @@ export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive
         } finally { submittingPain.current = false; }
     };
 
-    return (
-        <div id="view-home" className="view-section active" aria-label="Home account">
-            <div className="home-bento-grid">
-                <div className="bento-full">
-                    <HeaderDashboard streak={calculateHomeWorkoutStreak(history, new Date(`${today}T12:00:00`).getTime())}
-                        totalWorkouts={history.length} onOpenSettings={onOpenSettings} />
-                </div>
-                <div className="card bento-full home-flush-card">
-                    <HomeWorkoutWidget isRestDay={!todaysWorkout} todaysWorkout={todaysWorkout}
-                        activeWorkout={data.activeWorkout}
-                        onNavigate={() => onNavigate('training')} />
-                </div>
-                <div className="card bento-full home-flush-card">
-                    <HomeNutritionWidget kcalEaten={summary.kcalEaten} kcalTarget={summary.kcalTarget}
-                        carbs={summary.carbs} pro={summary.pro} fat={summary.fat}
-                        onNavigate={() => onNavigate('nutrition')} />
-                </div>
-                <div className="card home-biometry-card">
-                    <BiometryBentoCard weightStats={weightSeries.stats}
-                        lastRecordedWeight={latest.recentWeight ?? null}
-                        bf={summary.bf} bfSource={summary.bfSource} />
-                </div>
-                <div className="card home-recovery-card">
-                    <RecoveryBentoCard activePains={activePains} painColors={getPainMuscleColors(activePains)}
-                        muscleColors={muscleColors} onTogglePain={id => { void togglePain(id); }} />
-                </div>
-                <div className="bento-full home-analytics" id="home-analytics-section">
-                    <Suspense fallback={<HomeChartLoading />}>
-                        <WeeklyVolumeChart isActive={isActive} history={history} library={library}
-                            userWeight={summary.userWeight} />
-                    </Suspense>
-                    <Suspense fallback={<HomeChartLoading />}>
-                        <VolumeCaloriesCorrelationChart isActive={isActive} history={history}
-                            nutrition={nutrition} library={library} userWeight={summary.userWeight} />
-                    </Suspense>
-                    <ReadinessTrendCard history={history} />
-                    <HomeWeightTrendCard chartData={buildHomeWeightChart(weightSeries)}
-                        weightStats={weightSeries.stats} weightPeriod={weightPeriod}
-                        setWeightPeriod={setWeightPeriod} />
-                </div>
-            </div>
-        </div>
-    );
+    return <HomeDashboard
+        state={{
+            isRestDay: !todaysWorkout, todaysWorkout,
+            kcalEaten: summary.kcalEaten, kcalTarget: summary.kcalTarget,
+            carbs: summary.carbs, pro: summary.pro, fat: summary.fat,
+            bf: summary.bf, bfSource: summary.bfSource,
+            streak: calculateHomeWorkoutStreak(history, new Date(`${today}T12:00:00`).getTime()),
+            totalWorkouts: history.length, chartData: buildHomeWeightChart(weightSeries),
+            weightStats: weightSeries.stats, weightPeriod, setWeightPeriod,
+            lastRecordedWeight: latest.recentWeight ?? null,
+            activePains, muscleColors, painColors: getPainMuscleColors(activePains),
+            toggleActivePain: id => { void togglePain(id); },
+            history, nutrition, library, userWeight: summary.userWeight,
+        }}
+        activeWorkout={data.activeWorkout} isActive={isActive} ariaLabel="Home account"
+        onNavigate={target => {
+            if (target === 'training' || target === 'training-history' || target === 'nutrition') onNavigate(target);
+        }}
+        onOpenSettings={onOpenSettings} />;
 }

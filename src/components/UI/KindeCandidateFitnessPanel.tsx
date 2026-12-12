@@ -18,6 +18,8 @@ import { BottomNavContent } from './BottomNavContent';
 import { KindeCandidateSettings, type KindeAccountManagementSections } from './KindeCandidateSettings';
 import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
 import SubNav from './SubNav';
+import { NUTRITION_TABS } from '../Nutrition/nutritionTabs';
+import type { NutritionSubTab } from '../../types';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Section = 'home' | 'training' | 'nutrition' | 'data';
@@ -27,10 +29,6 @@ const TRAINING_TABS = [
     { id: 'routines', label: 'Schede' },
     { id: 'exercises', label: 'Esercizi' },
     { id: 'history', label: 'Storico' },
-] as const;
-const NUTRITION_TABS = [
-    { id: 'diary', label: 'Diario e alimenti' },
-    { id: 'planning', label: 'Pianificazione' },
 ] as const;
 const DATA_TABS = [
     { id: 'measurements', label: 'Misurazioni' },
@@ -47,13 +45,18 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
     const [section, setSection] = useState<Section>('home');
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [trainingTab, setTrainingTab] = useState<typeof TRAINING_TABS[number]['id']>('session');
-    const [nutritionTab, setNutritionTab] = useState<typeof NUTRITION_TABS[number]['id']>('diary');
+    const [nutritionTab, setNutritionTab] = useState<NutritionSubTab>('meals');
+    const [lastDiaryTab, setLastDiaryTab] = useState<Exclude<NutritionSubTab, 'planning'>>('meals');
     const [dataTab, setDataTab] = useState<typeof DATA_TABS[number]['id']>('measurements');
     const trainingId = useId();
     const nutritionId = useId();
     const dataId = useId();
     const { phase } = realm.state;
     const showSettings = settingsOpen && (phase === 'ready' || phase === 'closed');
+    const changeNutritionTab = (tab: NutritionSubTab) => {
+        setNutritionTab(tab);
+        if (tab !== 'planning') setLastDiaryTab(tab);
+    };
     const run = (action: () => Promise<void>) => {
         setFailed(false);
         void action().catch(() => setFailed(true));
@@ -69,7 +72,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             setSection('home');
                             setSettingsOpen(false);
                             setTrainingTab('session');
-                            setNutritionTab('diary');
+                            changeNutritionTab('meals');
                             setDataTab('measurements');
                             run(realm.open);
                         }}>Apri archivio account</button>
@@ -104,7 +107,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                     {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <>
                         {/* Preserve device drafts and nested tabs during receipt recheck,
                             but unmount editors on explicit archive closure. */}
-                        <div className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione allenamento account"
+                        <div id="view-training" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione allenamento account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={trainingId} label="Sotto-menu Allenamento account"
                                 items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
@@ -123,21 +126,22 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                                     style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><KindeCandidateTrainingHistory realm={realm} /></div>
                             </>}
                         </div>
-                        <div className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione nutrizione account"
+                        <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={nutritionId} label="Sotto-menu Nutrizione account"
-                                items={NUTRITION_TABS} value={nutritionTab} onChange={setNutritionTab} />}
-                            <div id={`${nutritionId}-panel-diary`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-diary`}
-                                style={{ display: phase === 'ready' && nutritionTab === 'diary' ? 'block' : 'none' }}>
-                                <KindeCandidateNutritionMeals realm={realm} />
+                                items={NUTRITION_TABS} value={nutritionTab} onChange={changeNutritionTab} />}
+                            <div id={`${nutritionId}-panel-${lastDiaryTab}`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-${lastDiaryTab}`}
+                                style={{ display: phase === 'ready' && nutritionTab !== 'planning' ? 'block' : 'none' }}>
+                                <KindeCandidateNutritionMeals realm={realm} tab={lastDiaryTab} diaryId={nutritionId}
+                                    onSelectMeals={() => changeNutritionTab('meals')} />
                             </div>
                             {phase === 'ready' && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
-                                aria-labelledby={`${nutritionId}-tab-planning`}
+                                aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
                                 style={{ display: nutritionTab === 'planning' ? 'block' : 'none' }}>
                                 <KindeCandidateNutritionPlanning realm={realm} />
                             </div>}
                         </div>
-                        <div className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account"
+                        <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}

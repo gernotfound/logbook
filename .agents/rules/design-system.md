@@ -5,6 +5,10 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+## Continuità dell'interfaccia (decisione PO 12/12/2026)
+
+La grafica precedente alla migrazione è il riferimento approvato. La modalità ospite e l'account devono usare la stessa presentazione per le funzioni equivalenti: layout, gerarchia, navigazione, controlli, tema e componenti visuali. Adattare i controller al rispettivo archivio, non ricostruire le schermate per il provider. Le nuove funzioni di sicurezza o recupero restano disponibili nel contesto appropriato, senza esporre strumenti di collaudo nel percorso ordinario. La condivisione della presentazione non autorizza il riuso dei writer o delle capability tra owner.
+
 ## Tema adattivo
 
 La presentazione usa superfici, controlli e navigazione ispirati alle app iPhone, conservando un layout leggibile su schermi piccoli e desktop. `src/styles/global.css` importa, nell'ordine, `tokens.css`, `base.css`, `sub-nav.css`, `components.css`, `utilities.css`, `context-menu.css` e `ui-surfaces.css`. Le sezioni possono importare il proprio CSS.

@@ -68,9 +68,9 @@ test('adds, edits and removes a meal through the Kinde diary on the selected day
         });
         await first.bringToFront();
         await mountKindePlanning(first);
-        const diary = first.getByRole('region', { name: 'Diario pasti' });
+        const diary = first.getByRole('group', { name: 'Sezione nutrizione account' });
         await expect(diary).toHaveCount(0);
-        await openKindeAccountArchive(first, 'nutrition', 'Diario e alimenti');
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
         await diary.getByRole('button', { name: /Giorno precedente/ }).click();
         await diary.getByRole('searchbox', { name: 'Cerca alimento' }).fill(foodName);
         await diary.getByRole('button', { name: `Aggiungi ${foodName} a Pranzo` }).click();
@@ -120,9 +120,9 @@ test('reads Kinde meal history and opens the selected day without a write', asyn
 
         await first.bringToFront();
         await mountKindePlanning(first);
-        const diary = first.getByRole('region', { name: 'Diario pasti' });
+        const diary = first.getByRole('group', { name: 'Sezione nutrizione account' });
         await expect(diary).toHaveCount(0);
-        await openKindeAccountArchive(first, 'nutrition', 'Diario e alimenti');
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
         await diary.getByRole('tab', { name: 'Storico' }).click();
         const days = diary.getByRole('button', { name: /^Apri il diario del/ });
         await expect(days).toHaveCount(2);
@@ -155,9 +155,9 @@ test('manages supplements and dated intakes through the Kinde archive', async ({
         });
         await first.bringToFront();
         await mountKindePlanning(first);
-        const diary = first.getByRole('region', { name: 'Diario pasti' });
+        const diary = first.getByRole('group', { name: 'Sezione nutrizione account' });
         await expect(diary).toHaveCount(0);
-        await openKindeAccountArchive(first, 'nutrition', 'Diario e alimenti');
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
         await diary.getByRole('tab', { name: 'Integratori' }).click();
         const panel = diary.getByRole('tabpanel', { name: 'Integratori' });
         await panel.getByRole('button', { name: /Giorno precedente/ }).click();
@@ -218,9 +218,9 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         }), name)).toMatchObject({ kind: 'cloud-acknowledged' });
         await first.bringToFront();
         await mountKindePlanning(first);
-        const diary = first.getByRole('region', { name: 'Diario pasti' });
+        const diary = first.getByRole('group', { name: 'Sezione nutrizione account' });
         await expect(diary).toHaveCount(0);
-        await openKindeAccountArchive(first, 'nutrition', 'Diario e alimenti');
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
         await diary.getByRole('tab', { name: 'Alimenti' }).click();
         const archive = diary.getByRole('tabpanel', { name: 'Alimenti' });
         const row = archive.getByRole('article', { name, exact: true });
