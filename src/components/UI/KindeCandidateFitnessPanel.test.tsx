@@ -4,9 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
+import { CloudReplicaCapacityError } from '../../lib/sync/cloudReplicaTransport';
 
 vi.mock('../../contexts/auth/useKindeCandidateFitnessLifecycle', () => ({
     useKindeCandidateFitnessLifecycle: vi.fn(),
+}));
+vi.mock('./KindeCandidateReplicaRegistryPanel', () => ({
+    KindeCandidateReplicaRegistryPanel: ({ entryRecovery }: { entryRecovery: boolean }) => <div data-recovery={String(entryRecovery)}>Registro account verificabile</div>,
 }));
 vi.mock('../Home/KindeCandidateHome', () => ({
     KindeCandidateHome: ({ onNavigate, onOpenSettings }: {
@@ -325,6 +329,34 @@ describe('Kinde account navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Riapri il diario' }));
         expect(suspend).toHaveBeenCalledOnce();
         expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it('opens the registry immediately only after a typed capacity refusal and retains it during account work', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new CloudReplicaCapacityError());
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await screen.findByText(/limite di cinque registrazioni/);
+        expect(screen.getByText('Registro account verificabile')).toHaveAttribute('data-recovery', 'true');
+        expect(screen.queryByRole('navigation')).toBeNull();
+        rerender(<KindeCandidateFitnessPanel {...props} session={{ ...session, busy: true }} />);
+        expect(screen.getByText('Registro account verificabile')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Riapri il diario' })).toBeDisabled();
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Riapri il diario' }));
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText('Registro account verificabile')).toBeNull();
+    });
+
+    it('does not mislabel a generic archive failure as a full registry', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new Error('unverified'));
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} autoOpenDiary />);
+        await screen.findByText(/Impossibile verificare l’archivio/);
+        expect(screen.queryByText(/limite di cinque registrazioni/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Gestisci registrazioni di sincronizzazione' }));
+        expect(screen.getByText('Registro account verificabile')).toBeDefined();
+        expect(screen.queryByText(/limite di cinque registrazioni/)).toBeNull();
     });
 
     it('does not reopen automatically after the user deliberately closes the archive', async () => {

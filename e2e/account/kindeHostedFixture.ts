@@ -66,6 +66,8 @@ export async function withKindeHostedPwa<T>(
         first: Page; second: Page; sessions: () => number;
         tokenExchanges: () => number; receipts: () => number; oauthStatuses: readonly OAuthStatus[];
         setSubject: (subject: string) => void;
+        additionalDevice: () => Promise<Page>;
+        activeReplicaCount: () => number;
         finishHealthErasure: () => Promise<void>;
     }) => Promise<T>,
     { guestTransfer = false, authGateBudget }: { guestTransfer?: boolean; authGateBudget?: number } = {},
@@ -191,6 +193,12 @@ export async function withKindeHostedPwa<T>(
         };
         return await run({
             first, second, tokenExchanges: provider.calls, oauthStatuses,
+            additionalDevice: createDevice,
+            activeReplicaCount: () => {
+                const row = provider.sqlite.prepare("SELECT COUNT(*) AS count FROM sync_replicas WHERE status='active'").get();
+                if (typeof row?.count !== 'number') throw new Error('D1 active replica count unavailable');
+                return row.count;
+            },
             sessions: () => countRows('auth_sessions'),
             receipts: () => countRows('sync_receipts'),
             setSubject: provider.setSubject,

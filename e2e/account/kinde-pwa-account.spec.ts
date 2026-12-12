@@ -362,3 +362,59 @@ test('moves a real guest archive to a newly registered Kinde account only after 
 
     }, { guestTransfer: true });
 });
+
+test('the public login handles a full owner registry, confirms retirement, and opens Home on the new browser', async ({ browser }) => {
+    test.setTimeout(150_000);
+    await withKindeHostedPwa(browser, async ({ first, second, additionalDevice, activeReplicaCount, receipts, setSubject }) => {
+        const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigazione principale' });
+        const accept = async (page: Page) => {
+            await page.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+            await page.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+            await page.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+            await page.getByRole('button', { name: 'Conferma consenso' }).click();
+        };
+        await signIn(first);
+        await accept(first);
+        await expect(nav(first)).toBeVisible({ timeout: 30_000 });
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await first.getByLabel(/^Altezza/).fill('184');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(1);
+        for (let count = 2; count <= 5; count++) {
+            const device = count === 2 ? second : await additionalDevice();
+            await signIn(device);
+            await expect(nav(device)).toBeVisible({ timeout: 30_000 });
+            expect(activeReplicaCount()).toBe(count);
+        }
+        const sixth = await additionalDevice();
+        await signIn(sixth);
+        await expect(sixth.getByText(/limite di cinque registrazioni/)).toBeVisible({ timeout: 30_000 });
+        const registry = sixth.getByRole('region', { name: 'Registro repliche account' });
+        await expect(registry.getByText(/5 repliche contrassegnate attive/)).toBeVisible({ timeout: 30_000 });
+        await expect(nav(sixth)).toHaveCount(0);
+        expect(activeReplicaCount()).toBe(5);
+
+        // A full registry must never reserve slots for a different account.
+        setSubject('kp_synthetic_capacity_other_owner');
+        const other = await additionalDevice();
+        await signIn(other);
+        await accept(other);
+        await expect(nav(other).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
+        expect(activeReplicaCount()).toBe(6);
+
+        await registry.getByRole('button', { name: 'Prepara ritiro replica s04' }).click();
+        const confirm = registry.getByRole('button', { name: 'Conferma ritiro replica s04' });
+        await expect(confirm).toBeDisabled();
+        expect(activeReplicaCount()).toBe(6);
+        await registry.getByRole('checkbox', { name: /Confermo di voler ritirare/ }).check();
+        await confirm.click();
+        await expect(registry.getByText(/Il ritiro è stato verificato sul registro/)).toBeVisible({ timeout: 30_000 });
+        expect(activeReplicaCount()).toBe(5);
+        await sixth.getByRole('button', { name: 'Riapri il diario' }).click();
+        await expect(nav(sixth).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
+        expect(activeReplicaCount()).toBe(6);
+        await openKindeAccountArchive(sixth, 'data', 'Biometria');
+        await expect(sixth.getByLabel(/^Altezza/)).toHaveValue('184');
+        expect(receipts()).toBe(1);
+    });
+});

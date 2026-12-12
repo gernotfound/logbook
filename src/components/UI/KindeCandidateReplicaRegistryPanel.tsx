@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useKindeReplicaRegistryPanelController, type KindeReplicaRegistrySession } from './useKindeReplicaRegistryPanelController';
 import { KindeCandidateJsonPanel } from './KindeCandidateJsonPanel';
 import './kinde-replica-registry.css';
@@ -9,7 +10,7 @@ function dateText(milliseconds: number): string {
 }
 
 /** Candidate-only read surface: never infers a physical device from a slot. */
-export function KindeCandidateReplicaRegistryPanel({ session }: { session: KindeReplicaRegistrySession }) {
+export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = false }: { session: KindeReplicaRegistrySession; entryRecovery?: boolean }) {
     const {
         state, selected, setSelected, confirmed, setConfirmed, maintenance,
         pendingState, setPendingState, cancelConfirmed, setCancelConfirmed, cancelOutcome,
@@ -20,14 +21,75 @@ export function KindeCandidateReplicaRegistryPanel({ session }: { session: Kinde
         inspectDecisions, chooseConflict, recoverReceipt, entries, active, disabled,
     } = useKindeReplicaRegistryPanelController(session);
 
+    const started = useRef(false);
+    useEffect(() => {
+        if (!entryRecovery || started.current || session.busy) return;
+        let cancelled = false;
+        queueMicrotask(() => {
+            if (cancelled || started.current) return;
+            started.current = true;
+            inspect();
+        });
+        return () => { cancelled = true; };
+    }, [entryRecovery, session.busy, inspect]);
+    const registry = <>
+            {state.kind === 'loading' && <p role="status">Lettura del registro in corso…</p>}
+            {state.kind === 'unavailable' && <p role="alert">Registro non verificabile in questa sessione. Nessuna replica o dato locale è stato modificato.</p>}
+            {state.kind === 'observed' && (
+                <div>
+                    <p role="status">{active} {active === 1 ? 'replica contrassegnata attiva' : 'repliche contrassegnate attive'} nel registro, su {entries.length} {entries.length === 1 ? 'registrazione' : 'registrazioni'}.</p>
+                    {entries.length === 0
+                        ? <p>Il registro verificato non contiene ancora repliche.</p>
+                        : <ol className="kinde-replica-registry__list">
+                            {entries.map(([slot, entry]) => (
+                                <li key={slot + ':' + entry.generation}>
+                                    <strong>Replica {slot} · generazione {entry.generation}</strong>
+                                    <span>Stato nel registro: {entry.status === 'active' ? 'attiva' : 'ritirata'}</span>
+                                    <span>Ultimo checkpoint: {dateText(entry.checkpointAtMs)}</span>
+                                    <span>Scadenza registrata: {dateText(entry.leaseUntilMs)}</span>
+                                    {entry.status === 'active' && <button className="btn" type="button"
+                                        disabled={disabled}
+                                        onClick={() => {
+                                            setSelected({ slot, replicaId: entry.replicaId, generation: entry.generation,
+                                                lastSeq: entry.lastSeq, checkpointAtMs: entry.checkpointAtMs,
+                                                leaseUntilMs: entry.leaseUntilMs });
+                                            setConfirmed(false);
+                                        }}>Prepara ritiro replica {slot}</button>}
+                                    {selected?.slot === slot && selected.replicaId === entry.replicaId
+                                        && selected.generation === entry.generation && <div className="kinde-replica-registry__confirmation">
+                                            <p><strong>Attenzione:</strong> ritirare la replica {slot} può impedire di recuperare modifiche rimaste soltanto offline su quel dispositivo. Non è un logout, una cancellazione dell’account o una prova che il dispositivo sia online. Verifica prima le copie locali. Se questo browser ha una prima registrazione in sospeso, la richiesta sarà annullata solo dopo la verifica del server, senza cancellare il journal locale.</p>
+                                            <label><input type="checkbox" checked={confirmed}
+                                                disabled={disabled}
+                                                onChange={event => setConfirmed(event.target.checked)} /> Confermo di voler ritirare questa replica tecnica e di accettare il rischio di perdita delle modifiche offline non sincronizzate.</label>
+                                            <button className="btn btn-primary" type="button"
+                                                disabled={!confirmed || disabled}
+                                                onClick={() => manage(selected)}>Conferma ritiro replica {slot}</button>
+                                            <button className="btn" type="button"
+                                                disabled={disabled}
+                                                onClick={() => { setSelected(null); setConfirmed(false); }}>Annulla selezione</button>
+                                        </div>}
+                                    <details>
+                                        <summary className="disclosure-summary">Identificativo tecnico e sequenza</summary>
+                                        <code>{entry.replicaId}</code>
+                                        <span>Sequenza confermata: {entry.lastSeq}</span>
+                                    </details>
+                                </li>
+                            ))}
+                        </ol>}
+                    <p>Lo stato del registro non dimostra che un dispositivo sia online o che tutte le modifiche offline siano state inviate. Il ritiro richiede la tua conferma e una verifica del server; non elimina le modifiche conservate sul dispositivo.</p>
+                </div>
+            )}
+    </>;
+
     return (
         <section className="kinde-replica-registry" aria-label="Registro repliche account">
-            <h2>Sincronizzazione e recupero</h2>
+            <h2>{entryRecovery ? 'Registrazioni di sincronizzazione' : 'Sincronizzazione e recupero'}</h2>
             <p>Controlla le registrazioni di sincronizzazione e recupera le modifiche rimaste sul dispositivo. Una registrazione non identifica necessariamente un singolo telefono o computer.</p>
             <button type="button" className="btn" onClick={inspect}
                 disabled={disabled}>
                 {state.kind === 'loading' ? 'Verifica in corso…' : 'Consulta il registro'}
             </button>
+            {entryRecovery && registry}
             <button type="button" className="btn" onClick={() => manage()}
                 disabled={disabled}>
                 Verifica una richiesta di ritiro in sospeso
@@ -171,52 +233,7 @@ export function KindeCandidateReplicaRegistryPanel({ session }: { session: Kinde
             {maintenance === 'none' && <p role="status">Nessuna richiesta di ritiro cifrata in sospeso in questo archivio locale.</p>}
             {maintenance === 'pending' && <p role="alert">Ritiro ancora da riconciliare: l’operazione e il journal locale sono conservati. Non ripetere la selezione; usa la verifica della richiesta in sospeso.</p>}
             {maintenance === 'unknown' && <p role="alert">Esito del ritiro non verificabile. La richiesta potrebbe essere già stata salvata o inviata: controlla la richiesta in sospeso prima di scegliere un’altra replica.</p>}
-            {state.kind === 'loading' && <p role="status">Lettura del registro in corso…</p>}
-            {state.kind === 'unavailable' && <p role="alert">Registro non verificabile in questa sessione. Nessuna replica o dato locale è stato modificato.</p>}
-            {state.kind === 'observed' && (
-                <div>
-                    <p role="status">{active} {active === 1 ? 'replica contrassegnata attiva' : 'repliche contrassegnate attive'} nel registro, su {entries.length} {entries.length === 1 ? 'registrazione' : 'registrazioni'}.</p>
-                    {entries.length === 0
-                        ? <p>Il registro verificato non contiene ancora repliche.</p>
-                        : <ol className="kinde-replica-registry__list">
-                            {entries.map(([slot, entry]) => (
-                                <li key={slot + ':' + entry.generation}>
-                                    <strong>Replica {slot} · generazione {entry.generation}</strong>
-                                    <span>Stato nel registro: {entry.status === 'active' ? 'attiva' : 'ritirata'}</span>
-                                    <span>Ultimo checkpoint: {dateText(entry.checkpointAtMs)}</span>
-                                    <span>Scadenza registrata: {dateText(entry.leaseUntilMs)}</span>
-                                    {entry.status === 'active' && <button className="btn" type="button"
-                                        disabled={disabled}
-                                        onClick={() => {
-                                            setSelected({ slot, replicaId: entry.replicaId, generation: entry.generation,
-                                                lastSeq: entry.lastSeq, checkpointAtMs: entry.checkpointAtMs,
-                                                leaseUntilMs: entry.leaseUntilMs });
-                                            setConfirmed(false);
-                                        }}>Prepara ritiro replica {slot}</button>}
-                                    {selected?.slot === slot && selected.replicaId === entry.replicaId
-                                        && selected.generation === entry.generation && <div className="kinde-replica-registry__confirmation">
-                                            <p><strong>Attenzione:</strong> ritirare la replica {slot} può impedire di recuperare modifiche rimaste soltanto offline su quel dispositivo. Non è un logout, una cancellazione dell’account o una prova che il dispositivo sia online. Verifica prima le copie locali.</p>
-                                            <label><input type="checkbox" checked={confirmed}
-                                                disabled={disabled}
-                                                onChange={event => setConfirmed(event.target.checked)} /> Confermo di voler ritirare questa replica tecnica e di accettare il rischio di perdita delle modifiche offline non sincronizzate.</label>
-                                            <button className="btn btn-primary" type="button"
-                                                disabled={!confirmed || disabled}
-                                                onClick={() => manage(selected)}>Conferma ritiro replica {slot}</button>
-                                            <button className="btn" type="button"
-                                                disabled={disabled}
-                                                onClick={() => { setSelected(null); setConfirmed(false); }}>Annulla selezione</button>
-                                        </div>}
-                                    <details>
-                                        <summary className="disclosure-summary">Identificativo tecnico e sequenza</summary>
-                                        <code>{entry.replicaId}</code>
-                                        <span>Sequenza confermata: {entry.lastSeq}</span>
-                                    </details>
-                                </li>
-                            ))}
-                        </ol>}
-                    <p>Lo stato del registro non dimostra che un dispositivo sia online o che tutte le modifiche offline siano state inviate. Il ritiro richiede la tua conferma e una verifica del server; non elimina le modifiche conservate sul dispositivo.</p>
-                </div>
-            )}
+            {!entryRecovery && registry}
         </section>
     );
 }

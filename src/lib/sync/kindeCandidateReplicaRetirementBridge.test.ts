@@ -5,7 +5,7 @@ import { recoverKindeCandidateReplicaRetirement, retireKindeCandidateReplica } f
 
 const adapters = vi.hoisted(() => ({
     provision: vi.fn(), unlock: vi.fn(), hydrate: vi.fn(), readLocal: vi.fn(),
-    inspect: vi.fn(), stage: vi.fn(), resume: vi.fn(), transport: vi.fn(),
+    inspect: vi.fn(), stage: vi.fn(), resume: vi.fn(), transport: vi.fn(), cancel: vi.fn(),
 }));
 vi.mock('../../../tests/fixtures/firebaseReplica/firebase', () => { throw Error('Candidate retirement must not load Firebase'); });
 vi.mock('./secureArchiveMigration', () => ({ createAndMigrateVault: adapters.provision }));
@@ -13,6 +13,7 @@ vi.mock('./secureArchiveSession', () => ({ unlockVaultForOwner: adapters.unlock 
 vi.mock('./kindeCandidateArchiveHydration', () => ({ hydrateKindeCandidateArchive: adapters.hydrate }));
 vi.mock('./localArchiveBootstrap', () => ({ readLocal: adapters.readLocal }));
 vi.mock('./kindeCandidateReplicaRegistry', () => ({ inspectKindeCandidateReplicaRegistry: adapters.inspect }));
+vi.mock('./cloudReplicaMutationCancellation', () => ({ cancelCloudflareReplicaMutation: adapters.cancel }));
 vi.mock('./cloudReplicaRetirementRecovery', () => ({
     stageCloudflareReplicaRetirement: adapters.stage,
     resumeCloudflareReplicaRetirement: adapters.resume,
@@ -88,6 +89,40 @@ describe('candidate explicit retirement boundary (never public)', () => {
             send: expect.any(Function), browserCookies: cookie });
         expect(adapters.hydrate.mock.invocationCallOrder[0]).toBeLessThan(adapters.stage.mock.invocationCallOrder[0]);
         expect(adapters.unlock).not.toHaveBeenCalled();
+    });
+
+    it('cancels the sealed first claim only with primary proof before retiring the confirmed target', async () => {
+        adapters.readLocal.mockResolvedValueOnce({ ...baseline(), cloudflareReplicaClaim: {
+            mutationId: 'first-claim', expectedFenceEpoch: 1, consentRevision: 1, currentReplica: null,
+        } });
+        adapters.cancel.mockResolvedValueOnce('cancelled');
+        const nextControl = { ...control, revision: 11 };
+        adapters.inspect.mockResolvedValueOnce({ kind: 'replica-registry-observed', control })
+            .mockResolvedValueOnce({ kind: 'replica-registry-observed', control: nextControl });
+        await expect(retire(server())).resolves.toBe('retired');
+        expect(adapters.cancel).toHaveBeenCalledWith('user:' + UID, 'first-claim', expect.any(Object), CSRF, expect.any(Function));
+        expect(adapters.stage).toHaveBeenCalledWith('user:' + UID, nextControl, witness, expect.any(Function), expect.any(Object));
+        expect(adapters.cancel.mock.invocationCallOrder[0]).toBeLessThan(adapters.stage.mock.invocationCallOrder[0]);
+    });
+
+    it('does not retire after an ambiguous or already committed claim, or a changed target', async () => {
+        const firstClaim = { ...baseline(), cloudflareReplicaClaim: {
+            mutationId: 'first-claim', expectedFenceEpoch: 1, consentRevision: 1, currentReplica: null,
+        } };
+        for (const outcome of ['committed', 'reconciliation-required']) {
+            adapters.readLocal.mockResolvedValueOnce(firstClaim);
+            adapters.cancel.mockResolvedValueOnce(outcome);
+            await expect(retire(server())).resolves.toBe('reconciliation-required');
+        }
+        adapters.readLocal.mockResolvedValueOnce(firstClaim);
+        adapters.cancel.mockResolvedValueOnce('cancelled');
+        adapters.inspect.mockResolvedValueOnce({ kind: 'replica-registry-observed', control })
+            .mockResolvedValueOnce({ kind: 'replica-registry-observed', control: {
+                ...control, revision: 11, replicas: { s04: { ...control.replicas.s04, generation: 3 } },
+            } });
+        await expect(retire(server())).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(adapters.stage).not.toHaveBeenCalled();
+        expect(adapters.resume).not.toHaveBeenCalled();
     });
 
     it('rejects changed, foreign or ownerless witness without staging a mutation', async () => {
