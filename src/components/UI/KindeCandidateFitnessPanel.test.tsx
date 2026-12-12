@@ -337,11 +337,11 @@ describe('Kinde account navigation', () => {
         const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true };
         const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
         await screen.findByText(/limite di cinque registrazioni/);
-        expect(screen.getByText('Registro account verificabile')).toHaveAttribute('data-recovery', 'true');
+        expect(screen.getByText('Registro account verificabile').getAttribute('data-recovery')).toBe('true');
         expect(screen.queryByRole('navigation')).toBeNull();
         rerender(<KindeCandidateFitnessPanel {...props} session={{ ...session, busy: true }} />);
         expect(screen.getByText('Registro account verificabile')).toBeDefined();
-        expect(screen.getByRole('button', { name: 'Riapri il diario' })).toBeDisabled();
+        expect((screen.getByRole('button', { name: 'Riapri il diario' }) as HTMLButtonElement).disabled).toBe(true);
         rerender(<KindeCandidateFitnessPanel {...props} />);
         fireEvent.click(screen.getByRole('button', { name: 'Riapri il diario' }));
         expect(open).toHaveBeenCalledTimes(2);
