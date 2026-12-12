@@ -26,8 +26,7 @@ vi.mock('../Training/KindeCandidateExercises', () => ({ KindeCandidateExercises:
 vi.mock('../Nutrition/KindeCandidateNutritionPlanning', () => ({ KindeCandidateNutritionPlanning: () => <div>Piano alimentare account</div> }));
 vi.mock('../Nutrition/KindeCandidateNutritionMeals', () => ({ KindeCandidateNutritionMeals: () => <div>Diario account</div> }));
 vi.mock('../Data/KindeCandidateBiometry', () => ({ KindeCandidateBiometry: () => null }));
-vi.mock('../Data/KindeCandidateMeasurements', () => ({ KindeCandidateMeasurements: () => <div>Misure account</div> }));
-vi.mock('../Data/KindeCandidateMeasurementHistory', () => ({ KindeCandidateMeasurementHistory: () => null }));
+vi.mock('../Data/KindeCandidateMeasurements', () => ({ KindeCandidateMeasurementTabs: () => <div>Misure account</div> }));
 vi.mock('../Data/KindeCandidateSleep', () => ({ KindeCandidateSleep: () => null }));
 vi.mock('../Data/KindeCandidateActivity', () => ({ KindeCandidateActivity: () => <div>Passi account</div> }));
 vi.mock('../../store/useAppStore', () => ({
