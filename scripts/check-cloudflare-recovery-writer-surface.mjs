@@ -53,7 +53,7 @@ const REVIEWED = Object.freeze({
 const REVIEWED_D1_CALLS = Object.freeze({
   'api/cloud-key-store.mjs': [2, 0, 0, 2],
   'api/consent-reacceptance.mjs': [3, 0, 0, 3],
-  'api/consent-worker.mjs': [6, 0, 1, 2],
+  'api/consent-worker.mjs': [7, 0, 1, 3],
   'api/d1-document-store.mjs': [17, 0, 5, 9],
   'api/logout-worker.mjs': [2, 0, 0, 1],
   'api/replica-maintenance.mjs': [9, 0, 2, 3],
@@ -94,7 +94,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'api/cloud-key-store.mjs': [2543629821, 402630124, 4038527060, 2268346912, 2577657223],
   'api/consent-reacceptance.mjs': [739399109, 2629074739, 3719289507, 3276545602, 2125467168],
-  'api/consent-worker.mjs': [2980691806, 3483758443, 3683928860, 3126909970, 1714763641],
+  'api/consent-worker.mjs': [1532700408, 460623677, 772259802, 1402856186, 3548138870],
   'api/d1-document-store.mjs': [1598146394, 155972818, 77409877, 4039432681, 4163346151],
   'api/logout-worker.mjs': [2417383785, 2893395673, 646379592, 628387361, 4125965675],
   'api/replica-maintenance.mjs': [3610756023, 2075434088, 1768733144, 2977447152, 2974641144],
@@ -122,9 +122,9 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'jobs/kinde-inactivity-enqueue-scheduler.mjs': [3608495967, 3668388300, 3748840061, 1066959328, 2921767624],
   'jobs/kinde-inactivity-enqueue.mjs': [3520604112, 3551329455, 2581245728, 3856013532, 3097494097],
   'recovery/account-erasure-denials.mjs': [3537897911, 1750630788, 3180647081, 4225993776, 1374425552],
-  'recovery/independent-owner-fence.mjs': [546088263, 2235253459, 338242333, 4066557069, 3305433336],
+  'recovery/independent-owner-fence.mjs': [4202721809, 3292987733, 1383741190, 1682734241, 308021875],
   'recovery/runtime-sync-fence.mjs': [2454728386, 4207884582, 1493160001, 187819510, 3665895991],
-  'recovery/renewed-consent-fence.mjs': [3700156112, 361383532, 3870891878, 3791936300, 2362656450],
+  'recovery/renewed-consent-fence.mjs': [921507095, 3595750332, 2498142089, 1868522992, 1519862069],
   'recovery/terminal-erasure-cutoff.mjs': [896059329, 2293893703, 30828955, 3685355061, 3097573905],
 });
 

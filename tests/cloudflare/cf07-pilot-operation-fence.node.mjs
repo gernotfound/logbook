@@ -920,6 +920,15 @@ void test('fitness v2 preserves an independent erasure block and can reconcile a
     seedReplica(f, owner);
   }
 
+  const dir = mkdtempSync(join(tmpdir(), 'logbook-cf08-interrupted-health-'));
+  const beforeWithdrawal = join(dir, 'before-withdrawal.sqlite');
+  f.registry.prepare('VACUUM INTO ?').run(beforeWithdrawal);
+  const earlierRegistry = new DatabaseSync(beforeWithdrawal, { readOnly: true });
+  t.after(() => {
+    earlierRegistry.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   f.sqlite.exec(`
     CREATE TRIGGER synthetic_reject_health_job BEFORE INSERT ON health_erasure_jobs
       BEGIN SELECT RAISE(ABORT, 'synthetic health commit failure'); END;
@@ -929,8 +938,9 @@ void test('fitness v2 preserves an independent erasure block and can reconcile a
   const withdrawal = { action: 'withdraw', expectedRevision: 1, confirmsErasure: true };
   const failedWithdrawal = await through(healthOwner, '/v1/consent/withdraw', withdrawal);
   assert.equal(failedWithdrawal.status, 503);
+  assert.equal('deletionStatus' in await failedWithdrawal.json(), false);
   assert.equal(f.count('health_erasure_jobs', healthOwner), 0);
-  assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects WHERE uid=?').get(healthOwner).status, 'active');
+  assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects WHERE uid=?').get(healthOwner).status, 'withdrawn');
   assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences WHERE uid=?').get(healthOwner).status, 'blocked');
 
   const token = f.sessions.get(accountOwner).cookies.split('; ')[0].split('=')[1];
@@ -948,15 +958,36 @@ void test('fitness v2 preserves an independent erasure block and can reconcile a
 
   const batch = commitBody('batch000000009903');
   for (const owner of [healthOwner, accountOwner]) {
-    assert.equal((await through(owner, SYNC)).status, 503);
-    assert.equal((await through(owner, '/v1/sync/control', {})).status, 503);
-    assert.equal((await through(owner, '/v1/sync/commit', batch)).status, 503);
+    const denied = owner === healthOwner ? 401 : 503;
+    assert.equal((await through(owner, SYNC)).status, denied);
+    assert.equal((await through(owner, '/v1/sync/control', {})).status, denied);
+    assert.equal((await through(owner, '/v1/sync/commit', batch)).status, denied);
     assert.equal(f.count('cloud_key_issuance', owner), 1);
     assert.equal(f.count('sync_documents', owner), 0);
     assert.equal(f.count('sync_receipts', owner), 0);
   }
   assert.equal((await through(unaffectedOwner, '/v1/sync/commit', batch)).status, 200);
   assert.equal(f.count('sync_receipts', unaffectedOwner), 1);
+
+  assert.equal(earlierRegistry.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  const earlierRecovery = new D1(earlierRegistry);
+  assert.equal(await requireIndependentAccountAccess(earlierRecovery, healthOwner, 2), 2);
+  f.env.RECOVERY_DB = earlierRecovery;
+  f.gateEnv.RECOVERY_DB = earlierRecovery;
+  try {
+    for (const [route, body] of [[SYNC], ['/v1/sync/control', {}], ['/v1/sync/commit', batch]]) {
+      assert.ok([401, 403, 503].includes((await through(healthOwner, route, body)).status), route);
+    }
+    assert.equal((await through(healthOwner, '/v1/consent/status')).status, 503);
+    assert.ok([401, 403, 503].includes((await through(healthOwner, RIGHTS)).status));
+    assert.equal(f.count('health_erasure_jobs', healthOwner), 0);
+    assert.equal(f.count('sync_documents', healthOwner), 0);
+    assert.equal(f.count('sync_receipts', healthOwner), 0);
+    assert.equal((await through(unaffectedOwner, '/v1/sync/control', {})).status, 200);
+  } finally {
+    f.env.RECOVERY_DB = f.recoveryDb;
+    f.gateEnv.RECOVERY_DB = f.recoveryDb;
+  }
 
   f.sqlite.exec('DROP TRIGGER synthetic_reject_health_job; DROP TRIGGER synthetic_reject_account_request;');
   f.env.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';

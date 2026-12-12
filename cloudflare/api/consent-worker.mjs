@@ -252,12 +252,34 @@ async function pendingWithdrawal(db, claims) {
   return row?.status === 'pending' || row?.status === 'processing' ? row.status : null;
 }
 
-async function withdrawConsent(db, claims, subjectFenceEpoch) {
+async function stageWithdrawal(db, claims, subjectFenceEpoch) {
+  const row = await db.withSession('first-primary').prepare(`
+    UPDATE sync_subjects AS s SET status = 'withdrawn'
+    WHERE s.uid = ? AND s.status = 'active'
+      AND s.consent_revision = ? AND s.fence_epoch = ? AND s.erased_before_revision = s.consent_revision - 1
+      AND EXISTS (
+        SELECT 1 FROM auth_principals p
+        JOIN auth_sessions t ON t.uid = p.uid
+        JOIN health_consent_acceptances c ON c.uid = p.uid
+        WHERE p.uid = s.uid AND p.status = 'active' AND p.auth_epoch = ?
+          AND t.token_hash = ? AND t.auth_epoch = p.auth_epoch
+          AND t.revoked_at_ms IS NULL
+          AND t.issued_at_ms <= ${D1_NOW_MS} AND t.idle_expires_at_ms > ${D1_NOW_MS}
+          AND t.absolute_expires_at_ms > ${D1_NOW_MS}
+          AND c.consent_revision = s.consent_revision AND c.over_18_confirmed = 1
+          AND c.accepted_at_ms > 0 AND c.accepted_at_ms <= ${D1_NOW_MS}
+      )
+    RETURNING uid
+  `).bind(
+    claims.uid, claims.healthConsentRevision, subjectFenceEpoch, claims.fenceEpoch, claims.sessionHash,
+  ).first();
+  if (row?.uid !== claims.uid) throw new Error('unproven-withdrawal-intent');
+}
+
+async function queueWithdrawal(db, claims, subjectFenceEpoch) {
   try {
-    // The trusted session, principal, age/consent proof and active generation
-    // are rechecked inside the INSERT. Its AFTER trigger atomically changes
-    // sync_subjects.status to withdrawn: later D1 writes/readbacks fail closed.
-    // A zero-row INSERT, DB error or lost ACK cannot assert erasure success.
+    // The intent already removed the grant. Queue the exact withdrawn
+    // revision with the still-current session after the independent deny.
     await db.prepare(`
       INSERT INTO health_erasure_jobs (
         uid, consent_revision, fence_epoch, requested_at_ms, status
@@ -267,7 +289,7 @@ async function withdrawConsent(db, claims, subjectFenceEpoch) {
       JOIN auth_principals p ON p.uid = s.uid
       JOIN auth_sessions t ON t.uid = p.uid
       JOIN health_consent_acceptances c ON c.uid = s.uid
-      WHERE s.uid = ? AND s.status = 'active'
+      WHERE s.uid = ? AND s.status = 'withdrawn'
         AND s.consent_revision = ? AND s.fence_epoch = ? AND s.erased_before_revision = s.consent_revision - 1
         AND c.consent_revision = s.consent_revision
         AND c.over_18_confirmed = 1
@@ -281,7 +303,7 @@ async function withdrawConsent(db, claims, subjectFenceEpoch) {
       claims.uid, claims.healthConsentRevision, subjectFenceEpoch, claims.fenceEpoch, claims.sessionHash,
     ).run();
   } catch {
-    // A timeout can occur AFTER the atomic insert/trigger committed. Only
+    // A timeout can occur AFTER the INSERT committed. Only
     // the primary readback below can prove pending versus unknown.
   }
 }
@@ -444,10 +466,15 @@ export default {
           return json({ error: 'consent-conflict' }, 409);
         }
         if (state.status === 'active') {
+          // Persist the local block before crossing into Recovery. This stage
+          // does not queue erasure or acknowledge an accepted request.
+          await stageWithdrawal(env.DB, claims, state.fenceEpoch);
+        }
+        if (!await pendingWithdrawal(env.DB, claims)) {
           if (state.revision === 1) await armIndependentHealthWithdrawal(recovery, activeSubject(state), generation);
           else await armRenewedHealthWithdrawal(env.DB, recovery, activeSubject(state), claims, generation);
           await readOpenRecoveryGeneration(recovery, generation);
-          await withdrawConsent(env.DB, claims, state.fenceEpoch);
+          await queueWithdrawal(env.DB, claims, state.fenceEpoch);
         }
         if (!await pendingWithdrawal(env.DB, claims)) throw new Error('unproven-withdrawal');
         const subject = await recordVerifiedHealthWithdrawal(env.DB, recovery, claims.uid, generation);

@@ -195,7 +195,6 @@ void test('CF-08 a withdrawal cannot cross seal/reopen at a decision, job or rec
         } };
       } };
       const prepare = f.db.prepare.bind(f.db);
-      let pendingReads = 0;
       f.db.prepare = sql => {
         const statement = prepare(sql);
         if (stage === 'after-job' && sql.includes('INSERT INTO health_erasure_jobs')) {
@@ -214,7 +213,8 @@ void test('CF-08 a withdrawal cannot cross seal/reopen at a decision, job or rec
             const bound = statement.bind(...args);
             return { async first() {
               const row = await bound.first();
-              if (++pendingReads === 2) {
+              const floor = f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status;
+              if (!interrupted && floor === 'withdrawn') {
                 assert.equal(row?.status, 'pending');
                 reopen();
               }
@@ -230,8 +230,7 @@ void test('CF-08 a withdrawal cannot cross seal/reopen at a decision, job or rec
       assert.equal('deletionStatus' in denied.body, false, stage);
       const expectedJobs = ['before-deny', 'after-deny'].includes(stage) ? 0 : 1;
       assert.equal(count(f.sqlite, 'health_erasure_jobs'), expectedJobs, stage);
-      assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status,
-        expectedJobs ? 'withdrawn' : 'active', stage);
+      assert.equal(f.sqlite.prepare('SELECT status FROM sync_subjects').get().status, 'withdrawn', stage);
       const floor = f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status;
       assert.equal(floor, stage === 'before-deny' ? 'active'
         : ['after-promotion', 'before-receipt'].includes(stage) ? 'withdrawn' : 'blocked', stage);

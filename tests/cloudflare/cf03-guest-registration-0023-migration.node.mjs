@@ -168,7 +168,7 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
 void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration state', () => {
   const manifest = verifySec3MigrationSource();
   assert.throws(() => verifySec3MigrationSource({
-    appNames: [...manifest.app, '0026_unreviewed.sql'], recoveryNames: manifest.recovery,
+    appNames: [...manifest.app, '0027_unreviewed.sql'], recoveryNames: manifest.recovery,
   }));
   function evidence(appCount, recoveryCount) {
     function database(target, names) {
@@ -215,10 +215,17 @@ void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration 
       mutate(bad);
       assert.throws(() => verifySec3MigrationSnapshot(bad, phase));
     }
-    if (phase !== 'after') assert.throws(() => verifySec3MigrationSnapshot(sample, 'release'));
+    assert.throws(() => verifySec3MigrationSnapshot(sample, 'release'));
   }
   const active = evidence(25, 6);
   active.app.counts[0].sync_subjects = 1;
   active.recovery.control[0].generation = 3;
-  assert.equal(verifySec3MigrationSnapshot(active, 'release').app.migrations, 25);
+  assert.equal(verifySec3MigrationSnapshot(active, 'before-withdrawal').app.migrations, 25);
+  const upgraded = evidence(26, 6);
+  upgraded.app.counts[0].sync_subjects = 1;
+  upgraded.recovery.control[0].generation = 3;
+  assert.equal(verifySec3MigrationSnapshot(upgraded, 'release').app.migrations, 26);
+  assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'before-withdrawal'));
+  upgraded.app.schema.find(row => row.name === 'health_erasure_queue_withdraw').sql += ' -- altered';
+  assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'release'));
 });

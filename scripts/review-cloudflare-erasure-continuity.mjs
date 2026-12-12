@@ -7,6 +7,13 @@ export const APP_DECISIONS_SQL = `SELECT 'health' AS kind,uid,
   consent_revision AS revision,fence_epoch AS epoch,status AS stage
   FROM health_erasure_jobs
   UNION ALL
+  SELECT 'health',s.uid,s.consent_revision,s.fence_epoch,'intent'
+  FROM sync_subjects s
+  WHERE s.status='withdrawn' AND s.consent_revision % 2=1
+    AND s.erased_before_revision=s.consent_revision-1
+    AND NOT EXISTS (SELECT 1 FROM health_erasure_jobs j
+      WHERE j.uid=s.uid AND j.consent_revision=s.consent_revision AND j.fence_epoch=s.fence_epoch)
+  UNION ALL
   SELECT 'account',i.uid,0,0,CASE WHEN r.uid IS NULL THEN 'intent' ELSE 'accepted' END
   FROM kinde_account_erasure_intents i
   LEFT JOIN kinde_account_erasure_requests r ON r.uid=i.uid` + ORDER;
@@ -39,7 +46,7 @@ WHERE NOT EXISTS (SELECT 1 FROM current_health f WHERE f.uid=c.uid
 UNION ALL
 SELECT 'account',uid,0,0,'deny' FROM recovery_account_erasure_denials` + ORDER;
 
-const APP_STAGES = { health: ['pending', 'processing', 'complete', 'failed'], account: ['intent', 'accepted'] };
+const APP_STAGES = { health: ['intent', 'pending', 'processing', 'complete', 'failed'], account: ['intent', 'accepted'] };
 const RECOVERY_STAGES = { health: ['blocked', 'withdrawn', 'complete', 'cutoff-unconfirmed'], account: ['deny'] };
 
 function indexDecisions(rows, stages) {

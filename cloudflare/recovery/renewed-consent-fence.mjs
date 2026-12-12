@@ -82,7 +82,7 @@ export async function recordVerifiedRenewedConsent(appDb, fenceDb, uid, generati
     const target = blocked ? 'blocked' : 'active';
     const readPrimary = () => appDb.withSession('first-primary').prepare(
       PRIMARY_PROOF + (userWithdrawal ? `
-        AND live.status = 'active' AND p.status = 'active' AND p.auth_epoch = ?
+        AND live.status = 'withdrawn' AND p.status = 'active' AND p.auth_epoch = ?
         AND live.consent_revision = ?
         AND EXISTS (SELECT 1 FROM auth_sessions t WHERE t.uid = p.uid AND t.token_hash = ?
           AND t.auth_epoch = p.auth_epoch AND t.revoked_at_ms IS NULL
