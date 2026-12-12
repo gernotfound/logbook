@@ -96,3 +96,49 @@ test('starts a Kinde cycle routine, restores the timer and device edits, and adv
         }]);
     }, { planningUi: true });
 });
+
+
+test('saves a completed free Kinde workout as a personal routine from the final report', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
+        expect(await second.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'exercise.upsert',
+            exercise: { id: 'report-bench', name: 'Panca report sintetica', setsCount: 1, sets: [] },
+        }))).toMatchObject({ kind: 'cloud-acknowledged' });
+        const before = receipts();
+        allowFirstCommit();
+        await first.bringToFront();
+        await mountKindePlanning(first);
+        await openKindeAccountArchive(first, 'training', 'Sessione');
+        const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
+        await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+        await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
+        await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+        await expect.poll(receipts).toBe(before + 1);
+        await workout.getByPlaceholder('Cerca esercizio per nome...').fill('Panca report sintetica');
+        await workout.getByRole('option', { name: /Panca report sintetica/ }).click();
+        await workout.getByRole('button', { name: /Panca report sintetica/ }).click();
+        await workout.getByPlaceholder('Kg', { exact: true }).fill('40');
+        await workout.getByPlaceholder('Reps', { exact: true }).fill('8');
+        await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+        await expect(workout.getByRole('dialog')).toHaveCount(0);
+        await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
+        await expect.poll(receipts).toBe(before + 2);
+        const report = workout.getByRole('dialog');
+        await expect(report.getByText('Allenamento completato', { exact: true })).toBeVisible();
+        await report.getByRole('button', { name: 'Salva come scheda', exact: true }).click();
+        await report.getByRole('textbox', { name: 'Nome nuova scheda' }).fill('Scheda dal report');
+        await report.getByRole('button', { name: 'Salva', exact: true }).click();
+        await expect.poll(receipts).toBe(before + 3);
+        await expect(report.getByRole('button', { name: 'Salva come scheda', exact: true })).toBeVisible();
+        const data = await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data);
+        expect(data.activeWorkout).toBeNull();
+        expect(data.history).toMatchObject([{ exercises: [{ exId: 'report-bench', sets: [{ kg: '40', reps: '8' }] }] }]);
+        expect(data.routines).toMatchObject([{ name: 'Scheda dal report', exercises: [
+            { exId: 'report-bench', setsCount: 1, minReps: 8, maxReps: 8 },
+        ] }]);
+        expect(receipts()).toBe(before + 3);
+        await report.getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+    }, { planningUi: true });
+});

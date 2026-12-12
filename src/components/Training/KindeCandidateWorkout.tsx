@@ -34,7 +34,6 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
 }) {
     const [editor, setEditor] = useState<Editor | null>(null);
     const [reportId, setReportId] = useState<string | null>(null);
-    const [reportRoutineSaved, setReportRoutineSaved] = useState(false);
     const active = useRef<Editor | null>(null);
     const inFlight = useRef(false);
     const persistenceBlocked = useRef(false);
@@ -135,7 +134,6 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             // from the unsaved draft or a lost acknowledgement.
             if (closure.kind === 'complete') {
                 setReportId(current.edit.workout.id ?? null);
-                setReportRoutineSaved(false);
             }
             resetWorkoutClockGuard(current.edit.workout.id);
             if (!result.draftCleared) setError('Archivio aggiornato. Una copia locale resta disponibile per il recupero.');
@@ -189,14 +187,13 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
 
     const reportWorkout = reportId === null ? undefined : data.history?.find(item => item.id === reportId);
     const saveReportAsRoutine = async (name: string) => {
-        if (!reportWorkout || reportRoutineSaved || inFlight.current) throw new Error('Report non disponibile.');
+        if (!reportWorkout || inFlight.current) throw new Error('Report non disponibile.');
         const witness = realm.captureEditWitness();
         if (!witness?.isCurrent()) throw new Error('Archivio non disponibile.');
         inFlight.current = true;
         try {
             const routine = routineFromWorkout(reportWorkout, generateId('r'), name);
             await realm.submit({ type: 'routine.create', routine });
-            setReportRoutineSaved(true);
         } finally { inFlight.current = false; }
     };
 
@@ -205,7 +202,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
         {reportWorkout && isActive ? <WorkoutReportView
             workout={reportWorkout} history={data.history ?? []} library={data.library ?? []}
             nutrition={data.nutrition} fromEndWorkout
-            onSaveAsRoutine={reportRoutineSaved ? undefined : saveReportAsRoutine}
+            onSaveAsRoutine={saveReportAsRoutine}
             onClose={() => {
                 setReportId(null);
                 onNavigateHome?.();
