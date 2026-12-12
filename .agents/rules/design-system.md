@@ -11,7 +11,7 @@ La grafica e l'esperienza d'uso precedenti alla migrazione sono il riferimento a
 
 Le Impostazioni mantengono le quattro sezioni condivise: il backup personale JSON è accessibile direttamente in Dati e backup; la copia facoltativa prima della revoca resta in Privacy. Il cambio di sottosezione smonta anteprime/file temporanei, ma la sottosezione selezionata resta montata mentre un'operazione account sospende il realm. Durante trasferimenti o recuperi, usare messaggi orientati all'utente che distinguano copia locale, verifica in corso, salvataggio remoto confermato e finalizzazione: nessuna semplificazione grafica autorizza un successo presunto o la rimozione dei controlli di recupero.
 
-Il diario pubblico entra direttamente nella Home dopo le verifiche di accesso; durante l'apertura mostra uno stato di attesa, non una seconda pagina di login o un archivio non ancora verificato. Le azioni di riapertura e recupero restano disponibili quando necessarie, e il ritorno dalle Impostazioni ripristina il diario senza un passaggio intermedio quando può eseguire una nuova readiness sicura.
+Il diario pubblico entra direttamente nella Home dopo le verifiche di accesso, salvo una scorciatoia PWA esplicita verso Allenamento o Nutrizione, che seleziona la sezione solo dopo gli stessi gate; durante l'apertura mostra uno stato di attesa, non una seconda pagina di login o un archivio non ancora verificato. Le azioni di riapertura e recupero restano disponibili quando necessarie, e il ritorno dalle Impostazioni ripristina il diario senza un passaggio intermedio quando può eseguire una nuova readiness sicura.
 
 ## Tema adattivo
 
