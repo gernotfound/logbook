@@ -141,7 +141,8 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await first.reload();
         await openKindeAccountArchive(first, 'home');
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
-        await first.getByRole('button', { name: /Privacy/ }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
+        await expect(first.getByRole('region', { name: 'Backup personale', exact: true })).toBeVisible();
         await first.getByRole('button', { name: 'Prepara backup JSON' }).click();
         const downloadLink = first.getByRole('link', { name: 'Scarica backup JSON' });
         await expect(downloadLink).toBeVisible();
@@ -283,7 +284,7 @@ test('moves a real guest archive to a newly registered Kinde account only after 
         await test.step('Register and wait for the hosted OAuth callback', async () => {
             const guest = first.locator('.guest-banner');
             await guest.getByRole('button', { name: 'Accedi', exact: true }).click();
-            const transition = first.getByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+            const transition = first.getByRole('dialog', { name: 'Crea il tuo account' });
             await expect(transition.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
             await transition.getByRole('button', { name: 'Torna alla modalità locale' }).click();
             await first.getByRole('button', { name: 'Home', exact: true }).click();
@@ -297,11 +298,11 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await expect.poll(() => oauthStatuses.find(event => event.route === 'callback')?.status,
                 { message: 'hosted guest OAuth callback in the first-party worker', timeout: 10_000 }).toBe(303);
             await expect.poll(sessions).toBe(1);
-            await transition.getByRole('button', { name: 'Verifica il ritorno da Kinde' }).click();
+            await transition.getByRole('button', { name: 'Verifica l’accesso all’account' }).click();
         });
 
         await test.step('Accept account consent and pivot from the encrypted guest copy', async () => {
-            const transition = first.getByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+            const transition = first.getByRole('dialog', { name: 'Crea il tuo account' });
             const confirmConsent = transition.getByRole('button', { name: 'Conferma consenso' });
             await expect(confirmConsent).toBeDisabled();
             await transition.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
@@ -319,7 +320,7 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
             expect(sessions()).toBe(1);
             expect(receipts()).toBe(0);
-            await progress.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' }).click();
+            await progress.getByRole('button', { name: 'Riprendi il trasferimento' }).click();
             await openKindeAccountArchive(first, 'data', 'Biometria');
             await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
             expect(await readKindeSealedArchive(first, 'guest')).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));

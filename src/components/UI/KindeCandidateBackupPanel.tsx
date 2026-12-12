@@ -3,20 +3,21 @@ import { KindeCandidateJsonPanel } from './KindeCandidateJsonPanel';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 
-/** Voluntary, importable Schema 3 backup before health-data withdrawal. */
-export function KindeCandidateBackupPanel({ session }: { session: Session }) {
+/** Voluntary, importable Schema 3 backup; also offered before withdrawal. */
+export function KindeCandidateBackupPanel({ session, purpose = 'withdrawal' }: { session: Session; purpose?: 'withdrawal' | 'personal' }) {
     return (
-        <KindeCandidateJsonPanel label="Backup account prima della revoca"
+        <KindeCandidateJsonPanel label={purpose === 'personal' ? 'Backup personale' : 'Backup account prima della revoca'}
             prepareLabel="Prepara backup JSON"
             downloadLabel="Scarica backup JSON"
             errorMessage="Backup non disponibile o sessione cambiata. Nessun dato è stato modificato. Verifica l’archivio e riprova."
             sessionBusy={session.busy}
             prepareFile={session.prepareCandidateBackup}>
-            <p>Prima di revocare il consenso, puoi preparare una copia JSON dei dati
+            {purpose === 'personal' && <h2>Backup personale</h2>}
+            <p>{purpose === 'personal' ? 'Puoi conservare facoltativamente' : 'Prima di revocare il consenso, puoi preparare'} una copia JSON dei dati
                 verificabili del cloud e di questo dispositivo. Il file contiene
                 dati sanitari leggibili: conservalo in un luogo riservato.</p>
             <p>Se le copie non sono coerenti, non verrà creato alcun backup
-                completo. Il download è facoltativo e non revoca il consenso.</p>
+                completo. {purpose === 'withdrawal' ? 'Il download è facoltativo e non revoca il consenso.' : 'Non è necessario esportare periodicamente un backup per usare TheLogBook.'}</p>
         </KindeCandidateJsonPanel>
     );
 }

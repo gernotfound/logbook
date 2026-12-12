@@ -349,7 +349,7 @@ describe('Viewport CSS and source conformance', () => {
                 'src/components/Settings/PrivacySettingsTab.tsx',
                 'src/components/Settings/ExportSettingsTab.tsx',
                 'src/components/Settings/StorageDiagnostics.tsx',
-                'src/components/Training/planning/TrainingPlanning.tsx',
+                'src/components/Training/planning/TrainingPlanningOverview.tsx',
                 'src/components/Training/TrainingSessionSetupView.tsx',
                 'src/components/Nutrition/NutritionMealsForm.tsx',
                 'src/components/Nutrition/NutritionFoodArchiveForm.tsx',
@@ -367,6 +367,16 @@ describe('Viewport CSS and source conformance', () => {
                     /section-divider|tracking-panel|settings-system-card|settings-detail-card|settings-detail-list|settings-toggle-card|planning-active-card|planning-cycle-archive/.test(fileContent),
                     `File ${relPath} should utilize a divider or panel surface`
                 ).toBe(true);
+            }
+        });
+
+        it('6.2a: both training planning controllers mount the shared overview', () => {
+            for (const relPath of [
+                'src/components/Training/planning/TrainingPlanning.tsx',
+                'src/components/Training/KindeCandidateTrainingCycles.tsx',
+            ]) {
+                const source = fs.readFileSync(path.resolve(__dirname, '../../..', relPath), 'utf-8');
+                expect(source, relPath).toMatch(/<TrainingPlanningOverview\s/);
             }
         });
 

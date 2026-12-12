@@ -40,7 +40,7 @@ export const mount = (issuerOrigin: string | null = ISSUER, onClose = vi.fn(),
         ...render(<GuestKindeTransitionGate onClose={onClose} {...props} />),
     };
 };
-export const candidateDialog = () => screen.findByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+export const candidateDialog = () => screen.findByRole('dialog', { name: 'Crea il tuo account' });
 export const confirmAdultForRegistration = () => {
     const checkbox = screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
     const register = screen.getByRole('button', { name: 'Crea un account' });

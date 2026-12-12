@@ -170,7 +170,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                     </>}
                     {phase === 'ready' && <BottomNavContent
                         activeTab={settingsOpen ? 'home' : section}
-                        setActiveTab={tab => { setSettingsOpen(false); setSection(tab as Section); }}
+                        setActiveTab={tab => { if (!session.busy) { setSettingsOpen(false); setSection(tab as Section); } }}
                         hasNutritionConflict={!!realm.state.snapshot.data.pendingConflicts?.nutritionPlanning} />}
                 </>
             )}

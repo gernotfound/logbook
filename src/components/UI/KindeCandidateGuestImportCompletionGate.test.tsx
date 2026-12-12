@@ -41,7 +41,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
         } as unknown as Awaited<ReturnType<typeof readLocal>>);
         const session = getSession();
         mount(session);
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         await waitFor(() => expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1));
         expect(session.prepareCandidateArchive).not.toHaveBeenCalled();
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
@@ -60,10 +60,10 @@ describe('Kinde candidate guest D1 progress gate', () => {
                 };
             });
             mount();
-            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
             expect(await screen.findByText(/Verificati 8 documenti/)).toBeTruthy();
             (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
-            expect(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
+            expect(await screen.findByRole('button', { name: 'Riprendi il trasferimento' })).toBeTruthy();
             expect(screen.queryByText(/Verificati 8 documenti/)).toBeNull();
             expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(8);
             expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();

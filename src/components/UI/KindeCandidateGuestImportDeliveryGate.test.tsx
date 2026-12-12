@@ -39,10 +39,10 @@ describe('Kinde candidate guest D1 progress gate', () => {
         await set(ESCROW_KEY, escrow);
         const session = getSession();
         mount(session);
-        expect(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: 'Riprendi il trasferimento' })).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(session.prepareCandidateArchive).toHaveBeenCalledWith({ drainPendingJournal: false });
         expect(stageKindeGuestAccountBusinessImport).toHaveBeenCalledTimes(1);
@@ -63,11 +63,11 @@ describe('Kinde candidate guest D1 progress gate', () => {
         await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
         vi.mocked(runKindeGuestImportD1Candidate).mockRejectedValueOnce(new Error('offline'));
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:retained');
-        expect(screen.queryByText(/Ricevute e rilettura completa Cloudflare confermate/)).toBeNull();
-        expect(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
+        expect(screen.queryByText(/Il salvataggio e la verifica completa sono confermati/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Riprendi il trasferimento' })).toBeTruthy();
     });
 
     it('continues a verified D1 prefix automatically and finalizes only after full readback', async () => {
@@ -85,7 +85,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
                 revision: 4, documentCount: 3,
             });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
         expect(await get(GUEST_KEY)).toBe(originalGuest);
@@ -108,10 +108,10 @@ describe('Kinde candidate guest D1 progress gate', () => {
             };
         });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Verificati 8 documenti/)).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(8);
-        expect(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Riprendi il trasferimento' })).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(await get(GUEST_KEY)).toBe(guest);
         expect(await get(ESCROW_KEY)).toBe(escrow);
@@ -125,7 +125,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
             remainingDocumentCount: 3, remainingBatchCount: 2,
         });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
         expect(screen.queryByText('Editor fitness account')).toBeNull();
@@ -145,7 +145,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
             })
             .mockRejectedValueOnce(new Error('Lost D1 receipt'));
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
         expect(screen.queryByText('Editor fitness account')).toBeNull();
@@ -165,7 +165,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
             ),
         );
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         await waitFor(() => expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1));
         window.dispatchEvent(new Event('focus'));
         await act(async () => {
@@ -177,7 +177,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
         });
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1);
         expect(screen.queryByText(/Verificati 2 documenti/)).toBeNull();
-        expect(screen.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' })
+        expect(screen.getByRole('button', { name: 'Riprendi il trasferimento' })
             .hasAttribute('disabled')).toBe(false);
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(await get(GUEST_KEY)).toBe(guest);

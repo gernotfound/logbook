@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
 import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { KindeCandidateSettings } from './KindeCandidateSettings';
 
@@ -30,6 +31,30 @@ describe('Kinde owner Settings', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
         expect(onBack).toHaveBeenCalledOnce();
+    });
+
+    it('mounts only the selected management section and releases its temporary state on exit', () => {
+        const dispose = vi.fn();
+        function RecoveryPreview() {
+            useEffect(() => dispose, []);
+            return <label>Anteprima recupero<input /></label>;
+        }
+        const management = { account: <RecoveryPreview />, privacy: null, data: <p>Backup personale</p> };
+        const props = { management, onBack: vi.fn(), onCloseArchive: vi.fn(), onLogout: vi.fn(), busy: false };
+        const { rerender } = render(<KindeCandidateSettings {...props} />);
+        expect(screen.queryByLabelText('Anteprima recupero')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
+        const preview = screen.getByLabelText('Anteprima recupero');
+        rerender(<KindeCandidateSettings {...props} busy={true} />);
+        expect(screen.getByLabelText('Anteprima recupero')).toBe(preview);
+        expect((screen.getByRole('button', { name: 'Torna alle impostazioni' }) as HTMLButtonElement).disabled).toBe(true);
+        expect(dispose).not.toHaveBeenCalled();
+        rerender(<KindeCandidateSettings {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
+        expect(screen.queryByLabelText('Anteprima recupero')).toBeNull();
+        expect(dispose).toHaveBeenCalledOnce();
+        fireEvent.click(screen.getByRole('button', { name: /Dati e backup/ }));
+        expect(screen.getByText('Backup personale')).toBeDefined();
     });
 
     it('shows legal documents only after the owner opens them', async () => {

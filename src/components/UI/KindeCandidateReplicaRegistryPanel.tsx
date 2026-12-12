@@ -22,8 +22,8 @@ export function KindeCandidateReplicaRegistryPanel({ session }: { session: Kinde
 
     return (
         <section className="kinde-replica-registry" aria-label="Registro repliche account">
-            <h2>Registrazioni di sincronizzazione</h2>
-            <p>Puoi controllare le repliche associate all’account anche prima di registrare questo dispositivo. Una replica non identifica con certezza un telefono o un computer.</p>
+            <h2>Sincronizzazione e recupero</h2>
+            <p>Controlla le registrazioni di sincronizzazione e recupera le modifiche rimaste sul dispositivo. Una registrazione non identifica necessariamente un singolo telefono o computer.</p>
             <button type="button" className="btn" onClick={inspect}
                 disabled={disabled}>
                 {state.kind === 'loading' ? 'Verifica in corso…' : 'Consulta il registro'}
@@ -96,10 +96,10 @@ export function KindeCandidateReplicaRegistryPanel({ session }: { session: Kinde
                         && recoveryState.result.evidence.unclassifiedDocuments === 0))
                     && <button type="button" className="btn" disabled={disabled || transferDraft.kind === 'saved'}
                         onClick={saveTransferDraft}>Salva una proposta cifrata di recupero offline</button>}
-                <p>Diagnosi temporanea di sola lettura: nessun ACK, claim, scelta di conflitto o riattribuzione del journal. Non cancellare questa copia finché il recupero non sarà disponibile.</p>
+                <p>Questo controllo non modifica, trasferisce o conferma alcun dato. Conserva la copia originale finché il recupero non è verificato.</p>
             </div>}
             {transferDraft.kind === 'working' && <p role="status">Nuova lettura cloud autenticata e salvataggio cifrato della proposta, senza inviare modifiche…</p>}
-            {transferDraft.kind === 'saved' && <p role="status">Proposta cifrata salvata su questo dispositivo: {transferDraft.pending} operazioni originali, {transferDraft.conflicts} scelte di conflitto e revisione cloud osservata {transferDraft.revision}. Il journal originale resta intatto. Nel percorso candidato, il pulsante «Continua» della preparazione account può ora verificare nuovamente il cloud, richiedere una nuova replica (massimo cinque attive) e tentare l’invio. Solo una ricevuta D1 valida permette di confermare le modifiche: conserva comunque l’archivio originale.</p>}
+            {transferDraft.kind === 'saved' && <p role="status">Proposta cifrata salvata su questo dispositivo: {transferDraft.pending} operazioni originali, {transferDraft.conflicts} scelte di conflitto e revisione cloud osservata {transferDraft.revision}. Il journal originale resta intatto. Torna all’accesso al diario e ripeti la verifica dell’archivio. TheLogBook potrà tentare il recupero, anche richiedendo una nuova registrazione di sincronizzazione (massimo cinque attive). Le modifiche non sono ancora confermate dal server: conserva l’archivio originale.</p>}
             {transferDraft.kind === 'unavailable' && <p role="alert">Proposta non confermata. Potrebbero mancare scelte sui conflitti, o sessione, dati o cloud potrebbero essere cambiati. Conserva il journal, verifica le alternative e ripeti la diagnosi; un salvataggio già riuscito non va sovrascritto.</p>}
             {conflictPreservation.kind === 'working' && <p role="status">Nuovo confronto autenticato e salvataggio cifrato delle versioni: nessuna modifica inviata al cloud…</p>}
             {conflictPreservation.kind === 'saved' && <p role="status">{conflictPreservation.count === 1
@@ -141,7 +141,7 @@ export function KindeCandidateReplicaRegistryPanel({ session }: { session: Kinde
                         onClick={() => setConflictIndex(index => index - 1)}>Precedente</button>
                     <button type="button" className="btn" disabled={disabled || conflictIndex + 1 >= entries.length}
                         onClick={() => setConflictIndex(index => index + 1)}>Successiva</button></div>
-                    <p>Le preferenze sono archiviate solo su questo dispositivo, separate dalle versioni storiche. Nessun ACK o nuovo writer è autorizzato.</p>
+                    <p>Le preferenze sono conservate solo su questo dispositivo, senza modificare le versioni originali. Nessun salvataggio nel cloud è stato confermato.</p>
                 </div>;
             })()}
             {conflictPreservation.kind === 'unavailable' && <p role="alert">Conservazione non confermata: una scheda concorrente, la sessione, il consenso o la copia cloud potrebbero essere cambiati. Verifica nuovamente l’archivio prima di riprovare. Non eliminare il journal originale.</p>}
@@ -214,7 +214,7 @@ export function KindeCandidateReplicaRegistryPanel({ session }: { session: Kinde
                                 </li>
                             ))}
                         </ol>}
-                    <p>Lo stato del registro non dimostra che un dispositivo sia online o che tutte le modifiche offline siano state inviate. Il ritiro è disponibile solo in questo percorso candidato isolato; richiede conferma e prova remota, senza cancellare il journal locale.</p>
+                    <p>Lo stato del registro non dimostra che un dispositivo sia online o che tutte le modifiche offline siano state inviate. Il ritiro richiede la tua conferma e una verifica del server; non elimina le modifiche conservate sul dispositivo.</p>
                 </div>
             )}
         </section>

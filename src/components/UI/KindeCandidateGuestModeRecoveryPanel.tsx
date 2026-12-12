@@ -113,7 +113,7 @@ export function KindeCandidateGuestModeRecoveryPanel({
                     <p role="status">La copia ospite originale è stata autenticata e la
                         modalità locale ripristinata. I dati restano bloccati per le
                         modifiche: ricarica questa scheda per visualizzarli in sicurezza.
-                        Nessuna ricevuta Cloudflare è stata inventata.</p>
+                        Il trasferimento nell’account non è stato confermato.</p>
                     {reloadError && <p role="alert">Il ricaricamento automatico è fallito.
                         I dati locali sono conservati: ricarica manualmente.</p>}
                     <button className="btn btn-primary" type="button" onClick={reloadDocument}>

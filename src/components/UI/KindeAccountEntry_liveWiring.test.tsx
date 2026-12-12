@@ -98,7 +98,7 @@ describe('shared Kinde session → candidate account entry', () => {
             renderAccount();
             fireEvent.click(await screen.findByText('Cancellazione account', { exact: true }));
             expect(send).not.toHaveBeenCalled();
-            expect(screen.queryByRole('button', { name: /Continua su Kinde per cancellare/ })).toBeNull();
+            expect(screen.queryByRole('button', { name: /Conferma la tua identità per cancellare/ })).toBeNull();
             fireEvent.click(screen.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' }));
             await screen.findByText(/La cancellazione dell’account è in corso/);
             expect(send).toHaveBeenCalledOnce();

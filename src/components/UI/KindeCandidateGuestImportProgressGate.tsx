@@ -306,7 +306,7 @@ export function KindeCandidateGuestImportProgressGate({
                 await stageKindeGuestAccountBusinessImport({ expected: pinned, stillCurrent: current });
                 if (!current()) throw new Error('Sessione cambiata.');
             }
-            setStep('Invio dei batch cifrati e verifica delle ricevute Cloudflare…');
+            setStep('Trasferimento protetto dei dati e verifica del salvataggio…');
             let previousPrefix: {
                 revision: number; remainingBatchCount: number;
                 confirmedDocumentCount: number; remainingDocumentCount: number;
@@ -318,19 +318,19 @@ export function KindeCandidateGuestImportProgressGate({
                     onProgress: progress => {
                         if (!current()) return;
                         if (progress.kind === 'batch-prepared') {
-                            setStep('Batch preparato nel journal locale; ricevuta Cloudflare ancora da confermare…');
+                            setStep('Dati preparati sul dispositivo. Conferma del salvataggio in attesa…');
                         } else if (progress.kind === 'batch-acknowledged') {
-                            setStep(`Batch confermati in questa fase: ${progress.acknowledgedBatches}. Controllo dell’archivio…`);
+                            setStep(`Salvataggio in corso. Controllo dei dati trasferiti…`);
                         } else if (progress.kind === 'prefix-confirmed') {
                             setStep(`Documenti verificati: ${progress.confirmedDocumentCount}; ancora da verificare: ${progress.remainingDocumentCount}.`);
                         } else {
-                            setStep(`Rilettura Cloudflare completata su ${progress.documentCount} documenti.`);
+                            setStep(`Verifica dei dati trasferiti completata (${progress.documentCount} documenti).`);
                         }
                     },
                 });
                 if (!current()) return;
                 if (result.kind === 'account-readback-confirmed-guest-intact') {
-                    setStep('Conferma durevole del trasferimento nell’archivio cifrato…');
+                    setStep('Completamento del trasferimento sul dispositivo…');
                     const finalization = await finalizeKindeGuestImportCandidate({
                         expected: pinned, stillCurrent: current,
                     });
@@ -363,7 +363,7 @@ export function KindeCandidateGuestImportProgressGate({
                     setOutcome(result);
                     return;
                 }
-                setStep(`Cloudflare ha verificato ${result.confirmedDocumentCount} documenti; proseguo con i batch rimanenti…`);
+                setStep(`Verificati ${result.confirmedDocumentCount} documenti. Trasferimento dei dati rimanenti…`);
             }
         })().catch(error => {
             if (!current()) return;
@@ -400,9 +400,9 @@ export function KindeCandidateGuestImportProgressGate({
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
     return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
-        <h3>Trasferimento ospite → account</h3>
-        <p>La copia ospite rimane sul dispositivo. Nessun dato verrà eliminato
-            automaticamente, neanche dopo una ricevuta Cloudflare.</p>
+        <h3>Trasferisci i tuoi progressi</h3>
+        <p>La copia originale in modalità ospite rimane sul dispositivo. Nessun dato verrà eliminato
+            automaticamente, neanche dopo il salvataggio nell’account.</p>
         {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
         {presence === 'unreadable' && <p role="alert">Non posso verificare lo stato
             del trasferimento: l’archivio account resta bloccato.</p>}
@@ -418,19 +418,17 @@ export function KindeCandidateGuestImportProgressGate({
             usare gli editor dell’account.
         </p>}
         {presence === 'escrow-present' && <>
-            <p role="status">Trasferimento preparato o interrotto. La ripresa
-                utilizza il journal cifrato originale e controlla i dati sul server.</p>
+            <p role="status">Il trasferimento non è ancora completato. Puoi riprenderlo senza perdere la copia originale.</p>
             {busy && <p role="status" aria-live="polite">{step}</p>}
             {failed && <p role="alert">Operazione non confermata. I dati e le ricevute
                 già salvati sono conservati. Puoi tentare una nuova verifica esplicita.</p>}
             {outcome?.kind === 'account-readback-confirmed-guest-intact' && (
-                <p role="status">Ricevute e rilettura completa Cloudflare confermate
-                    per {outcome.documentCount} documenti. La copia ospite rimane intatta;
-                    il passaggio definitivo all’account non è ancora abilitato.</p>
+                <p role="status">Il salvataggio e la verifica completa sono confermati per {outcome.documentCount} documenti.
+                    La copia ospite rimane intatta; il trasferimento deve ancora essere finalizzato sul dispositivo.</p>
             )}
             {outcome?.kind === 'account-prefix-confirmed-guest-intact' && (
                 <p role="status">Verificati {outcome.confirmedDocumentCount} documenti
-                    su Cloudflare; ne restano {outcome.remainingDocumentCount}.
+                    nell’account; ne restano {outcome.remainingDocumentCount}.
                     La verifica parziale non completa il trasferimento.</p>
             )}
             {outcome?.kind === 'account-batch-acknowledged-guest-diverged' && (
@@ -480,9 +478,12 @@ export function KindeCandidateGuestImportProgressGate({
             {outcome?.kind !== 'account-readback-confirmed-guest-intact'
                 && !guestSourceDiverged && !guestConsentUnavailable && (
                 <button type="button" className="btn btn-primary" disabled={busy}
-                    onClick={() => run('resume')}>Riprendi e verifica su Cloudflare</button>
+                    onClick={() => run('resume')}>Riprendi il trasferimento</button>
             )}
         </>}
-        {management}
+        <details>
+            <summary className="disclosure-summary">Gestione account e recupero</summary>
+            {management}
+        </details>
     </section>;
 }

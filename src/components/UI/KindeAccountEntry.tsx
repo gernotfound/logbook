@@ -178,6 +178,9 @@ function KindeAccountEntryView({
                 onVerify={session.verifyCandidateAccountDeletion} />
         </Suspense>
     );
+    const restorePanel = <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
+        <KindeCandidateRestorePanel session={session} />
+    </Suspense>;
     const management = {
         account: <>
             <Suspense fallback={<p role="status">Caricamento gestione dispositivi…</p>}>
@@ -190,11 +193,12 @@ function KindeAccountEntryView({
                 <KindeCandidateWithdrawalPanel session={session} />
             </Suspense>
             : <KindeCandidateBackupPanel session={session} />,
-        data: <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
-            <KindeCandidateRestorePanel session={session} />
-        </Suspense>,
+        data: <>
+            <div className="settings-detail-card"><KindeCandidateBackupPanel session={session} purpose="personal" /></div>
+            <div className="settings-detail-card">{restorePanel}</div>
+        </>,
     };
-    const managementPanels = <>{management.account}{management.privacy}{management.data}</>;
+    const managementPanels = <>{management.account}{management.privacy}{restorePanel}</>;
 
     return (
         <main id="auth-kinde-entry"

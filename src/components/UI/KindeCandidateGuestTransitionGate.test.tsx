@@ -367,7 +367,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount(ISSUER, onClose, reload);
         await candidateDialog();
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
         fireEvent.click(await screen.findByRole('button', {
             name: 'Prepara copia cifrata per il nuovo account',
         }));
@@ -383,7 +383,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             expect(selectKindeGuestAccountModeCandidate).toHaveBeenCalledTimes(1);
             expect(reload).toHaveBeenCalledTimes(1);
         });
-        expect(screen.getByText(/Modalità account selezionata/)).toBeTruthy();
+        expect(screen.getByText(/Le due copie sono conservate/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Annulla in sicurezza/ })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Torna alla modalità locale' })).toBeNull();
         await act(async () => { window.dispatchEvent(new Event('storage')); });
@@ -412,7 +412,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const reload = vi.fn();
         mount(ISSUER, vi.fn(), reload);
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Prepara copia cifrata per il nuovo account' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Passa all’account conservando i dati ospite' }));

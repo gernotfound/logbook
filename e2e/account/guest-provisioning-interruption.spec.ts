@@ -201,7 +201,7 @@ test('two guest tabs cannot start Firebase signup or create a migration intent w
     await expect(tab.getByRole('heading', { name: 'Modalità locale' })).toBeVisible();
     if (fitnessEnabled) {
       await tab.getByRole('button', { name: 'Passa a un account Kinde' }).click();
-      const dialog = tab.getByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+      const dialog = tab.getByRole('dialog', { name: 'Crea il tuo account' });
       await expect(dialog.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
       await dialog.getByRole('button', { name: 'Torna alla modalità locale' }).click();
       await expect(dialog).toHaveCount(0);
@@ -220,7 +220,7 @@ test('two guest tabs cannot start Firebase signup or create a migration intent w
     const guestEntry = tab.locator('.guest-banner').getByRole('button', { name: 'Accedi' });
     await guestEntry.click();
     const dialog = tab.getByRole('dialog', { name: fitnessEnabled
-      ? 'Accesso Kinde per archivio locale' : 'Passaggio a Kinde non disponibile' });
+      ? 'Crea il tuo account' : 'Passaggio a Kinde non disponibile' });
     await expect(dialog).toBeVisible();
     if (fitnessEnabled) await expect(dialog.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
     else await expect(dialog).toContainText('progressi rimangono sul dispositivo');

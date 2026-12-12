@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { SettingsNavigation, type SettingsSection } from '../Settings/SettingsNavigation';
 import { ApplicationSettingsTab } from '../Settings/ApplicationSettingsTab';
+import { PrivacySettingsTab } from '../Settings/PrivacySettingsTab';
+import { LogOut, Lock } from 'lucide-react';
 import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { checkForAvailablePWAUpdate } from '../../lib/pwaUpdate';
@@ -61,52 +63,50 @@ export function KindeCandidateSettings({ management, dataExports, onBack, onClos
     };
 
     const back = () => {
+        if (busy || updating) return;
         if (activeSection) setActiveSection(null);
         else onBack();
     };
 
     return (
         <div id="view-settings" className="view-section active settings-view" aria-label="Impostazioni account">
-            <SettingsNavigation activeSection={activeSection} onSelect={setActiveSection} onBack={back}
-                diaryOpen={!!onCloseArchive} disabled={busy} accountMode />
-            {/* Keep account operations mounted while the realm closes or another settings section is selected. */}
-            <div className="settings-detail-stack" style={{ display: activeSection === 'application' ? undefined : 'none' }}>
+            <SettingsNavigation activeSection={activeSection} onSelect={section => { if (!busy && !updating) setActiveSection(section); }} onBack={back}
+                diaryOpen={!!onCloseArchive} disabled={busy || updating} accountMode />
+            {/* Preserve the selected operation during realm suspension, but
+                release prepared files and recovery previews when leaving its section. */}
+            {activeSection === 'application' && <div className="settings-detail-stack">
                 <ApplicationSettingsTab appearance={appearance}
                     onAppearanceChange={preference => setAppearanceNotSaved(!setAppearance(preference))}
                     appearanceNotSaved={appearanceNotSaved} isInstallable={isInstallable}
                     isIOSInstallable={isIOSInstallable} onInstall={promptInstall}
                     isOffline={isOffline} isGuest={false}
                     checkingForUpdate={updating} onCheckUpdate={checkUpdate} />
-            </div>
-            <div className="settings-detail-stack" style={{ display: activeSection === 'account' ? undefined : 'none' }}>
+            </div>}
+            {activeSection === 'account' && <div className="settings-detail-stack">
                 <section className="settings-detail-card" aria-label="Sessione account">
                     <h2>Sessione</h2>
-                    {onCloseArchive && <button type="button" className="btn" disabled={busy} onClick={onCloseArchive}>
-                        Chiudi archivio account
-                    </button>}
-                    <button type="button" className="btn" disabled={busy} onClick={() => { void onLogout(); }}>
-                        Termina sessione TheLogBook
-                    </button>
+                    <div className="settings-actions">
+                        {onCloseArchive && <button type="button" className="btn" disabled={busy} onClick={onCloseArchive}>
+                            <Lock size={18} aria-hidden="true" /> Chiudi archivio account
+                        </button>}
+                        <button type="button" className="btn" disabled={busy} onClick={() => { void onLogout(); }}>
+                            <LogOut size={18} aria-hidden="true" /> Termina sessione TheLogBook
+                        </button>
+                    </div>
                 </section>
                 {management.account}
-            </div>
-            <div className="settings-detail-stack" style={{ display: activeSection === 'privacy' ? undefined : 'none' }}>
-                <section className="settings-detail-card" aria-label="Documenti e privacy">
-                    <h2>Privacy e condizioni</h2>
-                    <button type="button" className="btn" onClick={() => setShowPrivacy(true)}>Informativa sulla privacy</button>
-                    <button type="button" className="btn" onClick={() => setShowTerms(true)}>Termini e condizioni</button>
-                </section>
+            </div>}
+            {activeSection === 'privacy' && <div className="settings-detail-stack">
+                <PrivacySettingsTab isGuest={false} onOpenPrivacy={() => setShowPrivacy(true)}
+                    onOpenTerms={() => setShowTerms(true)} />
                 {management.privacy}
-            </div>
-            <div className="settings-detail-stack" style={{ display: activeSection === 'data' ? undefined : 'none' }}>
-                <section className="settings-detail-card">
-                    <h2>Backup completo</h2>
-                    <p>Le opzioni di backup completo, quando disponibili, si trovano in Privacy.</p>
-                    <button type="button" className="btn" disabled={busy} onClick={() => setActiveSection('privacy')}>Vai al backup</button>
-                </section>
-                {dataExports ? <div className="settings-detail-card">{dataExports}</div> : <p>Apri il diario per esportare i dati in CSV.</p>}
+            </div>}
+            {activeSection === 'data' && <div className="settings-detail-stack">
                 {management.data}
-            </div>
+                {dataExports ? <div className="settings-detail-card">{dataExports}</div> : <div className="settings-detail-card">
+                    <h2>Esportazione CSV</h2><p className="settings-help">Apri il diario per esportare i dati in CSV.</p>
+                </div>}
+            </div>}
             {showPrivacy && <PrivacyPolicy onClose={() => setShowPrivacy(false)} />}
             {showTerms && <TermsAndConditions onClose={() => setShowTerms(false)} />}
         </div>
