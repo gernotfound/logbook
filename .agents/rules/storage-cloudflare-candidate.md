@@ -6,7 +6,7 @@
 
 **Autorità:** [Storage e sync](storage-and-sync.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). I gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
-**Stato:** contratto candidato delle repliche cifrate Kinde/Workers/D1; nessuna route fitness pubblica deriva da questo file. Per il checkpoint operativo usare la [guida corrente](../../docs/operations/current-guide.md) e il readback del provider, non un report storico.
+**Stato:** contratto delle repliche cifrate Kinde/Workers/D1. Dal cutover autorizzato del 12/12/2026 la baseline seleziona fitness; le note che descrivono il precedente ingresso chiuso o `identityOnly` sono riferite a quel checkpoint o a quella modalità, non allo stato pubblico corrente. Questo file non concede accesso o prove ACK. Per il rilascio usare la [guida corrente](../../docs/operations/current-guide.md) e il readback del provider.
 
 ### CF-08 — identità e continuità indipendenti
 

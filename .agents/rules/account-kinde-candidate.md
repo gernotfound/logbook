@@ -1,6 +1,6 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
-**Ambito:** contratti dei flussi fitness Kinde/D1 *candidati*, non un permesso per la PWA pubblica. Il percorso montato resta guest locale + Kinde identity-only. Per il rilascio verificato e lo stato provider consultare [guida operativa](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063), non le versioni storiche qui sotto.
+**Ambito:** contratti dei flussi fitness Kinde/D1, denominati `candidate` nel codice per ragioni storiche. Dal cutover autorizzato del 12/12/2026 la baseline pubblica seleziona fitness; il solo contratto non è un'autorizzazione né una prova di collaudo. Le descrizioni di incrementi candidati, ingressi non montati, flag e blocchi identity-only antecedenti al cutover sono checkpoint storici o contratti della modalità `identity`, non lo stato corrente. Per il rilascio verificato e lo stato provider consultare [guida operativa](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Mappa di lettura per responsabilità (evita ripetere i medesimi checkpoint):**
 
@@ -14,7 +14,7 @@
 
 **Regola di manutenzione:** non trasformare un checkpoint candidato in istruzione operativa. Aggiungere qui solo invarianti e failure path non già specificati negli specialisti; lasciare prove di singole PR nella relativa discussione GitHub. Non rimuovere contratto, test o fail-closed perché la prima implementazione è pre-lancio.
 
-**C4 — quota AuthGate nel codice candidato (04/12/2026, ingresso fitness non attivo):** la stessa quota per sessione limita il controllo AuthGate e ogni ricontrollo pilota (il primo controllo sync può essere unito alla normale autorizzazione, senza eliminare pre-CAS/pre-ACK): un trasferimento multi-batch puo' esaurirla anche senza abuso. Il candidato conserva il rifiuto `429` sul ricontrollo prima/dopo commit, primo consenso e rilascio ADK, senza eliminare la ricevuta duratura o trasformare il rifiuto in ACK. La risposta negata dopo un commit già persistito non deve attivare un secondo ricontrollo soltanto per ricostruire lo stesso esito. Su quota esaurita il client deve conservare journal/escrow e riprendere da ricevuta autentica dopo una nuova prova; il limite Workers Free e la sostenibilita' del percorso restano gate pre-GO, senza aumenti del rate limiter Production né abilitazione del fitness.
+**C4 — checkpoint quota AuthGate del 04/12/2026 (storico, superato dai contatori dedicati qui sotto):** la stessa quota per sessione limita il controllo AuthGate e ogni ricontrollo pilota (il primo controllo sync può essere unito alla normale autorizzazione, senza eliminare pre-CAS/pre-ACK): un trasferimento multi-batch puo' esaurirla anche senza abuso. Il candidato conserva il rifiuto `429` sul ricontrollo prima/dopo commit, primo consenso e rilascio ADK, senza eliminare la ricevuta duratura o trasformare il rifiuto in ACK. La risposta negata dopo un commit già persistito non deve attivare un secondo ricontrollo soltanto per ricostruire lo stesso esito. Su quota esaurita il client deve conservare journal/escrow e riprendere da ricevuta autentica dopo una nuova prova; il limite Workers Free e la sostenibilita' del percorso restano gate pre-GO, senza aumenti del rate limiter Production né abilitazione del fitness.
 
 **Fitness pubblico — quote e verifica di un owner noto.** AuthGate usa la stessa soglia del binding per sessione e per finestra su quattro contatori del percorso pubblico. Lo stato di sessione e consenso, le letture di snapshot D1 e la lettura delle ricevute hanno ciascuno un contatore dedicato. Mutazioni, rilascio chiavi e lifecycle conservano il contatore originale. Ingresso, autorizzazione e ricontrolli della stessa route addebitano lo stesso contatore selezionato dal Worker. Restano obbligatori sessione, CSRF dove previsto, consenso, Recovery e prove prima del CAS e della risposta. Una negazione `429` preserva gli intenti durevoli. I percorsi privati senza configurazione Fitness pubblica conservano il contatore originale.
 
@@ -36,7 +36,7 @@ La verifica `204` esige simultaneamente `CF07_PILOT_ACCESS=enabled`, `CF07_PILOT
 
 **Revoca durante il commit:** se la prova pilota sparisce **prima** del CAS, non si scrivono documenti né ricevute; se sparisce **dopo** la transazione D1 già conclusa, la risposta non è un ACK e la ricevuta resta durevole, rileggibile solo dopo nuova ammissione valida. Non eliminare né ACKare il journal locale senza readback esatto. Non esiste transazione atomica fra D1 app e Recovery: rimane una finestra di revoca simultanea al CAS, contenuta da snapshot/epoch e ricontrolli post-commit, ma non eliminabile dal solo gateway. I test sintetici non provano il comportamento su cloud reale né il recupero del device.
 
-**C4 ancora NON PASS:** il frontend continua a restituire 404 alle route fitness; v2 è il confine candidato pubblico, non una riattivazione del pilota. Per accedere al collaudo C occorrono i gate essenziali C0–C5, la configurazione coordinata v2 e il GO specifico C6; poi verificare ingress reali, dispositivi e quote prima dell'apertura. Mantenere i fence pre/post-CAS e documentare il limite cross-D1; ulteriori riduzioni della finestra sono prerequisiti solo se indispensabili alla sicurezza. Restano continuità/recuperabilità essenziale e piano di stop/riparazione in avanti; riusare SEC-1C già dichiarata dal custode, senza ripeterla per routine. Il pin e il guard identità Production sono già attivi; le flag v2 private su API/AuthGate sono state configurate e rilette l'11/12, con gate strict e release identity-only riusciti. Il selettore pubblico resta `identity`; nessuna apertura fitness deriva dal provisioning privato. Verificare nuovamente il provider quando cambia il candidato o la configurazione.
+**C4 — collaudo residuo:** il cutover v2 è stato autorizzato e distribuito il 12/12; non riattivare il pilota v1. Mantenere i fence pre/post-CAS e documentare il limite cross-D1. Restano continuità/recuperabilità essenziale, capacità, ingressi reali, dispositivi e piano di stop/riparazione in avanti; riusare SEC-1C già dichiarata dal custode senza ripeterla per routine. Il pin e il guard identità Production sono stati armati e le flag v2 configurate e rilette l'11/12. Per ciascun rilascio verificare modalità, gate strict e stato provider corrente; nessun PASS complessivo deriva dal provisioning o dalla sola integrazione.
 
 ## CF-03 — prova durevole di import guest completato (candidato, 04/12/2026)
 
@@ -163,10 +163,10 @@ richiede la verifica live dell'ammissione v2 prima del deploy.
 Il mount candidato non è autorizzazione: il realm si apre soltanto dopo consenso
 trusted, sessione/epoch e readiness cifrata; Kinde richiede una capability account propria;
 nessun writer guest può essere riusato.
-Preparare e provare il candidato con accesso pubblico chiuso. L'ammissione
-ristretta richiede C0–C5 verificati e il GO C6 della #1063. Il collaudo
-su provider e dispositivi reali alimenta la decisione separata di apertura pubblica.
-Preservare i test del percorso identity-only e del candidato isolato fino al cutover provato.
+Preparare e provare ogni incremento in locale/CI. Il cutover del 12/12
+è pubblico, non ristretto a un owner. Il collaudo autorizzato su provider
+e dispositivi reali completa le prove residue della #1063.
+Preservare i test negativi del percorso identity-only e quelli del fitness v2.
 
 **Contratto Production dopo il ritiro del collaudo (candidato 29/11/2026):**
 `/` monta un solo ingresso Kinde `identityOnly`. L'utente sceglie
