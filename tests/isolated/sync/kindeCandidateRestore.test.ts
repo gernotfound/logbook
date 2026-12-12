@@ -357,7 +357,7 @@ describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
             const initial = parse({ profile: { height: '180' }, library: [{ id: 'existing', name: 'Originale' }] });
             await restoreKindeCandidateBackup({ ...request, expected: principal,
                 backup: JSON.parse(JSON.stringify(createBackup(initial, owner, { scope: 'cloud-and-device', months: [] }))) });
-            const count = fixture.count('sync_receipts', uid);
+            const count = Number(fixture.count('sync_receipts', uid));
             const shared = createShareBackup(parse({ library: [{ id: 'existing', name: 'Non sostituire' }, { id: 'new', name: 'Nuovo' }] }));
             const payload = JSON.parse(JSON.stringify({ ...shared, userData: { ...shared.userData, profile: { height: '199' } } }));
             const confirm = vi.fn<(summary: string) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true);

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 
-type Session = ReturnType<typeof useKindeAccountSession>;
+type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'restoreCandidateBackup' | 'importCandidateBackup'>;
 type Outcome = Awaited<ReturnType<Session['restoreCandidateBackup']>>['kind'];
 type Phase = 'idle' | 'working' | 'error' | Outcome;
 const STREAMING_THRESHOLD = 64 * 1024 * 1024;

@@ -271,8 +271,7 @@ La vista `KindeCandidateRestorePanel` è montata nelle Impostazioni account
 del percorso fitness pubblico, dopo le verifiche di accesso e consenso;
 rimane disponibile durante la sospensione del realm necessaria all'operazione. Selezione del file, scelta merge/restore e conferma dell'anteprima verificata sono azioni distinte. Il file JSON resta nel browser, con parser incrementale
 sopra 64 MiB; il backend riceve soltanto i documenti cifrati attraverso il
-journal, mai il file plaintext. L'adapter rifiuta owner diversi, backup
-parziali, consenso non corrente, vault/replica incoerenti e sessioni stale.
+journal, mai il file plaintext. L'adapter rifiuta backup personali altrui o anonimi, consenso non corrente, vault/replica incoerenti e sessioni stale; il restore rifiuta anche backup parziali e share.
 La UI distingue ACK cloud verificato, sola variazione locale e journal pending.
 Un errore dopo commit locale non autorizza a dichiarare i dati immutati.
 Il binding `D1_API` da solo non rende accessibile la feature:
