@@ -162,6 +162,7 @@ export async function openKindeAccountArchive(page: Page, section: KindeAccountS
 export async function closeKindeAccountArchive(page: Page) {
     await selectKindeAccountSection(page, 'home');
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
+    await page.getByRole('button', { name: /Account e accesso/ }).click();
     await page.getByRole('button', { name: 'Chiudi archivio account' }).click();
 }
 

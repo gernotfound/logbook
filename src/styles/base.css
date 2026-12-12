@@ -95,9 +95,13 @@ p {
     margin-bottom: 0.75rem;
 }
 
-#app-container {
+#app-container,
+.kinde-candidate-app-content {
     max-width: 40rem;
     margin: 0 auto;
+}
+
+#app-container {
     position: relative;
     min-height: 100vh;
     min-height: 100dvh;

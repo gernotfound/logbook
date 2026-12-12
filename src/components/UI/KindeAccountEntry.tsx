@@ -178,22 +178,23 @@ function KindeAccountEntryView({
                 onVerify={session.verifyCandidateAccountDeletion} />
         </Suspense>
     );
-    const management = (
-        <>
-            <Suspense fallback={<p role="status">Caricamento gestione repliche…</p>}>
+    const management = {
+        account: <>
+            <Suspense fallback={<p role="status">Caricamento gestione dispositivi…</p>}>
                 <KindeCandidateReplicaRegistryPanel session={session} />
             </Suspense>
-            {candidateLifecycleEnabled
-                ? <Suspense fallback={<p role="status">Caricamento dei diritti account…</p>}>
-                    <KindeCandidateWithdrawalPanel session={session} />
-                </Suspense>
-                : <KindeCandidateBackupPanel session={session} />}
-            <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
-                <KindeCandidateRestorePanel session={session} />
-            </Suspense>
             {accountDeletion}
-        </>
-    );
+        </>,
+        privacy: candidateLifecycleEnabled
+            ? <Suspense fallback={<p role="status">Caricamento dei diritti account…</p>}>
+                <KindeCandidateWithdrawalPanel session={session} />
+            </Suspense>
+            : <KindeCandidateBackupPanel session={session} />,
+        data: <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
+            <KindeCandidateRestorePanel session={session} />
+        </Suspense>,
+    };
+    const managementPanels = <>{management.account}{management.privacy}{management.data}</>;
 
     return (
         <main id="auth-kinde-entry"
@@ -205,7 +206,7 @@ function KindeAccountEntryView({
             className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
-            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Accesso con Kinde'}</h2>
+            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
             {phase === 'checking' && <p role="status">Verifica della sessione…</p>}
             {phase === 'guest-blocked' && (
                 <p role="alert">È presente un archivio ospite. Il trasferimento verso Kinde non è ancora abilitato: i tuoi dati locali sono conservati. Resta nella modalità locale.</p>
@@ -266,7 +267,7 @@ function KindeAccountEntryView({
                     + String(view.principal.fenceEpoch) + ':' + String(view.principal.healthConsentRevision)}>
                     {showFitnessEntry ? (
                         <Suspense fallback={<p role="status">Controllo trasferimento ospite…</p>}>
-                            <KindeCandidateGuestImportProgressGate session={session} management={management}>
+                            <KindeCandidateGuestImportProgressGate session={session} management={managementPanels}>
                                 <KindeCandidateFitnessPanel session={session} management={management} />
                             </KindeCandidateGuestImportProgressGate>
                         </Suspense>
@@ -276,7 +277,7 @@ function KindeAccountEntryView({
                             {accountDeletion}</>
                     ) : fitnessLifecycleMissing ? (
                         <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
-                    ) : <><KindeCandidatePreparation session={session} />{management}</>}
+                    ) : <><KindeCandidatePreparation session={session} />{managementPanels}</>}
                 </div>
             )}
             {candidateEnabled && candidateLifecycleEnabled

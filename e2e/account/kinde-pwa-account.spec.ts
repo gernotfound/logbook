@@ -17,6 +17,7 @@ async function signOutFromArchive(page: Page) {
     await page.getByRole('navigation', { name: 'Navigazione principale' })
         .getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
+    await page.getByRole('button', { name: /Account e accesso/ }).click();
     await page.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 }
@@ -137,6 +138,7 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await first.reload();
         await openKindeAccountArchive(first, 'home');
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Privacy/ }).click();
         await first.getByRole('button', { name: 'Prepara backup JSON' }).click();
         const downloadLink = first.getByRole('link', { name: 'Scarica backup JSON' });
         await expect(downloadLink).toBeVisible();
@@ -156,9 +158,11 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await expect.poll(receipts).toBe(2);
 
         // Open Settings with an active realm again to exercise the restore's suspension.
+        await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
         await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
         await openKindeAccountArchive(first, 'home');
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
         const restore = first.getByRole('button', { name: 'Avvia ripristino' });
         await first.getByLabel('File backup JSON').setInputFiles({
             name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup,
@@ -209,6 +213,7 @@ test('finishes terminal health erasure through the PWA on only the device that c
         await first.getByRole('navigation', { name: 'Navigazione principale' })
             .getByRole('button', { name: 'Home', exact: true }).click();
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Privacy/ }).click();
         await first.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }).check();
         await first.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' }).click();
         await expect(first.getByText('Le funzioni fitness sono sospese.', { exact: false })).toBeVisible();

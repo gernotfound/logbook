@@ -385,7 +385,12 @@ test('keeps a biometric edit pending until the Kinde journal is verified', async
         const pending = first.getByText('Conferma cloud in attesa', { exact: false });
         const restore = first.getByRole('heading', { name: 'Ripristina backup account' });
         await expect(height).toHaveCount(0);
+        await expect(restore).toHaveCount(0);
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
         await expect(restore).toBeVisible();
+        await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+        await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await height.fill('184');
         await expect(restore).toHaveCount(0);
@@ -412,6 +417,9 @@ test('keeps a biometric edit pending until the Kinde journal is verified', async
 
         await closeKindeAccountArchive(first);
         await expect(height).toHaveCount(0);
+        await expect(restore).toHaveCount(0);
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
         await expect(restore).toBeVisible();
     }, { planningUi: true });
 });

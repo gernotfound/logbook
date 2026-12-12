@@ -31,9 +31,9 @@ vi.mock(import('../../lib/auth/kindeCandidateAccountDeletion'), async importOrig
 }));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
-    KindeCandidateFitnessPanel: ({ management }: { management: ReactNode }) => (
+    KindeCandidateFitnessPanel: ({ management }: { management: { account: ReactNode; privacy: ReactNode; data: ReactNode } }) => (
         <div data-testid="verified-fitness-realm-entry">
-            {managementFixture.visible ? management : null}
+            {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
     ),
 }));

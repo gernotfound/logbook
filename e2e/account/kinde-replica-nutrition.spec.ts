@@ -14,7 +14,12 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
         const save = first.getByRole('button', { name: 'Salva pianificazione' });
         const restore = first.getByRole('heading', { name: 'Ripristina backup account' });
         await expect(save).toHaveCount(0);
+        await expect(restore).toHaveCount(0);
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
         await expect(restore).toBeVisible();
+        await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+        await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
         await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
         await first.getByLabel(/Giorni ON/).fill('3');
         await expect(restore).toHaveCount(0);
@@ -41,6 +46,9 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
 
         await closeKindeAccountArchive(first);
         await expect(save).toHaveCount(0);
+        await expect(restore).toHaveCount(0);
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
         await expect(restore).toBeVisible();
     }, { planningUi: true });
 });

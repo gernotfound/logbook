@@ -61,6 +61,8 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt, a 
         expect(receipts()).toBe(1);
 
         await mountKindePlanning(second);
+        await second.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await second.getByRole('button', { name: /Privacy/ }).click();
         await expect(second.getByRole('button', { name: 'Prepara backup JSON' })).toBeVisible();
         const withdraw = second.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' });
         await expect(withdraw).toBeDisabled();

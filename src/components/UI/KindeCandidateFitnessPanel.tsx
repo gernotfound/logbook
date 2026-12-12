@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
@@ -15,7 +15,7 @@ import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
 import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
 import { BottomNavContent } from './BottomNavContent';
-import { KindeCandidateSettings } from './KindeCandidateSettings';
+import { KindeCandidateSettings, type KindeAccountManagementSections } from './KindeCandidateSettings';
 import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
 import SubNav from './SubNav';
 
@@ -40,8 +40,8 @@ const DATA_TABS = [
     { id: 'history', label: 'Storico' },
 ] as const;
 
-/** Mounted only by the isolated account entry after consent. */
-export function KindeCandidateFitnessPanel({ session, management }: { session: Session; management: ReactNode }) {
+/** Account diary is opened only after consent and archive verification. */
+export function KindeCandidateFitnessPanel({ session, management }: { session: Session; management: KindeAccountManagementSections }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
     const [failed, setFailed] = useState(false);
     const [section, setSection] = useState<Section>('home');
@@ -62,7 +62,8 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
     return (
         <section aria-label="Archivio account cifrato">
             {phase === 'closed' ? (
-                !showSettings && <>
+                !showSettings && <div className="account-diary-entry">
+                    <p>Apri il diario per consultare i tuoi dati e registrare i progressi.</p>
                     <button type="button" className="btn btn-primary" disabled={session.busy}
                         onClick={() => {
                             setSection('home');
@@ -72,8 +73,8 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             setDataTab('measurements');
                             run(realm.open);
                         }}>Apri archivio account</button>
-                    {management}
-                </>
+                    <button type="button" className="btn" disabled={session.busy} onClick={() => setSettingsOpen(true)}>Apri impostazioni</button>
+                </div>
             ) : (
                 <>
                     {phase === 'opening' && <p role="status">Verifica dell’archivio in corso…</p>}
@@ -103,7 +104,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                     {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <>
                         {/* Preserve device drafts and nested tabs during receipt recheck,
                             but unmount editors on explicit archive closure. */}
-                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione allenamento account"
+                        <div className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione allenamento account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={trainingId} label="Sotto-menu Allenamento account"
                                 items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
@@ -122,7 +123,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                                     style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><KindeCandidateTrainingHistory realm={realm} /></div>
                             </>}
                         </div>
-                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione nutrizione account"
+                        <div className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione nutrizione account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={nutritionId} label="Sotto-menu Nutrizione account"
                                 items={NUTRITION_TABS} value={nutritionTab} onChange={setNutritionTab} />}
@@ -136,7 +137,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                                 <KindeCandidateNutritionPlanning realm={realm} />
                             </div>}
                         </div>
-                        <div className="kinde-candidate-app-content" role="group" aria-label="Sezione dati account"
+                        <div className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account"
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
