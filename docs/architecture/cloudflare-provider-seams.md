@@ -14,7 +14,7 @@
 
 | Responsabilità | Percorso corrente o candidato | Invariante |
 | --- | --- | --- |
-| UI / principal | [main.tsx](../../src/main.tsx), [App.tsx](../../src/App.tsx), [lifecycle fitness](../../src/contexts/auth/useKindeCandidateFitnessLifecycle.ts) | Guest e account Kinde identity-only nella baseline pubblica; fitness subordinato al cutover verificato |
+| UI / principal | [main.tsx](../../src/main.tsx), [App.tsx](../../src/App.tsx), [lifecycle fitness](../../src/contexts/auth/useKindeCandidateFitnessLifecycle.ts) | Guest e account Kinde fitness nella baseline aperta; modalità e ammissione v2 selezionate e verificate separatamente |
 | Operazioni device | [realm](../../src/lib/auth/kindeCandidateFitnessRealm.ts), [journal](../../src/lib/auth/kindeCandidateOfflineJournal.ts) | Una pipeline dominio → transazione vault → pending per owner |
 | Replica | [commit](../../src/lib/sync/cloudReplicaCommit.ts), [delivery](../../src/lib/sync/cloudReplicaDurableDelivery.ts), [transport](../../src/lib/sync/cloudReplicaTransport.ts) | SQL CAS, receipt autentica e ACK IndexedDB distinti; [merge puro](../../src/lib/sync/cloudMergeEngine.ts) e [protocollo causale](../../src/lib/sync/replicaProtocol.ts) condivisi |
 | Chiavi e consenso | [accesso ADK](../../src/lib/sync/cloudflareAccountKeyCandidate.ts), [Worker chiavi](../../cloudflare/api/cloud-key-worker.mjs), [session gate](../../cloudflare/auth/session-gate.mjs) | Sessione, CSRF, generazione, consenso; ADK account online distinta dalla chiave device, non persistita in singleton/IndexedDB/DTO |

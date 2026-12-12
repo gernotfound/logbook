@@ -6,7 +6,7 @@
 
 **Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). Per le prove di revoca ed erasure seguire lo scenario GO-2 nel [registro della #1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7353479258).
 
-**Stato:** contratto del candidato Kinde/D1, non autorizzazione a pubblicare fitness o a cancellare dati Production. Le sezioni datate sono checkpoint; la sezione SEC-3 in fondo prevale sulle precedenti descrizioni limitate alle revisioni 1/2 per la revoca e la riaccettazione; per il rilascio consultare la [guida corrente](../../docs/operations/current-guide.md) e per i gate la [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Stato:** contratto Kinde/D1 (nomi candidate storici). Dal cutover del 12/12 la baseline seleziona fitness. Le descrizioni di modalità identity-only e di ingressi chiusi sono checkpoint precedenti o riferimenti alla modalità identity; non autorizzano a cancellare dati Production né attestano il collaudo. Le sezioni datate sono checkpoint; la sezione SEC-3 in fondo prevale sulle precedenti descrizioni limitate alle revisioni 1/2 per la revoca e la riaccettazione; per il rilascio consultare la [guida corrente](../../docs/operations/current-guide.md) e per i gate la [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 ## CF-05/06/08 — Cancellazione account prevale su diritti post-revoca (T1, candidato 01/12/2026)
 

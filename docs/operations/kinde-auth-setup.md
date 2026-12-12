@@ -6,7 +6,7 @@
 
 - L'integrazione target utilizza Kinde con applicazione **Back-end web** e un Worker fidato per OAuth Authorization Code, PKCE/state/nonce monouso, sessione applicativa e cookie `HttpOnly`/`Secure`/`SameSite`. Non trasferire lo scambio dei token al browser.
 - Sono previsti **email/password** e login **Google social**; la policy prodotto richiede password di **almeno 15 caratteri anche in registrazione/reset**. Non confondere Email Code, Google Workspace/Enterprise e Google Social. Verificare la policy effettiva nel tenant e con prove di signup/reset.
-- Il frontend Cloudflare monta l'identità **identity-only**. Login, Google OAuth pubblicato, binding D1, deploy e test sintetici **non abilitano** consenso o dati fitness. Il GO funzionale rimane separato.
+- Il frontend Cloudflare seleziona la modalità dal [selettore versionato](../../config/public-fitness-cutover.json). In `fitness` apre l'ingresso account dopo le prove trusted previste; in `identity` non concede accesso salute. Il solo login, Google OAuth pubblicato, binding D1, deploy o test sintetico non prova l'accettazione funzionale. Vedere la [guida operativa](current-guide.md).
 - L'owner account deriva dalla prova verificata dell'issuer e del subject Kinde; l'email o un UID inviato dal browser non sostituiscono le prove del callback e dei controlli di autorizzazione. Rispettare epoch, revoca, logout, sessioni e separazione guest/account.
 
 ## Ciclo di eliminazione account (CF-06)

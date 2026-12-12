@@ -53,23 +53,24 @@ L'[indice `docs/`](docs/README.md) orienta la lettura selettiva. Per il completa
 
 ## Perimetro supportato e fresh start
 
-**Identità scelta: Kinde (CRITICAL)** per email/password (minimo 15 caratteri), Google e verifica/reset. Il frontend pubblico monta solo l'ingresso account identity-only, non il fitness Workers/D1. Login datati non provano reset, linking, consenso, sync o Safari/iOS. Consultare [stato operativo](docs/operations/current-guide.md) e [autenticazione Kinde (#1063)](https://github.com/gernotfound/logbook/issues/1063); GO beta PO 09/12/2026, **gate tecnico fitness ancora chiuso**.
+**Identità scelta: Kinde (CRITICAL)** per email/password (minimo 15 caratteri), Google e verifica/reset. Dal cutover pubblico autorizzato del 12/12/2026 ([#1796](https://github.com/gernotfound/logbook/pull/1796)), la baseline versionata seleziona guest + account fitness attraverso l'ammissione v2. Il rilascio non equivale ad accettazione funzionale completa: verificare tenant, browser/dispositivi, consenso, sync e lifecycle nella [guida operativa](docs/operations/current-guide.md) e nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Percorso di prova Production autorizzato:** si prova gradualmente la normale
 registrazione e autenticazione Kinde nell'app pubblica, non un sito di collaudo
 separato. Login e registrazione hanno avvii OAuth first-party distinti, ma la
 sessione server è comune. La route storica `/?collaudo-kinde=1` non concede
-privilegi e le API fitness D1 pubbliche rimangono chiuse. Ogni giornata di
-prove manuali della PWA può produrre anomalie da diagnosticare nella console,
-senza considerarle automaticamente risolte né autorizzare il GO salute.
+privilegi. Il confine v2 controlla ogni richiesta fitness; il collaudo
+autorizzato usa l'account di prova del PO e dati fittizi, senza operazioni
+distruttive. Le prove manuali possono evidenziare anomalie da diagnosticare,
+senza considerarle automaticamente risolte.
 
-**Candidato integrazione UI account (non rilasciato):** il ramo Kinde
-`candidateMode="fitness"` può sostituire l'ingresso identity-only solo
-dopo aver dimostrato l'equivalenza del lifecycle account, l'isolamento
-guest, il consenso/ADK/realm cifrato, la sicurezza del reload PWA e la
-disponibilità autorizzata di D1/Recovery. Il solo wiring React non
-autorizza il merge né il GO Production; verificare lo stato live nei
-provider e i gate nella [issue unica #1063](https://github.com/gernotfound/logbook/issues/1063).
+**Confine UI account:** il selettore versionato `config/public-fitness-cutover.json`
+governa insieme bootstrap, gateway e smoke. In `fitness`, il ramo Kinde
+`candidateMode="fitness"` richiede sessione/consenso trusted, ADK/realm
+cifrato, isolamento guest e disponibilità D1/Recovery. In `identity` non
+concede accesso fitness. Non confondere nomi storici `candidate` con lo stato
+del rilascio né attenuare i gate; il solo wiring React non prova il runtime.
+Verificare il provider e i residui nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Destinazione e collaudo (decisione PO 29/11/2026):** unica PWA pubblica
 `thelogbook.me` e D1 **applicativa Production**; la D1 **Recovery Production**
@@ -83,7 +84,7 @@ salute o dismissioni senza verifiche e autorizzazioni specifiche.
 
 **PO 11/12:** niente chiusura registrazioni; revisione legale separata. [Guida](docs/operations/current-guide.md).
 
-**Fresh start Cloudflare (decisione del proprietario):** non ci sono account o dati applicativi da trasferire nel nuovo backend. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
+**Fresh start Cloudflare (decisione del proprietario):** la migrazione pre-lancio non prevedeva account o dati applicativi da trasferire. Questa decisione non è un censimento corrente e non permette di considerare sacrificabili account o archivi della baseline aperta. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
 
 - **MUST:** proteggere guest locale, account, consenso, cifratura, journal, offline, multitab/multi-device, crash recovery, import/export, revoca, cancellazione e update PWA della baseline realmente supportata.
 - **MUST:** dati corrotti, ciphertext orfani e versioni sconosciute non sono archivi vuoti; preservare la prova, fallire chiuso e non inventare owner, consenso o causalità.
@@ -128,7 +129,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Architettura e invarianti trasversali
 
-**Runtime:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde identity-only; fitness account candidato nei Worker privati, NO-GO. Il binding `D1_API` non abilita `/v1/*`. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
+**Runtime:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde fitness in modalità versionata, con API/AuthGate privati e D1. Il binding `D1_API` da solo non abilita `/v1/*`: servono ammissione v2, policy della route e prove trusted. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
 
 **Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Le vecchie istruzioni di migrazione sono conservate nella cronologia Git/PR, non sono runbook attivi né prove dello stato live.
 
@@ -140,7 +141,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** nessun dato salute in chiaro lato server; nessun ACK inventato, bypass di consenso o downgrade di cifratura. La sessione Kinde e la prova legale non sono sostituite da un risultato SQL o da un token del browser.
 **Gateway di confine:** la risposta del Worker privato D1 non può impostare cookie o redirect; soltanto Kinde può controllare la sessione browser. Una risposta D1 anomala è errore fail-closed, mai ACK implicito. Il gateway non sostituisce Auth/consenso/ADK verificati nei Worker privati.
 
-**Gate tecnico:** Auth/email/Google, consenso e ADK, Workers/D1 fitness, quote Free, PWA/Safari, backup/erasure, privacy e OAuth/posta richiedono prove e GO specifici. `thelogbook.me` è autorizzato come origin di sviluppo Static Assets, non per billing, dati reali, nuovi servizi pubblici o dismissioni. `jurisdiction=eu` D1 non localizza Workers, log, email/OAuth né dimostra conformità GDPR.
+**Gate tecnico:** Auth/email/Google, consenso e ADK, Workers/D1 fitness, quote Free, PWA/Safari, backup/erasure, privacy e OAuth/posta richiedono prove distinte per l'accettazione completa e permessi specifici per le operazioni protette. `thelogbook.me` è autorizzato come origin di sviluppo Static Assets, non per billing, dati reali, nuovi servizi pubblici o dismissioni. `jurisdiction=eu` D1 non localizza Workers, log, email/OAuth né dimostra conformità GDPR.
 
 - **MUST:** il nome pubblico è TheLogBook; non rinominare namespace tecnici/persistiti storici per uniformarli al marchio senza un cambiamento di contratto esplicito.
 - **MUST:** offline operare solo dalla copia locale e dalla sessione/consenso già autorizzati. L'assenza del backend non autorizza downgrade plaintext, primo consenso implicito o ACK inventati.
