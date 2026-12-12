@@ -59,7 +59,7 @@ marker, consenso guest e fence di integrità account; non richiedono che
 l'intero business account sia ancora immutato dopo l'import. Nessun campo business, generazione, consenso, ciphertext guest,
 escrow, journal o D1 viene cancellato/riscritto dalla finalizzazione.
 
-Il gate UI del solo fitness **candidato** concede l'apertura degli editor
+Il gate UI del fitness account concede l'apertura degli editor
 soltanto dopo il commit confermato oppure al reload dopo verifica del marker
 cifrato, dell'owner Kinde corrente, dell'escrow e del digest guest. Prima
 del commit ogni errore, consenso cambiato, guest divergente o D1 parziale
@@ -68,9 +68,7 @@ storica del readback, **non** è un'autorizzazione online perpetua, un ACK
 nuovo o un titolo di purge. La copia guest e l'escrow restano conservati
 e il vecchio guest rimane congelato; la pulizia è un flusso separato, con
 prove e consenso esplicito, non un effetto collaterale del readback.
-Queste funzioni non sono montate sul frontend identity-only pubblico;
-il GO fitness richiede i gate indipendenti di lifecycle, recovery, PWA e
-prove su browser/dispositivi reali.
+Queste funzioni sono montate in modalità `fitness` dopo il cutover; in `identity` non sono accessibili. L'accettazione finale richiede ancora prove indipendenti di lifecycle, recovery, PWA e dispositivi reali.
 
 
 ## T1 — Recovery identity guard: contratto di lettura e rollout
@@ -151,7 +149,7 @@ seal/reopen, sessioni correnti e prove obsolete restano controlli obbligatori. I
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); i gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
-**Composizione React candidata:** `App` monta l’ingresso Kinde e il suo
+**Composizione React corrente:** `App` monta l’ingresso Kinde e il suo
 lifecycle fitness in base alla modalità dell’unico osservatore condiviso
 `KindeAccountSessionProvider`. Il bootstrap pubblico in `src/main.tsx` usa il
 modo versionato in `config/public-fitness-cutover.json` (identity nella fase di provisioning dei prerequisiti CF-06),
@@ -277,12 +275,12 @@ la preflight di trasferimento mantiene il consenso trusted obbligatorio.
 Sessioni cambiate, cookie CSRF, sorgente obsoleta, prenotazioni scadute e
 risposte anomale falliscono senza adottare né eliminare il guest.
 
-**Nuovo pannello candidato, non attivo nel runtime pubblico:**
+**Gate guest→account — checkpoint storico v2.899.0; oggi montato in modalità fitness:**
 `GuestKindeTransitionGate` conserva la schermata di blocco se non
 riceve una configurazione esplicita `candidateIssuerOrigin` fidata.
 Solo un chiamante candidato può montare via import lazy
 `KindeCandidateGuestTransitionGate`: **questo checkpoint v2.899.0 è superato
-per la scelta di accesso**. La UI candidata attuale (decisione 03/12)
+per la scelta di accesso**. La UI del trasferimento (decisione 03/12)
 espone solo «Crea un account» e avvia `register` con controllo del vault
 e della prenotazione; non consente login/import verso account già presenti.
 Il callback è verificato nella scheda originaria senza adottare dati,
@@ -385,9 +383,11 @@ GO fitness né prova Safari/Production.
 
 ## Integrazioni candidate e checkpoint datati
 
-### CF-03/04 — Navigazione delle sezioni fitness candidate (30/11/2026)
+### CF-03/04 — Presentazione e navigazione fitness (30/11, riallineata 12/12/2026)
 
-Il branch candidato usa la presentazione `BottomNavContent` della PWA per
+**Contratto corrente:** preservare la UI pre-migrazione approvata, secondo [Design System](design-system.md). L'isolamento riguarda stato, capability e writer, non la grafica. I precedenti pannelli di collaudo non sono un mandato a ricostruire le pagine.
+
+Il diario account usa la presentazione `BottomNavContent` della PWA per
 Home, Allenamento, Nutrizione e Dati, senza sottoscrivere `useAppStore` guest:
 il vecchio `BottomNav` ne conserva l'adapter Zustand solo per il percorso
 locale. `KindeCandidateHome` presenta un riepilogo
@@ -406,7 +406,7 @@ poi offre download separati per gesto dell'utente. Il testimone della sessione
 è ricontrollato alla preparazione e al click; i file temporanei in chiaro
 sono revocati su scarto, smontaggio e cambio snapshot/owner. Un CSV non è
 un backup completo, non conferma il salvataggio e non include copie ancora
-non riconciliate. Il pubblico rimane identity-only.
+non riconciliate. Il percorso è disponibile in modalità `fitness`, subordinato alle prove di accesso.
 L'archivio esercizi mostra separatamente le voci personali e il catalogo
 globale già presente nello snapshot, senza un secondo reader: il catalogo è
 consultabile/duplicabile, ma non cancellabile o modificabile nell'editor
@@ -414,8 +414,7 @@ personale. Una duplicazione entra nel journal Kinde come nuovo esercizio
 personale. Se il catalogo non è stato caricato, la UI non ne inventa uno.
 Non trasferisce dati o preferenze business guest; la parità completa e la
 cancellazione account non sono dimostrate da questi pannelli.
-La UI a tutta larghezza e la barra fissa vengono mostrate solo quando
-il realm è verificato; consenso o identità da soli non bastano.
+Il contenitore e la barra di navigazione originali del diario sono usati con il realm verificato; consenso o identità da soli non bastano. Le Impostazioni di gestione restano accessibili ad archivio chiuso senza esporre dati fitness non verificati.
 Cambiare sezione nasconde
 solo il contenuto: i pannelli già pronti rimangono montati nello stesso
 realm per preservare timer e bozze non inviate. Il recheck di una ricevuta
@@ -425,8 +424,7 @@ rimontati dopo una nuova readiness per azzerare gli stati `local-pending`
 obsoleti. La perdita di sessione/owner smonta l'intero pannello. Nessuno
 snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
 è globale all'archivio, non alla
-sezione selezionata. La perdita di readiness nasconde Home, impostazioni e
-barra; il realm deve essere riaperto o riverificato prima di ridisegnarli.
+sezione selezionata. La perdita di readiness nasconde i dati fitness e la barra; il realm deve essere riaperto o riverificato prima di mostrarli. Le operazioni di gestione account mantengono le Impostazioni selezionate durante una sospensione compatibile con il loro contratto.
 All'interno di Allenamento, Nutrizione e Dati i tab condivisi `SubNav`
 mostrano un solo pannello alla volta. Dal riallineamento frontend il diario
 usa la stessa barra a cinque sezioni della modalità locale (niente tab
@@ -458,7 +456,7 @@ mentre la duplicazione Kinde usa lo stesso compilatore attraverso
 `realm.submit()`. Il reducer Domain Operations resta l'autorità sulla
 validità finale dello stato, sulle identità e sull'ordinamento.
 
-Il form Kinde candidato dispone ora dell'adapter cifrato dedicato (#1366); apertura, mutazioni bufferizzate e recupero di `draft_routine` restano vincolati a owner/epoch/consenso, senza fallback guest. Il form non è montato nel pubblico; multitab, logout e PWA update su provider/dispositivi richiedono prove ulteriori. Non inferire una bozza
+Il form account dispone dell'adapter cifrato dedicato (#1366); apertura, mutazioni bufferizzate e recupero di `draft_routine` restano vincolati a owner/epoch/consenso, senza fallback guest. Il form è accessibile in modalità fitness con realm verificato; multitab, logout e PWA update su provider/dispositivi richiedono prove ulteriori. Non inferire una bozza
 salvata da una `DomainOperation` non ancora committata.
 
 ### CF-03/04 — Duplicazione ed eliminazione delle schede Kinde (22/11/2026)
@@ -477,8 +475,7 @@ non viene dichiarato cloud ACK e il pulsante di recheck non reinvia
 l'intento. Non si cancellano automaticamente dati device in caso di errore.
 
 La creazione e modifica di schede dall'editor candidato usano l'adapter di bozza cifrata Kinde integrato in #1366, non il writer guest/legacy; il contratto resta owner/consenso/fence/recovery.
-Il frontend pubblico resta `identityOnly`. Test sintetici e CodeQL non
-costituiscono un collaudo account/D1 Production.
+Il checkpoint originale era identity-only; dal cutover il percorso è montato in modalità fitness. Test sintetici e CodeQL non costituiscono un collaudo account/D1 Production.
 
 ### CF-03 — Presentazione isolata delle schede Kinde (22/11/2026)
 

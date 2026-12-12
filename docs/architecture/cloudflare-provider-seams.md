@@ -21,9 +21,9 @@
 | Autorizzazione, erasure, Recovery | [route policy](../../cloudflare/api-route-policy.mjs), [Worker SQL](../../cloudflare/api/worker.mjs), [registro indipendente](../../cloudflare/recovery/), [job](../../cloudflare/jobs/) | Enforcement Worker+SQL, recovery anti-resurrection indipendente; nessun cron o DELETE Production senza mandato e prove |
 | Catalogo, hydration e portabilità | [catalogo statico](../../src/lib/catalog/staticCatalogAdapter.ts), [backup device](../../src/lib/db/deviceBackupSnapshot.ts), [backup account](../../src/lib/auth/kindeCandidatePortableBackup.ts), [restore](../../src/lib/auth/kindeCandidateRestore.ts) | Reader espliciti, copertura e provenienza dichiarate; dati corrotti/incompleti non equivalgono a archivio vuoto |
 
-## Convergenza progressiva della shell (28/11/2026)
+## Continuità della shell approvata (28/11, decisione PO 12/12/2026)
 
-Riutilizzare le viste e il dominio per guest/account, con adapter owner-scoped distinti per lettura e scrittura. La navigazione Allenamento / Nutrizione / Dati non deve perdere draft o timer; durante recheck i dati restano invisibili, i componenti che non devono trattenere stati obsoleti vengono rimontati, e alla perdita della sessione/owner il realm è smontato. Verificare il comportamento sullo SHA effettivo: parità di navigazione non equivale a readiness.
+Preservare la presentazione e l'UX pre-migrazione secondo il [Design System](../../.agents/rules/design-system.md). Riutilizzare le viste originali e il dominio per guest/account, con adapter owner-scoped distinti per lettura e scrittura. Un confine di sicurezza non richiede un'interfaccia grafica alternativa; i prototipi isolati di migrazione non sono il design finale. La navigazione Allenamento / Nutrizione / Dati non deve perdere draft o timer; durante recheck i dati restano invisibili, i componenti che non devono trattenere stati obsoleti vengono rimontati, e alla perdita della sessione/owner il realm è smontato. Verificare il comportamento sullo SHA effettivo: parità di navigazione non equivale a readiness.
 
 ## Confine recupero errori del frontend pubblico
 
