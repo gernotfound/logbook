@@ -143,6 +143,7 @@ const DataView: React.FC<DataViewProps> = ({
                     <Suspense fallback={SUBTAB_LOADING}>
                         <DataHistory
                             measurementsHistory={measurementsHook.measurementsHistory}
+                            isActive={isActive}
                             editingDate={measurementsHook.editingDate}
                             onSelectEdit={handleSelectEdit}
                             onDeleteMeasurement={measurementsHook.handleDeleteMeasurement}

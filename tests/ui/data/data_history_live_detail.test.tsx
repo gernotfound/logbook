@@ -41,6 +41,23 @@ describe('DataHistory detail follows current source records', () => {
         expect(within(dialog).queryByText('81 kg')).toBeNull();
     });
 
+    it('releases focus and body scroll while the keep-alive history is inactive', () => {
+        const records = [{ date, weight: 81.4 }];
+        const { rerender } = render(<DataHistory measurementsHistory={records} editingDate={null} isActive />);
+        fireEvent.click(screen.getByRole('button', { name: /Apri dettaglio/i }));
+        expect(screen.getByRole('dialog')).toBeDefined();
+        expect(document.body.style.overflow).toBe('hidden');
+        rerender(<DataHistory measurementsHistory={records} editingDate={null} isActive={false} />);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(document.body.style.overflow).toBe('');
+        expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(true);
+        rerender(<DataHistory measurementsHistory={[{ date, weight: 79.2 }]} editingDate={null} isActive />);
+        expect(within(screen.getByRole('dialog')).getByText('79,2 kg')).toBeDefined();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(document.body.style.overflow).toBe('');
+    });
+
     it('closes an open detail when the recorded day disappears', () => {
         const { rerender } = render(
             <DataHistory measurementsHistory={[{ date, weight: 81.4 }]}

@@ -9,9 +9,10 @@ import './data.css';
 
 const EMPTY_NUTRITION: Record<string, NutritionDay> = {};
 
-export function KindeCandidateMeasurementHistory({ realm, onSelectEdit }: {
+export function KindeCandidateMeasurementHistory({ realm, onSelectEdit, isActive = true }: {
     realm: ReturnType<typeof useKindeCandidateFitnessLifecycle>;
     onSelectEdit: (date: string) => void;
+    isActive?: boolean;
 }) {
     const pending = useRef(false);
     const showConfirm = useDialogStore(state => state.showConfirm);
@@ -40,7 +41,7 @@ export function KindeCandidateMeasurementHistory({ realm, onSelectEdit }: {
 
     return (
         <section className="kinde-measurement-history" aria-label="Storico rilevazioni account">
-            <DataHistory measurementsHistory={history} editingDate={null}
+            <DataHistory measurementsHistory={history} editingDate={null} isActive={isActive}
                 onSelectEdit={day => onSelectEdit(day.date)} onDeleteMeasurement={date => { void remove(date); }} />
         </section>
     );

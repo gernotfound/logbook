@@ -102,6 +102,26 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         const data = await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.nutrition);
         expect(data?.[dates[0]]?.weight).toBe(77.5);
         expect(data?.[dates[1]]?.weight).toBe(79);
+
+        await tabs.getByRole('tab', { name: 'Storico' }).click();
+        await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();
+        await first.getByRole('dialog', { name: 'Dettaglio dati' }).getByRole('button', { name: 'Modifica', exact: true }).click();
+        await expect(weight).toHaveValue('79');
+        await weight.fill('80');
+        await measurements.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await first.getByRole('alertdialog', { name: 'Conferma' }).getByRole('button', { name: 'Conferma' }).click();
+        await expect(tabs.getByRole('tab', { name: 'Storico' })).toHaveAttribute('aria-selected', 'true');
+        expect(receipts()).toBe(before + 1);
+        await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();
+        await first.getByRole('dialog', { name: 'Dettaglio dati' }).getByRole('button', { name: 'Modifica', exact: true }).click();
+        await expect(weight).toHaveValue('79');
+        await weight.fill('80');
+        await measurements.getByRole('button', { name: 'Salva modifiche' }).click();
+        await expect(tabs.getByRole('tab', { name: 'Storico' })).toHaveAttribute('aria-selected', 'true');
+        await expect.poll(receipts).toBe(before + 2);
+        const updated = await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.nutrition);
+        expect(updated?.[dates[0]]?.weight).toBe(77.5);
+        expect(updated?.[dates[1]]?.weight).toBe(80);
     }, { planningUi: true });
 });
 

@@ -261,7 +261,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
                             {phase === 'ready' && <>
                                 <KindeCandidateMeasurementTabs realm={realm} dataId={dataId} activeTab={dataTab}
-                                    onSelectMeasurements={() => setDataTab('measurements')} onOpenBiometry={() => setDataTab('biometry')} />
+                                    isActive={!settingsOpen && section === 'data'}
+                                    onSelectMeasurements={() => setDataTab('measurements')} onSelectHistory={() => setDataTab('history')}
+                                    onOpenBiometry={() => setDataTab('biometry')} />
                                 <div id={`${dataId}-panel-sleep`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-sleep`}
                                     style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><KindeCandidateSleep realm={realm} /></div>
                             </>}

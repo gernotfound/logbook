@@ -10,12 +10,13 @@ interface DataHistoryRecordCardProps {
     day: MeasurementHistoryDay;
     editingDate: string | null;
     canOpenDetail: boolean;
+    isActive?: boolean;
     onSelectEdit?: (day: MeasurementHistoryDay) => void;
     onDeleteMeasurement?: (date: string) => void;
 }
 
 export default function DataHistoryRecordCard({
-    day, editingDate, canOpenDetail, onSelectEdit, onDeleteMeasurement,
+    day, editingDate, canOpenDetail, isActive = true, onSelectEdit, onDeleteMeasurement,
 }: DataHistoryRecordCardProps) {
     // The detail belongs to this mounted record. Removing/replacing the record
     // unmounts the dialog, so a later sync cannot resurrect an obsolete intent.
@@ -67,7 +68,8 @@ export default function DataHistoryRecordCard({
                     </div>
                 )}
             </article>
-            {detailOpen && canOpenDetail && (
+            {/* Hidden keep-alive views must release the modal's focus and body scroll locks. */}
+            {isActive && detailOpen && canOpenDetail && (
                 <DataHistoryDetail
                     day={day}
                     onClose={() => setDetailOpen(false)}
