@@ -128,6 +128,11 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
         await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
         await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
         await expect.poll(receipts).toBe(2);
+        const report = workout.getByRole('dialog');
+        await expect(report.getByText('Allenamento completato', { exact: true })).toBeVisible();
+        await report.getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+        await openKindeAccountArchive(first, 'training', 'Sessione');
         await expect(workout.getByRole('button', { name: 'Allenamento libero', exact: true })).toBeVisible();
 
         await signIn(second);

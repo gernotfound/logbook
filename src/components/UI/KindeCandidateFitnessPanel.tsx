@@ -224,7 +224,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
                             <div id={`${trainingId}-panel-session`} role="tabpanel" aria-labelledby={`${trainingId}-tab-session`}
                                 style={{ display: phase === 'ready' && trainingTab === 'session' ? 'block' : 'none' }}>
-                                <KindeCandidateWorkout realm={realm} onNavigateToPlanning={() => setTrainingTab('planning')} />
+                                <KindeCandidateWorkout realm={realm} onNavigateToPlanning={() => setTrainingTab('planning')}
+                                    isActive={phase === 'ready' && !settingsOpen && section === 'training' && trainingTab === 'session'}
+                                    onNavigateHome={() => navigateToSection('home')} />
                             </div>
                             {phase === 'ready' && <>
                                 <div id={`${trainingId}-panel-planning`} role="tabpanel" aria-labelledby={`${trainingId}-tab-planning`}

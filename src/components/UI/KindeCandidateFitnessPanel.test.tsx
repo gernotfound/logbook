@@ -19,7 +19,7 @@ vi.mock('../Home/KindeCandidateHome', () => ({
     </div>,
 }));
 vi.mock('../Training/KindeCandidateWorkout', () => ({
-    KindeCandidateWorkout: () => <label>Bozza allenamento<input aria-label="Bozza allenamento" /></label>,
+    KindeCandidateWorkout: ({ isActive }: { isActive: boolean }) => <label>Bozza allenamento<input aria-label="Bozza allenamento" data-active={String(isActive)} /></label>,
 }));
 vi.mock('../Training/KindeCandidateTrainingHistory', () => ({ KindeCandidateTrainingHistory: () => <div>Storico account</div> }));
 vi.mock('../Training/KindeCandidateTrainingCycles', () => ({ KindeCandidateTrainingCycles: () => <div>Cicli account</div> }));
@@ -125,9 +125,12 @@ describe('Kinde account navigation', () => {
         expect(screen.getByText('Schede account').closest('[role="tabpanel"]'))
             .toHaveProperty('style.display', 'block');
         expect(draft.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
+        expect(draft.getAttribute('data-active')).toBe('false');
         fireEvent.click(within(trainingTabs).getByRole('tab', { name: 'Sessione' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBe(draft);
+        expect(draft.getAttribute('data-active')).toBe('true');
         fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
+        expect(draft.getAttribute('data-active')).toBe('false');
         expect(screen.getByText('Diario account').closest('[aria-label="Sezione nutrizione account"]'))
             .toHaveProperty('style.display', 'block');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));

@@ -77,6 +77,12 @@ test('starts a Kinde cycle routine, restores the timer and device edits, and adv
         await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
         await workout.getByRole('button', { name: 'Salva e termina' }).click();
         await expect.poll(receipts).toBe(before + 3);
+        const report = workout.getByRole('dialog');
+        await expect(report.getByRole('heading', { name: 'Scheda sintetica', exact: true })).toBeVisible();
+        await expect(report.getByRole('button', { name: 'Salva come scheda' })).toHaveCount(0);
+        await report.getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+        await openKindeAccountArchive(first, 'training', 'Sessione');
         await expect(workout.getByRole('button', { name: 'Allenamento libero' })).toBeVisible();
         await expect(workout.getByRole('button', { name: /Avvia Scheda successiva/ })).toBeVisible();
         const saved = await second.evaluate(async () => {
