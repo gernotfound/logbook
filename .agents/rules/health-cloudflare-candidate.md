@@ -95,11 +95,11 @@ La sola presenza dell'ingresso candidato non configura un ambiente
 sanitario reale, una prova di KEK recovery o un GO.
 
 
-## CF-05 — Checkpoint di esportazione rights-only Kinde (candidato 19/11/2026)
+## CF-05 — Checkpoint di esportazione rights-only Kinde
 
 Il solo percorso candidato `withKindeCandidateRightsCheckpoint()` può recuperare documenti **ancora cifrati** di un account che ha revocato il consenso ma ha un job sanitario `pending|processing`. Il suo trasporto usa esclusivamente `POST /v1/rights/scan`, mai `/v1/sync/*`, senza commit, ACK, riapertura del vault locale o installazione di un owner fitness. Il Worker richiede sessione Auth D1 attuale, cookie CSRF valido, owner derivato dalla sessione (mai dal body), consenso originale, revoca SQL e job non completato, oltre al registro `RECOVERY_DB` indipendente ancora aperto e senza cutoff; ricontrolla lo stato e il registro dopo la pagina prima di rispondere. Le pagine sono bounded (otto documenti), coerenti con una sola revisione e non possono diventare checkpoint incompleti o mescolati.
 
-Il client acquisisce temporaneamente la ADK per lo scopo `rights-export`, verifica AEAD per **tutti** i documenti e rimette a zero i byte della chiave al termine o al fallimento. L'email diventata successivamente non verificata non impedisce questo diritto se la sessione Auth resta valida; la stessa sessione non può però ottenere lo scope fitness. Un cutoff di cancellazione, una risposta non canonica, un cambio cookie/UID o la corruzione di un documento interrompono la lettura senza pubblicare un risultato parziale. Il callback consumer è soltanto **composizione per il futuro export**: non è un download JSON, un'esportazione completa e non include dati esclusivamente locali, journal pendenti o bozze device. Nessun diritto di cancellazione finale o GO pubblico è concesso da questo checkpoint. Il `KindeAccountSessionProvider` pubblico mantiene identity-only: il binding `D1_API` oggi presente non abilita questa UI.
+Il client acquisisce temporaneamente la ADK per lo scopo `rights-export`, verifica AEAD per **tutti** i documenti e rimette a zero i byte della chiave al termine o al fallimento. L'email diventata successivamente non verificata non impedisce questo diritto se la sessione Auth resta valida; la stessa sessione non può però ottenere lo scope fitness. Un cutoff di cancellazione, una risposta non canonica, un cambio cookie/UID o la corruzione di un documento interrompono la lettura senza pubblicare un risultato parziale. Il callback consumer non è da solo un download JSON o un'esportazione completa: non include dati esclusivamente locali, journal pendenti o bozze device. La composizione pubblica fitness offre la distinta preparazione rights-only sotto i suoi guard; il checkpoint non concede sync, purge, erasure terminale o nuova generazione.
 
 **Invariante CF-08 della revoca:** catturare la generazione Recovery aperta prima della lettura della decisione applicativa. La D1 applicativa registra prima il blocco `withdrawn` per revisione dispari, epoch e sessione correnti. Senza job, il blocco sospende chiavi, sync e scritture, compresi i commit che avevano già passato AuthGate. La transizione indipendente `active/pending → blocked`, il readback prima dell'accodamento, la conferma `blocked → withdrawn` e la prova finale del job devono appartenere alla stessa generazione. Un seal/reopen interrompe la richiesta e conserva gli effetti durevoli. Lo status HTTP di revoca richiede ancora il job e il deny indipendente prima e dopo la prova primaria. Un intent interrotto rimane ripetibile con conferma esplicita e sessione corrente. I diritti residui e l'erasure terminale mantengono le proprie prove. Nessuna riconciliazione automatica da una copia Recovery obsoleta o garanzia di atomicità tra D1.
 
@@ -117,7 +117,7 @@ Se la primaria D1 attesta `withdrawn` (inclusa la generazione terminale ammessa 
 
 `withdrawKindeCandidateHealthConsent()` usa il payload esatto `withdraw` / `expectedRevision: r` / `confirmsErasure: true`, con r dispari corrente e witness sessione/owner/epoch. Storage non scrivibile impedisce il POST. Solo una ricevuta `deletionStatus: pending|processing` più rilettura trusted `withdrawn` confermano la revoca, mai erasure `complete`, purge o riaccettazione implicita. Applicare i marker, Web Lock e recupero read-only sopra.
 
-`withKindeCandidateRightsKey()` è il candidato separato per un'ADK **già esistente**, purpose `rights-export`; revalida la sessione Kinde prima/dopo l'acquisizione e l'uso, accetta anche l'email successivamente non verificata, e azzera i byte dopo il callback anche in caso di errore. Non chiama `sync`, non apre vault, non installa owner, non crea chiavi, non effettua export documenti o cleanup. Il Worker resta l'autorità SQL sullo stato `withdrawn` e sulla prova di consenso originale: l'ADK da sola non equivale all'esportazione dei dati. Nessun GO finché export JSON completo, job readback dopo lost ACK, lifecycle React/UI, dati reali e worker/KEK non sono verificati: il nuovo scan candidato copre solo ciphertext cloud ancora presenti.
+`withKindeCandidateRightsKey()` è il candidato separato per un'ADK **già esistente**, purpose `rights-export`; revalida la sessione Kinde prima/dopo l'acquisizione e l'uso, accetta anche l'email successivamente non verificata, e azzera i byte dopo il callback anche in caso di errore. Non chiama `sync`, non apre vault, non installa owner, non crea chiavi, non effettua export documenti o cleanup. Il Worker resta l'autorità SQL sullo stato `withdrawn` e sulla prova di consenso originale: l'ADK da sola non equivale all'esportazione dei dati. Restano da attestare export JSON, readback dopo lost ACK, lifecycle reale e recuperabilità; lo scan rights-only copre solo ciphertext cloud ancora presenti.
 
 
 
@@ -202,7 +202,7 @@ con replay del POST o ottimismo UI. Il Worker candidato registra prima il floor
 indipendente `pending`, poi l'accettazione immutabile nel D1 applicativo.
 Prima di restituire `active` conferma entrambe le primarie con la stessa
 generazione Recovery catturata prima dell'enrollment, inclusi ricontrolli
-prima del batch, promozione e risposta dopo il gate pilota. La lettura
+prima del batch, promozione e risposta dopo il confine di ammissione trusted. La lettura
 attiva conserva la generazione anche nel percorso di riconciliazione;
 la prova terminale la ricontrolla dopo la rilettura primaria. Una
 chiusura/riapertura non rinnova una richiesta precedente. Nessuna di
@@ -211,7 +211,7 @@ del consenso può riconciliare la prova già scritta solo con CSRF, email verifi
 versioni legali correnti e floor `pending` esistente. Una copia ripristinata
 senza floor non può registrarsi da sola. Il guest può esprimere il primo consenso
 account prima del trasferimento: nessuna eredità del consenso locale guest,
-nessun trasferimento o purge implicito. Non collegato alla UX corrente;
+nessun trasferimento o purge implicito. Il primo consenso è montato nella UX fitness;
 email, policy password e provider runtime restano gate autonomi.
 
 ## Revoca server e job sanitario

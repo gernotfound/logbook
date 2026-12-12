@@ -100,10 +100,7 @@ un cambio remoto successivo non viene fittiziamente sincronizzato con la
 copia salvata. La funzione non sceglie una versione, non esegue merge,
 claim, commit, ACK o provisioning ADK e non libera posti D1. Gli editor
 ordinari conservano la capsula tramite l'envelope; una successiva risoluzione
-esplicita e il trasferimento di pending a nuova membership restano da
-implementare e collaudare. Non attivare questo percorso nel fitness pubblico
-né dichiarare conclusi SYNC-7D/7E: è una protezione preliminare delle
-alternative, non una procedura di recupero completo.
+esplicita e il trasferimento di pending a nuova membership richiedono i boundary causali successivi. La capsula da sola è una protezione preliminare delle alternative, non una procedura di recupero completo; SYNC-7D/7E restano da accettare.
 
 ### CF-04 — Esportazione volontaria delle versioni di replica ritirata (candidato 28/11/2026)
 
@@ -427,12 +424,12 @@ Il bootstrap riconcilia anche un batch di consegna già sigillato prima di legge
 
 ### CF-03 — Osservazione del checkpoint D1 con sessione Kinde (17/11/2026)
 
-Il bridge di sola lettura `inspectKindeCandidateCloudCheckpoint` verifica sessione e consenso, continuità del cookie CSRF e della generazione, ADK monouso, scansione D1 revision-fenced, integrità AEAD owner/path e nuova prova trusted finale. `hydrateKindeCandidateArchive` richiede inoltre un vault già autorizzato per l'owner atteso. Nella transazione IndexedDB ricontrolla la stessa apertura del vault, il cookie, il guard del chiamante, la revisione locale pre-scansione e la generazione del consenso. Una modifica concorrente o una transizione di consegna, claim o retirement pendente sospende la hydration. La copia locale conserva il journal. L'adozione della replica e gli ACK richiedono prove separate. Il bridge resta isolato dal runtime pubblico.
+Il bridge di sola lettura `inspectKindeCandidateCloudCheckpoint` verifica sessione e consenso, continuità del cookie CSRF e della generazione, ADK monouso, scansione D1 revision-fenced, integrità AEAD owner/path e nuova prova trusted finale. `hydrateKindeCandidateArchive` richiede inoltre un vault già autorizzato per l'owner atteso. Nella transazione IndexedDB ricontrolla la stessa apertura del vault, il cookie, il guard del chiamante, la revisione locale pre-scansione e la generazione del consenso. Una modifica concorrente o una transizione di consegna, claim o retirement pendente sospende la hydration. La copia locale conserva il journal. L'adozione della replica e gli ACK richiedono prove separate. Il bridge è usato dalla hydration e dagli export/preflight account; non concede accesso senza il guard del chiamante.
 
 
 ### CF-04 — Claim replica con prova Kinde e recupero locale (18/11/2026, candidato)
 
-`claimKindeCandidateReplica()` collega sessione e consenso trusted, vault device già aperto, owner D1 nel controllo remoto, verifica AEAD completa del checkpoint e doppio controllo stabile prima dello staging. La prova legale locale deve corrispondere alla ricevuta server e viene verificata nuovamente prima e dopo il replay. Il request di claim viene prima registrato nell'envelope cifrato owner-scoped; un claim preesistente viene ripreso con la mutationId invariata, senza rigenerare una richiesta. Un lost ACK, controllo instabile, guest, cambio CSRF/generazione/vault o replica locale scaduta impediscono nuove attribuzioni; la ADK temporanea viene azzerata sempre. La funzione rimane candidata non montata nel provider o nella UI, e i risultati `adopted`/`already-active` **non** autorizzano da soli fitness, ACK del journal, diritti o cutover Production. La replica già presente si accetta come `already-active` soltanto con incarico e lease coincidenti nel controllo owner-bound.
+`claimKindeCandidateReplica()` collega sessione e consenso trusted, vault device già aperto, owner D1 nel controllo remoto, verifica AEAD completa del checkpoint e doppio controllo stabile prima dello staging. La prova legale locale deve corrispondere alla ricevuta server e viene verificata nuovamente prima e dopo il replay. Il request di claim viene prima registrato nell'envelope cifrato owner-scoped; un claim preesistente viene ripreso con la mutationId invariata, senza rigenerare una richiesta. Un lost ACK, controllo instabile, guest, cambio CSRF/generazione/vault o replica locale scaduta impediscono nuove attribuzioni; la ADK temporanea viene azzerata sempre. La funzione è usata dal bootstrap account; i risultati `adopted`/`already-active` **non** autorizzano da soli fitness, ACK del journal, diritti o cutover Production. La replica già presente si accetta come `already-active` soltanto con incarico e lease coincidenti nel controllo owner-bound.
 
 
 ## Checkpoint Kinde e consenso legale nel baseline (18/11/2026)
@@ -443,7 +440,7 @@ fence del vault e della sessione Kinde. `legalConsent` proviene dallo stato
 e dopo la scansione, non da un root cloud assente o obsoleto. Il commit
 `hydrateLocal` è vincolato alla revisione locale osservata e preserva
 pending e recovery; non crea lease replica, ricevute cloud o ACK.
-Il percorso resta candidato finché Auth/consenso/replica non sono attivi.
+Il percorso richiede Auth, consenso e replica verificati a ogni utilizzo.
 ## Collegamento candidato sessione Kinde → journal D1 (CF-03/04)
 
 `src/lib/sync/kindeCandidateJournalBridge.ts` mette in sequenza il boundary
@@ -453,9 +450,7 @@ Il CSRF random della sessione deve restare identico ad ogni attesa e durante
 l'ACK: UID e revisioni uguali dopo un re-login **non** dimostrano la stessa
 sessione. Nessuna ADK viene acquisita per un journal vuoto; la chiave viene
 azzerata anche su errore. Le verifiche non eseguono purge, registrazione
-replica o sincronizzazione iniziale; la composizione **non è ancora collegata**
-alle route Cloudflare pubbliche. In particolare non
-certifica recovery, multi-device o integrità E2E Production.
+replica o sincronizzazione iniziale; la composizione alimenta bootstrap e normali mutazioni del realm account. Il wiring non certifica recovery, multi-device o integrità E2E Production.
 
 ## Protezione trasporto D1 candidato (CF-04)
 

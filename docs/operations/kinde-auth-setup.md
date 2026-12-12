@@ -24,7 +24,7 @@ La **social connection Google di Kinde** usa un client Google OAuth di tipo *Web
 - Redirect **Google → Kinde** (da confrontare con Kinde e Google Cloud): `https://thelogbook.kinde.com/login/callback`.
 - Redirect **Kinde → Worker TheLogBook**: nella app Back-end web `TheLogBook` sono configurati e riletti in Production l'11/12/2026 esclusivamente `https://thelogbook.me/api/auth/kinde/callback` (login) e `https://thelogbook.me/api/auth/kinde/deletion/callback` (riautenticazione dedicata alla cancellazione). Non ricreare né duplicare il callback; rileggere il tenant e confrontare con il codice prima di modifiche. La registrazione non prova la riautenticazione reale; non riutilizzare il redirect Google né aggiungere `localhost` in Production.
 - Limitare gli scope Google all'identità richiesta (`openid`, `email`, `profile`). Branding, pagine pubbliche, dominio e callback richiedono controllo autonomo in Google Auth Platform e, quando pertinente, Search Console.
-- La pubblicazione del progetto Google OAuth riferita dal proprietario e i controlli storici di Branding non provano login, email verified, account linking, sessione Kinde o Safari. Verificare i flussi prima dell'apertura.
+- La pubblicazione del progetto Google OAuth riferita dal proprietario e i controlli storici di Branding non provano login, email verified, account linking, sessione Kinde o Safari. Collaudare i flussi pubblici correnti prima dell'accettazione finale.
 
 ## Segreti e sicurezza
 
@@ -32,7 +32,7 @@ Nel novembre 2026 una schermata di onboarding aveva mostrato un **Kinde Client S
 
 Il secret Kinde server-side vive solo nel provider di esecuzione autorizzato; il secret OAuth Google va solo nella configurazione social Kinde. Nessun segreto in codice, Vite, repository, GitHub Actions non previsto, issue o screenshot. Evitare progetti OAuth aggiuntivi o duplicazioni dell'applicazione senza una decisione motivata.
 
-## Preflight prima del GO
+## Preflight e collaudo dopo il cutover
 
 Verificare nel tenant l'applicazione e i callback effettivi, l'unicità della connessione Google, la policy password 15+, verifica e reset email, nonce/state/PKCE, gestione errori e annullamento, CSRF/cookie, revoca/logout, account deletion Kinde-last, MFA e antiabuso, permessi Management minimi, privacy/DPA/retention, limiti Free, Safari/iOS, concorrenza account e Recovery. Usare test sintetici e autorizzazioni adatte, mai dati Production per prove distruttive.
 
