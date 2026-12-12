@@ -92,6 +92,34 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
     }, { authGateBudget: 60 });
 });
 
+test('starts and completes a workout from the styled account PWA', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'training', 'Sessione');
+        const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
+        await expect(workout.getByRole('button', { name: 'Allenamento libero', exact: true })).toBeVisible();
+        await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+        await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
+        await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+        await expect.poll(receipts).toBe(1);
+        await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+        await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
+        await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
+        await expect.poll(receipts).toBe(2);
+        await expect(workout.getByRole('button', { name: 'Allenamento libero', exact: true })).toBeVisible();
+
+        await signIn(second);
+        await openKindeAccountArchive(second, 'training', 'Storico');
+        await expect(second.getByText('1 sessione registrata', { exact: true })).toBeVisible();
+        expect(receipts()).toBe(2);
+    });
+});
+
 test('downloads and restores a Kinde account backup from Settings across two profiles', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
