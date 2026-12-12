@@ -106,6 +106,10 @@ Solo dopo quel commit è ammesso ripristinare un timer mancante, convertendo lo 
 - **MUST:** Le date business giornaliere usano `YYYY-MM-DD`; gli istanti evento separati usano ISO UTC.
 - **MUST:** Un’operazione CSV multi-file termina soltanto dopo che tutti gli output previsti hanno concluso il proprio salvataggio o dopo un annullamento/errore esplicito.
 
+## Condivisione selettiva
+
+Il file di condivisione Schema 3 usa `buildShareExportData` (`src/lib/shareExport.ts`) e `createShareBackup`: contiene esclusivamente libreria, schede e cicli selezionati con le dipendenze necessarie; non include storico personale, nutrizione, biometria, consenso, owner, journal o prove di recupero. Guest e account riusano lo stesso builder e i selettori. L'account prepara il file soltanto dallo snapshot del realm verificato, con witness dello stesso owner e download esplicito; cambio snapshot, selezione o uscita dalla sezione invalidano il file temporaneo. Il file è leggibile: verificare i contenuti di esercizi e schede prima della condivisione. Questo export non abilita l'importazione account né modifica il contratto del restore completo.
+
 ## Metadati e recovery del formato corrente
 
 Gli export backup/share/emergency usano la factory e le versioni correnti di `src/lib/schemaEvolution.ts`. Il recovery raw cloud può conservare gli originali con `_schemaVersion`/`_sync`, ma lo snapshot business usa soltanto dati autenticati e normalizzati ed esclude tali metadati dal modello `UserData`.

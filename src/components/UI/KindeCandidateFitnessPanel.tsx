@@ -17,6 +17,7 @@ import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
 import { BottomNavContent } from './BottomNavContent';
 import { KindeCandidateSettings, type KindeAccountManagementSections } from './KindeCandidateSettings';
 import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
+import { KindeCandidateSharePanel } from './KindeCandidateSharePanel';
 import SubNav from './SubNav';
 import { NUTRITION_TABS } from '../Nutrition/nutritionTabs';
 import type { NutritionSubTab } from '../../types';
@@ -287,6 +288,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                 <div>
                     <div className="kinde-candidate-app-content">
                         <KindeCandidateSettings management={management} busy={session.busy}
+                            shareExport={phase === 'ready' && <KindeCandidateSharePanel realm={realm} busy={session.busy} />}
                             dataExports={phase === 'ready' && <KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
                             onBack={() => {
                                 if (phase === 'closed' && autoOpenDiary && settingsFromDiary && !session.busy) openDiary();

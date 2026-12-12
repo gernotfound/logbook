@@ -33,7 +33,7 @@ export function SettingsNavigation({ activeSection, onSelect, onBack, diaryOpen 
             {SECTIONS.map(({ id, title, description, icon: Icon }) => (
                 <button key={id} type="button" className="settings-menu-row" disabled={disabled} onClick={() => onSelect(id)}>
                     <span className="settings-row-icon"><Icon size={22} aria-hidden="true" /></span>
-                    <span className="settings-row-copy"><strong>{title}</strong><small>{accountMode && id === 'data' ? 'Esporta e ripristina i dati' : description}</small></span>
+                    <span className="settings-row-copy"><strong>{title}</strong><small>{accountMode && id === 'data' ? 'Esporta, ripristina e condividi i dati' : description}</small></span>
                     <ChevronRight size={20} aria-hidden="true" />
                 </button>
             ))}

@@ -18,9 +18,10 @@ export interface KindeAccountManagementSections {
 }
 
 /** Device preferences are shared with guest, but no guest business state or writer is read here. */
-export function KindeCandidateSettings({ management, dataExports, onBack, onCloseArchive, onLogout, busy, returnToDiary = false }: {
+export function KindeCandidateSettings({ management, dataExports, shareExport, onBack, onCloseArchive, onLogout, busy, returnToDiary = false }: {
     management: KindeAccountManagementSections;
     dataExports?: ReactNode;
+    shareExport?: ReactNode;
     returnToDiary?: boolean;
     onBack: () => void;
     onCloseArchive?: () => void;
@@ -103,6 +104,7 @@ export function KindeCandidateSettings({ management, dataExports, onBack, onClos
                 {management.privacy}
             </div>}
             {activeSection === 'data' && <div className="settings-detail-stack">
+                {shareExport && <div className="settings-detail-card">{shareExport}</div>}
                 {management.data}
                 {dataExports ? <div className="settings-detail-card">{dataExports}</div> : <div className="settings-detail-card">
                     <h2>Esportazione CSV</h2><p className="settings-help">Apri il diario per esportare i dati in CSV.</p>
