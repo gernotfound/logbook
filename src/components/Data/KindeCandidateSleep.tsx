@@ -118,9 +118,12 @@ function SleepDraftEditor({ editor, realm, onClose }: {
     );
 }
 
-export function KindeCandidateSleep({ realm }: { realm: Realm }) {
+export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
+    realm: Realm;
+    chosenDate: string | null;
+    onChooseDate: (date: string | null) => void;
+}) {
     const today = useLocalToday();
-    const [chosenDate, setChosenDate] = useState<string | null>(null);
     const [editor, setEditor] = useState<ActiveEditor | null>(null);
     const opening = useRef(false);
     const [isOpening, setIsOpening] = useState(false);
@@ -155,10 +158,16 @@ export function KindeCandidateSleep({ realm }: { realm: Realm }) {
         <section className="data-page-grid" aria-label="Sonno account">
             <AccountDataDateNavigation date={editor?.draft.initial.date ?? date} today={today}
                 inputLabel="Data della notte" disabled={isOpening || !!editor}
-                onChange={value => { if (!opening.current && !editor) setChosenDate(value === today ? null : value); }} />
+                onChange={value => { if (!opening.current && !editor) onChooseDate(value === today ? null : value); }} />
             {editor ? (
-                <SleepDraftEditor key={editor.draft.initial.date} editor={editor} realm={realm}
-                    onClose={() => setEditor(null)} />
+                <>
+                    {editor.draft.initial.date !== date && (
+                        <p role="status">È aperta la bozza del {editor.draft.initial.date}, non del {date}.
+                            Chiudila o completa il salvataggio prima di modificare un’altra data.</p>
+                    )}
+                    <SleepDraftEditor key={editor.draft.initial.date} editor={editor} realm={realm}
+                        onClose={() => setEditor(null)} />
+                </>
             ) : (
                 <div className="section-divider data-panel">
                     <div className="data-panel-head">

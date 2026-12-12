@@ -1,11 +1,10 @@
-import { Footprints, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
+import { ActivityStepsSection } from './activity/ActivityStepsSection';
 import { useActivityTracking } from '../../hooks/useActivityTracking';
 import { shiftDateString } from '../../lib/utils/date';
 import DataDateNavigator from './DataDateNavigator';
 import { ActivityOverview } from './activity/ActivityOverview';
 import { ActivityCardioSection } from './activity/ActivityCardioSection';
-
-const integerFormatter = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
 
 export default function DataActivity() {
     const activity = useActivityTracking();
@@ -29,14 +28,7 @@ export default function DataActivity() {
             />
             <ActivityOverview currentWeek={activity.currentWeek} trainingActivityContext={activity.trainingActivityContext} />
 
-            <section className="section-divider" aria-labelledby="daily-activity-title">
-                <div className="activity-heading-row">
-                    <div>
-                        <h2 id="daily-activity-title"><Footprints size={20} aria-hidden="true" /> Attività quotidiana</h2>
-                        <p>Registra i passi della giornata. I passi non vengono trattati come sinonimo di NEAT.</p>
-                    </div>
-                    {activity.savedSteps !== undefined && <strong className="activity-saved-value">{integerFormatter.format(activity.savedSteps)} passi</strong>}
-                </div>
+            <ActivityStepsSection savedSteps={activity.savedSteps}>
                 <div className="activity-steps-form">
                     <label htmlFor="activity-steps">Passi</label>
                     <input
@@ -54,7 +46,7 @@ export default function DataActivity() {
                         <button type="button" className="btn activity-action" onClick={activity.clearSteps}>Rimuovi dato</button>
                     )}
                 </div>
-            </section>
+            </ActivityStepsSection>
 
             <ActivityCardioSection activity={activity} />
         </div>

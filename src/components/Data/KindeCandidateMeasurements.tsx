@@ -132,13 +132,14 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
     );
 }
 
-export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActive = true, onSelectMeasurements, onSelectHistory, onOpenBiometry }: {
+export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActive = true, onSelectMeasurements, onSelectHistory, onSelectSleepDate, onOpenBiometry }: {
     realm: Realm;
     dataId: string;
     activeTab: string;
     isActive?: boolean;
     onSelectMeasurements: () => void;
     onSelectHistory: () => void;
+    onSelectSleepDate: (date: string) => void;
     onOpenBiometry?: () => void;
 }) {
     const today = useLocalToday();
@@ -172,6 +173,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
     const editFromHistory = (requestedDate: string) => {
         if (!realm.captureEditWitness()?.isCurrent()) return;
         setChosenDate(requestedDate);
+        onSelectSleepDate(requestedDate);
         onSelectMeasurements();
         // Keep the existing editor and its original date, including an open
         // request or a recovered draft for another day.

@@ -62,6 +62,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const [nutritionTab, setNutritionTab] = useState<NutritionSubTab>('meals');
     const [lastDiaryTab, setLastDiaryTab] = useState<Exclude<NutritionSubTab, 'planning'>>('meals');
     const [dataTab, setDataTab] = useState<typeof DATA_TABS[number]['id']>('measurements');
+    const [sleepDate, setSleepDate] = useState<string | null>(null);
     const trainingId = useId();
     const nutritionId = useId();
     const dataId = useId();
@@ -153,6 +154,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         setTrainingTab('session');
         changeNutritionTab('meals');
         setDataTab('measurements');
+        setSleepDate(null);
         run(realm.open);
     };
     const closeDiary = () => {
@@ -263,9 +265,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 <KindeCandidateMeasurementTabs realm={realm} dataId={dataId} activeTab={dataTab}
                                     isActive={!settingsOpen && section === 'data'}
                                     onSelectMeasurements={() => setDataTab('measurements')} onSelectHistory={() => setDataTab('history')}
-                                    onOpenBiometry={() => setDataTab('biometry')} />
+                                    onSelectSleepDate={setSleepDate} onOpenBiometry={() => setDataTab('biometry')} />
                                 <div id={`${dataId}-panel-sleep`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-sleep`}
-                                    style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><KindeCandidateSleep realm={realm} /></div>
+                                    style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><KindeCandidateSleep realm={realm} chosenDate={sleepDate} onChooseDate={setSleepDate} /></div>
                             </>}
                             <div id={`${dataId}-panel-activity`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-activity`}
                                 style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><KindeCandidateActivity realm={realm} /></div>
