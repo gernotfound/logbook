@@ -18,7 +18,7 @@ does not change status when a later account-erasure denial is inserted. Both
 query** as the withdrawn floor and terminal cutoff. An account decision
 supersedes rights-only retrieval even with a still-valid restored app session,
 original acceptance, pending health-erasure job and wrapped ADK. This remains
-a candidate-only private API, not a Public fitness release.
+a private API behind the first-party v2 gateway, not an independent authorization or proof of terminal erasure.
 
 
 ## CF-05 rights-only encrypted document read
@@ -87,7 +87,7 @@ Kinde tenant or deployed HTTP endpoint. Do not configure a public route,
 cloud KEK or real health data based on synthetic CI success.
 
 
-This is a candidate API, **not an enabled public fitness route**. The device vault and IndexedDB journal remain the local persistence boundary.
+This API is private; only allowlisted routes are reachable through the first-party fitness v2 gateway. The device vault and IndexedDB journal remain the local persistence boundary.
 
 - Schema: migrations/0001_encrypted_replica.sql through
   migrations/0011_integer_cloud_key_clock.sql. Remote isolated D1 schema
@@ -255,7 +255,7 @@ This is a candidate API, **not an enabled public fitness route**. The device vau
   reject revision and replica sequence regressions. POST /v1/sync/commit atomically
   advances a guarded replica, up to eight documents and a receipt;
   POST /v1/sync/receipt retrieves the content-bound receipt.
-- POST /v1/sync/commit/status is a **candidate-only** small-body, CSRF-gated
+- POST /v1/sync/commit/status is a small-body, CSRF-gated
   primary SQL read. The SAME SELECT checks account revision and the original
   batch receipt under the current session/owner/consent/fence. Absence of a
   receipt at the expected revision is `inconclusive`; only a later revision
@@ -367,15 +367,15 @@ but cannot release rights. An interruption leaves any committed block in
 place for an explicit, authorized retry. Auth epoch advances may not hide the
 right to withdraw; the old consent fence is preserved as job metadata.
 No withdrawal request may claim erasure `complete`: its ACK covers the durable
-withdrawal and pending job, not terminal deletion. The separate erasure runner/finalizer and the
-`POST /v1/cloud-key/rights-export` endpoint for an existing ADK under
+withdrawal and pending job, not terminal deletion. The separate erasure runner/finalizer handles terminal erasure; the
+`POST /v1/cloud-key/rights-export` endpoint releases only an existing ADK under
 owner/session/independent-withdrawal checks. Key release is **not** a
 complete rights-only archive export, a final erasure receipt or proof that
 the lifecycle has run on Production. Missing migrations, an unavailable D1
 or an ambiguous readback must still fail closed.
 
 **Current acceptance boundary:** public fitness v2 is deployed. Rights-only export, terminal erasure, reacceptance, KEK recoverability, account deletion, actual session/consent lifecycle, multi-device recovery and capacity still require independent evidence under #1063. No pre-launch data transfer, no new cutover, no destructive Production fixtures.
- 
+
 ## CF-05 — candidate ADK/KEK custody in Workers/D1 (historical implementation baseline)
 
 - `migrations/0007_cloud_key_custody.sql` adds `cloud_account_keys` and a
