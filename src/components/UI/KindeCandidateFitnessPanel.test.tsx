@@ -65,6 +65,7 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('tab', { name: 'Storico', selected: true })).toBeDefined();
         fireEvent.click(screen.getByRole('tab', { name: 'Sessione' }));
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+        fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
         expect(within(nav).getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('group', { name: 'Sezione allenamento account' })).toBeDefined();
