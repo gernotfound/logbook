@@ -108,7 +108,7 @@ Solo dopo quel commit è ammesso ripristinare un timer mancante, convertendo lo 
 
 ## Condivisione selettiva
 
-Il file di condivisione Schema 3 usa `buildShareExportData` (`src/lib/shareExport.ts`) e `createShareBackup`: contiene esclusivamente libreria, schede e cicli selezionati con le dipendenze necessarie; non include storico personale, nutrizione, biometria, consenso, owner, journal o prove di recupero. Guest e account riusano lo stesso builder e i selettori. L'account prepara il file soltanto dallo snapshot del realm verificato, con witness dello stesso owner e download esplicito; cambio snapshot, selezione o uscita dalla sezione invalidano il file temporaneo. Il file è leggibile: verificare i contenuti di esercizi e schede prima della condivisione. Questo export non abilita l'importazione account né modifica il contratto del restore completo.
+Il file di condivisione Schema 3 usa `buildShareExportData` (`src/lib/shareExport.ts`) e `createShareBackup`: contiene esclusivamente libreria, schede e cicli selezionati con le dipendenze necessarie; non include storico personale, nutrizione, biometria, consenso, owner, journal o prove di recupero. Guest e account riusano lo stesso builder e i selettori. L'account prepara il file soltanto dallo snapshot del realm verificato, con witness dello stesso owner e download esplicito; cambio snapshot, selezione o uscita dalla sezione invalidano il file temporaneo. Il file è leggibile: verificare i contenuti di esercizi e schede prima della condivisione. L'importazione incrementale account accetta share Schema 3 o backup del medesimo owner, anche device-only, conserva i valori esistenti in collisione e non adotta recovery, consenso o journal del file. Il restore completo conserva il requisito cloud-and-device e non accetta share. Entrambi usano anteprima sul baseline autenticato, conferma esplicita, rilettura della revisione locale e checkpoint cloud prima del commit bulk fenced; un cambiamento invalida l'anteprima.
 
 ## Metadati e recovery del formato corrente
 
@@ -229,7 +229,7 @@ garantisce il click o la disponibilità della copia indipendente.
 `src/lib/auth/kindeCandidateRestore.ts` accetta esclusivamente un
 `logbook-backup` Schema 3 completo (`cloud-and-device`), attribuito
 all'owner Kinde atteso; non accetta share, copie device-only, owner
-sconosciuti o backup di altri account. Il parser e `prepareImport('restore')`
+sconosciuti o backup di altri account. L'ingresso incrementale distinto condivide il commit bulk ma usa `prepareImport('merge')`; il restore usa `prepareImport('restore')`. I parser
 restano gli stessi dell'importatore corrente: **il consenso del file non
 sostituisce quello autorevole dell'account destinatario**.
 

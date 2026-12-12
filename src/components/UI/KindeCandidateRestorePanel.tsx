@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useDialogStore } from '../../store/useDialogStore';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
@@ -16,6 +17,7 @@ const STREAMING_THRESHOLD = 64 * 1024 * 1024;
 export function KindeCandidateRestorePanel({ session }: { session: Session }) {
     const inputId = useId();
     const [file, setFile] = useState<File | null>(null);
+    const [mode, setMode] = useState<'restore' | 'merge'>('restore');
     const [confirmed, setConfirmed] = useState(false);
     const [phase, setPhase] = useState<Phase>('idle');
     const [pendingCount, setPendingCount] = useState(0);
@@ -61,7 +63,13 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
                 ? JSON.parse(await input.text()) as unknown
                 : await (await import('../../lib/streamJsonImport')).parseLargeBackupJson(input, assertCurrent);
             assertCurrent();
-            return session.restoreCandidateBackup(backup);
+            const confirmPreview = async (summary: string) => {
+                assertCurrent();
+                return useDialogStore.getState().showConfirm(summary, mode === 'merge' ? 'Anteprima importazione' : 'Anteprima ripristino');
+            };
+            return mode === 'merge'
+                ? session.importCandidateBackup(backup, confirmPreview, current)
+                : session.restoreCandidateBackup(backup, confirmPreview, current);
         })().then(result => {
             if (!current()) return;
             setPhase(result.kind);
@@ -74,14 +82,24 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
     const blocked = phase === 'working' || session.busy;
     return (
         <section aria-label="Ripristino backup account Kinde">
-            <h2>Ripristina backup account</h2>
-            <p>Seleziona un backup JSON completo del tuo account. Il file può
-                contenere dati sanitari in chiaro: viene letto in questo browser
-                e non è caricato come file sul server.</p>
-            <p>Il ripristino può sostituire i dati business dell’account e
-                sincronizzarli come modifiche cifrate. Non trasferisce il consenso,
-                le sessioni o le bozze del vecchio dispositivo. Conserva il file
-                originale finché non avrai verificato il risultato.</p>
+            <h2>Importa o ripristina JSON</h2>
+            <label>Operazione
+                <select value={mode} disabled={blocked} onChange={event => {
+                    generation.current += 1;
+                    setMode(event.target.value === 'merge' ? 'merge' : 'restore');
+                    setConfirmed(false);
+                    setPhase('idle');
+                }}>
+                    <option value="restore">Ripristina backup</option>
+                    <option value="merge">Importa dati mancanti</option>
+                </select>
+            </label>
+            <p>{mode === 'merge'
+                ? 'Seleziona un file di condivisione oppure un backup del tuo account. I dati esistenti vengono conservati in caso di collisione.'
+                : 'Seleziona un backup JSON completo del tuo account. Il ripristino può sostituire modifiche successive.'}</p>
+            <p>Il file può contenere dati sanitari in chiaro: viene letto in questo browser,
+                non è caricato come file sul server. L’operazione non trasferisce il consenso,
+                le sessioni o le bozze del vecchio dispositivo. Conserva il file originale.</p>
             <label htmlFor={inputId}>File backup JSON</label>
             <input id={inputId} type="file" accept=".json,application/json"
                 disabled={blocked} onChange={choose} />
@@ -89,18 +107,20 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
                 <input type="checkbox" checked={confirmed}
                     disabled={blocked || !file}
                     onChange={event => setConfirmed(event.target.checked)} />
-                Confermo di voler ripristinare questo backup nell’account attuale,
-                sapendo che potrebbe sostituire modifiche successive.
+                {mode === 'restore'
+                    ? 'Confermo di voler ripristinare questo backup nell’account attuale, sapendo che potrebbe sostituire modifiche successive.'
+                    : 'Confermo di voler importare i dati mancanti nell’account attuale.'}
             </label>
             <button type="button" className="btn btn-primary"
                 disabled={blocked || !file || !confirmed} onClick={restore}>
-                {phase === 'working' ? 'Ripristino in corso…' : 'Avvia ripristino'}
+                {phase === 'working' ? 'Verifica in corso…' : mode === 'merge' ? 'Avvia importazione' : 'Avvia ripristino'}
             </button>
+            {phase === 'cancelled' && <p role="status">Operazione annullata: nessuna nuova importazione eseguita.</p>}
             {phase === 'cloud-acknowledged' && (
-                <p role="status">Ripristino confermato dal server e journal locale senza operazioni in attesa.</p>
+                <p role="status">{mode === 'merge' ? 'Importazione' : 'Ripristino'} confermato dal server e journal locale senza operazioni in attesa.</p>
             )}
             {phase === 'cloud-acknowledged-with-other-edits' && (
-                <p role="status">Il server ha confermato il ripristino. Ci sono anche altre modifiche
+                <p role="status">Il server ha confermato l’operazione. Ci sono anche altre modifiche
                     nell’archivio: controlla i dati attuali prima di ripristinare di nuovo il backup.</p>
             )}
             {phase === 'already-current' && (
@@ -110,11 +130,11 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
                 <p role="status">Ripristinati soltanto i metadati locali cifrati. Nessuna nuova ricevuta cloud.</p>
             )}
             {phase === 'local-pending' && (
-                <p role="status">Ripristino salvato localmente, ma conferma cloud ancora in attesa
+                <p role="status">{mode === 'merge' ? 'Importazione salvata' : 'Ripristino salvato'} localmente, ma conferma cloud ancora in attesa
                     ({pendingCount} operazioni). Conserva il file e riconcilia prima di considerarlo completato.</p>
             )}
             {phase === 'error' && (
-                <p role="alert">Ripristino non confermato. Potrebbero esistere modifiche cifrate
+                <p role="alert">Operazione non confermata. Potrebbero esistere modifiche cifrate
                     già salvate localmente in attesa di riconciliazione. Conserva il backup originale;
                     non cancellare dati né considerare completata la sincronizzazione.</p>
             )}

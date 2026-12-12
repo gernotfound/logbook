@@ -78,20 +78,26 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
      * entrypoint; its schema/owner/coverage is checked before provisioning.
      * Neither a local commit nor an ambiguous D1 response is a cloud ACK.
      */
-    const restoreCandidateBackup = async (backup: unknown): Promise<CandidateRestoreResult> => {
+    const applyPortableFile = async (backup: unknown, mode: 'restore' | 'merge',
+        confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean): Promise<CandidateRestoreResult> => {
         const { expected, current } = requireConsentedKindeCandidateAction(ctx);
+        const allowed = () => current() && selectionCurrent();
         return runCandidate(async () => {
-            const { restoreKindeCandidateBackup } = await import('../../lib/auth/kindeCandidateRestore');
-            if (!current()) throw new KindeCandidateBoundaryError();
-            const result = await restoreKindeCandidateBackup({
-                backup, expected, stillCurrent: current,
-            });
-            if (!current()) throw new KindeCandidateBoundaryError();
+            const { restoreKindeCandidateBackup, importKindeCandidateBackup } = await import('../../lib/auth/kindeCandidateRestore');
+            if (!allowed()) throw new KindeCandidateBoundaryError();
+            const apply = mode === 'merge' ? importKindeCandidateBackup : restoreKindeCandidateBackup;
+            const result = await apply({ backup, expected, stillCurrent: allowed, confirm });
+            if (!allowed()) throw new KindeCandidateBoundaryError();
             return result;
         });
     };
 
+    const restoreCandidateBackup = (backup: unknown, confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean) =>
+        applyPortableFile(backup, 'restore', confirm, selectionCurrent);
+    const importCandidateBackup = (backup: unknown, confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean) =>
+        applyPortableFile(backup, 'merge', confirm, selectionCurrent);
+
     return {
-        prepareCandidateBackup, prepareCandidateRetiredReplicaEvidence, restoreCandidateBackup,
+        prepareCandidateBackup, prepareCandidateRetiredReplicaEvidence, restoreCandidateBackup, importCandidateBackup,
     };
 }
