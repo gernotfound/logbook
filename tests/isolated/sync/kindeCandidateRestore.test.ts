@@ -354,11 +354,11 @@ describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
         try {
             await fixture.consent(uid);
             const request = session(fixture);
-            const initial = parse({ profile: { height: '180' }, library: [{ id: 'existing', name: 'Originale' }] });
+            const initial = parse({ profile: { height: '180' }, library: [{ id: 'existing', name: 'Originale', isDefault: false }] });
             await restoreKindeCandidateBackup({ ...request, expected: principal,
                 backup: JSON.parse(JSON.stringify(createBackup(initial, owner, { scope: 'cloud-and-device', months: [] }))) });
             const count = Number(fixture.count('sync_receipts', uid));
-            const shared = createShareBackup(parse({ library: [{ id: 'existing', name: 'Non sostituire' }, { id: 'new', name: 'Nuovo' }] }));
+            const shared = createShareBackup(parse({ library: [{ id: 'existing', name: 'Non sostituire', isDefault: false }, { id: 'new', name: 'Nuovo', isDefault: false }] }));
             const payload = JSON.parse(JSON.stringify({ ...shared, userData: { ...shared.userData, profile: { height: '199' } } }));
             const confirm = vi.fn<(summary: string) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
             const options = { ...request, expected: principal, backup: payload, confirm };
@@ -387,7 +387,7 @@ describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
         try {
             await fixture.consent(uid);
             const request = session(fixture);
-            const file = createShareBackup({ library: parse({ library: [{ id: 'incoming', name: 'Nuovo' }] }).library });
+            const file = createShareBackup({ library: parse({ library: [{ id: 'incoming', name: 'Nuovo', isDefault: false }] }).library });
             await expect(importKindeCandidateBackup({ ...request, expected: principal, backup: file,
                 confirm: async () => {
                     const local = await readLocal(owner);
