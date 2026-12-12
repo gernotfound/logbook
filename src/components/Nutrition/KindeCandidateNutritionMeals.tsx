@@ -17,11 +17,12 @@ import './TrackingViews.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
-export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeals }: {
+export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeals, onSelectArchive }: {
     realm: Realm;
     tab: Exclude<NutritionSubTab, 'planning'>;
     diaryId: string;
     onSelectMeals: () => void;
+    onSelectArchive: () => void;
 }) {
     const today = useLocalToday();
     const [chosenDate, setChosenDate] = useState<string | null>(null);
@@ -54,12 +55,30 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     });
     const foodArchive = useNutritionFoodArchive({
         foods: data?.customFoods, capture: realm.captureEditWitness, dispatch,
+        onEditFood: food => {
+            if (!realm.captureEditWitness()?.isCurrent()) return;
+            editor.startEditCustomFood(food);
+            onSelectMeals();
+        },
     });
 
     if (!snapshot) return null;
     return (
         <div key={tab} className="nutrition-sub-view active">
-                {tab === 'meals' && <NutritionMealsForm hook={editor} dataOwner={snapshot.owner}
+                {tab === 'meals' && <NutritionMealsForm hook={{
+                    ...editor,
+                    saveCustomFood: async () => {
+                        const wasEditing = editor.editingFoodId !== null;
+                        const saved = await editor.saveCustomFood();
+                        if (wasEditing && saved) onSelectArchive();
+                        return saved;
+                    },
+                    cancelCustomFood: () => {
+                        const wasEditing = editor.editingFoodId !== null;
+                        editor.cancelCustomFood();
+                        if (wasEditing) onSelectArchive();
+                    },
+                }} dataOwner={snapshot.owner}
                     capture={realm.captureEditWitness} supplementsLibrary={supplements}
                     removeIntake={supplementActions.removeIntake} setSelectedDate={selectDate} />}
                 {tab === 'history' && <NutritionHistory nutritionHistory={history}

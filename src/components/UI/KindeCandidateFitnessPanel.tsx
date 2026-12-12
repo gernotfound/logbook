@@ -246,7 +246,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             <div id={`${nutritionId}-panel-${lastDiaryTab}`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-${lastDiaryTab}`}
                                 style={{ display: phase === 'ready' && nutritionTab !== 'planning' ? 'block' : 'none' }}>
                                 <KindeCandidateNutritionMeals realm={realm} tab={lastDiaryTab} diaryId={nutritionId}
-                                    onSelectMeals={() => changeNutritionTab('meals')} />
+                                    onSelectMeals={() => changeNutritionTab('meals')}
+                                    onSelectArchive={() => changeNutritionTab('archive')} />
                             </div>
                             {phase === 'ready' && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
                                 aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
