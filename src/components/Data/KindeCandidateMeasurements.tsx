@@ -12,7 +12,7 @@ import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHis
 import './data.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
-type ActiveEditor = { draft: KindeMeasurementDraft; isCurrent: () => boolean };
+type ActiveEditor = { draft: KindeMeasurementDraft; isCurrent: () => boolean; fromHistory: boolean };
 
 function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometry }: {
     editor: ActiveEditor;
@@ -108,6 +108,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                     profile={profile}
                     targetDateStr={date}
                     hasExistingData={hasExisting}
+                    editingDate={editor.fromHistory ? date : null}
                     measureTime={values.measureTime} setMeasureTime={measureTime => update({ measureTime })}
                     weight={values.weight} setWeight={weight => update({ weight })}
                     waist={values.waist} setWaist={waist => update({ waist })}
@@ -120,7 +121,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                     calves={values.calves} setCalves={calves => update({ calves })}
                     calculateBfChoice={values.calculateBf}
                     onCalculateBfChoiceChange={calculateBf => update({ calculateBf })}
-                    handleCancelEdit={close}
+                    handleCancelEdit={() => { void discard(); }}
                     calculateAndSave={save}
                     onOpenBiometry={onOpenBiometry}
                 />
@@ -131,11 +132,14 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
     );
 }
 
-export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSelectMeasurements, onOpenBiometry }: {
+export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActive = true, onSelectMeasurements, onSelectHistory, onSelectSleepDate, onOpenBiometry }: {
     realm: Realm;
     dataId: string;
     activeTab: string;
+    isActive?: boolean;
     onSelectMeasurements: () => void;
+    onSelectHistory: () => void;
+    onSelectSleepDate: (date: string) => void;
     onOpenBiometry?: () => void;
 }) {
     const today = useLocalToday();
@@ -148,7 +152,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSele
     if (!ready) return null;
     const date = chosenDate ?? today;
     const hasData = hasMeasurementData(ready.snapshot.data.nutrition?.[date]);
-    const open = async (requestedDate: string) => {
+    const open = async (requestedDate: string, fromHistory = false) => {
         if (opening.current || editor || !requestedDate || requestedDate > today) return;
         const witness = realm.captureEditWitness();
         if (!witness?.isCurrent()) return;
@@ -157,7 +161,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSele
         try {
             const draft = await realm.openMeasurementDraft(requestedDate);
             if (!witness.isCurrent()) { draft.close(); return; }
-            setEditor({ draft, isCurrent: witness.isCurrent });
+            setEditor({ draft, isCurrent: witness.isCurrent, fromHistory: fromHistory && draft.initial.date === requestedDate });
         } catch {
             if (witness.isCurrent()) await showAlert('Impossibile aprire la misurazione. Una bozza precedente o il suo archivio potrebbe richiedere verifica.');
         } finally {
@@ -169,10 +173,11 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSele
     const editFromHistory = (requestedDate: string) => {
         if (!realm.captureEditWitness()?.isCurrent()) return;
         setChosenDate(requestedDate);
+        onSelectSleepDate(requestedDate);
         onSelectMeasurements();
         // Keep the existing editor and its original date, including an open
         // request or a recovered draft for another day.
-        void open(requestedDate);
+        void open(requestedDate, true);
     };
 
     return (<>
@@ -190,7 +195,11 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSele
                         )}
                         <MeasurementDraftEditor key={editor.draft.initial.date} editor={editor}
                             profile={ready.snapshot.data.profile ?? {}} realm={realm}
-                            onClose={() => setEditor(null)} onOpenBiometry={onOpenBiometry} />
+                            onClose={() => {
+                                setEditor(null);
+                                // A recovered draft for a different date must not inherit the history intent.
+                                if (editor.fromHistory && editor.draft.initial.date === date) onSelectHistory();
+                            }} onOpenBiometry={onOpenBiometry} />
                     </>
                 ) : (
                     <div className="section-divider data-panel">
@@ -212,7 +221,8 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSele
         </div>
         <div className="data-sub-view active" id={`${dataId}-panel-history`} role="tabpanel" aria-labelledby={`${dataId}-tab-history`}
             style={{ display: activeTab === 'history' ? 'block' : 'none' }}>
-            <KindeCandidateMeasurementHistory realm={realm} onSelectEdit={editFromHistory} />
+            <KindeCandidateMeasurementHistory realm={realm} onSelectEdit={editFromHistory}
+                isActive={isActive && activeTab === 'history'} />
         </div>
     </>);
 }

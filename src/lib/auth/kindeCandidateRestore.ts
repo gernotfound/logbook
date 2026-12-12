@@ -18,6 +18,7 @@ import { unlockVaultForOwner, requireUnlockedLocalKey } from '../sync/secureArch
 
 type Principal = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>['principal'];
 type RestoreOutcome =
+    | { kind: 'cancelled' }
     | { kind: 'already-current' }
     | { kind: 'local-metadata-restored' }
     | { kind: 'local-pending'; pendingCount: number }
@@ -29,6 +30,7 @@ type RestoreOptions = {
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
+    confirm?: (summary: string) => Promise<boolean>;
 };
 
 function requireCurrent(guard: () => boolean): void {
@@ -51,25 +53,32 @@ const includesOperation = (pending: readonly SemanticOperation[], operation: Sem
  *
  * A failed delivery leaves the journal/staged ciphertext intact. The next
  * prepareKindeCandidateOwner(drainPendingJournal:true) resumes its original
- * batch before another restore can be prepared. The public fitness runtime
- * does not call this entrypoint.
+ * batch before another restore can be prepared. The public fitness Settings
+ * invokes this entrypoint only through the consented session action.
  */
-export async function restoreKindeCandidateBackup({
-    backup, expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
-}: RestoreOptions): Promise<RestoreOutcome> {
+export function restoreKindeCandidateBackup(options: RestoreOptions): Promise<RestoreOutcome> {
+    return applyKindePortableFile(options, 'restore');
+}
+
+export function importKindeCandidateBackup(options: RestoreOptions & { confirm: NonNullable<RestoreOptions['confirm']> }): Promise<RestoreOutcome> {
+    return applyKindePortableFile(options, 'merge');
+}
+
+async function applyKindePortableFile({
+    backup, expected, stillCurrent, send = fetch, browserCookies = () => document.cookie, confirm,
+}: RestoreOptions, mode: 'restore' | 'merge'): Promise<RestoreOutcome> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
-    // Reject anonymous/share/partial/foreign backups without provisioning a
-    // new device vault or attempting network access.
-    if (!backup || typeof backup !== 'object' || Array.isArray(backup)
-        || (backup as { owner?: unknown }).owner !== owner
-        || (backup as { type?: unknown }).type !== 'backup') {
-        throw new KindeCandidateBoundaryError();
-    }
+    // Restore keeps its full same-owner coverage requirement. Incremental
+    // import accepts the public share format or an attributable own backup,
+    // never a foreign or anonymous personal archive.
+    if (!backup || typeof backup !== 'object' || Array.isArray(backup)) throw new KindeCandidateBoundaryError();
+    const header = backup as { owner?: unknown; type?: unknown };
+    if (!(header.type === 'backup' && header.owner === owner)
+        && !(mode === 'merge' && header.type === 'share')) throw new KindeCandidateBoundaryError();
     const decoded = decodeImport(backup, owner);
-    if (decoded.share || decoded.ownerUnknown || decoded.coverage?.scope !== 'cloud-and-device') {
-        throw new KindeCandidateBoundaryError();
-    }
+    if (decoded.ownerUnknown || (mode === 'restore' && (decoded.share || decoded.coverage?.scope !== 'cloud-and-device'))
+        || (mode === 'merge' && !confirm)) throw new KindeCandidateBoundaryError();
 
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const current = () => fence.stillCurrent()
@@ -105,18 +114,52 @@ export async function restoreKindeCandidateBackup({
         const hydrated = await hydrateKindeCandidateArchive({
             ...request, stillCurrent: scoped,
         });
-        const before = hydrated.envelope;
-        requireCurrent(scoped);
-        if (!before.replica || before.replica.leaseUntilMs <= Date.now()
-            || before.actorId !== before.replica.slot
-            || before.consentRevision !== principal.healthConsentRevision
-            || before.pending.length !== 0 || !sameBusiness(before.data, before.baseline)
-            || before.cloudIntegrityFence || before.cloudflareDelivery
-            || before.cloudflareReplicaClaim || before.cloudflareReplicaRetirement
-            || (before.archivedConsentJournals?.length ?? 0) !== 0) {
-            throw new Error('Archivio Kinde non pulito: ripristino sospeso senza sostituzioni.');
+        let before = hydrated.envelope;
+        const assertClean = (archive: typeof before) => {
+            requireCurrent(scoped);
+            if (!archive.replica || archive.replica.leaseUntilMs <= Date.now()
+                || archive.actorId !== archive.replica.slot
+                || archive.consentRevision !== principal.healthConsentRevision
+                || archive.pending.length !== 0 || !sameBusiness(archive.data, archive.baseline)
+                || archive.cloudIntegrityFence || archive.cloudflareDelivery
+                || archive.cloudflareReplicaClaim || archive.cloudflareReplicaRetirement
+                || (archive.archivedConsentJournals?.length ?? 0) !== 0) {
+                throw new Error('Archivio Kinde non pulito: operazione sospesa senza sostituzioni.');
+            }
+        };
+        assertClean(before);
+        const prepared = prepareImport(before.data, decoded.data, mode, decoded.coverage);
+        const restored = canonicalBusiness(prepared.data);
+        if (confirm) {
+            const summary = (mode === 'merge' ? 'Importazione incrementale' : 'Ripristino') + ': '
+                + (restored.library?.length ?? 0) + ' esercizi, ' + (restored.routines?.length ?? 0)
+                + ' schede, ' + (restored.trainingCycles?.length ?? 0) + ' cicli, '
+                + (restored.history?.length ?? 0) + ' allenamenti e '
+                + Object.keys(restored.nutrition ?? {}).length + ' giornate dopo l’operazione.\n'
+                + prepared.collisions + ' collisioni su identificativi o giornate.\n'
+                + (mode === 'merge' ? 'I valori esistenti vengono conservati.' : 'I campi presenti nel file sostituiranno quelli correnti.')
+                + '\nConsenso, sessioni e prove di recupero device non vengono importati. Procedere?';
+            const accepted = await confirm(summary);
+            requireCurrent(scoped);
+            if (!accepted) return { kind: 'cancelled' };
+            const latest = await readLocal(owner);
+            requireCurrent(scoped);
+            if (!latest || latest.revision !== before.revision || !sameBusiness(latest.data, before.data)) {
+                throw new Error('Archivio cambiato durante l’anteprima. Ripeti l’operazione.');
+            }
+            // Revalidate the exact preview against the authenticated cloud
+            // checkpoint as well as the local revision after the user waits.
+            const fresh = await hydrateKindeCandidateArchive({ ...request, stillCurrent: scoped });
+            assertClean(fresh.envelope);
+            if (fresh.checkpointRevision !== hydrated.checkpointRevision
+                || !sameBusiness(fresh.envelope.data, before.data)
+                || !equal(fresh.envelope.replica, before.replica)) {
+                throw new Error('Archivio cambiato durante l’anteprima. Ripeti l’operazione.');
+            }
+            before = fresh.envelope;
         }
-        const restored = canonicalBusiness(prepareImport(before.data, decoded.data, 'restore', decoded.coverage).data);
+        const replica = before.replica;
+        if (!replica) throw new KindeCandidateBoundaryError();
         await assertDurableProjection(before.data, restored,
             before.actorId, before.actorSeq, before.clock);
         requireCurrent(scoped);
@@ -144,8 +187,8 @@ export async function restoreKindeCandidateBackup({
         requireCurrent(scoped);
         if (!after || after.owner !== owner || after.consentRevision !== before.consentRevision
             || !equal(after.data.legalConsent, before.data.legalConsent)
-            || after.replica?.replicaId !== before.replica.replicaId
-            || after.replica.generation !== before.replica.generation || after.replica.slot !== before.replica.slot
+            || after.replica?.replicaId !== replica.replicaId
+            || after.replica.generation !== replica.generation || after.replica.slot !== replica.slot
             || after.cloudIntegrityFence || after.cloudflareReplicaClaim || after.cloudflareReplicaRetirement) {
             throw new KindeCandidateBoundaryError();
         }

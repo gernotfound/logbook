@@ -1,4 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { Save } from 'lucide-react';
+import { ActivityStepsSection } from './activity/ActivityStepsSection';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { ActivitySteps } from '../../lib/activity';
 import type { KindeStepsDraft } from '../../lib/auth/kindeCandidateStepsDraft';
@@ -7,7 +9,6 @@ import type { ActivityEditorAccess } from './KindeCandidateActivity';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Editor = { draft: KindeStepsDraft; isCurrent: () => boolean };
-const formatSteps = new Intl.NumberFormat('it-IT');
 
 export function KindeCandidateSteps({ realm, date, access, saved }: {
     realm: Realm;
@@ -105,9 +106,8 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
     });
 
     return (
-        <section aria-label="Passi account">
-            <h2>Passi</h2>
-            {saved.steps === undefined ? <p>Nessun dato per questo giorno.</p> : <p>{formatSteps.format(saved.steps)} passi</p>}
+        <ActivityStepsSection savedSteps={saved.steps} label="Passi account">
+            {saved.steps === undefined && <p className="text-muted">Nessun dato per questo giorno.</p>}
             {editor ? (
                 <form onSubmit={save} aria-label="Bozza passi account" aria-busy={working}>
                     {editor.draft.initial.submitted ? (
@@ -116,8 +116,8 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
                         <div className="activity-steps-form">
                             <label htmlFor={id + '-steps'}>Numero di passi</label>
                             <input id={id + '-steps'} type="number" inputMode="numeric" min="0" step="1"
-                                required value={steps} disabled={working || blocked} onChange={event => edit(event.target.value)} />
-                            <button type="submit" className="btn btn-primary" disabled={working || blocked}>Salva passi</button>
+                                placeholder="Es. 9842" required value={steps} disabled={working || blocked} onChange={event => edit(event.target.value)} />
+                            <button type="submit" className="btn btn-primary activity-action" disabled={working || blocked}><Save size={18} aria-hidden="true" /> Salva passi</button>
                         </div>
                     )}
                     {blocked && <p role="alert">Bozza da verificare. Chiudi e riapri il giorno per rileggere la copia cifrata.</p>}
@@ -135,6 +135,6 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
                         onClick={() => { void remove(); }}>Rimuovi passi registrati</button>}
                 </div>
             )}
-        </section>
+        </ActivityStepsSection>
     );
 }

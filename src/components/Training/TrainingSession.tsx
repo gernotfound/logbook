@@ -256,6 +256,7 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
     }
 
     if (reportWorkout) {
+        if (!isActive) return null;
         return (
             <WorkoutReportModal
                 workout={reportWorkout}

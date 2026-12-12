@@ -226,10 +226,23 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         const row = archive.getByRole('article', { name, exact: true });
         const menu = (action: string) => first.getByRole('menuitem', { name: action, exact: true });
         await archive.getByRole('textbox', { name: 'Cerca alimenti per nome o marca' }).fill(name);
-        await row.getByRole('button', { name: 'Opzioni' }).click();
-        await menu('Modifica').click();
-        await archive.getByLabel('Kcal', { exact: true }).fill('360');
-        await archive.getByRole('button', { name: 'Salva modifiche' }).click();
+        const mealsPanel = diary.getByRole('tabpanel', { name: 'Pasti' });
+        const openEdit = async () => {
+            await row.getByRole('button', { name: 'Opzioni' }).click();
+            await menu('Modifica').click();
+            await expect(diary.getByRole('tab', { name: 'Pasti' })).toHaveAttribute('aria-selected', 'true');
+            await expect(mealsPanel.getByRole('heading', { name: 'Modifica alimento' })).toBeVisible();
+        };
+        await openEdit();
+        await mealsPanel.getByLabel('Kcal', { exact: true }).fill('361');
+        await mealsPanel.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await expect(diary.getByRole('tab', { name: 'Alimenti' })).toHaveAttribute('aria-selected', 'true');
+        await expect(row.getByText('350 kcal')).toBeVisible();
+        expect(receipts()).toBe(1);
+
+        await openEdit();
+        await mealsPanel.getByLabel('Kcal', { exact: true }).fill('360');
+        await mealsPanel.getByRole('button', { name: 'Salva modifiche' }).click();
         const pending = first.getByText('Conferma cloud in attesa', { exact: false });
         await expect(pending).toBeVisible();
         await expect(diary).toHaveCount(0);
@@ -238,6 +251,7 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
 
         allowFirstCommit();
         await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await expect(diary.getByRole('tab', { name: 'Alimenti' })).toHaveAttribute('aria-selected', 'true');
         await expect(row.getByText('360 kcal')).toBeVisible();
         await expect(archive.getByRole('textbox', { name: 'Cerca alimenti per nome o marca' })).toHaveValue(name);
         const readData = () => second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data);

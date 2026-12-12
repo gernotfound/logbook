@@ -383,12 +383,12 @@ poi offre download separati per gesto dell'utente. Il testimone della sessione
 è ricontrollato alla preparazione e al click; i file temporanei in chiaro
 sono revocati su scarto, smontaggio e cambio snapshot/owner. Un CSV non è
 un backup completo, non conferma il salvataggio e non include copie ancora
-non riconciliate. Il percorso è disponibile in modalità `fitness`, subordinato alle prove di accesso.
+non riconciliate. Il percorso è disponibile in modalità `fitness`, subordinato alle prove di accesso. La condivisione selettiva usa lo stesso snapshot verificato e il contratto di [portabilità](backup-and-portability.md#condivisione-selettiva), senza leggere lo store guest. Il ripristino completo resta distinto dall'importazione incrementale.
 L'archivio esercizi mostra separatamente le voci personali e il catalogo
 globale già presente nello snapshot, senza un secondo reader: il catalogo è
 consultabile/duplicabile, ma non cancellabile o modificabile nell'editor
 personale. Una duplicazione entra nel journal Kinde come nuovo esercizio
-personale. Se il catalogo non è stato caricato, la UI non ne inventa uno.
+personale. Se nello snapshot non sono presenti voci di catalogo, il selettore del catalogo non viene esposto; la libreria personale rimane disponibile.
 Non trasferisce dati o preferenze business guest; la parità completa e la
 cancellazione account non sono dimostrate da questi pannelli.
 Il contenitore e la barra di navigazione originali del diario sono usati con il realm verificato; consenso o identità da soli non bastano. Le Impostazioni di gestione restano accessibili ad archivio chiuso senza esporre dati fitness non verificati.

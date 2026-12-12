@@ -10,6 +10,7 @@ import { HistoryMonthCalendar, HistoryPeriodButton, HistoryPeriodPicker } from '
 
 interface TrainingHistoryViewProps {
     history: WorkoutSession[];
+    isActive?: boolean;
     onEditWorkout?: (workout: WorkoutSession) => void;
     onDeleteWorkout?: (id: string) => Promise<void> | void;
     renderReport: (workout: WorkoutSession, onClose: () => void) => ReactNode;
@@ -21,7 +22,7 @@ interface DatedWorkout {
 }
 
 export function TrainingHistoryView({
-    history, onEditWorkout, onDeleteWorkout, renderReport,
+    history, onEditWorkout, onDeleteWorkout, renderReport, isActive = true,
 }: TrainingHistoryViewProps) {
     const [selectedReportWorkout, setSelectedReportWorkout] = useState<WorkoutSession | null>(null);
     const currentReportWorkout = selectedReportWorkout
@@ -113,7 +114,8 @@ export function TrainingHistoryView({
 
     return (
         <div className="training-sub-view active training-history">
-            {currentReportWorkout && renderReport(currentReportWorkout, () => setSelectedReportWorkout(null))}
+            {/* A hidden keep-alive panel must not retain the report's document-level focus trap. */}
+            {isActive && currentReportWorkout && renderReport(currentReportWorkout, () => setSelectedReportWorkout(null))}
 
             <header className="history-header">
                 <div className="history-heading">

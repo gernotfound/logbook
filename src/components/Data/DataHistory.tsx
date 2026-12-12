@@ -10,6 +10,7 @@ import { HistoryMonthCalendar, HistoryPeriodButton, HistoryPeriodPicker } from '
 interface DataHistoryProps {
     measurementsHistory: MeasurementHistoryDay[];
     editingDate: string | null;
+    isActive?: boolean;
     onSelectEdit?: (day: MeasurementHistoryDay) => void;
     onDeleteMeasurement?: (date: string) => void;
 }
@@ -17,6 +18,7 @@ interface DataHistoryProps {
 const DataHistory: React.FC<DataHistoryProps> = ({
     measurementsHistory,
     editingDate,
+    isActive = true,
     onSelectEdit,
     onDeleteMeasurement,
 }) => {
@@ -179,6 +181,7 @@ const DataHistory: React.FC<DataHistoryProps> = ({
                                     key={recordKey}
                                     day={day}
                                     editingDate={editingDate}
+                                    isActive={isActive}
                                     canOpenDetail={uniqueTime}
                                     onSelectEdit={onSelectEdit}
                                     onDeleteMeasurement={onDeleteMeasurement}

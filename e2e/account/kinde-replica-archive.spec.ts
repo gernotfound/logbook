@@ -79,6 +79,9 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         const weight = measurements.getByLabel(/^Peso/);
         await expect(weight).toHaveValue('78');
         await weight.fill('79');
+        await tabs.getByRole('tab', { name: 'Sonno' }).click();
+        await expect(first.getByRole('region', { name: 'Sonno account' }).getByLabel('Data della notte')).toHaveValue(dates[1]);
+        expect(receipts()).toBe(before);
 
         await tabs.getByRole('tab', { name: 'Storico' }).click();
         await history.getByRole('button', { name: /17 ottobre 2026, 1 rilevazione/i }).click();
@@ -86,6 +89,9 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         await history.getByRole('menuitem', { name: 'Modifica misurazione' }).click();
         await expect(measurements.getByText(/È aperta la bozza del 2026-10-18, non del 2026-10-17/)).toBeVisible();
         await expect(weight).toHaveValue('79');
+        await tabs.getByRole('tab', { name: 'Sonno' }).click();
+        await expect(first.getByRole('region', { name: 'Sonno account' }).getByLabel('Data della notte')).toHaveValue(dates[0]);
+        await tabs.getByRole('tab', { name: 'Misurazioni' }).click();
 
         await measurements.getByRole('button', { name: 'Chiudi e conserva bozza' }).click();
         await expect(measurements.getByLabel('Data della misurazione')).toHaveValue(dates[0]);
@@ -102,6 +108,26 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         const data = await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.nutrition);
         expect(data?.[dates[0]]?.weight).toBe(77.5);
         expect(data?.[dates[1]]?.weight).toBe(79);
+
+        await tabs.getByRole('tab', { name: 'Storico' }).click();
+        await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();
+        await first.getByRole('dialog', { name: 'Dettaglio dati' }).getByRole('button', { name: 'Modifica', exact: true }).click();
+        await expect(weight).toHaveValue('79');
+        await weight.fill('80');
+        await measurements.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await first.getByRole('alertdialog', { name: 'Conferma' }).getByRole('button', { name: 'Conferma' }).click();
+        await expect(tabs.getByRole('tab', { name: 'Storico' })).toHaveAttribute('aria-selected', 'true');
+        expect(receipts()).toBe(before + 1);
+        await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();
+        await first.getByRole('dialog', { name: 'Dettaglio dati' }).getByRole('button', { name: 'Modifica', exact: true }).click();
+        await expect(weight).toHaveValue('79');
+        await weight.fill('80');
+        await measurements.getByRole('button', { name: 'Salva modifiche' }).click();
+        await expect(tabs.getByRole('tab', { name: 'Storico' })).toHaveAttribute('aria-selected', 'true');
+        await expect.poll(receipts).toBe(before + 2);
+        const updated = await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.nutrition);
+        expect(updated?.[dates[0]]?.weight).toBe(77.5);
+        expect(updated?.[dates[1]]?.weight).toBe(80);
     }, { planningUi: true });
 });
 

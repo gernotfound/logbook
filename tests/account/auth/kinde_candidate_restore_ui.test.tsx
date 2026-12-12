@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../../src/contexts/auth/useKindeAccountSession';
 import { KindeCandidateRestorePanel } from '../../../src/components/UI/KindeCandidateRestorePanel';
 
-type Session = ReturnType<typeof useKindeAccountSession>;
+type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'restoreCandidateBackup' | 'importCandidateBackup'>;
 const selected = (contents: string) => {
     const file = new File([contents], 'backup.json', { type: 'application/json' });
     Object.defineProperty(file, 'text', { value: async () => contents, configurable: true });
     return file;
 };
 function mount(restore: Session['restoreCandidateBackup']) {
-    const session = { busy: false, restoreCandidateBackup: restore } as Session;
+    const session: Session = { busy: false, restoreCandidateBackup: restore, importCandidateBackup: vi.fn() };
     const view = render(<KindeCandidateRestorePanel session={session} />);
     const file = screen.getByLabelText('File backup JSON');
     const confirm = screen.getByLabelText(/Confermo di voler ripristinare questo backup/);
@@ -34,7 +34,20 @@ describe('CF-05 candidate-only restore entry', () => {
         fireEvent.click(ui.start);
         await screen.findByText(/Ripristino confermato dal server/);
         expect(restore).toHaveBeenCalledTimes(1);
-        expect(restore).toHaveBeenCalledWith({ type: 'backup' });
+        expect(restore).toHaveBeenCalledWith({ type: 'backup' }, expect.any(Function), expect.any(Function));
+    });
+
+    it('uses the distinct incremental import action and reports cancellation without a success claim', async () => {
+        const restore = vi.fn<Session['restoreCandidateBackup']>();
+        const incremental = vi.fn<Session['importCandidateBackup']>().mockResolvedValue({ kind: 'cancelled' });
+        render(<KindeCandidateRestorePanel session={{ busy: false, restoreCandidateBackup: restore, importCandidateBackup: incremental }} />);
+        fireEvent.change(screen.getByLabelText('Operazione'), { target: { value: 'merge' } });
+        fireEvent.change(screen.getByLabelText('File backup JSON'), { target: { files: [selected('{"type":"share"}')] } });
+        fireEvent.click(screen.getByLabelText(/Confermo di voler importare/));
+        fireEvent.click(screen.getByRole('button', { name: 'Avvia importazione' }));
+        await screen.findByText(/Operazione annullata/);
+        expect(incremental).toHaveBeenCalledWith({ type: 'share' }, expect.any(Function), expect.any(Function));
+        expect(restore).not.toHaveBeenCalled();
     });
 
     it('preserves the distinction between locally pending and cloud-acknowledged', async () => {

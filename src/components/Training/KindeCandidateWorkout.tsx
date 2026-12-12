@@ -4,7 +4,9 @@ import { useWorkoutSetMutations } from '../../hooks/workout/useWorkoutSetMutatio
 import type {
     KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutEdit, KindeWorkoutOrigin,
 } from '../../lib/auth/kindeCandidateWorkoutDraft';
-import { getLocalDateString } from '../../lib/utils/date';
+import { generateId, getLocalDateString } from '../../lib/utils/date';
+import { routineFromWorkout } from '../../lib/calc/routineFromWorkout';
+import { WorkoutReportView } from './report/WorkoutReportView';
 import { isWorkoutClockAnomalyError, resetWorkoutClockGuard } from '../../lib/workoutClockGuard';
 import { stoppedWorkoutTimer } from '../../lib/workoutTimerSnapshot';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -24,8 +26,14 @@ type Editor = {
     edit: KindeWorkoutEdit;
 };
 
-export function KindeCandidateWorkout({ realm, onNavigateToPlanning }: { realm: Realm; onNavigateToPlanning?: () => void }) {
+export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateHome, isActive = true }: {
+    realm: Realm;
+    onNavigateToPlanning?: () => void;
+    onNavigateHome?: () => void;
+    isActive?: boolean;
+}) {
     const [editor, setEditor] = useState<Editor | null>(null);
+    const [reportId, setReportId] = useState<string | null>(null);
     const active = useRef<Editor | null>(null);
     const inFlight = useRef(false);
     const persistenceBlocked = useRef(false);
@@ -122,6 +130,11 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning }: { realm: 
             : realm.saveWorkoutDraft(current.draft));
         publish(null);
         if (closure) {
+            // Resolve the report from the refreshed, owner-verified history, not
+            // from the unsaved draft or a lost acknowledgement.
+            if (closure.kind === 'complete') {
+                setReportId(current.edit.workout.id ?? null);
+            }
             resetWorkoutClockGuard(current.edit.workout.id);
             if (!result.draftCleared) setError('Archivio aggiornato. Una copia locale resta disponibile per il recupero.');
         } else if (result.outcome.kind !== 'local-pending' || navigator.onLine === false) {
@@ -172,9 +185,29 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning }: { realm: 
         }));
     };
 
+    const reportWorkout = reportId === null ? undefined : data.history?.find(item => item.id === reportId);
+    const saveReportAsRoutine = async (name: string) => {
+        if (!reportWorkout || inFlight.current) throw new Error('Report non disponibile.');
+        const witness = realm.captureEditWitness();
+        if (!witness?.isCurrent()) throw new Error('Archivio non disponibile.');
+        inFlight.current = true;
+        try {
+            const routine = routineFromWorkout(reportWorkout, generateId('r'), name);
+            await realm.submit({ type: 'routine.create', routine });
+        } finally { inFlight.current = false; }
+    };
+
     return <section className="training-sub-view active" aria-label="Allenamento account">
         {error && <p role="alert">{error}</p>}
-        {!current || !workout ? <>
+        {reportWorkout && isActive ? <WorkoutReportView
+            workout={reportWorkout} history={data.history ?? []} library={data.library ?? []}
+            nutrition={data.nutrition} fromEndWorkout
+            onSaveAsRoutine={saveReportAsRoutine}
+            onClose={() => {
+                setReportId(null);
+                onNavigateHome?.();
+            }} />
+            : !current || !workout ? <>
             {data.activeWorkout && <p>In corso: {data.activeWorkout.routineName || 'Allenamento libero'}</p>}
             <button type="button" className="btn" disabled={pending}
                 onClick={() => { void run(() => enter(), 'Nessuna seduta da riprendere oppure la copia è aperta in un’altra scheda.'); }}>
@@ -234,7 +267,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning }: { realm: 
                         isCurrentTarget={(id, index, exerciseId) => {
                             const latest = read();
                             return Boolean(exerciseId && latest?.id === id && latest.exercises[index]?.id === exerciseId && capture()?.());
-                        }} onRequestEnd={startReview}
+                        }} isActive={isActive} onRequestEnd={startReview}
                         restTimer={<WorkoutTimerControls key={workout.id} snapshot={current.edit.timer}
                             onChange={timer => write(edit => ({ ...edit, timer }))} />}
                         onClockAnomaly={reportClockAnomaly} />}

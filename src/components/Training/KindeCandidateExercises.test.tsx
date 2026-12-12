@@ -31,11 +31,11 @@ const exercise = (id: string, isDefault: boolean): Exercise => ({
     trackingType: 'weight_reps',
 });
 
-function createRealm() {
+function createRealm(library = [exercise('Personale', false), exercise('Globale', true)]) {
     const uid = 'k_' + 'X'.repeat(43);
     const snapshot = {
         owner: 'user:' + uid, principal: { uid, fenceEpoch: 1, healthConsentRevision: 1 },
-        data: { library: [exercise('Personale', false), exercise('Globale', true)] },
+        data: { library },
     } as unknown as KindeCandidateFitnessSnapshot;
     return {
         state: { phase: 'ready', snapshot },
@@ -45,6 +45,25 @@ function createRealm() {
 }
 
 describe('catalogo esercizi Kinde', () => {
+    it('shows only the personal archive if no catalog entries are present, including after a refresh', () => {
+        const personal = createRealm([exercise('Personale', false)]);
+        const { rerender } = render(<KindeCandidateExercises realm={personal} />);
+        expect(screen.getByText('La tua libreria')).toBeDefined();
+        expect(screen.queryByRole('group', { name: 'Fonte esercizi account' })).toBeNull();
+        expect(screen.getByText('Personale')).toBeDefined();
+        expect(screen.getByText('Modifica: sì')).toBeDefined();
+
+        rerender(<KindeCandidateExercises realm={createRealm()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Catalogo (1)' }));
+        expect(screen.getByText('Globale')).toBeDefined();
+        rerender(<KindeCandidateExercises realm={personal} />);
+        expect(screen.queryByRole('group', { name: 'Fonte esercizi account' })).toBeNull();
+        expect(screen.getByRole('region', { name: 'Esercizi personali account' })).toBeDefined();
+        expect(screen.getByText('Personale')).toBeDefined();
+        expect(screen.queryByText('Globale')).toBeNull();
+        expect(personal.submit).not.toHaveBeenCalled();
+    });
+
     it('separa personali e catalogo e duplica nel solo realm account', async () => {
         const realm = createRealm();
         render(<KindeCandidateExercises realm={realm} />);

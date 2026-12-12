@@ -65,6 +65,12 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         expect(tokenExchanges()).toBe(2);
         expect(sessions()).toBe(2);
         await expect(second.getByRole('button', { name: 'Conferma consenso' })).toHaveCount(0);
+        // Exercise the real public App shortcut, not the isolated panel fixture.
+        await second.goto(new URL('/?tab=nutrition', second.url()).href);
+        const nav = second.getByRole('navigation', { name: 'Navigazione principale' });
+        await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
+        await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
+        await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('185');
         expect(receipts()).toBe(2);
@@ -122,6 +128,11 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
         await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
         await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
         await expect.poll(receipts).toBe(2);
+        const report = workout.getByRole('dialog');
+        await expect(report.getByText('Allenamento completato', { exact: true })).toBeVisible();
+        await report.getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+        await openKindeAccountArchive(first, 'training', 'Sessione');
         await expect(workout.getByRole('button', { name: 'Allenamento libero', exact: true })).toBeVisible();
 
         await signIn(second);
@@ -182,6 +193,10 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await expect(restore).toBeDisabled();
         await first.getByRole('checkbox', { name: /Confermo di voler ripristinare/ }).check();
         await restore.click();
+        const preview = first.getByRole('alertdialog', { name: 'Anteprima ripristino' });
+        await expect(preview).toBeVisible();
+        expect(receipts()).toBe(2);
+        await preview.getByRole('button', { name: 'Conferma', exact: true }).click();
         await expect(first.getByText('Ripristino confermato dal server e journal locale senza operazioni in attesa.')).toBeVisible();
         await expect.poll(receipts).toBe(3);
 

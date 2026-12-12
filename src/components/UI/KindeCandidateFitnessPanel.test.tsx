@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
@@ -19,7 +19,7 @@ vi.mock('../Home/KindeCandidateHome', () => ({
     </div>,
 }));
 vi.mock('../Training/KindeCandidateWorkout', () => ({
-    KindeCandidateWorkout: () => <label>Bozza allenamento<input aria-label="Bozza allenamento" /></label>,
+    KindeCandidateWorkout: ({ isActive }: { isActive: boolean }) => <label>Bozza allenamento<input aria-label="Bozza allenamento" data-active={String(isActive)} /></label>,
 }));
 vi.mock('../Training/KindeCandidateTrainingHistory', () => ({ KindeCandidateTrainingHistory: () => <div>Storico account</div> }));
 vi.mock('../Training/KindeCandidateTrainingCycles', () => ({ KindeCandidateTrainingCycles: () => <div>Cicli account</div> }));
@@ -55,7 +55,53 @@ function setRealmState(state: ReturnType<typeof useKindeCandidateFitnessLifecycl
 describe('Kinde account navigation', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
         setRealmState(ready);
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('honors the initial PWA shortcut only after archive verification', async () => {
+        setRealmState({ phase: 'closed' });
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, startupTab: 'nutrition' };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(screen.queryByText('Diario account')).toBeNull();
+        setRealmState(ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByRole('button', { name: 'Nutrizione' }).getAttribute('aria-current')).toBe('page');
+        expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
+    });
+
+    it('restores section and Settings scroll positions and resets a reselected section', () => {
+        const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
+        const setScroll = (value: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value });
+        try {
+            render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+            const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+            setScroll(125);
+            fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+            setScroll(250);
+            fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 125, behavior: 'instant' });
+            setScroll(125);
+            fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 250, behavior: 'instant' });
+            fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
+            fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
+            setScroll(75);
+            fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+            fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 75, behavior: 'instant' });
+        } finally {
+            if (original) Object.defineProperty(window, 'scrollY', original);
+            else Reflect.deleteProperty(window, 'scrollY');
+        }
     });
 
     it('opens the verified Home and navigates without consulting the guest store', () => {
@@ -79,14 +125,40 @@ describe('Kinde account navigation', () => {
         expect(screen.getByText('Schede account').closest('[role="tabpanel"]'))
             .toHaveProperty('style.display', 'block');
         expect(draft.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
+        expect(draft.getAttribute('data-active')).toBe('false');
         fireEvent.click(within(trainingTabs).getByRole('tab', { name: 'Sessione' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBe(draft);
+        expect(draft.getAttribute('data-active')).toBe('true');
         fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
+        expect(draft.getAttribute('data-active')).toBe('false');
         expect(screen.getByText('Diario account').closest('[aria-label="Sezione nutrizione account"]'))
             .toHaveProperty('style.display', 'block');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBe(draft);
         expect((draft as HTMLInputElement).value).toBe('Serie in corso');
+    });
+
+    it('returns to the default subtab when the selected main section is tapped again', () => {
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+        fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+        const draft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
+        fireEvent.change(draft, { target: { value: 'Serie in corso' } });
+        fireEvent.click(screen.getByRole('tab', { name: 'Schede' }));
+        fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+        expect(screen.getByRole('tab', { name: 'Sessione', selected: true })).toBeDefined();
+        expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBe(draft);
+        expect(draft).toHaveProperty('value', 'Serie in corso');
+
+        fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Pianificazione' }));
+        fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
+        expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
+
+        fireEvent.click(within(nav).getByRole('button', { name: 'Dati e statistiche' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Attività' }));
+        fireEvent.click(within(nav).getByRole('button', { name: 'Dati e statistiche' }));
+        expect(screen.getByRole('tab', { name: 'Misurazioni', selected: true })).toBeDefined();
     });
 
     it('shows one subpanel per category without remounting the Kinde diary or activity editors', () => {
@@ -122,7 +194,9 @@ describe('Kinde account navigation', () => {
         expect(screen.queryByRole('button', { name: 'Prepara file CSV' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Dati e backup/ }));
         expect(screen.getByRole('button', { name: 'Prepara file CSV' })).toBeDefined();
+        expect(screen.getByRole('region', { name: 'Condividi con altri atleti' })).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
+        expect(screen.queryByRole('region', { name: 'Condividi con altri atleti' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
         expect(screen.getByText('Gestione repliche').closest('.settings-detail-stack')).toHaveProperty('style.display', '');
         fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));

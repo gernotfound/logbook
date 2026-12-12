@@ -11,7 +11,7 @@ import './training-overview.css';
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
 /** Only the ready owner-scoped snapshot may supply reports or deletion intents; never the legacy writer. */
-export function KindeCandidateTrainingHistory({ realm }: { realm: Realm }) {
+export function KindeCandidateTrainingHistory({ realm, isActive = true }: { realm: Realm; isActive?: boolean }) {
     const operationInFlight = useRef(false);
     const [editor, setEditor] = useState<{ draft: KindeHistoryWorkoutDraft; isCurrent: () => boolean } | null>(null);
     const showConfirm = useDialogStore(state => state.showConfirm);
@@ -62,6 +62,7 @@ export function KindeCandidateTrainingHistory({ realm }: { realm: Realm }) {
         <button type="button" className="btn" onClick={() => { void openEditor(); }}>Riprendi bozza dello storico</button>
         <TrainingHistoryView
             history={history}
+            isActive={isActive}
             onEditWorkout={workout => { if (workout.id) void openEditor(workout.id); }}
             onDeleteWorkout={remove}
             renderReport={(workout, onClose) => (

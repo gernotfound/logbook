@@ -23,6 +23,8 @@ test('recovers Kinde steps after reload, then confirms save and removal on anoth
         const input = steps.getByRole('spinbutton', { name: 'Numero di passi' });
 
         await open();
+        await expect(steps.getByRole('heading', { name: 'Attività quotidiana' })).toBeVisible();
+        await expect(steps).toHaveClass('section-divider');
         await edit.click();
         await input.fill('8124');
         expect(receipts()).toBe(before);

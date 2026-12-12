@@ -51,6 +51,7 @@ type EntryProps = {
     // The public selector enables fitness; preparation remains an isolated entry.
     candidateMode?: 'preparation' | 'fitness';
     autoOpenDiary?: boolean;
+    startupTab?: string | null;
     candidateActivityEnabled?: boolean;
     // Destructive withdrawal and post-revocation rights require a second explicit opt-in.
     candidateLifecycleEnabled?: boolean;
@@ -156,8 +157,8 @@ function KindeEntryLegalLinks() {
 /** Identity-only runtime and the isolated candidate share the same presentation. */
 function KindeAccountEntryView({
     identityOnly = false, candidateMode, candidateActivityEnabled = false,
-    candidateLifecycleEnabled = false, autoOpenDiary = false, onLocalGuest, session,
-}: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'autoOpenDiary' | 'onLocalGuest'> & { session: Session }) {
+    candidateLifecycleEnabled = false, autoOpenDiary = false, startupTab, onLocalGuest, session,
+}: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'autoOpenDiary' | 'startupTab' | 'onLocalGuest'> & { session: Session }) {
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -283,7 +284,7 @@ function KindeAccountEntryView({
                     {showFitnessEntry ? (
                         <Suspense fallback={<p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels}>
-                                <KindeCandidateFitnessPanel session={session} management={management}
+                                <KindeCandidateFitnessPanel session={session} management={management} startupTab={startupTab}
                                     autoOpenDiary={autoOpenDiary && diaryScope !== null && pausedDiaryScope !== diaryScope}
                                     onPauseAutoOpen={() => setPausedDiaryScope(diaryScope)}
                                     onResumeAutoOpen={() => setPausedDiaryScope(null)} />
@@ -389,7 +390,7 @@ function CandidateGuestModeRecoveryBoundary({
 
 function StandaloneKindeAccountEntry({
     guestArchivePresent = false, identityOnly = false, candidateMode, candidateActivityEnabled,
-    candidateLifecycleEnabled = false, autoOpenDiary = false, onLocalGuest,
+    candidateLifecycleEnabled = false, autoOpenDiary = false, startupTab, onLocalGuest,
 }: EntryProps) {
     const session = useKindeAccountSession({
         guestArchivePresent, identityOnly, candidatePreparationEnabled: !identityOnly && candidateMode !== undefined,
@@ -398,7 +399,7 @@ function StandaloneKindeAccountEntry({
     return <CandidateGuestModeRecoveryBoundary session={session} candidateMode={candidateMode}>
         <KindeAccountEntryView session={session} identityOnly={identityOnly}
             candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
-            candidateLifecycleEnabled={candidateLifecycleEnabled} autoOpenDiary={autoOpenDiary} onLocalGuest={onLocalGuest} />
+            candidateLifecycleEnabled={candidateLifecycleEnabled} autoOpenDiary={autoOpenDiary} startupTab={startupTab} onLocalGuest={onLocalGuest} />
     </CandidateGuestModeRecoveryBoundary>;
 }
 
@@ -413,7 +414,7 @@ export function KindeAccountEntry(props: EntryProps) {
         return <CandidateGuestModeRecoveryBoundary session={shared} candidateMode={props.candidateMode}>
             <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
                 candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
-                candidateLifecycleEnabled={props.candidateLifecycleEnabled} autoOpenDiary={props.autoOpenDiary} onLocalGuest={props.onLocalGuest} />
+                candidateLifecycleEnabled={props.candidateLifecycleEnabled} autoOpenDiary={props.autoOpenDiary} startupTab={props.startupTab} onLocalGuest={props.onLocalGuest} />
         </CandidateGuestModeRecoveryBoundary>;
     }
     return <StandaloneKindeAccountEntry {...props} />;

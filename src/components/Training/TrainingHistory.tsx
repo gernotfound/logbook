@@ -5,13 +5,15 @@ import { TrainingHistoryView } from './history/TrainingHistoryView';
 
 interface TrainingHistoryProps {
     onEditWorkout?: (workout: WorkoutSession) => void;
+    isActive?: boolean;
 }
 
-const TrainingHistory = ({ onEditWorkout }: TrainingHistoryProps) => {
+const TrainingHistory = ({ onEditWorkout, isActive = true }: TrainingHistoryProps) => {
     const { history, library, deleteWorkout } = useTrainingHistory();
     return (
         <TrainingHistoryView
             history={history}
+            isActive={isActive}
             onEditWorkout={onEditWorkout}
             onDeleteWorkout={deleteWorkout}
             renderReport={(workout, onClose) => (

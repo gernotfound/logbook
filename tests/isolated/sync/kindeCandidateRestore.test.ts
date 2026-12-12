@@ -13,9 +13,9 @@ import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
-import { createBackup } from '../../../src/lib/backup';
+import { createBackup, createShareBackup } from '../../../src/lib/backup';
 import { prepareKindeCandidatePortableBackupJson } from '../../../src/lib/auth/kindeCandidatePortableBackup';
-import { restoreKindeCandidateBackup } from '../../../src/lib/auth/kindeCandidateRestore';
+import { restoreKindeCandidateBackup, importKindeCandidateBackup } from '../../../src/lib/auth/kindeCandidateRestore';
 import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
 import { commitDomainOperations } from '../../../src/lib/sync/localDomainCommit';
 import { deliverKindeCandidateJournal } from '../../../src/lib/sync/kindeCandidateJournalBridge';
@@ -349,6 +349,61 @@ describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
         } finally { fixture.close(); }
     });
 
+    it('imports a share without replacing existing IDs or personal data, and cancels before a new commit', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const request = session(fixture);
+            const initial = parse({ profile: { height: '180' }, library: [{ id: 'existing', name: 'Originale', isDefault: false }] });
+            await restoreKindeCandidateBackup({ ...request, expected: principal,
+                backup: JSON.parse(JSON.stringify(createBackup(initial, owner, { scope: 'cloud-and-device', months: [] }))) });
+            const count = Number(fixture.count('sync_receipts', uid));
+            const shared = createShareBackup(parse({ library: [{ id: 'existing', name: 'Non sostituire', isDefault: false }, { id: 'new', name: 'Nuovo', isDefault: false }] }));
+            const payload = JSON.parse(JSON.stringify({ ...shared, userData: { ...shared.userData, profile: { height: '199' } } }));
+            const confirm = vi.fn<(summary: string) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+            const options = { ...request, expected: principal, backup: payload, confirm };
+            await expect(importKindeCandidateBackup(options)).resolves.toEqual({ kind: 'cancelled' });
+            expect(fixture.count('sync_receipts', uid)).toBe(count);
+            await expect(importKindeCandidateBackup(options)).resolves.toEqual({ kind: 'cloud-acknowledged' });
+            expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('1 collisioni'));
+            expect(fixture.count('sync_receipts', uid)).toBe(count + 1);
+            lockAllVaults();
+            localStorage.clear();
+            await clear();
+            const issued = await issueVerifiedSession(fixture.db, uid);
+            const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
+            const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
+            fixture.sessions.set(uid, { cookies, csrf });
+            await prepareKindeCandidateOwner({ ...session(fixture), expected: principal, drainPendingJournal: true });
+            const after = await readLocal(owner);
+            expect(after?.data.library?.map(item => [item.id, item.name]).sort()).toEqual([['existing', 'Originale'], ['new', 'Nuovo']]);
+            expect(after?.data.profile?.height).toBe('180');
+            expect(after?.pending).toEqual([]);
+        } finally { fixture.close(); }
+    });
+
+    it('invalidates an incremental import when the local baseline changes during confirmation', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const request = session(fixture);
+            const file = createShareBackup({ library: parse({ library: [{ id: 'incoming', name: 'Nuovo', isDefault: false }] }).library });
+            await expect(importKindeCandidateBackup({ ...request, expected: principal, backup: file,
+                confirm: async () => {
+                    const local = await readLocal(owner);
+                    await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '182' } }, local!.data);
+                    return true;
+                },
+            })).rejects.toThrow(/Archivio cambiato durante l’anteprima/);
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            await unlockVaultForOwner(owner);
+            const after = await readLocal(owner);
+            expect(after?.data.library?.some(item => item.id === 'incoming')).toBe(false);
+            expect(after?.data.profile?.height).toBe('182');
+            expect(after?.pending.length).toBeGreaterThan(0);
+        } finally { fixture.close(); }
+    });
+
     it('rejects foreign and incomplete JSON before provisioning keys, contacting D1 or modifying local data', async () => {
         const send = vi.fn<typeof fetch>();
         const opts = {
@@ -364,6 +419,11 @@ describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
         ]) {
             await expect(restoreKindeCandidateBackup({ ...opts, backup: invalid })).rejects.toThrow();
         }
+        const confirm = vi.fn().mockResolvedValue(true);
+        for (const invalid of [{ ...backup(), owner: 'user:' + otherUid }, { ...backup(), owner: null }]) {
+            await expect(importKindeCandidateBackup({ ...opts, backup: invalid, confirm })).rejects.toThrow();
+        }
+        expect(confirm).not.toHaveBeenCalled();
         expect(send).not.toHaveBeenCalled();
         expect(await get('logbook:v2:' + owner)).toBeUndefined();
         expect(readVaultControl(owner)).toBeNull();

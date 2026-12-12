@@ -106,6 +106,10 @@ Solo dopo quel commit è ammesso ripristinare un timer mancante, convertendo lo 
 - **MUST:** Le date business giornaliere usano `YYYY-MM-DD`; gli istanti evento separati usano ISO UTC.
 - **MUST:** Un’operazione CSV multi-file termina soltanto dopo che tutti gli output previsti hanno concluso il proprio salvataggio o dopo un annullamento/errore esplicito.
 
+## Condivisione selettiva
+
+Il file di condivisione Schema 3 usa `buildShareExportData` (`src/lib/shareExport.ts`) e `createShareBackup`: contiene esclusivamente libreria, schede e cicli selezionati con le dipendenze necessarie; non include storico personale, nutrizione, biometria, consenso, owner, journal o prove di recupero. Guest e account riusano lo stesso builder e i selettori. L'account prepara il file soltanto dallo snapshot del realm verificato, con witness dello stesso owner e download esplicito; cambio snapshot, selezione o uscita dalla sezione invalidano il file temporaneo. Il file è leggibile: verificare i contenuti di esercizi e schede prima della condivisione. L'importazione incrementale account accetta share Schema 3 o backup del medesimo owner, anche device-only, conserva i valori esistenti in collisione e non adotta recovery, consenso o journal del file. Il restore completo conserva il requisito cloud-and-device e non accetta share. Entrambi usano anteprima sul baseline autenticato, conferma esplicita, rilettura della revisione locale e checkpoint cloud prima del commit bulk fenced; un cambiamento invalida l'anteprima.
+
 ## Metadati e recovery del formato corrente
 
 Gli export backup/share/emergency usano la factory e le versioni correnti di `src/lib/schemaEvolution.ts`. Il recovery raw cloud può conservare gli originali con `_schemaVersion`/`_sync`, ma lo snapshot business usa soltanto dati autenticati e normalizzati ed esclude tali metadati dal modello `UserData`.
@@ -222,11 +226,10 @@ garantisce il click o la disponibilità della copia indipendente.
 
 ## CF-05 — restore Kinde business candidato con commit locale (19/11/2026)
 
-`src/lib/auth/kindeCandidateRestore.ts` accetta esclusivamente un
+L'ingresso restore di `src/lib/auth/kindeCandidateRestore.ts` accetta esclusivamente un
 `logbook-backup` Schema 3 completo (`cloud-and-device`), attribuito
 all'owner Kinde atteso; non accetta share, copie device-only, owner
-sconosciuti o backup di altri account. Il parser e `prepareImport('restore')`
-restano gli stessi dell'importatore corrente: **il consenso del file non
+sconosciuti o backup di altri account. L'ingresso incrementale distinto condivide il commit bulk ma usa `prepareImport('merge')`; il restore usa `prepareImport('restore')`. Il parser e il preparatore restano quelli dell'importatore corrente: **il consenso del file non
 sostituisce quello autorevole dell'account destinatario**.
 
 Prima di una mutazione, l'ingresso candidato richiede il bootstrap trusted,
@@ -248,9 +251,10 @@ cloud. Il riavvio recupera prima il batch originario.
 
 Il ripristino installa soltanto i campi business validati: le bozze
 device-only, i witness di recupero, le vecchie chiavi, le replica identity
-e i journal sorgente non vengono copiati nel nuovo dispositivo. Il restore
-non monta UI pubblica, non abilita fitness, non prova salvataggio fisico
-del file, browser Safari reale, KEK indipendente o runtime D1 Production.
+e i journal sorgente non vengono copiati nel nuovo dispositivo. L'adapter
+non abilita fitness; il suo montaggio nel percorso pubblico autorizzato
+non prova salvataggio fisico del file, browser Safari reale, KEK indipendente
+o runtime D1 Production.
 
 Un ripristino che cambia soltanto `pendingConflicts` restituisce
 `local-metadata-restored`: la revisione cifrata locale avanza, ma non
@@ -261,19 +265,18 @@ proprietà `undefined` che la serializzazione IndexedDB elimina;
 un campo definito diverso continua a essere una violazione.
 
 
-### CF-05 — UI candidata di ripristino Kinde (19/11/2026)
+### UI di importazione e ripristino Kinde
 
-La vista `KindeCandidateRestorePanel` è disponibile soltanto nel percorso
-esplicitamente abilitato con `candidateMode` e `identityOnly:false`,
-dopo consenso Kinde verificato. La selezione del file e la conferma informata
-sono azioni separate. Il file JSON resta nel browser, con parser incrementale
+La vista `KindeCandidateRestorePanel` è montata nelle Impostazioni account
+del percorso fitness pubblico, dopo le verifiche di accesso e consenso;
+rimane disponibile durante la sospensione del realm necessaria all'operazione. Selezione del file, scelta merge/restore e conferma dell'anteprima verificata sono azioni distinte. Il file JSON resta nel browser, con parser incrementale
 sopra 64 MiB; il backend riceve soltanto i documenti cifrati attraverso il
-journal, mai il file plaintext. L'adapter rifiuta owner diversi, backup
-parziali, consenso non corrente, vault/replica incoerenti e sessioni stale.
+journal, mai il file plaintext. L'adapter rifiuta backup personali altrui o anonimi, consenso non corrente, vault/replica incoerenti e sessioni stale; il restore rifiuta anche backup parziali e share.
 La UI distingue ACK cloud verificato, sola variazione locale e journal pending.
 Un errore dopo commit locale non autorizza a dichiarare i dati immutati.
-La PWA pubblica non monta questa vista: il binding `D1_API` esistente
-non rende accessibile la feature senza policy e consenso verificati.
+Il binding `D1_API` da solo non rende accessibile la feature:
+policy, sessione e consenso verificati restano obbligatori. Il montaggio
+della vista non attesta il collaudo del ripristino su Production.
 
 
 ### CF-05 — rilascio obbligatorio della DEK durante il ripristino (20/11/2026)
