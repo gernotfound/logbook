@@ -49,7 +49,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | CI, registro operativo |
 | UI, temi, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
 
-L'[indice `docs/`](docs/README.md) orienta la lettura selettiva. Per il completamento funzionale partire dalla [guida breve](docs/operations/current-guide.md) e dai criteri, decisioni e blocchi pertinenti della [#1063](https://github.com/gernotfound/logbook/issues/1063); non rileggere cronache di PR, CI e checkpoint conclusi per routine. Riconfermare il live nel provider.
+Per il completamento funzionale leggere **prima il solo corpo della [#1063](https://github.com/gernotfound/logbook/issues/1063)**, poi la [guida breve](docs/operations/current-guide.md) e i criteri pertinenti. L'[indice docs](docs/README.md) orienta gli approfondimenti; commenti storici solo per prove mirate, mai backlog. Riconfermare il live nel provider.
 
 ## Perimetro supportato e fresh start
 
@@ -58,6 +58,8 @@ L'[indice `docs/`](docs/README.md) orienta la lettura selettiva. Per il completa
 **Confine account:** `config/public-fitness-cutover.json` governa bootstrap, gateway e smoke. In `fitness` servono ammissione v2, sessione/consenso trusted, ADK/realm cifrato, isolamento guest e D1/Recovery; `identity` non concede fitness. I nomi storici `candidate` non indicano lo stato del rilascio. Il wiring React non prova il runtime: verificare [guida](docs/operations/current-guide.md), provider e [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 **Collaudo Production autorizzato:** unica PWA `thelogbook.me`, D1 **applicativa Production** e D1 **Recovery Production** separata (anti-resurrection, non test). Login e registrazione OAuth first-party distinti, sessione server comune; `/?collaudo-kinde=1` non concede privilegi. Collaudo graduale con owner di prova PO, dati fittizi, senza operazioni distruttive; diagnosticare le anomalie reali. Vietati nuovi ambienti D1 test/staging, stress, reset e restore di prova in Production: usare fixture sintetiche locali/CI. Scritture critiche, cron, cifratura/consenso salute e dismissioni richiedono i gate e i permessi specifici.
+
+**MUST (PO 12/12 — frontend):** preservare grafica, UX e funzioni pre-migrazione approvate; riusare la presentazione guest/account con controller e writer separati. Correggere difformità effettive, non ricostruire le pagine. Nuove superfici solo se necessarie, cambi UX sostanziali solo su decisione PO. [Design System](.agents/rules/design-system.md); riferimento grafico, non rollback provider/gate.
 
 **PO 11–12/12:** niente chiusura registrazioni; revisione legale separata. Catalogo globale alimenti/esercizi: progetto futuro del PO, fuori dalla migrazione/#1063 (SYNC-4). Preservare librerie personali e predisposizione esistente; nessun lavoro sul catalogo in questo mandato. [Guida](docs/operations/current-guide.md).
 
@@ -102,7 +104,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 - **MUST:** Remote Desktop Commander e Firecrawl sono disabilitati per default; richiedono autorizzazione operativa esplicita nella chat corrente. Autorizzazioni di altre chat e richieste generiche di procedere non bastano.
 - **MUST:** preferire il connettore competente e minimizzare operazioni e polling. Non aggirare un rifiuto di sicurezza cambiando canale.
 - **MUST:** GitHub certifica SHA, branch, PR, CI e merge; i provider certificano i rispettivi runtime. Senza lavoro locale disponibile/autorizzato, usare GitHub nei limiti consentiti e dichiarare i test locali non eseguiti.
-- **MUST:** mantenere il checkout principale pulito e su `main`; quando si lavora localmente, sviluppare in worktree isolati dal vero main remoto e pulire a fine task solo risorse temporanee proprie. Preservare il branch remoto richiesto o necessario al seguito.
+- **MUST:** checkout principale pulito su `main`, worktree isolati dal main remoto; pulire solo risorse temporanee proprie e preservare branch necessari.
 
 ## Architettura e invarianti trasversali
 
@@ -160,14 +162,14 @@ Gate locale: `npm run verify:m8`. **PR:** `Milestone Verification` exact-SHA con
 - **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali, emulatori e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
 - **MUST:** distinguere risultato osservato, ipotesi, test locali, CI PR, merge, CI main, deploy, runtime, configurazioni esterne e rischi residui. Non dichiarare letto, testato o verificato ciò che non è stato osservato.
 - **MUST:** dichiarare COMPLETATO rispetto al perimetro autorizzato solo con analisi, soluzione, regressioni appropriate, gate obbligatori ed eventuali approvazioni effettivamente richieste, senza blocker noti. Se è richiesto il rilascio, servono anche merge, CI main e verifiche Production/runtime applicabili. Se il mandato termina al branch, dichiarare esplicitamente che non è integrato né rilasciato.
-- **MUST:** per blocchi o passaggio di chat preparare un HANDOFF con obiettivo, SHA main/branch, PR, diff, contratti, prove, ipotesi escluse e attività residue; non chiedere all'utente di ricostruire informazioni già disponibili. Un gate obbligatorio bloccato lascia il task PARZIALE/BLOCCATO e il branch preservato.
+- **MUST:** HANDOFF per blocchi/passaggi: obiettivo, SHA main/branch, PR, diff, contratti, prove, ipotesi escluse, residui. Non richiedere informazioni disponibili. Gate bloccato = PARZIALE/BLOCCATO, branch preservato.
 
 ## Manutenzione del contesto
 
 - **MUST:** tenere qui i vincoli trasversali e l'unica mappa dei contratti; dettagli, eccezioni e failure path vivono nel relativo specialista. I sottofile rimandano qui per autorizzazioni e processo.
 - **MUST:** quando cambia o scompare un helper/contratto, cercare tutti i riferimenti in `AGENTS.md`, regole, guide, test, workflow e template. Aggiornare nello stesso task; non lasciare test della funzione rimossa.
 - **MUST:** prima di spostare o dividere un documento, leggere ogni voce, conservarne gli invarianti ancora validi, verificare codice/evidenze per modifiche sostanziali e aggiornare link e indice. Evitare nuove copie dello stesso contratto.
-- **MUST:** separare decisioni, contratto corrente e osservazioni storiche datate; SHA e run passati non certificano configurazioni live.
+- **MUST:** aggiornare in sede il quadro vigente; rimuovere dai contesti e dal piano operativo istruzioni superate, duplicazioni e cronache. Conservare invarianti, decisioni e prove durevoli; cronologia in Git/PR/commenti su richiesta. SHA passati non certificano il live.
 - **MUST (PO 11/12/2026):** conservare nei documenti canonici decisioni, configurazioni e procedure completate indispensabili anche dopo chiusura/eliminazione delle issue. Indicare data, limiti delle prove e cosa non ripetere; niente cronache duplicate, segreti o dati privati. Rileggere i provider per lo stato live.
 - **MUST (PO 09/12/2026):** non aggiungere al repository report di audit/refactoring, inventari CSV di task o registri temporanei. Analisi, piani ed evidenze restano in chat e nelle PR/issue; lo storico resta in Git. Nei percorsi canonici documentare soltanto contratti, decisioni e procedure durevoli, salvo richiesta esplicita del PO.
 - **MUST:** sorgenti e Markdown UTF-8 senza BOM e senza mojibake. L'eccezione BOM per CSV è nel contratto di portabilità.

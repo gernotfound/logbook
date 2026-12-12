@@ -2,20 +2,17 @@
 
 **Decisione PO 06/12/2026:** il rollback storico D1 è ritirato. Questo piano riguarda l'attivazione coordinata del registro di sicurezza, non una funzione di restore. Pin, deny e floor, pausa fail-closed e recuperabilità essenziale restano obbligatori. Nessun Time Travel autorizzato.
 
-**Procedura operativa · CRITICAL · non autorizza modifiche Production.** Ambito: Worker Kinde HTTP, AuthGate privato, D1 applicativa e Recovery D1 indipendente. Non apre le API fitness né sostituisce le prove CF-05/06/09. Fonti normative: [AGENTS.md](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [Kinde candidato](../../.agents/rules/account-kinde-candidate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md). Le fasi A–D qui sotto riguardano il solo rollout Recovery. Per il collaudo fitness dopo il cutover autorizzato del 12/12 usare i criteri residui C0–C6 della [#1063](https://github.com/gernotfound/logbook/issues/1063). Prima di eseguire un singolo passo verificare HEAD e provider effettivi: questo file non è un censimento live.
+**Procedura operativa · CRITICAL · non autorizza modifiche Production.** Ambito: Worker Kinde HTTP, AuthGate privato, D1 applicativa e Recovery D1 indipendente. Non apre le API fitness né sostituisce le prove CF-05/06/09. Fonti normative: [AGENTS.md](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [Kinde candidato](../../.agents/rules/account-kinde-candidate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md). La configurazione armed è già attiva. Non ripetere il rollout. Per il collaudo fitness dopo il cutover autorizzato del 12/12 usare i criteri residui C0–C6 della [#1063](https://github.com/gernotfound/logbook/issues/1063). Prima di eseguire un singolo passo verificare HEAD e provider effettivi: questo file non è un censimento live.
 
 ## Stato corrente e sequenza di attivazione
 
 **Rollout identità A–C completato; smoke di nuovo login/sessione riuscito (10/12/2026).** Recovery è stata portata da sealed/1 a open/2 con GO specifico. Pin esterno e guard attivi su AuthGate e Kinde HTTP; quattro variabili GitHub di rilascio configurate. Il successivo rilascio 2.999.0 ha superato il gate combinato e il PO ha effettuato un nuovo login, con sessione verificata osservata in Chrome. Non ripetere apertura, provisioning o preparazione del pin. Le prove datate e i limiti sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7586213131). Non è un PASS di C3/C5 o del fitness: il logout è riferito, replay, email/Google distinti e Safari fisico non sono attestati da questo smoke.
 
-La sequenza sottostante resta il contratto per verificare o modificare la configurazione con GO specifico; non è un elenco di passi da rieseguire.
+Questa guida descrive i controlli correnti; eventuali transizioni future richiedono un nuovo mandato specifico.
 
-## Fase A completata (baseline precedente all'arming)
+## Invarianti del guard attivo
 
-- La [PR #1605](https://github.com/gernotfound/logbook/pull/1605) ha distribuito il binding `RECOVERY_DB` inerte su Kinde HTTP e AuthGate, verso la stessa D1 Recovery indipendente dell'API privata. Verificare sempre lo SHA effettivo e la configurazione live.
-- Nel readback del 01/12/2026 la D1 Recovery EU era `sealed` a generazione `1`. I manifest di Kinde HTTP e AuthGate omettono il pin `CF06_RECOVERY_GENERATION` e la flag `CF08_IDENTITY_RECOVERY_FENCE`. Il frontend pubblico serve l'ingresso account identity-only.
-- Prima della fase B servono prove di integrità, isolamento, custodia KEK/pin e continuità essenziale; la copia cifrata locale del registro è differita alla fase E per decisione PO 10/12/2026. Su una Recovery sigillata l'opt-in rifiuta avvio login, callback e session status. Il candidato CF-08 lega il digest dello state OAuth alla generazione esterna verificata; il callback controlla il registro prima di consumare lo state e prima dello scambio del code. Gli state inert o di una generazione precedente non si riutilizzano dopo l'arming/riapertura: occorre ripartire con un nuovo login. Nessuna modifica allo schema e nessuna attivazione implicita.
-- L'account preesistente, identificato dal product owner come account di prova, può restare com'è nel rollout identity-only. L'enrollment necessario alla futura cancellazione CF-06 ha criteri propri.
+Kinde HTTP, AuthGate e API usano la stessa Recovery indipendente, distinta da D1 applicativa. Su Recovery sigillata o non attestabile il guard rifiuta avvio login, callback e session status. Il digest dello state OAuth è legato alla generazione esterna verificata; il callback controlla il registro prima del consumo dello state e dello scambio del code. Non riusare state inerti o di generazione precedente: nuovo login. Preservare i dati, niente enrollment retroattivo o cancellazione per far passare il preflight.
 
 ## Sicurezza dei successivi deployment Wrangler
 
@@ -46,8 +43,7 @@ La catena di rilascio dopo il gate exact-SHA invoca
 `scripts/check-cloudflare-release-recovery.mjs` per API/AuthGate, Kinde e
 frontend. Con le credenziali indipendenti `CLOUDFLARE_WORKERS_READ_TOKEN` e
 `CLOUDFLARE_D1_READ_TOKEN` verifica il registro e le versioni attive nella fase attesa (`armed` dopo il rollout; `inert` soltanto nella baseline precedente). Le due credenziali sono di sola lettura, separate tra loro
-e dal token Wrangler. Finché nessun input Recovery è configurato, conserva
-il percorso inerte con verifica dei binding privati e dell'isolamento.
+e dal token Wrangler. Per Production già armed, la mancanza di input è un blocco: non tornare al percorso inerte.
 
 Per i rilasci ordinari dopo il rollout conservare, da prove esterne approvate,
 `LOGBOOK_RECOVERY_RELEASE_GENERATION` con la generazione esatta,
@@ -71,7 +67,7 @@ e flag attesi e D1 Recovery `open` alla generazione approvata. Il preflight
 API può vedere la versione legale precedente prevista mantenendo pin, flag e
 UUID D1 rigorosi.
 
-Per il confine account v2, il gate di rilascio richiede inoltre una configurazione esplicita indipendente `LOGBOOK_PUBLIC_FITNESS_ADMISSION=enabled` (variabile GitHub); è ammessa solo nella fase `armed` con pin firmato e minimo separato. Il readback deve vedere `CF07_PUBLIC_FITNESS_ACCESS=enabled` su entrambe le versioni attive al 100% di API e AuthGate, senza vecchi flag owner-only. Configurazione mista o inattesa blocca il rilascio. La stessa aspettativa può essere passata ai controlli operatore della fase armed. Ometterla conserva il percorso chiuso. Non è un'abilitazione del frontend né autorizza a scrivere variabili o aprire Recovery.
+Per il confine account v2, il gate di rilascio richiede inoltre una configurazione esplicita indipendente `LOGBOOK_PUBLIC_FITNESS_ADMISSION=enabled` (variabile GitHub); è ammessa solo nella fase `armed` con pin firmato e minimo separato. Il readback deve vedere `CF07_PUBLIC_FITNESS_ACCESS=enabled` su entrambe le versioni attive al 100% di API e AuthGate, senza vecchi flag owner-only. Configurazione mista o inattesa blocca il rilascio. La stessa aspettativa può essere passata ai controlli operatore della fase armed. La sua assenza è una configurazione inattesa nella baseline fitness pubblica: STOP. Non è un'abilitazione del frontend né autorizza a scrivere variabili o aprire Recovery.
 
 Input parziali, una fase intermedia o uno stato incoerente fermano il rilascio.
 Durante B/C usare i readback dell'operatore con i permessi specifici della
@@ -90,28 +86,7 @@ Ed25519 dedicata al pin, non la KEK. Autenticare la chiave pubblica DER/SPKI
 separatamente e mantenere il minimo monotono originale fuori da D1, GitHub e
 Cloudflare. Non prendere il valore del minimo dal documento firmato.
 
-Esempio puramente illustrativo per una prima generazione approvata `2`, con
-minimo indipendente `2`, in una shell POSIX. I percorsi di esempio sono
-privati, esterni al repository; sostituirli con quelli custoditi. Non inviare
-la chiave privata in chat, nei log o in CI. Il custode può usare un firmatario
-hardware equivalente invece di OpenSSL.
-
-```sh
-node scripts/prepare-cloudflare-recovery-pin.mjs message 2 2 > /private/pin-message.bin
-openssl pkeyutl -sign -inkey /private/pin-ed25519.pem -rawin \
-  -in /private/pin-message.bin -out /private/pin-signature.bin
-node scripts/prepare-cloudflare-recovery-pin.mjs assemble 2 2 \
-  /private/pin-signature.bin /private/trusted-pin-public.der
-```
-
-L'ultimo comando emette esclusivamente il JSON verificato con la chiave
-pubblica fornita indipendentemente; conservarlo nel luogo approvato (non
-nel repository). Se manca un input, il minimo è superiore alla generazione,
-la firma è errata o la chiave pubblica non corrisponde, il comando fallisce
-senza emettere un documento. Il formato del messaggio e del JSON è lo stesso
-già consumato dai gate di fase e di rilascio. Il comando è registrato anche
-come `npm run recovery:pin:prepare -- <argomenti>`; usare direttamente Node
-per l'output binario.
+Non rieseguire la preparazione del pin già installato. Per un nuovo pin autorizzato usare l'help e il contratto del CLI corrente con la nuova generazione esatta e il minimo monotono indipendente; mai riutilizzare i valori di un esempio precedente. Il risultato è solo un JSON verificato con chiave pubblica autenticata, non un'abilitazione del registro. Il comando è registrato anche come `npm run recovery:pin:prepare -- <argomenti>`.
 
 La procedura non inizializza una chiave, non modifica il minimo custodito,
 non attesta la sua provenienza, non apre il registro e non configura i
@@ -178,40 +153,20 @@ vedere il [runbook di recupero](cloudflare-d1-recovery.md) per i limiti.
 4. **Contratti delle nuove sessioni e cancellazione.** Il guard identità è già armato; non introdurre migrazioni pre-lancio o ripetere l'arming. Il fresh start non autorizza cancellazioni degli archivi post-cutover. Verificare comunque che la protezione valga per ogni UID, inclusa una sessione già presente, e che nessun deny sia ignorato. L'assenza del target cifrato nell'account di prova non certifica la cancellazione account completa; il percorso CF-06 richiede una propria prova di enrollment sotto callback Kinde firmato e keyring erasure verificato, con GO distinto. Non scrivere backfill o cancellare account per soddisfare il preflight.
 5. **Dipendenze e margini.** Verificare limiti Free/429, configurazione Kinde Production, OAuth callback first-party, email/password e Google, privacy/log e disponibilità. Il registro Recovery aperto e la flag non bastano a concedere consenso o accesso ai dati salute.
 
-## Sequenza di rilascio possibile, solo con GO specifici
+## Rilascio ordinario
 
-**Fase A — binding inerte (distribuita).** I due manifest Kinde/AuthGate e l'API privata usano due D1 distinte. La catena automatica dopo merge procede API/AuthGate → Kinde → frontend e usa i verificatori strict in modalità inerte per il readback finale.
-
-**Readback delle fasi B/C.** Eseguire `npm run verify:cloudflare:identity-recovery -- <fase>` con `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` di sola lettura per Worker e route e il distinto `CLOUDFLARE_D1_READ_TOKEN`. Per ogni fase successiva a `inert`, fornire `LOGBOOK_EXPECTED_RECOVERY_GENERATION`, `LOGBOOK_RECOVERY_PIN_ATTESTATION_FILE`, `LOGBOOK_RECOVERY_PIN_TRUSTED_SPKI` e `LOGBOOK_RECOVERY_MINIMUM_GENERATION` dalla prova operativa esterna, secondo il runbook CF-08. La D1 deve corrispondere alla fase e i testimoni aggregati restare coerenti; le due letture della distribuzione attiva per i Worker interessati devono concordare e vedere una sola versione al 100%. Registrare fase e SHA, senza valori di secret.
-
-| Fase attesa | AuthGate | Kinde HTTP |
-| --- | --- | --- |
-| `inert` | Binding Recovery | Binding Recovery |
-| `pinned` | Binding Recovery + pin | Binding Recovery + pin |
-| `auth-gate-only` | Binding Recovery + pin + flag | Binding Recovery + pin |
-| `armed` | Binding Recovery + pin + flag | Binding Recovery + pin + flag |
-
-Eseguire il readback dopo ogni passaggio. Uno stato parziale differente da quello atteso ferma la sequenza. Questa prova attesta il readback D1 e i binding richiesti nella fase. Schema completo, custodia, recuperabilità e IAM richiedono le prove indipendenti del preflight. Prima di armare il pin e l'opt-in verificare il gate e gli input indipendenti previsti per i successivi deploy Wrangler.
-
-**Fase B — readiness monotona.** Solo dopo GO Recovery separato e prove di integrità, isolamento, custodia/pin e continuità essenziale, portare il registro in `open` mediante procedura monotona approvata; ricontrollare schema, generazione, deny e floor. Predisporre nei due Worker il medesimo `CF06_RECOVERY_GENERATION` canonico in configurazione esterna verificata. Non derivare un nuovo pin dalla D1 dopo un rollback; una generazione differente sospende il rollout.
-
-**Fase C — enforcement coordinato.** Prima della prima attivazione ricontrollare che la D1 sia aperta al pin e che non siano iniziati job di cancellazione. Abilitare in sequenza controllata `CF08_IDENTITY_RECOVERY_FENCE=enabled` prima su **AuthGate** e poi su **Kinde HTTP**, con osservazione del risultato a ogni passaggio. Fino alla seconda attivazione l'enforcement non è completo: non autorizzare fitness, cancellazioni o nuove decisioni di erasure durante la finestra. Per ogni Worker verificare attivazione, pin, UUID D1, segreti, private URLs e assenza di cron; un controllo fallito blocca la prosecuzione.
-
-**Fase D — smoke e abilitazioni separate.** Solo dopo readback su *entrambi* i Worker, eseguire un'unica prova non distruttiva di login/sessione già autorizzata, senza utenti fittizi o dati salute; verificare callback monouso, email verificata, logout, errore 503 con Recovery non disponibile in fixture e integrità del guest. Per consenso, keyring erasure, journal D1, secondo dispositivo, recuperabilità delle chiavi e dei dati, revoca e GO fitness servono gate e autorizzazioni **distinti**. Registrare SHA, ora, readback e residui nell'audit unico #1063.
+La catena API/AuthGate → Kinde → frontend conserva pin, flag, binding e ammissione v2. Usare il readback armed e il gate exact-SHA; una sola versione attiva al 100%, due letture coerenti. Configurazioni parziali o divergenti fermano il rilascio. Non riaprire fasi di provisioning, arming o cutover già concluse.
 
 ## Rollback, pausa e criteri di NON successo
 
-- **Prima di armare il registro o scrivere un deny:** è possibile annullare una preparazione puramente inerte, con nuova attestazione; ripristinare il login solo dopo aver verificato lo stesso stato di sicurezza.
 - **Dopo qualunque deny, cutoff, revoca o altra decisione terminale:** **non rimuovere la flag o puntare a una Recovery vuota**. Disattivare il guard farebbe riapparire identità e sessioni restaurate. Mettere in pausa l'accesso (fail-closed), fermare nuovi job e riparare *in avanti* preservando prove indipendenti e pin. Un downgrade di sicurezza non è un rollback accettabile.
 - Non considerare `200` da `/api/auth/session`, disponibilità Static Assets, CI verde o `open` da soli prova di cancellazione, consenso, cifratura, sync, secondo dispositivo o recuperabilità KEK.
 - Nessun `reset` D1, eliminazione account, invio di email, accesso a dati personali, modifica IAM/secret, DNS o cron è autorizzato da questo file.
 
-**Esito operativo 09/12/2026 (pin preparato, non attivo):** il custode ha generato localmente la chiave Ed25519 dedicata, verificato l'apertura della chiave privata cifrata e dichiarato di aver conservato chiavi e attestazione in custodia separata. Il fingerprint SHA-256 della SPKI e la firma del messaggio canonico per la generazione 2 sono stati verificati indipendentemente. Il minimo originale 2 deve essere registrato e custodito monotonicamente fuori dai provider; non inferirne la custodia dalla sola firma o dalla copia del JSON. Non rigenerare il materiale né richiedere nuovamente password, segreti, posizione di custodia o firma valida in assenza di eventi invalidanti. La KEK SEC-1C è distinta e non va ricollaudata per routine.
-
-I due token account Cloudflare di lettura separati (Worker Scripts + Workers Routes limitato a `thelogbook.me`; D1 Read a livello account) sono stati osservati attivi; il PO ha confermato l'inserimento dei corrispondenti Secrets GitHub. L'uso dei Secrets è stato attestato dalla catena di rilascio della 2.988.0: il controllo combinato ha restituito `inert (recovery-d1-and-workers)`. Non ricreare token per routine. D1 Read a livello account non costituisce isolamento per singolo database. La lettura provider del 09/12 mostra Recovery `sealed/1`, senza owner, cutoff o deny. Le quattro variabili di pin devono essere configurate soltanto nella finestra coordinata B/C: anche una configurazione parziale blocca i rilasci ordinari.
+**Custodia e credenziali già predisposte:** chiave Ed25519 dedicata al pin, firma della generazione 2 verificata indipendentemente e custodia separata dichiarata dal PO. Non rigenerare materiale o richiedere password/chiavi senza fatti invalidanti; la prova della firma non attesta la persistenza anti-rollback del minimo originale. I token Worker Scripts + Workers Routes limitati alla zona e D1 Read a livello account sono separati e già predisposti; non ricrearli per routine. D1 Read a livello account non isola il singolo database.
 
 **Priorità PO 10/12/2026:** concentrarsi sul rilascio funzionale, senza nuove sottoscrizioni (R2 escluso). Hardening e automazione aggiuntivi dopo il percorso utilizzabile; completare soltanto i prerequisiti essenziali della fase B/C, senza derogare alla continuità minima o alle protezioni già previste. Le verifiche amministrative aggiuntive non sono un sostituto della continuità del registro.
 
 **Decisione PO successiva del 10/12/2026:** copia cifrata locale del registro, relativo strumento e collaudo del custode rinviati alla fase E della #1063, dopo l'apertura pubblica. Nessun nuovo backup obbligatorio per la baseline vuota. Non equivale a completamento della continuità essenziale.
 
-**Gate residuo prima di abilitare writer irreversibili e fitness:** l'apertura autorizzata del registro vuoto per la sola identità non dimostra continuità delle future decisioni di sicurezza. Il precedente checkpoint di sola identità non rappresenta più la configurazione privata: l'11/12/2026 sono stati configurati enrollment/erasure/webhook, runner e admission privata, e il gate strict è riuscito. Il frontend fitness non è dimostrato distribuito da questi readback. Consultare lo stato CF-06 e i gate della guida corrente. Il pin non rileva da solo perdite nella stessa generazione. Preservare il registro e il pin attivi, vietare restore/ricostruzione e fermare i percorsi non attestabili. Prima di abilitare nuove decisioni irreversibili definire e verificare una strategia di continuità proporzionata, con custodia/isolamento e pausa fail-closed in caso di incertezza; nessun ritorno a rollback storico, export Production, nuovo servizio o costo implicito. Il fitness ha i propri gate in #1063. Evidenze e decisioni operative nel tracker, non archiviare i valori del pin o il materiale privato nel repository.
+**Gate residuo di continuità:** il pin non rileva da solo perdite nella stessa generazione. Fitness pubblico e lifecycle sono configurati; accettazione funzionale completa e continuità essenziale restano da attestare. Preservare registro e pin, non ripristinare immagini obsolete e fermare i percorsi non attestabili. Per incidenti e nuove operazioni protette seguire [CF-08](cloudflare-d1-recovery.md) e #1063, senza rieseguire arming o richiedere nuovo GO pubblico. Nessun export Production, nuovo costo o servizio implicito.

@@ -14,9 +14,7 @@
 
 **Regola di manutenzione:** non trasformare un checkpoint candidato in istruzione operativa. Aggiungere qui solo invarianti e failure path non già specificati negli specialisti; lasciare prove di singole PR nella relativa discussione GitHub. Non rimuovere contratto, test o fail-closed perché la prima implementazione è pre-lancio.
 
-**C4 — checkpoint quota AuthGate del 04/12/2026 (storico, superato dai contatori dedicati qui sotto):** la stessa quota per sessione limita il controllo AuthGate e ogni ricontrollo pilota (il primo controllo sync può essere unito alla normale autorizzazione, senza eliminare pre-CAS/pre-ACK): un trasferimento multi-batch puo' esaurirla anche senza abuso. Il candidato conserva il rifiuto `429` sul ricontrollo prima/dopo commit, primo consenso e rilascio ADK, senza eliminare la ricevuta duratura o trasformare il rifiuto in ACK. La risposta negata dopo un commit già persistito non deve attivare un secondo ricontrollo soltanto per ricostruire lo stesso esito. Su quota esaurita il client deve conservare journal/escrow e riprendere da ricevuta autentica dopo una nuova prova; il limite Workers Free e la sostenibilita' del percorso restano gate pre-GO, senza aumenti del rate limiter Production né abilitazione del fitness.
-
-**Fitness pubblico — quote e verifica di un owner noto.** AuthGate usa la stessa soglia del binding per sessione e per finestra su quattro contatori del percorso pubblico. Lo stato di sessione e consenso, le letture di snapshot D1 e la lettura delle ricevute hanno ciascuno un contatore dedicato. Mutazioni, rilascio chiavi e lifecycle conservano il contatore originale. Ingresso, autorizzazione e ricontrolli della stessa route addebitano lo stesso contatore selezionato dal Worker. Restano obbligatori sessione, CSRF dove previsto, consenso, Recovery e prove prima del CAS e della risposta. Una negazione `429` preserva gli intenti durevoli. I percorsi privati senza configurazione Fitness pubblica conservano il contatore originale.
+**Fitness pubblico — quote e verifica di un owner noto.** AuthGate usa la stessa soglia del binding per sessione e per finestra su quattro contatori del percorso pubblico. Lo stato di sessione e consenso, le letture di snapshot D1 e la lettura delle ricevute hanno ciascuno un contatore dedicato. Mutazioni, rilascio chiavi e lifecycle conservano il contatore originale. Ingresso, autorizzazione e ricontrolli della stessa route addebitano lo stesso contatore selezionato dal Worker. Restano obbligatori sessione, CSRF dove previsto, consenso, Recovery e prove prima del CAS e della risposta. Una negazione `429` anche dopo commit conserva intenti, journal ed escrow; niente ACK fittizio o secondo controllo soltanto per ricostruire lo stesso esito. Riprendere da ricevuta autentica con nuova prova; nessun aumento autonomo delle quote. I percorsi privati senza configurazione Fitness pubblica conservano il contatore originale.
 
 Il bootstrap, la hydration e le normali mutazioni Fitness rivalidano l’owner già noto con `POST /v1/consent/status`. La prova richiede la scadenza verificata restituita dal Worker, UID, epoca, revisione del consenso e il cookie CSRF della stessa sessione. Le prove precedenti e successive a provisioning, scansione, claim e consegna restano distinte. Scoperta della sessione e flussi di lifecycle usano le loro verifiche dedicate.
 
@@ -59,7 +57,7 @@ marker, consenso guest e fence di integrità account; non richiedono che
 l'intero business account sia ancora immutato dopo l'import. Nessun campo business, generazione, consenso, ciphertext guest,
 escrow, journal o D1 viene cancellato/riscritto dalla finalizzazione.
 
-Il gate UI del solo fitness **candidato** concede l'apertura degli editor
+Il gate UI del fitness account concede l'apertura degli editor
 soltanto dopo il commit confermato oppure al reload dopo verifica del marker
 cifrato, dell'owner Kinde corrente, dell'escrow e del digest guest. Prima
 del commit ogni errore, consenso cambiato, guest divergente o D1 parziale
@@ -68,9 +66,7 @@ storica del readback, **non** è un'autorizzazione online perpetua, un ACK
 nuovo o un titolo di purge. La copia guest e l'escrow restano conservati
 e il vecchio guest rimane congelato; la pulizia è un flusso separato, con
 prove e consenso esplicito, non un effetto collaterale del readback.
-Queste funzioni non sono montate sul frontend identity-only pubblico;
-il GO fitness richiede i gate indipendenti di lifecycle, recovery, PWA e
-prove su browser/dispositivi reali.
+Queste funzioni sono montate in modalità `fitness` dopo il cutover; in `identity` non sono accessibili. L'accettazione finale richiede ancora prove indipendenti di lifecycle, recovery, PWA e dispositivi reali.
 
 
 ## T1 — Recovery identity guard: contratto di lettura e rollout
@@ -120,7 +116,7 @@ il cambio di stato resta inutilizzabile senza il cookie non emesso e viene
 smaltita dalla normale scadenza. La verificabilità dell'UID richiede
 invece il callback OIDC firmato e resta distinta dal preflight anonimo.
 
-La configurazione del guard identità è attiva su entrambi i Worker; il frontend pubblico rimane identity-only. Non dedurre continuità delle future decisioni o autorizzazione fitness dalla prova di accesso.
+Il guard identità è armato su entrambi i Worker; la modalità fitness corrente richiede anche il confine v2. Non dedurre continuità delle future decisioni o autorizzazione fitness dalla prova di accesso.
 
 ## CF-03 / CF-08 — Accesso account Kinde protetto da Recovery (T1 candidato 01/12/2026)
 
@@ -151,7 +147,7 @@ seal/reopen, sessioni correnti e prove obsolete restano controlli obbligatori. I
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); i gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
-**Composizione React candidata:** `App` monta l’ingresso Kinde e il suo
+**Composizione React corrente:** `App` monta l’ingresso Kinde e il suo
 lifecycle fitness in base alla modalità dell’unico osservatore condiviso
 `KindeAccountSessionProvider`. Il bootstrap pubblico in `src/main.tsx` usa il
 modo versionato in `config/public-fitness-cutover.json` (identity nella fase di provisioning dei prerequisiti CF-06),
@@ -277,12 +273,12 @@ la preflight di trasferimento mantiene il consenso trusted obbligatorio.
 Sessioni cambiate, cookie CSRF, sorgente obsoleta, prenotazioni scadute e
 risposte anomale falliscono senza adottare né eliminare il guest.
 
-**Nuovo pannello candidato, non attivo nel runtime pubblico:**
+**Gate guest→account — checkpoint storico v2.899.0; oggi montato in modalità fitness:**
 `GuestKindeTransitionGate` conserva la schermata di blocco se non
 riceve una configurazione esplicita `candidateIssuerOrigin` fidata.
 Solo un chiamante candidato può montare via import lazy
 `KindeCandidateGuestTransitionGate`: **questo checkpoint v2.899.0 è superato
-per la scelta di accesso**. La UI candidata attuale (decisione 03/12)
+per la scelta di accesso**. La UI del trasferimento (decisione 03/12)
 espone solo «Crea un account» e avvia `register` con controllo del vault
 e della prenotazione; non consente login/import verso account già presenti.
 Il callback è verificato nella scheda originaria senza adottare dati,
@@ -363,31 +359,15 @@ il gate sanitario per riaprire un escrow.
 rifiuta un record orfano quando manca il controllo vault e valida
 l'AEAD durante la ripresa della migrazione.
 
-**Vincolo storico al checkpoint v2.902.0, superato in parte dalla #1665:** `requireUnlockedLocalKey('guest')`
-non permette di aprire il vault dopo `logbook_is_guest=false`.
-Il marker preparatorio nel vault guest **non costituisce quindi
-ancora un handoff recuperabile dal lato account**: prima del cutover
-serve un escrow cifrato che sia leggibile solo dal nuovo owner Kinde
-verificato anche dopo un crash, con idempotenza, causal journal/ACK D1
-reali e conservazione dell'archivio guest fino alla conferma.
-Non cambiare il flag guest, non montare il percorso fitness,
-non usare un UID o il tab receipt come chiave/permesso.
+**Confine del cambio modalità:** `requireUnlockedLocalKey('guest')` non apre il vault dopo `logbook_is_guest=false`. Perciò è necessario l'escrow cifrato account, leggibile dal solo nuovo owner verificato anche dopo crash. Non usare UID/tab receipt come chiave o permesso. Conservare il guest, consenso account autonomo, marker finale, journal e ricevute secondo il gate corrente. Il percorso è montato in modalità fitness; collaudo reale e protezione da vecchie schede restano da verificare.
 
-**Limiti del checkpoint v2.902.0 (non rappresentano lo stato dopo #1665/#1666):** attivazione autorizzata del pannello
-sul percorso guest reale, gestione dello sblocco vault nel ritorno
-OAuth, consenso autonomo, scelta e risoluzione dei conflitti, merge
-causale, commit IndexedDB per owner, ACK autentico D1 e cleanup guest
-solo dopo conferma server.
-Il consenso guest non è mai ereditato dall'account, che deve averlo
-accettato autonomamente. Il pubblico resta `identityOnly`, con blocco
-guest→Kinde; questi helper non sono montati nella PWA e non costituiscono
-GO fitness né prova Safari/Production.
+## Contratti di integrazione account e presentazione
 
-## Integrazioni candidate e checkpoint datati
+### CF-03/04 — Presentazione e navigazione fitness (30/11, riallineata 12/12/2026)
 
-### CF-03/04 — Navigazione delle sezioni fitness candidate (30/11/2026)
+**Contratto corrente:** preservare la UI pre-migrazione approvata, secondo [Design System](design-system.md). L'isolamento riguarda stato, capability e writer, non la grafica. I precedenti pannelli di collaudo non sono un mandato a ricostruire le pagine.
 
-Il branch candidato usa la presentazione `BottomNavContent` della PWA per
+Il diario account usa la presentazione `BottomNavContent` della PWA per
 Home, Allenamento, Nutrizione e Dati, senza sottoscrivere `useAppStore` guest:
 il vecchio `BottomNav` ne conserva l'adapter Zustand solo per il percorso
 locale. `KindeCandidateHome` presenta un riepilogo
@@ -406,7 +386,7 @@ poi offre download separati per gesto dell'utente. Il testimone della sessione
 è ricontrollato alla preparazione e al click; i file temporanei in chiaro
 sono revocati su scarto, smontaggio e cambio snapshot/owner. Un CSV non è
 un backup completo, non conferma il salvataggio e non include copie ancora
-non riconciliate. Il pubblico rimane identity-only.
+non riconciliate. Il percorso è disponibile in modalità `fitness`, subordinato alle prove di accesso.
 L'archivio esercizi mostra separatamente le voci personali e il catalogo
 globale già presente nello snapshot, senza un secondo reader: il catalogo è
 consultabile/duplicabile, ma non cancellabile o modificabile nell'editor
@@ -414,8 +394,7 @@ personale. Una duplicazione entra nel journal Kinde come nuovo esercizio
 personale. Se il catalogo non è stato caricato, la UI non ne inventa uno.
 Non trasferisce dati o preferenze business guest; la parità completa e la
 cancellazione account non sono dimostrate da questi pannelli.
-La UI a tutta larghezza e la barra fissa vengono mostrate solo quando
-il realm è verificato; consenso o identità da soli non bastano.
+Il contenitore e la barra di navigazione originali del diario sono usati con il realm verificato; consenso o identità da soli non bastano. Le Impostazioni di gestione restano accessibili ad archivio chiuso senza esporre dati fitness non verificati.
 Cambiare sezione nasconde
 solo il contenuto: i pannelli già pronti rimangono montati nello stesso
 realm per preservare timer e bozze non inviate. Il recheck di una ricevuta
@@ -425,8 +404,7 @@ rimontati dopo una nuova readiness per azzerare gli stati `local-pending`
 obsoleti. La perdita di sessione/owner smonta l'intero pannello. Nessuno
 snapshot precedente è mostrato durante il recheck. Lo stato di receipt/pending
 è globale all'archivio, non alla
-sezione selezionata. La perdita di readiness nasconde Home, impostazioni e
-barra; il realm deve essere riaperto o riverificato prima di ridisegnarli.
+sezione selezionata. La perdita di readiness nasconde i dati fitness e la barra; il realm deve essere riaperto o riverificato prima di mostrarli. Le operazioni di gestione account mantengono le Impostazioni selezionate durante una sospensione compatibile con il loro contratto.
 All'interno di Allenamento, Nutrizione e Dati i tab condivisi `SubNav`
 mostrano un solo pannello alla volta. Dal riallineamento frontend il diario
 usa la stessa barra a cinque sezioni della modalità locale (niente tab
@@ -458,7 +436,7 @@ mentre la duplicazione Kinde usa lo stesso compilatore attraverso
 `realm.submit()`. Il reducer Domain Operations resta l'autorità sulla
 validità finale dello stato, sulle identità e sull'ordinamento.
 
-Il form Kinde candidato dispone ora dell'adapter cifrato dedicato (#1366); apertura, mutazioni bufferizzate e recupero di `draft_routine` restano vincolati a owner/epoch/consenso, senza fallback guest. Il form non è montato nel pubblico; multitab, logout e PWA update su provider/dispositivi richiedono prove ulteriori. Non inferire una bozza
+Il form account dispone dell'adapter cifrato dedicato (#1366); apertura, mutazioni bufferizzate e recupero di `draft_routine` restano vincolati a owner/epoch/consenso, senza fallback guest. Il form è accessibile in modalità fitness con realm verificato; multitab, logout e PWA update su provider/dispositivi richiedono prove ulteriori. Non inferire una bozza
 salvata da una `DomainOperation` non ancora committata.
 
 ### CF-03/04 — Duplicazione ed eliminazione delle schede Kinde (22/11/2026)
@@ -477,8 +455,7 @@ non viene dichiarato cloud ACK e il pulsante di recheck non reinvia
 l'intento. Non si cancellano automaticamente dati device in caso di errore.
 
 La creazione e modifica di schede dall'editor candidato usano l'adapter di bozza cifrata Kinde integrato in #1366, non il writer guest/legacy; il contratto resta owner/consenso/fence/recovery.
-Il frontend pubblico resta `identityOnly`. Test sintetici e CodeQL non
-costituiscono un collaudo account/D1 Production.
+Il checkpoint originale era identity-only; dal cutover il percorso è montato in modalità fitness. Test sintetici e CodeQL non costituiscono un collaudo account/D1 Production.
 
 ### CF-03 — Presentazione isolata delle schede Kinde (22/11/2026)
 
@@ -520,7 +497,7 @@ Una conferma tardiva dopo revoca/logout o una risposta di errore
 di una sessione precedente non possono autorizzare una nuova
 cancellazione né mostrare un alert obsoleto.
 
-Seduta attiva ed editor dello storico sono ora disponibili nel candidato (#1400–#1402), con bozze cifrate separate e CAS sul dato osservato. La chiusura della seduta crea lo storico; l'editor modifica solo la seduta esistente, senza ricrearla se cancellata. Non sono montati nel pubblico. `WorkoutReportModal` e il suo writer guest
+Seduta attiva ed editor dello storico sono ora disponibili nel candidato (#1400–#1402), con bozze cifrate separate e CAS sul dato osservato. La chiusura della seduta crea lo storico; l'editor modifica solo la seduta esistente, senza ricrearla se cancellata. Sono montati nel percorso fitness verificato. `WorkoutReportModal` e il suo writer guest
 rimangono separati. Alla perdita di sessione, epoch, consenso o
 chiusura dell'archivio la vista e i report vengono smontati.
 Le regressioni UI controllano owner guest estraneo, operazione esatta,
@@ -550,7 +527,7 @@ anche dentro il commit. Un nuovo
 plaintext senza completare nuovamente i controlli trusted. Il lifecycle React
 chiude la vista candidata quando il permesso scade senza eventi di focus,
 cookie o storage; il controllo periodico locale non effettua richieste di rete.
-Il percorso pubblico resta `identityOnly`, privo di grant fitness.
+La scadenza chiude il realm anche nel percorso pubblico fitness; nessun grant residuo.
 
 ### CF-03 — Editor biometrico indipendente dal writer (21/11/2026)
 
@@ -570,11 +547,9 @@ locale comprovata e l'esito ambiguo richiede `recheck()` senza ripetere
 l'intento. La patch contiene soltanto i campi modificati, così un valore
 letto prima di un aggiornamento da un altro dispositivo non diventa una
 nuova scrittura. Dopo gli await si ricontrolla il testimone e si ritirano
-soltanto le revisioni dei campi incluse nel salvataggio. Il pannello fitness
-isolato monta il form dopo l'apertura esplicita dell'archivio verificato.
+soltanto le revisioni dei campi incluse nel salvataggio. Il pannello fitness monta il form dopo la readiness verificata.
 Alla chiusura dell'archivio il form viene smontato e torna disponibile la
-gestione account. La PWA pubblica resta `identityOnly`. Gli altri editor e
-writer legacy richiedono migrazione progressiva prima del GO.
+gestione account. Verificare la parità funzionale reale degli editor già integrati, senza ricostruire i writer.
 
 ### CF-03 — Pianificazione nutrizionale con un solo writer per owner
 
@@ -592,10 +567,9 @@ smonta, così la riapertura con uno snapshot verificato non riporta l'avviso
 stale `local-pending` del vecchio form. Il banner generale del journal
 resta visibile finché la riconciliazione non è confermata, senza reinviare
 il salvataggio dal form.
-L'ingresso account isolato monta la vista solo dopo consenso verificato
-e apertura esplicita dell'archivio. Ripristino e azioni di gestione restano
+L'ingresso account monta la vista solo dopo consenso e readiness verificati. Ripristino e azioni di gestione restano
 fuori dalla vista mentre il realm è aperto e tornano disponibili quando
-viene sospeso. La PWA pubblica resta `identityOnly`.
+viene sospeso.
 
 ### CF-03/04 — Diario pasti Kinde candidato
 
@@ -650,7 +624,7 @@ Un errore terminale durante il submit rilascia lo stesso scope
 senza eliminare ciphertext o journal. Le regressioni coprono React e
 Worker/AuthGate/D1/IndexedDB sintetici con risposta persa **dopo**
 il commit D1, accertando una sola modifica e un solo receipt.
-Questa API resta candidata e **non montata nel pubblico**.
+La verifica della ricevuta ambigua rimane esplicita anche nel percorso pubblico.
 
 ### CF-03 — Lifecycle React Kinde isolato, senza grant legacy (21/11/2026)
 
@@ -696,11 +670,7 @@ La transazione IndexedDB verifica di nuovo envelope,
 revoca, purge e scadenza. La scrittura resta locale fino alla rilettura
 trusted al rientro online, quando `refresh()` riconcilia il journal
 senza ripetere l'intento. Dopo un reload offline il realm candidato
-non può ancora riaprire l'account. Prima del GO restano il lifecycle
-completo di UI, reload, multitab e logout, WebKit su dispositivo e
-prove non distruttive autorizzate sul provider Production e regressioni
-locali/CI. **Il frontend pubblico resta identity-only**: `D1_API` esiste
-come binding privato ma non concede il fitness.
+non può riaprire l'account senza nuova readiness online. Restano da attestare lifecycle UI/reload/multitab/logout, Safari fisico e prove non distruttive autorizzate su Production; il binding privato non concede fitness.
 
 ### CF-03/04 — Intento fitness Kinde con journal cifrato e ricevuta D1 (21/11/2026)
 
@@ -721,11 +691,7 @@ esattamente le operazioni committate. Una ricevuta di batch **non** garantisce
 che tutte le future modifiche siano state drenate. Nessun retry reinventa
 l'intento, l'UID non costituisce prova Auth e il vault viene rilasciato.
 
-Questo componente non è un runtime account offline o multi-tab già montato:
-il provider pubblico resta **identity-only**, senza `D1_API` o grant fitness.
-La sua integrazione effettiva richiede lifecycle owner/sessione React, guard
-delle normali mutazioni e recovery offline verificati; non usare una flag per
-aggirare questi gate.
+Il percorso è integrato nel realm pubblico fitness; la disponibilità offline e multi-tab richiede i rispettivi witness e collaudo. Non usare una flag per aggirare i gate.
 
 ### CF-05 — ambito di preparazione locale Kinde, senza grant globale (20/11/2026)
 
@@ -748,7 +714,7 @@ locale, errore del chiamante o dati incoerenti. Non installa
 `authenticatedIdentitySource` e non
 equivale a un grant fitness: ogni futura richiesta cloud deve continuare a
 verificare sessione, consenso, owner e recovery nel Worker.
-**Il provider pubblico rimane identity-only; questa API non è montata.**
+Il realm pubblico usa questa readiness senza trasformarla in un grant globale.
 
 ## CF-05 — Revoca Kinde candidata e stato UI (19/11/2026)
 
@@ -796,13 +762,13 @@ La CI del primo candidato ha trovato un difetto concreto: il root business cifra
 
 Il pulsante esplicito `Continua` del solo ingresso candidato Kinde invoca `prepareCandidateArchive({ drainPendingJournal: true })`. Il bridge già esistente verifica nuovamente UID/sessione/CSRF, consenso D1 e owner, riapre il vault device, confronta checkpoint e replica, quindi riconcilia il journal cifrato con un ACK verificato o accerta che non vi siano operazioni in attesa. **Il solo checkpoint o la replica attiva NON sono successo di consegna** e `journalOutcome: 'acknowledged'` prova un singolo batch, non necessariamente l'intero journal. Dopo ogni consegna il bootstrap rilegge IndexedDB sotto il medesimo vault/session fence e restituisce `journalDrained: true` soltanto se non esistono né pending né delivery intent; altrimenti restituisce `kind: 'journal-pending'` e chiude il vault temporaneo. L'interfaccia mostra il completamento solo con checkpoint e replica confermati, `journalDrained: true` e outcome `idle | acknowledged`. Risposte perse, modifiche arrivate durante l'ACK, journal non confermato, claim in riconciliazione ed errori rimangono `pending`/errore, con retry non distruttivo.
 
-Il `KindeAccountSessionProvider` pubblico mantiene `identityOnly: true`, `candidatePreparationEnabled: false`; nessun account fitness, `authenticatedIdentitySource`, owner globale o API sanitaria pubblica è autorizzato da questo passaggio. La chiave device del tentativo candidato viene sempre rilasciata (`retainDeviceVault: false`), la KEK resta solo lato Worker. L'eventuale revoca/erasure conserva precedenza sui risultati di richieste tardive: `isKindeAccountLocalFitnessClear` e i fence Auth/consenso sono ricontrollati nei bridge; per l'attivazione reale servirà un lifecycle Kinde completo e verificato anche in browser/provider.
+In modalità `preparation` questa azione non installa `authenticatedIdentitySource`, owner globale o grant fitness; l'ingresso ordinario usa il realm verificato. La chiave device del tentativo candidato viene sempre rilasciata (`retainDeviceVault: false`), la KEK resta solo lato Worker. L'eventuale revoca/erasure conserva precedenza sui risultati di richieste tardive: `isKindeAccountLocalFitnessClear` e i fence Auth/consenso sono ricontrollati nei bridge; il lifecycle Kinde integrato va collaudato anche in browser/provider.
 
 ### Continuità consenso Kinde → preparazione vault in React (candidato 19/11/2026)
 
 L'ingresso `KindeAccountEntry` può collegare, nella modalità esplicita `candidateMode="preparation"`, la conferma autorevole del primo consenso a un pulsante ordinario `Continua` che richiama `useKindeAccountSession.prepareCandidateArchive()`. Non genera/mostra chiavi, non installa un owner fitness, non chiama direttamente D1 ed è disponibile soltanto dopo `consent-confirmed`; l'azione non parte automaticamente al mount o al login. Un risultato con checkpoint e replica verificati rimane soltanto una osservazione candidata; la consegna ambigua o fallita è mostrata come in attesa/errore e non diventa successo. Lo stato del componente è scoped alla generazione UID/epoch/revisione, quindi la sessione sostituita non può pubblicare il risultato precedente.
 
-**MUST (confine pubblico):** Con `config/public-fitness-cutover.json` in modalità `identity`, `src/main.tsx` monta `KindeAccountSessionProvider mode="identity"` (deriva `identityOnly: true`, `candidatePreparationEnabled: false`) e `App.tsx` monta `KindeAccountEntry identityOnly`. Il pulsante candidato non è visibile né eseguibile nella PWA pubblica. Restano obbligatori consenso/revoca/diritti, owner install, Vault lifecycle, integrazione gateway D1 e prove provider/browser prima di attivare un account fitness.
+**MUST (confine pubblico):** Con `config/public-fitness-cutover.json` in modalità `identity`, `src/main.tsx` monta `KindeAccountSessionProvider mode="identity"` (deriva `identityOnly: true`, `candidatePreparationEnabled: false`) e `App.tsx` monta `KindeAccountEntry identityOnly`. Il pulsante candidato non è visibile né eseguibile nella PWA pubblica. La modalità pubblica fitness usa i propri gate di consenso, vault, ammissione v2 e lifecycle; le prove reali restano distinte.
 
 ### Collegamento React Kinde → bootstrap D1 candidato (19/11/2026)
 
@@ -1181,7 +1147,7 @@ Rilegge account, ciphertext guest e consenso dopo tutte le attese.
 Restituisce solo un'osservazione; non emette ADK, scrive SQL, prepara
 batch, fa ACK, cancella il guest né trasferisce una grant al caller.
 Un batch già staged richiede recupero della ricevuta originale, non un
-secondo writer. Il percorso non è montato nella UI pubblica.
+secondo writer. Il gate di trasferimento fitness usa il preflight nel proprio boundary.
 
 ### CF-03 — preparazione batch D1 immutabile senza invio (candidato)
 
@@ -1196,7 +1162,7 @@ controllo CAS del marker guest dentro la transazione IndexedDB. Nessuna
 HTTP `commit`, ACK, cancellazione guest o apertura fitness. Dopo una
 risposta locale incerta, un `cloudflareDelivery` esistente richiede
 recupero della **ricevuta originale**, non la creazione di un nuovo batch.
-Il codice è candidato non montato nel frontend pubblico.
+Il gate di trasferimento usa questo staging senza attribuirgli successo di consegna.
 
 Il primo import richiede inoltre assenza di dot storici in **tutti** gli
 slot del ledger replica D1, inclusi quelli ritirati: `lastSeq=0` e
@@ -1241,7 +1207,7 @@ Un edit guest che corre durante HTTP può lasciare D1 e guest divergenti:
 l'account può essere ACKed, ma il risultato distingue esplicitamente la
 sorgente divergente. Mai purge, owner cutover o dichiarazione di migrazione
 completa; si conserva il guest e l'escrow anche dopo l'ACK. Il percorso
-resta candidato **non accessibile** nel frontend pubblico identity-only.
+non concede accesso agli editor senza finalizzazione verificata.
 
 Il testimone ACK conserva anche la tupla storica originale della replica
 (`slot`, `replicaId`, `generation`) ricevuta dal batch SHA-bound;
@@ -1270,7 +1236,7 @@ o permesso di purge e non congela gli editor guest concorrenti.
 Il readback dei prefissi multi-batch richiede inoltre
 `proveGuestKindeImportPrefix`, l'ACK locale autentico e controlli D1
 nuovi ad ogni invocazione. Gli account preesistenti restano esclusi dal
-percorso automatico. Il frontend resta `identityOnly`, fitness NO-GO.
+percorso automatico che aggiri il gesto di trasferimento esplicito.
 
 **Normalizzazione business della root:** la scansione ADK preserva i valori originali; il confronto verso il guest accetta soltanto due eccezioni verificate dal contratto: `legalConsent: null` nel documento root mentre la prova autorevole Kinde/D1 resta positiva e costante, e il piano nutrizionale vuoto `NutritionPlanningSchema.parse({})` oppure identico alla factory `NutritionPlanningSchema.parse(createDefaultNutritionPlanning())` al posto del sentinel `null` (o viceversa) quando nessuno dei due record ha `nutritionPlanningOrigin: user-edited`. Altri campi, piani personalizzati e metadati causali diversi falliscono chiusi. Non usare quest'equivalenza per tagliare dati senza un cutover transazionale.
 
@@ -1292,7 +1258,7 @@ un permesso di cutover o una prova Production. Guest ed escrow sono conservati.
 
 ## CF-03 — Prova del prefisso D1 dopo un ACK parziale (candidato, non montato)
 
-L'import guest multi-batch non è ancora montato nel frontend pubblico.
+L'import guest multi-batch è montato in modalità fitness; l'ACK parziale non completa il trasferimento.
 La catena candidata di staging durevole, receipt D1 e ACK del primo
 prefisso usa gli stessi boundary del motore di replica e può essere
 esercitata nei test sintetici senza attivare un writer pubblico.
@@ -1522,4 +1488,4 @@ La protezione contro la perdita dei cookie è verificata con fixture SQLite sint
 
 Il collegamento pubblico della schermata all'intero percorso guest→Kinde resta vietato finché non sarà eseguibile senza perdita: barriera durevole al vero boundary di commit guest (comprese seconde schede), stato riavviabile dopo refresh/offline/crash, progressi confermati soltanto da ricevute D1 autentiche, readback dell'intero inventario prima del successo. Un semplice overlay che nasconde gli editor non impedisce commit concorrenti e non è una misura di integrità. Nessuna cancellazione automatica guest; nessuna attivazione fitness Production senza C0–C5 e GO distinto C6. Test manuali pianificati con il product owner in Chrome su PC usando DevTools e dati sintetici dopo preflight tecnico.
 
-**SEC-3 integrato (backend privato distribuito, UI fitness non pubblica):** `/v1/consent/reaccept` richiede sessione verificata, CSRF, ammissione e terminale pari esatto. La risposta `reauthentication-required` invalida la vecchia sessione; non è una prova active. Lo status con nuova autenticazione riconcilia il witness indipendente, sotto lo stesso pin e con ammissione corrente. Le generazioni dispari successive possono essere revocate anche prima della promozione del witness (solo blocked). Il client candidato presenta una nuova accettazione esplicita, reautentica dopo il commit (refresh identity, nessun replay) e richiede preparazione esplicita del dispositivo prima di montare il nuovo fitness. Il marker della generazione successiva è pubblicato sotto il lock archivio soltanto dopo purge verificato, prima di rimuovere il marker di revoca. Il vecchio realm non può tornare scrivibile; un errore mantiene il blocco e permette ripresa esplicita. Il selettore pubblico resta identity-only.
+**SEC-3 integrato nel percorso fitness:** `/v1/consent/reaccept` richiede sessione verificata, CSRF, ammissione e terminale pari esatto. La risposta `reauthentication-required` invalida la vecchia sessione; non è una prova active. Lo status con nuova autenticazione riconcilia il witness indipendente, sotto lo stesso pin e con ammissione corrente. Le generazioni dispari successive possono essere revocate anche prima della promozione del witness (solo blocked). Il client candidato presenta una nuova accettazione esplicita, reautentica dopo il commit (refresh identity, nessun replay) e richiede preparazione esplicita del dispositivo prima di montare il nuovo fitness. Il marker della generazione successiva è pubblicato sotto il lock archivio soltanto dopo purge verificato, prima di rimuovere il marker di revoca. Il vecchio realm non può tornare scrivibile; un errore mantiene il blocco e permette ripresa esplicita. Il selettore pubblico fitness non sostituisce le prove di nuova generazione.

@@ -9,11 +9,11 @@
 
 Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/deviceBackupSnapshot.ts`, `src/lib/auth/kindeCandidatePortableBackup.ts`, `src/lib/backupDeviceRecovery.ts`, `src/lib/backupWorkoutRecovery.ts`, `src/lib/streamJsonImport.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
 
-**MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; la replica automatica dei dati business è il comportamento previsto per un account fitness autorizzato, **non una funzione pubblica già attiva** nel bootstrap Kinde identity-only. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
+**MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; la replica automatica dei dati business è prevista nel percorso fitness pubblico per account autorizzati; il collaudo effettivo resta distinto. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
 
 ## CF-08 — continuità, sicurezza e recuperabilità essenziale
 
-**Decisione PO 06/12/2026 — niente ripristino storico D1.** TheLogBook non supporta rollback storico dell'intero database né recupero storico selettivo per owner. Ritirare dal backlog replay post-bookmark, barriera globale dedicata al rollback e scalabilità del census storico; non implementare nuovamente senza decisione esplicita. Time Travel rimane una capacità/retention del provider, non un'operazione supportata o autorizzata. Restano obbligatori resilienza e disaster recovery essenziale adeguati al rischio, recuperabilità delle chiavi, registro indipendente deny/floor/cutoff e pin, revoca/cancellazione, integrità, journal/offline e portabilità volontaria. In caso di perdita o corruzione bloccare accessi/scritture non attestabili, preservare originali ed evidenze, riparare in avanti; non ricreare dati, chiavi, consensi, sessioni o ACK presunti. Prima del GO pubblico definire e verificare misure proporzionate di disponibilità e recupero (art. 32 GDPR, RPO/RTO e rischio residuo); nessuna promessa di recupero non dimostrato. Il rollback di codice compatibile non implica rollback dati. Nessuna cancellazione D1, dismissione Recovery, modifica provider o apertura fitness autorizzata.
+**Decisione PO 06/12/2026 — niente ripristino storico D1.** TheLogBook non supporta rollback storico dell'intero database né recupero storico selettivo per owner. Ritirare dal backlog replay post-bookmark, barriera globale dedicata al rollback e scalabilità del census storico; non implementare nuovamente senza decisione esplicita. Time Travel rimane una capacità/retention del provider, non un'operazione supportata o autorizzata. Restano obbligatori resilienza e disaster recovery essenziale adeguati al rischio, recuperabilità delle chiavi, registro indipendente deny/floor/cutoff e pin, revoca/cancellazione, integrità, journal/offline e portabilità volontaria. In caso di perdita o corruzione bloccare accessi/scritture non attestabili, preservare originali ed evidenze, riparare in avanti; non ricreare dati, chiavi, consensi, sessioni o ACK presunti. Per l'accettazione finale definire e verificare misure proporzionate di disponibilità e recupero (art. 32 GDPR, RPO/RTO e rischio residuo); nessuna promessa di recupero non dimostrato. Il rollback di codice compatibile non implica rollback dati. Nessuna cancellazione D1, dismissione Recovery, modifica provider o apertura fitness autorizzata.
 
 Il registro indipendente `RECOVERY_DB` non è una copia dei dati sanitari. Il candidato runtime verifica sessione, owner, consenso, generazione, floor/deny/cutoff sulle primarie, prima degli effetti sensibili e prima del successo. Il deny indipendente precede le transizioni che devono bloccare l'accesso secondo il contratto di erasure. Registro assente, sigillato, incoerente o non disponibile: fail-closed; mantenere il journal ritentabile, senza ACK fittizi. Nessuna riaccettazione automatica da immagini storiche. Il pin esterno e la continuità della generazione non danno atomicità cross-D1.
 
@@ -21,11 +21,11 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 
 ## Copertura e limiti dei percorsi
 
-**Ambito della tabella:** backup account e diritti usano i boundary candidati Worker/D1. L'export rights-only è distinto dal backup completo pre-revoca. Nessuno dei due è garantito nel pubblico identity-only; il guest può ottenere soltanto copie locali. L'export di prove o ricevute non dimostra un backup D1 ripristinabile.
+**Ambito della tabella:** backup account e diritti usano i boundary candidati Worker/D1. L'export rights-only è distinto dal backup completo pre-revoca. Sono disponibili nel percorso fitness secondo i guard rispettivi; il guest può ottenere soltanto copie locali. L'export di prove o ricevute non dimostra un backup D1 ripristinabile.
 
 | Percorso | Prova di completezza | Cosa non autorizza |
 |---|---|---|
-| Backup JSON account Kinde (candidato) | Scansione cifrata D1 completa e verificata, envelope locale riletto, journal pending ricomposto e copertura Schema 3 dichiarata | Non è uno snapshot atomico fra dispositivi né una funzione fitness pubblica già attiva |
+| Backup JSON account Kinde (candidato) | Scansione cifrata D1 completa e verificata, envelope locale riletto, journal pending ricomposto e copertura Schema 3 dichiarata | Non è uno snapshot atomico fra dispositivi né prova di recuperabilità fisica |
 | Recupero protetto con UI bloccata | Prove owner-scoped stabili; file marcato **parziale** | Non abilita hydration, upload o reimport automatico |
 | Export diritti dopo revoca Kinde (candidato) | Sessione e rights-only Worker, ADK esistente, verifica AEAD e checkpoint dei documenti **ancora disponibili** | Non riattiva fitness o sincronizzazione; non è un backup completo né ripristinabile; l'erasure può già aver rimosso documenti |
 | Import/restore business | Validazione lossless e commit con esito `SyncResult` | `local-pending` non è ACK cloud; witness grezzi non sono bozze portabili |
@@ -129,11 +129,7 @@ di conservare una pagina successiva; il controllo JSON finale resta necessario
 perché dati decifrati e metadati possono espandersi. Il superamento di uno
 dei due limiti rifiuta l'export intero, senza troncarlo.
 
-Il percorso resta **candidato non montato nel frontend pubblico**: prima di
-offrirlo in Impostazioni bisogna comporre i dati locali e la UX di consenso,
-proporre un backup facoltativo prima della revoca e verificare con browser
-e provider Production autorizzati tramite l'unico collaudo finale. Non aprire
-route fitness per il solo incremento: il service binding `D1_API` esiste già.
+Il percorso è montato nella gestione diritti account; resta distinta l'offerta del backup completo facoltativo prima della revoca. Verificare su browser e provider nel collaudo autorizzato, senza condizionare la revoca al backup.
 
 ## CF-05 — evidenze distinte prima della revoca Kinde (candidato 19/11/2026)
 
@@ -208,9 +204,7 @@ L'intero stato `UserData` risultante deve coincidere con i dati del
 backup, non soltanto superare la lettura Schema 3: altrimenti si blocca
 l'export senza generare un file dichiarato completo. La simulazione è
 in memoria, non esegue commit locale, ripristino di bozze o sync D1.
-È necessaria una successiva integrazione dell'importatore Kinde con
-journal durevole e conferme corrette, seguita da test restore su dispositivo
-pulito: il solo controllo non prova un recupero fisico o cloud. Le operazioni device e cloud non hanno
+L'importatore Kinde usa journal durevole e conferme distinte. Il controllo in memoria non prova un recupero fisico o cloud: collaudare il percorso di portabilità autorizzato. Le operazioni device e cloud non hanno
 un'unica transazione: la doppia lettura iniziale di IndexedDB/localStorage,
 seguita da un'ulteriore verifica dopo il caricamento asincrono del catalogo
 e la composizione del JSON, rileva corse osservabili senza promettere
@@ -220,8 +214,7 @@ il file è in sola lettura e non sincronizza né revoca dati.
 La separazione di `backupDeviceDraftSelection.ts` ha eliminato la
 dipendenza transitiva da `deviceStorage` nel parser
 `backup.ts`; il writer di restore conserva i suoi guard. La
-preparazione resta **non montata nell'interfaccia pubblica**, che rimane
-identity-only. Non pubblicare D1 API o promettere GO da questa prova.
+preparazione è disponibile nelle Impostazioni account nel percorso fitness, con i propri guard. Non promettere recuperabilità da questa prova.
 Un file JSON contiene dati sanitari leggibili: il salvataggio resta
 volontario e sotto custodia esplicita dell'utente; la preparazione non
 garantisce il click o la disponibilità della copia indipendente.

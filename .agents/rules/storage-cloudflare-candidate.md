@@ -18,7 +18,7 @@ l’account dell’archivio prima di sigillare un claim o una consegna, adottare
 una replica o sostituire un intento dopo un conflitto. Due account possono
 avere le stesse revisioni, lo stesso epoch e registri di replica equivalenti.
 
-## Checkpoint candidati CF-03/04
+## Contratti CF-03/04 per replica e recupero
 
 ### CF-04 — Proiezione delle scelte su snapshot autenticato (candidato 28/11/2026)
 
@@ -77,7 +77,7 @@ base causale, non creano nuovo slot/actor o writer, non richiedono ADK e non
 producono commit, ACK, eliminazioni o transfer di pending. La riapertura
 del vault deve restituirle identiche; ogni futura applicazione deve
 riconvalidare lo stato D1 corrente e il journal completo. SYNC-7D/7E
-restano aperti; il fitness pubblico rimane identity-only.
+restano da accettare sul percorso effettivo.
 
 ### CF-04 — Copia durevole delle versioni concorrenti (candidato 28/11/2026)
 
@@ -149,7 +149,7 @@ confronto precede l'acquisizione ADK e viene ripetuto nel boundary
 receipt-only prima della lettura remota o dell'ACK. Un nuovo login dello
 stesso UID non adotta intenti sigillati sotto un epoch precedente.
 Questa capacità non trasferisce pending mai inviate né risolve conflitti
-SYNC-7D/7E e non è montata nel fitness pubblico `identityOnly`.
+SYNC-7D/7E; il controllo è disponibile nella gestione account autorizzata.
 
 La diagnosi offline distingue `transition-pending` con `sealed-delivery`
 dalle richieste `replica-management` (claim, ritiro e annullamento).
@@ -169,8 +169,7 @@ all'operazione. L'interfaccia mostra solo conteggi aggregati e motivi di
 blocco: una baseline invariata è provvisoria, un possibile ACK perso non è
 un recupero, e zero sovrapposizioni non prova l'indipendenza semantica.
 Errore o chiave assente non vengono rappresentati come cloud vuoto.
-L'azione non è nel login pubblico `identityOnly`, non monta il fitness
-account e non crea replica, journal, ricevuta né ACK. SYNC-7D/7E restano aperti.
+L'azione è di sola ispezione nella gestione account; non apre il realm fitness e non crea replica, journal, ricevuta né ACK. SYNC-7D/7E restano aperti.
 
 Il wrapper candidato `inspectKindeCandidateRetiredReplicaWithExistingKey()`
 ottiene ora una ADK effimera esclusivamente da
@@ -181,7 +180,7 @@ una chiave mancante fallisce senza creare un record o issuance. Il client
 mantiene il purpose separato da `sync` e `rights-export`, conserva l'ADK
 solo per il preflight e azzera il buffer anche in errore. Sessione,
 ricevuta legale e owner locale sono ricontrollati intorno alla lettura.
-Il wrapper non è montato in UI né nel frontend pubblico; non autorizza
+Il wrapper è usato dalla gestione replica; non autorizza
 claim, nuovo actor, delivery, hydration o ACK e non completa SYNC-7D/7E.
 
 `inspectKindeCandidateRetiredReplicaPreflight()` collega l'osservazione
@@ -303,8 +302,7 @@ streaming. La proposta storica non è una prova di freschezza futura: il
 successivo writer **MUST** verificare nuovamente receipt primaria, clock,
 owner/consenso/epoch, snapshot AEAD completo, decisioni locali e CAS prima
 di acquisire membership, produrre una nuova sequenza o scrivere in D1.
-La modalità pubblica `identityOnly` non espone questa azione; nessun
-trasferimento reale né ACK è stato implementato, SYNC-7D/7E restano aperti.
+La proposta sigillata non trasferisce dati né attesta ACK; SYNC-7D/7E richiedono il successivo handoff causale e collaudo.
 
 **Handoff causale candidato v2.789.0:** dopo una proposta
 `retiredReplicaTransferDraft` sigillata e intatta, una nuova richiesta di
@@ -353,8 +351,7 @@ attiva e replica ritirata/sostituita/scaduta o mancante. L'UI candidata
 segnala i pending non ACKati senza esporre contenuti salute. Non crea vault,
 non acquisisce ADK, non invia commit/claim, non modifica IndexedDB e non
 autorizza un replay: una lettura di membership non prova il contenuto del
-cloud né la riconciliazione dei conflitti. Non estendere questo responso
-al fitness pubblico; un recupero causale esplicito SYNC-7D/7E resta aperto.
+cloud né la riconciliazione dei conflitti. Non interpretare il responso come grant fitness; il recupero causale esplicito SYNC-7D/7E resta da accettare.
 
 Prima di sigillare una nuova richiesta D1, `stageCloudflareReplicaClaim()`
 rifiuta un archivio che possiede sia una replica precedente sia operazioni
@@ -487,11 +484,11 @@ La presenza di binding `D1_API`, schema e componenti di replica non autorizza da
 - **MUST (retirement D1 candidato):** prima di `replica/retire`, `stageCloudflareReplicaRetirement()` salva nell'owner-vault il mutationId, consenso, epoch e target incarnation immutabili. `resumeCloudflareReplicaRetirement()` riusa la stessa richiesta per recuperare il lost ACK; anche con ricevuta corrente deve osservare due controlli remoti coerenti e uno slot `retired` corrispondente prima di eliminare l'intento nella transazione IndexedDB, senza ACK di business journal. La ricevuta storica autenticata alla richiesta può autorizzare soltanto la chiusura dell'intento di retirement se **due letture remote identiche** confermano ancora la medesima generazione `retired`, stesso stato receipt (lastSeq/lease/checkpoint), consenso/epoch invariati e revisione non precedente alla ricevuta: un aumento indipendente della revisione non invalida di per sé un retirement già riuscito. Una receipt storica e due controlli identici che provano una generazione successiva con replicaId diverso autorizzano soltanto `superseded` (chiusura intento, nessun ACK/GC); riuso alla stessa generazione, controllo instabile o consenso cambiato preservano l'intento; il retry **staged** con nuova mutation dopo CAS 409 è ammesso soltanto quando la query primaria congiunta su revisione/ledger prova `not-committed` e la stessa generazione originale è ancora `active`, due control identici e consenso/epoch invariati: nel percorso automatico il lease deve essere scaduto oltre 5 minuti; nel percorso esplicito (candidato 0019) il registro deve attestare owner e testimone confermato `lastSeq/checkpointAtMs/leaseUntilMs` immutati. L'update IndexedDB MUST sostituire l'esatto intento dopo il fence sessione, senza ACK journal. Staging/resume MUST impedire il ritiro della replica locale corrente, che potrebbe ancora possedere journal da inviare. Esiti incerti, lease rinnovati e slot riutilizzati conservano la mutation originale. Mai dedurre un ACK business o una prova di GC da tale chiusura. Staging delivery, claim e retirement sono mutuamente esclusivi; senza Auth/consenso live validati il percorso resta solo candidato.
 - **MUST:** i DTO Protocol 3 pubblici e l'HTTP `replica` contengono **solo** `slot`, `replicaId`, `generation`; non usare lo spread dell'identità locale completa (porta `leaseUntilMs`, `checkpointAtMs`) per costruire `_sync.writer` o il payload Zod. TypeScript `Pick` non elimina campi a runtime. Test di regressione reale obbligatorio con `ReplicaIdentity` completo.
 - **MUST:** una scansione account completa include root e tutti i mesi con paginazione bounded e revisione/fence uguale a ogni pagina. Un cambio concorrente causa restart/fail-closed, mai hydration parziale. Ogni envelope deve essere aperto con ADK/UID/path e autenticato **prima** che uno snapshot sia considerato idoneo al merge; la sola `_sync` pubblica non basta.
-- **MUST (Cloudflare Auth/D1 candidate, branch #1083):** il digest del token di sessione proviene esclusivamente dal service binding privato `AUTH_GATE` e viene ricontrollato dalla D1 nella stessa transazione che legge snapshot/receipt/repliche o scrive documenti e membership. `withSession('first-primary')` non sostituisce il predicato Auth; scadenza, logout, cambio Auth epoch, account disabilitato e assenza della prova di consenso iniziale corrente devono impedire l'accesso se precedono lo snapshot SQL. Il predicato riusa il vincolo di revisione 1 del gate corrente; prima di introdurre riaccettazioni future entrambi devono evolvere insieme. Batch di lettura compositi coerenti; nessun ACK restituito dopo prova di accesso fallita. Le risposte già prodotte prima del logout sono eventi precedenti, non prova di futura autorizzazione. Questa è una **modifica candidata non distribuita**, non una certificazione Cloudflare o un nuovo formato.
+- **MUST (Cloudflare Auth/D1 candidate, branch #1083):** il digest del token di sessione proviene esclusivamente dal service binding privato `AUTH_GATE` e viene ricontrollato dalla D1 nella stessa transazione che legge snapshot/receipt/repliche o scrive documenti e membership. `withSession('first-primary')` non sostituisce il predicato Auth; scadenza, logout, cambio Auth epoch, account disabilitato e assenza della prova di consenso iniziale corrente devono impedire l'accesso se precedono lo snapshot SQL. Il predicato verifica la revisione dispari corrente con prova di consenso e generazione coerenti; SEC-3 gestisce riaccettazioni monotone. Non ripristinare il vincolo fisso a revisione 1. Batch di lettura compositi coerenti; nessun ACK restituito dopo prova di accesso fallita. Le risposte già prodotte prima del logout sono eventi precedenti, non prova di futura autorizzazione. La prova del contratto SQL non certifica runtime Cloudflare o un nuovo formato.
 - **MUST:** il client ottiene il registro `POST /v1/sync/control` come snapshot autorevole. La sua revisione/epoch/consenso devono coincidere con la lettura di tutti i documenti che alimentano il merge; `stableFrontierFromControl()` usa **solo** checkpoint delle repliche attive. Il CAS server controlla nuovamente revisione, owner, consenso, epoch e identità. Le mutation `replica/claim` e `replica/retire` candidate avanzano ora la stessa revisione del registro nella transazione D1 con ricevuta e trigger CAS, impedendo scan parziali validi con un vecchio frontier. L'ID di mutation/intent e il risultato devono essere durevoli e riutilizzati dopo timeout: una risposta persa non è una prova di mancata registrazione. La ricevuta storica di claim/retire può essere ricercata anche dopo revisioni successive dello stesso account/epoch, ma `reconciliationRequired` **non è un grant attuale**: il client riceve un errore tipizzato e può rivalutare il claim esclusivamente con full scan AEAD e clock staged invariato più doppia lettura del registro per la stessa replica attiva; per retirement deve dimostrare la corrispondente replica ancora ritirata. Quando queste prove mancano non eliminare l'intento né inventare ACK. **Solo per un 409 claim o retirement** si può ristadiare una nuova mutationId dopo una risposta autorevole `not-committed`: la stessa query SQL sulla **primaria** deve osservare insieme nessuna receipt della mutation originale e una revisione corrente maggiore di quella attesa (CAS antico quindi definitivamente impossibile). Prima di sostituire nel vault l'intento originale il client MUST verificare medesimo consent/epoch, revisione della prova, due controlli identici e mutationId/replica/sessione dentro l'update IndexedDB. Per il **claim** è obbligatoria anche una nuova scansione AEAD completa della revisione attuale; per il **retirement** serve invece la replica originale ancora attiva e non coincidente col writer locale; per quello automatico lease scaduto oltre lo skew, per quello esplicito testimone confermato invariato. Il nuovo intento `retry-staged` MUST essere persistito prima di mandare il nuovo body, preservando il journal; `committed`/`inconclusive`/errori non autorizzano un rebase. La prova non è conferita dal solo 409, da un clock pubblico o da una lettura su replica D1 eventualmente in ritardo. Claim/retirement storicamente committati ma con membership non più riconciliabile richiedono ulteriori flussi distinti; il semplice 409 non è una prova di non-commit. Il server verifica il checkpoint clock contro il join degli `_sync.clock` pubblici in D1, ma questa prova **non sostituisce** la scansione completa AEAD e il fence IndexedDB che il client deve completare prima di adottare la replica.
 - **MUST (audit Protocol 3):** `_sync.writer.seq` attesta l'**ultima sequenza del batch**, ma `_sync.clock[writer.slot]` di un singolo documento può essere inferiore se quel documento è stato toccato da una sequenza precedente. Richiedere che ogni documento abbia la sequenza globale falsificherebbe la prova causale e rifiuterebbe batch legittimi. Verificare che il dot dell'actor nel documento sia positivo **e non superi `writer.seq`**, senza fabbricare clock: regressioni con journal reale root+mese e sequenze distinte. Il body HTTP complessivo deve poter contenere gli otto envelope da 950 KB ciascuno, ma questa compatibilità del contratto **non prova** che parsing/hashing sotto 10 ms CPU del Worker Free sia sostenibile: serve misura provider prima del GO.
 - **MUST:** snapshot iniziale, checkpoint e server CAS rispettano owner/session epoch, consenso, slot/generation/lease, causal metadata, size limit e max 8 documenti per write. D1 `batch()`/trigger deve abortire le scritture concorrenti senza no-op; non spostare il semantic merge (che richiede ADK) dentro il Worker.
-- **Stato tecnico non dimostrato:** Auth Cloudflare privata, provisioning degli account e dei consensi, adozione locale dei checkpoint/retirement, **attivazione del candidato journal/ACK nel runtime con Auth/ADK reali**, ed erasure restano da completare. Il confine staged-and-resume è testabile in isolamento ma non costituisce una sincronizzazione PWA deployata. Claim/retire su fixture SQLite non provano una registrazione utilizzabile sulla PWA né D1 remoto. Il controllo del frontier pubblico non prova la decrittazione completa da parte del client. I test SQLite simulati e la CI non provano D1 remoto, CPU Free, quote, backup o Production; i requisiti di CF-00/03/04/05/06/08/09 restano aperti.
+- **Collaudo residuo:** Auth, consenso, replica/journal/ACK e erasure sono integrati nel percorso fitness; non dedurre l'esecuzione effettiva da codice o fixture. Verificare D1 reale, CPU/quote Free, multi-device e recuperabilità essenziale secondo #1063. Frontier pubblico non prova decrittazione AEAD.
 
 ## Integrazioni supplementari candidate
 
