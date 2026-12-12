@@ -48,24 +48,19 @@ const control: CloudReplicaControlSnapshot = {
 const checkpoint: AuthenticatedCloudflareCheckpoint = {
     revision: 0, fenceEpoch: 1, consentRevision: 1, documents: new Map(),
 };
-const response = (body: unknown) => Response.json(body, {
-    headers: { 'Cache-Control': 'no-store' },
-});
-
-function server(options: { consent?: () => Record<string, unknown>; session?: () => Record<string, unknown> } = {}) {
-    const send = vi.fn<typeof fetch>().mockImplementation(async (path) => {
-        if (path === '/api/auth/session') return response(options.session?.() ?? {
-            authenticated: true, emailVerified: true, ...original,
-        });
-        if (path === '/v1/consent/status') return response(options.consent?.() ?? {
+function server(options: { consent?: () => Record<string, unknown> } = {}) {
+    return vi.fn<typeof fetch>().mockImplementation(async path => {
+        if (path !== '/v1/consent/status') throw new Error('Unexpected request: ' + String(path));
+        const now = Date.now();
+        const consent = options.consent?.() ?? {
             uid: UID, status: 'active', revision: 1, fenceEpoch: 1,
             acceptedAt: receipt.acceptedAt, privacyVersion: receipt.privacyVersion,
-            observedAtMs: Date.parse(receipt.acceptedAt),
             termsVersion: receipt.termsVersion,
+        };
+        return Response.json({ ...consent, observedAtMs: now }, {
+            headers: { 'Cache-Control': 'no-store', 'X-Logbook-Session-Expires-At-Ms': String(now + 60_000) },
         });
-        throw new Error('Unexpected request: ' + String(path));
     });
-    return send;
 }
 const cookie = () => '__Host-logbook_csrf=' + CSRF;
 const claim = (send: typeof fetch, cookies = cookie, stillCurrent = () => true) =>
@@ -113,9 +108,9 @@ describe('Kinde candidate membership orchestration (not mounted in the PWA)', ()
         const key = await adapters.cloudKey.mock.results[0].value as Uint8Array;
         expect(key.every(byte => byte === 0)).toBe(true);
         expect(send.mock.calls.map(([path]) => path)).toEqual([
-            '/api/auth/session', '/v1/consent/status', '/api/auth/session',
-            '/api/auth/session', '/v1/consent/status', '/api/auth/session',
-            '/api/auth/session', '/v1/consent/status', '/api/auth/session',
+            '/v1/consent/status',
+            '/v1/consent/status',
+            '/v1/consent/status',
         ]);
     });
 
@@ -188,7 +183,6 @@ describe('Kinde candidate membership orchestration (not mounted in the PWA)', ()
             consentReads += 1;
             return { uid: UID, status: 'active', revision: 1, fenceEpoch: 1,
                 privacyVersion: receipt.privacyVersion, termsVersion: receipt.termsVersion,
-                observedAtMs: Date.parse('2026-11-16T00:00:00.000Z'),
                 acceptedAt: consentReads === 1
                     ? receipt.acceptedAt : '2026-11-16T00:00:00.000Z' };
         } });

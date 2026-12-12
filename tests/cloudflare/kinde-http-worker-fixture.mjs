@@ -48,6 +48,7 @@ class DB {
   }
 }
 
+/** @param {{ publicFitness?: boolean, authGateBudget?: number }} [options] */
 export async function fixture({ publicFitness = false, authGateBudget } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
