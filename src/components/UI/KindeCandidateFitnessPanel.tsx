@@ -124,11 +124,11 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                                 items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
                             <div id={`${trainingId}-panel-session`} role="tabpanel" aria-labelledby={`${trainingId}-tab-session`}
                                 style={{ display: phase === 'ready' && trainingTab === 'session' ? 'block' : 'none' }}>
-                                <KindeCandidateWorkout realm={realm} />
+                                <KindeCandidateWorkout realm={realm} onNavigateToPlanning={() => setTrainingTab('planning')} />
                             </div>
                             {phase === 'ready' && <>
                                 <div id={`${trainingId}-panel-planning`} role="tabpanel" aria-labelledby={`${trainingId}-tab-planning`}
-                                    style={{ display: trainingTab === 'planning' ? 'block' : 'none' }}><KindeCandidateTrainingCycles realm={realm} /></div>
+                                    style={{ display: trainingTab === 'planning' ? 'block' : 'none' }}><KindeCandidateTrainingCycles realm={realm} onOpenSession={() => setTrainingTab('session')} /></div>
                                 <div id={`${trainingId}-panel-routines`} role="tabpanel" aria-labelledby={`${trainingId}-tab-routines`}
                                     style={{ display: trainingTab === 'routines' ? 'block' : 'none' }}><KindeCandidateRoutines realm={realm} /></div>
                                 <div id={`${trainingId}-panel-exercises`} role="tabpanel" aria-labelledby={`${trainingId}-tab-exercises`}

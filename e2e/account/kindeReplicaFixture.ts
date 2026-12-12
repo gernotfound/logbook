@@ -57,6 +57,11 @@ async function compileClient(kind: ClientKind): Promise<ClientBundle> {
         configFile: false, envDir: false, publicDir: false, logLevel: 'error',
         define: {
             __APP_VERSION__: JSON.stringify('kinde-e2e-fixture'),
+            // Shared production Settings renders release metadata even in an
+            // isolated fixture build that intentionally skips vite.config.ts.
+            __BUILD_HASH__: JSON.stringify('fixture'),
+            __BUILD_SHA__: JSON.stringify('0'.repeat(40)),
+            __BUILD_TIME__: JSON.stringify('2026-01-01T00:00:00.000Z'),
             'process.env.NODE_ENV': JSON.stringify('production'),
         },
         build: {

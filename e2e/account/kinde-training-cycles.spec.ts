@@ -31,6 +31,8 @@ test('recovers a Kinde cycle draft after reload and edits the same active cycle 
         await cycles.getByRole('button', { name: 'Salva ciclo', exact: true }).click();
         const original = cycles.getByRole('article').filter({ hasText: 'Ciclo in bozza' });
         await expect(original.getByText('Ciclo attivo', { exact: true })).toBeVisible();
+        await expect(original.getByLabel('Metriche ciclo attivo')).toBeVisible();
+        await expect(original.getByRole('progressbar', { name: 'Avanzamento del periodo del ciclo' })).toBeVisible();
         await expect.poll(receipts).toBe(before + 1);
         const current = () => second.evaluate(async () => {
             const data = (await window.kindeReplicaFixture!.refresh()).data;
@@ -96,7 +98,10 @@ test('reads and switches the active Kinde cycle with a verified second-device re
         const readActive = () => second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.activeCycleId);
         expect(await readActive()).toBe('cycles-new');
 
-        await newCycle.getByRole('button', { name: /Seconda fase/ }).click();
+        await expect(newCycle.getByLabel('Metriche ciclo attivo')).toBeVisible();
+        await newCycle.getByRole('button', { name: 'Apri sessione' }).click();
+        await expect(first.getByRole('tab', { name: 'Sessione' })).toHaveAttribute('aria-selected', 'true');
+        await first.getByRole('tab', { name: 'Pianificazione' }).click();
         const deactivate = newCycle.getByRole('button', { name: 'Disattiva ciclo' });
         const confirmation = first.getByRole('alertdialog', { name: 'Conferma' });
         await deactivate.click();

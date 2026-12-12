@@ -24,7 +24,7 @@ type Editor = {
     edit: KindeWorkoutEdit;
 };
 
-export function KindeCandidateWorkout({ realm }: { realm: Realm }) {
+export function KindeCandidateWorkout({ realm, onNavigateToPlanning }: { realm: Realm; onNavigateToPlanning?: () => void }) {
     const [editor, setEditor] = useState<Editor | null>(null);
     const active = useRef<Editor | null>(null);
     const inFlight = useRef(false);
@@ -173,7 +173,6 @@ export function KindeCandidateWorkout({ realm }: { realm: Realm }) {
     };
 
     return <section className="training-sub-view active" aria-label="Allenamento account">
-        <h2>Allenamento</h2>
         {error && <p role="alert">{error}</p>}
         {!current || !workout ? <>
             {data.activeWorkout && <p>In corso: {data.activeWorkout.routineName || 'Allenamento libero'}</p>}
@@ -183,6 +182,7 @@ export function KindeCandidateWorkout({ realm }: { realm: Realm }) {
             </button>
             {!data.activeWorkout && <TrainingSessionSetupView activeCycle={activeCycle}
                 routines={data.routines ?? []} history={data.history ?? []}
+                onNavigateToPlanning={onNavigateToPlanning}
                 startWorkout={(routineId, cycle) => run(() => enter({ kind: 'routine', routineId, cycleId: cycle?.cycleId }),
                     'Impossibile preparare la scheda. Verifica il ciclo o la bozza esistente.')}
                 startFreeWorkout={() => run(() => enter({ kind: 'free' }),

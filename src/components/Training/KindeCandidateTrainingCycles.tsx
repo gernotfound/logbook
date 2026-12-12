@@ -1,23 +1,27 @@
 import { useRef, useState } from 'react';
+import { Copy, Pencil, Trash2 } from 'lucide-react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { KindeCycleDraft } from '../../lib/auth/kindeCandidateCycleDraft';
 import type { DomainOperation } from '../../lib/sync/domainOperations';
 import { generateId } from '../../lib/utils/date';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { TrainingCycle } from '../../types';
-import { CycleCard } from './planning/CycleCard';
+import { TrainingPlanningOverview } from './planning/TrainingPlanningOverview';
+import type { ContextMenuItem } from '../UI/ContextMenu';
 import { CycleEditor } from './planning/CycleEditor';
 import './planning/planning-redesign.css';
 
-export function KindeCandidateTrainingCycles({ realm }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle> }) {
+export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle>; onOpenSession?: () => void }) {
     const pending = useRef(false);
     const [editor, setEditor] = useState<{ draft: KindeCycleDraft; isCurrent: () => boolean } | null>(null);
     const [opening, setOpening] = useState(false);
     const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
     if (realm.state.phase !== 'ready') return null;
-    const { trainingCycles = [], routines = [], library = [], history = [], activeCycleId = null } = realm.state.snapshot.data;
+    const { trainingCycles = [], routines = [], library = [], history = [], activeWorkout, activeCycleId = null } = realm.state.snapshot.data;
 
+    const activeCycle = trainingCycles.find(cycle => cycle.id === activeCycleId) ?? null;
+    const inactiveCycles = trainingCycles.filter(cycle => cycle.id !== activeCycleId);
     const open = async (id?: string) => {
         if (pending.current || editor) return;
         const witness = realm.captureEditWitness();
@@ -28,6 +32,7 @@ export function KindeCandidateTrainingCycles({ realm }: { realm: ReturnType<type
             const draft = await realm.openCycleDraft(id);
             if (!witness.isCurrent()) { draft.close(); return; }
             setEditor({ draft, isCurrent: witness.isCurrent });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch {
             if (witness.isCurrent()) await showAlert('Impossibile aprire il ciclo. Usa “Nuovo o riprendi ciclo” per verificare la bozza.');
         } finally {
@@ -57,6 +62,7 @@ export function KindeCandidateTrainingCycles({ realm }: { realm: ReturnType<type
         const witness = realm.captureEditWitness();
         if (!witness?.isCurrent()) return;
         pending.current = true;
+        setOpening(true);
         try {
             if (confirmation && !(await showConfirm(confirmation))) return;
             if (!witness.isCurrent()) return;
@@ -65,6 +71,7 @@ export function KindeCandidateTrainingCycles({ realm }: { realm: ReturnType<type
             if (witness.isCurrent()) await showAlert(errorMessage);
         } finally {
             pending.current = false;
+            setOpening(false);
         }
     };
 
@@ -90,9 +97,9 @@ export function KindeCandidateTrainingCycles({ realm }: { realm: ReturnType<type
         const status = submitted
             ? 'Salvataggio già tentato. Verifica l’archivio prima di eliminare la bozza.'
             : stale ? 'Il ciclo originale è cambiato o è stato eliminato. La bozza resta disponibile per la verifica.' : undefined;
-        return <section className="planning-page planning-cycle-archive" aria-label="Cicli di allenamento account">
+        return <section className="planning-page" aria-label="Cicli di allenamento account">
             <CycleEditor initialCycle={cycle} routines={routines} library={library}
-                hasRecordedSessions={cycle !== null && history.some(session => session.cycleId === cycle.id)}
+                hasRecordedSessions={cycle !== null && (history.some(session => session.cycleId === cycle.id) || activeWorkout?.cycleId === cycle.id)}
                 onCancel={close} onDiscardDraft={() => { void discard(); }} draftStatus={status}
                 draft={{
                     values,
@@ -116,25 +123,26 @@ export function KindeCandidateTrainingCycles({ realm }: { realm: ReturnType<type
         </section>;
     }
 
+    const activeMenuItems: ContextMenuItem[] = activeCycle ? [
+        { id: 'edit-active-cycle', label: 'Modifica', icon: <Pencil size={16} />, disabled: opening, onClick: () => { void open(activeCycle.id); } },
+        { id: 'duplicate-active-cycle', label: 'Duplica', icon: <Copy size={16} />, disabled: opening, onClick: () => { void duplicate(activeCycle); } },
+        { id: 'delete-active-cycle', label: 'Elimina', icon: <Trash2 size={16} />, variant: 'danger', disabled: opening, onClick: () => { void remove(activeCycle); } },
+    ] : [];
+
     return (
-        <section className="planning-page planning-cycle-archive" aria-label="Cicli di allenamento account">
-            <header className="planning-section-head">
-                <h2>I tuoi cicli</h2>
-                <button type="button" className="btn btn-primary" disabled={opening}
-                    onClick={() => { void open(); }}>Nuovo o riprendi ciclo</button>
+        <section className="planning-page" aria-label="Cicli di allenamento account">
+            <header className="planning-page-header">
+                <h1>Pianificazione</h1>
+                <button type="button" className="planning-create-button" disabled={opening}
+                    aria-label="Nuovo o riprendi ciclo" onClick={() => { void open(); }}>+ Crea / riprendi</button>
             </header>
-            {trainingCycles.length === 0 ? (
-                <p className="planning-empty-inline">Nessun ciclo salvato.</p>
-            ) : (
-                <div className="planning-cycle-list">
-                    {trainingCycles.map(cycle => (
-                        <CycleCard key={cycle.id} cycle={cycle} isActive={cycle.id === activeCycleId} routines={routines}
-                            onSetActive={id => changeActiveCycle(id, false)}
-                            onDeactivate={id => changeActiveCycle(id, true)}
-                            onEdit={cycle => open(cycle.id)} onDuplicate={duplicate} onDelete={remove} />
-                    ))}
-                </div>
-            )}
+            <TrainingPlanningOverview activeCycle={activeCycle} inactiveCycles={inactiveCycles}
+                trainingCycles={trainingCycles} routines={routines} library={library} history={history}
+                activeMenuItems={activeMenuItems} activeMutationPending={opening} onOpenSession={onOpenSession}
+                onDeactivateActive={() => { if (activeCycle) void changeActiveCycle(activeCycle.id, true); }}
+                handleSetActiveCycle={id => changeActiveCycle(id, false)}
+                handleDeactivateCycle={id => changeActiveCycle(id, true)}
+                handleEditCycle={cycle => open(cycle.id)} handleDuplicateCycle={duplicate} handleDeleteCycle={remove} />
         </section>
     );
 }
