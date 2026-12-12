@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import gate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
 import apiWorker from '../../cloudflare/api/worker.mjs';
-import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
 import { BODY_LIMIT_BYTES } from '../../cloudflare/api/replica-contracts.mjs';
 
 const ORIGIN = 'https://app.example.invalid';
@@ -133,6 +133,42 @@ void test('route policy covers the exact trusted D1 surface with independent aut
       assert.equal(candidateApiRoutePolicy(unknown), null, unknown);
       assert.equal((await status(env, { route: unknown, csrfValue: csrf })).status, 403, unknown);
     }
+  } finally { sqlite.close(); }
+});
+
+void test('public status, snapshot and receipt traffic charge separate session budgets without exempting any phase', async () => {
+  const { sqlite, env, metrics } = await fixture();
+  const hash = await hashSessionSecret(token);
+  let charged;
+  const configured = {
+    ...env, CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
+    API_RATE_LIMITER: { async limit({ key }) { charged = key; return { success: false }; } },
+  };
+  const blocked = async (request, bucket, environment = configured) => {
+    charged = undefined;
+    const response = await gate.fetch(request, environment);
+    assert.equal(response.status, 429);
+    assert.equal(charged, bucket + ':' + hash);
+    assert.deepEqual(await response.json(), { error: 'rate-limited' });
+  };
+  try {
+    await blocked(makeRequest({ route: '/v1/consent/status' }), 'status');
+    const routes = [
+      ['/v1/sync/control', 'sync-read'], ['/v1/sync/read', 'sync-read'], ['/v1/sync/scan', 'sync-read'],
+      ['/v1/sync/receipt', 'sync-receipt'], ['/v1/sync/commit', 'sync'], ['/v1/sync/commit/status', 'sync'],
+      ['/v1/sync/replica/claim', 'sync'], ['/v1/cloud-key/sync', 'sync'], ['/v1/consent/initial', 'sync'],
+    ];
+    for (const [route, bucket] of routes) {
+      const authorize = makeRequest({ route, csrfValue: csrf });
+      authorize.headers.set('x-logbook-private-initial-pilot', PUBLIC_FITNESS_RECHECK_VALUE);
+      await blocked(authorize, bucket);
+      await blocked(makeRequest({ route, csrfValue: csrf,
+        url: 'https://auth-gate.internal' + PUBLIC_FITNESS_ATTESTATION_PATH }), bucket);
+    }
+    await blocked(makeRequest({ route: '/v1/consent/withdraw', csrfValue: csrf }), 'sync');
+    await blocked(makeRequest({ route: '/v1/consent/status' }), 'sync',
+      { ...configured, CF07_PUBLIC_FITNESS_ACCESS: undefined });
+    assert.equal(metrics().reads, 0, 'quota denial still occurs before application and Recovery reads');
   } finally { sqlite.close(); }
 });
 

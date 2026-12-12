@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
-    readKindeCandidateAccess, type KindeCandidateAccess,
+    readPinnedKindeFitnessAccess, type KindeCandidateAccess,
 } from '../auth/kindeCandidateClient';
 import { hydrateKindeCandidateArchive } from './kindeCandidateArchiveHydration';
 import { deliverKindeCandidateJournal } from './kindeCandidateJournalBridge';
@@ -56,8 +56,8 @@ export async function prepareKindeCandidateOwner({
         && isKindeAccountLocalFitnessClear(owner, principal.healthConsentRevision);
     const requireCurrent = () => { if (!current()) throw new KindeCandidateBoundaryError(); };
     requireCurrent();
-    const request = { send, stillCurrent: current, browserCookies };
-    const first = await readKindeCandidateAccess(request);
+    const request = { expected: principal, send, stillCurrent: current, browserCookies };
+    const first = await readPinnedKindeFitnessAccess(request);
     verifyAccess(first, principal);
     requireCurrent();
 
@@ -69,8 +69,8 @@ export async function prepareKindeCandidateOwner({
     let ready = false;
     try {
         if (!scoped()) throw new KindeCandidateBoundaryError();
-        const pinnedRequest = { send, stillCurrent: scoped, browserCookies };
-        const afterProvision = await readKindeCandidateAccess(pinnedRequest);
+        const pinnedRequest = { ...request, stillCurrent: scoped };
+        const afterProvision = await readPinnedKindeFitnessAccess(pinnedRequest);
         verifyAccess(afterProvision, principal, first.legalConsent);
 
         const hydrate = () => hydrateKindeCandidateArchive({
@@ -121,7 +121,7 @@ export async function prepareKindeCandidateOwner({
         if ((recovering || transferring) && (replicaOutcome === 'adopted' || replicaOutcome === 'already-active')) {
             hydrated = await hydrate();
         }
-        const final = await readKindeCandidateAccess(pinnedRequest);
+        const final = await readPinnedKindeFitnessAccess(pinnedRequest);
         verifyAccess(final, principal, first.legalConsent);
         if (!scoped()) throw new KindeCandidateBoundaryError();
         const checkpointRevision = hydrated?.checkpointRevision ?? null;

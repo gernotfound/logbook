@@ -86,7 +86,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                 const client = browser(fixture);
                 let blockReadiness = false;
                 const send: typeof fetch = async (input, init) => {
-                    if (blockReadiness && String(input) === '/api/auth/session') {
+                    if (blockReadiness && String(input) === '/v1/consent/status') {
                         throw new TypeError('synthetic readback failure');
                     }
                     const response = await client.send(input, init);
@@ -132,7 +132,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             const client = browser(fixture);
             let receiptRead = false;
             const send: typeof fetch = async (input, init) => {
-                if (receiptRead && String(input) === '/api/auth/session') client.rotate();
+                if (receiptRead && String(input) === '/v1/consent/status') client.rotate();
                 const response = await client.send(input, init);
                 if (String(input) === '/v1/sync/receipt' && response.ok) receiptRead = true;
                 return response;

@@ -221,6 +221,42 @@ function consentState(value: unknown, owner: CandidatePrincipal): KindeCandidate
     throw new KindeCandidateBoundaryError();
 }
 
+function readSessionDeadline(
+    body: unknown, headers: Headers, requestWallMs: number, requestMonotonicMs: number,
+): KindeSessionDeadline | undefined {
+    if (!record(body) || !revision(body.observedAtMs, 1)) return undefined;
+    const expires = headers.get(SESSION_EXPIRY_HEADER);
+    const expiresAtMs = expires !== null && /^[1-9]\d{0,15}$/.test(expires) ? Number(expires) : 0;
+    const deadline = { observedAtMs: body.observedAtMs, expiresAtMs, requestWallMs, requestMonotonicMs };
+    return isKindeSessionDeadlineCurrent(deadline) ? deadline : undefined;
+}
+
+/**
+ * Revalidate a known fitness owner with a single trusted consent read.
+ * The Worker supplies a deadline only for the current authenticated,
+ * email-verified and CSRF-bound session with the current legal versions.
+ */
+export async function readPinnedKindeFitnessAccess({
+    expected, send = fetch, stillCurrent, browserCookies = () => document.cookie,
+}: {
+    expected: Readonly<CandidatePrincipal>;
+    send?: typeof fetch;
+    stillCurrent: () => boolean;
+    browserCookies?: () => string;
+}): Promise<Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }> & { sessionDeadline: KindeSessionDeadline }> {
+    const owner = { ...expected };
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const requestWallMs = Date.now();
+    const requestMonotonicMs = performance.now();
+    const response = await post('/v1/consent/status', send, fence.stillCurrent, fence.csrfToken);
+    if (response.unauthorized) throw new KindeCandidateBoundaryError(401);
+    const access = consentState(response.body, owner);
+    const sessionDeadline = readSessionDeadline(response.body, response.headers, requestWallMs, requestMonotonicMs);
+    assertCurrent(fence.stillCurrent);
+    if (access.kind !== 'consent-confirmed' || !sessionDeadline) throw new KindeCandidateBoundaryError();
+    return { ...access, sessionDeadline };
+}
+
 /**
  * Candidate browser status adapter, not wired to React AuthContext or
  * cloud hydration. CSRF permits the server to reconcile already committed
@@ -254,17 +290,11 @@ export async function readKindeCandidateAccess({
     }
     const status = consentState(consent.body, verified);
     assertCurrent(fence.stillCurrent);
-    if (status.kind === 'consent-confirmed' && record(consent.body) && revision(consent.body.observedAtMs, 1)) {
-        const expires = consent.headers.get(SESSION_EXPIRY_HEADER);
-        const expiresAtMs = expires !== null && /^[1-9]\d{0,15}$/.test(expires) ? Number(expires) : 0;
-        const sessionDeadline = {
-            observedAtMs: consent.body.observedAtMs, expiresAtMs, requestWallMs, requestMonotonicMs,
-        };
+    if (status.kind === 'consent-confirmed') {
         // A missing bound still permits the existing online checks. It
         // provides no evidence on which a local offline grant can be based.
-        if (isKindeSessionDeadlineCurrent(sessionDeadline)) {
-            return { ...status, sessionDeadline };
-        }
+        const sessionDeadline = readSessionDeadline(consent.body, consent.headers, requestWallMs, requestMonotonicMs);
+        if (sessionDeadline) return { ...status, sessionDeadline };
     }
     return status;
 }

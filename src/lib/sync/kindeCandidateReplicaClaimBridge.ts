@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
-    readKindeCandidateAccess, type KindeCandidateAccess,
+    readPinnedKindeFitnessAccess, type KindeCandidateAccess,
 } from '../auth/kindeCandidateClient';
 import { isKindeAccountLocalFitnessClear } from './kindeOwnerLocalFitnessFence';
 import { acquireCloudflareAccountKeyCandidate } from './cloudflareAccountKeyCandidate';
@@ -70,8 +70,8 @@ export async function claimKindeCandidateReplica({
     };
     requireCurrent();
 
-    const request = { send, stillCurrent: current, browserCookies };
-    const first = await readKindeCandidateAccess(request);
+    const request = { expected: principal, send, stillCurrent: current, browserCookies };
+    const first = await readPinnedKindeFitnessAccess(request);
     assertAccess(first, principal);
     requireCurrent();
 
@@ -101,7 +101,7 @@ export async function claimKindeCandidateReplica({
             && remote.leaseUntilMs === local.replica.leaseUntilMs
             && remote.checkpointAtMs === local.replica.checkpointAtMs
             && remote.leaseUntilMs > Date.now();
-        const after = await readKindeCandidateAccess(request);
+        const after = await readPinnedKindeFitnessAccess(request);
         assertAccess(after, principal, first.legalConsent);
         requireCurrent();
         return same ? 'already-active' : 'reconciliation-required';
@@ -133,7 +133,7 @@ export async function claimKindeCandidateReplica({
             assertControl(afterControl, principal);
             if (!equal(control, afterControl)) return 'reconciliation-required';
 
-            const afterScan = await readKindeCandidateAccess(request);
+            const afterScan = await readPinnedKindeFitnessAccess(request);
             assertAccess(afterScan, principal, first.legalConsent);
             requireCurrent();
             await stageCloudflareReplicaClaim(
@@ -147,7 +147,7 @@ export async function claimKindeCandidateReplica({
             owner, key, transport, fence.csrfToken, current,
         );
         requireCurrent();
-        const last = await readKindeCandidateAccess(request);
+        const last = await readPinnedKindeFitnessAccess(request);
         assertAccess(last, principal, first.legalConsent);
         requireCurrent();
         return outcome === 'idle' ? 'reconciliation-required' : outcome;

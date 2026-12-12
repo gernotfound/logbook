@@ -40,7 +40,7 @@ export async function hydrateKindeCandidateArchive({
         throw new KindeCandidateBoundaryError();
     }
     const { checkpoint, legalConsent } = await inspectKindeCandidateCloudCheckpoint({
-        expected: principal, stillCurrent: current, send, browserCookies,
+        pinnedFitnessOwner: principal, stillCurrent: current, send, browserCookies,
     });
     const catalog = await getCachedCatalog();
     if (!current()) throw new KindeCandidateBoundaryError();
