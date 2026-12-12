@@ -252,9 +252,10 @@ cloud. Il riavvio recupera prima il batch originario.
 
 Il ripristino installa soltanto i campi business validati: le bozze
 device-only, i witness di recupero, le vecchie chiavi, le replica identity
-e i journal sorgente non vengono copiati nel nuovo dispositivo. Il restore
-non monta UI pubblica, non abilita fitness, non prova salvataggio fisico
-del file, browser Safari reale, KEK indipendente o runtime D1 Production.
+e i journal sorgente non vengono copiati nel nuovo dispositivo. L'adapter
+non abilita fitness; il suo montaggio nel percorso pubblico autorizzato
+non prova salvataggio fisico del file, browser Safari reale, KEK indipendente
+o runtime D1 Production.
 
 Un ripristino che cambia soltanto `pendingConflicts` restituisce
 `local-metadata-restored`: la revisione cifrata locale avanza, ma non
@@ -267,17 +268,18 @@ un campo definito diverso continua a essere una violazione.
 
 ### CF-05 — UI candidata di ripristino Kinde (19/11/2026)
 
-La vista `KindeCandidateRestorePanel` è disponibile soltanto nel percorso
-esplicitamente abilitato con `candidateMode` e `identityOnly:false`,
-dopo consenso Kinde verificato. La selezione del file e la conferma informata
+La vista `KindeCandidateRestorePanel` è montata nelle Impostazioni account
+del percorso fitness pubblico, dopo le verifiche di accesso e consenso;
+rimane disponibile durante la sospensione del realm necessaria all'operazione. La selezione del file e la conferma informata
 sono azioni separate. Il file JSON resta nel browser, con parser incrementale
 sopra 64 MiB; il backend riceve soltanto i documenti cifrati attraverso il
 journal, mai il file plaintext. L'adapter rifiuta owner diversi, backup
 parziali, consenso non corrente, vault/replica incoerenti e sessioni stale.
 La UI distingue ACK cloud verificato, sola variazione locale e journal pending.
 Un errore dopo commit locale non autorizza a dichiarare i dati immutati.
-La PWA pubblica non monta questa vista: il binding `D1_API` esistente
-non rende accessibile la feature senza policy e consenso verificati.
+Il binding `D1_API` da solo non rende accessibile la feature:
+policy, sessione e consenso verificati restano obbligatori. Il montaggio
+della vista non attesta il collaudo del ripristino su Production.
 
 
 ### CF-05 — rilascio obbligatorio della DEK durante il ripristino (20/11/2026)

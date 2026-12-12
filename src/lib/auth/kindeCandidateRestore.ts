@@ -51,8 +51,8 @@ const includesOperation = (pending: readonly SemanticOperation[], operation: Sem
  *
  * A failed delivery leaves the journal/staged ciphertext intact. The next
  * prepareKindeCandidateOwner(drainPendingJournal:true) resumes its original
- * batch before another restore can be prepared. The public fitness runtime
- * does not call this entrypoint.
+ * batch before another restore can be prepared. The public fitness Settings
+ * invokes this entrypoint only through the consented session action.
  */
 export async function restoreKindeCandidateBackup({
     backup, expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
