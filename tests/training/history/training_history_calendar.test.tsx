@@ -134,6 +134,21 @@ describe('TrainingHistory calendar', () => {
     expect(within(screen.getByRole('dialog')).getByText('00:35:00')).toBeDefined();
   });
 
+  it('does not capture keyboard navigation from a hidden guest history report', () => {
+    const { rerender } = renderWithProviders(<TrainingHistory isActive />, {
+      userData: createMockUserData({ history }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apri il dettaglio di Seconda sessione' }));
+    expect(screen.getByRole('dialog', { name: 'Seconda sessione' })).toBeDefined();
+    rerender(<TrainingHistory isActive={false} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(true);
+    rerender(<TrainingHistory isActive />);
+    expect(screen.getByRole('dialog', { name: 'Seconda sessione' })).toBeDefined();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('updates an open report from the current history and closes it when the workout disappears', () => {
     const initial = createMockUserData({ history });
     renderWithProviders(<TrainingHistory />, { userData: initial });

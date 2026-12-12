@@ -66,7 +66,7 @@ const TrainingView = ({ subTab = 'session', setSubTab, isActive = true }: Traini
             )}
             {subTab === 'routines' && <div id="training-panel-routines" role="tabpanel" aria-labelledby="training-tab-routines"><Suspense fallback={SUBTAB_LOADING}><TrainingRoutines /></Suspense></div>}
             {subTab === 'exercises' && <div id="training-panel-exercises" role="tabpanel" aria-labelledby="training-tab-exercises"><Suspense fallback={SUBTAB_LOADING}><TrainingExercises /></Suspense></div>}
-            {subTab === 'history' && <div id="training-panel-history" role="tabpanel" aria-labelledby="training-tab-history"><Suspense fallback={SUBTAB_LOADING}><TrainingHistory onEditWorkout={handleEditWorkout} /></Suspense></div>}
+            {subTab === 'history' && <div id="training-panel-history" role="tabpanel" aria-labelledby="training-tab-history"><Suspense fallback={SUBTAB_LOADING}><TrainingHistory onEditWorkout={handleEditWorkout} isActive={isActive} /></Suspense></div>}
         </div>
     );
 };

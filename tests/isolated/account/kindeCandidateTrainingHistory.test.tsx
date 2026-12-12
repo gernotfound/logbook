@@ -77,6 +77,24 @@ describe('Kinde training history: owner-scoped presentation and deletion', () =>
         }
     });
 
+    it('releases the report keyboard trap while the account history section is inactive', () => {
+        const realm = candidate('ready');
+        const { rerender } = render(<KindeCandidateTrainingHistory realm={realm} isActive />);
+        fireEvent.click(screen.getByRole('button', { name: 'Apri il dettaglio di Sessione account' }));
+        expect(screen.getByRole('dialog', { name: 'Sessione account' })).toBeDefined();
+        expect(fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })).toBe(false);
+
+        rerender(<KindeCandidateTrainingHistory realm={realm} isActive={false} />);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })).toBe(true);
+        expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(true);
+        rerender(<KindeCandidateTrainingHistory realm={realm} isActive />);
+        expect(screen.getByRole('dialog', { name: 'Sessione account' })).toBeDefined();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(realm.submit).not.toHaveBeenCalled();
+    });
+
     it('shows only an empty history for a newly consented account', () => {
         const realm = {
             state: { phase: 'ready', snapshot: { ...account, data: { history: [] } } },

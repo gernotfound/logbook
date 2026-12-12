@@ -236,7 +236,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 <div id={`${trainingId}-panel-exercises`} role="tabpanel" aria-labelledby={`${trainingId}-tab-exercises`}
                                     style={{ display: trainingTab === 'exercises' ? 'block' : 'none' }}><KindeCandidateExercises realm={realm} /></div>
                                 <div id={`${trainingId}-panel-history`} role="tabpanel" aria-labelledby={`${trainingId}-tab-history`}
-                                    style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><KindeCandidateTrainingHistory realm={realm} /></div>
+                                    style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><KindeCandidateTrainingHistory realm={realm} isActive={!settingsOpen && section === 'training' && trainingTab === 'history'} /></div>
                             </>}
                         </div>
                         <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account"
