@@ -9,10 +9,11 @@ vi.mock('../../contexts/auth/useKindeCandidateFitnessLifecycle', () => ({
 }));
 vi.mock('../Home/KindeCandidateHome', () => ({
     KindeCandidateHome: ({ onNavigate, onOpenSettings }: {
-        onNavigate: (section: 'training' | 'nutrition') => void;
+        onNavigate: (section: 'training' | 'training-history' | 'nutrition') => void;
         onOpenSettings: () => void;
     }) => <div>Riepilogo verificato
         <button onClick={() => onNavigate('nutrition')}>Vai al diario</button>
+        <button onClick={() => onNavigate('training-history')}>Vai allo storico</button>
         <button onClick={onOpenSettings}>Apri impostazioni</button>
     </div>,
 }));
@@ -59,6 +60,10 @@ describe('Kinde account navigation', () => {
     it('opens the verified Home and navigates without consulting the guest store', () => {
         render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.getByText('Riepilogo verificato')).toBeDefined();
+        expect(document.getElementById('app-container')).not.toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Vai allo storico' }));
+        expect(screen.getByRole('tab', { name: 'Storico', selected: true })).toBeDefined();
+        fireEvent.click(screen.getByRole('tab', { name: 'Sessione' }));
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
         expect(within(nav).getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
@@ -196,6 +201,7 @@ describe('Kinde account navigation', () => {
         render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        expect(document.getElementById('app-container')).toBeNull();
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
         expect(screen.queryByText('Gestione repliche')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));

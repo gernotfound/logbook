@@ -57,13 +57,24 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
         setNutritionTab(tab);
         if (tab !== 'planning') setLastDiaryTab(tab);
     };
+    const navigateFromHome = (target: 'training' | 'training-history' | 'nutrition') => {
+        if (target === 'nutrition') {
+            changeNutritionTab('meals');
+            setSection('nutrition');
+        } else {
+            setTrainingTab(target === 'training-history' ? 'history' : 'session');
+            setSection('training');
+        }
+    };
     const run = (action: () => Promise<void>) => {
         setFailed(false);
         void action().catch(() => setFailed(true));
     };
 
+    const appVisible = phase === 'ready' || showSettings;
     return (
-        <section aria-label="Archivio account cifrato">
+        <section id={appVisible ? 'app-container' : undefined}
+            className={appVisible ? 'kinde-candidate-app' : undefined} aria-label="Archivio account cifrato">
             {phase === 'closed' ? (
                 !showSettings && <div className="account-diary-entry">
                     <p>Apri il diario per consultare i tuoi dati e registrare i progressi.</p>
@@ -95,11 +106,11 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                     )}
                     <KindeCandidateJournalStatus state={realm.state} />
                     {phase === 'ready' && (
-                        <div className="kinde-candidate-app">
+                        <div>
                             <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
                                     <KindeCandidateHome realm={realm} isActive={!settingsOpen && section === 'home'}
-                                        onNavigate={setSection} onOpenSettings={() => setSettingsOpen(true)} />
+                                        onNavigate={navigateFromHome} onOpenSettings={() => setSettingsOpen(true)} />
                                 </div>
                             </div>
                         </div>
@@ -166,7 +177,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
             {/* Account operations close the fitness realm while they work.
                 Keep the settings subtree mounted so the operation can present its result. */}
             {showSettings && (
-                <div className="kinde-candidate-app">
+                <div>
                     <div className="kinde-candidate-app-content">
                         <KindeCandidateSettings management={management} busy={session.busy}
                             dataExports={phase === 'ready' && <KindeCandidateCsvPanel realm={realm} busy={session.busy} />}

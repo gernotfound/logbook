@@ -105,12 +105,6 @@ p {
     overflow-x: clip;
 }
 
-.kinde-candidate-app-content {
-    max-width: 40rem;
-    margin: 0 auto;
-    overflow-x: clip;
-}
-
 .view-section {
     display: none;
     padding: var(--spacing);
