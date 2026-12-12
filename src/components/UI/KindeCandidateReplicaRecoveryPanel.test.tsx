@@ -72,7 +72,7 @@ describe('candidate-only replica registry presentation', () => {
         expect(screen.getByText(/questa scelta non recupera, cancella o sincronizza nulla/)).toBeTruthy();
         expect(screen.getByText(/nessuna preferenza scelta/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Preferisci combinare i campi' })).toBeTruthy();
-        expect(screen.getByText(/Le preferenze sono archiviate solo su questo dispositivo/)).toBeTruthy();
+        expect(screen.getByText(/Le preferenze sono conservate solo su questo dispositivo, senza modificare le versioni originali/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Preferisci combinare i campi' }));
         await screen.findByText(/preferenza combinazione conservata/);
         expect(inspectOrChooseKindeCandidateRetiredConflicts).toHaveBeenCalledWith({
@@ -101,7 +101,7 @@ describe('candidate-only replica registry presentation', () => {
             expected: { uid: principal.uid, fenceEpoch: 1, healthConsentRevision: 1 },
             stillCurrent: expect.any(Function),
         });
-        expect(screen.getByText(/nessun ACK, claim, scelta di conflitto o riattribuzione/)).toBeTruthy();
+        expect(screen.getByText(/Questo controllo non modifica, trasferisce o conferma alcun dato/)).toBeTruthy();
         expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
         expect(retireKindeCandidateReplica).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Controlla modifiche offline su questo dispositivo' }));
@@ -176,7 +176,7 @@ describe('candidate-only replica registry presentation', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Analizza la copia cloud e i possibili conflitti' }));
         await screen.findByText(/il registro non conserva una storia coerente della replica originale/);
         expect(screen.queryByText(/la copia remota corrispondeva alla base/)).toBeNull();
-        expect(screen.getByText(/nessun ACK, claim, scelta di conflitto o riattribuzione/)).toBeTruthy();
+        expect(screen.getByText(/Questo controllo non modifica, trasferisce o conferma alcun dato/)).toBeTruthy();
     });
 
     it('does not publish a causal diagnosis after a session cookie rotation', async () => {

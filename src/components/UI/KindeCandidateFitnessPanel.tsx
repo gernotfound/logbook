@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
@@ -39,9 +39,17 @@ const DATA_TABS = [
 ] as const;
 
 /** Account diary is opened only after consent and archive verification. */
-export function KindeCandidateFitnessPanel({ session, management }: { session: Session; management: KindeAccountManagementSections }) {
+export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, onPauseAutoOpen, onResumeAutoOpen }: {
+    session: Session;
+    management: KindeAccountManagementSections;
+    autoOpenDiary?: boolean;
+    onPauseAutoOpen?: () => void;
+    onResumeAutoOpen?: () => void;
+}) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
     const [failed, setFailed] = useState(false);
+    const attempted = useRef(false);
+    const [automaticAttemptStarted, setAutomaticAttemptStarted] = useState(false);
     const [section, setSection] = useState<Section>('home');
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [trainingTab, setTrainingTab] = useState<typeof TRAINING_TABS[number]['id']>('session');
@@ -66,10 +74,56 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
             setSection('training');
         }
     };
-    const run = (action: () => Promise<void>) => {
+    const run = useCallback((action: () => Promise<void>) => {
         setFailed(false);
         void action().catch(() => setFailed(true));
+    }, []);
+
+    // This panel is mounted only behind the verified consent and guest-transfer
+    // gates. An automatic opening requests exactly the same fenced readiness as
+    // the manual button; it is not permission to expose the previous snapshot.
+    useEffect(() => {
+        if (!autoOpenDiary || attempted.current || phase !== 'closed' || session.busy || settingsOpen) return;
+        let cancelled = false;
+        queueMicrotask(() => {
+            if (cancelled || attempted.current || document.visibilityState === 'hidden' || !navigator.onLine) return;
+            attempted.current = true;
+            setAutomaticAttemptStarted(true);
+            run(realm.open);
+        });
+        return () => { cancelled = true; };
+    }, [autoOpenDiary, phase, session.busy, settingsOpen, realm.open, run]);
+
+    useEffect(() => {
+        if (phase === 'unavailable' && automaticAttemptStarted) onPauseAutoOpen?.();
+    }, [phase, automaticAttemptStarted, onPauseAutoOpen]);
+
+    const openDiary = () => {
+        attempted.current = true;
+        onResumeAutoOpen?.();
+        setSection('home');
+        setSettingsOpen(false);
+        setTrainingTab('session');
+        changeNutritionTab('meals');
+        setDataTab('measurements');
+        run(realm.open);
     };
+    const closeDiary = () => {
+        attempted.current = true;
+        onPauseAutoOpen?.();
+        setSettingsOpen(false);
+        realm.suspend();
+    };
+    const retryDiary = () => {
+        attempted.current = true;
+        onResumeAutoOpen?.();
+        // A confirmed save may have lost its refreshed view. Reopen through
+        // readiness, not a second invocation of the original DomainOperation.
+        realm.suspend();
+        run(realm.open);
+    };
+    const startingAutomatically = autoOpenDiary && !automaticAttemptStarted && !session.busy
+        && navigator.onLine && document.visibilityState !== 'hidden';
 
     const appVisible = phase === 'ready' || showSettings;
     return (
@@ -77,17 +131,13 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
             className={appVisible ? 'kinde-candidate-app' : undefined} aria-label="Archivio account cifrato">
             {phase === 'closed' ? (
                 !showSettings && <div className="account-diary-entry">
-                    <p>Apri il diario per consultare i tuoi dati e registrare i progressi.</p>
-                    <button type="button" className="btn btn-primary" disabled={session.busy}
-                        onClick={() => {
-                            setSection('home');
-                            setSettingsOpen(false);
-                            setTrainingTab('session');
-                            changeNutritionTab('meals');
-                            setDataTab('measurements');
-                            run(realm.open);
-                        }}>Apri archivio account</button>
-                    <button type="button" className="btn" disabled={session.busy} onClick={() => setSettingsOpen(true)}>Apri impostazioni</button>
+                    {startingAutomatically ? <p role="status">Apertura del diario in corso…</p> : <>
+                        <p>Apri il diario per consultare i tuoi dati e registrare i progressi.</p>
+                        <button type="button" className="btn btn-primary" disabled={session.busy}
+                            onClick={openDiary}>Apri archivio account</button>
+                        <button type="button" className="btn" disabled={session.busy}
+                            onClick={() => setSettingsOpen(true)}>Apri impostazioni</button>
+                    </>}
                 </div>
             ) : (
                 <>
@@ -97,11 +147,12 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             Verifica salvataggio
                         </button>
                     )}
+                    {(phase === 'refresh-required' || phase === 'unavailable') && <button type="button" className="btn btn-primary"
+                        disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>}
                     {phase !== 'opening' && phase !== 'ready' && (
-                        <button type="button" className="btn" onClick={() => {
+                        <button type="button" className="btn" disabled={session.busy} onClick={() => {
                             setFailed(false);
-                            setSettingsOpen(false);
-                            realm.suspend();
+                            closeDiary();
                         }}>Torna alla gestione account</button>
                     )}
                     <KindeCandidateJournalStatus state={realm.state} />
@@ -182,7 +233,7 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                         <KindeCandidateSettings management={management} busy={session.busy}
                             dataExports={phase === 'ready' && <KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
                             onBack={() => setSettingsOpen(false)}
-                            onCloseArchive={phase === 'ready' ? () => { setSettingsOpen(false); realm.suspend(); } : undefined}
+                            onCloseArchive={phase === 'ready' ? closeDiary : undefined}
                             onLogout={session.logout} />
                     </div>
                 </div>

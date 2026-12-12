@@ -154,7 +154,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         expect(screen.queryByRole('button', { name: /Accedi al tuo account/ })).toBeNull();
         expect(screen.queryByRole('button', { name: /Crea account/ })).toBeNull();
-        expect(screen.getByText(/Se Kinde riconosce un account già usato/)).toBeTruthy();
+        expect(screen.getByText(/Se hai già un account, i progressi ospite non saranno importati automaticamente/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
