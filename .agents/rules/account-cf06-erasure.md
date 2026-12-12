@@ -9,30 +9,20 @@
 L'autorizzazione a creare e cancellare un account sintetico è distinta dalla
 prontezza tecnica. Prima di chiedere al proprietario login o interventi in Kinde,
 completare tutti i preflight automatici possibili: `main` e CI/CodeQL esatti,
-ledger D1 effettivo rispetto al manifesto (readback 11/12 dopo SEC-3: app 0025/25, Recovery 0006/6; **checkpoint da riverificare**), Worker/binding/flag privati, M2M con
+ledger D1 effettivo rispetto al manifesto (baseline attestata prima del cutover 26/6; rivalidare), Worker/binding/flag privati, M2M con
 soli scope richiesti, segreti in custodia, quota, eventi firmati e protezione
 dell'owner reale. Se un gate manca, **STOP**: niente account fittizio, cron,
 DELETE o apertura Recovery. Non riutilizzare account o UID già presenti.
 
-**Checkpoint storico Production 29–30/11/2026 (non inventario live):** il Worker temporaneo
-`thelogbook-cf06-health-erasure-test-isolated` e le vecchie D1 di prova
-sono **dismessi** (perimetro nella [guida operativa](../../docs/operations/current-guide.md));
-restano due D1 Production, applicativa e Recovery separata. Recovery era
-`sealed`/generazione 1 nel checkpoint citato, da riverificare
-prima di qualsiasi operazione. Per l'ultimo checkpoint documentale usare la
-[guida corrente](../../docs/operations/current-guide.md); per operare conta
-solo il readback del provider competente. Nessun test-owner o cron remoto di prova va
-ricreato, e nessun job/account deletion è autorizzato da questo contratto.
-L'installazione del 29/11 con schedule ogni cinque minuti, UID di prova e Recovery
-`open`/2 è **solo cronologia**, non il programma operativo corrente.
+Le D1 di prova e il Worker temporaneo CF-06 sono dismessi: non ricrearli. Due D1 Production separate; verificare provider, pin e Recovery armed. Nessun test-owner o cron remoto di prova.
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); per i gate di migrazione seguire la [#1063](https://github.com/gernotfound/logbook/issues/1063) e verificare sul provider le condizioni del passo CF-06.
 
 Il runner Production è stato provisionato inerte e privato il 10/12/2026; configurazione lifecycle e tre cron autorizzati e riletti l'11/12. I checkpoint account e inattività sono avanzati; la lane salute e il ciclo completo restano da collaudare. Non ripetere bootstrap, token o attivazione già eseguita; consultare il runbook e il provider prima di operare. Il gate pubblico v2 attesta il flag `CF06_FOREGROUND_ACTIVITY_ENABLED=enabled` sul Worker API insieme alla policy inattività abilitata e alle lane del runner: non autorizzare la cancellazione per inattività se manca il writer dei marker. [Contratto operativo](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
 
-## Contratto e checkpoint del candidato
+## Contratto CF-06 corrente
 
-**Stato operativo 11/12:** runner CF-06 esistente, tre cron e flag attivi, admission v2 configurata; codice aggiornato con #1802 e readback strict riuscito. I checkpoint precedenti di codice non schedulato o flag non configurati descrivono lo stato antecedente, non istruzioni per un nuovo bootstrap. Per stato live, aggiornamenti ordinari e permessi vedere il [runbook CF-06](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner). Nessuna cancellazione terminale Production è attestata.
+Nessuna cancellazione terminale Production è attestata; per stato live e permessi usare il runbook.
 
 La UI fitness candidata avvia la cancellazione account con conferma esplicita, CSRF e sessione fissata, poi verifica l’archivio prima di navigare alla riautenticazione Kinde. La ricevuta è leggibile anche dopo la fine della sessione su richiesta del browser. Un esito privo di prova non autorizza alcun purge locale. In modalità fitness il bootstrap può montare la gestione account; il flag Worker per la cancellazione manuale resta separato. Il cutover non autorizza prove distruttive.
 
@@ -46,12 +36,7 @@ soltanto con `CF06_DELETION_ENROLLMENT_ENABLED=enabled`, `KINDE_ERASURE_KEY_B64`
 canonico e `KINDE_ERASURE_KEY_ID`; un errore di key/configurazione, readback,
 owner o riferimento già salvato impedisce il nuovo login. La chiave non viene
 esposta al client né salvata in D1; il subject cifrato è immutabile e vincolato
-alla coppia owner/tenant. **Il flag e il secret non sono nel manifesto Production:**
-il deploy esistente continua il login identity-only senza scrivere target.
-Questo step non implementa i percorsi pubblici di conferma/riautenticazione,
-la receipt di recovery, il job di cancellazione live o il cron. Prima di
-attivarli servono configurazione separata del secret, protezione delle rotazioni,
-prove di provider/Recovery e GO specifico.
+alla coppia owner/tenant. Enrollment, credenziali/flag, reauth, receipt, runner e cron sono configurati; verificare il provider e il lifecycle reale, senza ripetere provisioning. Le rotazioni e le cancellazioni richiedono GO specifico.
 I trigger di deployment privato devono includere entrambe le dipendenze
 `kinde-erasure-target.mjs` e `kinde-erasure-target-store.mjs` nella closure
 statica del Kinde HTTP Worker; il controllo `cf02-api-isolation` e il piano

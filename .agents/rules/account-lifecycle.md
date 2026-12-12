@@ -27,7 +27,7 @@ Leggere soltanto il contratto del percorso interessato, inclusi i suoi failure p
 | Sessione e logout | Cookie di sessione `__Host-` HttpOnly e CSRF separato, scadenza fissa a 7 giorni (tetto assoluto 30); `useKindeAccountSession.logout()` revoca **solo la sessione applicativa corrente** con readback, senza purge locale. | Non è logout SSO Kinde, revoca globale di tutti i dispositivi né prova di consenso o disponibilità del fitness. |
 | Ospite locale | `GuestOnlyAuthProvider` mantiene guest, archivio cifrato e generazione indipendenti dall'identità Kinde; in modalità identity l'ingresso account blocca un archivio ospite presente; in fitness propone il trasferimento protetto. | Nessun passaggio automatico di dati, consenso o owner dal guest all'account. |
 | Guest→account | Montato in modalità fitness; non disponibile in modalità identity. | Il trasferimento guest offre soltanto **nuova registrazione**: il primo callback ammette un principal TheLogBook nuovo, mentre un callback OIDC successivo con **lo stesso intento guest immutabile** può riprendere un'ammissione già committata prima della sessione/cookie. Login verso un account preesistente estraneo all'intento, un nuovo digest o una sessione revocata/scaduta sono rifiutati. I test sintetici non attestano un collaudo Kinde/D1 reale. Handoff, escrow, consenso account autonomo, journal, ACK e readback devono preservare il guest. |
-| Concorrenza e recupero | Cambi sessione e guest generation invalidano i guard pertinenti; lo stesso UID dopo A→B→A non ristabilisce una sessione precedente. | Il percorso fitness richiede fence anche nel commit IndexedDB, recupero di crash/risposte perse, seconde schede e PWA vecchie: un readback riuscito da solo non autorizza cutover. |
+| Concorrenza e recupero | Cambi sessione e guest generation invalidano i guard pertinenti; lo stesso UID dopo A→B→A non ristabilisce una sessione precedente. | Il percorso fitness richiede fence anche nel commit IndexedDB, recupero di crash/risposte perse, seconde schede e PWA vecchie: un readback riuscito da solo non prova l'intero trasferimento né autorizza purge. |
 | Cancellazione account e inattività | Nessuna cancellazione account Kinde completa o scheduler CF-06 abilitato dal solo login identity-only. | CF-06 richiede deny/Recovery, job riprendibile, erasure verificata e **Kinde per ultima**; `accepted`, `processing` o un timeout non sono `complete`. La soglia di inattività a 12 mesi è scelta prodotto, non prova del cron live. |
 | Fresh start | Nessuna migrazione di utenti, UID, credenziali, chiavi o dati salute pre-lancio. | Il guest locale corrente e i nuovi formati supportati restano da proteggere; non introdurre bridge/backfill né rimuovere i guard di dati reali ancora presenti. |
 
@@ -42,7 +42,7 @@ epoca e versioni legali esatte. Errori 409/503 o risposta persa non autorizzano
 un retry automatico: si verifica lo stato primario senza considerare un 200
 come consenso già provato. Consente la scelta esplicita anche mentre il guest
 ha un archivio da migrare, ma non ne assume mai proprietà e non lo cancella.
-Il componente non è ancora montato nella UX pubblica.
+Il componente è montato nella modalità fitness corrente, subordinato alla sessione e ai guard di consenso; non è una prova di collaudo reale.
 
 La nuova composizione candidata `deliverKindeCandidateJournal()` richiede una prova HTTPS
 Kinde di sessione, prima accettazione, revisione e stato attivo, e una

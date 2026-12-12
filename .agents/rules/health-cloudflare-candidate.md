@@ -1,4 +1,4 @@
-# Consenso e diritti salute Kinde/D1 — candidato CF-05/06
+# Consenso e diritti salute Kinde/D1 — CF-05/06
 
 **Quando leggere:** consenso iniziale Kinde, revoca, riaccettazione, rights-only, export ed erasure D1, inclusi race, lost ACK e recovery.
 
@@ -27,45 +27,25 @@ valori mancanti, nonzero o anomalie. Si applica a `/v1/rights/scan` e
 effetti asincroni e nessuna riemissione di ADK. Regressioni su due SQLite
 indipendenti con callback Kinde firmato sintetico coprono
 withdraw→rights→account deny, altro owner e deny durante unwrap.
-Non è una prova di erasure completa, data recovery o permesso di rilascio
-Production; il frontend pubblico rimane identity-only.
+Non è una prova di erasure completa o recuperabilità Production.
 
 
-**Stato infrastrutturale 30/11/2026:** il frontend Production ha già il
-service binding `D1_API`, ma il bootstrap pubblico resta identity-only e il
-percorso fitness non ha GO. Le note datate qui sotto descrivono incrementi
-candidati: la precedente assenza del binding non è più una condizione live.
-Nessun ambiente D1 di prova remoto va ricreato; simulazioni locali/CI e
-collaudo finale integrato seguono [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063).
-
-**Stato dopo il ritiro del collaudo (candidato 29/11/2026):** il percorso
-pubblico rimane `identityOnly`: nessun parametro, compreso il precedente
-`/?collaudo-kinde=1`, monta consenso, revoca, fitness o dati salute.
-Il Worker pubblico respinge i percorsi `/v1/*` candidati; l'eventuale
-presenza di un segreto test residuo non ripristina l'accesso. Il consenso
-e la revoca restano implementazioni candidate non pubblicate. La revoca
-non può essere automatizzata da un link o da un test: il titolare decide
-con conferma separata, il marker locale blocca prima del POST e soltanto
-una prova SQL terminale più il registro indipendente possono attestare
-l'erasure. La PR/CI non sono prova del runtime Cloudflare; vedere il
-[guida operativa](../../docs/operations/current-guide.md).
+Il percorso pubblico fitness è montato; nessun URL o flag browser conferisce accesso. Revoca solo dopo decisione esplicita, marker locale prima del POST e prova terminale SQL più registro indipendente. Nessun ambiente D1 di prova remoto; fixture locali/CI e collaudo autorizzato secondo [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
 ## CF-06 — Confine fra revoca salute e cancellazione account
 
-La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scrittura terminale (#1403), non un controllo antecedente; in caso di lease scaduto non distruggere ADK né produrre ricevute. La pipeline account candidata (#1404/#1405) aggiunge deny indipendente e prova Kinde-last; non confondere la ricevuta di revoca o la finalizzazione dei soli dati salute con cancellazione account completa. Il marker attività dell'account non è prova di consenso. Il percorso account, incluso enqueue inattività e cron, non è attivato: vedere [Ciclo account](account-lifecycle.md) e [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
+La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scrittura terminale (#1403), non un controllo antecedente; in caso di lease scaduto non distruggere ADK né produrre ricevute. La pipeline account candidata (#1404/#1405) aggiunge deny indipendente e prova Kinde-last; non confondere la ricevuta di revoca o la finalizzazione dei soli dati salute con cancellazione account completa. Il marker attività dell'account non è prova di consenso. Il percorso account, enqueue inattività e cron sono configurati; il collaudo effettivo resta distinto: vedere [Ciclo account](account-lifecycle.md) e [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
 
-## CF-05 — Ingresso React candidato: revoca e diritti senza GO fitness (19/11/2026)
+## CF-05 — Ingresso React: revoca e diritti
 
-Il solo ingresso Kinde **candidato** può esporre revoca e diritti quando
+L'ingresso Kinde può esporre revoca e diritti quando
 una modalità esplicita `candidateMode` è selezionata,
 `candidateLifecycleEnabled:true` è attivo e `identityOnly:false`.
 `candidateMode="fitness"` senza il secondo opt-in non raccoglie un nuovo
 consenso e non monta la shell fitness neppure se sessione e consenso
 sono verificati: la UI mostra uno stato bloccato, senza sbloccare dati
 o abilitare la revoca.
-Il provider pubblico resta `identityOnly:true` e
-`candidatePreparationEnabled:false`; la scelta del candidato non è
-un permesso per pubblicare la D1 API o attivare account fitness.
+Il bootstrap pubblico in modalità fitness abilita questo percorso; la modalità identity non monta il fitness. Il wiring UI non concede permessi: servono prove trusted per ogni azione.
 
 La UI deve proporre il backup JSON **facoltativo e pre-revoca** prima
 della decisione distruttiva, senza richiederne il salvataggio. Una
@@ -74,13 +54,13 @@ cancellazione sanitaria: il click di download non ne attesta il
 salvataggio. L'azione Kinde riceve solo UID/epoch/revisione dalla sessione
 corrente. Dopo la conferma esplicita, il boundary candidato
 `withdrawKindeCandidateHealthConsent` registra prima di qualsiasi
-rete il marker owner-scoped `staged:1`: blocca il fitness anche offline,
+rete il marker owner-scoped `staged:<r>` (r revisione attiva dispari verificata): blocca il fitness anche offline,
 ma documenta che **nessun POST di revoca è ancora stato tentato**.
 Solo una sessione/consenso trusted ancora attivi permettono di
-promuoverlo a `pending:1` **prima** del singolo POST. Dal momento di
+promuoverlo a `pending:<r>` **prima** del singolo POST. Dal momento di
 quella transizione un crash, timeout o ACK perso sono ambigui e
 **non** autorizzano retry automatici: riconciliazione read-only o distinta conferma esplicita della stessa revoca secondo il contratto sotto. Se il
-preflight fallisce prima di `pending:1`, il marker `staged:1`
+preflight fallisce prima di `pending:<r>`, il marker `staged:<r>`
 rimane bloccante e può essere completato, senza sbloccare dati,
 **solo con una nuova conferma esplicita dell'utente** e gli stessi
 guard di owner/sessione/CSRF. Nessun invio automatico al rientro online.
@@ -89,7 +69,7 @@ serializza **preflight, promozione a pending, singolo POST e readback**
 fra schede dello stesso origin. La richiesta è `ifAvailable:true`:
 una conferma concorrente rifiuta immediatamente invece di attendere
 e diventare un invio futuro dopo un preflight fallito. Se Web Locks manca o l'acquisizione
-fallisce, il client conserva `staged:1` e rifiuta l'invio; non usa un
+fallisce, il client conserva `staged:<r>` e rifiuta l'invio; non usa un
 mutex di sola memoria né il marker `localStorage` come CAS atomico.
 Questo coordinamento non copre dispositivi o contenitori browser separati:
 i trigger D1 devono rimanere il confine autorevole. Il marker locale
@@ -125,23 +105,17 @@ Il client acquisisce temporaneamente la ADK per lo scopo `rights-export`, verifi
 
 ## CF-05 — Riconciliazione read-only dopo risposta di revoca persa (19/11/2026)
 
-`reconcileKindeCandidateWithdrawal()` è un percorso **candidato non montato** nel runtime pubblico. Viene chiamato solo quando esiste già un marker owner-scoped `staged:1`, `pending:1` oppure `withdrawn`; nessun marker assente o corrotto viene creato o normalizzato. Fissa cookie CSRF, UID Kinde, sessione e consent epoch prima della prima richiesta e usa soltanto le letture trusted `/api/auth/session` e `/v1/consent/status`. **Non ripete** `POST /v1/consent/withdraw`, non sblocca vault o fitness e non cancella dati.
+`reconcileKindeCandidateWithdrawal()` è disponibile nel percorso account. Viene chiamato solo con marker owner-scoped esatto per r: `staged:<r>`, `pending:<r>` oppure `withdrawn` (r=1) / `withdrawn:<r>` (r>1); nessun marker assente o corrotto viene creato o normalizzato. Fissa cookie CSRF, UID Kinde, sessione e consent epoch prima della prima richiesta e usa soltanto le letture trusted `/api/auth/session` e `/v1/consent/status`. **Non ripete** `POST /v1/consent/withdraw`, non sblocca vault o fitness e non cancella dati.
 
 La riconciliazione terminale richiede che entrambe le letture della sessione
-Kinde espongano la revisione **2**, coerente con lo stato trusted
-`withdrawn/revision=2/fenceEpoch=epoch+1` e con la prova di erasure
-terminale in D1 primaria più Recovery. L'epoch del principal Auth originario
-rimane come fence dell'identità; la nuova revisione consenso non concede
-fitness né permette un secondo POST. La UI candidata deve mantenere
-accessibile il pulsante di sola riconciliazione anche dopo il passaggio a
-revisione 2, mentre gli export rights-only di un job ancora in corso
-restano limitati alla revisione 1.
+Kinde espongano la revisione terminale pari **r+1**, coerente con lo stato trusted
+`withdrawn/revision=r+1/fenceEpoch=epoch+1` e con la prova terminale in D1 primaria più Recovery. L'epoch del principal Auth originario rimane come fence dell'identità; la nuova revisione non concede fitness né un secondo POST. La UI conserva la riconciliazione anche a r+1; gli export rights-only del job in corso sono vincolati alla sua revisione r, non a una generazione precedente.
 
-Se la primaria D1 attesta `withdrawn` (inclusa la generazione terminale ammessa dal contratto SQL), il client può avanzare nel senso della sicurezza il marker locale da `staged:1` o `pending:1` a `withdrawn`; il risultato significa **soltanto revoca confermata**, non erasure `complete` né export eseguito. Con stato remoto ancora `active`, errore di rete, sessione/cookie mutati, marker sostituito, risposta malformata o storage non scrivibile la decisione locale rimane bloccante: nessuna cancellazione automatica dei marker, nessun POST dalla riconciliazione, nessuna autorizzazione al sync. Solo `staged:1` è eleggibile a un nuovo primo POST. Per `pending:1`, una distinta conferma esplicita può riprendere la stessa revoca della revisione 1: richiede marker esatto sotto Web Lock, identità/sessione/CSRF/owner/epoch correnti e verifica della revisione prima dell'invio. Il backend riconcilia il deny Recovery e l'unico job della stessa revisione; nessun retry automatico né nuovo job per un'altra revisione. Se la primaria è ancora active ma Recovery è già blocked, lo status può fallire chiuso: la vista withdrawal-pending conserva solo identità verificata e azioni di recupero, senza grant fitness. La riconciliazione rimane read-only; terminale, marker sostituito o identità cambiata non autorizzano un nuovo POST. Le regressioni attraversano il Worker/AuthGate/D1 con dati sintetici, perdita risposta dopo commit e prima invio, cambio sessione e failure storage.
+Se la primaria D1 attesta `withdrawn` (inclusa la generazione terminale ammessa dal contratto SQL), il client può avanzare nel senso della sicurezza il marker locale da `staged:<r>` o `pending:<r>` a `withdrawn` (r=1) / `withdrawn:<r>` (r>1); il risultato significa **soltanto revoca confermata**, non erasure `complete` né export eseguito. Con stato remoto ancora `active`, errore di rete, sessione/cookie mutati, marker sostituito, risposta malformata o storage non scrivibile la decisione locale rimane bloccante: nessuna cancellazione automatica dei marker, nessun POST dalla riconciliazione, nessuna autorizzazione al sync. Solo `staged:<r>` è eleggibile a un nuovo primo POST. Per `pending:<r>`, una distinta conferma esplicita può riprendere la stessa revoca della revisione r: richiede marker esatto sotto Web Lock, identità/sessione/CSRF/owner/epoch correnti e verifica della revisione prima dell'invio. Il backend riconcilia il deny Recovery e l'unico job della stessa revisione; nessun retry automatico né nuovo job per un'altra revisione. Se la primaria è ancora active ma Recovery è già blocked, lo status può fallire chiuso: la vista withdrawal-pending conserva solo identità verificata e azioni di recupero, senza grant fitness. La riconciliazione rimane read-only; terminale, marker sostituito o identità cambiata non autorizzano un nuovo POST. Le regressioni attraversano il Worker/AuthGate/D1 con dati sintetici, perdita risposta dopo commit e prima invio, cambio sessione e failure storage.
 
 ## Revoca Kinde e custodia rights-only — client candidato (19/11/2026)
 
-`withdrawKindeCandidateHealthConsent()` è un ingresso browser **non montato** nel provider React: richiede decisione esplicita di cancellazione (con offerta preventiva di export a carico della futura UI), sessione Kinde e consenso D1 `active` dello stesso UID/epoch/revisione 1. Prima del POST scrive il marker durevole owner-scoped `pending:1`, che blocca fitness e journal cross-tab anche su errore di rete. L'assenza di storage impedisce il POST. Il payload è esattamente `withdraw`/`expectedRevision: 1`/`confirmsErasure: true`; non effettua replay automatico dopo un ACK perduto; la ripresa esplicita di pending segue il contratto precedente. Solo una ricevuta `deletionStatus: pending|processing` del Worker più rilettura trusted `withdrawn` consentono il marker `withdrawn`: **mai** erasure `complete`, purge o riaccettazione implicita. Un pending ambiguo resta da riconciliare tramite prova server indipendente, non basta il marker locale.
+`withdrawKindeCandidateHealthConsent()` usa il payload esatto `withdraw` / `expectedRevision: r` / `confirmsErasure: true`, con r dispari corrente e witness sessione/owner/epoch. Storage non scrivibile impedisce il POST. Solo una ricevuta `deletionStatus: pending|processing` più rilettura trusted `withdrawn` confermano la revoca, mai erasure `complete`, purge o riaccettazione implicita. Applicare i marker, Web Lock e recupero read-only sopra.
 
 `withKindeCandidateRightsKey()` è il candidato separato per un'ADK **già esistente**, purpose `rights-export`; revalida la sessione Kinde prima/dopo l'acquisizione e l'uso, accetta anche l'email successivamente non verificata, e azzera i byte dopo il callback anche in caso di errore. Non chiama `sync`, non apre vault, non installa owner, non crea chiavi, non effettua export documenti o cleanup. Il Worker resta l'autorità SQL sullo stato `withdrawn` e sulla prova di consenso originale: l'ADK da sola non equivale all'esportazione dei dati. Nessun GO finché export JSON completo, job readback dopo lost ACK, lifecycle React/UI, dati reali e worker/KEK non sono verificati: il nuovo scan candidato copre solo ciphertext cloud ancora presenti.
 
@@ -191,7 +165,7 @@ quell’archivio. Solo una cancellazione account con propria prova terminale
 può sostituire il fence sanitario. Il browser verifica anche la rimozione
 delle chiavi, senza dichiarare rimozione da altri dispositivi. La
 riaccettazione richiede un protocollo trusted distinto di nuova
-generazione. Il percorso pubblico resta identity-only.
+generazione.
 
 ## Prova legale trusted per il bootstrap Kinde cifrato (18/11/2026, candidato)
 
@@ -240,42 +214,13 @@ account prima del trasferimento: nessuna eredità del consenso locale guest,
 nessun trasferimento o purge implicito. Non collegato alla UX corrente;
 email, policy password e provider runtime restano gate autonomi.
 
-## Candidato Cloudflare D1 — revoca e cancellazione in attesa (14/11/2026)
+## Revoca server e job sanitario
 
-La migration `0005_health_withdrawal_queue.sql` e la route privata
-`POST /v1/consent/withdraw` sono **solo codice candidato**, non servizi
-distribuiti né erasure completa. Il backend accetta soltanto l'intenzione
-esplicita `action: withdraw`, `expectedRevision: 1`,
-`confirmsErasure: true` con sessione corrente e CSRF; riattesta il
-principal e la prova del consenso nella stessa SQL di INSERT del job.
-Prima dell'INSERT, il registro indipendente deve attestare il deny per
-l'esatta generazione sanitaria. La migration recovery `0003` consente
-`pending → blocked` se la prima accettazione ha già committato sulla primaria,
-evitando di renderla attiva per poterla revocare. Se la scrittura del job
-fallisce, il deny rimane e una richiesta autorizzata può riconciliare la
-revoca. La risposta richiede il job primario e la revoca registrata anche
-nel D1 indipendente.
-Un trigger esegue atomicamente `sync_subjects.status = withdrawn`,
-impedendo nuove operazioni replica anche se la risposta viene persa.
-D1 primaria deve attestare sessione, revoca e job prima della risposta
-`deletionStatus: pending`. La richiesta di revoca non è bloccata dalla
-perdita successiva di `emailVerified` o da una revisione legale nuova.
-Non confondere il job `pending` con dati cancellati, né riutilizzare job di altri protocolli per completare un job D1. Il runner D1, la gestione
-dei diritti, ADK, riaccettazione, recovery e prove runtime sono ancora
-mancanti. L'UI deve fermare localmente il trattamento fitness prima
-della richiesta HTTP, offrendo l'export facoltativo prima della conferma.
-Dopo il ritiro non deve riesumare journal o ciphertext dell'epoch precedente.
+`POST /v1/consent/withdraw` richiede intenzione esplicita `action: withdraw`, `expectedRevision` dispari corrente, `confirmsErasure: true`, sessione e CSRF. Si applica il blocco primario e la riconciliazione indipendente della stessa generazione definiti sopra; non ripristinare il vecchio ordine deny-first della fase antecedente app 0026. Il deny durevole e il blocco primario impediscono nuove operazioni e non si annullano su errore o risposta persa. La risposta di accettazione richiede prova del job primario e della revoca indipendente. Non confondere job pending/processing con cancellazione completa; la perdita successiva di emailVerified o una revisione legale nuova non bloccano il diritto. Nessun riuso di job di altre generazioni, journal o ciphertext precedenti.
 
-## CF-06 — progresso cancellazione D1 (candidato, non in servizio)
+## CF-06 — progresso cancellazione D1
 
-Dopo il job di revoca `0005`, la migration `0006` e il Worker privato
-`cloudflare/jobs/health-erasure-worker.mjs` consentono la cancellazione
-dei soli record di replica, al massimo quattro righe per invocazione e
-con lease di 30 secondi verificato in ciascuna DELETE. Il candidato non
-ha una route pubblica né un cron configurato. Un eventuale job in
-`phase=awaiting-keys` rimane **`status=processing`**, e blocca ancora
-la riaccettazione: mancano verifica delle altre risorse, custodia/
-distruzione ADK, retention e receipt finale. Un `DELETE` riuscito o un
+Il Worker privato `cloudflare/jobs/health-erasure-worker.mjs` esegue passi bounded e verifica il lease nella DELETE; il runner CF-06 è configurato (runbook dedicato). Un job in `phase=awaiting-keys` rimane **`status=processing`** e blocca la riaccettazione finché la prova terminale di tutte le risorse e della chiave non è completa. Un `DELETE` riuscito o un
 document scan vuoto non prova erasure completa. L'API di revoca può
 restituire `deletionStatus=processing` dopo verifica trusted, senza
 abilitare fitness, export incompleto o ricreare dati precedenti.
@@ -326,6 +271,6 @@ riconciliazione in una singola transazione del registro.
 
 ## SEC-3 — transazione primaria nuova generazione (integrata, backend distribuito)
 
-La migrazione 0024 conserva una prova distinta per ogni generazione accettata (dispari), senza riscrivere la precedente. La nuova accettazione è ammessa solo dopo terminale pari verificato, con prova corrente completa, owner attivo verificato, assenza di intenti di cancellazione account e nuova epoca superiore a entrambe le epoche precedenti. `commitKindeHealthReacceptance` vincola decisione/versioni/età alla sessione e CSRF trusted, confronta il floor terminale e la generazione Recovery, quindi inserisce la prova; i trigger aggiornano atomicamente subject ed auth epoch. Il CAS non si azzera, i vecchi token non sono riutilizzabili. Un readback positivo restituisce soltanto necessità di nuova autenticazione, non un grant. La route candidata `/v1/consent/reaccept` chiama il modulo; non è pubblicata sulla PWA identity-only. La migrazione Recovery 0006 aggiunge la prova indipendente immutabile del nuovo consenso, vincolata al cutoff precedente finalizzato, all'epoch e al pin. Il writer ricertifica la primaria e riconcilia soltanto una prova esatta, anche dopo lost ACK. Un pin cambiato non consente una nuova promozione positiva; una cancellazione account già accettata può invece riconciliare direttamente il nuovo floor blocked sotto il pin corrente, senza passare per active. I runner conservano tutti i cutoff e la denial account. La promozione positiva è riconciliata dallo status solo dopo una nuova sessione verificata, CSRF, versioni correnti e preflight ammissione; un cambio pin impedisce la promozione positiva. Le tre migrazioni sono state applicate e attestate l'11/12/2026 con #1802: app 25 / Recovery 6. Il verificatore storico 0023 non è il gate corrente. Per stato e procedura di rilascio usare la [guida operativa](../../docs/operations/current-guide.md); non ripetere migrazioni né inferire GO pubblico.
+La migrazione 0024 conserva una prova distinta per ogni generazione accettata (dispari), senza riscrivere la precedente. La nuova accettazione è ammessa solo dopo terminale pari verificato, con prova corrente completa, owner attivo verificato, assenza di intenti di cancellazione account e nuova epoca superiore a entrambe le epoche precedenti. `commitKindeHealthReacceptance` vincola decisione/versioni/età alla sessione e CSRF trusted, confronta il floor terminale e la generazione Recovery, quindi inserisce la prova; i trigger aggiornano atomicamente subject ed auth epoch. Il CAS non si azzera, i vecchi token non sono riutilizzabili. Un readback positivo restituisce soltanto necessità di nuova autenticazione, non un grant. La route `/v1/consent/reaccept` è ammessa nel percorso fitness v2 con i guard specifici. La migrazione Recovery 0006 aggiunge la prova indipendente immutabile del nuovo consenso, vincolata al cutoff precedente finalizzato, all'epoch e al pin. Il writer ricertifica la primaria e riconcilia soltanto una prova esatta, anche dopo lost ACK. Un pin cambiato non consente una nuova promozione positiva; una cancellazione account già accettata può invece riconciliare direttamente il nuovo floor blocked sotto il pin corrente, senza passare per active. I runner conservano tutti i cutoff e la denial account. La promozione positiva è riconciliata dallo status solo dopo una nuova sessione verificata, CSRF, versioni correnti e preflight ammissione; un cambio pin impedisce la promozione positiva. Le migrazioni SEC-3 e app 0026 sono già applicate; usare il gate release e la [guida operativa](../../docs/operations/current-guide.md), non rieseguire transizioni.
 
-La migrazione 0025 abilita l'emissione ADK della nuova generazione esclusivamente con prova di partenza terminale e CAS preservato; AuthGate e session-write fence selezionano la prova della generazione attiva dispari con erased_before_revision=revision-1. Il runtime verifica anche il digest del witness indipendente per le generazioni successive, prima delle operazioni e degli ACK. La route candidata riaccettazione e la revoca di tutte le generazioni dispari richiedono la revisione esatta, e il server riconcilia la revoca anche prima della promozione Recovery, senza pubblicare active. Il client candidato riconosce le generazioni dispari e il terminale pari, con nuova autenticazione dopo /v1/consent/reaccept. Il nuovo archivio device richiede conferma esplicita di rimozione dei dati locali precedenti, anche dei journal non inviati, sotto lock health-withdrawal e secure-archive; prima di rimuovere la denial locale pubblica la generazione nuova, mantenendo il purge fence fino alla creazione del vault. La ripresa del gap marker è ammessa solo da purge complete. Il codice non adotta journal precedenti né importa implicitamente dati guest. CI e rilascio privato di #1802 sono riusciti; il percorso browser rimane non esposto dal selettore pubblico identity. Le regressioni sintetiche attraversano più cicli di consenso/erasure; #1803 verifica anche il confronto dei cutoff storici, senza attestare recuperabilità operativa. Restano GO e collaudo reale.
+La migrazione 0025 abilita l'emissione ADK della nuova generazione esclusivamente con prova di partenza terminale e CAS preservato; AuthGate e session-write fence selezionano la prova della generazione attiva dispari con erased_before_revision=revision-1. Il runtime verifica anche il digest del witness indipendente per le generazioni successive, prima delle operazioni e degli ACK. La route candidata riaccettazione e la revoca di tutte le generazioni dispari richiedono la revisione esatta, e il server riconcilia la revoca anche prima della promozione Recovery, senza pubblicare active. Il client candidato riconosce le generazioni dispari e il terminale pari, con nuova autenticazione dopo /v1/consent/reaccept. Il nuovo archivio device richiede conferma esplicita di rimozione dei dati locali precedenti, anche dei journal non inviati, sotto lock health-withdrawal e secure-archive; prima di rimuovere la denial locale pubblica la generazione nuova, mantenendo il purge fence fino alla creazione del vault. La ripresa del gap marker è ammessa solo da purge complete. Il codice non adotta journal precedenti né importa implicitamente dati guest. Il percorso browser è montato in modalità fitness; il collaudo reale multi-generazione resta distinto. Le regressioni sintetiche attraversano più cicli di consenso/erasure; #1803 verifica anche il confronto dei cutoff storici, senza attestare recuperabilità operativa. Restano GO e collaudo reale.

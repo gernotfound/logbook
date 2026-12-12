@@ -177,7 +177,7 @@ trasferire business o passare automaticamente il guest a
 cambio di modalità. Il candidato dispone già di escrow account, commit atomico
 business+journal+testimone e orchestratore D1 con ACK e readback
 integrale, e dispone anche del flusso candidato di consenso Kinde indipendente
-seguito dalla preparazione esplicita guest→escrow. Il **candidato non montato nel runtime pubblico** include
+seguito dalla preparazione esplicita guest→escrow. Il trasferimento pubblico in modalità fitness usa
 `selectKindeGuestAccountModeCandidate`: attesta
 di nuovo sessione, consenso, intent, envelope guest, escrow owner e RAM
 sotto Web Lock, blocca account locali già presenti, preserva ciphertext
@@ -187,7 +187,7 @@ Il risultato esige reload; non monta UI account e non compie invio D1.
 guest dopo verifica AEAD, anche offline, senza inventare una nuova
 generazione e senza eliminare la barriera di scrittura. Al fallimento
 ripristina il flag mode; al successo serve reload prima di mostrare
-business da IndexedDB. I due boundary sono collegati **solo alla UI candidata isolata**:
+business da IndexedDB. I due boundary sono collegati alla UI del trasferimento e del recupero account:
 il dialogo guest richiede un'ulteriore scelta esplicita e ricarica
 dopo il pivot; il recupero account propone il ritorno offline alla
 copia originale soltanto fuori dal flusso D1 attivo e impone reload.
@@ -204,9 +204,7 @@ e dopo le richieste server; una copia AEAD autentica con business
 divergente non passa e il testimone RAM mancante fallisce chiuso,
 non può essere considerata verificata. Il risultato **non** è un token di commit, non prova l'assenza
 di writer obsoleti e non cambia `logbook_is_guest`.
-La schermata lato account candidato
-preserva l'escrow e blocca il fitness anche dopo il readback completo:
-non è un cutover né una licenza a cancellare il guest.
+La schermata account preserva l'escrow e blocca il fitness fino al marker di finalizzazione durevole verificato; il solo readback completo non autorizza l'apertura degli editor né il purge guest.
 
 ## Pipeline di salvataggio transazionale (Journaling e Semantic Merge)
 
