@@ -6,6 +6,7 @@ import { hasMeasurementData } from '../../lib/nutrition/measurementPresence';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { UserProfile } from '../../types';
 import DataMeasurements from './DataMeasurements';
+import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHistory';
 import './data.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
@@ -126,7 +127,12 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose }: {
     );
 }
 
-export function KindeCandidateMeasurements({ realm }: { realm: Realm }) {
+export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSelectMeasurements }: {
+    realm: Realm;
+    dataId: string;
+    activeTab: string;
+    onSelectMeasurements: () => void;
+}) {
     const today = useLocalToday();
     const [chosenDate, setChosenDate] = useState<string | null>(null);
     const [editor, setEditor] = useState<ActiveEditor | null>(null);
@@ -137,14 +143,14 @@ export function KindeCandidateMeasurements({ realm }: { realm: Realm }) {
     if (!ready) return null;
     const date = chosenDate ?? today;
     const hasData = hasMeasurementData(ready.snapshot.data.nutrition?.[date]);
-    const open = async () => {
+    const open = async (requestedDate: string) => {
         if (opening.current || editor) return;
         const witness = realm.captureEditWitness();
         if (!witness?.isCurrent()) return;
         opening.current = true;
         setIsOpening(true);
         try {
-            const draft = await realm.openMeasurementDraft(date);
+            const draft = await realm.openMeasurementDraft(requestedDate);
             if (!witness.isCurrent()) { draft.close(); return; }
             setEditor({ draft, isCurrent: witness.isCurrent });
         } catch {
@@ -155,25 +161,47 @@ export function KindeCandidateMeasurements({ realm }: { realm: Realm }) {
         }
     };
 
-    return (
-        <section aria-label="Misurazioni corporee account">
-            <h2>Misurazioni</h2>
-            {editor ? (
-                <MeasurementDraftEditor key={editor.draft.initial.date} editor={editor}
-                    profile={ready.snapshot.data.profile ?? {}} realm={realm}
-                    onClose={() => setEditor(null)} />
-            ) : (
-                <>
-                    <label htmlFor="kinde-measurement-date">Data della misurazione</label>
-                    <input id="kinde-measurement-date" type="date" value={date} max={today}
-                        disabled={isOpening} onChange={event => setChosenDate(event.target.value)} />
-                    <button type="button" className="btn btn-primary" disabled={isOpening}
-                        onClick={() => { void open(); }}>
-                        {hasData ? 'Modifica o riprendi misurazione' : 'Inserisci o riprendi misurazione'}
-                    </button>
-                    <p>Una bozza già presente viene ripresa nella sua data originale, senza sovrascrivere altre giornate.</p>
-                </>
-            )}
-        </section>
-    );
+    const editFromHistory = (requestedDate: string) => {
+        if (!realm.captureEditWitness()?.isCurrent()) return;
+        setChosenDate(requestedDate);
+        onSelectMeasurements();
+        // Keep the existing editor and its original date, including an open
+        // request or a recovered draft for another day.
+        void open(requestedDate);
+    };
+
+    return (<>
+        <div id={`${dataId}-panel-measurements`} role="tabpanel" aria-labelledby={`${dataId}-tab-measurements`}
+            style={{ display: activeTab === 'measurements' ? 'block' : 'none' }}>
+            <section aria-label="Misurazioni corporee account">
+                <h2>Misurazioni</h2>
+                {editor ? (
+                    <>
+                        {editor.draft.initial.date !== date && (
+                            <p role="status">È aperta la bozza del {editor.draft.initial.date}, non del {date}.
+                                Chiudila o completa il salvataggio prima di modificare un’altra data.</p>
+                        )}
+                        <MeasurementDraftEditor key={editor.draft.initial.date} editor={editor}
+                            profile={ready.snapshot.data.profile ?? {}} realm={realm}
+                            onClose={() => setEditor(null)} />
+                    </>
+                ) : (
+                    <>
+                        <label htmlFor="kinde-measurement-date">Data della misurazione</label>
+                        <input id="kinde-measurement-date" type="date" value={date} max={today}
+                            disabled={isOpening} onChange={event => setChosenDate(event.target.value)} />
+                        <button type="button" className="btn btn-primary" disabled={isOpening}
+                            onClick={() => { void open(date); }}>
+                            {hasData ? 'Modifica o riprendi misurazione' : 'Inserisci o riprendi misurazione'}
+                        </button>
+                        <p>Una bozza già presente viene ripresa nella sua data originale, senza sovrascrivere altre giornate.</p>
+                    </>
+                )}
+            </section>
+        </div>
+        <div id={`${dataId}-panel-history`} role="tabpanel" aria-labelledby={`${dataId}-tab-history`}
+            style={{ display: activeTab === 'history' ? 'block' : 'none' }}>
+            <KindeCandidateMeasurementHistory realm={realm} onSelectEdit={editFromHistory} />
+        </div>
+    </>);
 }

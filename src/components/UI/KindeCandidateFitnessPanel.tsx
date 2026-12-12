@@ -3,8 +3,7 @@ import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccount
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
 import { KindeCandidateBiometry } from '../Data/KindeCandidateBiometry';
-import { KindeCandidateMeasurementHistory } from '../Data/KindeCandidateMeasurementHistory';
-import { KindeCandidateMeasurements } from '../Data/KindeCandidateMeasurements';
+import { KindeCandidateMeasurementTabs } from '../Data/KindeCandidateMeasurements';
 import { KindeCandidateSleep } from '../Data/KindeCandidateSleep';
 import { KindeCandidateActivity } from '../Data/KindeCandidateActivity';
 import { KindeCandidateNutritionMeals } from '../Nutrition/KindeCandidateNutritionMeals';
@@ -142,12 +141,10 @@ export function KindeCandidateFitnessPanel({ session, management }: { session: S
                             {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
                             {phase === 'ready' && <>
-                                <div id={`${dataId}-panel-measurements`} role="tabpanel" aria-labelledby={`${dataId}-tab-measurements`}
-                                    style={{ display: dataTab === 'measurements' ? 'block' : 'none' }}><KindeCandidateMeasurements realm={realm} /></div>
+                                <KindeCandidateMeasurementTabs realm={realm} dataId={dataId} activeTab={dataTab}
+                                    onSelectMeasurements={() => setDataTab('measurements')} />
                                 <div id={`${dataId}-panel-sleep`} role="tabpanel" aria-labelledby={`${dataId}-tab-sleep`}
                                     style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><KindeCandidateSleep realm={realm} /></div>
-                                <div id={`${dataId}-panel-history`} role="tabpanel" aria-labelledby={`${dataId}-tab-history`}
-                                    style={{ display: dataTab === 'history' ? 'block' : 'none' }}><KindeCandidateMeasurementHistory realm={realm} /></div>
                             </>}
                             <div id={`${dataId}-panel-activity`} role="tabpanel" aria-labelledby={`${dataId}-tab-activity`}
                                 style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><KindeCandidateActivity realm={realm} /></div>

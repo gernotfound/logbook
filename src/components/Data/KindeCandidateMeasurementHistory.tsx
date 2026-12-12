@@ -9,7 +9,10 @@ import './data.css';
 
 const EMPTY_NUTRITION: Record<string, NutritionDay> = {};
 
-export function KindeCandidateMeasurementHistory({ realm }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle> }) {
+export function KindeCandidateMeasurementHistory({ realm, onSelectEdit }: {
+    realm: ReturnType<typeof useKindeCandidateFitnessLifecycle>;
+    onSelectEdit: (date: string) => void;
+}) {
     const pending = useRef(false);
     const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
@@ -37,7 +40,8 @@ export function KindeCandidateMeasurementHistory({ realm }: { realm: ReturnType<
 
     return (
         <section className="kinde-measurement-history" aria-label="Storico rilevazioni account">
-            <DataHistory measurementsHistory={history} editingDate={null} onDeleteMeasurement={date => { void remove(date); }} />
+            <DataHistory measurementsHistory={history} editingDate={null}
+                onSelectEdit={day => onSelectEdit(day.date)} onDeleteMeasurement={date => { void remove(date); }} />
         </section>
     );
 }

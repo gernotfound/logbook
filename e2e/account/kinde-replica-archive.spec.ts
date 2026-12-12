@@ -27,7 +27,7 @@ test('reads and deletes only the confirmed Kinde measurement, keeping meals and 
         await expect(history.locator('.data-detail-layer')).toHaveCSS('position', 'fixed');
         await expect(detail.getByText('77,5 kg', { exact: true })).toBeVisible();
         await expect(detail.getByText('07:20', { exact: true })).toBeVisible();
-        await expect(detail.getByRole('button', { name: 'Modifica' })).toHaveCount(0);
+        await expect(detail.getByRole('button', { name: 'Modifica' })).toBeVisible();
         await detail.getByRole('button', { name: 'Chiudi dettaglio' }).click();
 
         const requestDelete = async () => {
@@ -55,6 +55,53 @@ test('reads and deletes only the confirmed Kinde measurement, keeping meals and 
         expect(day?.weight).toBeUndefined();
         expect(day?.waist).toBeUndefined();
         expect(day?.measurementTime).toBeUndefined();
+    }, { planningUi: true });
+});
+
+test('edits a Kinde measurement from history without replacing a draft for another date', async ({ browser }) => {
+    await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
+        const dates = ['2026-10-17', '2026-10-18'];
+        expect(await second.evaluate(dates => window.kindeReplicaFixture!.submit([
+            { type: 'nutrition-day.patch', date: dates[0], patch: { weight: 77.5, measurementTime: '07:50' } },
+            { type: 'nutrition-day.patch', date: dates[1], patch: { weight: 78, measurementTime: '08:00' } },
+        ]), dates)).toMatchObject({ kind: 'cloud-acknowledged' });
+        const before = receipts();
+        await first.bringToFront();
+        await mountKindePlanning(first);
+        await openKindeAccountArchive(first, 'data', 'Storico');
+        const history = first.getByRole('region', { name: 'Storico rilevazioni account' });
+        const measurements = first.getByRole('region', { name: 'Misurazioni corporee account' });
+        const tabs = first.getByRole('tablist', { name: 'Sotto-menu Dati account' });
+        await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();
+        await history.getByRole('dialog', { name: 'Dettaglio dati' }).getByRole('button', { name: 'Modifica', exact: true }).click();
+        await expect(tabs.getByRole('tab', { name: 'Misurazioni' })).toHaveAttribute('aria-selected', 'true');
+        await expect(measurements.getByText(/^Bozza del 2026-10-18\./)).toBeVisible();
+        const weight = measurements.getByLabel(/^Peso/);
+        await expect(weight).toHaveValue('78');
+        await weight.fill('79');
+
+        await tabs.getByRole('tab', { name: 'Storico' }).click();
+        await history.getByRole('button', { name: /17 ottobre 2026, 1 rilevazione/i }).click();
+        await history.getByRole('button', { name: 'Opzioni' }).click();
+        await history.getByRole('menuitem', { name: 'Modifica misurazione' }).click();
+        await expect(measurements.getByText(/È aperta la bozza del 2026-10-18, non del 2026-10-17/)).toBeVisible();
+        await expect(weight).toHaveValue('79');
+
+        await measurements.getByRole('button', { name: 'Chiudi e conserva bozza' }).click();
+        await expect(measurements.getByLabel('Data della misurazione')).toHaveValue(dates[0]);
+        await measurements.getByRole('button', { name: 'Modifica o riprendi misurazione' }).click();
+        await expect(measurements.getByText(/^Bozza del 2026-10-18\./)).toBeVisible();
+        await expect(weight).toHaveValue('79');
+        expect(receipts()).toBe(before);
+        expect(firstCommitStatuses).toEqual([]);
+
+        allowFirstCommit();
+        await measurements.getByRole('button', { name: 'Salva modifiche' }).click();
+        await expect.poll(receipts).toBe(before + 1);
+        expect(firstCommitStatuses).toEqual([200]);
+        const data = await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.nutrition);
+        expect(data?.[dates[0]]?.weight).toBe(77.5);
+        expect(data?.[dates[1]]?.weight).toBe(79);
     }, { planningUi: true });
 });
 
