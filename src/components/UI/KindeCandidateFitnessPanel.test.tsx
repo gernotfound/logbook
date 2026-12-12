@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
@@ -9,10 +10,11 @@ vi.mock('../../contexts/auth/useKindeCandidateFitnessLifecycle', () => ({
 }));
 vi.mock('../Home/KindeCandidateHome', () => ({
     KindeCandidateHome: ({ onNavigate, onOpenSettings }: {
-        onNavigate: (section: 'training' | 'nutrition') => void;
+        onNavigate: (section: 'training' | 'training-history' | 'nutrition') => void;
         onOpenSettings: () => void;
     }) => <div>Riepilogo verificato
         <button onClick={() => onNavigate('nutrition')}>Vai al diario</button>
+        <button onClick={() => onNavigate('training-history')}>Vai allo storico</button>
         <button onClick={onOpenSettings}>Apri impostazioni</button>
     </div>,
 }));
@@ -57,9 +59,14 @@ describe('Kinde account navigation', () => {
     });
 
     it('opens the verified Home and navigates without consulting the guest store', () => {
-        render(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.getByText('Riepilogo verificato')).toBeDefined();
+        expect(document.getElementById('app-container')).not.toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Vai allo storico' }));
+        expect(screen.getByRole('tab', { name: 'Storico', selected: true })).toBeDefined();
+        fireEvent.click(screen.getByRole('tab', { name: 'Sessione' }));
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+        fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
         expect(within(nav).getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('group', { name: 'Sezione allenamento account' })).toBeDefined();
@@ -83,16 +90,18 @@ describe('Kinde account navigation', () => {
     });
 
     it('shows one subpanel per category without remounting the Kinde diary or activity editors', () => {
-        render(<KindeCandidateFitnessPanel session={session} management={null} />);
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
         fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
         const nutritionTabs = screen.getByRole('tablist', { name: 'Sotto-menu Nutrizione account' });
+        expect(within(nutritionTabs).getAllByRole('tab').map(tab => tab.textContent))
+            .toEqual(['Pasti', 'Pianificazione', 'Integratori', 'Alimenti', 'Storico']);
         const diary = screen.getByText('Diario account');
         fireEvent.click(within(nutritionTabs).getByRole('tab', { name: 'Pianificazione' }));
         expect(diary.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
         expect(screen.getByText('Piano alimentare account').closest('[role="tabpanel"]'))
             .toHaveProperty('style.display', 'block');
-        fireEvent.click(within(nutritionTabs).getByRole('tab', { name: 'Diario e alimenti' }));
+        fireEvent.click(within(nutritionTabs).getByRole('tab', { name: 'Pasti' }));
         expect(screen.getByText('Diario account')).toBe(diary);
 
         fireEvent.click(within(nav).getByRole('button', { name: 'Dati e statistiche' }));
@@ -107,19 +116,24 @@ describe('Kinde account navigation', () => {
     });
 
     it('shows account management in Settings and leaves the guest store untouched', () => {
-        render(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
         expect(screen.getByRole('heading', { name: 'Impostazioni' })).toBeDefined();
-        expect(screen.getByText('Gestione repliche')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Prepara file CSV' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Dati e backup/ }));
         expect(screen.getByRole('button', { name: 'Prepara file CSV' })).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
+        expect(screen.getByText('Gestione repliche').closest('.settings-detail-stack')).toHaveProperty('style.display', '');
         fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
         expect(session.logout).toHaveBeenCalledOnce();
     });
 
     it('keeps the active account operation mounted when busy closes the fitness realm', () => {
-        const management = <label>Operazione account<input /></label>;
+        const management = { account: <label>Operazione account<input /></label>, privacy: null, data: null };
         const view = render(<KindeCandidateFitnessPanel session={session} management={management} />);
         fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
         const operation = screen.getByRole('textbox', { name: 'Operazione account' });
         fireEvent.change(operation, { target: { value: 'File in elaborazione' } });
 
@@ -133,17 +147,18 @@ describe('Kinde account navigation', () => {
         view.rerender(<KindeCandidateFitnessPanel session={session} management={management} />);
         expect(screen.getByRole('textbox', { name: 'Operazione account' })).toBe(operation);
         expect(operation).toHaveProperty('value', 'File in elaborazione');
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
         expect(screen.getByRole('button', { name: 'Apri archivio account' })).toBeDefined();
     });
 
     it('hides health, navigation and Settings during a required receipt recheck', () => {
-        const view = render(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
+        const view = render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
         const draft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
         fireEvent.change(draft, { target: { value: 'Bozza durevole' } });
         setRealmState({ phase: 'recheck-required', view: trustedView } as typeof ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
         expect(screen.queryByRole('tablist', { name: 'Sotto-menu Allenamento account' })).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
@@ -155,11 +170,11 @@ describe('Kinde account navigation', () => {
     });
 
     it('shows only the pending receipt status after the offline archive view was lost', () => {
-        const view = render(<KindeCandidateFitnessPanel session={session} management={null} />);
+        const view = render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBeDefined();
         setRealmState({ phase: 'offline-pending', view: trustedView } as typeof ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         expect(screen.getByRole('status').textContent).toBe('Modifiche salvate sul dispositivo. Conferma cloud in attesa.');
         expect(screen.queryByRole('navigation')).toBeNull();
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
@@ -169,11 +184,11 @@ describe('Kinde account navigation', () => {
     });
 
     it('shows the confirmed cloud save and removes editors when the archive needs to be reopened', () => {
-        const view = render(<KindeCandidateFitnessPanel session={session} management={null} />);
+        const view = render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBeDefined();
         setRealmState({ phase: 'refresh-required', view: trustedView } as typeof ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         expect(screen.getByRole('status').textContent).toBe('Salvataggio confermato dal cloud. Riapri l’archivio per continuare.');
         expect(screen.queryByRole('navigation')).toBeNull();
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
@@ -183,32 +198,110 @@ describe('Kinde account navigation', () => {
         expect(suspend).toHaveBeenCalledOnce();
     });
 
-    it('requires explicit archive opening before exposing the account shell', () => {
+    it('requests readiness once automatically in the public diary, including StrictMode, without exposing unverified data', async () => {
         setRealmState({ phase: 'closed' });
-        render(<KindeCandidateFitnessPanel session={session} management={<div>Gestione repliche</div>} />);
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true };
+        const { rerender } = render(<StrictMode><KindeCandidateFitnessPanel {...props} /></StrictMode>);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        setRealmState({ phase: 'opening', view: trustedView } as typeof ready);
+        rerender(<StrictMode><KindeCandidateFitnessPanel {...props} /></StrictMode>);
+        expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        setRealmState(ready);
+        rerender(<StrictMode><KindeCandidateFitnessPanel {...props} /></StrictMode>);
+        expect(screen.getByText('Riepilogo verificato')).toBeDefined();
+        expect(open).toHaveBeenCalledOnce();
+    });
+
+    it('does not automatically open during account work or when the page is hidden or offline', async () => {
+        setRealmState({ phase: 'closed' });
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true };
+        try {
+            const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+            await act(async () => {});
+            expect(open).not.toHaveBeenCalled();
+            visibility.mockReturnValue('visible');
+            online.mockReturnValue(false);
+            rerender(<KindeCandidateFitnessPanel {...props} />);
+            await act(async () => {});
+            expect(open).not.toHaveBeenCalled();
+            online.mockReturnValue(true);
+            rerender(<KindeCandidateFitnessPanel {...props} session={{ ...session, busy: true }} />);
+            await act(async () => {});
+            expect(open).not.toHaveBeenCalled();
+            rerender(<KindeCandidateFitnessPanel {...props} />);
+            await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        } finally { visibility.mockRestore(); online.mockRestore(); }
+    });
+
+    it('pauses automatic reopening after failure and requires an explicit retry', async () => {
+        setRealmState({ phase: 'closed' });
+        const pause = vi.fn();
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        setRealmState({ phase: 'unavailable', view: trustedView } as typeof ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(pause).toHaveBeenCalled());
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(open).toHaveBeenCalledOnce();
+        fireEvent.click(screen.getByRole('button', { name: 'Riapri il diario' }));
+        expect(suspend).toHaveBeenCalledOnce();
+        expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not reopen automatically after the user deliberately closes the archive', async () => {
+        const pause = vi.fn();
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Chiudi archivio account' }));
+        expect(pause).toHaveBeenCalledOnce();
+        setRealmState({ phase: 'closed' });
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        await act(async () => {});
+        expect(open).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Apri archivio account' })).toBeDefined();
+    });
+
+    it('requires explicit opening in the isolated entry before exposing the account shell', () => {
+        setRealmState({ phase: 'closed' });
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
+        expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
+        expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        expect(document.getElementById('app-container')).toBeNull();
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
+        expect(screen.queryByText('Gestione repliche')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
+        expect(screen.getByText('Gestione repliche').closest('.settings-detail-stack')).toHaveProperty('style.display', '');
+        expect(screen.queryByRole('navigation')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
         fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
         expect(open).toHaveBeenCalledOnce();
     });
 
     it('drops the old workout editor after an explicit close but not during receipt recheck', () => {
-        const view = render(<KindeCandidateFitnessPanel session={session} management={null} />);
+        const view = render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
         const previousDraft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
         fireEvent.change(previousDraft, { target: { value: 'Bozza precedente' } });
 
         setRealmState({ phase: 'recheck-required', view: trustedView } as typeof ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento', hidden: true })).toBe(previousDraft);
 
         setRealmState({ phase: 'closed' });
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
 
         setRealmState(ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={null} />);
+        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         const reopenedDraft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
         expect(reopenedDraft).not.toBe(previousDraft);
         expect((reopenedDraft as HTMLInputElement).value).toBe('');

@@ -293,7 +293,7 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
         <div className="auth-entry">
           <h1 className="auth-entry-title">TheLogBook</h1>
           {kindeFitnessCandidate
-            ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled onLocalGuest={loginAsGuest} />
+            ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary onLocalGuest={loginAsGuest} />
             : <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />}
         </div>
       </div>

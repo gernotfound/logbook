@@ -13,19 +13,14 @@ import { useDialogStore } from '../../store/useDialogStore';
 import type { Food, NutritionSubTab } from '../../types';
 import './TrackingViews.css';
 import SubNav from '../UI/SubNav';
+import { NUTRITION_TABS } from './nutritionTabs';
 
 const NutritionPlanning = lazy(() => import('./NutritionPlanning'));
 const NutritionFoodArchive = lazy(() => import('./NutritionFoodArchive'));
 const NutritionSupplements = lazy(() => import('./NutritionSupplements'));
 const SUBTAB_LOADING = <p role="status" className="text-muted">Caricamento sottosezione in corso…</p>;
 
-const NUTRITION_TABS: ReadonlyArray<{ id: NutritionSubTab; label: string }> = [
-    { id: 'meals', label: 'Pasti' },
-    { id: 'planning', label: 'Pianificazione' },
-    { id: 'supplements', label: 'Integratori' },
-    { id: 'archive', label: 'Alimenti' },
-    { id: 'history', label: 'Storico' }
-];
+
 
 interface NutritionViewProps {
     subTab?: NutritionSubTab;

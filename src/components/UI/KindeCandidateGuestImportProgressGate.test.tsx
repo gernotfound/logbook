@@ -43,7 +43,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
         vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate)
             .mockResolvedValue('empty-guest-registration-verified');
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(finalizeKindeGuestEmptyRegistrationCandidate).toHaveBeenCalledTimes(1);
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
@@ -76,11 +76,22 @@ describe('Kinde candidate guest D1 progress gate', () => {
         vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate).mockRejectedValue(
             new Error('D1 historical journal is not pristine'));
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi e verifica su Cloudflare' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
         expect(await get(GUEST_KEY)).toBeDefined();
+    });
+
+    it('keeps recovery controls available but collapsed when transfer state cannot be verified', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
+        mount();
+        await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
+        const recovery = screen.getByText('Gestione account e recupero').closest('details');
+        expect(recovery).not.toBeNull();
+        expect(recovery?.open).toBe(false);
+        expect(recovery?.contains(screen.getByText('Gestione diritti account'))).toBe(true);
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
 
     it('does not contact D1 or block an account with no escrow', async () => {

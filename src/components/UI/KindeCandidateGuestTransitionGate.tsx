@@ -350,15 +350,13 @@ export function KindeCandidateGuestTransitionGate({
     return (
         <section ref={dialogRef} role="dialog" aria-modal="true" aria-busy={busy} tabIndex={-1}
             aria-labelledby="guest-kinde-candidate-title" className="auth-panel">
-            <h2 id="guest-kinde-candidate-title">Accesso Kinde per archivio locale</h2>
-            <p>Questa fase verifica la registrazione e può conservare una copia cifrata
-                separata sul dispositivo. I progressi ospite non vengono cancellati
-                né inviati automaticamente a Cloudflare.</p>
+            <h2 id="guest-kinde-candidate-title">Crea il tuo account</h2>
+            <p>Crea un account per trasferire i progressi salvati su questo dispositivo.
+                La copia originale rimane intatta e il trasferimento richiede la tua conferma.</p>
             {ready && !needsReload && (
                 <div>
                     <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
-                        Se Kinde riconosce un account già usato, i progressi ospite
-                        non devono essere importati automaticamente.</p>
+                        Se hai già un account, i progressi ospite non saranno importati automaticamente.</p>
                     <label className="auth-registration-adult">
                         <input type="checkbox" checked={confirmedAdultForRegistration}
                             onChange={event => setConfirmedAdultForRegistration(event.target.checked)} />
@@ -373,7 +371,7 @@ export function KindeCandidateGuestTransitionGate({
                 && transferStep?.kind !== 'account-escrow-preserved'
                 && transferStep?.kind !== 'copies-verified' && (
                 <button className="btn btn-primary" type="button" disabled={busy}
-                    onClick={verify}>Verifica il ritorno da Kinde</button>
+                    onClick={verify}>Verifica l’accesso all’account</button>
             )}
             {own && !expired && transferStep?.kind === 'needs-account-consent' && (
                 <KindeInitialConsentForm busy={busy} onAccept={accept} />
@@ -384,30 +382,26 @@ export function KindeCandidateGuestTransitionGate({
             )}
             {transferStep?.kind === 'account-escrow-preserved' && (
                 <>
-                    <p role="status">Copia cifrata dell’account conservata sul dispositivo.
-                        I progressi ospite rimangono intatti. La sincronizzazione Cloudflare
-                        e il cambio definitivo di modalità non sono ancora attivi.</p>
+                    <p role="status">La copia per il nuovo account è stata salvata in modo protetto.
+                        I progressi ospite rimangono intatti. Il trasferimento dei dati nell’account
+                        non è ancora completato.</p>
                     <button className="btn btn-primary" type="button" disabled={busy}
                         onClick={verifyCopies}>Verifica le due copie cifrate</button>
                 </>
             )}
             {transferStep?.kind === 'copies-verified' && (
                 <>
-                    <p role="status">Le due copie sono integre in questo momento. Per
-                        passare alla schermata account occorre una nuova verifica di
-                        Kinde, consenso, dati e schede sotto il blocco ospite.
-                        Nessun dato sarà eliminato e l’importazione D1 richiederà
-                        una conferma separata.</p>
+                    <p role="status">Le due copie sono state verificate. Puoi passare all’account dopo
+                        un ultimo controllo. Nessun dato sarà eliminato: confermerai
+                        il trasferimento nella schermata successiva.</p>
                     <button className="btn btn-primary" type="button" disabled={busy}
                         onClick={selectAccount}>Passa all’account conservando i dati ospite</button>
                 </>
             )}
             {needsReload && (
                 <>
-                    <p role="status">Modalità account selezionata. Le copie cifrate
-                        ospite e account sono state conservate. È necessario ricaricare
-                        questa scheda per verificare la sessione account e riprendere
-                        il trasferimento. La selezione della modalità non conferma da sola nuovi invii D1.</p>
+                    <p role="status">Le due copie sono conservate. Ricarica TheLogBook per entrare
+                        nell’account e completare il trasferimento. I dati non risultano ancora trasferiti.</p>
                     <button type="button" className="btn btn-primary" disabled={busy}
                         onClick={reloadDocument}>Ricarica per continuare nell’account</button>
                 </>
@@ -477,8 +471,8 @@ export function KindeCandidateGuestTransitionGate({
             )}
             {observed && !needsReload && transferStep?.kind !== 'account-escrow-preserved'
                 && transferStep?.kind !== 'copies-verified' && (
-                <p role="status">Sessione Kinde e ritorno OAuth verificati in questa scheda.
-                    Il trasferimento dei progressi non è ancora abilitato.</p>
+                <p role="status">Accesso all’account verificato.
+                    Il trasferimento dei progressi non è ancora completato.</p>
             )}
             {error && !needsReload && (
                 <p role="alert">Operazione non confermata. I dati locali restano intatti.

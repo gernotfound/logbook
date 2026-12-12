@@ -84,7 +84,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             name: 'Riprendi la registrazione verificando Kinde',
         }));
         await waitFor(() => expect(recoverKindeGuestTransferTabExplicitly).toHaveBeenCalledTimes(1));
-        expect(await screen.findByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: 'Verifica l’accesso all’account' })).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
@@ -101,7 +101,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo di un’altra scheda' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Verifica l’accesso all’account' })).toBeNull();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
@@ -154,13 +154,13 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         expect(screen.queryByRole('button', { name: /Accedi al tuo account/ })).toBeNull();
         expect(screen.queryByRole('button', { name: /Crea account/ })).toBeNull();
-        expect(screen.getByText(/Se Kinde riconosce un account già usato/)).toBeTruthy();
+        expect(screen.getByText(/Se hai già un account, i progressi ospite non saranno importati automaticamente/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         await waitFor(() => {
             expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
-            expect(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeTruthy();
+            expect(screen.getByRole('button', { name: 'Verifica l’accesso all’account' })).toBeTruthy();
         });
         const [args] = vi.mocked(beginKindeGuestTransferOAuth).mock.calls[0];
         expect(args).toMatchObject({ source, mode: 'register', issuerOrigin: ISSUER });

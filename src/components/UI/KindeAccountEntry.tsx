@@ -48,9 +48,9 @@ const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required'
 type EntryProps = {
     guestArchivePresent?: boolean;
     identityOnly?: boolean;
-    // Only isolated candidate entry points may enable this; the public provider
-    // continues observing Kinde identity without enabling fitness or D1.
+    // The public selector enables fitness; preparation remains an isolated entry.
     candidateMode?: 'preparation' | 'fitness';
+    autoOpenDiary?: boolean;
     candidateActivityEnabled?: boolean;
     // Destructive withdrawal and post-revocation rights require a second explicit opt-in.
     candidateLifecycleEnabled?: boolean;
@@ -156,12 +156,23 @@ function KindeEntryLegalLinks() {
 /** Identity-only runtime and the isolated candidate share the same presentation. */
 function KindeAccountEntryView({
     identityOnly = false, candidateMode, candidateActivityEnabled = false,
-    candidateLifecycleEnabled = false, onLocalGuest, session,
-}: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'onLocalGuest'> & { session: Session }) {
+    candidateLifecycleEnabled = false, autoOpenDiary = false, onLocalGuest, session,
+}: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'autoOpenDiary' | 'onLocalGuest'> & { session: Session }) {
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
+    // Pause automatic reopening across foreground rechecks after a deliberate
+    // close or failed opening, but never transfer that choice to another scope.
+    const [pausedDiaryScope, setPausedDiaryScope] = useState<string | null>(null);
+    const diaryScope = 'principal' in view
+        ? JSON.stringify([view.principal.uid, view.principal.fenceEpoch, view.principal.healthConsentRevision]) : null;
+    useEffect(() => {
+        if (phase !== 'signed-out' && phase !== 'guest-blocked') return;
+        let active = true;
+        queueMicrotask(() => { if (active) setPausedDiaryScope(null); });
+        return () => { active = false; };
+    }, [phase]);
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
     // Never mount fitness without the separately authorized consent lifecycle.
     const fitnessLifecycleMissing = candidateEnabled && candidateMode === 'fitness' && !candidateLifecycleEnabled;
@@ -178,22 +189,27 @@ function KindeAccountEntryView({
                 onVerify={session.verifyCandidateAccountDeletion} />
         </Suspense>
     );
-    const management = (
-        <>
-            <Suspense fallback={<p role="status">Caricamento gestione repliche…</p>}>
+    const restorePanel = <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
+        <KindeCandidateRestorePanel session={session} />
+    </Suspense>;
+    const management = {
+        account: <>
+            <Suspense fallback={<p role="status">Caricamento gestione dispositivi…</p>}>
                 <KindeCandidateReplicaRegistryPanel session={session} />
             </Suspense>
-            {candidateLifecycleEnabled
-                ? <Suspense fallback={<p role="status">Caricamento dei diritti account…</p>}>
-                    <KindeCandidateWithdrawalPanel session={session} />
-                </Suspense>
-                : <KindeCandidateBackupPanel session={session} />}
-            <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
-                <KindeCandidateRestorePanel session={session} />
-            </Suspense>
             {accountDeletion}
-        </>
-    );
+        </>,
+        privacy: candidateLifecycleEnabled
+            ? <Suspense fallback={<p role="status">Caricamento dei diritti account…</p>}>
+                <KindeCandidateWithdrawalPanel session={session} />
+            </Suspense>
+            : <KindeCandidateBackupPanel session={session} />,
+        data: <>
+            <div className="settings-detail-card"><KindeCandidateBackupPanel session={session} purpose="personal" /></div>
+            <div className="settings-detail-card">{restorePanel}</div>
+        </>,
+    };
+    const managementPanels = <>{management.account}{management.privacy}{restorePanel}</>;
 
     return (
         <main id="auth-kinde-entry"
@@ -205,7 +221,7 @@ function KindeAccountEntryView({
             className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
-            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Accesso con Kinde'}</h2>
+            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
             {phase === 'checking' && <p role="status">Verifica della sessione…</p>}
             {phase === 'guest-blocked' && (
                 <p role="alert">È presente un archivio ospite. Il trasferimento verso Kinde non è ancora abilitato: i tuoi dati locali sono conservati. Resta nella modalità locale.</p>
@@ -266,8 +282,11 @@ function KindeAccountEntryView({
                     + String(view.principal.fenceEpoch) + ':' + String(view.principal.healthConsentRevision)}>
                     {showFitnessEntry ? (
                         <Suspense fallback={<p role="status">Controllo trasferimento ospite…</p>}>
-                            <KindeCandidateGuestImportProgressGate session={session} management={management}>
-                                <KindeCandidateFitnessPanel session={session} management={management} />
+                            <KindeCandidateGuestImportProgressGate session={session} management={managementPanels}>
+                                <KindeCandidateFitnessPanel session={session} management={management}
+                                    autoOpenDiary={autoOpenDiary && diaryScope !== null && pausedDiaryScope !== diaryScope}
+                                    onPauseAutoOpen={() => setPausedDiaryScope(diaryScope)}
+                                    onResumeAutoOpen={() => setPausedDiaryScope(null)} />
                             </KindeCandidateGuestImportProgressGate>
                         </Suspense>
                     ) : requiresRenewedDevice && !fitnessLifecycleMissing && candidateLifecycleEnabled ? (
@@ -276,7 +295,7 @@ function KindeAccountEntryView({
                             {accountDeletion}</>
                     ) : fitnessLifecycleMissing ? (
                         <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
-                    ) : <><KindeCandidatePreparation session={session} />{management}</>}
+                    ) : <><KindeCandidatePreparation session={session} />{managementPanels}</>}
                 </div>
             )}
             {candidateEnabled && candidateLifecycleEnabled
@@ -370,7 +389,7 @@ function CandidateGuestModeRecoveryBoundary({
 
 function StandaloneKindeAccountEntry({
     guestArchivePresent = false, identityOnly = false, candidateMode, candidateActivityEnabled,
-    candidateLifecycleEnabled = false, onLocalGuest,
+    candidateLifecycleEnabled = false, autoOpenDiary = false, onLocalGuest,
 }: EntryProps) {
     const session = useKindeAccountSession({
         guestArchivePresent, identityOnly, candidatePreparationEnabled: !identityOnly && candidateMode !== undefined,
@@ -379,7 +398,7 @@ function StandaloneKindeAccountEntry({
     return <CandidateGuestModeRecoveryBoundary session={session} candidateMode={candidateMode}>
         <KindeAccountEntryView session={session} identityOnly={identityOnly}
             candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
-            candidateLifecycleEnabled={candidateLifecycleEnabled} onLocalGuest={onLocalGuest} />
+            candidateLifecycleEnabled={candidateLifecycleEnabled} autoOpenDiary={autoOpenDiary} onLocalGuest={onLocalGuest} />
     </CandidateGuestModeRecoveryBoundary>;
 }
 
@@ -394,7 +413,7 @@ export function KindeAccountEntry(props: EntryProps) {
         return <CandidateGuestModeRecoveryBoundary session={shared} candidateMode={props.candidateMode}>
             <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
                 candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
-                candidateLifecycleEnabled={props.candidateLifecycleEnabled} onLocalGuest={props.onLocalGuest} />
+                candidateLifecycleEnabled={props.candidateLifecycleEnabled} autoOpenDiary={props.autoOpenDiary} onLocalGuest={props.onLocalGuest} />
         </CandidateGuestModeRecoveryBoundary>;
     }
     return <StandaloneKindeAccountEntry {...props} />;

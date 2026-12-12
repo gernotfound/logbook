@@ -5,8 +5,11 @@ import { openKindeAccountArchive, readKindeSealedArchive } from './kindeReplicaF
 
 async function signIn(page: Page) {
     await page.getByRole('button', { name: 'Accedi al tuo account' }).click();
-    await expect(page.getByText('Identità e consenso verificati.', { exact: true })
-        .or(page.getByRole('button', { name: 'Conferma consenso' }))).toBeVisible();
+    await expect.poll(async () =>
+        await page.getByText('Identità e consenso verificati.', { exact: true }).isVisible()
+        || await page.getByRole('button', { name: 'Conferma consenso' }).isVisible()
+        || await page.getByRole('navigation', { name: 'Navigazione principale' }).isVisible()
+    ).toBe(true);
     const cookies = await page.context().cookies(page.url());
     expect(cookies.find(cookie => cookie.name === '__Host-logbook_session')).toMatchObject({
         httpOnly: true, secure: true, sameSite: 'Lax',
@@ -17,6 +20,7 @@ async function signOutFromArchive(page: Page) {
     await page.getByRole('navigation', { name: 'Navigazione principale' })
         .getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
+    await page.getByRole('button', { name: /Account e accesso/ }).click();
     await page.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 }
@@ -42,6 +46,9 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirm.click();
+        // The public PWA must enter the verified diary without a second click.
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await first.getByLabel(/^Altezza/).fill('184');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
@@ -53,6 +60,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
 
         await signIn(second);
+        await expect(second.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
         expect(oauthStatuses).toEqual([...exchange, ...exchange]);
         expect(tokenExchanges()).toBe(2);
         expect(sessions()).toBe(2);
@@ -101,6 +109,9 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await first.getByRole('button', { name: 'Conferma consenso' }).click();
         await openKindeAccountArchive(first, 'training', 'Sessione');
+        await expect(first.locator('#app-container')).toBeVisible();
+        await expect(first.locator('#auth-overlay')).toHaveCSS('position', 'static');
+        expect(await first.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
         await expect(workout.getByRole('button', { name: 'Allenamento libero', exact: true })).toBeVisible();
         await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
@@ -137,6 +148,8 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await first.reload();
         await openKindeAccountArchive(first, 'home');
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
+        await expect(first.getByRole('region', { name: 'Backup personale', exact: true })).toBeVisible();
         await first.getByRole('button', { name: 'Prepara backup JSON' }).click();
         const downloadLink = first.getByRole('link', { name: 'Scarica backup JSON' });
         await expect(downloadLink).toBeVisible();
@@ -156,9 +169,12 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await expect.poll(receipts).toBe(2);
 
         // Open Settings with an active realm again to exercise the restore's suspension.
-        await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
+        await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+        await first.getByRole('button', { name: 'Torna alla Home' }).click();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
         await openKindeAccountArchive(first, 'home');
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
         const restore = first.getByRole('button', { name: 'Avvia ripristino' });
         await first.getByLabel('File backup JSON').setInputFiles({
             name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup,
@@ -209,6 +225,7 @@ test('finishes terminal health erasure through the PWA on only the device that c
         await first.getByRole('navigation', { name: 'Navigazione principale' })
             .getByRole('button', { name: 'Home', exact: true }).click();
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Privacy/ }).click();
         await first.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }).check();
         await first.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' }).click();
         await expect(first.getByText('Le funzioni fitness sono sospese.', { exact: false })).toBeVisible();
@@ -275,7 +292,7 @@ test('moves a real guest archive to a newly registered Kinde account only after 
         await test.step('Register and wait for the hosted OAuth callback', async () => {
             const guest = first.locator('.guest-banner');
             await guest.getByRole('button', { name: 'Accedi', exact: true }).click();
-            const transition = first.getByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+            const transition = first.getByRole('dialog', { name: 'Crea il tuo account' });
             await expect(transition.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
             await transition.getByRole('button', { name: 'Torna alla modalità locale' }).click();
             await first.getByRole('button', { name: 'Home', exact: true }).click();
@@ -289,11 +306,11 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await expect.poll(() => oauthStatuses.find(event => event.route === 'callback')?.status,
                 { message: 'hosted guest OAuth callback in the first-party worker', timeout: 10_000 }).toBe(303);
             await expect.poll(sessions).toBe(1);
-            await transition.getByRole('button', { name: 'Verifica il ritorno da Kinde' }).click();
+            await transition.getByRole('button', { name: 'Verifica l’accesso all’account' }).click();
         });
 
         await test.step('Accept account consent and pivot from the encrypted guest copy', async () => {
-            const transition = first.getByRole('dialog', { name: 'Accesso Kinde per archivio locale' });
+            const transition = first.getByRole('dialog', { name: 'Crea il tuo account' });
             const confirmConsent = transition.getByRole('button', { name: 'Conferma consenso' });
             await expect(confirmConsent).toBeDisabled();
             await transition.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
@@ -311,7 +328,12 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
             expect(sessions()).toBe(1);
             expect(receipts()).toBe(0);
-            await progress.getByRole('button', { name: 'Riprendi e verifica su Cloudflare' }).click();
+            await progress.getByRole('button', { name: 'Riprendi il trasferimento' }).click();
+            // The import's receipt and its finalization precede the ordinary
+            // automatic archive readiness. Do not retry the transfer or click
+            // a manual recovery button to hide an automatic-entry failure.
+            await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible({ timeout: 30_000 });
+            await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
             await openKindeAccountArchive(first, 'data', 'Biometria');
             await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
             expect(await readKindeSealedArchive(first, 'guest')).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));

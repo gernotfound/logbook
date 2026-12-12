@@ -5,6 +5,14 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+## Continuità dell'interfaccia (decisione PO 12/12/2026)
+
+La grafica precedente alla migrazione è il riferimento approvato. La modalità ospite e l'account devono usare la stessa presentazione per le funzioni equivalenti: layout, gerarchia, navigazione, controlli, tema e componenti visuali. Adattare i controller al rispettivo archivio, non ricostruire le schermate per il provider. Le nuove funzioni di sicurezza o recupero restano disponibili nel contesto appropriato, senza esporre strumenti di collaudo nel percorso ordinario. La condivisione della presentazione non autorizza il riuso dei writer o delle capability tra owner.
+
+Le Impostazioni mantengono le quattro sezioni condivise: il backup personale JSON è accessibile direttamente in Dati e backup; la copia facoltativa prima della revoca resta in Privacy. Il cambio di sottosezione smonta anteprime/file temporanei, ma la sottosezione selezionata resta montata mentre un'operazione account sospende il realm. Durante trasferimenti o recuperi, usare messaggi orientati all'utente che distinguano copia locale, verifica in corso, salvataggio remoto confermato e finalizzazione: nessuna semplificazione grafica autorizza un successo presunto o la rimozione dei controlli di recupero.
+
+Il diario pubblico entra direttamente nella Home dopo le verifiche di accesso; durante l'apertura mostra uno stato di attesa, non una seconda pagina di login o un archivio non ancora verificato. Le azioni di riapertura e recupero restano disponibili quando necessarie, e il ritorno dalle Impostazioni ripristina il diario senza un passaggio intermedio quando può eseguire una nuova readiness sicura.
+
 ## Tema adattivo
 
 La presentazione usa superfici, controlli e navigazione ispirati alle app iPhone, conservando un layout leggibile su schermi piccoli e desktop. `src/styles/global.css` importa, nell'ordine, `tokens.css`, `base.css`, `sub-nav.css`, `components.css`, `utilities.css`, `context-menu.css` e `ui-surfaces.css`. Le sezioni possono importare il proprio CSS.

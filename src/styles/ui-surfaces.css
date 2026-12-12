@@ -160,12 +160,24 @@
     .legal-document-header, .legal-document-content { padding: 1.5rem; }
 }
 .auth-login-card[data-fitness-ready="true"] {
-    max-width: 78rem;
     text-align: start;
 }
-/* The verified realm uses the app canvas and fixed navigation; login retains
-   its single-scroll card until the realm has actually opened. */
+.account-diary-entry {
+    display: grid;
+    gap: .75rem;
+    margin: 1rem 0;
+}
+.account-diary-entry > p,
+.account-diary-entry > .btn {
+    margin: 0;
+}
+/* Once the diary is verified, use the same document scroll and safe-area
+   canvas as guest. Login and blocked account states keep their own overlay. */
 #auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) {
+    position: static;
+    display: block;
+    height: auto;
+    overflow: visible;
     padding: 0;
 }
 #auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-entry {
@@ -173,14 +185,13 @@
     width: 100%;
 }
 #auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-entry-title,
-#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-login-card > h2,
-#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-login-card > p[role="status"],
-#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-logout-action {
+.auth-login-card:has(.kinde-candidate-app) > h2,
+.auth-login-card:has(.kinde-candidate-app) > p[role="status"],
+.auth-login-card:has(.kinde-candidate-app) .auth-logout-action {
     display: none;
 }
-#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-login-card {
+.auth-login-card:has(.kinde-candidate-app) {
     max-width: none;
-    min-height: 100dvh;
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -188,10 +199,7 @@
 }
 .kinde-candidate-app-content {
     width: 100%;
-    max-width: 60rem;
     min-width: 0;
-    margin: 0 auto;
-    padding: 1rem 1rem calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 2rem);
 }
 .auth-mode-switch {
     display: grid;

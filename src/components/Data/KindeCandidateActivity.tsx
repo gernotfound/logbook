@@ -1,4 +1,5 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { captureActivitySteps } from '../../lib/activity';
@@ -34,7 +35,6 @@ function ActivityDay({ realm, data, date, today, select }: {
     today: string;
     select: (date: string) => void;
 }) {
-    const dateInput = useId();
     const active = useRef<Editor | null>(null);
     const [locked, setLocked] = useState<Editor | null>(null);
     const access = (editor: Editor): ActivityEditorAccess => ({
@@ -66,11 +66,9 @@ function ActivityDay({ realm, data, date, today, select }: {
     return (
         <section className="kinde-candidate-activity" aria-label="Attività account">
             <div className="activity-view data-page-grid">
-                <div className="activity-steps-form">
-                    <label htmlFor={dateInput}>Giorno attività</label>
-                    <input id={dateInput} type="date" value={date} max={today} disabled={locked !== null}
-                        onChange={event => { if (active.current === null) select(event.target.value); }} />
-                </div>
+                <AccountDataDateNavigation date={date} today={today} label="Navigazione data attività"
+                    inputLabel="Giorno attività" disabled={locked !== null}
+                    onChange={value => { if (active.current === null) select(value); }} />
                 <ActivityOverview {...overview} />
                 <KindeCandidateSteps realm={realm} date={date} saved={captureActivitySteps(day)} access={access('steps')} />
                 <KindeCandidateCardio realm={realm} date={date} sessions={day?.cardioSessions} access={access('cardio')} />

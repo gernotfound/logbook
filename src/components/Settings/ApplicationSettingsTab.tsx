@@ -59,7 +59,7 @@ export function ApplicationSettingsTab({
                     <h2><WifiOff size={20} aria-hidden="true" /> Connessione assente</h2>
                     <p className="settings-help settings-help-last">{isGuest
                         ? 'Puoi continuare a usare TheLogBook: i dati restano sul dispositivo e non vengono sincronizzati con il cloud.'
-                        : 'Puoi continuare a usare TheLogBook: le modifiche restano sul dispositivo e verranno sincronizzate quando tornerà la connessione.'}</p>
+                        : 'Le modifiche già salvate sul dispositivo restano protette. Alcune funzioni possono richiedere una connessione e una nuova verifica dell’account.'}</p>
                 </div>
             )}
 

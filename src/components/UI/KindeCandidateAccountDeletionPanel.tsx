@@ -41,7 +41,7 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVer
         <details>
             <summary className="disclosure-summary">Cancellazione account</summary>
             {onStart && <>
-                <p>La cancellazione riguarda i dati dell’account e l’identità Kinde. Per inviare la richiesta dovrai autenticarti di nuovo su Kinde.</p>
+                <p>La cancellazione riguarda i dati e l’accesso al tuo account. Per inviare la richiesta dovrai confermare nuovamente la tua identità.</p>
                 <label>
                     <input type="checkbox" checked={confirmed} disabled={pending || sessionBusy}
                         onChange={event => setConfirmed(event.target.checked)} />
@@ -49,7 +49,7 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVer
                 </label>
                 <button type="button" className="btn btn-danger" disabled={!confirmed || pending || sessionBusy}
                     onClick={() => { if (confirmed) void run(() => onStart(true)); }}>
-                    Continua su Kinde per cancellare l’account
+                    Conferma la tua identità per cancellare l’account
                 </button>
             </>}
             <button type="button" className="btn" disabled={pending || sessionBusy}

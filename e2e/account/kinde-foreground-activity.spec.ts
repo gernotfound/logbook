@@ -11,7 +11,7 @@ test('records a trusted candidate interaction once per session across identity r
         await first.bringToFront();
         await mountKindePlanning(first);
         const ready = first.getByRole('button', { name: 'Apri archivio account' });
-        const heading = first.getByRole('heading', { name: 'Accesso con Kinde', level: 2 });
+        const heading = first.getByRole('heading', { name: 'Il tuo account', level: 2 });
         await expect(ready).toBeVisible();
 
         const refresh = async () => {

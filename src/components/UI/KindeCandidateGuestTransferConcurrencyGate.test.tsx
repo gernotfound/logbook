@@ -83,7 +83,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         reservation = { kind: 'other-tab', intent, expired: false };
         mount();
         await candidateDialog();
-        expect(screen.queryByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Verifica l’accesso all’account' })).toBeNull();
         expect(screen.getByText(/tentativo associato a un’altra scheda/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo di un’altra scheda' }));
         await waitFor(() => expect(cancelKindeGuestTransferSafely).toHaveBeenCalledTimes(1));
@@ -99,7 +99,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         reservation = { kind: 'own-tab', intent, expired: true };
         mount();
         await candidateDialog();
-        expect(screen.queryByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Verifica l’accesso all’account' })).toBeNull();
         expect(screen.getByText(/La prenotazione è scaduta/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Riprendi la registrazione verificando Kinde' })).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo corrente' }));
@@ -128,12 +128,12 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         reservation = { kind: 'own-tab', intent, expired: false };
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
-        await screen.findByText(/Sessione Kinde e ritorno OAuth verificati/);
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
+        await screen.findByText(/Accesso all’account verificato/);
         reservation = { kind: 'own-tab', intent, expired: true };
         await act(async () => { window.dispatchEvent(new Event('storage')); });
-        expect(screen.queryByText(/Sessione Kinde e ritorno OAuth verificati/)).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Verifica il ritorno da Kinde' })).toBeNull();
+        expect(screen.queryByText(/Accesso all’account verificato/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Verifica l’accesso all’account' })).toBeNull();
         expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalledTimes(1);
     });
 
@@ -154,7 +154,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             });
             mount();
             await candidateDialog();
-            fireEvent.click(screen.getByRole('button', { name: 'Verifica il ritorno da Kinde' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
             fireEvent.click(await screen.findByRole('button', {
                 name: 'Prepara copia cifrata per il nuovo account',
             }));

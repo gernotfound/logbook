@@ -6,9 +6,8 @@ import { useDialogStore } from '../../../store/useDialogStore';
 import { generateId } from '../../../lib/utils/date';
 import { generateUniqueName } from '../../../lib/utils/string';
 import { CycleEditor } from './CycleEditor';
-import { CycleCard } from './CycleCard';
 import { type ContextMenuItem } from '../../UI/ContextMenu';
-import { ActiveCycleCard } from './ActiveCycleCard';
+import { TrainingPlanningOverview } from './TrainingPlanningOverview';
 import type { DomainOperation } from '../../../lib/sync/domainOperations';
 import type { Exercise, TrainingCycle, WorkoutRoutine, WorkoutSession } from '../../../types';
 import './planning-redesign.css';
@@ -225,51 +224,14 @@ export default function TrainingPlanning({ onOpenSession }: TrainingPlanningProp
                 />
             ) : null}
 
-            {activeCycle ? (
-                <ActiveCycleCard
-                    key={`active-cycle:${activeCycle.id}`}
-                    activeCycle={activeCycle}
-                    routines={routines}
-                    library={library}
-                    history={history}
-                    activeMenuItems={activeMenuItems}
-                    activeMutationPending={activeMutationPending}
-                    onOpenSession={onOpenSession}
-                    onDeactivate={() => { void runActiveMutation(() => handleDeactivateCycle(activeCycle.id)); }}
-                />
-            ) : (
-                <div className="planning-empty-state">
-                    <strong>Nessun ciclo attivo</strong>
-                    <span>Crea un nuovo ciclo oppure impostane uno salvato come attivo.</span>
-                </div>
-            )}
-
-            <section className="planning-cycle-archive" aria-labelledby="planning-cycle-archive-title">
-                <header className="planning-section-head">
-                    <h2 id="planning-cycle-archive-title">I tuoi cicli</h2>
-                    <span>{trainingCycles.length} {trainingCycles.length === 1 ? 'ciclo' : 'cicli'}</span>
-                </header>
-
-                {inactiveCycles.length === 0 ? (
-                    <div className="planning-empty-inline">Nessun altro ciclo salvato.</div>
-                ) : (
-                    <div className="planning-cycle-list">
-                        {inactiveCycles.map(cycle => (
-                            <CycleCard
-                                key={cycle.id}
-                                cycle={cycle}
-                                isActive={false}
-                                routines={routines}
-                                onSetActive={handleSetActiveCycle}
-                                onDeactivate={handleDeactivateCycle}
-                                onEdit={handleEditCycle}
-                                onDuplicate={handleDuplicateCycle}
-                                onDelete={handleDeleteCycle}
-                            />
-                        ))}
-                    </div>
-                )}
-            </section>
+            <TrainingPlanningOverview activeCycle={activeCycle} inactiveCycles={inactiveCycles}
+                trainingCycles={trainingCycles} routines={routines} library={library} history={history}
+                activeMenuItems={activeMenuItems} activeMutationPending={activeMutationPending}
+                onOpenSession={onOpenSession}
+                onDeactivateActive={() => { if (activeCycle) void runActiveMutation(() => handleDeactivateCycle(activeCycle.id)); }}
+                handleSetActiveCycle={handleSetActiveCycle} handleDeactivateCycle={handleDeactivateCycle}
+                handleEditCycle={handleEditCycle} handleDuplicateCycle={handleDuplicateCycle}
+                handleDeleteCycle={handleDeleteCycle} />
         </div>
     );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, CircleUserRound, DatabaseBackup, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { SettingsNavigation, type SettingsSection } from './Settings/SettingsNavigation';
 import { useAppStore } from '../store/useAppStore';
 import { useGuestSettings } from '../hooks/useGuestSettings';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -17,15 +17,6 @@ import { ExportSettingsTab } from './Settings/ExportSettingsTab';
 import { useAppearanceStore } from '../store/useAppearanceStore';
 import { checkForAvailablePWAUpdate } from '../lib/pwaUpdate';
 import './SettingsView.css';
-
-type SettingsSection = 'account' | 'privacy' | 'data' | 'application';
-
-const SECTION_TITLES: Record<SettingsSection, string> = {
-    account: 'Account e accesso',
-    privacy: 'Privacy',
-    data: 'Dati e backup',
-    application: 'Aspetto e applicazione',
-};
 
 interface SettingsViewProps { onClose?: () => void; onGuestAccount?: () => void; }
 
@@ -122,46 +113,9 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
         window.dispatchEvent(new CustomEvent('app:navigate', { detail: 'home' }));
     };
 
-    const headerTitle = activeSection ? SECTION_TITLES[activeSection] : 'Impostazioni';
-
     return (
         <div id="view-settings" className="view-section active settings-view">
-            <header className="settings-header">
-                <button type="button" className="settings-back-button" onClick={handleBack} aria-label={activeSection ? 'Torna alle impostazioni' : 'Torna alla Home'}>
-                    <ChevronLeft size={24} aria-hidden="true" />
-                </button>
-                <div className="settings-header-copy">
-                    <p className="settings-eyebrow">{activeSection ? 'Impostazioni' : 'Home'}</p>
-                    <h1>{headerTitle}</h1>
-                </div>
-            </header>
-
-            {!activeSection && (
-                <>
-                    <section className="settings-menu" aria-label="Sezioni delle impostazioni">
-                        <button type="button" className="settings-menu-row" onClick={() => setActiveSection('account')}>
-                            <span className="settings-row-icon"><CircleUserRound size={22} aria-hidden="true" /></span>
-                            <span className="settings-row-copy"><strong>Account e accesso</strong><small>Profilo, sincronizzazione e sicurezza</small></span>
-                            <ChevronRight size={20} aria-hidden="true" />
-                        </button>
-                        <button type="button" className="settings-menu-row" onClick={() => setActiveSection('privacy')}>
-                            <span className="settings-row-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
-                            <span className="settings-row-copy"><strong>Privacy</strong><small>Consensi e informative</small></span>
-                            <ChevronRight size={20} aria-hidden="true" />
-                        </button>
-                        <button type="button" className="settings-menu-row" onClick={() => setActiveSection('data')}>
-                            <span className="settings-row-icon"><DatabaseBackup size={22} aria-hidden="true" /></span>
-                            <span className="settings-row-copy"><strong>Dati e backup</strong><small>Esporta, importa e condividi i dati</small></span>
-                            <ChevronRight size={20} aria-hidden="true" />
-                        </button>
-                        <button type="button" className="settings-menu-row" onClick={() => setActiveSection('application')}>
-                            <span className="settings-row-icon"><SlidersHorizontal size={22} aria-hidden="true" /></span>
-                            <span className="settings-row-copy"><strong>Aspetto e applicazione</strong><small>Tema, installazione, aggiornamenti e diagnostica</small></span>
-                            <ChevronRight size={20} aria-hidden="true" />
-                        </button>
-                    </section>
-                </>
-            )}
+            <SettingsNavigation activeSection={activeSection} onSelect={setActiveSection} onBack={handleBack} />
 
             {activeSection === 'account' && (
                 <AccountSettingsTab onDeleteAccount={handleDeleteAccount} onGuestAccount={onGuestAccount} />

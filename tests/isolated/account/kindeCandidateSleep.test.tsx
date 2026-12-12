@@ -48,6 +48,8 @@ describe('Kinde candidate sleep UI', () => {
             fireEvent.change(screen.getByLabelText('Data della notte'), { target: { value: '2026-11-20' } });
             fireEvent.click(screen.getByRole('button', { name: 'Inserisci o riprendi sonno' }));
             await waitFor(() => expect(realm.openSleepDraft).toHaveBeenCalledWith('2026-11-20'));
+            await waitFor(() => expect((screen.getByRole('button', { name: 'Giorno precedente' }) as HTMLButtonElement).disabled).toBe(true));
+            expect((screen.getByLabelText('Data della notte') as HTMLInputElement).disabled).toBe(true);
             fireEvent.change(screen.getByLabelText('Ore di sonno totali'), { target: { value: '07:30' } });
             expect(draft.write).toHaveBeenCalledWith(expect.objectContaining({ sleepHours: '07:30' }));
             fireEvent.click(screen.getByRole('button', { name: 'Salva sonno' }));

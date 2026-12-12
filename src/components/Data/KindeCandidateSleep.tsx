@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { Moon } from 'lucide-react';
+import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { KindeSleepDraft } from '../../lib/auth/kindeCandidateSleepDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
@@ -130,7 +132,7 @@ export function KindeCandidateSleep({ realm }: { realm: Realm }) {
     const hasExisting = SLEEP_FIELDS.some(field => day?.[field] !== undefined
         && day?.[field] !== null && day?.[field] !== '');
     const open = async () => {
-        if (opening.current || editor) return;
+        if (opening.current || editor || !date || date > today) return;
         const witness = realm.captureEditWitness();
         if (!witness?.isCurrent()) return;
         opening.current = true;
@@ -150,22 +152,28 @@ export function KindeCandidateSleep({ realm }: { realm: Realm }) {
     };
 
     return (
-        <section aria-label="Sonno account">
-            <h2>Sonno</h2>
+        <section className="data-page-grid" aria-label="Sonno account">
+            <AccountDataDateNavigation date={editor?.draft.initial.date ?? date} today={today}
+                inputLabel="Data della notte" disabled={isOpening || !!editor}
+                onChange={value => { if (!opening.current && !editor) setChosenDate(value === today ? null : value); }} />
             {editor ? (
                 <SleepDraftEditor key={editor.draft.initial.date} editor={editor} realm={realm}
                     onClose={() => setEditor(null)} />
             ) : (
-                <>
-                    <label htmlFor="kinde-sleep-date">Data della notte</label>
-                    <input id="kinde-sleep-date" type="date" value={date} max={today}
-                        disabled={isOpening} onChange={event => setChosenDate(event.target.value)} />
+                <div className="section-divider data-panel">
+                    <div className="data-panel-head">
+                        <div>
+                            <h2 className="data-panel-title"><Moon size={20} aria-hidden="true" />
+                                {hasExisting ? 'Modifica sonno' : 'Dati sonno'}</h2>
+                            <p>Registra durata totale e fasi della notte.</p>
+                        </div>
+                        <span className="data-icon-tile" aria-hidden="true"><Moon size={20} /></span>
+                    </div>
                     <button type="button" className="btn btn-primary" disabled={isOpening}
                         onClick={() => { void open(); }}>
                         {hasExisting ? 'Modifica o riprendi sonno' : 'Inserisci o riprendi sonno'}
                     </button>
-                    <p>Una bozza già presente viene ripresa con la sua data originale.</p>
-                </>
+                </div>
             )}
         </section>
     );

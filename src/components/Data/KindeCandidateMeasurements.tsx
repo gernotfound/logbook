@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { Plus, Pencil, Ruler } from 'lucide-react';
+import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { KindeMeasurementDraft, KindeMeasurementValues } from '../../lib/auth/kindeCandidateMeasurementDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
@@ -12,11 +14,12 @@ import './data.css';
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type ActiveEditor = { draft: KindeMeasurementDraft; isCurrent: () => boolean };
 
-function MeasurementDraftEditor({ editor, profile, realm, onClose }: {
+function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometry }: {
     editor: ActiveEditor;
     profile: UserProfile;
     realm: Realm;
     onClose: () => void;
+    onOpenBiometry?: () => void;
 }) {
     const { draft, isCurrent } = editor;
     const { date, hasExisting, submitted } = draft.initial;
@@ -119,6 +122,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose }: {
                     onCalculateBfChoiceChange={calculateBf => update({ calculateBf })}
                     handleCancelEdit={close}
                     calculateAndSave={save}
+                    onOpenBiometry={onOpenBiometry}
                 />
             )}
             {working && <p role="status">Verifica del salvataggio…</p>}
@@ -127,11 +131,12 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose }: {
     );
 }
 
-export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSelectMeasurements }: {
+export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSelectMeasurements, onOpenBiometry }: {
     realm: Realm;
     dataId: string;
     activeTab: string;
     onSelectMeasurements: () => void;
+    onOpenBiometry?: () => void;
 }) {
     const today = useLocalToday();
     const [chosenDate, setChosenDate] = useState<string | null>(null);
@@ -144,7 +149,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSele
     const date = chosenDate ?? today;
     const hasData = hasMeasurementData(ready.snapshot.data.nutrition?.[date]);
     const open = async (requestedDate: string) => {
-        if (opening.current || editor) return;
+        if (opening.current || editor || !requestedDate || requestedDate > today) return;
         const witness = realm.captureEditWitness();
         if (!witness?.isCurrent()) return;
         opening.current = true;
@@ -171,10 +176,12 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSele
     };
 
     return (<>
-        <div id={`${dataId}-panel-measurements`} role="tabpanel" aria-labelledby={`${dataId}-tab-measurements`}
+        <div className="data-sub-view active" id={`${dataId}-panel-measurements`} role="tabpanel" aria-labelledby={`${dataId}-tab-measurements`}
             style={{ display: activeTab === 'measurements' ? 'block' : 'none' }}>
-            <section aria-label="Misurazioni corporee account">
-                <h2>Misurazioni</h2>
+            <section className="data-page-grid" aria-label="Misurazioni corporee account">
+                <AccountDataDateNavigation date={editor?.draft.initial.date ?? date} today={today}
+                    inputLabel="Data della misurazione" disabled={isOpening || !!editor}
+                    onChange={value => { if (!opening.current && !editor) setChosenDate(value === today ? null : value); }} />
                 {editor ? (
                     <>
                         {editor.draft.initial.date !== date && (
@@ -183,23 +190,27 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, onSele
                         )}
                         <MeasurementDraftEditor key={editor.draft.initial.date} editor={editor}
                             profile={ready.snapshot.data.profile ?? {}} realm={realm}
-                            onClose={() => setEditor(null)} />
+                            onClose={() => setEditor(null)} onOpenBiometry={onOpenBiometry} />
                     </>
                 ) : (
-                    <>
-                        <label htmlFor="kinde-measurement-date">Data della misurazione</label>
-                        <input id="kinde-measurement-date" type="date" value={date} max={today}
-                            disabled={isOpening} onChange={event => setChosenDate(event.target.value)} />
+                    <div className="section-divider data-panel">
+                        <div className="data-panel-head">
+                            <div>
+                                <h2 className="data-panel-title">{hasData ? <Pencil size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
+                                    {hasData ? 'Modifica misurazione' : 'Nuova misurazione'}</h2>
+                                <p>Registra peso, massa grassa e circonferenze corporee.</p>
+                            </div>
+                            <span className="data-icon-tile" aria-hidden="true"><Ruler size={20} /></span>
+                        </div>
                         <button type="button" className="btn btn-primary" disabled={isOpening}
                             onClick={() => { void open(date); }}>
                             {hasData ? 'Modifica o riprendi misurazione' : 'Inserisci o riprendi misurazione'}
                         </button>
-                        <p>Una bozza già presente viene ripresa nella sua data originale, senza sovrascrivere altre giornate.</p>
-                    </>
+                    </div>
                 )}
             </section>
         </div>
-        <div id={`${dataId}-panel-history`} role="tabpanel" aria-labelledby={`${dataId}-tab-history`}
+        <div className="data-sub-view active" id={`${dataId}-panel-history`} role="tabpanel" aria-labelledby={`${dataId}-tab-history`}
             style={{ display: activeTab === 'history' ? 'block' : 'none' }}>
             <KindeCandidateMeasurementHistory realm={realm} onSelectEdit={editFromHistory} />
         </div>

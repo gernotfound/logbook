@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -57,6 +57,11 @@ async function compileClient(kind: ClientKind): Promise<ClientBundle> {
         configFile: false, envDir: false, publicDir: false, logLevel: 'error',
         define: {
             __APP_VERSION__: JSON.stringify('kinde-e2e-fixture'),
+            // Shared production Settings renders release metadata even in an
+            // isolated fixture build that intentionally skips vite.config.ts.
+            __BUILD_HASH__: JSON.stringify('fixture'),
+            __BUILD_SHA__: JSON.stringify('0'.repeat(40)),
+            __BUILD_TIME__: JSON.stringify('2026-01-01T00:00:00.000Z'),
             'process.env.NODE_ENV': JSON.stringify('production'),
         },
         build: {
@@ -154,7 +159,13 @@ export async function selectKindeAccountSubTab(page: Page, section: Exclude<Kind
 }
 
 export async function openKindeAccountArchive(page: Page, section: KindeAccountSection = 'training', subTab?: string) {
-    await page.getByRole('button', { name: 'Apri archivio account' }).click();
+    const manualOpen = page.getByRole('button', { name: 'Apri archivio account' });
+    const navigation = page.getByRole('navigation', { name: 'Navigazione principale' });
+    // Opening after a transfer now includes the full verified archive bootstrap.
+    // Previously two separate clicks each had Playwright's action deadline.
+    // Keep a bounded journey-level wait rather than the 5 s assertion default.
+    await expect(manualOpen.or(navigation)).toBeVisible({ timeout: 30_000 });
+    if (await manualOpen.isVisible()) await manualOpen.click();
     await selectKindeAccountSection(page, section);
     if (section !== 'home' && subTab) await selectKindeAccountSubTab(page, section, subTab);
 }
@@ -162,6 +173,7 @@ export async function openKindeAccountArchive(page: Page, section: KindeAccountS
 export async function closeKindeAccountArchive(page: Page) {
     await selectKindeAccountSection(page, 'home');
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
+    await page.getByRole('button', { name: /Account e accesso/ }).click();
     await page.getByRole('button', { name: 'Chiudi archivio account' }).click();
 }
 

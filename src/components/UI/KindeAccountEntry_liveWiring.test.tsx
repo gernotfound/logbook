@@ -31,9 +31,9 @@ vi.mock(import('../../lib/auth/kindeCandidateAccountDeletion'), async importOrig
 }));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
-    KindeCandidateFitnessPanel: ({ management }: { management: ReactNode }) => (
+    KindeCandidateFitnessPanel: ({ management }: { management: { account: ReactNode; privacy: ReactNode; data: ReactNode } }) => (
         <div data-testid="verified-fitness-realm-entry">
-            {managementFixture.visible ? management : null}
+            {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
     ),
 }));
@@ -98,7 +98,7 @@ describe('shared Kinde session → candidate account entry', () => {
             renderAccount();
             fireEvent.click(await screen.findByText('Cancellazione account', { exact: true }));
             expect(send).not.toHaveBeenCalled();
-            expect(screen.queryByRole('button', { name: /Continua su Kinde per cancellare/ })).toBeNull();
+            expect(screen.queryByRole('button', { name: /Conferma la tua identità per cancellare/ })).toBeNull();
             fireEvent.click(screen.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' }));
             await screen.findByText(/La cancellazione dell’account è in corso/);
             expect(send).toHaveBeenCalledOnce();
@@ -114,7 +114,7 @@ describe('shared Kinde session → candidate account entry', () => {
         vi.mocked(acceptKindeCandidateInitialConsent).mockResolvedValue(confirmed);
         renderAccount();
         const submit = await screen.findByRole('button', { name: 'Conferma consenso' });
-        expect(screen.getByRole('heading', { level: 2, name: 'Accesso con Kinde' })).toBeDefined();
+        expect(screen.getByRole('heading', { level: 2, name: 'Il tuo account' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
         const card = screen.getByRole('main');
         expect(card.id).toBe('auth-kinde-entry');

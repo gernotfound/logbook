@@ -223,8 +223,12 @@ describe('Viewport CSS and source conformance', () => {
             expect(mobile, 'Must collapse the actual home grid on narrow screens').not.toBeNull();
             expect(mobile![1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 
-            const homeView = fs.readFileSync(path.resolve(__dirname, '../../../src/components/Home/HomeView.tsx'), 'utf8');
-            expect(homeView).toContain('className="home-bento-grid"');
+            const homeDashboard = fs.readFileSync(path.resolve(__dirname, '../../../src/components/Home/HomeDashboard.tsx'), 'utf8');
+            expect(homeDashboard).toContain('className="home-bento-grid"');
+            for (const adapter of ['HomeView', 'KindeCandidateHome']) {
+                const source = fs.readFileSync(path.resolve(__dirname, `../../../src/components/Home/${adapter}.tsx`), 'utf8');
+                expect(source).toContain('<HomeDashboard');
+            }
         });
 
         it('1.3: .section-divider and .section-divider-last are defined with proper border, padding and margin', () => {
@@ -345,7 +349,7 @@ describe('Viewport CSS and source conformance', () => {
                 'src/components/Settings/PrivacySettingsTab.tsx',
                 'src/components/Settings/ExportSettingsTab.tsx',
                 'src/components/Settings/StorageDiagnostics.tsx',
-                'src/components/Training/planning/TrainingPlanning.tsx',
+                'src/components/Training/planning/TrainingPlanningOverview.tsx',
                 'src/components/Training/TrainingSessionSetupView.tsx',
                 'src/components/Nutrition/NutritionMealsForm.tsx',
                 'src/components/Nutrition/NutritionFoodArchiveForm.tsx',
@@ -363,6 +367,16 @@ describe('Viewport CSS and source conformance', () => {
                     /section-divider|tracking-panel|settings-system-card|settings-detail-card|settings-detail-list|settings-toggle-card|planning-active-card|planning-cycle-archive/.test(fileContent),
                     `File ${relPath} should utilize a divider or panel surface`
                 ).toBe(true);
+            }
+        });
+
+        it('6.2a: both training planning controllers mount the shared overview', () => {
+            for (const relPath of [
+                'src/components/Training/planning/TrainingPlanning.tsx',
+                'src/components/Training/KindeCandidateTrainingCycles.tsx',
+            ]) {
+                const source = fs.readFileSync(path.resolve(__dirname, '../../..', relPath), 'utf-8');
+                expect(source, relPath).toMatch(/<TrainingPlanningOverview\s/);
             }
         });
 
