@@ -65,6 +65,12 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         expect(tokenExchanges()).toBe(2);
         expect(sessions()).toBe(2);
         await expect(second.getByRole('button', { name: 'Conferma consenso' })).toHaveCount(0);
+        // Exercise the real public App shortcut, not the isolated panel fixture.
+        await second.goto(new URL('/?tab=nutrition', second.url()).href);
+        const nav = second.getByRole('navigation', { name: 'Navigazione principale' });
+        await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
+        await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
+        await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('185');
         expect(receipts()).toBe(2);

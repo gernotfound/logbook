@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
@@ -23,6 +23,8 @@ import type { NutritionSubTab } from '../../types';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Section = 'home' | 'training' | 'nutrition' | 'data';
+const isSection = (value: unknown): value is Section =>
+    value === 'home' || value === 'training' || value === 'nutrition' || value === 'data';
 const TRAINING_TABS = [
     { id: 'session', label: 'Sessione' },
     { id: 'planning', label: 'Pianificazione' },
@@ -39,10 +41,11 @@ const DATA_TABS = [
 ] as const;
 
 /** Account diary is opened only after consent and archive verification. */
-export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, onPauseAutoOpen, onResumeAutoOpen }: {
+export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, onPauseAutoOpen, onResumeAutoOpen }: {
     session: Session;
     management: KindeAccountManagementSections;
     autoOpenDiary?: boolean;
+    startupTab?: string | null;
     onPauseAutoOpen?: () => void;
     onResumeAutoOpen?: () => void;
 }) {
@@ -50,7 +53,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const [failed, setFailed] = useState(false);
     const attempted = useRef(false);
     const [openingAttempted, setOpeningAttempted] = useState(false);
-    const [section, setSection] = useState<Section>('home');
+    const [section, setSection] = useState<Section>(() => isSection(startupTab) ? startupTab : 'home');
+    const scrollPositions = useRef(new Map<Section, number>());
+    const pendingScroll = useRef<number | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [settingsFromDiary, setSettingsFromDiary] = useState(false);
     const [trainingTab, setTrainingTab] = useState<typeof TRAINING_TABS[number]['id']>('session');
@@ -66,13 +71,50 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         setNutritionTab(tab);
         if (tab !== 'planning') setLastDiaryTab(tab);
     };
+    // Restore only after the new section is committed. A delayed frame from a
+    // previous account or suspended realm must not scroll the next surface.
+    useLayoutEffect(() => {
+        const top = pendingScroll.current;
+        pendingScroll.current = null;
+        if (top !== null && phase === 'ready') window.scrollTo({ top, behavior: 'instant' });
+    }, [phase, section, settingsOpen]);
+
+    const navigateToSection = (tab: Section) => {
+        if (!settingsOpen) scrollPositions.current.set(section, window.scrollY);
+        pendingScroll.current = scrollPositions.current.get(tab) ?? 0;
+        setSettingsOpen(false);
+        setSection(tab);
+    };
     const navigateFromHome = (target: 'training' | 'training-history' | 'nutrition') => {
         if (target === 'nutrition') {
             changeNutritionTab('meals');
-            setSection('nutrition');
+            navigateToSection('nutrition');
         } else {
             setTrainingTab(target === 'training-history' ? 'history' : 'session');
-            setSection('training');
+            navigateToSection('training');
+        }
+    };
+    const openSettingsFromDiary = () => {
+        scrollPositions.current.set(section, window.scrollY);
+        pendingScroll.current = 0;
+        setSettingsFromDiary(true);
+        setSettingsOpen(true);
+    };
+    const selectMainSection = (tab: string) => {
+        if (session.busy || !isSection(tab)) return;
+        if (tab !== section) {
+            navigateToSection(tab);
+            return;
+        }
+        if (tab === 'training') setTrainingTab('session');
+        if (tab === 'nutrition') changeNutritionTab('meals');
+        if (tab === 'data') setDataTab('measurements');
+        scrollPositions.current.set(tab, 0);
+        if (settingsOpen) {
+            pendingScroll.current = 0;
+            setSettingsOpen(false);
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     };
     const run = useCallback((action: () => Promise<void>) => {
@@ -100,10 +142,13 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     }, [phase, onPauseAutoOpen]);
 
     const openDiary = () => {
+        if (attempted.current) {
+            setSection('home');
+            scrollPositions.current.clear();
+        }
         attempted.current = true;
         setOpeningAttempted(true);
         onResumeAutoOpen?.();
-        setSection('home');
         setSettingsOpen(false);
         setTrainingTab('session');
         changeNutritionTab('meals');
@@ -165,7 +210,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
                                     <KindeCandidateHome realm={realm} isActive={!settingsOpen && section === 'home'}
-                                        onNavigate={navigateFromHome} onOpenSettings={() => { setSettingsFromDiary(true); setSettingsOpen(true); }} />
+                                        onNavigate={navigateFromHome} onOpenSettings={openSettingsFromDiary} />
                                 </div>
                             </div>
                         </div>
@@ -225,16 +270,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                     </>}
                     {phase === 'ready' && <BottomNavContent
                         activeTab={settingsOpen ? 'home' : section}
-                        setActiveTab={tab => {
-                            if (session.busy) return;
-                            setSettingsOpen(false);
-                            if (tab === section) {
-                                if (tab === 'training') setTrainingTab('session');
-                                if (tab === 'nutrition') changeNutritionTab('meals');
-                                if (tab === 'data') setDataTab('measurements');
-                            }
-                            setSection(tab as Section);
-                        }}
+                        setActiveTab={selectMainSection}
                         hasNutritionConflict={!!realm.state.snapshot.data.pendingConflicts?.nutritionPlanning} />}
                 </>
             )}
@@ -247,7 +283,10 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             dataExports={phase === 'ready' && <KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
                             onBack={() => {
                                 if (phase === 'closed' && autoOpenDiary && settingsFromDiary && !session.busy) openDiary();
-                                else setSettingsOpen(false);
+                                else {
+                                    if (phase === 'ready') pendingScroll.current = scrollPositions.current.get(section) ?? 0;
+                                    setSettingsOpen(false);
+                                }
                             }}
                             returnToDiary={autoOpenDiary && settingsFromDiary}
                             onCloseArchive={phase === 'ready' ? closeDiary : undefined}

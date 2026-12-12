@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
@@ -55,7 +55,53 @@ function setRealmState(state: ReturnType<typeof useKindeCandidateFitnessLifecycl
 describe('Kinde account navigation', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
         setRealmState(ready);
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('honors the initial PWA shortcut only after archive verification', async () => {
+        setRealmState({ phase: 'closed' });
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, startupTab: 'nutrition' };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(screen.queryByText('Diario account')).toBeNull();
+        setRealmState(ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByRole('button', { name: 'Nutrizione' }).getAttribute('aria-current')).toBe('page');
+        expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
+    });
+
+    it('restores section and Settings scroll positions and resets a reselected section', () => {
+        const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
+        const setScroll = (value: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value });
+        try {
+            render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+            const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+            setScroll(125);
+            fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+            setScroll(250);
+            fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 125, behavior: 'instant' });
+            setScroll(125);
+            fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 250, behavior: 'instant' });
+            fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
+            fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
+            setScroll(75);
+            fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+            fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 75, behavior: 'instant' });
+        } finally {
+            if (original) Object.defineProperty(window, 'scrollY', original);
+            else Reflect.deleteProperty(window, 'scrollY');
+        }
     });
 
     it('opens the verified Home and navigates without consulting the guest store', () => {
