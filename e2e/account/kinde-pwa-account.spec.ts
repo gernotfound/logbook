@@ -408,10 +408,10 @@ test('the public login handles a full owner registry, confirms retirement, and o
         expect(activeReplicaCount()).toBe(6);
         await registry.getByRole('checkbox', { name: /Confermo di voler ritirare/ }).check();
         await confirm.click();
-        await expect(registry.getByText(/Il ritiro è stato verificato sul registro/)).toBeVisible({ timeout: 30_000 });
-        expect(activeReplicaCount()).toBe(5);
-        await sixth.getByRole('button', { name: 'Riapri il diario' }).click();
-        await expect(nav(sixth).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
+        // The verified retirement must trigger the same guarded entry without
+        // another click. The independent DB count and readback below prove
+        // that this is a real registration, not a bypass of archive readiness.
+        await expect(nav(sixth).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 60_000 });
         expect(activeReplicaCount()).toBe(6);
         await openKindeAccountArchive(sixth, 'data', 'Biometria');
         await expect(sixth.getByLabel(/^Altezza/)).toHaveValue('184');

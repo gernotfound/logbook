@@ -10,7 +10,11 @@ vi.mock('../../contexts/auth/useKindeCandidateFitnessLifecycle', () => ({
     useKindeCandidateFitnessLifecycle: vi.fn(),
 }));
 vi.mock('./KindeCandidateReplicaRegistryPanel', () => ({
-    KindeCandidateReplicaRegistryPanel: ({ entryRecovery }: { entryRecovery: boolean }) => <div data-recovery={String(entryRecovery)}>Registro account verificabile</div>,
+    KindeCandidateReplicaRegistryPanel: ({ entryRecovery, onRetirementVerified }: {
+        entryRecovery: boolean; onRetirementVerified?: () => void;
+    }) => <div data-recovery={String(entryRecovery)}>Registro account verificabile
+        <button onClick={onRetirementVerified}>Ritiro verificato</button>
+    </div>,
 }));
 vi.mock('../Home/KindeCandidateHome', () => ({
     KindeCandidateHome: ({ onNavigate, onOpenSettings }: {
@@ -346,6 +350,48 @@ describe('Kinde account navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Riapri il diario' }));
         expect(open).toHaveBeenCalledTimes(2);
         expect(screen.queryByText('Registro account verificabile')).toBeNull();
+    });
+
+    it('automatically requests fresh readiness after a verified retirement without exposing an unverified Home', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new CloudReplicaCapacityError());
+        const resume = vi.fn();
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onResumeAutoOpen: resume };
+        const { rerender } = render(<StrictMode><KindeCandidateFitnessPanel {...props} /></StrictMode>);
+        await screen.findByText(/limite di cinque registrazioni/);
+        fireEvent.click(screen.getByRole('button', { name: 'Ritiro verificato' }));
+        await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+        expect(suspend).toHaveBeenCalledOnce();
+        expect(resume).toHaveBeenCalled();
+        expect(screen.queryByRole('navigation')).toBeNull();
+        setRealmState(ready);
+        rerender(<StrictMode><KindeCandidateFitnessPanel {...props} /></StrictMode>);
+        expect(screen.getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
+        expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits for connectivity and foreground before resuming after verified retirement', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new CloudReplicaCapacityError());
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true };
+        try {
+            render(<KindeCandidateFitnessPanel {...props} />);
+            await screen.findByText(/limite di cinque registrazioni/);
+            online.mockReturnValue(false);
+            visibility.mockReturnValue('hidden');
+            fireEvent.click(screen.getByRole('button', { name: 'Ritiro verificato' }));
+            await act(async () => {});
+            expect(open).toHaveBeenCalledOnce();
+            online.mockReturnValue(true);
+            await act(async () => { window.dispatchEvent(new Event('online')); });
+            expect(open).toHaveBeenCalledOnce();
+            visibility.mockReturnValue('visible');
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+            expect(screen.queryByRole('navigation')).toBeNull();
+        } finally { visibility.mockRestore(); online.mockRestore(); }
     });
 
     it('does not mislabel a generic archive failure as a full registry', async () => {
