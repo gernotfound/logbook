@@ -215,18 +215,6 @@
     font-size: var(--font-size-secondary);
     text-align: center;
 }
-.kinde-diary-loading__spinner {
-    width: 1.75rem;
-    height: 1.75rem;
-    border: 2px solid var(--glass-border);
-    border-top-color: var(--primary-color);
-    border-radius: 50%;
-    animation: kinde-diary-loading-spin .8s linear infinite;
-}
-@keyframes kinde-diary-loading-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-    .kinde-diary-loading__spinner { animation: none; }
-}
 .auth-mode-switch {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import BrandLoadingScreen from './BrandLoadingScreen';
 
 function subscribeConnectivity(notify: () => void) {
     window.addEventListener('online', notify);
@@ -13,8 +14,10 @@ const readConnectivity = () => navigator.onLine;
 /** Presentation only: an ordinary re-entry does not expose a retained realm. */
 export default function KindeDiaryLoading() {
     const online = useSyncExternalStore(subscribeConnectivity, readConnectivity, () => true);
-    return <div className="kinde-diary-loading" role="status" aria-label="Caricamento del diario" aria-live="polite" aria-busy={online}>
-        {online && <span className="kinde-diary-loading__spinner" aria-hidden="true" />}
-        <span>{online ? 'Caricamento del diario…' : 'In attesa della connessione…'}</span>
+    if (online) return <div className="kinde-diary-loading">
+        <BrandLoadingScreen label="Caricamento del diario" />
+    </div>;
+    return <div className="kinde-diary-loading" role="status" aria-label="In attesa della connessione" aria-live="polite">
+        In attesa della connessione…
     </div>;
 }

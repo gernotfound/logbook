@@ -77,7 +77,10 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         try {
             await second.evaluate(() => window.dispatchEvent(new Event('focus')));
             await expect.poll(probe.observed).toBe(true);
-            await expect(second.getByRole('status', { name: 'Caricamento del diario' })).toBeVisible();
+            const loading = second.getByRole('status', { name: 'Caricamento del diario' });
+            await expect(loading).toBeVisible();
+            await expect(loading.locator('.brand-loading-screen__mascot')).toBeVisible();
+            await expect(loading.locator('.brand-loading-screen__spinner')).toBeVisible();
             await expect(second.locator('#auth-overlay')).toHaveCSS('position', 'static');
             await expect(second.getByRole('heading', { name: 'Il tuo account' })).not.toBeVisible();
             await expect(nav).toHaveCount(0);
