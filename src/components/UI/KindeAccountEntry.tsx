@@ -11,7 +11,7 @@ import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
-import type { KindeDiaryEntryFailure, KindeDiarySection } from './KindeCandidateFitnessPanel';
+import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandidateFitnessPanel';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import { createKindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
@@ -203,14 +203,19 @@ function KindeAccountEntryView({
     const diaryScope = view.phase === 'consent-confirmed'
         ? JSON.stringify([view.principal.uid, view.principal.fenceEpoch, view.principal.healthConsentRevision]) : null;
     const entryBlock = diaryBlock?.scope === diaryScope ? diaryBlock?.reason : undefined;
-    // Keep only the main navigation destination, never a draft, snapshot,
-    // permission or selected health record from a discarded generation.
-    const [diaryRoute, setDiaryRoute] = useState<{ scope: string; section: KindeDiarySection } | null>(null);
-    const rememberSection = useCallback((section: KindeDiarySection) => {
+    // Only fixed navigation IDs survive a discarded realm. Never retain a
+    // selected health record, editor, confirmation, draft or permission here.
+    const [diaryRoute, setDiaryRoute] = useState<{ scope: string; navigation: KindeDiaryNavigation } | null>(null);
+    const rememberNavigation = useCallback((navigation: KindeDiaryNavigation) => {
         if (!diaryScope) return;
         consumeStartupDestination();
-        setDiaryRoute(previous => previous?.scope === diaryScope && previous.section === section
-            ? previous : { scope: diaryScope, section });
+        setDiaryRoute(previous => previous?.scope === diaryScope
+            && previous.navigation.section === navigation.section
+            && previous.navigation.trainingTab === navigation.trainingTab
+            && previous.navigation.nutritionTab === navigation.nutritionTab
+            && previous.navigation.lastDiaryTab === navigation.lastDiaryTab
+            && previous.navigation.dataTab === navigation.dataTab
+            ? previous : { scope: diaryScope, navigation });
     }, [diaryScope, consumeStartupDestination]);
     useEffect(() => {
         if (phase === 'checking' || phase === 'unavailable') return;
@@ -350,10 +355,11 @@ function KindeAccountEntryView({
                         <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels} ordinaryEntry={ordinaryDiaryEntry}>
                                 <KindeCandidateFitnessPanel session={session} management={management} continuity={continuity}
-                                    startupTab={diaryRoute?.scope === diaryScope ? diaryRoute?.section : startupDestination}
+                                    startupTab={startupDestination}
+                                    initialNavigation={diaryRoute?.scope === diaryScope ? diaryRoute?.navigation : undefined}
                                     autoOpenDiary={autoOpenDiary && diaryScope !== null && !entryBlock}
                                     initialEntryFailure={entryBlock === 'paused' ? undefined : entryBlock}
-                                    onSectionChange={rememberSection}
+                                    onNavigationChange={rememberNavigation}
                                     onPauseAutoOpen={pauseDiary}
                                     onResumeAutoOpen={resumeDiary} />
                             </KindeCandidateGuestImportProgressGate>

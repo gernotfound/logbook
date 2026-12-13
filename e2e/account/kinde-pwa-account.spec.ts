@@ -83,6 +83,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
+        await second.getByRole('tab', { name: 'Alimenti' }).click();
         // Hold the real trusted foreground consent probe, not its response or the
         // authorization result. The public UI must expose only neutral loading.
         const probe = holdNextForegroundAccess();
@@ -103,7 +104,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
             await expect(nav).toHaveCount(0);
         } finally { probe.release(); }
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
-        await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
+        await expect(second.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         expect(tokenExchanges()).toBe(2);
         // The second foreground pass must use the already authenticated,
         // unchanged replica frontier rather than rescan every document.

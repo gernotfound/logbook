@@ -49,15 +49,24 @@ const DATA_TABS = [
 ] as const;
 
 export type KindeDiaryEntryFailure = 'capacity' | 'rate-limited' | 'archive';
+/** Static destinations only: no record IDs, dates, editors or authority. */
+export type KindeDiaryNavigation = {
+    section: Section;
+    trainingTab: typeof TRAINING_TABS[number]['id'];
+    nutritionTab: NutritionSubTab;
+    lastDiaryTab: Exclude<NutritionSubTab, 'planning'>;
+    dataTab: typeof DATA_TABS[number]['id'];
+};
 
 /** Account diary is opened only after consent and archive verification. */
-export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialEntryFailure, onSectionChange, onPauseAutoOpen, onResumeAutoOpen, continuity }: {
+export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialNavigation, initialEntryFailure, onNavigationChange, onPauseAutoOpen, onResumeAutoOpen, continuity }: {
     session: Session;
     management: KindeAccountManagementSections;
     autoOpenDiary?: boolean;
     startupTab?: string | null;
     initialEntryFailure?: KindeDiaryEntryFailure;
-    onSectionChange?: (section: KindeDiarySection) => void;
+    initialNavigation?: KindeDiaryNavigation;
+    onNavigationChange?: (navigation: KindeDiaryNavigation) => void;
     onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
     onResumeAutoOpen?: () => void;
     continuity?: KindeArchiveContinuity;
@@ -74,23 +83,23 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const [resumeAfterRetirement, setResumeAfterRetirement] = useState(false);
     const attempted = useRef(false);
     const [openingAttempted, setOpeningAttempted] = useState(false);
-    const [section, setSection] = useState<Section>(() => isSection(startupTab) ? startupTab : 'home');
+    const [section, setSection] = useState<Section>(() => initialNavigation?.section ?? (isSection(startupTab) ? startupTab : 'home'));
     const scrollPositions = useRef(new Map<Section, number>());
     const pendingScroll = useRef<number | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [settingsFromDiary, setSettingsFromDiary] = useState(false);
-    const [trainingTab, setTrainingTab] = useState<typeof TRAINING_TABS[number]['id']>('session');
-    const [nutritionTab, setNutritionTab] = useState<NutritionSubTab>('meals');
-    const [lastDiaryTab, setLastDiaryTab] = useState<Exclude<NutritionSubTab, 'planning'>>('meals');
-    const [dataTab, setDataTab] = useState<typeof DATA_TABS[number]['id']>('measurements');
+    const [trainingTab, setTrainingTab] = useState<typeof TRAINING_TABS[number]['id']>(initialNavigation?.trainingTab ?? 'session');
+    const [nutritionTab, setNutritionTab] = useState<NutritionSubTab>(initialNavigation?.nutritionTab ?? 'meals');
+    const [lastDiaryTab, setLastDiaryTab] = useState<Exclude<NutritionSubTab, 'planning'>>(initialNavigation?.lastDiaryTab ?? 'meals');
+    const [dataTab, setDataTab] = useState<typeof DATA_TABS[number]['id']>(initialNavigation?.dataTab ?? 'measurements');
     const [sleepDate, setSleepDate] = useState<string | null>(null);
     const trainingId = useId();
     const nutritionId = useId();
     const dataId = useId();
     const { phase } = realm.state;
     useEffect(() => {
-        if (phase === 'ready') onSectionChange?.(section);
-    }, [phase, section, onSectionChange]);
+        if (phase === 'ready') onNavigationChange?.({ section, trainingTab, nutritionTab, lastDiaryTab, dataTab });
+    }, [phase, section, trainingTab, nutritionTab, lastDiaryTab, dataTab, onNavigationChange]);
     const showSettings = settingsOpen && (phase === 'ready' || phase === 'closed');
     const changeNutritionTab = (tab: NutritionSubTab) => {
         setNutritionTab(tab);

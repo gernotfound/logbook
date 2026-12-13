@@ -8,7 +8,7 @@ import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentit
 import { KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { verified, required, confirmed, B, browserWitness, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
-import type { KindeDiaryEntryFailure, KindeDiarySection } from './KindeCandidateFitnessPanel';
+import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandidateFitnessPanel';
 import { KindeAccountEntry } from './KindeAccountEntry';
 
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
@@ -33,15 +33,18 @@ vi.mock(import('../../lib/auth/kindeCandidateAccountDeletion'), async importOrig
 }));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
-    KindeCandidateFitnessPanel: ({ management, autoOpenDiary, initialEntryFailure, startupTab, onSectionChange, onPauseAutoOpen }: {
+    KindeCandidateFitnessPanel: ({ management, autoOpenDiary, initialEntryFailure, startupTab, initialNavigation, onNavigationChange, onPauseAutoOpen }: {
         management: { account: ReactNode; privacy: ReactNode; data: ReactNode };
         autoOpenDiary?: boolean; initialEntryFailure?: KindeDiaryEntryFailure; startupTab?: string | null;
-        onSectionChange?: (section: KindeDiarySection) => void;
+        initialNavigation?: KindeDiaryNavigation;
+        onNavigationChange?: (navigation: KindeDiaryNavigation) => void;
         onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
     }) => (
         <div data-testid="verified-fitness-realm-entry" data-auto-open={String(autoOpenDiary)}
-            data-entry-failure={initialEntryFailure ?? ''} data-startup-tab={startupTab ?? ''}>
-            <button type="button" onClick={() => onSectionChange?.('nutrition')}>Seleziona nutrizione</button>
+            data-entry-failure={initialEntryFailure ?? ''} data-startup-tab={initialNavigation?.section ?? startupTab ?? ''}
+            data-nutrition-tab={initialNavigation?.nutritionTab ?? ''}>
+            <button type="button" onClick={() => onNavigationChange?.({ section: 'nutrition',
+                nutritionTab: 'archive', lastDiaryTab: 'archive', trainingTab: 'session', dataTab: 'measurements' })}>Seleziona nutrizione</button>
             <button type="button" onClick={() => onPauseAutoOpen?.('capacity')}>Simula capienza raggiunta</button>
             {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
@@ -204,6 +207,7 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
         expect(refreshed).not.toBe(first);
         expect(refreshed.getAttribute('data-startup-tab')).toBe('nutrition');
+        expect(refreshed.getAttribute('data-nutrition-tab')).toBe('archive');
 
         browserWitness.csrf = REPLACEMENT_CSRF;
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
@@ -213,7 +217,9 @@ describe('shared Kinde session → candidate account entry', () => {
             ...confirmed, principal: { ...confirmed.principal, uid: B },
         });
         await act(async () => { window.dispatchEvent(new Event('focus')); });
-        expect((await screen.findByTestId('verified-fitness-realm-entry')).getAttribute('data-startup-tab')).toBe('');
+        const replacement = await screen.findByTestId('verified-fitness-realm-entry');
+        expect(replacement.getAttribute('data-startup-tab')).toBe('');
+        expect(replacement.getAttribute('data-nutrition-tab')).toBe('');
     });
 
     it('ignores appearance storage changes and follows a relevant change with a trusted session observation', async () => {

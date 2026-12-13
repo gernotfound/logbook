@@ -84,20 +84,22 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
     });
 
-    it('remembers only a verified main section, never a destination from an unopened archive', async () => {
+    it('remembers only verified fixed navigation, never a destination from an unopened archive', async () => {
         const remember = vi.fn();
         setRealmState({ phase: 'closed' });
         const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true,
-            startupTab: 'nutrition', onSectionChange: remember };
+            startupTab: 'nutrition', onNavigationChange: remember };
         const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
         await waitFor(() => expect(open).toHaveBeenCalledOnce());
         expect(remember).not.toHaveBeenCalled();
         expect(screen.queryByRole('navigation')).toBeNull();
         setRealmState(ready);
         rerender(<KindeCandidateFitnessPanel {...props} />);
-        expect(remember).toHaveBeenCalledWith('nutrition');
+        expect(remember).toHaveBeenCalledWith(expect.objectContaining({ section: 'nutrition', nutritionTab: 'meals' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Alimenti' }));
+        expect(remember).toHaveBeenLastCalledWith(expect.objectContaining({ section: 'nutrition', nutritionTab: 'archive', lastDiaryTab: 'archive' }));
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
-        expect(remember).toHaveBeenLastCalledWith('training');
+        expect(remember).toHaveBeenLastCalledWith(expect.objectContaining({ section: 'training', trainingTab: 'session' }));
     });
 
     it('restores section and Settings scroll positions and resets a reselected section', () => {
