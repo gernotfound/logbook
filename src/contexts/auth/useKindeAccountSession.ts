@@ -279,6 +279,9 @@ export function useKindeAccountSession({
         };
         const scheduleRecheck = () => enqueue(false);
         const scheduleHardRecheck = () => enqueue(true);
+        // Reconnection invalidates a fitness realm, not a signed-out guest
+        // activation or another identity-only action with an unchanged cookie.
+        const onOnline = () => enqueue(published.current.phase === 'consent-confirmed' && !identityOnly);
         const onStorage = (event: StorageEvent) => {
             if (requiresKindeStorageRecheck(event)) enqueue(true);
         };
@@ -295,7 +298,7 @@ export function useKindeAccountSession({
         };
         flushBrowserRecheck.current = flush;
         window.addEventListener('focus', scheduleRecheck);
-        window.addEventListener('online', scheduleHardRecheck);
+        window.addEventListener('online', onOnline);
         document.addEventListener('resume', scheduleHardRecheck);
         window.addEventListener('storage', onStorage);
         window.addEventListener('pageshow', onPageShow);
@@ -306,13 +309,13 @@ export function useKindeAccountSession({
             if (flushBrowserRecheck.current === flush) flushBrowserRecheck.current = null;
             window.clearInterval(timer);
             window.removeEventListener('focus', scheduleRecheck);
-            window.removeEventListener('online', scheduleHardRecheck);
+            window.removeEventListener('online', onOnline);
             document.removeEventListener('resume', scheduleHardRecheck);
             window.removeEventListener('storage', onStorage);
             window.removeEventListener('pageshow', onPageShow);
             document.removeEventListener('visibilitychange', onVisibility);
         };
-    }, [guestArchivePresent, refresh, publish]);
+    }, [guestArchivePresent, refresh, publish, identityOnly]);
 
     // Read the generation from the rendered view. An event queued by an old
     // button cannot bind itself to the observation refreshed in the meantime.

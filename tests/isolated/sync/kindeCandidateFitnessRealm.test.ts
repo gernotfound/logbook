@@ -10,6 +10,7 @@ vi.mock('../../../src/lib/catalog/catalogService', () => ({
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { createKindeArchiveContinuity } from '../../../src/lib/sync/kindeArchiveContinuity';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { requiredUpdateRecoveryRegistry } from '../../../src/lib/sync/requiredUpdateRecovery';
 import { readStableDeviceRecovery } from '../../../src/lib/backupDeviceSnapshot';
@@ -168,6 +169,32 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
                 expect(localStorage.getItem(slot)).toBeNull();
                 await expect(reopened.openWorkoutDraft()).rejects.toThrow('Nessuna seduta');
             } finally { reopened.close(); }
+        } finally { fixture.close(); }
+    });
+
+    it('renews an unchanged foreground proof and preserves an already-open editor across offline commit', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const continuity = createKindeArchiveContinuity();
+            const open = () => openKindeCandidateFitnessRealm({ ...client, expected, continuity });
+            const initial = await open();
+            initial.close();
+            const realm = await open();
+            try {
+                expect(continuity.peek()).not.toBeNull();
+                const draft = await realm.openWorkoutDraft({ kind: 'free' });
+                draft.write({ ...draft.initial, workout: { ...draft.initial.workout, globalStartTime: Date.now() } });
+                client.paths.length = 0;
+                expect(realm.retainForeground()).toBe(true);
+                expect(await realm.revalidateForeground()).toBe(true);
+                expect(realm.isCurrent()).toBe(true);
+                expect(client.paths).not.toContain('/v1/sync/scan');
+                online = false;
+                await expect(realm.saveWorkoutDraft(draft)).resolves.toMatchObject({ outcome: { kind: 'local-pending' } });
+                expect(fixture.count('sync_receipts', uid)).toBe(0);
+            } finally { realm.close(); }
         } finally { fixture.close(); }
     });
 

@@ -1,4 +1,3 @@
-import equal from 'fast-deep-equal';
 import { captureKindeCandidateSessionFence, type KindeCandidateAccess } from './kindeCandidateClient';
 
 type Principal = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>['principal'];
@@ -9,7 +8,10 @@ export function createKindeWorkoutResumeHint() {
     let saved: { principal: Principal; raw: string; sameSession: () => boolean } | null = null;
     const clear = () => { saved = null; };
     const keepScope = (principal: Principal | null) => {
-        if (saved && (!equal(saved.principal, principal) || !saved.sameSession())) clear();
+        if (saved && (!principal || saved.principal.uid !== principal.uid
+            || saved.principal.fenceEpoch !== principal.fenceEpoch
+            || saved.principal.healthConsentRevision !== principal.healthConsentRevision
+            || !saved.sameSession())) clear();
     };
     return {
         clear,
