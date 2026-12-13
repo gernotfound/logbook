@@ -655,7 +655,11 @@ cross-tab, senza interrompere un'azione account già protetta dal lock;
 eventi durante una lettura sono accorpati, salvo storage successivo
 all'inizio della lettura. Focus e visibilitychange della stessa transizione
 hidden osservata sono accoppiati anche se arrivano dopo il completamento della
-prima verifica; un nuovo blur o hidden permette un nuovo rientro. Nessun timer
+prima verifica; un nuovo blur o hidden permette un nuovo rientro.
+Se il nuovo rientro avviene durante una verifica quiet, resta accodato e viene
+verificato dopo il suo completamento. Il claim appena adottato e il journal
+appena drenato richiedono un checkpoint autenticato successivo per produrre
+una prova di continuità: la ricevuta o la scansione precedente non bastano. Nessun timer
 arbitrario estende l'autorizzazione; gli eventi hard non sono accorpati con il
 percorso ordinario. Il solo cambio di preferenza estetica
 `logbook:appearance:v1` non è una invalidazione. Clear e chiavi sconosciute

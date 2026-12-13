@@ -279,6 +279,44 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(readKindeCandidateIdentity).toHaveBeenCalledOnce();
     });
 
+    it('queues a distinct background return during a quiet proof without duplicating notifications', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: false, candidatePreparationEnabled: true, candidateLifecycleEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+        const original = result.current.view;
+        let finish!: (retained: boolean) => void;
+        const verify = vi.fn<() => Promise<boolean>>()
+            .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+            .mockResolvedValue(true);
+        const unregister = result.current.registerForegroundContinuity({
+            view: original, retain: () => true, verify,
+        });
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        try {
+            await act(async () => { window.dispatchEvent(new Event('focus')); });
+            expect(verify).toHaveBeenCalledTimes(1);
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            expect(verify).toHaveBeenCalledTimes(1);
+            visibility.mockReturnValue('hidden');
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            visibility.mockReturnValue('visible');
+            await act(async () => {
+                document.dispatchEvent(new Event('visibilitychange'));
+                window.dispatchEvent(new Event('focus'));
+            });
+            expect(verify).toHaveBeenCalledTimes(1);
+            await act(async () => { finish(true); });
+            await waitFor(() => expect(verify).toHaveBeenCalledTimes(2));
+            expect(result.current.view).toBe(original);
+            expect(readKindeCandidateIdentity).toHaveBeenCalledOnce();
+        } finally { visibility.mockRestore(); unregister(); }
+    });
+
     it('does not revalidate a same-cookie offline focus until connectivity returns', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },

@@ -187,8 +187,9 @@ export function useKindeAccountSession({
         if (guestArchivePresent) return;
         let queued = false;
         let active = true;
-        let pending: { generation: number; hard: boolean } | null = null;
-        let quiet: { generation: number } | null = null;
+        let pending: { generation: number; hard: boolean; foreground: number } | null = null;
+        let quiet: { generation: number; foreground: number } | null = null;
+        let foreground = 0;
         let hiddenTransition = document.visibilityState === 'hidden';
         let pairedNotification: 'focus' | 'visibility' | null = null;
         const canRefresh = () => active && mounted.current && !busyRef.current
@@ -210,7 +211,9 @@ export function useKindeAccountSession({
             // offline session into an unnecessary failed network observation.
             if (navigator.onLine === false && published.current.phase === 'consent-confirmed' && currentFence) return false;
             if (quiet?.generation === generation.current && currentFence && !pending.hard) {
-                pending = null;
+                // A distinct return may occur after the first primary read.
+                // Coalesce duplicate notifications, not a later transition.
+                if (pending.foreground === quiet.foreground) pending = null;
                 return false;
             }
             if (published.current.phase === 'checking' && currentFence) {
@@ -227,7 +230,7 @@ export function useKindeAccountSession({
             queueMicrotask(() => {
                 queued = false;
                 if (!eligible()) return;
-                const hard = pending!.hard;
+                const { hard, foreground: observedForeground } = pending!;
                 pending = null;
                 const observer = foregroundContinuity.current;
                 const prior = published.current;
@@ -240,13 +243,13 @@ export function useKindeAccountSession({
                 // The realm still owns the same bounded permit. Only a
                 // completely fresh unchanged proof can keep this generation;
                 // any stronger browser event supersedes this attempt.
-                const attempt = { generation: generation.current };
+                const attempt = { generation: generation.current, foreground: observedForeground };
                 quiet = attempt;
                 const current = () => active && mounted.current && generation.current === attempt.generation;
                 const reopen = () => {
                     if (!current()) return;
                     if (canRefresh()) void refresh(true);
-                    else pending = { generation: generation.current, hard: true };
+                    else pending = { generation: generation.current, hard: true, foreground };
                 };
                 void observer.verify().then(retained => {
                     if (!current() || (retained && fence.stillCurrent())) return;
@@ -275,7 +278,7 @@ export function useKindeAccountSession({
             // covered by that action's trusted observation. Queue only a
             // stronger invalidation or a replaced cookie across the lock.
             if (busyRef.current && !hard && observed.current?.stillCurrent()) return;
-            pending = { generation: generation.current,
+            pending = { generation: generation.current, foreground,
                 hard: hard || (pending?.generation === generation.current && pending.hard) };
             flush();
         };
@@ -300,6 +303,7 @@ export function useKindeAccountSession({
         // not an arbitrary time window; a subsequent blur/hidden starts anew.
         const onVisibility = () => {
             if (document.visibilityState === 'hidden') {
+                if (!hiddenTransition) foreground += 1;
                 hiddenTransition = true;
                 pairedNotification = null;
                 return;
@@ -329,7 +333,10 @@ export function useKindeAccountSession({
             scheduleRecheck();
         };
         const onBlur = () => {
-            if (document.visibilityState !== 'hidden') pairedNotification = null;
+            if (document.visibilityState !== 'hidden') {
+                foreground += 1;
+                pairedNotification = null;
+            }
         };
         flushBrowserRecheck.current = flush;
         window.addEventListener('focus', onFocus);

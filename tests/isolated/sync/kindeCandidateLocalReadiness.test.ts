@@ -122,8 +122,8 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
             const continuity = createKindeArchiveContinuity();
             const open = () => withKindeCandidateLocalReadiness({ ...client, expected, continuity },
                 async ready => structuredClone(ready.local));
-            await open(); // first claim changes the cloud and local revisions
-            const initial = await open(); // authenticate the stable replica frontier
+            const initial = await open(); // first claim must establish its own new frontier
+            expect(fixture.count('sync_replicas', uid)).toBe(1);
             expect(continuity.peek()).not.toBeNull();
             expect(isVaultUnlocked(owner)).toBe(false);
             const before = await get('logbook:v2:' + owner);
@@ -167,6 +167,13 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
             expect(updated.data.profile?.height).toBe('191');
             expect(updated.pending).toEqual([]);
             expect(client.paths).toContain('/v1/sync/scan');
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(continuity.peek()).not.toBeNull();
+            client.paths.length = 0;
+            expect(await open()).toEqual(updated);
+            expect(client.paths).toEqual([
+                '/v1/consent/status', '/v1/sync/control', '/v1/cloud-key/sync', '/v1/consent/status',
+            ]);
             expect(fixture.count('sync_receipts', uid)).toBe(1);
             expect(isVaultUnlocked(owner)).toBe(false);
         } finally { fixture.close(); }

@@ -179,8 +179,6 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
             const client = browser(fixture);
             const continuity = createKindeArchiveContinuity();
             const open = () => openKindeCandidateFitnessRealm({ ...client, expected, continuity });
-            const initial = await open();
-            initial.close();
             const realm = await open();
             try {
                 expect(continuity.peek()).not.toBeNull();
