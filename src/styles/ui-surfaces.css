@@ -171,26 +171,26 @@
 .account-diary-entry > .btn {
     margin: 0;
 }
-/* Once the diary is verified, use the same document scroll and safe-area
-   canvas as guest. Login and blocked account states keep their own overlay. */
-#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) {
+/* Verified diary and neutral readiness share the app canvas; login and
+   actual recovery states retain their separate overlay. */
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app, .kinde-diary-loading) {
     position: static;
     display: block;
     height: auto;
     overflow: visible;
     padding: 0;
 }
-#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-entry {
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app, .kinde-diary-loading) .auth-entry {
     display: block;
     width: 100%;
 }
-#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app) .auth-entry-title,
-.auth-login-card:has(.kinde-candidate-app) > h2,
-.auth-login-card:has(.kinde-candidate-app) > p[role="status"],
-.auth-login-card:has(.kinde-candidate-app) .auth-logout-action {
+#auth-overlay.auth-entry-overlay:has(.kinde-candidate-app, .kinde-diary-loading) .auth-entry-title,
+.auth-login-card:has(.kinde-candidate-app, .kinde-diary-loading) > h2,
+.auth-login-card:has(.kinde-candidate-app, .kinde-diary-loading) > p[role="status"],
+.auth-login-card:has(.kinde-candidate-app, .kinde-diary-loading) .auth-logout-action {
     display: none;
 }
-.auth-login-card:has(.kinde-candidate-app) {
+.auth-login-card:has(.kinde-candidate-app, .kinde-diary-loading) {
     max-width: none;
     padding: 0;
     border: 0;
@@ -201,34 +201,10 @@
     width: 100%;
     min-width: 0;
 }
-/* The ordinary diary readiness has no login card or stale account content. */
-#auth-overlay.auth-entry-overlay:has(.kinde-diary-loading) {
-    position: static;
-    display: block;
-    height: auto;
-    overflow: visible;
-    padding: 0;
-}
-#auth-overlay.auth-entry-overlay:has(.kinde-diary-loading) .auth-entry {
-    display: block;
-    width: 100%;
-}
-#auth-overlay.auth-entry-overlay:has(.kinde-diary-loading) .auth-entry-title,
-.auth-login-card:has(.kinde-diary-loading) > h2,
-.auth-login-card:has(.kinde-diary-loading) > p[role="status"],
-.auth-login-card:has(.kinde-diary-loading) .auth-logout-action {
-    display: none;
-}
-.auth-login-card:has(.kinde-diary-loading) {
-    max-width: none;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: var(--bg-color);
-}
 .kinde-diary-loading {
     min-height: 100vh;
     min-height: 100dvh;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     align-items: center;

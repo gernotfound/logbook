@@ -269,7 +269,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     // realm, but their verified result must survive until the user can retry.
     if (showReplicaRecovery && resumeAfterRetirement) return (
         <section aria-label="Accesso al diario">
-            {navigator.onLine
+            {autoOpenDiary ? <KindeDiaryLoading /> : navigator.onLine
                 ? <BrandLoadingScreen variant="content" label="Apertura del diario in corso" />
                 : <p role="status">Registrazione ritirata. Il diario si aprirà quando tornerà la connessione.</p>}
         </section>
@@ -293,15 +293,13 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         <section id={appVisible ? 'app-container' : undefined}
             className={appVisible ? 'kinde-candidate-app' : undefined} aria-label="Archivio account cifrato">
             {phase === 'closed' ? (
-                !showSettings && <div className="account-diary-entry">
-                    {startingAutomatically ? <KindeDiaryLoading /> : <>
+                !showSettings && (startingAutomatically ? <KindeDiaryLoading /> : <div className="account-diary-entry">
                         {!failed && <p>Apri il diario per consultare i tuoi dati e registrare i progressi.</p>}
                         <button type="button" className="btn btn-primary" disabled={session.busy}
                             onClick={failed ? retryDiary : openDiary}>{failed ? 'Riapri il diario' : 'Apri archivio account'}</button>
                         <button type="button" className="btn" disabled={session.busy}
                             onClick={() => { setSettingsFromDiary(false); setSettingsOpen(true); }}>Apri impostazioni</button>
-                    </>}
-                </div>
+                </div>)
             ) : (
                 <>
                     {phase === 'opening' && (autoOpenDiary ? <KindeDiaryLoading /> : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />)}

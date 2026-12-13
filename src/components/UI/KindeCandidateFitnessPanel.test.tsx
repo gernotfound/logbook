@@ -431,6 +431,7 @@ describe('Kinde account navigation', () => {
             render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} autoOpenDiary />);
             await act(async () => {});
             expect(open).not.toHaveBeenCalled();
+            expect(screen.getByText('In attesa della connessione…')).toBeDefined();
             expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
             online.mockReturnValue(true);
             await act(async () => { window.dispatchEvent(new Event('online')); });

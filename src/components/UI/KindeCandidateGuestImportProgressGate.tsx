@@ -400,13 +400,12 @@ export function KindeCandidateGuestImportProgressGate({
     }
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
+    if (presence === 'checking' && ordinaryEntry) return <KindeDiaryLoading />;
     return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
-        {presence === 'checking' && ordinaryEntry ? <KindeDiaryLoading /> : <>
-            <h3>Trasferisci i tuoi progressi</h3>
-            <p>La copia originale in modalità ospite rimane sul dispositivo. Nessun dato verrà eliminato
-                automaticamente, neanche dopo il salvataggio nell’account.</p>
-            {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
-        </>}
+        <h3>Trasferisci i tuoi progressi</h3>
+        <p>La copia originale in modalità ospite rimane sul dispositivo. Nessun dato verrà eliminato
+            automaticamente, neanche dopo il salvataggio nell’account.</p>
+        {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
         {presence === 'unreadable' && <p role="alert">Non posso verificare lo stato
             del trasferimento: l’archivio account resta bloccato.</p>}
         {presence === 'guest-handoff-unresolved' && <p role="alert">

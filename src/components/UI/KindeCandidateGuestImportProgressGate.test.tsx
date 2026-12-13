@@ -99,6 +99,8 @@ describe('Kinde candidate guest D1 progress gate', () => {
         mount(undefined, undefined, true);
         expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeTruthy();
         expect(screen.queryByText('Trasferisci i tuoi progressi')).toBeNull();
+        expect(screen.queryByText('Gestione account e recupero')).toBeNull();
+        expect(screen.queryByText('Gestione diritti account')).toBeNull();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
         expect(screen.getByText('Gestione account e recupero')).toBeTruthy();

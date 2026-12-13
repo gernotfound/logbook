@@ -13,7 +13,7 @@ const UPDATE_PHASE_LABEL: Record<UpdatePhase, string> = {
   reloading: 'Controllo finale dei dati…',
 };
 
-const ReloadPrompt: React.FC = () => {
+const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocument = () => window.location.reload() }) => {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedRef = useRef(false);
   const updateInFlight = useRef(false);
@@ -130,7 +130,8 @@ const ReloadPrompt: React.FC = () => {
     return () => window.removeEventListener('logbook:pwa-update-waiting', handleWaitingUpdate);
   }, [setNeedRefresh]);
 
-  if (!needRefresh && !chunkFailed && !published.release && !updating && !updateError) {
+  const reloadReady = completedSteps === 4;
+  if (!needRefresh && !chunkFailed && !published.release && !updating && !updateError && !reloadReady) {
     return null;
   }
 
@@ -143,6 +144,7 @@ const ReloadPrompt: React.FC = () => {
     setUpdatePhase('saving');
     setUpdateError(null);
     setCompletedSteps(0);
+    let navigationRequested = false;
     try {
       // A missing hashed module can leave the old app shell active just like
       // a waiting update. Both cases must use the same SW activation path.
@@ -178,8 +180,12 @@ const ReloadPrompt: React.FC = () => {
           // The owner-scoped final barrier awaits storage; a concurrent tab
           // must not replace the attested worker during that interval.
           assertStillInstalled?.();
+          reloadDocument();
+          // A synchronous navigation failure must not report completion.
+          // Keep the verified result if the old document remains briefly
+          // visible; never delay navigation just to animate the last step.
+          navigationRequested = true;
           setCompletedSteps(4);
-          window.location.reload();
         },
         undefined,
         {
@@ -196,7 +202,7 @@ const ReloadPrompt: React.FC = () => {
       if (activationAbortRef.current === activation) activationAbortRef.current = null;
       updateInFlight.current = false;
       setUpdating(false);
-      setCompletedSteps(0);
+      if (!navigationRequested) setCompletedSteps(0);
     }
   };
 
@@ -206,6 +212,7 @@ const ReloadPrompt: React.FC = () => {
     setNeedRefresh(false);
     setChunkFailed(false);
     setUpdateError(null);
+    setCompletedSteps(0);
     published.dismiss();
   };
 
@@ -220,13 +227,13 @@ const ReloadPrompt: React.FC = () => {
       <div
         className="ui-reload-prompt-1" style={{ fontWeight: 700 }}
       >
-        {updating ? 'Aggiornamento in corso' : chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
+        {updating ? 'Aggiornamento in corso' : reloadReady ? 'Ricaricamento dell’applicazione' : chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
       </div>
-      {published.release && !updating && !updateError && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+      {published.release && !updating && !updateError && !reloadReady && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
         Versione {published.release.version} pubblicata. Premi Aggiorna per prepararla e applicarla in sicurezza.
       </p>}
       {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
-      {updating && <div className="reload-prompt-progress" role="progressbar"
+      {(updating || reloadReady) && <div className="reload-prompt-progress" role="progressbar"
         aria-label="Avanzamento delle fasi di aggiornamento" aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={completedSteps * 25} aria-valuetext={`${completedSteps} di 4 fasi completate`}>
         <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -240,13 +247,13 @@ const ReloadPrompt: React.FC = () => {
       <div className="reload-prompt-actions" style={{ display: "flex", gap: "0.625rem", width: "100%", justifyContent: "center" }}>
         <button
           type="button"
-          aria-label={updateError && !updating ? "Riprova aggiornamento" : "Aggiorna applicazione"}
+          aria-label={updateError && !updating ? "Riprova aggiornamento" : reloadReady ? "Ricarica applicazione" : "Aggiorna applicazione"}
           className="btn btn-primary btn-small ui-reload-prompt-3"
           onClick={handleUpdate}
           disabled={updating}
           style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}
         >
-          {updating ? UPDATE_PHASE_LABEL[updatePhase] : updateError ? 'Riprova' : 'Aggiorna'}
+          {updating ? UPDATE_PHASE_LABEL[updatePhase] : updateError ? 'Riprova' : reloadReady ? 'Ricarica' : 'Aggiorna'}
         </button>
         <button
           type="button"
