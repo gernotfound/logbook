@@ -521,8 +521,8 @@ test('a guest launch shortcut is consumed before exiting guest and starting ordi
 
 // A real storage event from a second same-origin page, not dispatchEvent
 // on the account tab. The writer has no application controller or vault.
-test('cross-tab appearance keeps the verified diary; other storage changes require trusted re-entry', async ({ browser }) => {
-    test.setTimeout(60_000);
+test('cross-tab appearance keeps the diary; trusted re-entry restores navigation and durable workout', async ({ browser }) => {
+    test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, holdNextForegroundAccess, receipts }) => {
         const writer = await first.context().newPage();
         try {
@@ -556,6 +556,42 @@ test('cross-tab appearance keeps the verified diary; other storage changes requi
             } finally { probe.release(); }
             await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
             expect(receipts()).toBe(0);
+
+            // The foreground boundary must recover the durable workout/timer,
+            // not keep an old editor or replay the start operation.
+            await nav.getByRole('button', { name: 'Allenamento', exact: true }).click();
+            const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
+            await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+            await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
+            await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+            await expect.poll(receipts).toBe(1);
+            await workout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
+            await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+            const elapsed = async () => {
+                const value = await workout.getByLabel('Tempo di recupero', { exact: true }).textContent();
+                return value?.trim().split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0) ?? -1;
+            };
+            await expect.poll(elapsed).toBeGreaterThan(0);
+            const before = await elapsed();
+            const reenter = async () => {
+                const held = holdNextForegroundAccess();
+                try {
+                    await first.evaluate(() => window.dispatchEvent(new Event('focus')));
+                    await expect.poll(held.observed).toBe(true);
+                    await expect(nav).toHaveCount(0);
+                } finally { held.release(); }
+                await expect(nav.getByRole('button', { name: 'Allenamento', exact: true })).toHaveAttribute('aria-current', 'page');
+                await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
+                await workout.getByRole('button', { name: 'Riprendi allenamento' }).click();
+            };
+            await reenter();
+            await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+            await expect.poll(elapsed).toBeGreaterThanOrEqual(before);
+            await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+            await workout.getByLabel('Acqua bevuta (litri)').fill('1.5');
+            await reenter();
+            await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
+            expect(receipts()).toBe(1);
         } finally { await writer.close(); }
     });
 });
