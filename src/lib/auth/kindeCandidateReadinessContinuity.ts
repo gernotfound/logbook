@@ -6,7 +6,7 @@ import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountK
 import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { readVaultControl } from '../sync/secureArchiveSession';
-import { observeLocalArchive, readLocal } from '../sync/localArchiveBootstrap';
+import { observeLocalArchive } from '../sync/localArchiveBootstrap';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { archiveProofDigest } from '../sync/archiveProofDigest';
 import { sameArchiveProof, type KindeArchiveProof } from '../sync/kindeArchiveContinuity';

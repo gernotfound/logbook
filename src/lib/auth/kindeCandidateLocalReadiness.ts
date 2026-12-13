@@ -50,15 +50,14 @@ export async function withKindeCandidateLocalReadiness<T>(
     if (!current()) throw new KindeCandidateBoundaryError();
 
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
-    const previousProof = continuity?.proof;
-    if (continuity) continuity.proof = null;
+    const previousProof = continuity?.take();
     if (continuity && previousProof) {
         const resumed = await revalidateKindeArchiveProof(previousProof, {
             ...request, owner, csrfToken: fence.csrfToken,
         }, visit);
         if (!current()) throw new KindeCandidateBoundaryError();
         if (resumed) {
-            continuity.proof = previousProof;
+            continuity.remember(previousProof);
             return resumed.value;
         }
     }
@@ -118,7 +117,7 @@ export async function withKindeCandidateLocalReadiness<T>(
         if (observed && !equal(observed.local, latest)) throw new KindeCandidateBoundaryError();
         const value = await visit({ owner, access, local: latest, isCurrent: scoped });
         if (!scoped()) throw new KindeCandidateBoundaryError();
-        if (continuity && proof && observed && sameArchiveProof(proof, observed)) continuity.proof = proof;
+        if (continuity && proof && observed && sameArchiveProof(proof, observed)) continuity.remember(proof);
         return value;
     } finally {
         // Even a successful candidate observation must not leave an account

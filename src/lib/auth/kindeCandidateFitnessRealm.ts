@@ -229,7 +229,7 @@ export async function openKindeCandidateFitnessRealm({
         if (busy) throw new KindeCandidateBoundaryError();
         requirePermit();
         busy = true;
-        if (continuity) continuity.proof = null;
+        continuity?.clear();
         // The previous plaintext snapshot becomes stale as soon as this
         // operation starts, including when the remote response is lost.
         visible = null;

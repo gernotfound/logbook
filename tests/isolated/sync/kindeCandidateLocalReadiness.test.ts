@@ -26,7 +26,7 @@ import { isVaultUnlocked, lockAllVaults, readVaultControl, unlockVaultForOwner }
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../../../src/lib/sync/localEnvelopeValidation';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
-import type { KindeArchiveContinuity } from '../../../src/lib/sync/kindeArchiveContinuity';
+import { createKindeArchiveContinuity } from '../../../src/lib/sync/kindeArchiveContinuity';
 
 const uid = 'k_' + 'R'.repeat(43);
 const otherUid = 'k_' + 'S'.repeat(43);
@@ -119,12 +119,12 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const continuity: KindeArchiveContinuity = { proof: null };
+            const continuity = createKindeArchiveContinuity();
             const open = () => withKindeCandidateLocalReadiness({ ...client, expected, continuity },
                 async ready => structuredClone(ready.local));
             await open(); // first claim changes the cloud and local revisions
             const initial = await open(); // authenticate the stable replica frontier
-            expect(continuity.proof).not.toBeNull();
+            expect(continuity.peek()).not.toBeNull();
             expect(isVaultUnlocked(owner)).toBe(false);
             const before = await get('logbook:v2:' + owner);
             client.paths.length = 0;
@@ -154,12 +154,12 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const continuity: KindeArchiveContinuity = { proof: null };
+            const continuity = createKindeArchiveContinuity();
             const open = () => withKindeCandidateLocalReadiness({ ...client, expected, continuity },
                 async ready => ready.local.revision);
             await open();
             await open();
-            expect(continuity.proof).not.toBeNull();
+            expect(continuity.peek()).not.toBeNull();
             const paths: string[] = [];
             const send: typeof fetch = async (input, init) => {
                 paths.push(String(input));
@@ -171,7 +171,7 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
                 .rejects.toMatchObject({ status: 429 });
             expect(paths).toEqual(['/v1/consent/status', '/v1/sync/control']);
             expect(visit).not.toHaveBeenCalled();
-            expect(continuity.proof).toBeNull();
+            expect(continuity.peek()).toBeNull();
             expect(isVaultUnlocked(owner)).toBe(false);
         } finally { fixture.close(); }
     });

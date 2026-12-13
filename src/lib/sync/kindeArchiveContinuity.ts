@@ -20,7 +20,21 @@ export type KindeArchiveProof = Readonly<{
 // Owned by one entry component outside its generation-keyed fitness subtree.
 // Only this read-only comparison evidence may cross that UI generation.
 // No plaintext archive, unlocked key, grant, journal ACK or editor is retained.
-export type KindeArchiveContinuity = { proof: KindeArchiveProof | null };
+export function createKindeArchiveContinuity() {
+    let proof: KindeArchiveProof | null = null;
+    return {
+        peek: () => proof,
+        take: () => {
+            const previous = proof;
+            proof = null;
+            return previous;
+        },
+        remember: (next: KindeArchiveProof) => { proof = next; },
+        clear: () => { proof = null; },
+    };
+}
+
+export type KindeArchiveContinuity = ReturnType<typeof createKindeArchiveContinuity>;
 
 export function cleanContinuityEnvelope(local: LocalEnvelope): boolean {
     return !!local.replica && local.replica.slot === local.actorId
