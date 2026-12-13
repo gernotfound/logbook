@@ -352,6 +352,23 @@ describe('Kinde account navigation', () => {
         expect(screen.queryByText('Registro account verificabile')).toBeNull();
     });
 
+    it('restores capacity recovery after the previous fitness generation was unmounted without replaying a claim', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new CloudReplicaCapacityError());
+        const pause = vi.fn();
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        const first = render(<KindeCandidateFitnessPanel {...props} />);
+        await screen.findByText(/limite di cinque registrazioni/);
+        expect(pause).toHaveBeenCalledWith('capacity');
+        first.unmount();
+        render(<KindeCandidateFitnessPanel {...props} autoOpenDiary={false} initialEntryFailure="capacity" />);
+        expect(screen.getByText('Registro account verificabile')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        await act(async () => {});
+        expect(open).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('navigation')).toBeNull();
+    });
+
     it('automatically requests fresh readiness after a verified retirement without exposing an unverified Home', async () => {
         setRealmState({ phase: 'closed' });
         open.mockRejectedValueOnce(new CloudReplicaCapacityError());

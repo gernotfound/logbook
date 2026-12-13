@@ -7,7 +7,8 @@ import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSessi
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
-import { verified, required, confirmed } from './KindeAccountEntryTestFixture';
+import { verified, required, confirmed, B, browserWitness, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
+import type { KindeDiaryEntryFailure } from './KindeCandidateFitnessPanel';
 import { KindeAccountEntry } from './KindeAccountEntry';
 
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
@@ -31,8 +32,14 @@ vi.mock(import('../../lib/auth/kindeCandidateAccountDeletion'), async importOrig
 }));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
-    KindeCandidateFitnessPanel: ({ management }: { management: { account: ReactNode; privacy: ReactNode; data: ReactNode } }) => (
-        <div data-testid="verified-fitness-realm-entry">
+    KindeCandidateFitnessPanel: ({ management, autoOpenDiary, initialEntryFailure, onPauseAutoOpen }: {
+        management: { account: ReactNode; privacy: ReactNode; data: ReactNode };
+        autoOpenDiary?: boolean; initialEntryFailure?: KindeDiaryEntryFailure;
+        onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
+    }) => (
+        <div data-testid="verified-fitness-realm-entry" data-auto-open={String(autoOpenDiary)}
+            data-entry-failure={initialEntryFailure ?? ''}>
+            <button type="button" onClick={() => onPauseAutoOpen?.('capacity')}>Simula capienza raggiunta</button>
             {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
     ),
@@ -132,6 +139,41 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(screen.getByRole('main').getAttribute('data-fitness-ready')).toBe('true');
         expect(acceptKindeCandidateInitialConsent).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps only the same-owner recovery route across a foreground session refresh and clears it on account changes', async () => {
+        const firstIdentity = { ...verified, principal: { ...verified.principal, healthConsentRevision: 1 } };
+        const firstCsrf = browserWitness.csrf;
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(firstIdentity);
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
+        const first = await screen.findByTestId('verified-fitness-realm-entry');
+        expect(first.getAttribute('data-auto-open')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: 'Simula capienza raggiunta' }));
+        expect(first.getAttribute('data-auto-open')).toBe('false');
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        const refreshed = await screen.findByTestId('verified-fitness-realm-entry');
+        expect(refreshed).not.toBe(first);
+        expect(refreshed.getAttribute('data-entry-failure')).toBe('capacity');
+        expect(refreshed.getAttribute('data-auto-open')).toBe('false');
+
+        browserWitness.csrf = REPLACEMENT_CSRF;
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...firstIdentity, principal: { ...firstIdentity.principal, uid: B },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            ...confirmed, principal: { ...confirmed.principal, uid: B },
+        });
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await waitFor(() => expect(screen.getByTestId('verified-fitness-realm-entry').getAttribute('data-auto-open')).toBe('true'));
+        expect(screen.getByTestId('verified-fitness-realm-entry').getAttribute('data-entry-failure')).toBe('');
+
+        browserWitness.csrf = firstCsrf;
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(firstIdentity);
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect((await screen.findByTestId('verified-fitness-realm-entry')).getAttribute('data-entry-failure')).toBe('');
+        expect(screen.getByTestId('verified-fitness-realm-entry').getAttribute('data-auto-open')).toBe('true');
     });
 
     it('never collects new health consent for a fitness candidate without the withdrawal capability', async () => {

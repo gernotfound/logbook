@@ -387,10 +387,27 @@ test('the public login handles a full owner registry, confirms retirement, and o
             expect(activeReplicaCount()).toBe(count);
         }
         const sixth = await additionalDevice();
+        let claimRequests = 0;
+        sixth.on('request', request => {
+            if (new URL(request.url()).pathname === '/v1/sync/replica/claim') claimRequests += 1;
+        });
         await signIn(sixth);
         await expect(sixth.getByText(/limite di cinque registrazioni/)).toBeVisible({ timeout: 30_000 });
         const registry = sixth.getByRole('region', { name: 'Registro repliche account' });
-        await expect(registry.getByText(/5 repliche contrassegnate attive/)).toBeVisible({ timeout: 30_000 });
+        await expect(registry.getByText('5 registrazioni attive')).toBeVisible({ timeout: 30_000 });
+        const originalClaims = claimRequests;
+        expect(originalClaims).toBeGreaterThan(0);
+        // Returning to the window invalidates the session generation. Read
+        // the registry again, but never replay the capacity-denied claim.
+        await Promise.all([
+            sixth.waitForResponse(response => new URL(response.url()).pathname === '/v1/sync/control' && response.ok()),
+            sixth.evaluate(() => window.dispatchEvent(new Event('focus'))),
+        ]);
+        await expect(registry.getByText('5 registrazioni attive')).toBeVisible({ timeout: 30_000 });
+        await expect(sixth.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        await expect(registry.getByText('Altre opzioni di recupero')).toBeVisible();
+        await expect(registry.getByRole('button', { name: 'Esamina una richiesta da annullare' })).not.toBeVisible();
+        expect(claimRequests).toBe(originalClaims);
         await expect(nav(sixth)).toHaveCount(0);
         expect(activeReplicaCount()).toBe(5);
 
@@ -402,11 +419,12 @@ test('the public login handles a full owner registry, confirms retirement, and o
         await expect(nav(other).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
         expect(activeReplicaCount()).toBe(6);
 
-        await registry.getByRole('button', { name: 'Prepara ritiro replica s04' }).click();
-        const confirm = registry.getByRole('button', { name: 'Conferma ritiro replica s04' });
+        await registry.getByRole('button', { name: 'Rimuovi registrazione s04' }).click();
+        const confirm = registry.getByRole('button', { name: 'Conferma rimozione s04' });
         await expect(confirm).toBeDisabled();
         expect(activeReplicaCount()).toBe(6);
-        await registry.getByRole('checkbox', { name: /Confermo di voler ritirare/ }).check();
+        await registry.getByRole('checkbox', { name: /Confermo di voler rimuovere/ }).check();
+        expect(claimRequests).toBe(originalClaims);
         await confirm.click();
         // The verified retirement must trigger the same guarded entry without
         // another click. The independent DB count and readback below prove

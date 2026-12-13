@@ -1,7 +1,7 @@
 import { isActiveConsentRevision, isTerminalConsentRevision } from '../../lib/auth/kindeConsentRevision';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { KindeCandidateRenewedDevicePanel } from './KindeCandidateRenewedDevicePanel';
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
 import { TermsAndConditions } from '../../pages/TermsAndConditions';
@@ -11,6 +11,7 @@ import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
+import type { KindeDiaryEntryFailure } from './KindeCandidateFitnessPanel';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
@@ -163,17 +164,30 @@ function KindeAccountEntryView({
     const { phase } = view;
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
-    // Pause automatic reopening across foreground rechecks after a deliberate
-    // close or failed opening, but never transfer that choice to another scope.
-    const [pausedDiaryScope, setPausedDiaryScope] = useState<string | null>(null);
-    const diaryScope = 'principal' in view
+    // Keep only the reason for the recovery route across trusted rechecks.
+    // The generation-keyed subtree still drops every registry observation,
+    // confirmation, account action and plaintext capability on invalidation.
+    const [diaryBlock, setDiaryBlock] = useState<{
+        scope: string; reason: KindeDiaryEntryFailure | 'paused';
+    } | null>(null);
+    const diaryScope = view.phase === 'consent-confirmed'
         ? JSON.stringify([view.principal.uid, view.principal.fenceEpoch, view.principal.healthConsentRevision]) : null;
+    const entryBlock = diaryBlock?.scope === diaryScope ? diaryBlock?.reason : undefined;
     useEffect(() => {
-        if (phase !== 'signed-out' && phase !== 'guest-blocked') return;
+        if (phase === 'checking' || phase === 'unavailable') return;
         let active = true;
-        queueMicrotask(() => { if (active) setPausedDiaryScope(null); });
+        queueMicrotask(() => {
+            if (active) setDiaryBlock(previous => previous?.scope === diaryScope ? previous : null);
+        });
         return () => { active = false; };
-    }, [phase]);
+    }, [phase, diaryScope]);
+    const pauseDiary = useCallback((failure?: KindeDiaryEntryFailure) => {
+        if (!diaryScope) return;
+        const reason = failure ?? 'paused';
+        setDiaryBlock(previous => previous?.scope === diaryScope && previous.reason === reason
+            ? previous : { scope: diaryScope, reason });
+    }, [diaryScope]);
+    const resumeDiary = useCallback(() => setDiaryBlock(null), []);
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
     // Never mount fitness without the separately authorized consent lifecycle.
     const fitnessLifecycleMissing = candidateEnabled && candidateMode === 'fitness' && !candidateLifecycleEnabled;
@@ -285,9 +299,10 @@ function KindeAccountEntryView({
                         <Suspense fallback={<p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels}>
                                 <KindeCandidateFitnessPanel session={session} management={management} startupTab={startupTab}
-                                    autoOpenDiary={autoOpenDiary && diaryScope !== null && pausedDiaryScope !== diaryScope}
-                                    onPauseAutoOpen={() => setPausedDiaryScope(diaryScope)}
-                                    onResumeAutoOpen={() => setPausedDiaryScope(null)} />
+                                    autoOpenDiary={autoOpenDiary && diaryScope !== null && !entryBlock}
+                                    initialEntryFailure={entryBlock === 'paused' ? undefined : entryBlock}
+                                    onPauseAutoOpen={pauseDiary}
+                                    onResumeAutoOpen={resumeDiary} />
                             </KindeCandidateGuestImportProgressGate>
                         </Suspense>
                     ) : requiresRenewedDevice && !fitnessLifecycleMissing && candidateLifecycleEnabled ? (
