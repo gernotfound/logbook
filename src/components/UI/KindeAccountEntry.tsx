@@ -13,6 +13,7 @@ import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
 import type { KindeDiaryEntryFailure, KindeDiarySection } from './KindeCandidateFitnessPanel';
 import KindeDiaryLoading from './KindeDiaryLoading';
+import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
@@ -163,6 +164,14 @@ function KindeAccountEntryView({
 }: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'autoOpenDiary' | 'startupTab' | 'onLocalGuest'> & { session: Session }) {
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
+    const [continuity] = useState<KindeArchiveContinuity>(() => ({ proof: null }));
+    useEffect(() => {
+        const proof = continuity.proof;
+        if (!proof || phase === 'checking') return;
+        if (view.phase !== 'consent-confirmed' || view.principal.uid !== proof.principal.uid
+            || view.principal.fenceEpoch !== proof.principal.fenceEpoch
+            || view.principal.healthConsentRevision !== proof.principal.healthConsentRevision) continuity.proof = null;
+    }, [view, phase, continuity]);
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
     // Keep only the reason for the recovery route across trusted rechecks.
@@ -313,7 +322,7 @@ function KindeAccountEntryView({
                     {showFitnessEntry ? (
                         <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels} ordinaryEntry={ordinaryDiaryEntry}>
-                                <KindeCandidateFitnessPanel session={session} management={management}
+                                <KindeCandidateFitnessPanel session={session} management={management} continuity={continuity}
                                     startupTab={diaryRoute?.scope === diaryScope ? diaryRoute?.section : startupTab}
                                     autoOpenDiary={autoOpenDiary && diaryScope !== null && !entryBlock}
                                     initialEntryFailure={entryBlock === 'paused' ? undefined : entryBlock}

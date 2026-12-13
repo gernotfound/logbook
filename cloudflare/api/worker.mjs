@@ -26,7 +26,7 @@ const BODY_READ_IDLE_TIMEOUT_MS = 2_000; // Matches the existing bounded body-re
 const BODY_READ_TIMEOUT_MS = 15_000;
 const MIN_BODY_CHUNKS = 256;
 
-function reply(body, status = 200) {
+function reply(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
     status, headers: {
       'Content-Type': 'application/json; charset=utf-8',
@@ -34,6 +34,7 @@ function reply(body, status = 200) {
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow',
+      ...headers,
     },
   });
 }
@@ -226,7 +227,8 @@ async function handler(request, env) {
   const guardedReply = async (body, status = 200) => {
     await recheckPilot();
     await requireCurrentIndependentSyncFence(env, claims, recoveryGeneration);
-    return reply(body, status);
+    return reply(body, status, route === '/v1/sync/control' || route === '/v1/sync/scan'
+      ? { 'X-Logbook-Recovery-Generation': String(recoveryGeneration) } : {});
   };
   if (route === '/v1/sync/receipt') {
     const body = await jsonBounded(request, maxBodyBytes);

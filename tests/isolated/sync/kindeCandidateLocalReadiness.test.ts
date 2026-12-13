@@ -26,6 +26,7 @@ import { isVaultUnlocked, lockAllVaults, readVaultControl, unlockVaultForOwner }
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../../../src/lib/sync/localEnvelopeValidation';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import type { KindeArchiveContinuity } from '../../../src/lib/sync/kindeArchiveContinuity';
 
 const uid = 'k_' + 'R'.repeat(43);
 const otherUid = 'k_' + 'S'.repeat(43);
@@ -111,6 +112,68 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
         } finally {
             fixture.close();
         }
+    });
+
+    it('reopens an unchanged authenticated archive without a scan, but reconciles a later durable edit', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const continuity: KindeArchiveContinuity = { proof: null };
+            const open = () => withKindeCandidateLocalReadiness({ ...client, expected, continuity },
+                async ready => structuredClone(ready.local));
+            await open(); // first claim changes the cloud and local revisions
+            const initial = await open(); // authenticate the stable replica frontier
+            expect(continuity.proof).not.toBeNull();
+            expect(isVaultUnlocked(owner)).toBe(false);
+            const before = await get('logbook:v2:' + owner);
+            client.paths.length = 0;
+            expect(await open()).toEqual(initial);
+            expect(client.paths).toEqual([
+                '/v1/consent/status', '/v1/sync/control', '/v1/cloud-key/sync', '/v1/consent/status',
+            ]);
+            expect(await get('logbook:v2:' + owner)).toBe(before);
+            expect(isVaultUnlocked(owner)).toBe(false);
+
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '191' } }, initial.data);
+            } finally { grant.release(); }
+            client.paths.length = 0;
+            const updated = await open();
+            expect(updated.data.profile?.height).toBe('191');
+            expect(updated.pending).toEqual([]);
+            expect(client.paths).toContain('/v1/sync/scan');
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(isVaultUnlocked(owner)).toBe(false);
+        } finally { fixture.close(); }
+    });
+
+    it('does not fall back on a failed trusted continuity check', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const continuity: KindeArchiveContinuity = { proof: null };
+            const open = () => withKindeCandidateLocalReadiness({ ...client, expected, continuity },
+                async ready => ready.local.revision);
+            await open();
+            await open();
+            expect(continuity.proof).not.toBeNull();
+            const paths: string[] = [];
+            const send: typeof fetch = async (input, init) => {
+                paths.push(String(input));
+                if (String(input) === '/v1/sync/control') return Response.json({ error: 'rate-limited' }, { status: 429 });
+                return client.send(input, init);
+            };
+            const visit = vi.fn();
+            await expect(withKindeCandidateLocalReadiness({ ...client, expected, continuity, send }, visit))
+                .rejects.toMatchObject({ status: 429 });
+            expect(paths).toEqual(['/v1/consent/status', '/v1/sync/control']);
+            expect(visit).not.toHaveBeenCalled();
+            expect(continuity.proof).toBeNull();
+            expect(isVaultUnlocked(owner)).toBe(false);
+        } finally { fixture.close(); }
     });
 
     it('does not publish readiness if another writer appends a journal during the final trusted access', async () => {

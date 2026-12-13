@@ -4,6 +4,7 @@ import { readAccountCloudDocument } from './cloudDocumentRead';
 import type { CloudReplicaCompleteScan } from './cloudReplicaTransport';
 
 export interface AuthenticatedCloudflareCheckpoint {
+    recoveryGeneration?: number;
     revision: number;
     fenceEpoch: number;
     consentRevision: number;
@@ -44,5 +45,6 @@ export async function readAuthenticatedCloudflareCheckpoint(
     return {
         revision: snapshot.revision, fenceEpoch: snapshot.fenceEpoch,
         consentRevision, documents,
+        ...(snapshot.recoveryGeneration === undefined ? {} : { recoveryGeneration: snapshot.recoveryGeneration }),
     };
 }

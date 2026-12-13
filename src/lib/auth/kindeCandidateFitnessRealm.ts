@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, type KindeCandidateAccess } from './kindeCandidateClient';
 import { withKindeCandidateLocalReadiness } from './kindeCandidateLocalReadiness';
+import type { KindeArchiveContinuity } from '../sync/kindeArchiveContinuity';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
 import { createKindeCandidateOfflineJournal } from './kindeCandidateOfflineJournal';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
@@ -34,6 +35,7 @@ type Options = {
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
+    continuity?: KindeArchiveContinuity;
 };
 
 export type KindeCandidateFitnessSnapshot = Readonly<{
@@ -87,7 +89,7 @@ export type KindeCandidateFitnessRealm = {
  * loses connectivity can journal locally while its bounded permit is current.
  */
 export async function openKindeCandidateFitnessRealm({
-    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie, continuity,
 }: Options): Promise<KindeCandidateFitnessRealm> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -145,6 +147,7 @@ export async function openKindeCandidateFitnessRealm({
     const isOfflinePendingCurrent = () => offline() && isSaveStatusCurrent('local-pending');
     const isConfirmedRefreshCurrent = () => isSaveStatusCurrent('cloud-acknowledged');
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
+    const readinessRequest = { ...request, ...(continuity ? { continuity } : {}) };
     const closeDrafts = () => {
         routineDraft?.handle.close();
         exerciseDraft?.handle.close();
@@ -169,7 +172,7 @@ export async function openKindeCandidateFitnessRealm({
     const load = async (): Promise<KindeCandidateFitnessSnapshot> => {
         requireCurrent();
         if (offline()) throw new KindeCandidateBoundaryError();
-        const { snapshot, journal, permit } = await withKindeCandidateLocalReadiness(request, async ready => {
+        const { snapshot, journal, permit } = await withKindeCandidateLocalReadiness(readinessRequest, async ready => {
             if (!ready.isCurrent() || ready.owner !== owner) throw new KindeCandidateBoundaryError();
             const local = ready.local;
             const permit = ready.access.sessionDeadline;
@@ -226,6 +229,7 @@ export async function openKindeCandidateFitnessRealm({
         if (busy) throw new KindeCandidateBoundaryError();
         requirePermit();
         busy = true;
+        if (continuity) continuity.proof = null;
         // The previous plaintext snapshot becomes stale as soon as this
         // operation starts, including when the remote response is lost.
         visible = null;

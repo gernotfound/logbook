@@ -2,6 +2,7 @@ import type { SealedCloudDocument } from './cloudDocumentCipher';
 import { parseReplicaControl, type ReplicaControl, type ReplicaIdentity } from './replicaProtocol';
 import type { AuthenticatedCloudflareCheckpoint } from './cloudReplicaCheckpoint';
 import { mergeVectors, parseSyncMeta } from './semanticProjection';
+import { readRecoveryGenerationProof } from './recoveryGenerationProof';
 
 /**
  * Network-only boundary: no IndexedDB writes or ACK decisions live here.
@@ -26,6 +27,7 @@ export interface CloudReplicaSnapshot {
 }
 
 export interface CloudReplicaCompleteScan {
+    recoveryGeneration?: number;
     revision: number;
     fenceEpoch: number;
     consentRevision: number;
@@ -45,6 +47,7 @@ const CLOUD_REQUEST_TIMEOUT_MS = 15_000;
 const DOCUMENT_PATH = /^(?:(?:history_months|nutrition_months)\/\d{4}-(?:0[1-9]|1[0-2]))?$/;
 
 export interface CloudReplicaControlSnapshot {
+    recoveryGeneration?: number;
     uid: string;
     revision: number;
     fenceEpoch: number;
@@ -243,6 +246,7 @@ async function collectCompleteScan(
             let expectedRevision: number | null = null;
             let fenceEpoch: number | null = null;
             let consentRevision: number | null = null;
+            let recoveryGeneration: number | undefined;
             const documents: CloudReplicaCompleteScan['documents'] = [];
             let collectedBytes = 0;
             for (let index = 0; index < MAX_SCAN_PAGES; index += 1) {
@@ -256,7 +260,9 @@ async function collectCompleteScan(
                     || (value.nextAfter !== null && typeof value.nextAfter !== 'string')
                     || (expectedRevision !== null && value.revision !== expectedRevision)
                     || (fenceEpoch !== null && value.fenceEpoch !== fenceEpoch)
-                    || (consentRevision !== null && value.consentRevision !== consentRevision)) {
+                    || (consentRevision !== null && value.consentRevision !== consentRevision)
+                    || (value.recoveryGeneration !== undefined && (!safeRevision(value.recoveryGeneration) || value.recoveryGeneration < 1))
+                    || (index > 0 && value.recoveryGeneration !== recoveryGeneration)) {
                     throw new CloudReplicaTransportError(0);
                 }
                 const page: CloudReplicaCompleteScan['documents'] = [];
@@ -294,8 +300,10 @@ async function collectCompleteScan(
                 expectedRevision = value.revision as number;
                 fenceEpoch = value.fenceEpoch as number;
                 consentRevision = value.consentRevision as number;
+                recoveryGeneration = value.recoveryGeneration as number | undefined;
                 if (value.complete) {
-                    return { revision: expectedRevision, fenceEpoch, consentRevision, documents };
+                    return { revision: expectedRevision, fenceEpoch, consentRevision, documents,
+                        ...(recoveryGeneration === undefined ? {} : { recoveryGeneration }) };
                 }
                 after = value.nextAfter as string;
             }
@@ -350,7 +358,13 @@ export function createCloudflareReplicaTransport(send: typeof fetch = fetch) {
         const maxResponseBytes = route === 'read' || route === 'scan'
             ? MAX_DOCUMENT_RESPONSE_BYTES
             : route === 'control' ? MAX_CONTROL_RESPONSE_BYTES : MAX_SMALL_RESPONSE_BYTES;
-        return readBoundedResponse(response, maxResponseBytes);
+        const value = await readBoundedResponse(response, maxResponseBytes);
+        if (route !== 'control' && route !== 'scan') return value;
+        try {
+            if (!isRecord(value) || Object.hasOwn(value, 'recoveryGeneration')) throw new Error('Invalid response');
+            const recoveryGeneration = readRecoveryGenerationProof(response.headers);
+            return recoveryGeneration === undefined ? value : { ...value, recoveryGeneration };
+        } catch { throw new CloudReplicaTransportError(0); }
     }
 
     // A 409 is not absence-of-commit evidence. Only an authenticated
@@ -392,6 +406,7 @@ export function createCloudflareReplicaTransport(send: typeof fetch = fetch) {
                     revision: raw.revision, fenceEpoch: raw.fenceEpoch,
                     consentRevision: raw.consentRevision,
                     replicas: parsed.replicas,
+                    ...(raw.recoveryGeneration === undefined ? {} : { recoveryGeneration: raw.recoveryGeneration as number }),
                 };
             } catch {
                 throw new CloudReplicaTransportError(0);

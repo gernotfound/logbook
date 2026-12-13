@@ -1,4 +1,5 @@
 import equal from 'fast-deep-equal';
+import type { KindeArchiveProof } from './kindeArchiveContinuity';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readPinnedKindeFitnessAccess, type KindeCandidateAccess,
@@ -40,7 +41,7 @@ function verifyAccess(access: KindeCandidateAccess, expected: Principal, legal?:
  */
 export async function prepareKindeCandidateOwner({
     expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
-    drainPendingJournal = false, retainDeviceVault = true,
+    drainPendingJournal = false, retainDeviceVault = true, onContinuityProof,
 }: {
     expected: Readonly<Principal>;
     stillCurrent: () => boolean;
@@ -48,6 +49,7 @@ export async function prepareKindeCandidateOwner({
     browserCookies?: () => string;
     drainPendingJournal?: boolean;
     retainDeviceVault?: boolean;
+    onContinuityProof?: (proof: KindeArchiveProof) => void;
 }): Promise<BootstrapResult> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -74,7 +76,7 @@ export async function prepareKindeCandidateOwner({
         verifyAccess(afterProvision, principal, first.legalConsent);
 
         const hydrate = () => hydrateKindeCandidateArchive({
-            expected: principal, stillCurrent: scoped, send, browserCookies,
+            expected: principal, stillCurrent: scoped, send, browserCookies, onContinuityProof,
         });
         const previous = await readLocal(owner);
         if (!scoped()) throw new KindeCandidateBoundaryError();

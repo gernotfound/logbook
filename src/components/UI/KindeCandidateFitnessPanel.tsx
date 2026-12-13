@@ -26,6 +26,7 @@ import { KindeCandidateSharePanel } from './KindeCandidateSharePanel';
 import SubNav from './SubNav';
 import { NUTRITION_TABS } from '../Nutrition/nutritionTabs';
 import type { NutritionSubTab } from '../../types';
+import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 export type KindeDiarySection = 'home' | 'training' | 'nutrition' | 'data';
@@ -50,7 +51,7 @@ const DATA_TABS = [
 export type KindeDiaryEntryFailure = 'capacity' | 'rate-limited' | 'archive';
 
 /** Account diary is opened only after consent and archive verification. */
-export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialEntryFailure, onSectionChange, onPauseAutoOpen, onResumeAutoOpen }: {
+export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialEntryFailure, onSectionChange, onPauseAutoOpen, onResumeAutoOpen, continuity }: {
     session: Session;
     management: KindeAccountManagementSections;
     autoOpenDiary?: boolean;
@@ -59,8 +60,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     onSectionChange?: (section: KindeDiarySection) => void;
     onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
     onResumeAutoOpen?: () => void;
+    continuity?: KindeArchiveContinuity;
 }) {
-    const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
+    const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy, continuity });
     const [failed, setFailed] = useState<false | KindeDiaryEntryFailure>(initialEntryFailure ?? false);
     const [showReplicaRecovery, setShowReplicaRecovery] = useState(initialEntryFailure === 'capacity');
     const mounted = useRef(false);

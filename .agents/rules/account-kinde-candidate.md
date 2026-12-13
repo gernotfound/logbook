@@ -649,7 +649,14 @@ già osservato e la stessa incarnazione CSRF, la nuova prova primaria
 classifica la continuità con una sola richiesta. Un diverso stato valido
 richiede l'osservatore completo di identità/diritti; errori di trasporto,
 risposte malformate e 429 non concedono accesso né provocano retry automatici.
-La nuova generazione invalida comunque realm, editor e permessi precedenti. L'apertura
+La nuova generazione invalida comunque realm, editor e permessi precedenti.
+Una singola evidenza volatile di hydration può attraversare la generazione UI,
+non i dati in chiaro o le chiavi. La riapertura richiede nuovo consenso con
+deadline, vault riaperto e mirror verificato, identico ciphertext autenticato,
+journal pulito, stesso control/revisione/replica valida, ADK nuovamente ottenuta
+e fingerprint coincidente, stessa generazione Recovery e readback finale.
+Un confronto diverso usa il bootstrap canonico; un errore trusted non è un
+cache miss. Nessun formato persistito, writer o ACK alternativo. L'apertura
 dell'archivio resta esplicita. Nessun mount pubblico, nessuna chiamata
 automatica di bootstrap, nessuna installazione
 `authenticatedIdentitySource` o `AuthContext.currentUser`.

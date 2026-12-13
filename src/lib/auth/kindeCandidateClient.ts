@@ -1,6 +1,7 @@
 import { isActiveConsentRevision, isTerminalConsentRevision } from './kindeConsentRevision';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import type { LegalConsent } from '../../types';
+import { readRecoveryGenerationProof } from '../sync/recoveryGenerationProof';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
 import {
     CloudReplicaTransportError, createCloudflareReplicaTransport,
@@ -30,7 +31,7 @@ export type KindeCandidateAccess =
     | { kind: 'signed-out' }
     | { kind: 'consent-required'; principal: CandidatePrincipal }
     | { kind: 'legal-update-required'; principal: CandidatePrincipal }
-    | { kind: 'consent-confirmed'; principal: CandidatePrincipal; legalConsent: LegalConsent; sessionDeadline?: KindeSessionDeadline }
+    | { kind: 'consent-confirmed'; principal: CandidatePrincipal; legalConsent: LegalConsent; sessionDeadline?: KindeSessionDeadline; recoveryGeneration?: number }
     | { kind: 'consent-suspended'; principal: CandidatePrincipal; status: 'withdrawn' | 'deleting' | 'deleted' };
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -279,7 +280,10 @@ export async function observePinnedKindeFitnessAccess({
         if (response.headers.has(SESSION_EXPIRY_HEADER)) throw new KindeCandidateBoundaryError();
         return { kind: 'changed' };
     }
-    return { ...access, sessionDeadline };
+    let recoveryGeneration: number | undefined;
+    try { recoveryGeneration = readRecoveryGenerationProof(response.headers); }
+    catch { throw new KindeCandidateBoundaryError(); }
+    return { ...access, sessionDeadline, ...(recoveryGeneration === undefined ? {} : { recoveryGeneration }) };
 }
 
 /** Strict access gate for every archive, key, replica and writer operation. */

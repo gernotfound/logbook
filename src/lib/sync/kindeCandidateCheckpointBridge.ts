@@ -8,6 +8,7 @@ import {
     readAuthenticatedCloudflareCheckpoint, type AuthenticatedCloudflareCheckpoint,
 } from './cloudReplicaCheckpoint';
 import { createCloudflareReplicaTransport } from './cloudReplicaTransport';
+import { archiveProofDigest } from './archiveProofDigest';
 
 type Principal = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>['principal'];
 
@@ -16,6 +17,7 @@ export type KindeCandidateCheckpointObservation = {
     principal: Principal;
     checkpoint: AuthenticatedCloudflareCheckpoint;
     legalConsent: Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>['legalConsent'];
+    continuityKeyDigest?: string;
 };
 
 /**
@@ -28,11 +30,12 @@ export type KindeCandidateCheckpointObservation = {
  */
 export async function inspectKindeCandidateCloudCheckpoint({
     stillCurrent, expected, send = fetch, browserCookies = () => document.cookie,
-    keyPurpose = 'sync', maxScanBytes, pinnedFitnessOwner,
+    keyPurpose = 'sync', maxScanBytes, pinnedFitnessOwner, captureContinuity = false,
 }: {
     stillCurrent: () => boolean;
     expected?: Readonly<Principal>;
     pinnedFitnessOwner?: Readonly<Principal>;
+    captureContinuity?: boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
     /** Evidence-only reads must not issue a missing cloud key. */
@@ -95,8 +98,15 @@ export async function inspectKindeCandidateCloudCheckpoint({
             || !current()) {
             throw new KindeCandidateBoundaryError();
         }
+        const generations = [before.recoveryGeneration, checkpoint.recoveryGeneration, after.recoveryGeneration]
+            .filter(value => value !== undefined);
+        if (new Set(generations).size > 1) throw new KindeCandidateBoundaryError();
+        const continuityKeyDigest = captureContinuity && generations.length === 3
+            ? await archiveProofDigest(accountKey) : undefined;
+        if (!current()) throw new KindeCandidateBoundaryError();
         return { kind: 'checkpoint-observed', principal: after.principal,
-            checkpoint, legalConsent: { ...after.legalConsent } };
+            checkpoint, legalConsent: { ...after.legalConsent },
+            ...(continuityKeyDigest === undefined ? {} : { continuityKeyDigest }) };
     } finally {
         // A cloud key is a capability for this operation only.
         accountKey.fill(0);

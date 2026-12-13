@@ -443,14 +443,16 @@ export default {
         }
         const includeSessionExpiry = claims.emailVerified && claims.csrfVerified
           && claims.healthConsentRevision === result.revision && sameLegalVersions(result, env);
+        const generation = claims.recoveryGeneration ?? await readOpenRecoveryGeneration(independentDb(env));
         const { sessionExpiresAtMs, ...active } = await confirmActiveConsent(
-          env, claims, result, includeSessionExpiry, null,
+          env, claims, result, includeSessionExpiry, generation,
           () => requireCandidatePilotOperation(request, env, '/v1/consent/reaccept'),
         );
         // D1 constrains idle expiry to be at or before absolute expiry.
         // This deadline comes from the same primary read as the consent proof.
         const headers = Number.isSafeInteger(sessionExpiresAtMs) && sessionExpiresAtMs > active.observedAtMs
-          ? { 'X-Logbook-Session-Expires-At-Ms': String(sessionExpiresAtMs) } : {};
+          ? { 'X-Logbook-Session-Expires-At-Ms': String(sessionExpiresAtMs),
+              'X-Logbook-Recovery-Generation': String(generation) } : {};
         return json(active, 200, headers);
       }
       if (!withdrawRoute && !claims.emailVerified) return json({ error: 'unauthorized' }, 403);

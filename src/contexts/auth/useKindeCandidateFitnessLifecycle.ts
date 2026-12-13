@@ -17,6 +17,7 @@ import type { KindeCycleDraft } from '../../lib/auth/kindeCandidateCycleDraft';
 import type { KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutOrigin } from '../../lib/auth/kindeCandidateWorkoutDraft';
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeAccountSession } from './useKindeAccountSession';
+import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type ObserverView = Session['view'];
@@ -38,8 +39,8 @@ export class KindeCandidateFitnessInterruptedError extends KindeCandidateBoundar
  * an operation from an effect or installs the guest/legacy identity reader.
  */
 export function useKindeCandidateFitnessLifecycle({
-    session, enabled = false,
-}: { session: Session; enabled?: boolean }) {
+    session, enabled = false, continuity,
+}: { session: Session; enabled?: boolean; continuity?: KindeArchiveContinuity }) {
     const [state, setState] = useState<State>(CLOSED);
     const latestView = useRef(session.view);
     const mounted = useRef(false);
@@ -135,6 +136,7 @@ export function useKindeCandidateFitnessLifecycle({
                     healthConsentRevision: view.principal.healthConsentRevision,
                 },
                 stillCurrent: current,
+                ...(continuity ? { continuity } : {}),
             });
             if (!current() || !opened.isCurrent()) {
                 opened.close();
