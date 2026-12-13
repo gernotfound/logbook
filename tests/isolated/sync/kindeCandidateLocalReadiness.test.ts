@@ -204,7 +204,13 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
                 const response = await client.send(input, init);
                 if (String(input) !== '/v1/cloud-key/sync') return response;
                 const body = await response.json();
-                return Response.json({ ...body, key: 'A'.repeat(43) }, { headers: { 'Cache-Control': 'no-store' } });
+                // Preserve the actual padded base64 contract and change one bit.
+                // A malformed encoding would fail before the continuity digest check.
+                const key = Uint8Array.from(atob(body.key), char => char.charCodeAt(0));
+                key[0] ^= 1;
+                const wrong = btoa(String.fromCharCode(...key));
+                key.fill(0);
+                return Response.json({ ...body, key: wrong }, { headers: { 'Cache-Control': 'no-store' } });
             };
             client.paths.length = 0;
             await expect(withKindeCandidateLocalReadiness({ ...client, expected, continuity, send: wrongKey }, visit))
