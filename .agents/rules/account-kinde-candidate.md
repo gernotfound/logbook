@@ -653,7 +653,11 @@ generazione senza rimontare la UI. Differenza, prova non valida o scadenza
 chiude il realm; il percorso bloccante non conserva editor né grant. L'osservatore sessione accoda la riverifica anche per storage
 cross-tab, senza interrompere un'azione account già protetta dal lock;
 eventi durante una lettura sono accorpati, salvo storage successivo
-all'inizio della lettura. Il solo cambio di preferenza estetica
+all'inizio della lettura. Focus e visibilitychange della stessa transizione
+hidden osservata sono accoppiati anche se arrivano dopo il completamento della
+prima verifica; un nuovo blur o hidden permette un nuovo rientro. Nessun timer
+arbitrario estende l'autorizzazione; gli eventi hard non sono accorpati con il
+percorso ordinario. Il solo cambio di preferenza estetica
 `logbook:appearance:v1` non è una invalidazione. Clear e chiavi sconosciute
 restano invalidazioni. La sospensione passiva non è una chiusura volontaria:
 nessun plaintext o editor rimane visibile, l'ingresso ordinario attende

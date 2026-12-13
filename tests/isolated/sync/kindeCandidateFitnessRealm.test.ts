@@ -198,6 +198,71 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
         } finally { fixture.close(); }
     });
 
+    it('discards the foreground editor when the primary replica frontier changes', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        const slot = protectedDeviceKey('draft:active-workout', owner);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const continuity = createKindeArchiveContinuity();
+            const open = () => openKindeCandidateFitnessRealm({ ...client, expected, continuity });
+            const initial = await open();
+            initial.close();
+            const realm = await open();
+            try {
+                const draft = await realm.openWorkoutDraft({ kind: 'free' });
+                draft.write(draft.initial);
+                const raw = localStorage.getItem(slot);
+                const claim = await fixture.call(uid, '/v1/sync/replica/claim', { body: {
+                    mutationId: 'foreground-other-replica-0001', expectedRevision: continuity.peek()!.checkpointRevision,
+                    expectedFenceEpoch: expected.fenceEpoch, consentRevision: expected.healthConsentRevision,
+                    candidateReplicaId: 'foreground-second-device', currentReplica: null, checkpointClock: {},
+                } });
+                expect(claim.response.status).toBe(200);
+                expect(realm.retainForeground()).toBe(true);
+                expect(await realm.revalidateForeground()).toBe(false);
+                expect(realm.snapshot()).toBeNull();
+                expect(realm.isCurrent()).toBe(false);
+                expect(() => draft.write(draft.initial)).toThrow();
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(continuity.peek()).toBeNull();
+            } finally { realm.close(); }
+        } finally { fixture.close(); }
+    });
+
+    it('does not retry or retain plaintext after a rate-limited foreground control read', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const continuity = createKindeArchiveContinuity();
+            let limit = false;
+            let limitedReads = 0;
+            const send: typeof fetch = (input, init) => {
+                if (limit && String(input) === '/v1/sync/control') {
+                    limitedReads += 1;
+                    return Promise.resolve(new Response('{}', { status: 429,
+                        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }));
+                }
+                return client.send(input, init);
+            };
+            const open = () => openKindeCandidateFitnessRealm({ ...client, expected, continuity, send });
+            const initial = await open();
+            initial.close();
+            const realm = await open();
+            try {
+                limit = true;
+                client.paths.length = 0;
+                expect(realm.retainForeground()).toBe(true);
+                await expect(realm.revalidateForeground()).rejects.toMatchObject({ status: 429 });
+                expect(limitedReads).toBe(1);
+                expect(client.paths).not.toContain('/v1/sync/scan');
+                expect(realm.snapshot()).toBeNull();
+                expect(realm.isCurrent()).toBe(false);
+            } finally { realm.close(); }
+        } finally { fixture.close(); }
+    });
+
     it('automatically reopens only the exact durable active workout without another write or receipt', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const slot = protectedDeviceKey('draft:active-workout', owner);
@@ -225,6 +290,12 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
                 expect(restored.initial.timer).toMatchObject({ state: 'running' });
                 expect(restored.initial.workout.exercises[0].sets[0]).toMatchObject({ kg: '50', reps: '8' });
                 expect(localStorage.getItem(slot)).toBe(raw);
+                restored.write({ ...restored.initial, workout: { ...restored.initial.workout, routineName: 'Bozza più recente' } });
+                const replacement = restored.resumeWitness();
+                expect(replacement).not.toBe(raw);
+                restored.close();
+                await expect(second.openWorkoutDraft(undefined, raw)).rejects.toThrow();
+                expect(localStorage.getItem(slot)).toBe(replacement);
                 expect(fixture.count('sync_receipts', uid)).toBe(1);
             } finally { second.close(); }
         } finally { fixture.close(); }
@@ -268,7 +339,7 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
         try {
             await fixture.consent(uid);
             const first = await openKindeCandidateFitnessRealm({ ...browser(fixture), expected });
-            const shared = { id: 'session-current', date: '2026-11-24', routineName: 'Inizio', exercises: [] };
+            const shared = { id: 'session-current', date: '2026-11-24', routineName: 'Inizio', globalStartTime: Date.now(), exercises: [] };
             try {
                 await first.submit({ type: 'active-workout.set', workout: shared });
                 const draft = await first.openWorkoutDraft();
@@ -280,6 +351,8 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
                     await expect(first.saveWorkoutDraft(draft)).rejects.toThrow('seduta condivisa è cambiata');
                     expect(localStorage.getItem(slot)).toBe(raw);
                     expect(fixture.count('sync_receipts', uid)).toBe(2);
+                    await expect(second.openWorkoutDraft(undefined, raw!)).rejects.toThrow('Ripresa automatica non verificabile');
+                    expect(localStorage.getItem(slot)).toBe(raw);
                     const resumed = await second.openWorkoutDraft();
                     expect(resumed.initial).toMatchObject({
                         stale: true, submitted: false, workout: { routineName: 'Bozza sul dispositivo' },
