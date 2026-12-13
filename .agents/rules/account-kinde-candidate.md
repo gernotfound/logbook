@@ -644,7 +644,11 @@ Un focus o cambio di visibilità ordinario nello stesso documento può conservar
 il realm già aperto soltanto con prova volatile di archivio pulito, stesso
 principal/sessione/vault, nessuna mutazione in corso, connessione online e
 permesso ancora corrente entro entrambe le deadline di sessione e replica.
-Durante la verifica restano vincolanti i fence locali e la vecchia deadline;
+Per tutta la vita del realm, anche online, valgono i fence locali di purge e
+vault e il minimo delle deadline di sessione e replica. Un'invalidazione
+osservata ritira il permesso anche se i metadati vengono ripristinati; una nuova
+readiness trusted è necessaria. Durante la verifica restano vincolanti i
+fence locali e la vecchia deadline;
 le nuove operazioni business attendono il confronto trusted completo, mentre
 le bozze device restano limitate al loro editor già autorizzato. Il confronto
 richiede nuova prova primaria, control, ADK, ciphertext e prova finale;

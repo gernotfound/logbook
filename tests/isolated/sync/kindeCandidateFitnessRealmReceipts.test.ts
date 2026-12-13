@@ -174,13 +174,13 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
         } finally { fixture.close(); }
     });
 
-    it('withdraws the offline view and edit witness when local purge starts', async () => {
+    it.each([true, false])('withdraws the view and edit witness when local purge starts (online=%s)', async connected => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
             const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
-            online = false;
+            online = connected;
             expect(realm.isCurrent()).toBe(true);
             expect(realm.snapshot()).toMatchObject({ owner });
             const sealed = await get('logbook:v2:' + owner);
@@ -196,6 +196,32 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             expect(client.paths).toHaveLength(requests);
             expect(fixture.count('sync_receipts', uid)).toBe(0);
             realm.close();
+        } finally { fixture.close(); }
+    });
+
+    it('does not resurrect a visible realm after its vault control disappears and is restored', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            try {
+                const key = vaultControlKey(owner);
+                const control = localStorage.getItem(key)!;
+                const bytes = await get('logbook:v2:' + owner);
+                const requests = client.paths.length;
+                expect(realm.snapshot()).toMatchObject({ owner });
+                localStorage.removeItem(key);
+                expect(realm.snapshot()).toBeNull();
+                localStorage.setItem(key, control);
+                expect(realm.isCurrent()).toBe(false);
+                expect(realm.snapshot()).toBeNull();
+                await expect(realm.submit({ type: 'profile.patch', patch: { height: '199' } }))
+                    .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(client.paths).toHaveLength(requests);
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
+                expect(fixture.count('sync_receipts', uid)).toBe(0);
+            } finally { realm.close(); }
         } finally { fixture.close(); }
     });
 

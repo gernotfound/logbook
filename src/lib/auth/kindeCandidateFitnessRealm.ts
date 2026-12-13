@@ -129,16 +129,18 @@ export async function openKindeCandidateFitnessRealm({
     const requireCurrent = () => {
         if (!current()) throw new KindeCandidateBoundaryError();
     };
-    const retainedPermitCurrent = () => {
+    const permitted = () => {
+        if (!sessionPermit || !readiness) return false;
         try {
             assertNoLocalPurge(owner);
-            return current() && sessionPermit !== null && readiness !== null
-                && isKindeSessionDeadlineCurrent(sessionPermit, readiness.leaseUntilMs)
-                && equal(readVaultControl(owner), readiness.vault);
-        } catch { return false; }
+            if (current() && isKindeSessionDeadlineCurrent(sessionPermit, readiness.leaseUntilMs)
+                && equal(readVaultControl(owner), readiness.vault)) return true;
+        } catch { /* Missing or malformed local control invalidates the permit. */ }
+        // Once observed, a broken fence cannot be repaired by restoring
+        // browser metadata. Only a new trusted readiness can issue a permit.
+        sessionPermit = null;
+        return false;
     };
-    const permitted = () => current() && sessionPermit !== null && isKindeSessionDeadlineCurrent(sessionPermit)
-        && (!retainingForeground || retainedPermitCurrent());
     const requirePermit = () => {
         if (!permitted()) throw new KindeCandidateBoundaryError();
     };
@@ -206,7 +208,9 @@ export async function openKindeCandidateFitnessRealm({
             };
         });
         requireCurrent();
-        if (!isKindeSessionDeadlineCurrent(permit)) throw new KindeCandidateBoundaryError();
+        if (!localReadiness || !isKindeSessionDeadlineCurrent(permit, localReadiness.leaseUntilMs)
+            || !equal(readVaultControl(owner), localReadiness.vault)) throw new KindeCandidateBoundaryError();
+        assertNoLocalPurge(owner);
         sessionPermit = permit;
         readiness = localReadiness;
         retainingForeground = false;
@@ -225,7 +229,7 @@ export async function openKindeCandidateFitnessRealm({
     const retainForeground = () => {
         const proof = continuity?.peek();
         if (!proof || busy || offline() || !visible || needsReconciliation || saveStatus
-            || !retainedPermitCurrent() || !equal(proof.principal, principal)
+            || !permitted() || !equal(proof.principal, principal)
             || proof.sessionWitness !== fence.csrfToken || !equal(proof.vault, readiness?.vault)) return false;
         retainingForeground = true;
         return true;
@@ -234,7 +238,7 @@ export async function openKindeCandidateFitnessRealm({
         if (foregroundCheck) return foregroundCheck;
         const proof = continuity?.peek();
         if (!proof || !retainForeground()) return Promise.resolve(false);
-        const retainingCurrent = () => retainedPermitCurrent() && !offline()
+        const retainingCurrent = () => permitted() && !offline()
             && continuity?.peek() === proof;
         const task = (async () => {
             try {
