@@ -130,7 +130,7 @@ export async function prepareKindeCandidateOwner({
         const final = await readPinnedKindeFitnessAccess(pinnedRequest);
         verifyAccess(final, principal, first.legalConsent);
         if (!scoped()) throw new KindeCandidateBoundaryError();
-        let checkpointRevision = hydrated?.checkpointRevision ?? null;
+        const checkpointRevision = hydrated?.checkpointRevision ?? null;
         const replicaReady = checkpointRevision !== null
             && (replicaOutcome === 'adopted' || replicaOutcome === 'already-active');
         if (drainPendingJournal && replicaReady) {
@@ -178,21 +178,22 @@ export async function prepareKindeCandidateOwner({
                     throw new KindeCandidateBoundaryError();
                 }
                 if (!afterDelivery.cloudflareDelivery && afterDelivery.pending.length === 0) {
+                    let finalCheckpointRevision = checkpointRevision;
                     if (onContinuityProof) {
                         // The receipt advanced the frontier; capture evidence
                         // from the canonical post-ACK checkpoint, not from the
                         // earlier scan or the receipt alone.
                         const refreshed = await hydrate();
                         if (!scoped()) throw new KindeCandidateBoundaryError();
-                        checkpointRevision = refreshed.checkpointRevision;
+                        finalCheckpointRevision = refreshed.checkpointRevision;
                         if (refreshed.envelope.pending.length || refreshed.envelope.cloudflareDelivery) {
-                            return { kind: 'journal-pending', checkpointRevision, replicaOutcome,
+                            return { kind: 'journal-pending', checkpointRevision: finalCheckpointRevision, replicaOutcome,
                                 journalOutcome, pendingCount: refreshed.envelope.pending.length };
                         }
                     }
                     ready = true;
                     return {
-                        kind: 'candidate-observed', checkpointRevision, replicaOutcome,
+                        kind: 'candidate-observed', checkpointRevision: finalCheckpointRevision, replicaOutcome,
                         journalOutcome, journalDrained: true,
                     };
                 }
