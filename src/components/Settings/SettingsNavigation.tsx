@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, CircleUserRound, DatabaseBackup, ShieldCheck
 export type SettingsSection = 'account' | 'privacy' | 'data' | 'application';
 
 const SECTIONS = [
-    { id: 'account', title: 'Account e accesso', description: 'Profilo, sincronizzazione e sicurezza', icon: CircleUserRound },
+    { id: 'account', title: 'Account e accesso', description: 'Accesso, sincronizzazione e sicurezza', icon: CircleUserRound },
     { id: 'privacy', title: 'Privacy', description: 'Consensi e informative', icon: ShieldCheck },
     { id: 'data', title: 'Dati e backup', description: 'Esporta, importa e condividi i dati', icon: DatabaseBackup },
     { id: 'application', title: 'Aspetto e applicazione', description: 'Tema, installazione, aggiornamenti e diagnostica', icon: SlidersHorizontal },

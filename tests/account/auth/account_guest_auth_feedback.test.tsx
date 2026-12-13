@@ -37,7 +37,7 @@ describe('guest account panel excludes Firebase login during Kinde cutover', () 
   it('does not expose legacy account creation or mutate guest storage', () => {
     const view = render(<AccountCard />);
     expect(screen.getByRole('heading', { name: 'Modalità locale' })).toBeTruthy();
-    expect(screen.getByText(/Il passaggio a un account Kinde/)).toBeTruthy();
+    expect(screen.getByText(/Il passaggio a un account/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Crea account con Google' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Crea account con Email e Password' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Registrati' })).toBeNull();
@@ -54,8 +54,8 @@ describe('guest account panel excludes Firebase login during Kinde cutover', () 
   it('delegates an enabled guest registration entry without mutating local data or invoking legacy Auth', () => {
     const onGuestAccount = vi.fn();
     render(<AccountCard onGuestAccount={onGuestAccount} />);
-    expect(screen.queryByText(/Il passaggio a un account Kinde sarà disponibile/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Passa a un account Kinde' }));
+    expect(screen.queryByText(/Il passaggio a un account non è disponibile/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Passa a un account' }));
     expect(onGuestAccount).toHaveBeenCalledOnce();
     expect(actions.login).not.toHaveBeenCalled();
     expect(actions.registerWithEmail).not.toHaveBeenCalled();

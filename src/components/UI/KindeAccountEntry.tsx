@@ -230,13 +230,14 @@ function KindeAccountEntryView({
     const restorePanel = <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
         <KindeCandidateRestorePanel session={session} />
     </Suspense>;
+    const replicaRegistry = (settingsMode = false) => (
+        <Suspense fallback={<p role="status">Caricamento gestione sincronizzazione…</p>}>
+            <KindeCandidateReplicaRegistryPanel session={session} settingsMode={settingsMode} />
+        </Suspense>
+    );
     const management = {
-        account: <>
-            <Suspense fallback={<p role="status">Caricamento gestione dispositivi…</p>}>
-                <KindeCandidateReplicaRegistryPanel session={session} />
-            </Suspense>
-            {accountDeletion}
-        </>,
+        account: replicaRegistry(true),
+        accountDeletion,
         privacy: candidateLifecycleEnabled
             ? <Suspense fallback={<p role="status">Caricamento dei diritti account…</p>}>
                 <KindeCandidateWithdrawalPanel session={session} />
@@ -247,7 +248,7 @@ function KindeAccountEntryView({
             <div className="settings-detail-card">{restorePanel}</div>
         </>,
     };
-    const managementPanels = <>{management.account}{management.privacy}{restorePanel}</>;
+    const managementPanels = <>{replicaRegistry()}{accountDeletion}{management.privacy}{restorePanel}</>;
 
     return (
         <main id="auth-kinde-entry"

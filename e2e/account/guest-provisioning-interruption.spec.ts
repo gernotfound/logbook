@@ -200,14 +200,14 @@ test('two guest tabs cannot start Firebase signup or create a migration intent w
     await tab.locator('.settings-menu').getByRole('button', { name: /Account e accesso/ }).click();
     await expect(tab.getByRole('heading', { name: 'Modalità locale' })).toBeVisible();
     if (fitnessEnabled) {
-      await tab.getByRole('button', { name: 'Passa a un account Kinde' }).click();
+      await tab.getByRole('button', { name: 'Passa a un account' }).click();
       const dialog = tab.getByRole('dialog', { name: 'Crea il tuo account' });
       await expect(dialog.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
       await dialog.getByRole('button', { name: 'Torna alla modalità locale' }).click();
       await expect(dialog).toHaveCount(0);
     } else {
-      await expect(tab.getByText(/Il passaggio a un account Kinde/)).toBeVisible();
-      await expect(tab.getByRole('button', { name: 'Passa a un account Kinde' })).toHaveCount(0);
+      await expect(tab.getByText(/Il passaggio a un account/)).toBeVisible();
+      await expect(tab.getByRole('button', { name: 'Passa a un account' })).toHaveCount(0);
     }
     await expect(tab.getByRole('button', { name: 'Crea account con Google' })).toHaveCount(0);
     await expect(tab.getByRole('button', { name: 'Crea account con Email e Password' })).toHaveCount(0);

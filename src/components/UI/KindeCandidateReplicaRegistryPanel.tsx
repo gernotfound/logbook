@@ -10,9 +10,10 @@ function dateText(milliseconds: number): string {
 }
 
 /** Candidate-only read surface: never infers a physical device from a slot. */
-export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = false, onRetirementVerified }: {
+export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = false, settingsMode = false, onRetirementVerified }: {
     session: KindeReplicaRegistrySession;
     entryRecovery?: boolean;
+    settingsMode?: boolean;
     onRetirementVerified?: () => void;
 }) {
     const {
@@ -247,14 +248,14 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
             {cancelOutcome === 'unknown' && <p role="alert">Esito dell’annullamento sconosciuto. Non presumere successo: riesamina la richiesta locale prima di altre operazioni.</p>}
         </>;
     return (
-        <section className="kinde-replica-registry" aria-label="Registro repliche account">
+        <section className={settingsMode ? 'kinde-replica-registry kinde-replica-registry--settings' : 'kinde-replica-registry'} aria-label="Registro repliche account">
             <h2>{entryRecovery ? 'Registrazioni di sincronizzazione' : 'Sincronizzazione e recupero'}</h2>
             {!entryRecovery && <p>Controlla le registrazioni di sincronizzazione e recupera le modifiche rimaste sul dispositivo. Una registrazione non identifica necessariamente un singolo telefono o computer.</p>}
             <button type="button" className="btn" onClick={inspect} disabled={disabled}>
                 {state.kind === 'loading' ? 'Verifica in corso…' : entryRecovery ? 'Aggiorna elenco' : 'Consulta il registro'}
             </button>
-            {entryRecovery && registry}
-            {entryRecovery ? <details className="kinde-replica-registry__confirmation">
+            {(entryRecovery || settingsMode) && registry}
+            {entryRecovery || settingsMode ? <details className="kinde-replica-registry__confirmation">
                 <summary className="disclosure-summary">Altre opzioni di recupero</summary>
                 {advanced}
             </details> : advanced}
@@ -263,9 +264,9 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
             {maintenance === 'none' && <p role="status">Nessuna richiesta di ritiro cifrata in sospeso in questo archivio locale.</p>}
             {maintenance === 'pending' && <p role="alert">Ritiro ancora da riconciliare: l’operazione e il journal locale sono conservati. Non ripetere la selezione; usa la verifica della richiesta in sospeso.</p>}
             {maintenance === 'unknown' && <p role="alert">Esito del ritiro non verificabile. La richiesta potrebbe essere già stata salvata o inviata: controlla la richiesta in sospeso prima di scegliere un’altra replica.</p>}
-            {entryRecovery && (maintenance === 'pending' || maintenance === 'unknown') &&
+            {(entryRecovery || settingsMode) && (maintenance === 'pending' || maintenance === 'unknown') &&
                 <button type="button" className="btn" disabled={disabled} onClick={() => manage()}>Verifica la rimozione in sospeso</button>}
-            {!entryRecovery && registry}
+            {!entryRecovery && !settingsMode && registry}
         </section>
     );
 }

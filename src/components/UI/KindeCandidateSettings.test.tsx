@@ -33,6 +33,23 @@ describe('Kinde owner Settings', () => {
         expect(onBack).toHaveBeenCalledOnce();
     });
 
+    it('separates ordinary account controls from synchronization and deletion without exposing unsupported credentials', () => {
+        const onCloseArchive = vi.fn();
+        const onLogout = vi.fn().mockResolvedValue(undefined);
+        const accountDeletion = <button type="button">Verifica ricevuta</button>;
+        const management = { account: <p>Registro verificabile</p>, accountDeletion, privacy: null, data: null };
+        render(<KindeCandidateSettings management={management} onBack={vi.fn()} onCloseArchive={onCloseArchive}
+            onLogout={onLogout} busy={false} />);
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
+        expect(screen.getByRole('heading', { name: 'Il tuo account' })).toBeDefined();
+        expect(screen.getByText('Registro verificabile').closest('.settings-detail-card')).toBeTruthy();
+        expect(screen.getByRole('region', { name: 'Zona pericolosa' }).contains(screen.getByRole('button', { name: 'Verifica ricevuta' }))).toBe(true);
+        expect(screen.queryByRole('button', { name: /Cambia password|Modifica email|Collega Google/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Chiudi archivio account' }));
+        expect(onCloseArchive).toHaveBeenCalledOnce();
+        expect(onLogout).not.toHaveBeenCalled();
+    });
+
     it('mounts only the selected management section and releases its temporary state on exit', () => {
         const dispose = vi.fn();
         function RecoveryPreview() {
