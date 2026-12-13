@@ -15,6 +15,7 @@ import {
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
+import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
 import { userOwner } from '../../lib/sync/owner';
@@ -212,6 +213,9 @@ export function KindeCandidateGuestImportProgressGate({
             setPresence('checking');
             void inspect();
         };
+        const onStorage = (event: StorageEvent) => {
+            if (requiresKindeStorageRecheck(event)) recheck();
+        };
         const onPageHide = () => { lifetime.current += 1; };
         void inspect();
         // IndexedDB does not broadcast mutations to this view. A tab restore,
@@ -219,7 +223,7 @@ export function KindeCandidateGuestImportProgressGate({
         // any displayed readback; only an explicit fresh D1 run can confirm it again.
         window.addEventListener('focus', recheck);
         window.addEventListener('pageshow', recheck);
-        window.addEventListener('storage', recheck);
+        window.addEventListener('storage', onStorage);
         document.addEventListener('visibilitychange', recheck);
         window.addEventListener('pagehide', onPageHide);
         return () => {
@@ -228,7 +232,7 @@ export function KindeCandidateGuestImportProgressGate({
             lifetime.current += 1;
             window.removeEventListener('focus', recheck);
             window.removeEventListener('pageshow', recheck);
-            window.removeEventListener('storage', recheck);
+            window.removeEventListener('storage', onStorage);
             document.removeEventListener('visibilitychange', recheck);
             window.removeEventListener('pagehide', onPageHide);
         };

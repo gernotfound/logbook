@@ -518,3 +518,44 @@ test('a guest launch shortcut is consumed before exiting guest and starting ordi
         expect(sessions()).toBe(1);
     }, { guestTransfer: true });
 });
+
+// A real storage event from a second same-origin page, not dispatchEvent
+// on the account tab. The writer has no application controller or vault.
+test('cross-tab appearance keeps the verified diary; other storage changes require trusted re-entry', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, holdNextForegroundAccess, receipts }) => {
+        const writer = await first.context().newPage();
+        try {
+            await writer.goto(new URL('/appearance.css', first.url()).href);
+            await first.bringToFront();
+            await signIn(first);
+            await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+            await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+            await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+            await first.getByRole('button', { name: 'Conferma consenso' }).click();
+            const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+            await nav.getByRole('button', { name: 'Nutrizione' }).click();
+            await first.getByRole('tab', { name: 'Alimenti' }).click();
+            const initial = await nav.elementHandle();
+            const changed = await first.evaluate(() => document.documentElement.dataset.themePreference === 'dark' ? 'light' : 'dark');
+            const paths: string[] = [];
+            const record = (request: import('@playwright/test').Request) => paths.push(new URL(request.url()).pathname);
+            first.on('request', record);
+            await writer.evaluate(theme => localStorage.setItem('logbook:appearance:v1', theme), changed);
+            await expect(first.locator('html')).toHaveAttribute('data-theme-preference', changed);
+            expect(await initial!.evaluate(element => element.isConnected)).toBe(true);
+            await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
+            expect(paths).not.toContain('/v1/consent/status');
+            first.off('request', record);
+            const probe = holdNextForegroundAccess();
+            try {
+                await writer.evaluate(() => localStorage.setItem('logbook:synthetic-lifecycle-test', 'changed'));
+                await expect.poll(probe.observed).toBe(true);
+                await expect(first.getByRole('status', { name: 'Caricamento del diario' })).toBeVisible();
+                await expect(nav).toHaveCount(0);
+            } finally { probe.release(); }
+            await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
+            expect(receipts()).toBe(0);
+        } finally { await writer.close(); }
+    });
+});

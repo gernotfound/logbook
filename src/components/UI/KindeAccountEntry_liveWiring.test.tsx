@@ -244,6 +244,68 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(observePinnedKindeFitnessAccess).toHaveBeenCalledOnce();
     });
 
+    it('coalesces overlapping foreground events, but rechecks storage changes occurring during the read', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: false, candidatePreparationEnabled: true, candidateLifecycleEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+        const access = { ...confirmed, sessionDeadline: {
+            observedAtMs: Date.now(), expiresAtMs: Date.now() + 60_000,
+            requestWallMs: Date.now(), requestMonotonicMs: performance.now(),
+        } };
+        let finish!: (value: typeof access) => void;
+        vi.mocked(observePinnedKindeFitnessAccess)
+            .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+            .mockResolvedValue(access);
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect(result.current.view.phase).toBe('checking');
+        await act(async () => {
+            document.dispatchEvent(new Event('visibilitychange'));
+            window.dispatchEvent(new Event('focus'));
+            window.dispatchEvent(new StorageEvent('storage', { key: 'logbook:appearance:v1' }));
+        });
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage }));
+            window.dispatchEvent(new Event('focus'));
+            finish(access);
+        });
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(2);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledOnce();
+    });
+
+    it('does not revalidate a same-cookie offline focus until connectivity returns', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: false, candidatePreparationEnabled: true, candidateLifecycleEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+        const original = result.current.view;
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        try {
+            await act(async () => { window.dispatchEvent(new Event('focus')); });
+            expect(result.current.view).toBe(original);
+            expect(observePinnedKindeFitnessAccess).not.toHaveBeenCalled();
+            online.mockReturnValue(true);
+            vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValue({ ...confirmed, sessionDeadline: {
+                observedAtMs: Date.now(), expiresAtMs: Date.now() + 60_000,
+                requestWallMs: Date.now(), requestMonotonicMs: performance.now(),
+            } });
+            await act(async () => { window.dispatchEvent(new Event('online')); });
+            expect(observePinnedKindeFitnessAccess).toHaveBeenCalledOnce();
+            expect(result.current.view.phase).toBe('consent-confirmed');
+            expect(result.current.view).not.toBe(original);
+        } finally { online.mockRestore(); }
+    });
+
     it('stops on a rate-limited foreground proof without issuing a second identity or consent read', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
