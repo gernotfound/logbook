@@ -179,6 +179,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         setSettingsOpen(false);
         realm.suspend();
     };
+    const { suspend: suspendRealm, open: openRealm } = realm;
     const retryDiary = useCallback(() => {
         setResumeAfterRetirement(false);
         attempted.current = true;
@@ -186,9 +187,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         onResumeAutoOpen?.();
         // A confirmed save may have lost its refreshed view. Reopen through
         // readiness, not a second invocation of the original DomainOperation.
-        realm.suspend();
-        run(realm.open);
-    }, [onResumeAutoOpen, realm.suspend, realm.open, run]);
+        suspendRealm();
+        run(openRealm);
+    }, [onResumeAutoOpen, suspendRealm, openRealm, run]);
 
     const retirementVerified = () => {
         // Only a verified retirement (or its verified supersession) reaches
