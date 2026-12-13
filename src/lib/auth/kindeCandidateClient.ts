@@ -275,7 +275,10 @@ export async function observePinnedKindeFitnessAccess({
     assertCurrent(fence.stillCurrent);
     // Without the deadline there is no verified fitness continuity (e.g.
     // email verification has changed). Let the identity observer classify it.
-    if (!sessionDeadline) return { kind: 'changed' };
+    if (!sessionDeadline) {
+        if (response.headers.has(SESSION_EXPIRY_HEADER)) throw new KindeCandidateBoundaryError();
+        return { kind: 'changed' };
+    }
     return { ...access, sessionDeadline };
 }
 

@@ -63,6 +63,14 @@ describe('candidate first-party Kinde client boundary', () => {
             await expect(observePinnedKindeFitnessAccess({ ...options, send })).rejects.toMatchObject({ status: code });
             expect(send).toHaveBeenCalledTimes(1);
         }
+        for (const deadline of ['invalid', '0', String(active.observedAtMs)]) {
+            const response = reply(active);
+            response.headers.set('X-Logbook-Session-Expires-At-Ms', deadline);
+            const send = responses(response);
+            await expect(observePinnedKindeFitnessAccess({ ...options, send }))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(send).toHaveBeenCalledTimes(1);
+        }
         for (const bad of [{ ...active, uid: B, acceptedAt: 'bad' },
             { ...active, revision: 3, padding: 'forged' }, { ...active, status: 'invalid' }]) {
             await expect(observePinnedKindeFitnessAccess({ ...options, send: responses(reply(bad)) }))
