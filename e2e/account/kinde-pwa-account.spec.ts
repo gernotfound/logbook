@@ -489,3 +489,31 @@ test('the public login handles a full owner registry, confirms retirement, and o
         expect(receipts()).toBe(1);
     });
 });
+
+// Exercise the real App across owner-keyed remounts, with only synthetic local data.
+test('a guest launch shortcut is consumed before exiting guest and starting ordinary account login', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, sessions }) => {
+        await first.goto(new URL('/?tab=nutrition', first.url()).href);
+        await first.getByRole('button', { name: 'Continua senza account' }).click();
+        await expect(first.getByText('Aggiornamento Termini e Privacy')).toBeVisible();
+        for (const box of await first.locator('input[type="checkbox"]').all()) await box.check();
+        await first.getByRole('button', { name: 'Accetta e Continua' }).click();
+        const guest = first.locator('.guest-banner');
+        await expect(guest).toBeVisible();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })
+            .getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
+        await guest.getByRole('button', { name: 'Esci', exact: true }).click();
+        await first.getByRole('button', { name: 'Conferma', exact: true }).click();
+        await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+        expect(sessions()).toBe(0);
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })
+            .getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+        expect(sessions()).toBe(1);
+    }, { guestTransfer: true });
+});

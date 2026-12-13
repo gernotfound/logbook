@@ -55,6 +55,7 @@ type EntryProps = {
     candidateMode?: 'preparation' | 'fitness';
     autoOpenDiary?: boolean;
     startupTab?: string | null;
+    onStartupTabConsumed?: () => void;
     candidateActivityEnabled?: boolean;
     // Destructive withdrawal and post-revocation rights require a second explicit opt-in.
     candidateLifecycleEnabled?: boolean;
@@ -160,8 +161,8 @@ function KindeEntryLegalLinks() {
 /** Identity-only runtime and the isolated candidate share the same presentation. */
 function KindeAccountEntryView({
     identityOnly = false, candidateMode, candidateActivityEnabled = false,
-    candidateLifecycleEnabled = false, autoOpenDiary = false, startupTab, onLocalGuest, session,
-}: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'autoOpenDiary' | 'startupTab' | 'onLocalGuest'> & { session: Session }) {
+    candidateLifecycleEnabled = false, autoOpenDiary = false, startupTab, onStartupTabConsumed, onLocalGuest, session,
+}: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'autoOpenDiary' | 'startupTab' | 'onStartupTabConsumed' | 'onLocalGuest'> & { session: Session }) {
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
     const [continuity] = useState(createKindeArchiveContinuity);
@@ -175,18 +176,23 @@ function KindeAccountEntryView({
     useEffect(() => () => continuity.clear(), [continuity]);
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const [startupDestination, setStartupDestination] = useState(startupTab ?? null);
+    const consumeStartupDestination = useCallback(() => {
+        setStartupDestination(null);
+        onStartupTabConsumed?.();
+    }, [onStartupTabConsumed]);
     const startupOwner = useRef<string | null>(null);
-    const startupPrincipal = 'principal' in view ? view.principal.uid : null;
+    const startupPrincipal = 'principal' in view
+        ? JSON.stringify([view.principal.uid, view.principal.fenceEpoch]) : null;
     useEffect(() => {
         if (startupDestination === null || phase === 'checking' || phase === 'unavailable') return;
         if (startupOwner.current === null && startupPrincipal !== null) {
             startupOwner.current = startupPrincipal;
         } else if (startupOwner.current !== null && startupOwner.current !== startupPrincipal) {
             let active = true;
-            queueMicrotask(() => { if (active) setStartupDestination(null); });
+            queueMicrotask(() => { if (active) consumeStartupDestination(); });
             return () => { active = false; };
         }
-    }, [startupDestination, startupPrincipal, phase]);
+    }, [startupDestination, startupPrincipal, phase, consumeStartupDestination]);
     const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
     // Keep only the reason for the recovery route across trusted rechecks.
     // The generation-keyed subtree still drops every registry observation,
@@ -202,10 +208,10 @@ function KindeAccountEntryView({
     const [diaryRoute, setDiaryRoute] = useState<{ scope: string; section: KindeDiarySection } | null>(null);
     const rememberSection = useCallback((section: KindeDiarySection) => {
         if (!diaryScope) return;
-        setStartupDestination(null);
+        consumeStartupDestination();
         setDiaryRoute(previous => previous?.scope === diaryScope && previous.section === section
             ? previous : { scope: diaryScope, section });
-    }, [diaryScope]);
+    }, [diaryScope, consumeStartupDestination]);
     useEffect(() => {
         if (phase === 'checking' || phase === 'unavailable') return;
         let active = true;
@@ -416,7 +422,7 @@ function KindeAccountEntryView({
             {phase !== 'consent-confirmed' && phase !== 'checking' && phase !== 'guest-blocked' && accountDeletion}
             {'principal' in view && (
                 <button type="button" className="btn auth-logout-action" disabled={busy}
-                    onClick={() => { setStartupDestination(null); void logout(); }}>Termina sessione TheLogBook</button>
+                    onClick={() => { consumeStartupDestination(); void logout(); }}>Termina sessione TheLogBook</button>
             )}
         </main>
     );
@@ -452,7 +458,7 @@ function CandidateGuestModeRecoveryBoundary({
 
 function StandaloneKindeAccountEntry({
     guestArchivePresent = false, identityOnly = false, candidateMode, candidateActivityEnabled,
-    candidateLifecycleEnabled = false, autoOpenDiary = false, startupTab, onLocalGuest,
+    candidateLifecycleEnabled = false, autoOpenDiary = false, startupTab, onStartupTabConsumed, onLocalGuest,
 }: EntryProps) {
     const session = useKindeAccountSession({
         guestArchivePresent, identityOnly, candidatePreparationEnabled: !identityOnly && candidateMode !== undefined,
@@ -461,7 +467,7 @@ function StandaloneKindeAccountEntry({
     return <CandidateGuestModeRecoveryBoundary session={session} candidateMode={candidateMode}>
         <KindeAccountEntryView session={session} identityOnly={identityOnly}
             candidateMode={candidateMode} candidateActivityEnabled={candidateActivityEnabled}
-            candidateLifecycleEnabled={candidateLifecycleEnabled} autoOpenDiary={autoOpenDiary} startupTab={startupTab} onLocalGuest={onLocalGuest} />
+            candidateLifecycleEnabled={candidateLifecycleEnabled} autoOpenDiary={autoOpenDiary} startupTab={startupTab} onStartupTabConsumed={onStartupTabConsumed} onLocalGuest={onLocalGuest} />
     </CandidateGuestModeRecoveryBoundary>;
 }
 
@@ -476,7 +482,7 @@ export function KindeAccountEntry(props: EntryProps) {
         return <CandidateGuestModeRecoveryBoundary session={shared} candidateMode={props.candidateMode}>
             <KindeAccountEntryView session={shared} identityOnly={props.identityOnly}
                 candidateMode={props.candidateMode} candidateActivityEnabled={props.candidateActivityEnabled}
-                candidateLifecycleEnabled={props.candidateLifecycleEnabled} autoOpenDiary={props.autoOpenDiary} startupTab={props.startupTab} onLocalGuest={props.onLocalGuest} />
+                candidateLifecycleEnabled={props.candidateLifecycleEnabled} autoOpenDiary={props.autoOpenDiary} startupTab={props.startupTab} onStartupTabConsumed={props.onStartupTabConsumed} onLocalGuest={props.onLocalGuest} />
         </CandidateGuestModeRecoveryBoundary>;
     }
     return <StandaloneKindeAccountEntry {...props} />;
