@@ -84,11 +84,14 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
         await second.getByRole('tab', { name: 'Alimenti' }).click();
-        // Hold the real trusted foreground consent probe, not its response or the
-        // authorization result. The public UI must expose only neutral loading.
+        // A genuine BFCache invalidation must still use the original blocking
+        // loader while the fresh trusted proof is pending.
         const probe = holdNextForegroundAccess();
         try {
-            await second.evaluate(() => window.dispatchEvent(new Event('focus')));
+            await second.evaluate(() => {
+                window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+                window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+            });
             await expect.poll(probe.observed).toBe(true);
             const loading = second.getByRole('status', { name: 'Caricamento del diario' });
             await expect(loading).toBeVisible();
@@ -112,11 +115,19 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         const record = (request: import('@playwright/test').Request) => reentryPaths.push(new URL(request.url()).pathname);
         second.on('request', record);
         const reentry = holdNextForegroundAccess();
+        const retainedNavigation = await nav.elementHandle();
+        let proofs = 0;
+        const completed = second.waitForResponse(response =>
+            new URL(response.url()).pathname === '/v1/consent/status' && ++proofs === 3);
         try {
             await second.evaluate(() => window.dispatchEvent(new Event('focus')));
             await expect.poll(reentry.observed).toBe(true);
-            await expect(nav).toHaveCount(0);
+            await expect(nav).toBeVisible();
+            await expect(second.getByRole('status', { name: 'Caricamento del diario' })).toHaveCount(0);
+            await expect(second.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         } finally { reentry.release(); }
+        expect((await completed).status()).toBe(200);
+        expect(await retainedNavigation!.evaluate(element => element.isConnected)).toBe(true);
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         second.off('request', record);
         expect(reentryPaths).toContain('/v1/sync/control');
@@ -576,7 +587,10 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             const reenter = async () => {
                 const held = holdNextForegroundAccess();
                 try {
-                    await first.evaluate(() => window.dispatchEvent(new Event('focus')));
+                    await first.evaluate(() => {
+                        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+                        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+                    });
                     await expect.poll(held.observed).toBe(true);
                     await expect(nav).toHaveCount(0);
                 } finally { held.release(); }

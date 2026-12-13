@@ -7,6 +7,7 @@ import {
 } from '../../lib/auth/kindeCandidateClient';
 import { createKindeCandidateActivityReporter } from '../../lib/auth/kindeCandidateActivityReporter';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
+import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../../lib/sync/owner';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
@@ -20,6 +21,8 @@ import { useKindeCandidateLifecycleSessionActions } from './kindeCandidateLifecy
 
 type Decision = Parameters<typeof acceptKindeCandidateInitialConsent>[0]['decision'];
 type PresenceFence = ReturnType<typeof captureKindeCandidatePresenceFence>;
+
+type ForegroundContinuity = { view: View; retain: () => boolean; verify: () => Promise<boolean> };
 
 // Read only the local CSRF-cookie witness. Network refresh is triggered only
 // on a change or a foreground event, including browsers without CookieStore.
@@ -41,6 +44,11 @@ export function useKindeAccountSession({
     const busyRef = useRef(false);
     const generation = useRef(0);
     const observed = useRef<PresenceFence | null>(null);
+    const foregroundContinuity = useRef<ForegroundContinuity | null>(null);
+    const registerForegroundContinuity = useCallback((observer: ForegroundContinuity) => {
+        foregroundContinuity.current = observer;
+        return () => { if (foregroundContinuity.current === observer) foregroundContinuity.current = null; };
+    }, []);
     const flushBrowserRecheck = useRef<(() => void) | null>(null);
     const activity = useRef<{
         uid: string; epoch: number; csrf: string;
@@ -179,7 +187,8 @@ export function useKindeAccountSession({
         if (guestArchivePresent) return;
         let queued = false;
         let active = true;
-        let pending: { generation: number; storage: boolean } | null = null;
+        let pending: { generation: number; hard: boolean } | null = null;
+        let quiet: { generation: number } | null = null;
         const canRefresh = () => active && mounted.current && !busyRef.current
             && document.visibilityState !== 'hidden';
         const eligible = () => {
@@ -198,10 +207,14 @@ export function useKindeAccountSession({
             // Wait for connectivity rather than turn a valid, same-document
             // offline session into an unnecessary failed network observation.
             if (navigator.onLine === false && published.current.phase === 'consent-confirmed' && currentFence) return false;
+            if (quiet?.generation === generation.current && currentFence && !pending.hard) {
+                pending = null;
+                return false;
+            }
             if (published.current.phase === 'checking' && currentFence) {
                 // Storage may have changed after the current read began.
                 // Foreground notifications alone are covered by that read.
-                if (!pending.storage) pending = null;
+                if (!pending.hard) pending = null;
                 return false;
             }
             return true;
@@ -212,26 +225,66 @@ export function useKindeAccountSession({
             queueMicrotask(() => {
                 queued = false;
                 if (!eligible()) return;
+                const hard = pending!.hard;
                 pending = null;
-                void refresh(true);
+                const observer = foregroundContinuity.current;
+                const prior = published.current;
+                const fence = observed.current;
+                if (hard || prior.phase !== 'consent-confirmed' || !fence?.stillCurrent()
+                    || observer?.view !== prior || !observer.retain()) {
+                    void refresh(true);
+                    return;
+                }
+                // The realm still owns the same bounded permit. Only a
+                // completely fresh unchanged proof can keep this generation;
+                // any stronger browser event supersedes this attempt.
+                const attempt = { generation: generation.current };
+                quiet = attempt;
+                const current = () => active && mounted.current && generation.current === attempt.generation;
+                const reopen = () => {
+                    if (!current()) return;
+                    if (canRefresh()) void refresh(true);
+                    else pending = { generation: generation.current, hard: true };
+                };
+                void observer.verify().then(retained => {
+                    if (!current() || (retained && fence.stillCurrent())) return;
+                    reopen();
+                }, error => {
+                    if (!current()) return;
+                    if (!fence.stillCurrent()) { reopen(); return; }
+                    const token = ++generation.current;
+                    observed.current = null;
+                    try {
+                        observed.current = captureKindeCandidatePresenceFence({
+                            stillCurrent: () => mounted.current && generation.current === token,
+                        });
+                    } catch { /* No local witness can authorize a fallback. */ }
+                    publish({ phase: 'unavailable', generation: token, allowLocalGuest: false,
+                        rateLimited: (error instanceof KindeCandidateBoundaryError
+                            || error instanceof CloudReplicaTransportError) && error.status === 429 });
+                }).finally(() => {
+                    if (quiet === attempt) quiet = null;
+                    flush();
+                });
             });
         };
-        const enqueue = (storage: boolean) => {
+        const enqueue = (hard: boolean) => {
             // An ordinary focus during a protected account action is already
             // covered by that action's trusted observation. Queue only a
             // stronger invalidation or a replaced cookie across the lock.
-            if (busyRef.current && !storage && observed.current?.stillCurrent()) return;
+            if (busyRef.current && !hard && observed.current?.stillCurrent()) return;
             pending = { generation: generation.current,
-                storage: storage || (pending?.generation === generation.current && pending.storage) };
+                hard: hard || (pending?.generation === generation.current && pending.hard) };
             flush();
         };
         const scheduleRecheck = () => enqueue(false);
+        const scheduleHardRecheck = () => enqueue(true);
         const onStorage = (event: StorageEvent) => {
             if (requiresKindeStorageRecheck(event)) enqueue(true);
         };
         const timer = window.setInterval(() => {
             if (!canRefresh()) return;
-            if (observed.current && !observed.current.stillCurrent()) enqueue(false);
+            if (observed.current && !observed.current.stillCurrent()) enqueue(true);
             else flush();
         }, COOKIE_CHECK_MS);
         const onPageShow = (event: PageTransitionEvent) => {
@@ -242,7 +295,8 @@ export function useKindeAccountSession({
         };
         flushBrowserRecheck.current = flush;
         window.addEventListener('focus', scheduleRecheck);
-        window.addEventListener('online', scheduleRecheck);
+        window.addEventListener('online', scheduleHardRecheck);
+        document.addEventListener('resume', scheduleHardRecheck);
         window.addEventListener('storage', onStorage);
         window.addEventListener('pageshow', onPageShow);
         document.addEventListener('visibilitychange', onVisibility);
@@ -252,12 +306,13 @@ export function useKindeAccountSession({
             if (flushBrowserRecheck.current === flush) flushBrowserRecheck.current = null;
             window.clearInterval(timer);
             window.removeEventListener('focus', scheduleRecheck);
-            window.removeEventListener('online', scheduleRecheck);
+            window.removeEventListener('online', scheduleHardRecheck);
+            document.removeEventListener('resume', scheduleHardRecheck);
             window.removeEventListener('storage', onStorage);
             window.removeEventListener('pageshow', onPageShow);
             document.removeEventListener('visibilitychange', onVisibility);
         };
-    }, [guestArchivePresent, refresh]);
+    }, [guestArchivePresent, refresh, publish]);
 
     // Read the generation from the rendered view. An event queued by an old
     // button cannot bind itself to the observation refreshed in the meantime.
@@ -404,7 +459,7 @@ export function useKindeAccountSession({
     };
 
     return {
-        view, busy, reportInteraction, signIn, enterGuest, acceptConsent, logout, prepareRenewedDevice,
+        view, busy, registerForegroundContinuity, reportInteraction, signIn, enterGuest, acceptConsent, logout, prepareRenewedDevice,
         ...replicaActions, ...portableActions, ...lifecycleActions,
         retry: async () => { if (canAct()) await refresh(); },
     };

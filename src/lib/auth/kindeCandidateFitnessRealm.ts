@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal';
-import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, type KindeCandidateAccess } from './kindeCandidateClient';
+import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, type KindeCandidateAccess } from './kindeCandidateClient';
 import { withKindeCandidateLocalReadiness } from './kindeCandidateLocalReadiness';
+import { revalidateKindeArchiveProof } from './kindeCandidateReadinessContinuity';
 import type { KindeArchiveContinuity } from '../sync/kindeArchiveContinuity';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
 import { createKindeCandidateOfflineJournal } from './kindeCandidateOfflineJournal';
@@ -56,6 +57,8 @@ export type KindeCandidateFitnessRealm = {
     isConfirmedRefreshCurrent: () => boolean;
     snapshot: () => KindeCandidateFitnessSnapshot | null;
     refresh: () => Promise<KindeCandidateFitnessSnapshot>;
+    retainForeground: () => boolean;
+    revalidateForeground: () => Promise<boolean>;
     submit: (operation: DomainOperationBatch) => Promise<MutationOutcome>;
     openRoutineDraft: (routineId?: string) => Promise<KindeRoutineDraft>;
     saveRoutineDraft: (draft: KindeRoutineDraft) => Promise<DraftSave>;
@@ -110,6 +113,9 @@ export async function openKindeCandidateFitnessRealm({
     let needsReconciliation = false;
     let saveStatus: SaveStatus | null = null;
     let sessionPermit: KindeSessionDeadline | null = null;
+    let readiness: { vault: PersistedVaultControl; leaseUntilMs: number } | null = null;
+    let retainingForeground = false;
+    let foregroundCheck: Promise<boolean> | null = null;
     const offline = () => navigator.onLine === false;
     const current = () => {
         try {
@@ -121,7 +127,16 @@ export async function openKindeCandidateFitnessRealm({
     const requireCurrent = () => {
         if (!current()) throw new KindeCandidateBoundaryError();
     };
-    const permitted = () => current() && sessionPermit !== null && isKindeSessionDeadlineCurrent(sessionPermit);
+    const retainedPermitCurrent = () => {
+        try {
+            assertNoLocalPurge(owner);
+            return current() && sessionPermit !== null && readiness !== null
+                && isKindeSessionDeadlineCurrent(sessionPermit, readiness.leaseUntilMs)
+                && equal(readVaultControl(owner), readiness.vault);
+        } catch { return false; }
+    };
+    const permitted = () => current() && sessionPermit !== null && isKindeSessionDeadlineCurrent(sessionPermit)
+        && (!retainingForeground || retainedPermitCurrent());
     const requirePermit = () => {
         if (!permitted()) throw new KindeCandidateBoundaryError();
     };
@@ -172,7 +187,7 @@ export async function openKindeCandidateFitnessRealm({
     const load = async (): Promise<KindeCandidateFitnessSnapshot> => {
         requireCurrent();
         if (offline()) throw new KindeCandidateBoundaryError();
-        const { snapshot, journal, permit } = await withKindeCandidateLocalReadiness(readinessRequest, async ready => {
+        const { snapshot, journal, permit, localReadiness } = await withKindeCandidateLocalReadiness(readinessRequest, async ready => {
             if (!ready.isCurrent() || ready.owner !== owner) throw new KindeCandidateBoundaryError();
             const local = ready.local;
             const permit = ready.access.sessionDeadline;
@@ -181,16 +196,91 @@ export async function openKindeCandidateFitnessRealm({
                 snapshot: { owner, principal: { ...principal }, data: structuredClone(local.data) },
                 journal: createKindeCandidateOfflineJournal(ready.access, local, permitted),
                 permit,
+                localReadiness: (() => {
+                    const vault = readVaultControl(owner);
+                    return vault?.phase === 'active' && local.replica
+                        ? { vault, leaseUntilMs: local.replica.leaseUntilMs } : null;
+                })(),
             };
         });
         requireCurrent();
         if (!isKindeSessionDeadlineCurrent(permit)) throw new KindeCandidateBoundaryError();
         sessionPermit = permit;
+        readiness = localReadiness;
+        retainingForeground = false;
         offlineJournal = journal;
         needsReconciliation = false;
         saveStatus = null;
         visible = snapshot;
         return structuredClone(snapshot);
+    };
+
+    // Ordinary same-document foreground is not a new identity generation.
+    // Keep only an already permitted, clean view while obtaining a new
+    // complete comparison. The old deadline (including replica lease) is
+    // never extended until the primary, local ciphertext and cloud agree.
+    const retainForeground = () => {
+        const proof = continuity?.peek();
+        if (!proof || busy || offline() || !visible || needsReconciliation || saveStatus
+            || !retainedPermitCurrent() || !equal(proof.principal, principal)
+            || proof.sessionWitness !== fence.csrfToken || !equal(proof.vault, readiness?.vault)) return false;
+        retainingForeground = true;
+        return true;
+    };
+    const revalidateForeground = (): Promise<boolean> => {
+        if (foregroundCheck) return foregroundCheck;
+        const proof = continuity?.peek();
+        if (!proof || !retainForeground()) return Promise.resolve(false);
+        const retainingCurrent = () => retainedPermitCurrent() && !offline()
+            && continuity?.peek() === proof;
+        const task = (async () => {
+            try {
+                // Classify a genuine session/consent change separately from
+                // malformed or rate-limited replies; only the former can
+                // enter the ordinary blocking identity observer.
+                const access = await observePinnedKindeFitnessAccess({ ...request, stillCurrent: retainingCurrent });
+                if (access.kind !== 'consent-confirmed' || !retainingCurrent()) return false;
+                const verified = await revalidateKindeArchiveProof(proof, {
+                    ...request, owner, csrfToken: fence.csrfToken, stillCurrent: retainingCurrent,
+                }, async ready => {
+                    const vault = readVaultControl(owner);
+                    const permit = ready.access.sessionDeadline;
+                    const replica = ready.local.replica;
+                    if (!ready.isCurrent() || ready.owner !== owner || !visible
+                        || !equal(visible.data, ready.local.data)
+                        || !vault || vault.phase !== 'active' || !replica || !permit) {
+                        return null;
+                    }
+                    const journal = createKindeCandidateOfflineJournal(ready.access, ready.local, permitted);
+                    if (!journal || !isKindeSessionDeadlineCurrent(permit, replica.leaseUntilMs)) return null;
+                    return { permit, journal, localReadiness: { vault, leaseUntilMs: replica.leaseUntilMs } };
+                });
+                if (!verified?.value || !retainingCurrent()) return false;
+                sessionPermit = verified.value.permit;
+                readiness = verified.value.localReadiness;
+                offlineJournal = verified.value.journal;
+                retainingForeground = false;
+                return true;
+            } catch (error) {
+                if (error instanceof KindeCandidateBoundaryError && error.status === 429) throw error;
+                if (!retainingCurrent()) return false;
+                throw error;
+            } finally {
+                if (retainingForeground) {
+                    // A mismatch or failed proof cannot leave an editor or
+                    // snapshot authorized while the observer changes view.
+                    sessionPermit = null;
+                    visible = null;
+                    offlineJournal = null;
+                    closeDrafts();
+                    if (current() && continuity?.peek() === proof) continuity.clear();
+                }
+            }
+        })();
+        foregroundCheck = task;
+        const finished = () => { if (foregroundCheck === task) foregroundCheck = null; };
+        void task.then(finished, finished);
+        return task;
     };
 
     try {
@@ -288,11 +378,13 @@ export async function openKindeCandidateFitnessRealm({
         create: (data: UserData, scope: { owner: string; revision: number; permitted: () => boolean }) => Promise<KindeCatalogDraftController<T>>,
         register: (controller: KindeCatalogDraftController<T>) => void,
     ): Promise<T> => {
+        if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         if (busy || !visible || !viewPermitted()) throw new KindeCandidateBoundaryError();
         busy = true;
         try {
-            const journal = offlineJournal;
-            const draftCurrent = () => permitted() && (!offline() || journal?.isCurrent() === true);
+            // Normal loads close draft handles; a same-document proof can
+            // replace the permit only after proving the identical archive.
+            const draftCurrent = () => viewPermitted();
             const opened = await create(visible.data, { owner, revision: principal.healthConsentRevision, permitted: draftCurrent });
             if (!draftCurrent()) {
                 opened.handle.close();
@@ -304,6 +396,7 @@ export async function openKindeCandidateFitnessRealm({
     };
 
     const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure): Promise<DraftSave> => {
+        if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         const active = [routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
             workoutDraft, historyWorkoutDraft]
             .find(draft => draft?.handle === handle);
@@ -337,7 +430,10 @@ export async function openKindeCandidateFitnessRealm({
             saveStatus = null;
             sessionPermit = null;
         },
+        retainForeground,
+        revalidateForeground,
         refresh: async () => {
+            if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
             if (busy || offline()) throw new KindeCandidateBoundaryError();
             requireCurrent();
             closeDrafts();
@@ -349,7 +445,8 @@ export async function openKindeCandidateFitnessRealm({
             try { return await load(); }
             finally { busy = false; }
         },
-        submit: operation => {
+        submit: async operation => {
+            if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
             if (!busy) closeDrafts();
             return submit(operation);
         },

@@ -35,8 +35,9 @@ export class KindeCandidateFitnessInterruptedError extends KindeCandidateBoundar
 /**
  * Bounded account realm lifecycle. The public diary may request open()
  * automatically after its entry gates; isolated callers request it explicitly.
- * View generation, cookie, visibility, page cache or cross-tab lifecycle
- * changes still invalidate the plaintext view. The hook itself never starts
+ * A verified same-document foreground can keep its bounded view; a changed
+ * generation, cookie, page cache or cross-tab invalidation still discards it.
+ * The hook itself never starts
  * an operation from an effect or installs the guest/legacy identity reader.
  */
 export function useKindeCandidateFitnessLifecycle({
@@ -85,17 +86,47 @@ export function useKindeCandidateFitnessLifecycle({
         });
     }, [session.view, enabled]);
 
+    const registerForegroundContinuity = session.registerForegroundContinuity;
+    useEffect(() => {
+        if (!enabled || !continuity || !registerForegroundContinuity) return;
+        const view = session.view;
+        return registerForegroundContinuity({
+            view,
+            retain: () => !busy.current && latestView.current === view
+                && realm.current?.retainForeground() === true,
+            verify: async () => {
+                const active = realm.current;
+                if (!active || latestView.current !== view) return false;
+                try {
+                    const retained = await active.revalidateForeground();
+                    if (realm.current !== active || latestView.current !== view) return false;
+                    if (!retained) discard(true);
+                    return retained;
+                } catch (error) {
+                    if (realm.current !== active || latestView.current !== view) return false;
+                    discard(true);
+                    throw error;
+                }
+            },
+        });
+    }, [continuity, enabled, session.view, registerForegroundContinuity, discard]);
+
     useEffect(() => {
         const onSuspend = () => {
             if (realm.current || busy.current) discard(true);
         };
+        const retainOrdinaryForeground = () => !!continuity && !!registerForegroundContinuity
+            && !busy.current && realm.current?.retainForeground() === true;
         const onVisibility = () => {
-            if (document.visibilityState === 'hidden') onSuspend();
+            if (!retainOrdinaryForeground()) onSuspend();
         };
         const onPageHide = (event: PageTransitionEvent) => {
             // Commit removal of the fitness UI before the document is frozen,
             // even if visibilitychange already queued a deferred suspend.
             if (enabled && event.persisted) flushSync(() => discard(true));
+        };
+        const onFreeze = () => {
+            if (enabled && (realm.current || busy.current)) flushSync(() => discard(true));
         };
         const checkRetainedView = () => {
             const active = realm.current;
@@ -106,7 +137,7 @@ export function useKindeCandidateFitnessLifecycle({
             // An already-open offline document can use its existing bounded
             // permit. Hidden/BFCache/storage invalidations still discard it.
             if (navigator.onLine === false) checkRetainedView();
-            else onSuspend();
+            else if (!retainOrdinaryForeground()) onSuspend();
         };
         const onStorage = (event: StorageEvent) => {
             if (requiresKindeStorageRecheck(event)) onSuspend();
@@ -116,6 +147,8 @@ export function useKindeCandidateFitnessLifecycle({
         window.addEventListener('online', onSuspend);
         window.addEventListener('offline', checkRetainedView);
         window.addEventListener('pagehide', onPageHide);
+        document.addEventListener('freeze', onFreeze);
+        document.addEventListener('resume', onSuspend);
         document.addEventListener('visibilitychange', onVisibility);
         // Deadlines and local vault fences can change without a browser event.
         const expiryCheck = enabled ? window.setInterval(checkRetainedView, 1000) : null;
@@ -126,9 +159,11 @@ export function useKindeCandidateFitnessLifecycle({
             window.removeEventListener('online', onSuspend);
             window.removeEventListener('offline', checkRetainedView);
             window.removeEventListener('pagehide', onPageHide);
+            document.removeEventListener('freeze', onFreeze);
+            document.removeEventListener('resume', onSuspend);
             document.removeEventListener('visibilitychange', onVisibility);
         };
-    }, [suspend, discard, enabled]);
+    }, [suspend, discard, enabled, continuity, registerForegroundContinuity]);
 
     const open = async (): Promise<void> => {
         const view = session.view;

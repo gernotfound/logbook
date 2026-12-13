@@ -638,9 +638,19 @@ trasporto è incerto, la vista precedente è invalidata; un esito
 `useKindeCandidateFitnessLifecycle()` orchestra la stessa risorsa in
 React soltanto con **abilitazione esplicita** e fase `consent-confirmed`
 (email verificata, epoch e revisione positivi). Un cambio generazione
-React, sessione/cookie, marker revoca, ritorno online, hidden, foreground
-online, storage non classificato o unmount invalida il tentativo e nasconde
-la vista. L'osservatore sessione accoda la riverifica anche per storage
+React, sessione/cookie, marker revoca, ritorno online, freeze, BFCache,
+storage non classificato o unmount invalida il tentativo e nasconde la vista.
+Un focus o cambio di visibilità ordinario nello stesso documento può conservare
+il realm già aperto soltanto con prova volatile di archivio pulito, stesso
+principal/sessione/vault, nessuna mutazione in corso, connessione online e
+permesso ancora corrente entro entrambe le deadline di sessione e replica.
+Durante la verifica restano vincolanti i fence locali e la vecchia deadline;
+le nuove operazioni business attendono il confronto trusted completo, mentre
+le bozze device restano limitate al loro editor già autorizzato. Il confronto
+richiede nuova prova primaria, control, ADK, ciphertext e prova finale;
+solo l'identità integrale dell'archivio rinnova il permesso nella stessa
+generazione senza rimontare la UI. Differenza, prova non valida o scadenza
+chiude il realm; il percorso bloccante non conserva editor né grant.  L'osservatore sessione accoda la riverifica anche per storage
 cross-tab, senza interrompere un'azione account già protetta dal lock;
 eventi durante una lettura sono accorpati, salvo storage successivo
 all'inizio della lettura. Il solo cambio di preferenza estetica
@@ -661,7 +671,7 @@ già osservato e la stessa incarnazione CSRF, la nuova prova primaria
 classifica la continuità con una sola richiesta. Un diverso stato valido
 richiede l'osservatore completo di identità/diritti; errori di trasporto,
 risposte malformate e 429 non concedono accesso né provocano retry automatici.
-La nuova generazione invalida comunque realm, editor e permessi precedenti.
+La nuova generazione, quando necessaria, invalida comunque realm, editor e permessi precedenti.
 Una singola evidenza volatile di hydration può attraversare la generazione UI,
 non i dati in chiaro o le chiavi. La riapertura richiede nuovo consenso con
 deadline, vault riaperto e mirror verificato, identico ciphertext autenticato,
