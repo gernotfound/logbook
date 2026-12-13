@@ -212,7 +212,7 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
                 } });
                 const draft = await first.openWorkoutDraft();
                 draft.write({ ...draft.initial, timer: { version: 1, state: 'running', startTime: start, accumulated: 0 },
-                    workout: { ...draft.initial.workout, exercises: [{ id: 'exercise', exId: 'exercise',
+                    workout: { ...draft.initial.workout, exercises: [{ id: 'exercise', exId: 'exercise', sessionNote: '',
                         sets: [{ id: 'set', kg: '50', reps: '8' }] }] } });
                 raw = draft.resumeWitness()!;
                 expect(raw).toBe(localStorage.getItem(slot));
