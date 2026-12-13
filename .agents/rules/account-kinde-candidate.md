@@ -638,8 +638,20 @@ trasporto è incerto, la vista precedente è invalidata; un esito
 `useKindeCandidateFitnessLifecycle()` orchestra la stessa risorsa in
 React soltanto con **abilitazione esplicita** e fase `consent-confirmed`
 (email verificata, epoch e revisione positivi). Un cambio generazione
-React, sessione/cookie, marker revoca, cambio scheda, foreground o
-unmount invalida il tentativo e nasconde la vista; una risposta asincrona
+React, sessione/cookie, marker revoca, ritorno online, hidden, foreground
+online, storage non classificato o unmount invalida il tentativo e nasconde
+la vista. L'osservatore sessione accoda la riverifica anche per storage
+cross-tab, senza interrompere un'azione account già protetta dal lock;
+eventi durante una lettura sono accorpati, salvo storage successivo
+all'inizio della lettura. Il solo cambio di preferenza estetica
+`logbook:appearance:v1` non è una invalidazione. Clear e chiavi sconosciute
+restano invalidazioni. La sospensione passiva non è una chiusura volontaria:
+nessun plaintext o editor rimane visibile, l'ingresso ordinario attende
+la nuova osservazione invece di richiedere un clic. Se offline, il focus
+senza hidden può conservare soltanto un realm già autorizzato entro il
+permesso offline esistente, non estendere il permesso o riaprire un realm
+chiuso; BFCache, storage rilevante e scadenza restano fail-closed.
+Una risposta asincrona
 obsoleta non la può riaprire. Prima che la pagina venga congelata nella
 cache Indietro/Avanti, `pagehide` chiude il realm e rimuove subito la vista
 fitness. Al ritorno dalla cache, `pageshow` richiede una nuova verifica della
@@ -657,8 +669,8 @@ journal pulito, stesso control/revisione/replica valida, ADK nuovamente ottenuta
 e fingerprint coincidente, stessa generazione Recovery e readback finale.
 Un confronto diverso usa il bootstrap canonico; un errore trusted non è un
 cache miss. Nessun formato persistito, writer o ACK alternativo. L'apertura
-dell'archivio resta esplicita. Nessun mount pubblico, nessuna chiamata
-automatica di bootstrap, nessuna installazione
+automatica del percorso fitness pubblico usa la stessa readiness; le fixture
+isolate e l'ingresso preparation restano espliciti. Nessuna installazione
 `authenticatedIdentitySource` o `AuthContext.currentUser`.
 Il vault è chiuso al termine di ogni scope, anche quando React continua
 a conservare temporaneamente uno snapshot consentito.

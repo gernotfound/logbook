@@ -151,7 +151,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             openingInFlight.current = false;
         }, error => {
             openingInFlight.current = false;
-            if (!mounted.current) return;
+            if (!mounted.current || error instanceof KindeCandidateFitnessInterruptedError) return;
             const failure: KindeDiaryEntryFailure = error instanceof CloudReplicaCapacityError ? 'capacity'
                 : (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
                     && error.status === 429 ? 'rate-limited' : 'archive';
@@ -160,7 +160,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             // A real failure must survive a remount even if the realm
             // closes before the next render. An invalidated observation
             // cannot pause the next trusted session.
-            if (!(error instanceof KindeCandidateFitnessInterruptedError)) onPauseAutoOpen?.(failure);
+            onPauseAutoOpen?.(failure);
         });
     }, [onPauseAutoOpen]);
 
@@ -305,6 +305,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             ) : (
                 <>
                     {phase === 'opening' && (autoOpenDiary ? <KindeDiaryLoading /> : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />)}
+                    {phase === 'suspended' && (autoOpenDiary ? <KindeDiaryLoading /> : <button type="button" className="btn btn-primary"
+                        disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>)}
                     {phase === 'recheck-required' && (
                         <button type="button" className="btn btn-primary" onClick={() => run(realm.recheck)}>
                             Verifica salvataggio
@@ -312,7 +314,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                     )}
                     {(phase === 'refresh-required' || phase === 'unavailable') && <button type="button" className="btn btn-primary"
                         disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>}
-                    {phase !== 'opening' && phase !== 'ready' && (
+                    {phase !== 'opening' && phase !== 'ready' && phase !== 'suspended' && (
                         <button type="button" className="btn" disabled={session.busy} onClick={() => {
                             setFailed(false);
                             closeDiary();

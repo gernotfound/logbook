@@ -417,9 +417,14 @@ describe('Kinde account navigation', () => {
         setRealmState({ phase: 'closed' });
         open.mockRejectedValueOnce(new KindeCandidateFitnessInterruptedError());
         const pause = vi.fn();
-        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }}
-            autoOpenDiary onPauseAutoOpen={pause} />);
-        await screen.findByText(/Impossibile verificare l’archivio/);
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        setRealmState({ phase: 'suspended', view: trustedView } as typeof ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeDefined();
+        expect(screen.queryByText(/Impossibile verificare l’archivio/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riapri il diario' })).toBeNull();
         expect(pause).not.toHaveBeenCalled();
         expect(open).toHaveBeenCalledOnce();
     });

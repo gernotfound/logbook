@@ -216,6 +216,28 @@ describe('shared Kinde session → candidate account entry', () => {
         expect((await screen.findByTestId('verified-fitness-realm-entry')).getAttribute('data-startup-tab')).toBe('');
     });
 
+    it('ignores appearance storage changes and follows a relevant change with a trusted session observation', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
+        const first = await screen.findByTestId('verified-fitness-realm-entry');
+        await act(async () => {
+            window.dispatchEvent(new StorageEvent('storage', { key: 'logbook:appearance:v1', newValue: 'dark', storageArea: localStorage }));
+        });
+        expect(screen.getByTestId('verified-fitness-realm-entry')).toBe(first);
+        expect(observePinnedKindeFitnessAccess).not.toHaveBeenCalled();
+        vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValueOnce({ kind: 'signed-out' });
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        await act(async () => {
+            window.dispatchEvent(new StorageEvent('storage', { key: 'logbook_is_guest', newValue: 'true', storageArea: localStorage }));
+        });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledOnce();
+    });
+
     it('stops on a rate-limited foreground proof without issuing a second identity or consent read', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },

@@ -52,6 +52,44 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.close).toHaveBeenCalledTimes(1);
     });
 
+    it('ignores a presentation-only storage event but discards a realm on any unclassified change', async () => {
+        const fake = mockRealm();
+        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        const witness = result.current.captureEditWitness();
+        act(() => { window.dispatchEvent(new StorageEvent('storage', {
+            key: 'logbook:appearance:v1', newValue: 'dark', storageArea: localStorage,
+        })); });
+        expect(result.current.state.phase).toBe('ready');
+        expect(witness?.isCurrent()).toBe(true);
+        expect(fake.close).not.toHaveBeenCalled();
+        act(() => { window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage })); });
+        expect(result.current.state.phase).toBe('suspended');
+        expect(result.current.captureEditWitness()).toBeNull();
+        expect(witness?.isCurrent()).toBe(false);
+        expect(fake.close).toHaveBeenCalledOnce();
+    });
+
+    it('retains only an already permitted offline realm on focus without a hidden transition', async () => {
+        const fake = mockRealm();
+        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        try {
+            act(() => { window.dispatchEvent(new Event('focus')); });
+            expect(result.current.state.phase).toBe('ready');
+            expect(fake.close).not.toHaveBeenCalled();
+            fake.isCurrent.mockReturnValue(false);
+            act(() => { window.dispatchEvent(new Event('focus')); });
+            expect(result.current.state.phase).toBe('closed');
+            expect(fake.close).toHaveBeenCalledOnce();
+        } finally { online.mockRestore(); }
+    });
+
     it('removes plaintext before the document enters the back-forward cache', async () => {
         const fake = mockRealm();
         vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
@@ -65,7 +103,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         act(() => {
             window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
             // The browser may freeze the document before a deferred render.
-            expect(result.current.state.phase).toBe('closed');
+            expect(result.current.state.phase).toBe('suspended');
             expect(witness?.isCurrent()).toBe(false);
         });
 

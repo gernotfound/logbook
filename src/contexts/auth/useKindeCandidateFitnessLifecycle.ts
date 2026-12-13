@@ -18,12 +18,13 @@ import type { KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutOrigin } from 
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeAccountSession } from './useKindeAccountSession';
 import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
+import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type ObserverView = Session['view'];
 type State =
     | { phase: 'closed' }
-    | { phase: 'opening' | 'unavailable' | 'recheck-required' | 'offline-pending' | 'refresh-required'; view: ObserverView }
+    | { phase: 'opening' | 'unavailable' | 'suspended' | 'recheck-required' | 'offline-pending' | 'refresh-required'; view: ObserverView }
     | { phase: 'ready'; view: ObserverView; snapshot: KindeCandidateFitnessSnapshot; hasPendingJournal: boolean };
 
 const CLOSED: State = { phase: 'closed' };
@@ -48,12 +49,14 @@ export function useKindeCandidateFitnessLifecycle({
     const busy = useRef(false);
     const realm = useRef<KindeCandidateFitnessRealm | null>(null);
 
-    const suspend = useCallback(() => {
+    const discard = useCallback((passive: boolean) => {
         generation.current += 1;
         realm.current?.close();
         realm.current = null;
-        setState(CLOSED);
+        setState(previous => passive && previous.phase !== 'closed'
+            ? { phase: 'suspended', view: previous.view } : CLOSED);
     }, []);
+    const suspend = useCallback(() => discard(false), [discard]);
 
     useEffect(() => {
         mounted.current = true;
@@ -84,7 +87,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     useEffect(() => {
         const onSuspend = () => {
-            if (realm.current || busy.current) suspend();
+            if (realm.current || busy.current) discard(true);
         };
         const onVisibility = () => {
             if (document.visibilityState === 'hidden') onSuspend();
@@ -92,15 +95,24 @@ export function useKindeCandidateFitnessLifecycle({
         const onPageHide = (event: PageTransitionEvent) => {
             // Commit removal of the fitness UI before the document is frozen,
             // even if visibilitychange already queued a deferred suspend.
-            if (enabled && event.persisted) flushSync(suspend);
+            if (enabled && event.persisted) flushSync(() => discard(true));
         };
         const checkRetainedView = () => {
             const active = realm.current;
             if (!busy.current && active && !active.isCurrent()
                 && !active.isOfflinePendingCurrent() && !active.isConfirmedRefreshCurrent()) suspend();
         };
-        window.addEventListener('focus', onSuspend);
-        window.addEventListener('storage', onSuspend);
+        const onFocus = () => {
+            // An already-open offline document can use its existing bounded
+            // permit. Hidden/BFCache/storage invalidations still discard it.
+            if (navigator.onLine === false) checkRetainedView();
+            else onSuspend();
+        };
+        const onStorage = (event: StorageEvent) => {
+            if (requiresKindeStorageRecheck(event)) onSuspend();
+        };
+        window.addEventListener('focus', onFocus);
+        window.addEventListener('storage', onStorage);
         window.addEventListener('online', onSuspend);
         window.addEventListener('offline', checkRetainedView);
         window.addEventListener('pagehide', onPageHide);
@@ -109,14 +121,14 @@ export function useKindeCandidateFitnessLifecycle({
         const expiryCheck = enabled ? window.setInterval(checkRetainedView, 1000) : null;
         return () => {
             if (expiryCheck !== null) window.clearInterval(expiryCheck);
-            window.removeEventListener('focus', onSuspend);
-            window.removeEventListener('storage', onSuspend);
+            window.removeEventListener('focus', onFocus);
+            window.removeEventListener('storage', onStorage);
             window.removeEventListener('online', onSuspend);
             window.removeEventListener('offline', checkRetainedView);
             window.removeEventListener('pagehide', onPageHide);
             document.removeEventListener('visibilitychange', onVisibility);
         };
-    }, [suspend, enabled]);
+    }, [suspend, discard, enabled]);
 
     const open = async (): Promise<void> => {
         const view = session.view;
