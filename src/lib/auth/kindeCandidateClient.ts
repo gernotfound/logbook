@@ -231,30 +231,61 @@ function readSessionDeadline(
     return isKindeSessionDeadlineCurrent(deadline) ? deadline : undefined;
 }
 
-/**
- * Revalidate a known fitness owner with a single trusted consent read.
- * The Worker supplies a deadline only for the current authenticated,
- * email-verified and CSRF-bound session with the current legal versions.
- */
-export async function readPinnedKindeFitnessAccess({
-    expected, send = fetch, stillCurrent, browserCookies = () => document.cookie,
-}: {
+type PinnedFitnessOptions = {
     expected: Readonly<CandidatePrincipal>;
     send?: typeof fetch;
     stillCurrent: () => boolean;
     browserCookies?: () => string;
-}): Promise<Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }> & { sessionDeadline: KindeSessionDeadline }> {
+};
+type ConfirmedFitnessAccess = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>
+    & { sessionDeadline: KindeSessionDeadline };
+
+/**
+ * Reobserve a previously verified fitness principal without repeating the
+ * identity round trips. Only the current primary, email-verified, CSRF-bound
+ * consent response with a valid deadline proves continuity. A valid but
+ * different status requires the ordinary identity/rights observer; a broken
+ * or rate-limited response does not authorize either fitness or a retry loop.
+ */
+export async function observePinnedKindeFitnessAccess({
+    expected, send = fetch, stillCurrent, browserCookies = () => document.cookie,
+}: PinnedFitnessOptions): Promise<ConfirmedFitnessAccess | { kind: 'signed-out' | 'changed' }> {
     const owner = { ...expected };
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const requestWallMs = Date.now();
     const requestMonotonicMs = performance.now();
     const response = await post('/v1/consent/status', send, fence.stillCurrent, fence.csrfToken);
-    if (response.unauthorized) throw new KindeCandidateBoundaryError(401);
-    const access = consentState(response.body, owner);
-    const sessionDeadline = readSessionDeadline(response.body, response.headers, requestWallMs, requestMonotonicMs);
     assertCurrent(fence.stillCurrent);
-    if (access.kind !== 'consent-confirmed' || !sessionDeadline) throw new KindeCandidateBoundaryError();
+    if (response.unauthorized) return { kind: 'signed-out' };
+
+    const body = response.body;
+    if (!record(body) || typeof body.uid !== 'string' || !UID.test(body.uid)
+        || !revision(body.fenceEpoch, 1) || !revision(body.revision)) {
+        throw new KindeCandidateBoundaryError();
+    }
+    const actual = { uid: body.uid, fenceEpoch: body.fenceEpoch, healthConsentRevision: body.revision };
+    // Parse the complete status even on a mismatch. A malformed response is
+    // not evidence of a changed account, nor a reason to issue more requests.
+    const access = consentState(body, actual);
+    if (actual.uid !== owner.uid || actual.fenceEpoch !== owner.fenceEpoch
+        || actual.healthConsentRevision !== owner.healthConsentRevision
+        || access.kind !== 'consent-confirmed') return { kind: 'changed' };
+
+    const sessionDeadline = readSessionDeadline(body, response.headers, requestWallMs, requestMonotonicMs);
+    assertCurrent(fence.stillCurrent);
+    // Without the deadline there is no verified fitness continuity (e.g.
+    // email verification has changed). Let the identity observer classify it.
+    if (!sessionDeadline) return { kind: 'changed' };
     return { ...access, sessionDeadline };
+}
+
+/** Strict access gate for every archive, key, replica and writer operation. */
+export async function readPinnedKindeFitnessAccess(options: PinnedFitnessOptions): Promise<ConfirmedFitnessAccess> {
+    const access = await observePinnedKindeFitnessAccess(options);
+    if (access.kind !== 'consent-confirmed') {
+        throw new KindeCandidateBoundaryError(access.kind === 'signed-out' ? 401 : 0);
+    }
+    return access;
 }
 
 /**

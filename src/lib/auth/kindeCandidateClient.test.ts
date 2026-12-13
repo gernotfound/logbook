@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { KindeCandidateBoundaryError, inspectKindeCandidateReplicaControl, readKindeCandidateAccess, readPinnedKindeFitnessAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from './kindeCandidateClient';
+import { KindeCandidateBoundaryError, inspectKindeCandidateReplicaControl, observePinnedKindeFitnessAccess, readKindeCandidateAccess, readPinnedKindeFitnessAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from './kindeCandidateClient';
 import { A, B, session, status, reply, responses, cookie, read, registerKindeCandidateClientTestCleanup } from './kindeCandidateClientFixture';
 
 registerKindeCandidateClientTestCleanup();
@@ -46,6 +46,30 @@ describe('candidate first-party Kinde client boundary', () => {
             ...request, send: changeDuringRead, browserCookies: () => currentCookie,
         })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
     });
+    it('classifies only a complete trusted status as changed, without promoting it to fitness authority', async () => {
+        const expected = { uid: A, fenceEpoch: 1, healthConsentRevision: 1 };
+        const options = { expected, stillCurrent: () => true, browserCookies: cookie };
+        const active = status('active', 1);
+        for (const body of [status('active', 1, 1, B), status('active', 3),
+            status('withdrawn', 2, 2), status('unregistered', 0), active]) {
+            const send = responses(reply(body));
+            await expect(observePinnedKindeFitnessAccess({ ...options, send })).resolves.toEqual({ kind: 'changed' });
+            expect(send).toHaveBeenCalledTimes(1);
+        }
+        await expect(observePinnedKindeFitnessAccess({ ...options,
+            send: responses(reply({ error: 'unauthorized' }, 401)) })).resolves.toEqual({ kind: 'signed-out' });
+        for (const code of [429, 503]) {
+            const send = responses(reply({ error: 'unavailable' }, code));
+            await expect(observePinnedKindeFitnessAccess({ ...options, send })).rejects.toMatchObject({ status: code });
+            expect(send).toHaveBeenCalledTimes(1);
+        }
+        for (const bad of [{ ...active, uid: B, acceptedAt: 'bad' },
+            { ...active, revision: 3, padding: 'forged' }, { ...active, status: 'invalid' }]) {
+            await expect(observePinnedKindeFitnessAccess({ ...options, send: responses(reply(bad)) }))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        }
+    });
+
     it('does not call a backend until explicitly invoked; reads session and first-consent gate without writes', async () => {
         const send = responses(reply(session()), reply(status('unregistered', 0)), reply(session()));
         expect(send).not.toHaveBeenCalled();

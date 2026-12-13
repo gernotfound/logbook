@@ -5,7 +5,7 @@ import { AuthContext, defaultAuthContext } from '../../contexts/AuthContextDef';
 import { KindeAccountSessionProvider } from '../../contexts/auth/KindeAccountSessionProvider';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
-import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
+import { KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { verified, required, confirmed, B, browserWitness, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
 import type { KindeDiaryEntryFailure, KindeDiarySection } from './KindeCandidateFitnessPanel';
@@ -17,6 +17,7 @@ vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
 vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => ({
     ...await importOriginal(),
     readKindeCandidateAccess: vi.fn(),
+    observePinnedKindeFitnessAccess: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
     acceptKindeCandidateInitialConsent: vi.fn(),
@@ -186,14 +187,21 @@ describe('shared Kinde session → candidate account entry', () => {
         const first = await screen.findByTestId('verified-fitness-realm-entry');
         fireEvent.click(screen.getByRole('button', { name: 'Seleziona nutrizione' }));
 
-        let finish!: (identity: typeof firstIdentity) => void;
-        vi.mocked(readKindeCandidateIdentity).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const continuity = { ...confirmed, sessionDeadline: {
+            observedAtMs: Date.now(), expiresAtMs: Date.now() + 60_000,
+            requestWallMs: Date.now(), requestMonotonicMs: performance.now(),
+        } };
+        let finish!: (access: typeof continuity) => void;
+        vi.mocked(observePinnedKindeFitnessAccess).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeDefined();
         expect(screen.queryByText('Verifica della sessione…')).toBeNull();
         expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
-        await act(async () => { finish(firstIdentity); });
+        await act(async () => { finish(continuity); });
         const refreshed = await screen.findByTestId('verified-fitness-realm-entry');
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
         expect(refreshed).not.toBe(first);
         expect(refreshed.getAttribute('data-startup-tab')).toBe('nutrition');
 
@@ -208,6 +216,23 @@ describe('shared Kinde session → candidate account entry', () => {
         expect((await screen.findByTestId('verified-fitness-realm-entry')).getAttribute('data-startup-tab')).toBe('');
     });
 
+    it('stops on a rate-limited foreground proof without issuing a second identity or consent read', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
+        await screen.findByTestId('verified-fitness-realm-entry');
+        vi.mocked(observePinnedKindeFitnessAccess).mockRejectedValueOnce(new KindeCandidateBoundaryError(429));
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await screen.findByText(/Troppe verifiche della sessione/);
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
+    });
+
     it('does not retain an editor when foreground revalidation loses the session', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
@@ -215,6 +240,7 @@ describe('shared Kinde session → candidate account entry', () => {
         vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
         render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
         await screen.findByTestId('verified-fitness-realm-entry');
+        vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValueOnce({ kind: 'signed-out' });
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         await screen.findByRole('button', { name: 'Accedi al tuo account' });

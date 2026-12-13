@@ -27,7 +27,7 @@ async function signOutFromArchive(page: Page) {
 
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject, holdNextSessionProbe }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject, holdNextForegroundAccess }) => {
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
         await expect(first.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
         expect(sessions()).toBe(0);
@@ -71,9 +71,9 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
-        // Hold the real session probe briefly, not its response or the
+        // Hold the real trusted foreground consent probe, not its response or the
         // authorization result. The public UI must expose only neutral loading.
-        const probe = holdNextSessionProbe();
+        const probe = holdNextForegroundAccess();
         try {
             await second.evaluate(() => window.dispatchEvent(new Event('focus')));
             await expect.poll(probe.observed).toBe(true);

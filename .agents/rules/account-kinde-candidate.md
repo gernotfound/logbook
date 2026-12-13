@@ -643,7 +643,13 @@ unmount invalida il tentativo e nasconde la vista; una risposta asincrona
 obsoleta non la può riaprire. Prima che la pagina venga congelata nella
 cache Indietro/Avanti, `pagehide` chiude il realm e rimuove subito la vista
 fitness. Al ritorno dalla cache, `pageshow` richiede una nuova verifica della
-sessione attraverso lo stesso controllo di foreground. L'apertura
+sessione attraverso lo stesso controllo di foreground. Per un principal fitness
+già osservato e la stessa incarnazione CSRF, la nuova prova primaria
+`/v1/consent/status` (email verificata, consenso corrente e deadline valida)
+classifica la continuità con una sola richiesta. Un diverso stato valido
+richiede l'osservatore completo di identità/diritti; errori di trasporto,
+risposte malformate e 429 non concedono accesso né provocano retry automatici.
+La nuova generazione invalida comunque realm, editor e permessi precedenti. L'apertura
 dell'archivio resta esplicita. Nessun mount pubblico, nessuna chiamata
 automatica di bootstrap, nessuna installazione
 `authenticatedIdentitySource` o `AuthContext.currentUser`.

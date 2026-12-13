@@ -2,10 +2,13 @@ import { isActiveConsentRevision, isTerminalConsentRevision } from '../../lib/au
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     captureKindeCandidatePresenceFence, KindeCandidateBoundaryError, readKindeCandidateAccess,
+    observePinnedKindeFitnessAccess,
     revokeKindeCandidateSession, submitKindeHostedSignIn,
 } from '../../lib/auth/kindeCandidateClient';
 import { createKindeCandidateActivityReporter } from '../../lib/auth/kindeCandidateActivityReporter';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
+import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
+import { userOwner } from '../../lib/sync/owner';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import {
     withKindeCandidateActionLock, type KindeSessionActionContext, type KindeSessionView as View,
@@ -49,11 +52,17 @@ export function useKindeAccountSession({
         setView(next);
     }, []);
 
-    const refresh = useCallback(async () => {
+    const refresh = useCallback(async (foreground = false) => {
         // A foreground event during an unresolved read must not create another
         // pair of rate-limited session requests for the same cookie. A changed
         // cookie still invalidates the old read and starts a new generation.
         if (published.current.phase === 'checking' && observed.current?.stillCurrent()) return;
+        const prior = published.current;
+        const priorFence = observed.current;
+        const continuity = foreground && !identityOnly && candidatePreparationEnabled && candidateLifecycleEnabled
+            && prior.phase === 'consent-confirmed' && priorFence?.csrfToken && priorFence.stillCurrent()
+            && isKindeAccountLocalFitnessClear(userOwner(prior.principal.uid), prior.principal.healthConsentRevision)
+            ? { principal: prior.principal, csrfToken: priorFence.csrfToken } : null;
         const token = ++generation.current;
         observed.current = null;
         if (guestArchivePresent) {
@@ -66,6 +75,31 @@ export function useKindeAccountSession({
             const session = captureKindeCandidatePresenceFence({ stillCurrent: current });
             if (activity.current && activity.current.csrf !== session.csrfToken) activity.current = null;
             observed.current = session;
+            if (continuity && session.csrfToken === continuity.csrfToken) {
+                // Invalidate the previous React generation as before. The
+                // previous principal is a comparison key, never an old grant.
+                // A fresh trusted proof can classify ordinary foreground
+                // continuity without two independent identity round trips.
+                const clear = () => isKindeAccountLocalFitnessClear(userOwner(continuity.principal.uid),
+                    continuity.principal.healthConsentRevision);
+                let access;
+                try {
+                    access = await observePinnedKindeFitnessAccess({
+                        expected: continuity.principal, stillCurrent: session.stillCurrent,
+                    });
+                } catch (error) {
+                    // A concurrent local withdrawal needs the existing rights
+                    // recovery path. Never retry a rate-limited observation.
+                    if (clear() || (error instanceof KindeCandidateBoundaryError && error.status === 429)) throw error;
+                }
+                if (!current()) return;
+                if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
+                if (access?.kind === 'consent-confirmed' && clear()) {
+                    publish({ phase: 'consent-confirmed', generation: token,
+                        principal: { ...access.principal, emailVerified: true } });
+                    return;
+                }
+            }
             const identity = await readKindeCandidateIdentity({ stillCurrent: session.stillCurrent });
             if (!current()) return;
             if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
@@ -152,7 +186,7 @@ export function useKindeAccountSession({
             queued = true;
             queueMicrotask(() => {
                 queued = false;
-                if (canRefresh()) void refresh();
+                if (canRefresh()) void refresh(true);
             });
         };
         const timer = window.setInterval(() => {

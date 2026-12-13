@@ -22,6 +22,7 @@ vi.mock('../../../src/lib/auth/kindeCandidateIdentity', () => ({
 vi.mock('../../../src/lib/auth/kindeCandidateClient', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/lib/auth/kindeCandidateClient')>(),
     readKindeCandidateAccess: vi.fn(),
+    observePinnedKindeFitnessAccess: vi.fn(),
     revokeKindeCandidateSession: vi.fn(async () => {}),
     submitKindeHostedSignIn: vi.fn(),
 }));
@@ -32,7 +33,7 @@ import { useKindeAccountSession } from '../../../src/contexts/auth/useKindeAccou
 import { useSharedKindeAccountSession } from '../../../src/contexts/auth/kindeAccountSessionContext';
 import { KindeAccountEntry } from '../../../src/components/UI/KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../../src/lib/auth/kindeCandidateIdentity';
-import { KindeCandidateBoundaryError, readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../../src/lib/auth/kindeCandidateClient';
+import { KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../../src/lib/auth/kindeCandidateClient';
 import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
@@ -73,6 +74,7 @@ beforeEach(() => {
         promptInstall: vi.fn(async () => {}),
     });
     vi.mocked(readKindeCandidateAccess).mockReset();
+    vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValue({ kind: 'changed' });
     vi.mocked(revokeKindeCandidateSession).mockResolvedValue();
     vi.mocked(prepareKindeCandidateOwner).mockReset();
     vi.mocked(prepareKindeCandidateOwner).mockResolvedValue({
