@@ -84,6 +84,22 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
     });
 
+    it('remembers only a verified main section, never a destination from an unopened archive', async () => {
+        const remember = vi.fn();
+        setRealmState({ phase: 'closed' });
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true,
+            startupTab: 'nutrition', onSectionChange: remember };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        expect(remember).not.toHaveBeenCalled();
+        expect(screen.queryByRole('navigation')).toBeNull();
+        setRealmState(ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(remember).toHaveBeenCalledWith('nutrition');
+        fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
+        expect(remember).toHaveBeenLastCalledWith('training');
+    });
+
     it('restores section and Settings scroll positions and resets a reselected section', () => {
         const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
         const setScroll = (value: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value });
@@ -415,6 +431,7 @@ describe('Kinde account navigation', () => {
             render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} autoOpenDiary />);
             await act(async () => {});
             expect(open).not.toHaveBeenCalled();
+            expect(screen.getByText('In attesa della connessione…')).toBeDefined();
             expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
             online.mockReturnValue(true);
             await act(async () => { window.dispatchEvent(new Event('online')); });

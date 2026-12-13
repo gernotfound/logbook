@@ -8,7 +8,7 @@ import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentit
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { verified, required, confirmed, B, browserWitness, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
-import type { KindeDiaryEntryFailure } from './KindeCandidateFitnessPanel';
+import type { KindeDiaryEntryFailure, KindeDiarySection } from './KindeCandidateFitnessPanel';
 import { KindeAccountEntry } from './KindeAccountEntry';
 
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
@@ -32,13 +32,15 @@ vi.mock(import('../../lib/auth/kindeCandidateAccountDeletion'), async importOrig
 }));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
-    KindeCandidateFitnessPanel: ({ management, autoOpenDiary, initialEntryFailure, onPauseAutoOpen }: {
+    KindeCandidateFitnessPanel: ({ management, autoOpenDiary, initialEntryFailure, startupTab, onSectionChange, onPauseAutoOpen }: {
         management: { account: ReactNode; privacy: ReactNode; data: ReactNode };
-        autoOpenDiary?: boolean; initialEntryFailure?: KindeDiaryEntryFailure;
+        autoOpenDiary?: boolean; initialEntryFailure?: KindeDiaryEntryFailure; startupTab?: string | null;
+        onSectionChange?: (section: KindeDiarySection) => void;
         onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
     }) => (
         <div data-testid="verified-fitness-realm-entry" data-auto-open={String(autoOpenDiary)}
-            data-entry-failure={initialEntryFailure ?? ''}>
+            data-entry-failure={initialEntryFailure ?? ''} data-startup-tab={startupTab ?? ''}>
+            <button type="button" onClick={() => onSectionChange?.('nutrition')}>Seleziona nutrizione</button>
             <button type="button" onClick={() => onPauseAutoOpen?.('capacity')}>Simula capienza raggiunta</button>
             {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
@@ -174,6 +176,50 @@ describe('shared Kinde session → candidate account entry', () => {
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         expect((await screen.findByTestId('verified-fitness-realm-entry')).getAttribute('data-entry-failure')).toBe('');
         expect(screen.getByTestId('verified-fitness-realm-entry').getAttribute('data-auto-open')).toBe('true');
+    });
+
+    it('uses a neutral loading surface and restores only the same-owner navigation after a trusted foreground check', async () => {
+        const firstIdentity = { ...verified, principal: { ...verified.principal, healthConsentRevision: 1 } };
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(firstIdentity);
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
+        const first = await screen.findByTestId('verified-fitness-realm-entry');
+        fireEvent.click(screen.getByRole('button', { name: 'Seleziona nutrizione' }));
+
+        let finish!: (identity: typeof firstIdentity) => void;
+        vi.mocked(readKindeCandidateIdentity).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeDefined();
+        expect(screen.queryByText('Verifica della sessione…')).toBeNull();
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        await act(async () => { finish(firstIdentity); });
+        const refreshed = await screen.findByTestId('verified-fitness-realm-entry');
+        expect(refreshed).not.toBe(first);
+        expect(refreshed.getAttribute('data-startup-tab')).toBe('nutrition');
+
+        browserWitness.csrf = REPLACEMENT_CSRF;
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...firstIdentity, principal: { ...firstIdentity.principal, uid: B },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            ...confirmed, principal: { ...confirmed.principal, uid: B },
+        });
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect((await screen.findByTestId('verified-fitness-realm-entry')).getAttribute('data-startup-tab')).toBe('');
+    });
+
+    it('does not retain an editor when foreground revalidation loses the session', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
+        await screen.findByTestId('verified-fitness-realm-entry');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        expect(screen.queryByRole('status', { name: 'Caricamento del diario' })).toBeNull();
     });
 
     it('never collects new health consent for a fitness candidate without the withdrawal capability', async () => {

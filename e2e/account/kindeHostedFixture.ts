@@ -69,6 +69,7 @@ export async function withKindeHostedPwa<T>(
         additionalDevice: () => Promise<Page>;
         activeReplicaCount: () => number;
         finishHealthErasure: () => Promise<void>;
+        holdNextSessionProbe: () => { observed: () => boolean; release: () => void };
     }) => Promise<T>,
     { guestTransfer = false, authGateBudget }: { guestTransfer?: boolean; authGateBudget?: number } = {},
 ): Promise<T> {
@@ -84,6 +85,7 @@ export async function withKindeHostedPwa<T>(
     };
     const contexts: BrowserContext[] = [];
     const oauthStatuses: OAuthStatus[] = [];
+    let sessionProbe: { entered: boolean; wait: Promise<void>; release: () => void } | undefined;
     type TlsFixture = Awaited<ReturnType<typeof startHttpsFixture>>;
     let server: TlsFixture | undefined;
     let issuerServer: TlsFixture | undefined;
@@ -123,6 +125,14 @@ export async function withKindeHostedPwa<T>(
                     outgoing.writeHead(200, { 'Content-Type': 'text/css' }).end(client.css);
                     return;
                 }
+            }
+
+            // Delay transport in the local fixture, not authorization or
+            // Playwright routing: the real Worker still evaluates the request.
+            if (url.pathname === '/api/auth/session' && sessionProbe && !sessionProbe.entered) {
+                const probe = sessionProbe;
+                probe.entered = true;
+                await probe.wait;
             }
 
             const headers = new Headers();
@@ -194,6 +204,20 @@ export async function withKindeHostedPwa<T>(
         return await run({
             first, second, tokenExchanges: provider.calls, oauthStatuses,
             additionalDevice: createDevice,
+            holdNextSessionProbe: () => {
+                if (sessionProbe) throw new Error('A session probe is already held');
+                let resume!: () => void;
+                const wait = new Promise<void>(resolve => { resume = resolve; });
+                const probe = {
+                    entered: false, wait,
+                    release: () => {
+                        if (sessionProbe === probe) sessionProbe = undefined;
+                        resume();
+                    },
+                };
+                sessionProbe = probe;
+                return { observed: () => probe.entered, release: probe.release };
+            },
             activeReplicaCount: () => {
                 const row = provider.sqlite.prepare("SELECT COUNT(*) AS count FROM sync_replicas WHERE status='active'").get();
                 if (typeof row?.count !== 'number') throw new Error('D1 active replica count unavailable');
@@ -227,6 +251,7 @@ export async function withKindeHostedPwa<T>(
             },
         });
     } finally {
+        sessionProbe?.release();
         try { await proxy?.close(); }
         finally {
             try { await Promise.all(contexts.map(context => context.close())); }

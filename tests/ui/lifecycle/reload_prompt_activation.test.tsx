@@ -371,9 +371,10 @@ describe('PWA reload activation and data barriers', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
     });
-    const notice = screen.getByText(/Il browser sta impiegando più tempo/i);
-    expect(notice.classList.contains('reload-prompt-progress')).toBe(true);
-    expect(notice.classList.contains('ui-reload-prompt-2')).toBe(false);
+    const progress = screen.getByRole('progressbar', { name: 'Avanzamento delle fasi di aggiornamento' });
+    expect(progress.getAttribute('aria-valuenow')).toBe('50');
+    expect(progress.getAttribute('aria-valuetext')).toBe('2 di 4 fasi completate');
+    expect(screen.queryByText(/Il browser sta impiegando più tempo/i)).toBeNull();
     expect(screen.queryByText(/non confermata/i)).toBeNull();
     const close = screen.getByRole('button', { name: 'Annulla aggiornamento' }) as HTMLButtonElement;
     expect(close.disabled).toBe(false);
@@ -404,12 +405,86 @@ describe('PWA reload activation and data barriers', () => {
     for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Attivazione…'], ['verifying', 'Verifica installazione…']] as const) {
       act(() => progress(phase));
       expect(screen.getByRole('button', { name: 'Aggiorna applicazione' }).textContent).toBe(label);
+      expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50');
       expect(screen.getByRole('button', { name: 'Annulla aggiornamento' })).toHaveProperty('disabled', false);
     }
     await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
     expect(screen.getByRole('button', { name: 'Riprova aggiornamento' }).textContent).toBe('Riprova');
     expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).toHaveProperty('disabled', false);
     expect(screen.getByText('Il browser non ha completato l’aggiornamento.').classList.contains('ui-reload-prompt-2')).toBe(true);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  test('advances only after the actual four milestones and retains completion when navigation is requested', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
+    vi.mocked(useRegisterSW).mockReturnValue({
+      needRefresh: [true, mockSetNeedRefresh],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    });
+    let finishInitial!: () => void;
+    let finishFinal!: () => void;
+    let resolveTarget!: () => void;
+    let activate!: () => void;
+    const initial = new Promise<void>(resolve => { finishInitial = resolve; });
+    const final = new Promise<void>(resolve => { finishFinal = resolve; });
+    const originalPrepare = reloadBarrierModule.prepareForReload;
+    const barrier = vi.spyOn(reloadBarrierModule, 'prepareForReload')
+      .mockImplementationOnce(async () => { await initial; return originalPrepare(); })
+      .mockImplementationOnce(async () => { await final; return originalPrepare(); });
+    vi.mocked(observePublishedRelease).mockImplementationOnce(() => new Promise(resolve => {
+      resolveTarget = () => resolve({ kind: 'available', release: { version: '9.99.0', sha: 'b'.repeat(40) } });
+    }));
+    const assertInstalled = vi.fn();
+    const reloadDocument = vi.fn(() => {
+      expect(assertInstalled).toHaveBeenCalledOnce();
+      expect(barrier).toHaveBeenCalledTimes(2);
+    });
+    vi.mocked(pwaUpdateModule.applyPWAUpdate).mockImplementationOnce((_container, navigate) =>
+      new Promise<void>((resolve, reject) => {
+        activate = () => { void Promise.resolve().then(() => navigate(assertInstalled)).then(resolve, reject); };
+      }));
+    render(<ReloadPrompt reloadDocument={reloadDocument} />);
+    const progress = () => screen.getByRole('progressbar').getAttribute('aria-valuenow');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
+    expect(progress()).toBe('0');
+    await act(async () => { finishInitial(); });
+    expect(progress()).toBe('25');
+    await act(async () => { resolveTarget(); });
+    expect(progress()).toBe('50');
+    await act(async () => { activate(); });
+    expect(progress()).toBe('75');
+    expect(reloadDocument).not.toHaveBeenCalled();
+    await act(async () => { finishFinal(); });
+    expect(progress()).toBe('100');
+    expect(reloadDocument).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Ricarica applicazione' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Chiudi notifica' }));
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  test('does not report 100 percent if the final worker proof or navigation fails', async () => {
+    mockFirebaseAuth.currentUser = null;
+    useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
+    vi.mocked(useRegisterSW).mockReturnValue({
+      needRefresh: [true, mockSetNeedRefresh],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    });
+    const reloadDocument = vi.fn(() => { throw new Error('Ricaricamento non riuscito'); });
+    vi.mocked(pwaUpdateModule.applyPWAUpdate)
+      .mockImplementationOnce(async (_container, navigate) => { await navigate(() => { throw new Error('Worker sostituito'); }); })
+      .mockImplementationOnce(async (_container, navigate) => { await navigate(() => {}); });
+    render(<ReloadPrompt reloadDocument={reloadDocument} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
+    expect(screen.getByText('Worker sostituito')).toBeDefined();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(reloadDocument).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Riprova aggiornamento' })); });
+    expect(screen.getByText('Ricaricamento non riuscito')).toBeDefined();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(reloadDocument).toHaveBeenCalledOnce();
   });
 
   test('revalidates local data immediately before navigating after activation', async () => {

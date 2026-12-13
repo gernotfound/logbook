@@ -27,7 +27,7 @@ async function signOutFromArchive(page: Page) {
 
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject, holdNextSessionProbe }) => {
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
         await expect(first.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
         expect(sessions()).toBe(0);
@@ -71,6 +71,20 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
+        // Hold the real session probe briefly, not its response or the
+        // authorization result. The public UI must expose only neutral loading.
+        const probe = holdNextSessionProbe();
+        try {
+            await second.evaluate(() => window.dispatchEvent(new Event('focus')));
+            await expect.poll(probe.observed).toBe(true);
+            await expect(second.getByRole('status', { name: 'Caricamento del diario' })).toBeVisible();
+            await expect(second.locator('#auth-overlay')).toHaveCSS('position', 'static');
+            await expect(second.getByRole('heading', { name: 'Il tuo account' })).not.toBeVisible();
+            await expect(nav).toHaveCount(0);
+        } finally { probe.release(); }
+        await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
+        await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
+        expect(tokenExchanges()).toBe(2);
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('185');
         expect(receipts()).toBe(2);
