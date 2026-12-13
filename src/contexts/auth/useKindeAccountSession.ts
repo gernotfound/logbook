@@ -217,6 +217,10 @@ export function useKindeAccountSession({
             });
         };
         const enqueue = (storage: boolean) => {
+            // An ordinary focus during a protected account action is already
+            // covered by that action's trusted observation. Queue only a
+            // stronger invalidation or a replaced cookie across the lock.
+            if (busyRef.current && !storage && observed.current?.stillCurrent()) return;
             pending = { generation: generation.current,
                 storage: storage || (pending?.generation === generation.current && pending.storage) };
             flush();
@@ -231,7 +235,7 @@ export function useKindeAccountSession({
             else flush();
         }, COOKIE_CHECK_MS);
         const onPageShow = (event: PageTransitionEvent) => {
-            if (event.persisted) scheduleRecheck();
+            if (event.persisted) enqueue(true);
         };
         const onVisibility = () => {
             if (document.visibilityState !== 'hidden') scheduleRecheck();

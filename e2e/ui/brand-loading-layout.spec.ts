@@ -71,7 +71,19 @@ for (const scenario of cases) {
     // Finish a real first document without the app entry so WebKit can paint
     // and capture it. Only this request is aborted: HTML, theme script, CSS and
     // artwork remain real. The next document loads the real app normally.
-    await page.route('**/assets/index-*.js', async route => {
+    // The alternate PWA upgrade build names its HTML entry "app", while
+    // the ordinary build uses "index". Resolve the served HTML instead of
+    // coupling the test to either bundler-generated name.
+    const htmlResponse = await page.request.get('/', { maxRedirects: 0 });
+    expect(htmlResponse.status()).toBe(200);
+    const moduleScripts = [...(await htmlResponse.text()).matchAll(/<script\b[^>]*>/gi)]
+      .map(match => match[0])
+      .filter(tag => /\btype=["']module["']/i.test(tag));
+    expect(moduleScripts).toHaveLength(1);
+    const entrySource = /\bsrc=["']([^"']+)["']/i.exec(moduleScripts[0])?.[1];
+    expect(entrySource).toMatch(/^\/assets\/[A-Za-z0-9._-]+\.js$/);
+    const entryUrl = new URL(entrySource!, htmlResponse.url()).href;
+    await page.route(entryUrl, async route => {
       entryBlocked = true;
       await route.abort('blockedbyclient');
     });
@@ -111,7 +123,7 @@ for (const scenario of cases) {
         expect(bootstrap.timing).toBe('linear');
       }
       await testInfo.attach('bootstrap-loader', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
-      await page.unroute('**/assets/index-*.js');
+      await page.unroute(entryUrl);
       await page.reload();
 
       await page.getByRole('button', { name: 'Continua senza account' }).click();

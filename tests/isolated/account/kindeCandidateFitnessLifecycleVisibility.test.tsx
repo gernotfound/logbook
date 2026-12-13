@@ -60,12 +60,12 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await act(async () => { await result.current.open(); });
         const witness = result.current.captureEditWitness();
         act(() => { window.dispatchEvent(new StorageEvent('storage', {
-            key: 'logbook:appearance:v1', newValue: 'dark', storageArea: localStorage,
+            key: 'logbook:appearance:v1', newValue: 'dark',
         })); });
         expect(result.current.state.phase).toBe('ready');
         expect(witness?.isCurrent()).toBe(true);
         expect(fake.close).not.toHaveBeenCalled();
-        act(() => { window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: localStorage })); });
+        act(() => { window.dispatchEvent(new StorageEvent('storage', { key: null })); });
         expect(result.current.state.phase).toBe('suspended');
         expect(result.current.captureEditWitness()).toBeNull();
         expect(witness?.isCurrent()).toBe(false);
