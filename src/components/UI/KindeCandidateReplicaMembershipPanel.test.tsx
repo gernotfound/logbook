@@ -96,6 +96,21 @@ describe('candidate-only replica registry presentation', () => {
         expect(retireKindeCandidateReplica).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps retired registrations out of the ordinary removal list without exposing technical identifiers', async () => {
+        const observed = { ...registry, control: { ...registry.control, replicas: {
+            ...registry.control.replicas,
+            s03: { ...registry.control.replicas.s04, status: 'retired' as const, replicaId: 'old-replica' },
+        } } };
+        const session = {
+            busy: false, inspectCandidateReplicas: vi.fn().mockResolvedValue(observed),
+        } as unknown as KindeReplicaRegistrySession;
+        render(<KindeCandidateReplicaRegistryPanel session={session} entryRecovery />);
+        await screen.findByRole('button', { name: 'Rimuovi registrazione s04' });
+        expect(screen.queryByText('Registrazione s03')).toBeNull();
+        expect(screen.queryByText('old-replica')).toBeNull();
+        expect(screen.getByText('1 registrazione attiva')).toBeTruthy();
+    });
+
     it('notifies entry recovery once only after the verified retirement and account work have settled', async () => {
         let finish!: (value: 'retired') => void;
         const manage = vi.fn(() => new Promise<'retired'>(resolve => { finish = resolve; }));
@@ -106,9 +121,13 @@ describe('candidate-only replica registry presentation', () => {
         const notify = vi.fn();
         const props = { session, entryRecovery: true, onRetirementVerified: notify };
         const { rerender } = render(<KindeCandidateReplicaRegistryPanel {...props} />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Prepara ritiro replica s04' }));
-        fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler ritirare/ }));
-        fireEvent.click(screen.getByRole('button', { name: 'Conferma ritiro replica s04' }));
+        const remove = await screen.findByRole('button', { name: 'Rimuovi registrazione s04' });
+        expect(screen.queryByText('replica-05')).toBeNull();
+        const advanced = screen.getByText('Altre opzioni di recupero').closest('details');
+        expect(advanced?.open).toBe(false);
+        fireEvent.click(remove);
+        fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler rimuovere/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Conferma rimozione s04' }));
         rerender(<KindeCandidateReplicaRegistryPanel {...props} session={{ ...session, busy: true }} />);
         await act(async () => { finish('retired'); });
         expect(notify).not.toHaveBeenCalled();
@@ -132,9 +151,9 @@ describe('candidate-only replica registry presentation', () => {
             } as unknown as KindeReplicaRegistrySession;
             const notify = vi.fn();
             render(<KindeCandidateReplicaRegistryPanel session={session} entryRecovery onRetirementVerified={notify} />);
-            fireEvent.click(await screen.findByRole('button', { name: 'Prepara ritiro replica s04' }));
-            fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler ritirare/ }));
-            fireEvent.click(screen.getByRole('button', { name: 'Conferma ritiro replica s04' }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Rimuovi registrazione s04' }));
+            fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler rimuovere/ }));
+            fireEvent.click(screen.getByRole('button', { name: 'Conferma rimozione s04' }));
             await screen.findByText(outcome === 'lost-response'
                 ? /La richiesta potrebbe essere già stata salvata o inviata/ : /Ritiro ancora da riconciliare/);
             expect(notify).not.toHaveBeenCalled();

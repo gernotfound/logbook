@@ -53,21 +53,23 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
         });
         return () => { cancelled = true; };
     }, [maintenance, entryRecovery, onRetirementVerified, session.busy]);
+    const visibleEntries = entryRecovery ? entries.filter(([, entry]) => entry.status === 'active') : entries;
     const registry = <>
             {state.kind === 'loading' && <p role="status">Lettura del registro in corso…</p>}
             {state.kind === 'unavailable' && <p role="alert">Registro non verificabile in questa sessione. Nessuna replica o dato locale è stato modificato.</p>}
             {state.kind === 'observed' && (
                 <div>
-                    <p role="status">{active} {active === 1 ? 'replica contrassegnata attiva' : 'repliche contrassegnate attive'} nel registro, su {entries.length} {entries.length === 1 ? 'registrazione' : 'registrazioni'}.</p>
-                    {entries.length === 0
-                        ? <p>Il registro verificato non contiene ancora repliche.</p>
+                    <p role="status">{entryRecovery ? `${active} ${active === 1 ? 'registrazione attiva' : 'registrazioni attive'}`
+                        : `${active} ${active === 1 ? 'replica contrassegnata attiva' : 'repliche contrassegnate attive'} nel registro, su ${entries.length} ${entries.length === 1 ? 'registrazione' : 'registrazioni'}.`}</p>
+                    {visibleEntries.length === 0
+                        ? <p>{entryRecovery ? 'Nessuna registrazione attiva nel registro. Riprova ad aprire il diario.' : 'Il registro verificato non contiene ancora repliche.'}</p>
                         : <ol className="kinde-replica-registry__list">
-                            {entries.map(([slot, entry]) => (
+                            {visibleEntries.map(([slot, entry]) => (
                                 <li key={slot + ':' + entry.generation}>
-                                    <strong>Replica {slot} · generazione {entry.generation}</strong>
-                                    <span>Stato nel registro: {entry.status === 'active' ? 'attiva' : 'ritirata'}</span>
-                                    <span>Ultimo checkpoint: {dateText(entry.checkpointAtMs)}</span>
-                                    <span>Scadenza registrata: {dateText(entry.leaseUntilMs)}</span>
+                                    <strong>{entryRecovery ? `Registrazione ${slot}` : `Replica ${slot} · generazione ${entry.generation}`}</strong>
+                                    {!entryRecovery && <span>Stato nel registro: {entry.status === 'active' ? 'attiva' : 'ritirata'}</span>}
+                                    <span>{entryRecovery ? 'Ultimo aggiornamento registrato: ' : 'Ultimo checkpoint: '}{dateText(entry.checkpointAtMs)}</span>
+                                    {!entryRecovery && <span>Scadenza registrata: {dateText(entry.leaseUntilMs)}</span>}
                                     {entry.status === 'active' && <button className="btn" type="button"
                                         disabled={disabled}
                                         onClick={() => {
@@ -75,42 +77,36 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
                                                 lastSeq: entry.lastSeq, checkpointAtMs: entry.checkpointAtMs,
                                                 leaseUntilMs: entry.leaseUntilMs });
                                             setConfirmed(false);
-                                        }}>Prepara ritiro replica {slot}</button>}
+                                        }}>{entryRecovery ? 'Rimuovi registrazione' : 'Prepara ritiro replica'} {slot}</button>}
                                     {selected?.slot === slot && selected.replicaId === entry.replicaId
                                         && selected.generation === entry.generation && <div className="kinde-replica-registry__confirmation">
-                                            <p><strong>Attenzione:</strong> ritirare la replica {slot} può impedire di recuperare modifiche rimaste soltanto offline su quel dispositivo. Non è un logout, una cancellazione dell’account o una prova che il dispositivo sia online. Verifica prima le copie locali. Se questo browser ha una prima registrazione in sospeso, la richiesta sarà annullata solo dopo la verifica del server, senza cancellare il journal locale.</p>
+                                            {entryRecovery ? <p><strong>Attenzione:</strong> prima di rimuovere questa registrazione, assicurati che le modifiche rimaste offline sull’altro dispositivo siano sincronizzate: potresti non riuscire a recuperarle. L’account e i dati già sincronizzati restano. Se questo browser ha una registrazione in sospeso, sarà annullata solo dopo verifica, senza cancellare i dati locali.</p>
+                                                : <p><strong>Attenzione:</strong> ritirare la replica {slot} può impedire di recuperare modifiche rimaste soltanto offline su quel dispositivo. Non è un logout, una cancellazione dell’account o una prova che il dispositivo sia online. Verifica prima le copie locali. Se questo browser ha una prima registrazione in sospeso, la richiesta sarà annullata solo dopo la verifica del server, senza cancellare il journal locale.</p>}
                                             <label><input type="checkbox" checked={confirmed}
                                                 disabled={disabled}
-                                                onChange={event => setConfirmed(event.target.checked)} /> Confermo di voler ritirare questa replica tecnica e di accettare il rischio di perdita delle modifiche offline non sincronizzate.</label>
+                                                onChange={event => setConfirmed(event.target.checked)} /> {entryRecovery ? 'Confermo di voler rimuovere questa registrazione e accetto il rischio di perdere modifiche offline non sincronizzate.' : 'Confermo di voler ritirare questa replica tecnica e di accettare il rischio di perdita delle modifiche offline non sincronizzate.'}</label>
                                             <button className="btn btn-primary" type="button"
                                                 disabled={!confirmed || disabled}
-                                                onClick={() => manage(selected)}>Conferma ritiro replica {slot}</button>
+                                                onClick={() => manage(selected)}>{entryRecovery ? 'Conferma rimozione' : 'Conferma ritiro replica'} {slot}</button>
                                             <button className="btn" type="button"
                                                 disabled={disabled}
                                                 onClick={() => { setSelected(null); setConfirmed(false); }}>Annulla selezione</button>
                                         </div>}
-                                    <details>
+                                    {!entryRecovery && <details>
                                         <summary className="disclosure-summary">Identificativo tecnico e sequenza</summary>
                                         <code>{entry.replicaId}</code>
                                         <span>Sequenza confermata: {entry.lastSeq}</span>
-                                    </details>
+                                    </details>}
                                 </li>
                             ))}
                         </ol>}
-                    <p>Lo stato del registro non dimostra che un dispositivo sia online o che tutte le modifiche offline siano state inviate. Il ritiro richiede la tua conferma e una verifica del server; non elimina le modifiche conservate sul dispositivo.</p>
+                    <p>{entryRecovery ? 'Lo stato registrato non indica se il dispositivo è online o se la registrazione è ancora valida.'
+                        : 'Lo stato del registro non dimostra che un dispositivo sia online o che tutte le modifiche offline siano state inviate. Il ritiro richiede la tua conferma e una verifica del server; non elimina le modifiche conservate sul dispositivo.'}</p>
                 </div>
             )}
     </>;
 
-    return (
-        <section className="kinde-replica-registry" aria-label="Registro repliche account">
-            <h2>{entryRecovery ? 'Registrazioni di sincronizzazione' : 'Sincronizzazione e recupero'}</h2>
-            <p>Controlla le registrazioni di sincronizzazione e recupera le modifiche rimaste sul dispositivo. Una registrazione non identifica necessariamente un singolo telefono o computer.</p>
-            <button type="button" className="btn" onClick={inspect}
-                disabled={disabled}>
-                {state.kind === 'loading' ? 'Verifica in corso…' : 'Consulta il registro'}
-            </button>
-            {entryRecovery && registry}
+    const advanced = <>
             <button type="button" className="btn" onClick={() => manage()}
                 disabled={disabled}>
                 Verifica una richiesta di ritiro in sospeso
@@ -249,11 +245,26 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
             {cancelOutcome === 'committed' && <p role="alert">La richiesta originale risulta già eseguita: l’annullamento non la ripristina. Procedi con il recupero della registrazione o del ritiro, senza crearne un’altra.</p>}
             {cancelOutcome === 'pending' && <p role="alert">Annullamento non ancora riconciliato. La decisione e la richiesta originali rimangono sigillate; esamina di nuovo la stessa richiesta.</p>}
             {cancelOutcome === 'unknown' && <p role="alert">Esito dell’annullamento sconosciuto. Non presumere successo: riesamina la richiesta locale prima di altre operazioni.</p>}
+        </>;
+    return (
+        <section className="kinde-replica-registry" aria-label="Registro repliche account">
+            <h2>{entryRecovery ? 'Registrazioni di sincronizzazione' : 'Sincronizzazione e recupero'}</h2>
+            {!entryRecovery && <p>Controlla le registrazioni di sincronizzazione e recupera le modifiche rimaste sul dispositivo. Una registrazione non identifica necessariamente un singolo telefono o computer.</p>}
+            <button type="button" className="btn" onClick={inspect} disabled={disabled}>
+                {state.kind === 'loading' ? 'Verifica in corso…' : entryRecovery ? 'Aggiorna elenco' : 'Consulta il registro'}
+            </button>
+            {entryRecovery && registry}
+            {entryRecovery ? <details className="kinde-replica-registry__confirmation">
+                <summary className="disclosure-summary">Altre opzioni di recupero</summary>
+                {advanced}
+            </details> : advanced}
             {maintenance === 'working' && <p role="status">Verifica del ritiro e delle ricevute in corso…</p>}
             {maintenance === 'retired' && <p role="status">Il ritiro è stato verificato sul registro. Consulta nuovamente il registro prima di altre operazioni; gli eventuali dati rimasti offline sull’altra replica non sono stati recuperati.</p>}
             {maintenance === 'none' && <p role="status">Nessuna richiesta di ritiro cifrata in sospeso in questo archivio locale.</p>}
             {maintenance === 'pending' && <p role="alert">Ritiro ancora da riconciliare: l’operazione e il journal locale sono conservati. Non ripetere la selezione; usa la verifica della richiesta in sospeso.</p>}
             {maintenance === 'unknown' && <p role="alert">Esito del ritiro non verificabile. La richiesta potrebbe essere già stata salvata o inviata: controlla la richiesta in sospeso prima di scegliere un’altra replica.</p>}
+            {entryRecovery && (maintenance === 'pending' || maintenance === 'unknown') &&
+                <button type="button" className="btn" disabled={disabled} onClick={() => manage()}>Verifica la rimozione in sospeso</button>}
             {!entryRecovery && registry}
         </section>
     );

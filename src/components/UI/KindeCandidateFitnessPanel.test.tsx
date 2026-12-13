@@ -2,11 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
-import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
 import { CloudReplicaCapacityError } from '../../lib/sync/cloudReplicaTransport';
 
-vi.mock('../../contexts/auth/useKindeCandidateFitnessLifecycle', () => ({
+vi.mock(import('../../contexts/auth/useKindeCandidateFitnessLifecycle'), async importOriginal => ({
+    ...await importOriginal(),
     useKindeCandidateFitnessLifecycle: vi.fn(),
 }));
 vi.mock('./KindeCandidateReplicaRegistryPanel', () => ({
@@ -350,6 +351,75 @@ describe('Kinde account navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Riapri il diario' }));
         expect(open).toHaveBeenCalledTimes(2);
         expect(screen.queryByText('Registro account verificabile')).toBeNull();
+    });
+
+    it('restores capacity recovery after the previous fitness generation was unmounted without replaying a claim', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new CloudReplicaCapacityError());
+        const pause = vi.fn();
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        const first = render(<KindeCandidateFitnessPanel {...props} />);
+        await screen.findByText(/limite di cinque registrazioni/);
+        expect(pause).toHaveBeenCalledWith('capacity');
+        first.unmount();
+        render(<KindeCandidateFitnessPanel {...props} autoOpenDiary={false} initialEntryFailure="capacity" />);
+        expect(screen.getByText('Registro account verificabile')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        await act(async () => {});
+        expect(open).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('navigation')).toBeNull();
+    });
+
+    it('does not suspend an in-flight readiness again on repeated retry clicks', async () => {
+        setRealmState({ phase: 'closed' });
+        let finish!: () => void;
+        open.mockRejectedValueOnce(new CloudReplicaCapacityError())
+            .mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} autoOpenDiary />);
+        await screen.findByText(/limite di cinque registrazioni/);
+        const retry = screen.getByRole('button', { name: 'Riapri il diario' });
+        act(() => {
+            retry.click();
+            retry.click();
+        });
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(suspend).toHaveBeenCalledOnce();
+        await act(async () => { finish(); });
+    });
+
+    it('retains a real archive failure even if its realm closes before a status render', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new Error('archive unavailable'));
+        const pause = vi.fn();
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }}
+            autoOpenDiary onPauseAutoOpen={pause} />);
+        await screen.findByText(/Impossibile verificare l’archivio/);
+        expect(pause).toHaveBeenCalledWith('archive');
+    });
+
+    it('does not carry an interrupted observation into the next trusted session', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new KindeCandidateFitnessInterruptedError());
+        const pause = vi.fn();
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }}
+            autoOpenDiary onPauseAutoOpen={pause} />);
+        await screen.findByText(/Impossibile verificare l’archivio/);
+        expect(pause).not.toHaveBeenCalled();
+        expect(open).toHaveBeenCalledOnce();
+    });
+
+    it('starts ordinary readiness when the connection returns without a manual action', async () => {
+        setRealmState({ phase: 'closed' });
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        try {
+            render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} autoOpenDiary />);
+            await act(async () => {});
+            expect(open).not.toHaveBeenCalled();
+            expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+            online.mockReturnValue(true);
+            await act(async () => { window.dispatchEvent(new Event('online')); });
+            await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        } finally { online.mockRestore(); }
     });
 
     it('automatically requests fresh readiness after a verified retirement without exposing an unverified Home', async () => {
