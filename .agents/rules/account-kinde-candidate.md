@@ -650,7 +650,7 @@ le bozze device restano limitate al loro editor già autorizzato. Il confronto
 richiede nuova prova primaria, control, ADK, ciphertext e prova finale;
 solo l'identità integrale dell'archivio rinnova il permesso nella stessa
 generazione senza rimontare la UI. Differenza, prova non valida o scadenza
-chiude il realm; il percorso bloccante non conserva editor né grant.  L'osservatore sessione accoda la riverifica anche per storage
+chiude il realm; il percorso bloccante non conserva editor né grant. L'osservatore sessione accoda la riverifica anche per storage
 cross-tab, senza interrompere un'azione account già protetta dal lock;
 eventi durante una lettura sono accorpati, salvo storage successivo
 all'inizio della lettura. Il solo cambio di preferenza estetica
@@ -672,6 +672,16 @@ classifica la continuità con una sola richiesta. Un diverso stato valido
 richiede l'osservatore completo di identità/diritti; errori di trasporto,
 risposte malformate e 429 non concedono accesso né provocano retry automatici.
 La nuova generazione, quando necessaria, invalida comunque realm, editor e permessi precedenti.
+La sola seduta effettivamente iniziata e già presente nell'archivio verificato
+può riprendere automaticamente dopo sospensione involontaria del documento.
+Un hint RAM monouso contiene soltanto il ciphertext esatto della bozza device,
+UID/epoch/revisione e confronto dell'incarnazione CSRF, senza editor o grant.
+Dopo nuova readiness, il nuovo editor acquisisce il lock esclusivo e autentica
+la bozza, confronta il ciphertext e la base cloud esatta; non scrive, non ripete
+l'avvio e non adotta una bozza cambiata. Chiusura volontaria, commit ambiguo,
+revoca, cambio sessione e incompatibilità eliminano l'hint o impediscono la
+ripresa. Reload del documento, bozza preparatoria o conflitti richiedono
+recupero esplicito; preservare tutte le copie.
 Una singola evidenza volatile di hydration può attraversare la generazione UI,
 non i dati in chiaro o le chiavi. La riapertura richiede nuovo consenso con
 deadline, vault riaperto e mirror verificato, identico ciphertext autenticato,

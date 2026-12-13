@@ -118,7 +118,7 @@ export function useKindeCandidateFitnessLifecycle({
         const retainOrdinaryForeground = () => !!continuity && !!registerForegroundContinuity
             && !busy.current && realm.current?.retainForeground() === true;
         const onVisibility = () => {
-            if (document.visibilityState === 'hidden' || (continuity && registerForegroundContinuity && realm.current)) {
+            if (document.visibilityState === 'hidden' || (continuity && typeof registerForegroundContinuity === 'function' && realm.current)) {
                 if (!retainOrdinaryForeground()) onSuspend();
             }
         };
