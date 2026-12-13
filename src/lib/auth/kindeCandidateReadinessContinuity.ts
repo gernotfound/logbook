@@ -68,8 +68,8 @@ export async function revalidateKindeArchiveProof<T>(
         if (!scoped()) throw new KindeCandidateBoundaryError();
         if (access.recoveryGeneration !== proof.recoveryGeneration
             || !equal(access.legalConsent, local.data.legalConsent)) return null;
-        const latest = await observeLocalArchive(owner);
         const latestCatalog = await getCachedCatalog();
+        const latest = await observeLocalArchive(owner);
         if (!scoped()) throw new KindeCandidateBoundaryError();
         if (!latest || !sameArchiveProof(proof, latest) || !equal(latest.local, local) || latestCatalog !== catalog
             || !isKindeSessionDeadlineCurrent(access.sessionDeadline, replica.leaseUntilMs)) return null;
