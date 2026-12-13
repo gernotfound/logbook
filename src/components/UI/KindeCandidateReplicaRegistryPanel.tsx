@@ -10,7 +10,11 @@ function dateText(milliseconds: number): string {
 }
 
 /** Candidate-only read surface: never infers a physical device from a slot. */
-export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = false }: { session: KindeReplicaRegistrySession; entryRecovery?: boolean }) {
+export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = false, onRetirementVerified }: {
+    session: KindeReplicaRegistrySession;
+    entryRecovery?: boolean;
+    onRetirementVerified?: () => void;
+}) {
     const {
         state, selected, setSelected, confirmed, setConfirmed, maintenance,
         pendingState, setPendingState, cancelConfirmed, setCancelConfirmed, cancelOutcome,
@@ -32,6 +36,23 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
         });
         return () => { cancelled = true; };
     }, [entryRecovery, session.busy, inspect]);
+    const retirementNotified = useRef(false);
+    useEffect(() => {
+        if (maintenance !== 'retired') {
+            retirementNotified.current = false;
+            return;
+        }
+        if (!entryRecovery || !onRetirementVerified || session.busy || retirementNotified.current) return;
+        let cancelled = false;
+        // The account action lock and the realm's enabled fence must have
+        // settled before the parent requests another guarded readiness.
+        queueMicrotask(() => {
+            if (cancelled || retirementNotified.current) return;
+            retirementNotified.current = true;
+            onRetirementVerified();
+        });
+        return () => { cancelled = true; };
+    }, [maintenance, entryRecovery, onRetirementVerified, session.busy]);
     const registry = <>
             {state.kind === 'loading' && <p role="status">Lettura del registro in corso…</p>}
             {state.kind === 'unavailable' && <p role="alert">Registro non verificabile in questa sessione. Nessuna replica o dato locale è stato modificato.</p>}

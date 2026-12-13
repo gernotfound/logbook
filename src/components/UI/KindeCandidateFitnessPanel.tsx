@@ -4,6 +4,7 @@ import { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeC
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import { CloudReplicaCapacityError, CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import { KindeCandidateReplicaRegistryPanel } from './KindeCandidateReplicaRegistryPanel';
+import BrandLoadingScreen from './BrandLoadingScreen';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
 import { KindeCandidateBiometry } from '../Data/KindeCandidateBiometry';
 import { KindeCandidateMeasurementTabs } from '../Data/KindeCandidateMeasurements';
@@ -56,6 +57,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
     const [failed, setFailed] = useState<false | 'capacity' | 'rate-limited' | 'archive'>(false);
     const [showReplicaRecovery, setShowReplicaRecovery] = useState(false);
+    const [resumeAfterRetirement, setResumeAfterRetirement] = useState(false);
     const attempted = useRef(false);
     const [openingAttempted, setOpeningAttempted] = useState(false);
     const [section, setSection] = useState<Section>(() => isSection(startupTab) ? startupTab : 'home');
@@ -177,7 +179,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         setSettingsOpen(false);
         realm.suspend();
     };
-    const retryDiary = () => {
+    const retryDiary = useCallback(() => {
+        setResumeAfterRetirement(false);
         attempted.current = true;
         setOpeningAttempted(true);
         onResumeAutoOpen?.();
@@ -185,17 +188,56 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         // readiness, not a second invocation of the original DomainOperation.
         realm.suspend();
         run(realm.open);
+    }, [onResumeAutoOpen, realm.suspend, realm.open, run]);
+
+    const retirementVerified = () => {
+        // Only a verified retirement (or its verified supersession) reaches
+        // here. Re-enable the ordinary entry even if a foreground session
+        // recheck remounts this panel before it can request readiness.
+        setResumeAfterRetirement(true);
+        onResumeAutoOpen?.();
     };
-    const startingAutomatically = autoOpenDiary && !openingAttempted && !session.busy
+    useEffect(() => {
+        if (!resumeAfterRetirement || !showReplicaRecovery || session.busy) return;
+        let cancelled = false;
+        let launched = false;
+        const eligible = () => !cancelled && !launched && navigator.onLine
+            && document.visibilityState !== 'hidden';
+        const resume = () => {
+            if (!eligible()) return;
+            queueMicrotask(() => {
+                if (!eligible()) return;
+                launched = true;
+                retryDiary();
+            });
+        };
+        resume();
+        window.addEventListener('online', resume);
+        document.addEventListener('visibilitychange', resume);
+        return () => {
+            cancelled = true;
+            window.removeEventListener('online', resume);
+            document.removeEventListener('visibilitychange', resume);
+        };
+    }, [resumeAfterRetirement, showReplicaRecovery, session.busy, retryDiary]);
+
+    const startingAutomatically = autoOpenDiary && !openingAttempted
         && navigator.onLine && document.visibilityState !== 'hidden';
 
     // Keep recovery mounted across session.busy: registry actions suspend the
     // realm, but their verified result must survive until the user can retry.
+    if (showReplicaRecovery && resumeAfterRetirement) return (
+        <section aria-label="Accesso al diario">
+            {navigator.onLine
+                ? <BrandLoadingScreen variant="content" label="Apertura del diario in corso" />
+                : <p role="status">Registrazione ritirata. Il diario si aprirà quando tornerà la connessione.</p>}
+        </section>
+    );
     if (showReplicaRecovery) return (
         <section aria-label="Accesso al diario">
             {failed === 'capacity' ? <p role="alert">Hai raggiunto il limite di cinque registrazioni di sincronizzazione del tuo account. Rimuovi una registrazione che non utilizzi più per accedere da questo browser.</p>
                 : <p>Controlla le registrazioni del tuo account. Un archivio non verificato non dimostra che il limite sia stato raggiunto.</p>}
-            <KindeCandidateReplicaRegistryPanel session={session} entryRecovery />
+            <KindeCandidateReplicaRegistryPanel session={session} entryRecovery onRetirementVerified={retirementVerified} />
             <button type="button" className="btn btn-primary" disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>
             <button type="button" className="btn" disabled={session.busy} onClick={() => {
                 setShowReplicaRecovery(false);
@@ -211,7 +253,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             className={appVisible ? 'kinde-candidate-app' : undefined} aria-label="Archivio account cifrato">
             {phase === 'closed' ? (
                 !showSettings && <div className="account-diary-entry">
-                    {startingAutomatically ? <p role="status">Apertura del diario in corso…</p> : <>
+                    {startingAutomatically ? <BrandLoadingScreen variant="content" label="Apertura del diario in corso" /> : <>
                         <p>Apri il diario per consultare i tuoi dati e registrare i progressi.</p>
                         <button type="button" className="btn btn-primary" disabled={session.busy}
                             onClick={openDiary}>Apri archivio account</button>
@@ -221,7 +263,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                 </div>
             ) : (
                 <>
-                    {phase === 'opening' && <p role="status">Verifica dell’archivio in corso…</p>}
+                    {phase === 'opening' && <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />}
                     {phase === 'recheck-required' && (
                         <button type="button" className="btn btn-primary" onClick={() => run(realm.recheck)}>
                             Verifica salvataggio

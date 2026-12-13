@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { browserWitness, principal, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
+import { KindeCandidateReplicaRegistryPanel } from './KindeCandidateReplicaRegistryPanel';
+import type { KindeReplicaRegistrySession } from './useKindeReplicaRegistryPanelController';
 import { inspectKindeCandidateReplicaRegistry } from '../../lib/sync/kindeCandidateReplicaRegistry';
 import { retireKindeCandidateReplica, recoverKindeCandidateReplicaRetirement } from '../../lib/sync/kindeCandidateReplicaRetirementBridge';
 import { inspectKindeCandidatePendingReplicaMutation, cancelKindeCandidatePendingReplicaMutation } from '../../lib/sync/kindeCandidateReplicaCancellationBridge';
@@ -93,6 +95,52 @@ describe('candidate-only replica registry presentation', () => {
         expect(recoverKindeCandidateReplicaRetirement).toHaveBeenCalledTimes(1);
         expect(retireKindeCandidateReplica).toHaveBeenCalledTimes(1);
     });
+
+    it('notifies entry recovery once only after the verified retirement and account work have settled', async () => {
+        let finish!: (value: 'retired') => void;
+        const manage = vi.fn(() => new Promise<'retired'>(resolve => { finish = resolve; }));
+        const session = {
+            busy: false, inspectCandidateReplicas: vi.fn().mockResolvedValue(registry),
+            manageCandidateReplicaRetirement: manage,
+        } as unknown as KindeReplicaRegistrySession;
+        const notify = vi.fn();
+        const props = { session, entryRecovery: true, onRetirementVerified: notify };
+        const { rerender } = render(<KindeCandidateReplicaRegistryPanel {...props} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Prepara ritiro replica s04' }));
+        fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler ritirare/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Conferma ritiro replica s04' }));
+        rerender(<KindeCandidateReplicaRegistryPanel {...props} session={{ ...session, busy: true }} />);
+        await act(async () => { finish('retired'); });
+        expect(notify).not.toHaveBeenCalled();
+        rerender(<KindeCandidateReplicaRegistryPanel {...props} />);
+        await waitFor(() => expect(notify).toHaveBeenCalledOnce());
+        rerender(<KindeCandidateReplicaRegistryPanel {...props} />);
+        await act(async () => {});
+        expect(notify).toHaveBeenCalledOnce();
+        expect(manage).toHaveBeenCalledOnce();
+    });
+
+    it.each(['reconciliation-required', 'retry-staged', 'lost-response'] as const)(
+        'does not resume entry after an unverified retirement (%s)', async outcome => {
+            const manage = vi.fn(async () => {
+                if (outcome === 'lost-response') throw new Error('lost response');
+                return outcome;
+            });
+            const session = {
+                busy: false, inspectCandidateReplicas: vi.fn().mockResolvedValue(registry),
+                manageCandidateReplicaRetirement: manage,
+            } as unknown as KindeReplicaRegistrySession;
+            const notify = vi.fn();
+            render(<KindeCandidateReplicaRegistryPanel session={session} entryRecovery onRetirementVerified={notify} />);
+            fireEvent.click(await screen.findByRole('button', { name: 'Prepara ritiro replica s04' }));
+            fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler ritirare/ }));
+            fireEvent.click(screen.getByRole('button', { name: 'Conferma ritiro replica s04' }));
+            await screen.findByText(outcome === 'lost-response'
+                ? /La richiesta potrebbe essere già stata salvata o inviata/ : /Ritiro ancora da riconciliare/);
+            expect(notify).not.toHaveBeenCalled();
+            expect(manage).toHaveBeenCalledOnce();
+        },
+    );
 
     it('inspects the sealed claim before requiring confirmation of its exact mutation ID', async () => {
         authenticated();
