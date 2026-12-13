@@ -118,7 +118,9 @@ export function useKindeCandidateFitnessLifecycle({
         const retainOrdinaryForeground = () => !!continuity && !!registerForegroundContinuity
             && !busy.current && realm.current?.retainForeground() === true;
         const onVisibility = () => {
-            if (!retainOrdinaryForeground()) onSuspend();
+            if (document.visibilityState === 'hidden' || (continuity && registerForegroundContinuity && realm.current)) {
+                if (!retainOrdinaryForeground()) onSuspend();
+            }
         };
         const onPageHide = (event: PageTransitionEvent) => {
             // Commit removal of the fitness UI before the document is frozen,

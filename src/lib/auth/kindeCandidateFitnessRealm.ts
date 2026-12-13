@@ -1,4 +1,5 @@
 import equal from 'fast-deep-equal';
+import { CloudReplicaTransportError } from '../sync/cloudReplicaTransport';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, type KindeCandidateAccess } from './kindeCandidateClient';
 import { withKindeCandidateLocalReadiness } from './kindeCandidateLocalReadiness';
 import { revalidateKindeArchiveProof } from './kindeCandidateReadinessContinuity';
@@ -101,6 +102,7 @@ export async function openKindeCandidateFitnessRealm({
     let busy = false;
     let visible: KindeCandidateFitnessSnapshot | null = null;
     let offlineJournal: ReturnType<typeof createKindeCandidateOfflineJournal> = null;
+    let foregroundRenewedJournal: ReturnType<typeof createKindeCandidateOfflineJournal> = null;
     let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
     let exerciseDraft: KindeCatalogDraftController<KindeExerciseDraft> | null = null;
     let measurementDraft: KindeCatalogDraftController<KindeMeasurementDraft> | null = null;
@@ -209,6 +211,7 @@ export async function openKindeCandidateFitnessRealm({
         readiness = localReadiness;
         retainingForeground = false;
         offlineJournal = journal;
+        foregroundRenewedJournal = null;
         needsReconciliation = false;
         saveStatus = null;
         visible = snapshot;
@@ -259,10 +262,12 @@ export async function openKindeCandidateFitnessRealm({
                 sessionPermit = verified.value.permit;
                 readiness = verified.value.localReadiness;
                 offlineJournal = verified.value.journal;
+                foregroundRenewedJournal = verified.value.journal;
                 retainingForeground = false;
                 return true;
             } catch (error) {
-                if (error instanceof KindeCandidateBoundaryError && error.status === 429) throw error;
+                if ((error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
+                    && error.status === 429) throw error;
                 if (!retainingCurrent()) return false;
                 throw error;
             } finally {
@@ -272,6 +277,7 @@ export async function openKindeCandidateFitnessRealm({
                     sessionPermit = null;
                     visible = null;
                     offlineJournal = null;
+                    foregroundRenewedJournal = null;
                     closeDrafts();
                     if (current() && continuity?.peek() === proof) continuity.clear();
                 }
@@ -382,9 +388,12 @@ export async function openKindeCandidateFitnessRealm({
         if (busy || !visible || !viewPermitted()) throw new KindeCandidateBoundaryError();
         busy = true;
         try {
-            // Normal loads close draft handles; a same-document proof can
-            // replace the permit only after proving the identical archive.
-            const draftCurrent = () => viewPermitted();
+            // A commit temporarily detaches the realm journal. Keep the editor's
+            // witness during that commit; only an identical foreground proof
+            // can replace it with a freshly verified journal.
+            const journal = offlineJournal;
+            const draftCurrent = () => permitted()
+                && (!offline() || (foregroundRenewedJournal ?? journal)?.isCurrent() === true);
             const opened = await create(visible.data, { owner, revision: principal.healthConsentRevision, permitted: draftCurrent });
             if (!draftCurrent()) {
                 opened.handle.close();
@@ -427,6 +436,7 @@ export async function openKindeCandidateFitnessRealm({
             closeDrafts();
             visible = null;
             offlineJournal = null;
+            foregroundRenewedJournal = null;
             saveStatus = null;
             sessionPermit = null;
         },
