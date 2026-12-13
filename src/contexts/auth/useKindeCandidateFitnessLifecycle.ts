@@ -115,12 +115,13 @@ export function useKindeCandidateFitnessLifecycle({
         const onSuspend = () => {
             if (realm.current || busy.current) discard(true);
         };
-        const retainOrdinaryForeground = () => !!continuity && !!registerForegroundContinuity
+        const managedForeground = !!continuity && typeof registerForegroundContinuity === 'function';
+        const retainOrdinaryForeground = () => managedForeground
             && !busy.current && realm.current?.retainForeground() === true;
         const onVisibility = () => {
-            if (document.visibilityState === 'hidden' || (continuity && typeof registerForegroundContinuity === 'function' && realm.current)) {
+            if (document.visibilityState === 'hidden') {
                 if (!retainOrdinaryForeground()) onSuspend();
-            }
+            } else if (managedForeground) checkRetainedView();
         };
         const onPageHide = (event: PageTransitionEvent) => {
             // Commit removal of the fitness UI before the document is frozen,
@@ -138,8 +139,8 @@ export function useKindeCandidateFitnessLifecycle({
         const onFocus = () => {
             // An already-open offline document can use its existing bounded
             // permit. Hidden/BFCache/storage invalidations still discard it.
-            if (navigator.onLine === false) checkRetainedView();
-            else if (!retainOrdinaryForeground()) onSuspend();
+            if (navigator.onLine === false || managedForeground) checkRetainedView();
+            else onSuspend();
         };
         const onStorage = (event: StorageEvent) => {
             if (requiresKindeStorageRecheck(event)) onSuspend();

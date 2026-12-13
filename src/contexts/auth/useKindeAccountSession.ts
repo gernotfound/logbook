@@ -189,6 +189,8 @@ export function useKindeAccountSession({
         let active = true;
         let pending: { generation: number; hard: boolean } | null = null;
         let quiet: { generation: number } | null = null;
+        let hiddenTransition = document.visibilityState === 'hidden';
+        let pairedNotification: 'focus' | 'visibility' | null = null;
         const canRefresh = () => active && mounted.current && !busyRef.current
             && document.visibilityState !== 'hidden';
         const eligible = () => {
@@ -293,11 +295,45 @@ export function useKindeAccountSession({
         const onPageShow = (event: PageTransitionEvent) => {
             if (event.persisted) enqueue(true);
         };
+        // Browsers need not deliver focus and visibilitychange in the same
+        // task. Pair the two notifications of one observed hidden transition,
+        // not an arbitrary time window; a subsequent blur/hidden starts anew.
         const onVisibility = () => {
-            if (document.visibilityState !== 'hidden') scheduleRecheck();
+            if (document.visibilityState === 'hidden') {
+                hiddenTransition = true;
+                pairedNotification = null;
+                return;
+            }
+            if (pairedNotification === 'visibility') {
+                pairedNotification = null;
+                hiddenTransition = false;
+                flush();
+                return;
+            }
+            if (hiddenTransition) {
+                hiddenTransition = false;
+                pairedNotification = 'focus';
+            }
+            scheduleRecheck();
+        };
+        const onFocus = () => {
+            if (pairedNotification === 'focus' && document.visibilityState !== 'hidden') {
+                pairedNotification = null;
+                flush();
+                return;
+            }
+            if (hiddenTransition || document.visibilityState === 'hidden') {
+                hiddenTransition = false;
+                pairedNotification = 'visibility';
+            }
+            scheduleRecheck();
+        };
+        const onBlur = () => {
+            if (document.visibilityState !== 'hidden') pairedNotification = null;
         };
         flushBrowserRecheck.current = flush;
-        window.addEventListener('focus', scheduleRecheck);
+        window.addEventListener('focus', onFocus);
+        window.addEventListener('blur', onBlur);
         window.addEventListener('online', onOnline);
         document.addEventListener('resume', scheduleHardRecheck);
         window.addEventListener('storage', onStorage);
@@ -308,7 +344,8 @@ export function useKindeAccountSession({
             pending = null;
             if (flushBrowserRecheck.current === flush) flushBrowserRecheck.current = null;
             window.clearInterval(timer);
-            window.removeEventListener('focus', scheduleRecheck);
+            window.removeEventListener('focus', onFocus);
+            window.removeEventListener('blur', onBlur);
             window.removeEventListener('online', onOnline);
             document.removeEventListener('resume', scheduleHardRecheck);
             window.removeEventListener('storage', onStorage);
