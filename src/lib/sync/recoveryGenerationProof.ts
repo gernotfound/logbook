@@ -5,7 +5,9 @@
 export function readRecoveryGenerationProof(headers: Headers): number | undefined {
     const raw = headers.get('X-Logbook-Recovery-Generation');
     if (raw === null) return undefined;
-    if (!/^[1-9]\d{0,15}$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    if (!/^[1-9]\d{0,15}$/.test(raw) || !Number.isSafeInteger(Number(raw))
+        || !/^application\/json(?:\s*;|$)/i.test(headers.get('content-type') ?? '')
+        || !headers.get('cache-control')?.toLowerCase().split(',').some(value => value.trim() === 'no-store')) {
         throw new Error('Invalid Recovery generation proof');
     }
     return Number(raw);

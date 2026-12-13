@@ -363,6 +363,8 @@ export function createCloudflareReplicaTransport(send: typeof fetch = fetch) {
         try {
             if (!isRecord(value) || Object.hasOwn(value, 'recoveryGeneration')) throw new Error('Invalid response');
             const recoveryGeneration = readRecoveryGenerationProof(response.headers);
+            if (recoveryGeneration !== undefined && (response.status !== 200 || response.redirected
+                || ['opaque', 'opaqueredirect', 'error'].includes(response.type))) throw new Error('Invalid response');
             return recoveryGeneration === undefined ? value : { ...value, recoveryGeneration };
         } catch { throw new CloudReplicaTransportError(0); }
     }

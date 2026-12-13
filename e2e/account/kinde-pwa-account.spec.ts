@@ -93,6 +93,22 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         expect(tokenExchanges()).toBe(2);
+        // The second foreground pass must use the already authenticated,
+        // unchanged replica frontier rather than rescan every document.
+        const reentryPaths: string[] = [];
+        const record = (request: import('@playwright/test').Request) => reentryPaths.push(new URL(request.url()).pathname);
+        second.on('request', record);
+        const reentry = holdNextForegroundAccess();
+        try {
+            await second.evaluate(() => window.dispatchEvent(new Event('focus')));
+            await expect.poll(reentry.observed).toBe(true);
+            await expect(nav).toHaveCount(0);
+        } finally { reentry.release(); }
+        await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
+        second.off('request', record);
+        expect(reentryPaths).toContain('/v1/sync/control');
+        expect(reentryPaths).toContain('/v1/cloud-key/sync');
+        expect(reentryPaths).not.toContain('/v1/sync/scan');
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('185');
         expect(receipts()).toBe(2);

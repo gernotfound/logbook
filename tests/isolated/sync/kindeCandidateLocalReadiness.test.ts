@@ -135,6 +135,29 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
             expect(await get('logbook:v2:' + owner)).toBe(before);
             expect(isVaultUnlocked(owner)).toBe(false);
 
+            // A real membership mutation advances the primary control without
+            // changing this browser's archive or consent.
+            const claim = await fixture.call(uid, '/v1/sync/replica/claim', { body: {
+                mutationId: 'second-replica-test-0001', expectedRevision: continuity.peek()!.checkpointRevision,
+                expectedFenceEpoch: expected.fenceEpoch, consentRevision: expected.healthConsentRevision,
+                candidateReplicaId: 'second-synthetic-device', currentReplica: null, checkpointClock: {},
+            } });
+            expect(claim.response.status).toBe(200);
+            client.paths.length = 0;
+            await open();
+            expect(client.paths).toContain('/v1/sync/scan');
+            expect(fixture.count('sync_replicas', uid)).toBe(2);
+
+            // Exercise a sealed/reopened *disposable* Recovery registry. The
+            // application revision and the browser cookie remain unchanged.
+            const revision = continuity.peek()!.checkpointRevision;
+            fixture.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+            fixture.registry.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+            client.paths.length = 0;
+            await open();
+            expect(client.paths).toContain('/v1/sync/scan');
+            expect(continuity.peek()).toMatchObject({ recoveryGeneration: 4, checkpointRevision: revision });
+
             const grant = await unlockVaultForOwner(owner);
             try {
                 await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '191' } }, initial.data);
@@ -171,6 +194,24 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
                 .rejects.toMatchObject({ status: 429 });
             expect(paths).toEqual(['/v1/consent/status', '/v1/sync/control']);
             expect(visit).not.toHaveBeenCalled();
+            expect(continuity.peek()).toBeNull();
+            expect(isVaultUnlocked(owner)).toBe(false);
+
+            await open();
+            expect(continuity.peek()).not.toBeNull();
+            const before = await get('logbook:v2:' + owner);
+            const wrongKey: typeof fetch = async (input, init) => {
+                const response = await client.send(input, init);
+                if (String(input) !== '/v1/cloud-key/sync') return response;
+                const body = await response.json();
+                return Response.json({ ...body, key: 'A'.repeat(43) }, { headers: { 'Cache-Control': 'no-store' } });
+            };
+            client.paths.length = 0;
+            await expect(withKindeCandidateLocalReadiness({ ...client, expected, continuity, send: wrongKey }, visit))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(client.paths).not.toContain('/v1/sync/scan');
+            expect(visit).not.toHaveBeenCalled();
+            expect(await get('logbook:v2:' + owner)).toBe(before);
             expect(continuity.peek()).toBeNull();
             expect(isVaultUnlocked(owner)).toBe(false);
         } finally { fixture.close(); }

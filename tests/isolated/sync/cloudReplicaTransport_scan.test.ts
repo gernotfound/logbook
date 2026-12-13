@@ -28,6 +28,34 @@ describe('Cloudflare transport: paginated and rights-only AEAD checkpoint', () =
     });
 
 
+    it('pins every active scan page to one independently verified Recovery generation', async () => {
+        const paths = ['', ...Array.from({ length: 8 }, (_, i) =>
+            `history_months/2026-${String(i + 1).padStart(2, '0')}`)];
+        const first = { revision: 2, fenceEpoch: 5, consentRevision: 1, complete: false,
+            nextAfter: paths[7], documents: paths.slice(0, 8).map(path => ({
+                path, revision: 2, document: { _sealed: {} },
+            })) };
+        const last = { ...first, complete: true, nextAfter: null,
+            documents: [{ path: paths[8], revision: 2, document: { _sealed: {} } }] };
+        for (const [generation, cache] of [['2', 'no-store'], ['3', 'no-store'],
+            [null, 'no-store'], ['02', 'no-store'], ['2', 'public']] as const) {
+            let index = 0;
+            const send = vi.fn(async () => {
+                if (index++ === 0) return Response.json(first, { headers: {
+                    'Cache-Control': 'no-store', 'X-Logbook-Recovery-Generation': '2',
+                } });
+                return Response.json(last, { headers: {
+                    'Cache-Control': cache, ...(generation === null ? {} : { 'X-Logbook-Recovery-Generation': generation }),
+                } });
+            });
+            const scan = createCloudflareReplicaTransport(send as typeof fetch).scanAll();
+            if (generation === '2' && cache === 'no-store') {
+                await expect(scan).resolves.toMatchObject({ recoveryGeneration: 2, revision: 2,
+                    documents: [...first.documents, ...last.documents] });
+            } else await expect(scan).rejects.toBeInstanceOf(CloudReplicaTransportError);
+        }
+    });
+
     it('rights-only transport validates all pages without ever calling a fitness endpoint', async () => {
         const paths = ['', ...Array.from({ length: 8 }, (_, i) =>
             `nutrition_months/2026-${String(i + 1).padStart(2, '0')}`)];
