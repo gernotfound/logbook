@@ -827,7 +827,7 @@ perché il Worker rimuove il cookie della sessione appena terminata.
 
 ### Riconciliazione sessione Kinde foreground (17/11/2026)
 
-La schermata React Kinde `identityOnly` rilegge lo stato trusted al ritorno dal background o della rete, invalidando risultati precedenti e accorpando gli eventi simultanei. Errori o sessioni non verificate non concedono owner, consenso, vault o fitness; il guest attivo non effettua queste letture. La diagnostica HTML è indipendente; attribuire eventuali anomalie al boundary effettivamente osservato.
+La schermata React Kinde `identityOnly` rilegge lo stato trusted al ritorno dal background o della rete, invalidando risultati precedenti e accorpando gli eventi simultanei. Errori o sessioni non verificate non concedono owner, consenso, vault o fitness; il guest attivo non effettua queste letture. Attribuire eventuali anomalie al boundary effettivamente osservato.
 
 ### Confine identità per l'avvio guest (17/11/2026)
 
@@ -835,11 +835,11 @@ La schermata React Kinde `identityOnly` rilegge lo stato trusted al ritorno dal 
 
 ### Riavvio OAuth senza sessione attestata (17/11/2026)
 
-Nell'ingresso React `identityOnly`, un errore di lettura dell'identità non deve bloccare un nuovo accesso esplicito tramite Kinde: il POST same-origin di avvio ha gate propri CSRF/state/rate-limit. Non trasformare l'errore in login autenticato, consenso o permesso cloud. `/verifica-accesso` è una diagnostica separata con form HTML nativo.
+Nell'ingresso React `identityOnly`, un errore di lettura dell'identità non deve bloccare un nuovo accesso esplicito tramite Kinde: il POST same-origin di avvio ha gate propri CSRF/state/rate-limit. Non trasformare l'errore in login autenticato, consenso o permesso cloud. La prova del POST HTML nativo attraversa il pulsante di accesso ordinario della PWA nei test browser; nessuna pagina diagnostica separata viene pubblicata.
 
-### Sessione Kinde reale e logout applicativo diagnostico (17/11/2026)
+### Sessione e logout applicativo
 
-Il proprietario ha registrato un account email/password di prova su Kinde e ha confermato il login con due letture `/api/auth/session` dal browser, email verificata, epoca 1 e consenso sanitario a revisione 0. Non è un'abilitazione dell'archivio locale o delle API fitness. La pagina `/verifica-accesso` può ora verificare la revoca della **sola sessione applicativa** tramite CSRF host-only e successivo status 401; non è logout SSO Kinde né purge e resta da collaudare in browser reale.
+La verifica della sessione e del logout applicativo attraversa il client ordinario e il Worker. Il logout richiede CSRF host-only e un successivo status 401 canonico; non dimostra logout SSO Kinde, purge o recuperabilità dell'archivio. I test del client e l'E2E del percorso ordinario sostituiscono le verifiche della diagnostica ritirata.
 
 ### Osservatore email e primo ingresso UI Kinde (candidato CF-03, 16/11/2026)
 
@@ -847,7 +847,7 @@ Il proprietario ha registrato un account email/password di prova su Kinde e ha c
 
 ### Destinazione dopo il callback Kinde
 
-Dopo l'emissione della sessione D1, il Worker risponde con un redirect 303 a `/` sullo stesso origin. La destinazione è fissa, senza parametri OAuth o dell'utente. All'arrivo la schermata account React verifica la sessione tramite `POST /api/auth/session`; il redirect da solo non concede accesso al vault o ai dati. La pagina `/verifica-accesso` resta consultabile direttamente per la diagnostica.
+Dopo l'emissione della sessione D1, il Worker risponde con un redirect 303 a `/` sullo stesso origin. La destinazione è fissa, senza parametri OAuth o dell'utente. All'arrivo la schermata account React verifica la sessione tramite `POST /api/auth/session`; il redirect da solo non concede accesso al vault o ai dati. Il percorso ordinario è l'unico ingresso pubblico di accesso; gli URL della diagnostica ritirata devono restituire 404, senza fallback alla shell.
 
 ## CF-03 — confine browser Kinde: identità e accesso fitness distinti
 

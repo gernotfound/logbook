@@ -470,6 +470,8 @@ describe('candidate first-party Kinde client boundary', () => {
         const cookies = () => '__Host-logbook_csrf=' + 'A'.repeat(43);
         for (const responsesAfterLogout of [
             [reply({ status: 'signed-out' }), reply(session(B, 1, 1))],
+            [reply({ status: 'signed-out' }), reply({ error: 'unauthorized' }, 403)],
+            [new Response('<html>shell</html>', { headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' } })],
             [reply({ status: 'signed-out' }), reply({ error: 'unavailable' }, 503)],
             [reply({ status: 'signed-out' }), reply({ error: 'unknown' }, 401)],
             [reply({ status: 'pending' })],

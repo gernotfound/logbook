@@ -247,7 +247,7 @@ const releaseWorkflow = readFileSync(new URL('../../.github/workflows/cloudflare
 function releaseShellSmoke(shortcut, targetPath = '/') {
   const beginning = shortcut
     ? '          shortcut_verified=false'
-    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /version.json /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico /verifica-accesso /verifica-accesso.js "${workbox_paths[@]}"; do';
+    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /version.json /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico "${workbox_paths[@]}"; do';
   const ending = shortcut ? '\n          # Missing static resources' : '\n          done';
   const start = releaseWorkflow.indexOf(beginning);
   assert.notEqual(start, -1, 'release smoke entry point must exist');

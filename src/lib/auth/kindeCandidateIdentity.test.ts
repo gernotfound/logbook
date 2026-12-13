@@ -121,7 +121,13 @@ describe('Kinde identity-only session observer', () => {
     it('never treats 401 corruption, no-store missing, HTML fallback or 503 as signed-out', async () => {
         const invalid = [
             reply({ error: 'unknown' }, 401),
+            reply({ error: 'unauthorized' }, 403),
             reply({ error: 'unavailable' }, 503),
+            reply({ ...identity(), padding: 'x'.repeat(3000) }),
+            new Response(JSON.stringify(identity()), {
+                headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': '999999' },
+            }),
+            new Response(null, { status: 302, headers: { Location: '/auth' } }),
             new Response('<html>shell</html>', {
                 headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' },
             }),
@@ -141,6 +147,8 @@ describe('Kinde identity-only session observer', () => {
             { ...identity(), uid: 'firebase-user' },
             { ...identity(), emailVerified: 'true' },
             { ...identity(), fenceEpoch: -1 },
+            { ...identity(), fenceEpoch: 0 },
+            { ...identity(), authenticated: 'true' },
             { ...identity(), healthConsentRevision: -1 },
             { ...identity(), accessToken: 'unexpected' },
         ];
