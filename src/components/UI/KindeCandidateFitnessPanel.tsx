@@ -19,6 +19,7 @@ import { KindeCandidateTrainingCycles } from '../Training/KindeCandidateTraining
 import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
 import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
+import type { KindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
 import { BottomNavContent } from './BottomNavContent';
 import { KindeCandidateSettings, type KindeAccountManagementSections } from './KindeCandidateSettings';
 import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
@@ -59,7 +60,7 @@ export type KindeDiaryNavigation = {
 };
 
 /** Account diary is opened only after consent and archive verification. */
-export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialNavigation, initialEntryFailure, onNavigationChange, onPauseAutoOpen, onResumeAutoOpen, continuity }: {
+export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialNavigation, initialEntryFailure, onNavigationChange, onPauseAutoOpen, onResumeAutoOpen, continuity, workoutResume }: {
     session: Session;
     management: KindeAccountManagementSections;
     autoOpenDiary?: boolean;
@@ -70,6 +71,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
     onResumeAutoOpen?: () => void;
     continuity?: KindeArchiveContinuity;
+    workoutResume?: KindeWorkoutResumeHint;
 }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy, continuity });
     const [failed, setFailed] = useState<false | KindeDiaryEntryFailure>(initialEntryFailure ?? false);
@@ -349,7 +351,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
                             <div id={`${trainingId}-panel-session`} role="tabpanel" aria-labelledby={`${trainingId}-tab-session`}
                                 style={{ display: phase === 'ready' && trainingTab === 'session' ? 'block' : 'none' }}>
-                                <KindeCandidateWorkout realm={realm} onNavigateToPlanning={() => setTrainingTab('planning')}
+                                <KindeCandidateWorkout realm={realm} resumeHint={workoutResume} onNavigateToPlanning={() => setTrainingTab('planning')}
                                     isActive={phase === 'ready' && !settingsOpen && section === 'training' && trainingTab === 'session'}
                                     onNavigateHome={() => navigateToSection('home')} />
                             </div>

@@ -75,7 +75,7 @@ export type KindeCandidateFitnessRealm = {
     saveCardioDraft: (draft: KindeCardioDraft) => Promise<DraftSave>;
     openCycleDraft: (id?: string) => Promise<KindeCycleDraft>;
     saveCycleDraft: (draft: KindeCycleDraft) => Promise<DraftSave>;
-    openWorkoutDraft: (origin?: KindeWorkoutOrigin) => Promise<KindeWorkoutDraft>;
+    openWorkoutDraft: (origin?: KindeWorkoutOrigin, expectedRaw?: string) => Promise<KindeWorkoutDraft>;
     saveWorkoutDraft: (draft: KindeWorkoutDraft) => Promise<DraftSave>;
     closeWorkoutDraft: (draft: KindeWorkoutDraft, closure: KindeWorkoutClosure) => Promise<DraftSave>;
     openHistoryWorkoutDraft: (id?: string) => Promise<KindeHistoryWorkoutDraft>;
@@ -510,10 +510,10 @@ export async function openKindeCandidateFitnessRealm({
             return openKindeCandidateCycleDraft({ ...scope, cycleId, cycles: data.trainingCycles ?? [] });
         }, draft => { cycleDraft = draft; }),
         saveCycleDraft: saveDraft,
-        openWorkoutDraft: origin => openDraft((data, scope) => {
+        openWorkoutDraft: (origin, expectedRaw) => openDraft((data, scope) => {
             workoutDraft?.handle.close();
             workoutDraft = null;
-            return openKindeCandidateWorkoutDraft({ ...scope, origin, data });
+            return openKindeCandidateWorkoutDraft({ ...scope, origin, data, expectedRaw });
         }, draft => { workoutDraft = draft; }),
         saveWorkoutDraft: saveDraft,
         closeWorkoutDraft: saveDraft,

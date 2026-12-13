@@ -596,7 +596,6 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
                 } finally { held.release(); }
                 await expect(nav.getByRole('button', { name: 'Allenamento', exact: true })).toHaveAttribute('aria-current', 'page');
                 await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
-                await workout.getByRole('button', { name: 'Riprendi allenamento' }).click();
             };
             await reenter();
             await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
@@ -604,6 +603,12 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
             await workout.getByLabel('Acqua bevuta (litri)').fill('1.5');
             await reenter();
+            await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
+            await workout.getByRole('button', { name: 'Chiudi e conserva seduta' }).click();
+            await reenter();
+            await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toBeVisible();
+            await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveCount(0);
+            await workout.getByRole('button', { name: 'Riprendi allenamento' }).click();
             await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
             expect(receipts()).toBe(1);
         } finally { await writer.close(); }

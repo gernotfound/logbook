@@ -14,6 +14,7 @@ import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
 import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandidateFitnessPanel';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import { createKindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
+import { createKindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
@@ -166,6 +167,11 @@ function KindeAccountEntryView({
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
     const [continuity] = useState(createKindeArchiveContinuity);
+    const [workoutResume] = useState(createKindeWorkoutResumeHint);
+    useEffect(() => {
+        if (phase !== 'checking') workoutResume.keepScope(view.phase === 'consent-confirmed' ? view.principal : null);
+    }, [phase, view, workoutResume]);
+    useEffect(() => () => workoutResume.clear(), [workoutResume]);
     useEffect(() => {
         const proof = continuity.peek();
         if (!proof || phase === 'checking') return;
@@ -229,11 +235,12 @@ function KindeAccountEntryView({
         return () => { active = false; };
     }, [phase, diaryScope]);
     const pauseDiary = useCallback((failure?: KindeDiaryEntryFailure) => {
+        workoutResume.clear();
         if (!diaryScope) return;
         const reason = failure ?? 'paused';
         setDiaryBlock(previous => previous?.scope === diaryScope && previous.reason === reason
             ? previous : { scope: diaryScope, reason });
-    }, [diaryScope]);
+    }, [diaryScope, workoutResume]);
     const resumeDiary = useCallback(() => setDiaryBlock(null), []);
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
     // Never mount fitness without the separately authorized consent lifecycle.
@@ -355,6 +362,7 @@ function KindeAccountEntryView({
                         <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels} ordinaryEntry={ordinaryDiaryEntry}>
                                 <KindeCandidateFitnessPanel session={session} management={management} continuity={continuity}
+                                    workoutResume={ordinaryDiaryEntry ? workoutResume : undefined}
                                     startupTab={startupDestination}
                                     initialNavigation={diaryRoute?.scope === diaryScope ? diaryRoute?.navigation : undefined}
                                     autoOpenDiary={autoOpenDiary && diaryScope !== null && !entryBlock}

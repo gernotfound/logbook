@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useWorkoutSetMutations } from '../../hooks/workout/useWorkoutSetMutations';
 import type {
     KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutEdit, KindeWorkoutOrigin,
 } from '../../lib/auth/kindeCandidateWorkoutDraft';
+import type { KindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
 import { generateId, getLocalDateString } from '../../lib/utils/date';
 import { routineFromWorkout } from '../../lib/calc/routineFromWorkout';
 import { WorkoutReportView } from './report/WorkoutReportView';
@@ -24,13 +25,15 @@ type Editor = {
     draft: KindeWorkoutDraft;
     isCurrent: () => boolean;
     edit: KindeWorkoutEdit;
+    rememberResume: () => void;
 };
 
-export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateHome, isActive = true }: {
+export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateHome, isActive = true, resumeHint }: {
     realm: Realm;
     onNavigateToPlanning?: () => void;
     onNavigateHome?: () => void;
     isActive?: boolean;
+    resumeHint?: KindeWorkoutResumeHint;
 }) {
     const [editor, setEditor] = useState<Editor | null>(null);
     const [reportId, setReportId] = useState<string | null>(null);
@@ -64,6 +67,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             const edit = updater(current.edit);
             if (edit === current.edit) return false;
             current.draft.write(edit);
+            current.rememberResume();
             persistenceBlocked.current = false;
             publish({ ...current, edit });
             setError(null);
@@ -83,25 +87,31 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
     const scope = useMemo(() => ({ read, capture }), [read, capture]);
     const sets = useWorkoutSetMutations({ setLocalWorkout: mutateWorkout, showConfirm, scope });
 
-    if (realm.state.phase !== 'ready') return null;
-    const data = realm.state.snapshot.data;
-    const activeCycle = data.trainingCycles?.find(cycle => cycle.id === data.activeCycleId);
-    const enter = async (origin?: KindeWorkoutOrigin) => {
+    const enter = useCallback(async (origin?: KindeWorkoutOrigin, expectedRaw?: string) => {
+        if (realm.state.phase !== 'ready') return;
+        const principal = realm.state.snapshot.principal;
         const witness = realm.captureEditWitness();
         if (!witness?.isCurrent()) return;
-        const draft = await realm.openWorkoutDraft(origin);
+        if (expectedRaw === undefined) resumeHint?.clear();
+        const draft = await realm.openWorkoutDraft(origin, expectedRaw);
         try {
             if (!witness.isCurrent()) { draft.close(); return; }
             // Adopt the exact snapshot before mounting any controls that edit it.
-            if (!draft.initial.stale && !draft.initial.submitted) draft.write(draft.initial);
+            if (expectedRaw === undefined && !draft.initial.stale && !draft.initial.submitted) draft.write(draft.initial);
+            const rememberResume = () => {
+                if (!resumeHint || !witness.isCurrent()) return;
+                try { resumeHint.remember(principal, draft.resumeWitness()); }
+                catch { resumeHint.clear(); }
+            };
+            rememberResume();
             persistenceBlocked.current = false;
-            publish({ draft, isCurrent: witness.isCurrent, edit: draft.initial });
+            publish({ draft, isCurrent: witness.isCurrent, edit: draft.initial, rememberResume });
         } catch (reason) {
             draft.close();
             throw reason;
         }
-    };
-    const run = async (action: () => Promise<void>, message: string) => {
+    }, [realm, publish, resumeHint]);
+    const run = useCallback(async (action: () => Promise<void>, message: string) => {
         if (inFlight.current) return;
         inFlight.current = true;
         setPending(true);
@@ -115,8 +125,26 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             inFlight.current = false;
             setPending(false);
         }
-    };
+    }, []);
+    useEffect(() => {
+        if (!resumeHint || !isActive || realm.state.phase !== 'ready' || editor?.isCurrent()
+            || inFlight.current || navigator.onLine === false || document.visibilityState === 'hidden') return;
+        const principal = realm.state.snapshot.principal;
+        let cancelled = false;
+        queueMicrotask(() => {
+            if (cancelled || inFlight.current || active.current?.isCurrent()
+                || !realm.captureEditWitness()?.isCurrent()) return;
+            const raw = resumeHint.take(principal);
+            if (raw !== null) void run(() => enter(undefined, raw),
+                'Ripresa automatica non verificabile. La copia è conservata: riprendi la seduta esplicitamente.');
+        });
+        return () => { cancelled = true; };
+    }, [resumeHint, isActive, realm, editor, enter, run]);
+    if (realm.state.phase !== 'ready') return null;
+    const data = realm.state.snapshot.data;
+    const activeCycle = data.trainingCycles?.find(cycle => cycle.id === data.activeCycleId);
     const leave = () => {
+        resumeHint?.clear();
         active.current?.draft.close();
         publish(null);
         setError(null);
@@ -125,6 +153,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
         const current = active.current;
         if (!current?.isCurrent()) throw new Error('Sessione della seduta cambiata.');
         if (persistenceBlocked.current) throw new Error('La bozza sul dispositivo deve essere verificata prima del commit.');
+        resumeHint?.clear();
         const result = await (closure
             ? realm.closeWorkoutDraft(current.draft, closure)
             : realm.saveWorkoutDraft(current.draft));
@@ -228,6 +257,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                 <button type="button" className="btn btn-danger" disabled={pending} onClick={() => {
                     void run(async () => {
                         if (!await showConfirm('Scartare la copia locale della seduta?') || !current.isCurrent()) return;
+                        resumeHint?.clear();
                         current.draft.discard();
                         publish(null);
                     }, 'Impossibile scartare la copia sul dispositivo.');
@@ -257,6 +287,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                                 const exercise = data.library?.find(item => item.id === id);
                                 if (!exercise || !capture()?.()) return;
                                 await run(async () => {
+                                    resumeHint?.clear();
                                     const result = await realm.submit(exercise.isDefault
                                         ? { type: 'catalog.exercise.patch', id, patch: { notes } }
                                         : { type: 'exercise.edit', id, fields: { notes } });

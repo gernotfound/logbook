@@ -73,6 +73,7 @@ const draftSchema = z.object({
 export type KindeWorkoutDraft = {
     initial: KindeWorkoutEdit & { stale: boolean; submitted: boolean };
     write: (edit: KindeWorkoutEdit) => void;
+    resumeWitness: () => string | null;
     discard: () => void;
     close: () => void;
 };
@@ -108,19 +109,21 @@ function prepareClosure({ workout, review }: KindeWorkoutEdit, closure: KindeWor
 }
 
 export async function openKindeCandidateWorkoutDraft({
-    owner, revision, permitted, data, origin,
+    owner, revision, permitted, data, origin, expectedRaw,
 }: {
     owner: string;
     revision: number;
     permitted: () => boolean;
     data: UserData;
     origin?: KindeWorkoutOrigin;
+    expectedRaw?: string;
 }): Promise<WorkoutDraftController & {
     prepare: (data: UserData, closure?: KindeWorkoutClosure) => ReturnType<WorkoutDraftController['prepare']>;
 }> {
+    if (origin && expectedRaw !== undefined) throw new Error('Ripresa e avvio incompatibili.');
     const cloud = data.activeWorkout ?? null;
     const device = await openKindeCatalogDraft({
-        owner, revision, permitted, key: 'draft:active-workout',
+        owner, revision, permitted, key: 'draft:active-workout', expectedRaw,
         parse: value => draftSchema.parse(value),
         initialize: () => {
             if (origin && cloud) throw new Error('Una seduta è già in corso.');
@@ -139,6 +142,11 @@ export async function openKindeCandidateWorkoutDraft({
     });
     try {
         let observed = device.current();
+        if (expectedRaw !== undefined && (observed.submitted || observed.closing
+            || !observed.workout.globalStartTime || !observed.expectedCloud?.globalStartTime
+            || !equivalentWorkoutSnapshot(cloud, observed.expectedCloud))) {
+            throw new Error('Ripresa automatica non verificabile. Copia conservata.');
+        }
         if (observed.submitted && !observed.closing && equivalentWorkoutSnapshot(cloud, observed.workout)) {
             // The exact device image is present in the verified archive.
             // Retain it independently: a later cloud refresh must not replace it.
@@ -181,6 +189,11 @@ export async function openKindeCandidateWorkoutDraft({
                     const current = editable();
                     if (workout.id !== current.workout.id) throw new Error('La seduta è cambiata.');
                     device.persist({ ...current, workout, readiness, review, timer });
+                },
+                resumeWitness: () => {
+                    const value = device.current();
+                    return !stale && !value.submitted && !value.closing && value.workout.globalStartTime
+                        && value.expectedCloud?.globalStartTime ? device.captureRaw() : null;
                 },
                 discard,
                 close,

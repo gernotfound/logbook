@@ -343,7 +343,7 @@ export function useKindeCandidateFitnessLifecycle({
         saveCardioDraft,
         openCycleDraft: (id?: string) => openDraft(active => active.openCycleDraft(id)),
         saveCycleDraft,
-        openWorkoutDraft: (origin?: KindeWorkoutOrigin) => openDraft(active => active.openWorkoutDraft(origin)),
+        openWorkoutDraft: (origin?: KindeWorkoutOrigin, expectedRaw?: string) => openDraft(active => active.openWorkoutDraft(origin, expectedRaw)),
         saveWorkoutDraft, closeWorkoutDraft,
         openHistoryWorkoutDraft: (id?: string) => openDraft(active => active.openHistoryWorkoutDraft(id)),
         saveHistoryWorkoutDraft,

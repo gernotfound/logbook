@@ -171,6 +171,38 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
         } finally { fixture.close(); }
     });
 
+    it('automatically reopens only the exact durable active workout without another write or receipt', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        const slot = protectedDeviceKey('draft:active-workout', owner);
+        try {
+            await fixture.consent(uid);
+            const first = await openKindeCandidateFitnessRealm({ ...browser(fixture), expected });
+            let raw: string;
+            try {
+                const start = Date.now();
+                await first.submit({ type: 'active-workout.set', workout: {
+                    id: 'resume-exact', date: '2026-11-24', routineName: 'Seduta', globalStartTime: start, exercises: [],
+                } });
+                const draft = await first.openWorkoutDraft();
+                draft.write({ ...draft.initial, timer: { version: 1, state: 'running', startTime: start, accumulated: 0 },
+                    workout: { ...draft.initial.workout, exercises: [{ id: 'exercise', exId: 'exercise',
+                        sets: [{ id: 'set', kg: '50', reps: '8' }] }] } });
+                raw = draft.resumeWitness()!;
+                expect(raw).toBe(localStorage.getItem(slot));
+                expect(raw).toMatch(/^tlb-sealed:v1:/);
+            } finally { first.close(); }
+            const second = await openKindeCandidateFitnessRealm({ ...browser(fixture), expected });
+            try {
+                await expect(second.openWorkoutDraft(undefined, raw + 'changed')).rejects.toThrow();
+                const restored = await second.openWorkoutDraft(undefined, raw);
+                expect(restored.initial.timer).toMatchObject({ state: 'running' });
+                expect(restored.initial.workout.exercises[0].sets[0]).toMatchObject({ kg: '50', reps: '8' });
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(fixture.count('sync_receipts', uid)).toBe(1);
+            } finally { second.close(); }
+        } finally { fixture.close(); }
+    });
+
     it('keeps a prepared cycle workout when another realm changes the active cycle before its start', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const slot = protectedDeviceKey('draft:active-workout', owner);
