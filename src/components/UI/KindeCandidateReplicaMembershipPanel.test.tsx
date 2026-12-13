@@ -96,6 +96,21 @@ describe('candidate-only replica registry presentation', () => {
         expect(retireKindeCandidateReplica).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps retired registrations out of the ordinary removal list without exposing technical identifiers', async () => {
+        const observed = { ...registry, control: { ...registry.control, replicas: {
+            ...registry.control.replicas,
+            s03: { ...registry.control.replicas.s04, status: 'retired' as const, replicaId: 'old-replica' },
+        } } };
+        const session = {
+            busy: false, inspectCandidateReplicas: vi.fn().mockResolvedValue(observed),
+        } as unknown as KindeReplicaRegistrySession;
+        render(<KindeCandidateReplicaRegistryPanel session={session} entryRecovery />);
+        await screen.findByRole('button', { name: 'Rimuovi registrazione s04' });
+        expect(screen.queryByText('Registrazione s03')).toBeNull();
+        expect(screen.queryByText('old-replica')).toBeNull();
+        expect(screen.getByText('1 registrazione attiva')).toBeTruthy();
+    });
+
     it('notifies entry recovery once only after the verified retirement and account work have settled', async () => {
         let finish!: (value: 'retired') => void;
         const manage = vi.fn(() => new Promise<'retired'>(resolve => { finish = resolve; }));

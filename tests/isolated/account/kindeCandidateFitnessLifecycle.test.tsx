@@ -4,7 +4,7 @@ import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidat
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
+import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, owner, snapshot, confirmed, signedOut, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
@@ -90,6 +90,23 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.close).toHaveBeenCalledTimes(1);
         expect(result.current.state.phase).toBe('closed');
         expect(authenticatedIdentitySource.readUid()).toBeNull();
+    });
+
+    it('classifies a late refusal after a foreground invalidation as an interrupted observation', async () => {
+        let reject!: (error: Error) => void;
+        vi.mocked(openKindeCandidateFitnessRealm).mockImplementation(() =>
+            new Promise((_resolve, fail) => { reject = fail; }));
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        let pending!: Promise<void>;
+        act(() => { pending = result.current.open(); });
+        expect(result.current.state.phase).toBe('opening');
+        act(() => { window.dispatchEvent(new Event('focus')); });
+        await act(async () => {
+            reject(new Error('late refusal'));
+            await expect(pending).rejects.toBeInstanceOf(KindeCandidateFitnessInterruptedError);
+        });
+        expect(result.current.state.phase).toBe('closed');
     });
 
     it('closes a late successful owner scope after React unmount instead of publishing plaintext', async () => {

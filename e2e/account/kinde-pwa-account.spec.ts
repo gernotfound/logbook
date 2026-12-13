@@ -407,6 +407,8 @@ test('the public login handles a full owner registry, confirms retirement, and o
         await expect(sixth.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
         await expect(registry.getByText('Altre opzioni di recupero')).toBeVisible();
         await expect(registry.getByRole('button', { name: 'Esamina una richiesta da annullare' })).not.toBeVisible();
+        await registry.getByRole('heading', { name: 'Registrazioni di sincronizzazione' }).click();
+        await expect(registry.getByText('5 registrazioni attive')).toBeVisible();
         expect(claimRequests).toBe(originalClaims);
         await expect(nav(sixth)).toHaveCount(0);
         expect(activeReplicaCount()).toBe(5);

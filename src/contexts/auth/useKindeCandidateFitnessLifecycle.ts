@@ -27,6 +27,9 @@ type State =
 
 const CLOSED: State = { phase: 'closed' };
 
+/** A discarded observation is not a failure of the replacement session. */
+export class KindeCandidateFitnessInterruptedError extends KindeCandidateBoundaryError {}
+
 /**
  * Bounded account realm lifecycle. The public diary may request open()
  * automatically after its entry gates; isolated callers request it explicitly.
@@ -145,7 +148,8 @@ export function useKindeCandidateFitnessLifecycle({
             realm.current = opened;
             setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
         } catch (error) {
-            if (current()) setState({ phase: 'unavailable', view });
+            if (!current()) throw new KindeCandidateFitnessInterruptedError();
+            setState({ phase: 'unavailable', view });
             throw error;
         } finally {
             busy.current = false;
@@ -172,11 +176,12 @@ export function useKindeCandidateFitnessLifecycle({
             if (!snapshot) throw new KindeCandidateBoundaryError();
             setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
         } catch (error) {
-            if (realm.current === active) {
-                active.close();
-                realm.current = null;
-                setState({ phase: 'unavailable', view });
+            if (realm.current !== active || latestView.current !== view) {
+                throw new KindeCandidateFitnessInterruptedError();
             }
+            active.close();
+            realm.current = null;
+            setState({ phase: 'unavailable', view });
             throw error;
         } finally {
             busy.current = false;

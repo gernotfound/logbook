@@ -53,6 +53,7 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
         });
         return () => { cancelled = true; };
     }, [maintenance, entryRecovery, onRetirementVerified, session.busy]);
+    const visibleEntries = entryRecovery ? entries.filter(([, entry]) => entry.status === 'active') : entries;
     const registry = <>
             {state.kind === 'loading' && <p role="status">Lettura del registro in corso…</p>}
             {state.kind === 'unavailable' && <p role="alert">Registro non verificabile in questa sessione. Nessuna replica o dato locale è stato modificato.</p>}
@@ -60,13 +61,13 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
                 <div>
                     <p role="status">{entryRecovery ? `${active} ${active === 1 ? 'registrazione attiva' : 'registrazioni attive'}`
                         : `${active} ${active === 1 ? 'replica contrassegnata attiva' : 'repliche contrassegnate attive'} nel registro, su ${entries.length} ${entries.length === 1 ? 'registrazione' : 'registrazioni'}.`}</p>
-                    {entries.length === 0
-                        ? <p>Il registro verificato non contiene ancora repliche.</p>
+                    {visibleEntries.length === 0
+                        ? <p>{entryRecovery ? 'Nessuna registrazione attiva nel registro. Riprova ad aprire il diario.' : 'Il registro verificato non contiene ancora repliche.'}</p>
                         : <ol className="kinde-replica-registry__list">
-                            {entries.map(([slot, entry]) => (
+                            {visibleEntries.map(([slot, entry]) => (
                                 <li key={slot + ':' + entry.generation}>
                                     <strong>{entryRecovery ? `Registrazione ${slot}` : `Replica ${slot} · generazione ${entry.generation}`}</strong>
-                                    <span>{entryRecovery ? 'Stato: ' : 'Stato nel registro: '}{entry.status === 'active' ? 'attiva' : 'ritirata'}</span>
+                                    {!entryRecovery && <span>Stato nel registro: {entry.status === 'active' ? 'attiva' : 'ritirata'}</span>}
                                     <span>{entryRecovery ? 'Ultimo aggiornamento registrato: ' : 'Ultimo checkpoint: '}{dateText(entry.checkpointAtMs)}</span>
                                     {!entryRecovery && <span>Scadenza registrata: {dateText(entry.leaseUntilMs)}</span>}
                                     {entry.status === 'active' && <button className="btn" type="button"
@@ -99,7 +100,7 @@ export function KindeCandidateReplicaRegistryPanel({ session, entryRecovery = fa
                                 </li>
                             ))}
                         </ol>}
-                    <p>{entryRecovery ? 'Le registrazioni attive non corrispondono necessariamente a dispositivi online.'
+                    <p>{entryRecovery ? 'Lo stato registrato non indica se il dispositivo è online o se la registrazione è ancora valida.'
                         : 'Lo stato del registro non dimostra che un dispositivo sia online o che tutte le modifiche offline siano state inviate. Il ritiro richiede la tua conferma e una verifica del server; non elimina le modifiche conservate sul dispositivo.'}</p>
                 </div>
             )}
