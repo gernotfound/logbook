@@ -201,6 +201,56 @@
     width: 100%;
     min-width: 0;
 }
+/* The ordinary diary readiness has no login card or stale account content. */
+#auth-overlay.auth-entry-overlay:has(.kinde-diary-loading) {
+    position: static;
+    display: block;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+}
+#auth-overlay.auth-entry-overlay:has(.kinde-diary-loading) .auth-entry {
+    display: block;
+    width: 100%;
+}
+#auth-overlay.auth-entry-overlay:has(.kinde-diary-loading) .auth-entry-title,
+.auth-login-card:has(.kinde-diary-loading) > h2,
+.auth-login-card:has(.kinde-diary-loading) > p[role="status"],
+.auth-login-card:has(.kinde-diary-loading) .auth-logout-action {
+    display: none;
+}
+.auth-login-card:has(.kinde-diary-loading) {
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--bg-color);
+}
+.kinde-diary-loading {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    padding: 1rem;
+    color: var(--text-muted);
+    font-size: var(--font-size-secondary);
+    text-align: center;
+}
+.kinde-diary-loading__spinner {
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 2px solid var(--glass-border);
+    border-top-color: var(--primary-color);
+    border-radius: 50%;
+    animation: kinde-diary-loading-spin .8s linear infinite;
+}
+@keyframes kinde-diary-loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .kinde-diary-loading__spinner { animation: none; }
+}
 .auth-mode-switch {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -286,7 +336,22 @@
 
 .ui-reload-prompt-1 { font-size: var(--font-size-control); color: var(--text-main); }
 .ui-reload-prompt-2 { color: var(--danger-color); }
-.reload-prompt-progress { color: var(--text-muted); }
+.reload-prompt-progress {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    color: var(--text-main);
+    font-size: var(--font-size-control);
+    font-weight: 700;
+}
+.reload-prompt-progress svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.reload-prompt-progress__track { stroke: var(--glass-border); }
+.reload-prompt-progress__value { stroke: var(--primary-color); transition: stroke-dasharray .2s ease; }
+@media (prefers-reduced-motion: reduce) {
+    .reload-prompt-progress__value { transition: none; }
+}
 .ui-reload-prompt-3 { font-size: var(--font-size-body); }
 .ui-reload-prompt-4 { font-size: var(--font-size-body); }
 

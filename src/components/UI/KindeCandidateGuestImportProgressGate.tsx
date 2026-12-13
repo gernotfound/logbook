@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { get } from 'idb-keyval';
+import KindeDiaryLoading from './KindeDiaryLoading';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
@@ -35,8 +36,8 @@ const MAX_AUTO_RESUME_ROUNDS = 8;
  * No pending guest escrow may fall through to the ordinary fitness editor.
  */
 export function KindeCandidateGuestImportProgressGate({
-    session, management, children, reloadDocument = () => window.location.reload(),
-}: { session: Session; management: ReactNode; children: ReactNode; reloadDocument?: () => void }) {
+    session, management, children, ordinaryEntry = false, reloadDocument = () => window.location.reload(),
+}: { session: Session; management: ReactNode; children: ReactNode; ordinaryEntry?: boolean; reloadDocument?: () => void }) {
     const view = session.view;
     const principal = view.phase === 'consent-confirmed' ? view.principal : null;
     const owner = principal ? userOwner(principal.uid) : null;
@@ -400,10 +401,12 @@ export function KindeCandidateGuestImportProgressGate({
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
     return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
-        <h3>Trasferisci i tuoi progressi</h3>
-        <p>La copia originale in modalità ospite rimane sul dispositivo. Nessun dato verrà eliminato
-            automaticamente, neanche dopo il salvataggio nell’account.</p>
-        {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
+        {presence === 'checking' && ordinaryEntry ? <KindeDiaryLoading /> : <>
+            <h3>Trasferisci i tuoi progressi</h3>
+            <p>La copia originale in modalità ospite rimane sul dispositivo. Nessun dato verrà eliminato
+                automaticamente, neanche dopo il salvataggio nell’account.</p>
+            {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
+        </>}
         {presence === 'unreadable' && <p role="alert">Non posso verificare lo stato
             del trasferimento: l’archivio account resta bloccato.</p>}
         {presence === 'guest-handoff-unresolved' && <p role="alert">

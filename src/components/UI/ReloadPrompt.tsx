@@ -22,7 +22,7 @@ const ReloadPrompt: React.FC = () => {
   const [updating, setUpdating] = useState(false);
   const [updatePhase, setUpdatePhase] = useState<UpdatePhase>('saving');
   const [updateError, setUpdateError] = useState<string | null>(null);
-  const [activationDelayed, setActivationDelayed] = useState(false);
+  const [completedSteps, setCompletedSteps] = useState(0);
   const [chunkFailed, setChunkFailed] = useState(false);
   const published = usePublishedReleaseNotice();
 
@@ -142,7 +142,7 @@ const ReloadPrompt: React.FC = () => {
     setUpdating(true);
     setUpdatePhase('saving');
     setUpdateError(null);
-    setActivationDelayed(false);
+    setCompletedSteps(0);
     try {
       // A missing hashed module can leave the old app shell active just like
       // a waiting update. Both cases must use the same SW activation path.
@@ -150,6 +150,7 @@ const ReloadPrompt: React.FC = () => {
       const session = await prepareForReload();
       if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
       if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
+      setCompletedSteps(1);
       setUpdatePhase('checking');
       // A native waiting signal can precede the network observation, and a
       // shown version can be superseded. Resolve the target again on click.
@@ -158,6 +159,7 @@ const ReloadPrompt: React.FC = () => {
       if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
       const expectedRelease = observed.kind !== 'unknown'
         ? observed.release : published.release ?? undefined;
+      setCompletedSteps(2);
       setUpdatePhase('verifying');
       await applyPWAUpdate(
         typeof navigator === 'undefined' ? undefined : navigator.serviceWorker,
@@ -166,7 +168,7 @@ const ReloadPrompt: React.FC = () => {
           if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
           // The user can keep editing while the browser activates its worker.
           // Recheck durable data immediately before the actual navigation.
-          setActivationDelayed(false);
+          setCompletedSteps(3);
           setUpdatePhase('reloading');
           const finalSession = await prepareForReload();
           if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
@@ -176,6 +178,7 @@ const ReloadPrompt: React.FC = () => {
           // The owner-scoped final barrier awaits storage; a concurrent tab
           // must not replace the attested worker during that interval.
           assertStillInstalled?.();
+          setCompletedSteps(4);
           window.location.reload();
         },
         undefined,
@@ -183,9 +186,6 @@ const ReloadPrompt: React.FC = () => {
           signal: activation.signal,
           expectedRelease,
           onPhase: phase => { if (!activation.signal.aborted) setUpdatePhase(phase); },
-          onActivationDelayed: () => {
-            if (!activation.signal.aborted) setActivationDelayed(true);
-          },
         },
       );
     } catch (err) {
@@ -196,7 +196,7 @@ const ReloadPrompt: React.FC = () => {
       if (activationAbortRef.current === activation) activationAbortRef.current = null;
       updateInFlight.current = false;
       setUpdating(false);
-      setActivationDelayed(false);
+      setCompletedSteps(0);
     }
   };
 
@@ -220,15 +220,22 @@ const ReloadPrompt: React.FC = () => {
       <div
         className="ui-reload-prompt-1" style={{ fontWeight: 700 }}
       >
-        {chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
+        {updating ? 'Aggiornamento in corso' : chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
       </div>
       {published.release && !updating && !updateError && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
         Versione {published.release.version} pubblicata. Premi Aggiorna per prepararla e applicarla in sicurezza.
       </p>}
       {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
-      {activationDelayed && <p role="status" className="reload-prompt-progress" style={{ margin: 0 }}>
-        Il browser sta impiegando più tempo del previsto. Puoi interrompere l’attesa senza cancellare i dati.
-      </p>}
+      {updating && <div className="reload-prompt-progress" role="progressbar"
+        aria-label="Avanzamento delle fasi di aggiornamento" aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={completedSteps * 25} aria-valuetext={`${completedSteps} di 4 fasi completate`}>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle className="reload-prompt-progress__track" cx="32" cy="32" r="28" fill="none" strokeWidth="4" />
+          <circle className="reload-prompt-progress__value" cx="32" cy="32" r="28" fill="none" strokeWidth="4"
+            pathLength="100" strokeDasharray={`${completedSteps * 25} 100`} transform="rotate(-90 32 32)" />
+        </svg>
+        <span aria-hidden="true">{completedSteps * 25}%</span>
+      </div>}
 
       <div className="reload-prompt-actions" style={{ display: "flex", gap: "0.625rem", width: "100%", justifyContent: "center" }}>
         <button

@@ -94,6 +94,17 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
 
+    it('does not show a transfer prompt during an ordinary diary check and still exposes real transfer blockers', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
+        mount(undefined, undefined, true);
+        expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeTruthy();
+        expect(screen.queryByText('Trasferisci i tuoi progressi')).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
+        expect(screen.getByText('Gestione account e recupero')).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+    });
+
     it('does not contact D1 or block an account with no escrow', async () => {
         mount();
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();

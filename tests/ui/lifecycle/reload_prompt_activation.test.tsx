@@ -371,9 +371,10 @@ describe('PWA reload activation and data barriers', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
     });
-    const notice = screen.getByText(/Il browser sta impiegando più tempo/i);
-    expect(notice.classList.contains('reload-prompt-progress')).toBe(true);
-    expect(notice.classList.contains('ui-reload-prompt-2')).toBe(false);
+    const progress = screen.getByRole('progressbar', { name: 'Avanzamento delle fasi di aggiornamento' });
+    expect(progress.getAttribute('aria-valuenow')).toBe('50');
+    expect(progress.getAttribute('aria-valuetext')).toBe('2 di 4 fasi completate');
+    expect(screen.queryByText(/Il browser sta impiegando più tempo/i)).toBeNull();
     expect(screen.queryByText(/non confermata/i)).toBeNull();
     const close = screen.getByRole('button', { name: 'Annulla aggiornamento' }) as HTMLButtonElement;
     expect(close.disabled).toBe(false);
@@ -404,12 +405,14 @@ describe('PWA reload activation and data barriers', () => {
     for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Attivazione…'], ['verifying', 'Verifica installazione…']] as const) {
       act(() => progress(phase));
       expect(screen.getByRole('button', { name: 'Aggiorna applicazione' }).textContent).toBe(label);
+      expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50');
       expect(screen.getByRole('button', { name: 'Annulla aggiornamento' })).toHaveProperty('disabled', false);
     }
     await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
     expect(screen.getByRole('button', { name: 'Riprova aggiornamento' }).textContent).toBe('Riprova');
     expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).toHaveProperty('disabled', false);
     expect(screen.getByText('Il browser non ha completato l’aggiornamento.').classList.contains('ui-reload-prompt-2')).toBe(true);
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   test('revalidates local data immediately before navigating after activation', async () => {
