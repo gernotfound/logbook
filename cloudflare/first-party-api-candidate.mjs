@@ -4,6 +4,7 @@
 import { edgeOAuthRateBucket, edgeSessionRateKey, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
 import { KINDE_DELETION_WEBHOOK_PATH, MAX_KINDE_WEBHOOK_BYTES } from './auth/kinde-deletion-webhook.mjs';
+import { readKindeEntryShortcut } from './auth/kinde-entry-navigation.mjs';
 
 const KINDE_ROUTES = new Map([
   ['/api/auth/kinde/start', 'POST'],
@@ -125,7 +126,7 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
 
   const callback = url.pathname === '/api/auth/kinde/callback'
     || url.pathname === '/api/auth/kinde/deletion/callback';
-  if ((!callback && url.search !== '')
+  if ((!callback && readKindeEntryShortcut(url, request.headers.has('x-logbook-guest-transfer-intent')) === undefined)
     || (callback && url.search.length > MAX_CALLBACK_QUERY_BYTES)
     || (callback && request.body !== null)) return denied(400);
   if (request.method === 'POST' && url.pathname !== KINDE_DELETION_WEBHOOK_PATH

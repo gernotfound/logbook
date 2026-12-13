@@ -129,13 +129,13 @@ export async function createKindeOAuthFixture() {
   const deletion = createKindeDeletionOAuthFlow(config, {
     ...dependencies, requireRecoveryReady: async () => 2,
   });
-  function startRequest(cookie = '', mode = 'login') {
-    return new Request(appOrigin + (mode === 'register' ? '/api/auth/kinde/register' : '/api/auth/kinde/start'), {
+  function startRequest(cookie = '', mode = 'login', search = '') {
+    return new Request(appOrigin + (mode === 'register' ? '/api/auth/kinde/register' : '/api/auth/kinde/start') + search, {
       method: 'POST', headers: { origin: appOrigin, 'sec-fetch-site': 'same-origin', cookie },
     });
   }
-  async function start(cookie = '', mode = 'login') {
-    const response = await oauth.start(db, startRequest(cookie, mode));
+  async function start(cookie = '', mode = 'login', search = '') {
+    const response = await oauth.start(db, startRequest(cookie, mode, search));
     assert.equal(response.status, 303);
     const auth = new URL(response.headers.get('Location'));
     const boundCookie = response.headers.getSetCookie()[0].split(';')[0];

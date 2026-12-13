@@ -21,7 +21,16 @@ async function signOutFromArchive(page: Page) {
         .getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
     await page.getByRole('button', { name: /Account e accesso/ }).click();
-    await page.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
+    const account = page.getByRole('region', { name: 'Account e accesso', exact: true });
+    const registry = account.getByRole('region', { name: 'Registro repliche account' });
+    const recovery = registry.getByRole('button', { name: 'Controlla modifiche offline su questo dispositivo' });
+    const advanced = registry.locator('summary').filter({ hasText: 'Altre opzioni di recupero' });
+    await expect(recovery).not.toBeVisible();
+    await advanced.click();
+    await expect(recovery).toBeVisible();
+    await advanced.click();
+    await expect(account.getByRole('region', { name: 'Zona pericolosa' })).toBeVisible();
+    await account.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 }
 
@@ -31,6 +40,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
         await expect(first.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
         expect(sessions()).toBe(0);
+        await first.goto(new URL('/?tab=training', first.url()).href);
         await signIn(first);
         // Observe the responses at the gateway. WebKit's navigation
         // instrumentation can omit the initial 303 while following it.
@@ -46,8 +56,10 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirm.click();
-        // The public PWA must enter the verified diary without a second click.
-        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
+        // The original shortcut survives hosted login and consent, but grants no access itself.
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Allenamento' })).toHaveAttribute('aria-current', 'page');
+        await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
+        await expect.poll(() => new URL(first.url()).searchParams.has('tab')).toBe(false);
         await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await first.getByLabel(/^Altezza/).fill('184');
@@ -124,6 +136,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await second.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await second.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await otherConsent.click();
+        await expect(second.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).not.toHaveValue('185');
         expect(receipts()).toBe(2);

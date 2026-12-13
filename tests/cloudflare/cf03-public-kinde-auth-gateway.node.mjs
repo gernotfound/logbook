@@ -422,3 +422,25 @@ void test('privileged Static Assets deploy pins supported Node before Wrangler, 
   assert.equal(privilegedStaticDeploymentUsesSupportedNode(unsupported), false);
   assert.equal(privilegedStaticDeploymentUsesSupportedNode(''), false);
 });
+
+void test('public gateway forwards only fixed PWA shortcuts on ordinary same-origin OAuth starts', async () => {
+  const { env, requests } = harness();
+  for (const [path, tab] of [[paths[0], 'training'], [paths[1], 'nutrition']]) {
+    const target = path + '?tab=' + tab;
+    assert.equal((await frontend.fetch(post(target), env)).status, 303);
+    assert.equal(requests.at(-1).url, ORIGIN + target);
+    assert.equal(requests.at(-1).body, null);
+  }
+  for (const path of [paths[0] + '?tab=home', paths[0] + '?tab=training&tab=nutrition',
+    paths[1] + '?tab=https://evil.invalid', paths[4] + '?tab=training',
+    paths[8] + '?tab=training', paths[9] + '?tab=nutrition']) {
+    assert.equal((await frontend.fetch(post(path), env)).status, 400, path);
+  }
+  assert.equal((await frontend.fetch(post(paths[1] + '?tab=training', {
+    'x-logbook-guest-transfer-intent': 'a'.repeat(32),
+  }), env)).status, 400);
+  assert.equal((await frontend.fetch(post(paths[0] + '?tab=training', {
+    Origin: 'https://evil.invalid',
+  }), env)).status, 403);
+  assert.equal(requests.length, 2);
+});

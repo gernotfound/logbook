@@ -191,7 +191,8 @@ export async function fixture({ publicFitness = false, authGateBudget } = {}) {
       const challenge = url.searchParams.get('code_challenge');
       const attemptNonce = url.searchParams.get('nonce');
       const state = url.searchParams.get('state');
-      for (const value of [challenge, attemptNonce, state]) assert.match(value ?? '', /^[A-Za-z0-9_-]{43}$/);
+      for (const value of [challenge, attemptNonce]) assert.match(value ?? '', /^[A-Za-z0-9_-]{43}$/);
+      assert.match(state ?? '', /^[A-Za-z0-9_-]{43}(?:\.(?:training|nutrition))?$/);
       const code = 'e2e-hosted-' + (++loginCount);
       hostedAttempts.set(code, { nonce: attemptNonce, challenge });
       const callback = new URL(CALLBACK, callbackOrigin);

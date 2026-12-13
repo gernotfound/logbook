@@ -315,3 +315,59 @@ void test('REST-4 offline credential invalidation rejects unexpected schema and 
     assert.equal(invalidateFixtureCredentials(f.sqlite, recovery, 3).loginAttempts, 1);
   } finally { recovery.close(); f.close(); }
 });
+
+void test('PWA destinations are bound to each consumed login state, never to the browser or a return URL', async () => {
+  const f = await fixture();
+  try {
+    const training = await f.start('', 'login', '?tab=training');
+    const nutrition = await f.start(training.cookie, 'register', '?tab=nutrition');
+    assert.match(training.state, /^[A-Za-z0-9_-]{43}\.training$/);
+    assert.match(nutrition.state, /^[A-Za-z0-9_-]{43}\.nutrition$/);
+    assert.equal(nutrition.cookie, training.cookie);
+    const changed = { ...training, state: training.state.replace('.training', '.nutrition') };
+    const stripped = { ...training, state: training.state.split('.')[0] };
+    for (const attempt of [changed, stripped]) {
+      assert.equal((await f.oauth.complete(f.db, f.callback(attempt))).status, 400);
+    }
+    const wrongCookie = await f.start();
+    assert.equal((await f.oauth.complete(f.db, f.callback(training, 'foreign', wrongCookie.cookie))).status, 400);
+    const callback = f.callback(training);
+    assert.equal((await f.oauth.complete(f.db, new Request(callback.url + '&tab=nutrition', { headers: callback.headers }))).status, 400);
+    assert.equal(f.calls(), 0);
+    for (const [attempt, tab] of [[nutrition, 'nutrition'], [training, 'training']]) {
+      const completed = await f.oauth.complete(f.db, f.callback(attempt, 'code-' + tab));
+      assert.equal(completed.status, 303);
+      assert.equal(completed.headers.get('Location'), appOrigin + '/?tab=' + tab);
+      assert.equal((await f.oauth.complete(f.db, f.callback(attempt))).status, 400);
+    }
+    assert.equal(f.calls(), 2);
+    const ordinary = await f.oauth.complete(f.db, f.callback(wrongCookie, 'ordinary'));
+    assert.equal(ordinary.status, 303);
+    assert.equal(ordinary.headers.get('Location'), appOrigin + '/');
+    const cancelled = await f.start('', 'login', '?tab=training');
+    const url = appOrigin + '/api/auth/kinde/callback?' + new URLSearchParams({ state: cancelled.state, error: 'access_denied' });
+    const denied = await f.oauth.complete(f.db, new Request(url, { headers: { cookie: cancelled.cookie } }));
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers.get('Location'), null);
+    assert.equal(denied.headers.get('Set-Cookie'), null);
+    assert.equal((await f.oauth.complete(f.db, f.callback(cancelled))).status, 400);
+    assert.equal(f.calls(), 3);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
+  } finally { f.close(); }
+});
+
+void test('only canonical PWA destinations on ordinary OAuth starts are accepted', async () => {
+  const f = await fixture();
+  try {
+    for (const search of ['?tab=home', '?tab=training&tab=nutrition', '?tab=%74raining', '?tab=training&next=/', '?tab=https://evil.invalid', '?next=/?tab=training']) {
+      assert.equal((await f.oauth.start(f.db, f.startRequest('', 'login', search))).status, 403);
+    }
+    const guest = f.startRequest('', 'register', '?tab=training');
+    const headers = new Headers(guest.headers);
+    headers.set('x-logbook-guest-transfer-intent', 'a'.repeat(32));
+    headers.set('accept', 'application/json');
+    assert.equal((await f.oauth.start(f.db, new Request(guest, { headers }))).status, 403);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 0);
+    assert.equal(f.calls(), 0);
+  } finally { f.close(); }
+});

@@ -253,13 +253,14 @@ export function useKindeAccountSession({
         }
     };
 
-    const signIn = (mode: 'login' | 'register' = 'login') => {
+    const signIn = (mode: 'login' | 'register' = 'login', shortcut?: 'training' | 'nutrition') => {
         if (!canAct() || (view.phase !== 'signed-out' && !(identityOnly && view.phase === 'unavailable'))) return;
         try {
             if (view.phase === 'signed-out' && !observed.current?.stillCurrent()) {
                 throw new KindeCandidateBoundaryError();
             }
-            submitKindeHostedSignIn(document, viewIsCurrent, mode);
+            if (shortcut === undefined) submitKindeHostedSignIn(document, viewIsCurrent, mode);
+            else submitKindeHostedSignIn(document, viewIsCurrent, mode, shortcut);
         } catch { failAction(); }
     };
 

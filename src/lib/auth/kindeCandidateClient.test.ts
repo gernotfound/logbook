@@ -553,6 +553,13 @@ describe('candidate first-party Kinde client boundary', () => {
         expect(new URL(posted!.action).pathname).toBe('/api/auth/kinde/register');
         expect(posted!.querySelectorAll('input').length).toBe(0);
         expect(new URL(posted!.action).search).toBe('');
+        for (const [mode, tab] of [['login', 'training'], ['register', 'nutrition']] as const) {
+            submitKindeHostedSignIn(document, () => true, mode, tab);
+            expect(new URL(posted!.action).search).toBe('?tab=' + tab);
+            expect(new URL(posted!.action).origin).toBe(window.location.origin);
+            expect(posted!.querySelectorAll('input').length).toBe(0);
+        }
+        expect(() => submitKindeHostedSignIn(document, () => true, 'login', 'https://evil.invalid' as 'training')).toThrow(KindeCandidateBoundaryError);
         expect(() => submitKindeHostedSignIn(document, () => false)).toThrow(KindeCandidateBoundaryError);
         expect(document.querySelectorAll('form[action$="/api/auth/kinde/start"]').length).toBe(ownFormCount);
     });

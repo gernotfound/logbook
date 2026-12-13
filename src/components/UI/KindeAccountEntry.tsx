@@ -174,6 +174,19 @@ function KindeAccountEntryView({
     }, [view, phase, continuity]);
     useEffect(() => () => continuity.clear(), [continuity]);
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+    const [startupDestination, setStartupDestination] = useState(startupTab ?? null);
+    const startupOwner = useRef<string | null>(null);
+    const startupPrincipal = 'principal' in view ? view.principal.uid : null;
+    useEffect(() => {
+        if (startupDestination === null || phase === 'checking' || phase === 'unavailable') return;
+        if (startupOwner.current === null && startupPrincipal !== null) {
+            startupOwner.current = startupPrincipal;
+        } else if (startupOwner.current !== null && startupOwner.current !== startupPrincipal) {
+            let active = true;
+            queueMicrotask(() => { if (active) setStartupDestination(null); });
+            return () => { active = false; };
+        }
+    }, [startupDestination, startupPrincipal, phase]);
     const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
     // Keep only the reason for the recovery route across trusted rechecks.
     // The generation-keyed subtree still drops every registry observation,
@@ -189,6 +202,7 @@ function KindeAccountEntryView({
     const [diaryRoute, setDiaryRoute] = useState<{ scope: string; section: KindeDiarySection } | null>(null);
     const rememberSection = useCallback((section: KindeDiarySection) => {
         if (!diaryScope) return;
+        setStartupDestination(null);
         setDiaryRoute(previous => previous?.scope === diaryScope && previous.section === section
             ? previous : { scope: diaryScope, section });
     }, [diaryScope]);
@@ -288,7 +302,12 @@ function KindeAccountEntryView({
                     )}
                     <button type="button" className="btn btn-primary"
                         disabled={busy || (authMode === 'register' && !confirmedAdultForRegistration)}
-                        onClick={() => { if (authMode === 'login' || confirmedAdultForRegistration) void signIn(authMode); }}>
+                        onClick={() => {
+                            if (authMode !== 'login' && !confirmedAdultForRegistration) return;
+                            const shortcut = startupDestination === 'training' || startupDestination === 'nutrition'
+                                ? startupDestination : undefined;
+                            void signIn(authMode, shortcut);
+                        }}>
                         {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
                     </button>
                     <p className="auth-provider-note">Le credenziali vengono gestite dal fornitore di autenticazione, non da TheLogBook.</p>
@@ -325,7 +344,7 @@ function KindeAccountEntryView({
                         <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels} ordinaryEntry={ordinaryDiaryEntry}>
                                 <KindeCandidateFitnessPanel session={session} management={management} continuity={continuity}
-                                    startupTab={diaryRoute?.scope === diaryScope ? diaryRoute?.section : startupTab}
+                                    startupTab={diaryRoute?.scope === diaryScope ? diaryRoute?.section : startupDestination}
                                     autoOpenDiary={autoOpenDiary && diaryScope !== null && !entryBlock}
                                     initialEntryFailure={entryBlock === 'paused' ? undefined : entryBlock}
                                     onSectionChange={rememberSection}
@@ -397,7 +416,7 @@ function KindeAccountEntryView({
             {phase !== 'consent-confirmed' && phase !== 'checking' && phase !== 'guest-blocked' && accountDeletion}
             {'principal' in view && (
                 <button type="button" className="btn auth-logout-action" disabled={busy}
-                    onClick={() => { void logout(); }}>Termina sessione TheLogBook</button>
+                    onClick={() => { setStartupDestination(null); void logout(); }}>Termina sessione TheLogBook</button>
             )}
         </main>
     );
