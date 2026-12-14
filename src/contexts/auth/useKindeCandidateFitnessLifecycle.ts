@@ -138,10 +138,15 @@ export function useKindeCandidateFitnessLifecycle({
                 && !active.isOfflinePendingCurrent() && !active.isConfirmedRefreshCurrent()) suspend();
         };
         const onFocus = () => {
-            // An already-open offline document can use its existing bounded
-            // permit. Hidden/BFCache/storage invalidations still discard it.
-            if (navigator.onLine === false || managedForeground) checkRetainedView();
+            if (managedForeground) checkRetainedView();
             else onSuspend();
+        };
+        const onOffline = () => {
+            const active = realm.current;
+            // An in-flight save owns the durability proof until it settles.
+            // It already hides editors, and its commit checks connectivity.
+            if (!busy.current && active && !active.isOfflinePendingCurrent()
+                && !active.isConfirmedRefreshCurrent()) discard(true);
         };
         const onStorage = (event: StorageEvent) => {
             if (requiresKindeStorageRecheck(event)) onSuspend();
@@ -149,7 +154,7 @@ export function useKindeCandidateFitnessLifecycle({
         window.addEventListener('focus', onFocus);
         window.addEventListener('storage', onStorage);
         window.addEventListener('online', onSuspend);
-        window.addEventListener('offline', checkRetainedView);
+        window.addEventListener('offline', onOffline);
         window.addEventListener('pagehide', onPageHide);
         document.addEventListener('freeze', onFreeze);
         document.addEventListener('resume', onSuspend);
@@ -161,7 +166,7 @@ export function useKindeCandidateFitnessLifecycle({
             window.removeEventListener('focus', onFocus);
             window.removeEventListener('storage', onStorage);
             window.removeEventListener('online', onSuspend);
-            window.removeEventListener('offline', checkRetainedView);
+            window.removeEventListener('offline', onOffline);
             window.removeEventListener('pagehide', onPageHide);
             document.removeEventListener('freeze', onFreeze);
             document.removeEventListener('resume', onSuspend);
@@ -175,7 +180,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     const open = async (): Promise<void> => {
         const view = session.view;
-        if (!enabled || !mounted.current || busy.current || realm.current
+        if (!enabled || !mounted.current || busy.current || realm.current || navigator.onLine === false
             || view.phase !== 'consent-confirmed' || view.principal.emailVerified !== true
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
         const token = generation.current;
@@ -205,6 +210,7 @@ export function useKindeCandidateFitnessLifecycle({
             realm.current = opened;
             setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
         } catch (error) {
+            if (current() && navigator.onLine === false) discard(true);
             if (!current() || await observeDeniedSession(error) || !current()) {
                 throw new KindeCandidateFitnessInterruptedError();
             }
@@ -217,7 +223,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     const recheck = async (): Promise<void> => {
         const active = realm.current;
-        if (!enabled || busy.current || !active?.isCurrent()
+        if (!enabled || busy.current || navigator.onLine === false || !active?.isCurrent()
             || state.phase !== 'recheck-required' || state.view !== session.view) {
             throw new KindeCandidateBoundaryError();
         }
@@ -254,7 +260,7 @@ export function useKindeCandidateFitnessLifecycle({
         run: (active: KindeCandidateFitnessRealm) => Promise<T>,
     ): Promise<T> => {
         const active = realm.current;
-        if (!enabled || busy.current || !active?.isCurrent()
+        if (!enabled || busy.current || navigator.onLine === false || !active?.isCurrent()
             || state.phase !== 'ready' || state.view !== session.view) {
             throw new KindeCandidateBoundaryError();
         }
@@ -275,9 +281,9 @@ export function useKindeCandidateFitnessLifecycle({
                 setState({ phase: 'offline-pending', view });
                 return result;
             }
-            const snapshot = active.snapshot();
+            const snapshot = result.outcome.kind === 'local-pending' ? null : active.snapshot();
             setState(snapshot
-                ? { phase: 'ready', view, snapshot, hasPendingJournal: result.outcome.kind === 'local-pending' }
+                ? { phase: 'ready', view, snapshot, hasPendingJournal: false }
                 : { phase: 'recheck-required', view });
             return result;
         } catch (error) {
@@ -286,8 +292,11 @@ export function useKindeCandidateFitnessLifecycle({
                 // identity/consent bootstrap can be explicitly requested.
                 active.close();
                 realm.current = null;
-                setState({ phase: 'unavailable', view });
-                await observeDeniedSession(error);
+                if (navigator.onLine === false) setState({ phase: 'suspended', view });
+                else {
+                    setState({ phase: 'unavailable', view });
+                    await observeDeniedSession(error);
+                }
             }
             throw error;
         } finally {
@@ -313,7 +322,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     const captureEditWitness = () => {
         const active = realm.current;
-        if (!enabled || state.phase !== 'ready' || state.view !== session.view
+        if (!enabled || navigator.onLine === false || state.phase !== 'ready' || state.view !== session.view
             || !active?.isCurrent()) return null;
         const view = state.view;
         return {

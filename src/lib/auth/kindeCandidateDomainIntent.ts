@@ -19,7 +19,7 @@ type CandidateMutationOutcome =
 
 const sameOperation = (a: SemanticOperation, b: SemanticOperation) => equal(a, b);
 
-export function normalizeKindeFitnessIntents(operation: DomainOperationBatch) {
+function normalizeKindeFitnessIntents(operation: DomainOperationBatch) {
     // Legal consent is trusted D1 state and cannot enter the fitness journal.
     const intents = normalizeDomainOperationBatch(operation);
     if (!intents.length || intents.some(intent => intent.type === 'legal-consent.set')) {
@@ -34,9 +34,8 @@ export function normalizeKindeFitnessIntents(operation: DomainOperationBatch) {
  * verified D1 receipt path. No Firebase store, implicit consent or optimistic
  * network success participates in this candidate-only use case.
  *
- * This is not the offline runtime: local readiness still needs a fresh trusted
- * Kinde session, consent, ADK and replica. Keep it outside the public provider
- * until the account owner/foreground/offline lifecycle is installed.
+ * A new account intent needs connectivity and fresh trusted readiness. A
+ * connection failure after local commit does not undo that durable intent.
  */
 export async function submitKindeCandidateDomainIntent({
     expected, operation, stillCurrent, beforeCommit, send = fetch, browserCookies = () => document.cookie,
@@ -48,6 +47,7 @@ export async function submitKindeCandidateDomainIntent({
     send?: typeof fetch;
     browserCookies?: () => string;
 }): Promise<CandidateMutationOutcome> {
+    if (navigator.onLine === false) throw new KindeCandidateBoundaryError();
     const intents = normalizeKindeFitnessIntents(operation);
 
     return withKindeCandidateLocalReadiness(
@@ -73,7 +73,7 @@ export async function submitKindeCandidateDomainIntent({
             // incarnation (including a sealed prefix). A changed writer or
             // integrity/management fence must instead stop the atomic commit.
             const committed = await commitDomainOperations(owner, intents, initial.data,
-                record => isCurrent() && sameWriter(record)
+                record => navigator.onLine !== false && isCurrent() && sameWriter(record)
                     && Boolean(record.replica && record.replica.leaseUntilMs > Date.now())
                     && (!beforeCommit || beforeCommit(record)));
             assertCurrent();

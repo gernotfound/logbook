@@ -5,7 +5,6 @@ import { withKindeCandidateLocalReadiness } from './kindeCandidateLocalReadiness
 import { revalidateKindeArchiveProof } from './kindeCandidateReadinessContinuity';
 import type { KindeArchiveContinuity } from '../sync/kindeArchiveContinuity';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
-import { createKindeCandidateOfflineJournal } from './kindeCandidateOfflineJournal';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
 import { openKindeCandidateRoutineDraft, type KindeRoutineDraft } from './kindeCandidateRoutineDraft';
 import { openKindeCandidateExerciseDraft, type KindeExerciseDraft } from './kindeCandidateExerciseDraft';
@@ -89,8 +88,8 @@ export type KindeCandidateFitnessRealm = {
  * alone cannot install an application owner while the legacy store still uses
  * Firebase consent and writer gates.
  *
- * Only an online readiness check can open a realm. A document which later
- * loses connectivity can journal locally while its bounded permit is current.
+ * Account editors need an online, trusted readiness check. A lost connection
+ * suspends new edits; only the already durable journal and drafts survive.
  */
 export async function openKindeCandidateFitnessRealm({
     expected, stillCurrent, send = fetch, browserCookies = () => document.cookie, continuity,
@@ -101,8 +100,6 @@ export async function openKindeCandidateFitnessRealm({
     let closed = false;
     let busy = false;
     let visible: KindeCandidateFitnessSnapshot | null = null;
-    let offlineJournal: ReturnType<typeof createKindeCandidateOfflineJournal> = null;
-    let foregroundRenewedJournal: ReturnType<typeof createKindeCandidateOfflineJournal> = null;
     let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
     let exerciseDraft: KindeCatalogDraftController<KindeExerciseDraft> | null = null;
     let measurementDraft: KindeCatalogDraftController<KindeMeasurementDraft> | null = null;
@@ -119,6 +116,24 @@ export async function openKindeCandidateFitnessRealm({
     let retainingForeground = false;
     let foregroundCheck: Promise<boolean> | null = null;
     const offline = () => navigator.onLine === false;
+    let connectionInterrupted = false;
+    let connectionEpoch = 0;
+    const interruptConnection = () => {
+        connectionInterrupted = true;
+        connectionEpoch += 1;
+    };
+    const detachConnectivity = () => {
+        if (typeof window !== 'undefined') window.removeEventListener('offline', interruptConnection);
+    };
+    const connectedForEdits = () => {
+        if (offline()) {
+            if (!connectionInterrupted) interruptConnection();
+            return false;
+        }
+        // navigator.onLine is only a negative signal. Coming back online
+        // does not restore the old authorization; load must verify it again.
+        return !connectionInterrupted;
+    };
     const current = () => {
         try {
             return !closed && fence.stillCurrent()
@@ -144,10 +159,9 @@ export async function openKindeCandidateFitnessRealm({
     const requirePermit = () => {
         if (!permitted()) throw new KindeCandidateBoundaryError();
     };
-    // The journal checks the base session permit during its transaction.
-    // Retained views and edit witnesses also need its offline replica/vault
-    // fence; using the view check inside the journal would make it recursive.
-    const viewPermitted = () => permitted() && (!offline() || offlineJournal?.isCurrent() === true);
+    // Connectivity gates new edits, not the proof of a save that already
+    // committed. The latter must remain classifiable across a transport loss.
+    const viewPermitted = () => connectedForEdits() && permitted();
     // A verified save can outlive the view. Its status holds no plaintext
     // and is valid only for the session and vault that performed the save.
     const sameSaveScope = (vault: PersistedVaultControl) => {
@@ -191,14 +205,17 @@ export async function openKindeCandidateFitnessRealm({
     const load = async (): Promise<KindeCandidateFitnessSnapshot> => {
         requireCurrent();
         if (offline()) throw new KindeCandidateBoundaryError();
-        const { snapshot, journal, permit, localReadiness } = await withKindeCandidateLocalReadiness(readinessRequest, async ready => {
+        const epoch = connectionEpoch;
+        const onlineAttempt = () => current() && !offline() && connectionEpoch === epoch;
+        const { snapshot, permit, localReadiness } = await withKindeCandidateLocalReadiness({
+            ...readinessRequest, stillCurrent: onlineAttempt,
+        }, async ready => {
             if (!ready.isCurrent() || ready.owner !== owner) throw new KindeCandidateBoundaryError();
             const local = ready.local;
             const permit = ready.access.sessionDeadline;
             if (!permit || !isKindeSessionDeadlineCurrent(permit)) throw new KindeCandidateBoundaryError();
             return {
                 snapshot: { owner, principal: { ...principal }, data: structuredClone(local.data) },
-                journal: createKindeCandidateOfflineJournal(ready.access, local, permitted),
                 permit,
                 localReadiness: (() => {
                     const vault = readVaultControl(owner);
@@ -208,14 +225,13 @@ export async function openKindeCandidateFitnessRealm({
             };
         });
         requireCurrent();
-        if (!localReadiness || !isKindeSessionDeadlineCurrent(permit, localReadiness.leaseUntilMs)
+        if (!onlineAttempt() || !localReadiness || !isKindeSessionDeadlineCurrent(permit, localReadiness.leaseUntilMs)
             || !equal(readVaultControl(owner), localReadiness.vault)) throw new KindeCandidateBoundaryError();
         assertNoLocalPurge(owner);
         sessionPermit = permit;
         readiness = localReadiness;
         retainingForeground = false;
-        offlineJournal = journal;
-        foregroundRenewedJournal = null;
+        connectionInterrupted = false;
         needsReconciliation = false;
         saveStatus = null;
         visible = snapshot;
@@ -228,8 +244,8 @@ export async function openKindeCandidateFitnessRealm({
     // never extended until the primary, local ciphertext and cloud agree.
     const retainForeground = () => {
         const proof = continuity?.peek();
-        if (!proof || busy || offline() || !visible || needsReconciliation || saveStatus
-            || !permitted() || !equal(proof.principal, principal)
+        if (!proof || busy || !visible || needsReconciliation || saveStatus
+            || !viewPermitted() || !equal(proof.principal, principal)
             || proof.sessionWitness !== fence.csrfToken || !equal(proof.vault, readiness?.vault)) return false;
         retainingForeground = true;
         return true;
@@ -238,8 +254,7 @@ export async function openKindeCandidateFitnessRealm({
         if (foregroundCheck) return foregroundCheck;
         const proof = continuity?.peek();
         if (!proof || !retainForeground()) return Promise.resolve(false);
-        const retainingCurrent = () => permitted() && !offline()
-            && continuity?.peek() === proof;
+        const retainingCurrent = () => viewPermitted() && continuity?.peek() === proof;
         const task = (async () => {
             try {
                 // Classify a genuine session/consent change separately from
@@ -258,15 +273,12 @@ export async function openKindeCandidateFitnessRealm({
                         || !vault || vault.phase !== 'active' || !replica || !permit) {
                         return null;
                     }
-                    const journal = createKindeCandidateOfflineJournal(ready.access, ready.local, permitted);
-                    if (!journal || !isKindeSessionDeadlineCurrent(permit, replica.leaseUntilMs)) return null;
-                    return { permit, journal, localReadiness: { vault, leaseUntilMs: replica.leaseUntilMs } };
+                    if (!isKindeSessionDeadlineCurrent(permit, replica.leaseUntilMs)) return null;
+                    return { permit, localReadiness: { vault, leaseUntilMs: replica.leaseUntilMs } };
                 });
                 if (!verified?.value || !retainingCurrent()) return false;
                 sessionPermit = verified.value.permit;
                 readiness = verified.value.localReadiness;
-                offlineJournal = verified.value.journal;
-                foregroundRenewedJournal = verified.value.journal;
                 retainingForeground = false;
                 return true;
             } catch (error) {
@@ -280,8 +292,6 @@ export async function openKindeCandidateFitnessRealm({
                     // snapshot authorized while the observer changes view.
                     sessionPermit = null;
                     visible = null;
-                    offlineJournal = null;
-                    foregroundRenewedJournal = null;
                     closeDrafts();
                     if (current() && continuity?.peek() === proof) continuity.clear();
                 }
@@ -293,68 +303,53 @@ export async function openKindeCandidateFitnessRealm({
         return task;
     };
 
+    if (typeof window !== 'undefined') window.addEventListener('offline', interruptConnection);
+    let releaseReloadGuard: () => void;
     try {
         await load();
+
+        // The public identity-only entry has no fitness realm. Once the candidate
+        // opens, its owner vault is independent of the legacy Zustand session;
+        // a PWA reload must prove the archived ciphertext is still readable.
+        releaseReloadGuard = registerKindeCandidateReloadGuard({
+            current: () => !busy && !closed && permitted(),
+            verifyDurable: async () => {
+                const vault = readVaultControl(owner);
+                if (!vault || vault.phase !== 'active') throw new KindeCandidateBoundaryError();
+                // The realm intentionally does not retain the device DEK after an
+                // operation. Reopen it locally for this read-only check, including
+                // offline, and release exactly this temporary capability.
+                const grant = await unlockVaultForOwner(owner, () => !busy && !closed && permitted());
+                try {
+                    const saved = await readLocal(owner);
+                    if (!saved || saved.owner !== owner
+                        || saved.consentRevision !== principal.healthConsentRevision
+                        || !equal(vault, readVaultControl(owner)) || closed || busy
+                        || !permitted() || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
+                } finally { grant.release(); }
+            },
+        });
     } catch (error) {
+        detachConnectivity();
         closed = true;
         visible = null;
         sessionPermit = null;
         throw error;
     }
 
-    // The public identity-only entry has no fitness realm. Once the candidate
-    // opens, its owner vault is independent of the legacy Zustand session;
-    // a PWA reload must prove the archived ciphertext is still readable.
-    const releaseReloadGuard = registerKindeCandidateReloadGuard({
-        current: () => !busy && !closed
-            && (viewPermitted() || isOfflinePendingCurrent() || isConfirmedRefreshCurrent()),
-        verifyDurable: async () => {
-            const vault = readVaultControl(owner);
-            if (!vault || vault.phase !== 'active') throw new KindeCandidateBoundaryError();
-            // The realm intentionally does not retain the device DEK after an
-            // operation. Reopen it locally for this read-only check, including
-            // offline, and release exactly this temporary capability.
-            const grant = await unlockVaultForOwner(owner, () => !busy && !closed && permitted());
-            try {
-                const saved = await readLocal(owner);
-                if (!saved || saved.owner !== owner
-                    || saved.consentRevision !== principal.healthConsentRevision
-                    || !equal(vault, readVaultControl(owner)) || closed || busy
-                    || !permitted() || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
-            } finally { grant.release(); }
-        },
-    });
-
     const submit = async (operation: DomainOperationBatch, beforeCommit?: LocalWriteGuard, saved?: () => void) => {
-        if (busy) throw new KindeCandidateBoundaryError();
-        requirePermit();
+        if (busy || !viewPermitted() || needsReconciliation) throw new KindeCandidateBoundaryError();
         busy = true;
         continuity?.clear();
         // The previous plaintext snapshot becomes stale as soon as this
         // operation starts, including when the remote response is lost.
         visible = null;
         try {
-            if (offline()) {
-                const journal = offlineJournal;
-                if (!journal) throw new KindeCandidateBoundaryError();
-                // Reconnect via refresh even if the tab loses the result
-                // of a local commit, so the original intent is never retried.
-                needsReconciliation = true;
-                offlineJournal = null;
-                const { data, outcome } = await journal.submit(operation, beforeCommit);
-                requirePermit();
-                saved?.();
-                if (journal.isCurrent()) {
-                    offlineJournal = journal;
-                    visible = { owner, principal, data };
-                }
-                return outcome;
-            }
-            if (needsReconciliation) throw new KindeCandidateBoundaryError();
-            offlineJournal = null;
             const vaultBeforeSubmit = readVaultControl(owner);
             const result = await submitKindeCandidateDomainIntent({
-                ...request, stillCurrent: permitted, operation, beforeCommit,
+                ...request, stillCurrent: permitted, operation,
+                // Recheck at the atomic local commit, not only before its awaits.
+                beforeCommit: record => viewPermitted() && (!beforeCommit || beforeCommit(record)),
             });
             requirePermit();
             saved?.();
@@ -365,7 +360,6 @@ export async function openKindeCandidateFitnessRealm({
             } else {
                 try { await load(); } catch {
                     visible = null;
-                    offlineJournal = null;
                     // The writer already verified the receipt and persisted its ACK.
                     // Failed rehydration blocks new writes without undoing that fact.
                     if (result.kind === 'cloud-acknowledged'
@@ -392,12 +386,7 @@ export async function openKindeCandidateFitnessRealm({
         if (busy || !visible || !viewPermitted()) throw new KindeCandidateBoundaryError();
         busy = true;
         try {
-            // A commit temporarily detaches the realm journal. Keep the editor's
-            // witness during that commit; only an identical foreground proof
-            // can replace it with a freshly verified journal.
-            const journal = offlineJournal;
-            const draftCurrent = () => permitted()
-                && (!offline() || (foregroundRenewedJournal ?? journal)?.isCurrent() === true);
+            const draftCurrent = viewPermitted;
             const opened = await create(visible.data, { owner, revision: principal.healthConsentRevision, permitted: draftCurrent });
             if (!draftCurrent()) {
                 opened.handle.close();
@@ -432,15 +421,14 @@ export async function openKindeCandidateFitnessRealm({
         isCurrent: () => saveStatus?.kind !== 'cloud-acknowledged' && viewPermitted(),
         isOfflinePendingCurrent,
         isConfirmedRefreshCurrent,
-        snapshot: () => viewPermitted() && visible && (offline() || !needsReconciliation)
+        snapshot: () => viewPermitted() && visible && !needsReconciliation
             ? structuredClone(visible) : null,
         close: () => {
             closed = true;
+            detachConnectivity();
             releaseReloadGuard();
             closeDrafts();
             visible = null;
-            offlineJournal = null;
-            foregroundRenewedJournal = null;
             saveStatus = null;
             sessionPermit = null;
         },
@@ -453,7 +441,6 @@ export async function openKindeCandidateFitnessRealm({
             closeDrafts();
             busy = true;
             visible = null;
-            offlineJournal = null;
             saveStatus = null;
             sessionPermit = null;
             try { return await load(); }

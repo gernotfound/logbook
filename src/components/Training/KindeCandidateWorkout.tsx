@@ -166,7 +166,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             }
             resetWorkoutClockGuard(current.edit.workout.id);
             if (!result.draftCleared) setError('Archivio aggiornato. Una copia locale resta disponibile per il recupero.');
-        } else if (result.outcome.kind !== 'local-pending' || navigator.onLine === false) {
+        } else if (result.outcome.kind !== 'local-pending') {
             await enter();
         }
     };
@@ -292,7 +292,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                                         ? { type: 'catalog.exercise.patch', id, patch: { notes } }
                                         : { type: 'exercise.edit', id, fields: { notes } });
                                     publish(null);
-                                    if (result.kind !== 'local-pending' || navigator.onLine === false) await enter();
+                                    if (result.kind !== 'local-pending') await enter();
                                 }, 'Impossibile salvare la nota. La seduta è conservata sul dispositivo.');
                             } }}
                         isCurrentTarget={(id, index, exerciseId) => {
