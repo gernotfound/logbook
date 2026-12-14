@@ -6,7 +6,7 @@
 
 **Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [Storage candidato](../../.agents/rules/storage-cloudflare-candidate.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
 
-**Stato:** specifica delle API private candidate, non inventario del gateway o autorizzazione Production. I checkpoint e le evidenze di test non rendono pubblici i percorsi fitness: il gateway attuale restituisce 404 per le route `/v1/*` elencate nella policy.
+**Stato:** specifica delle API private, non inventario live né autorizzazione Production. Il cutover fitness v2 è distribuito; il gateway pubblico same-origin inoltra soltanto le route abilitate dalla policy tramite `D1_API`, con ammissione trusted. Le route non ammesse restano chiuse. Binding, sessione, consenso, ADK e Recovery sono prove distinte; non ripristinare il blocco identity-only né esporre direttamente il Worker privato.
 
 ## T1 CF-05/06 — Rights-only precedence of independent account erasure
 
