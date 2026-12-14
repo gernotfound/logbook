@@ -499,7 +499,7 @@ describe('explicit V5 local cutover', () => {
 
 
 it('converts real encrypted V3 documents through the HTTP boundary and retains the old vault', async () => {
-    await withFixture(async db => {
+    await withFixture(async (db: InstanceType<typeof D1SqliteAdapter>) => {
         const sessionHash = await hashSessionSecret(token(9));
         const now = Date.now();
         db.sqlite.prepare(`INSERT INTO auth_sessions
