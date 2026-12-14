@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
 import { commitInput, validateSealedBatch } from '../../../cloudflare/api/replica-contracts.mjs';
 import {
     CURRENT_BACKUP_SCHEMA, CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE,
     CURRENT_SYNC_PROTOCOL, FutureVersionError, LegacyVersionError,
     normalizeBackupRecord, normalizeLocalEnvelopeRecord,
 } from '../../../src/lib/schemaEvolution';
-import { CloudCiphertextError, openCloudDocument, sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
+import { CloudCiphertextError, openCloudDocument, sealCloudDocument, openOnlineCloudDocument, sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../../../src/lib/sync/semanticProjection/contracts';
 
 const owner = 'k_' + 'a'.repeat(43);
@@ -86,5 +87,21 @@ describe('CF-01 ADR-3: real browser codec → trusted Worker DTO compatibility',
             syncProtocolVersion: CURRENT_SYNC_PROTOCOL + 1 })).toThrow(FutureVersionError);
         expect(() => normalizeBackupRecord({ version: CURRENT_BACKUP_SCHEMA, ...fields,
             dataSchemaVersion: CURRENT_DATA_SCHEMA + 1 })).toThrow(FutureVersionError);
+    });
+});
+
+describe('online session candidate browser codec and Worker DTO agree', () => {
+    it('authenticates the same complete ciphertext and rejects mismatched revision or old writer metadata', () => {
+        const business = { profile: { height: '177' } };
+        const document = sealOnlineCloudDocument(accountKey, owner, '', business, 8, 1);
+        const batch = { batchId: 'online-wire-0001', sessionWitness: 'c'.repeat(64), expectedRevision: 7,
+            expectedFenceEpoch: 5, consentRevision: 1, documents: [{ path: '', document }] };
+        const parsed = parseOnlineBatch(batch);
+        expect(JSON.stringify(parsed)).not.toContain('"height"');
+        expect(openOnlineCloudDocument(accountKey, owner, '', parsed.documents[0].document, 8, 1)).toEqual(business);
+        expect(() => parseOnlineBatch({ ...batch, expectedRevision: 6 })).toThrow();
+        expect(() => parseOnlineBatch({ ...batch, replica })).toThrow();
+        expect(() => parseOnlineBatch({ ...batch, documents: wireBatch().documents })).toThrow();
+        expect(commitInput.safeParse(batch).success).toBe(false);
     });
 });

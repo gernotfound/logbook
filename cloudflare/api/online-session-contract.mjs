@@ -48,3 +48,24 @@ export async function onlineBatchHash(batch) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(batch)));
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
 }
+
+const pageSchema = z.strictObject({
+  after: z.string().max(32).regex(PATH).nullable(),
+  expectedRevision: int.nullable(),
+}).refine(value => (value.after === null) === (value.expectedRevision === null));
+
+export function parseOnlinePage(raw) {
+  return pageSchema.parse(raw);
+}
+
+// The D1 row revision is distinct from the account head. During the eventual
+// conversion, a legacy envelope needs an explicit v1 decoder, not a relabel.
+// This reader accepts only the new format; mixed-format conversion is separate.
+export function parseOnlineDocument(raw, revision, consentRevision) {
+  const value = envelope.parse(raw);
+  if (value._sync.revision !== revision || value._sync.consentRevision !== consentRevision
+    || new TextEncoder().encode(JSON.stringify(value)).byteLength > MAX_CANDIDATE_DOCUMENT_BYTES) {
+    throw new TypeError('invalid-online-document');
+  }
+  return value;
+}

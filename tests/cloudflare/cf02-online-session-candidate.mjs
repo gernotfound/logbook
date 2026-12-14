@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim } from './cf02-documents-fixture.mjs';
-import { commitOnlineSessionBatch, inspectOnlineSessionBatch } from '../../cloudflare/api/online-session-store.mjs';
+import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../cloudflare/api/online-session-store.mjs';
 
 const schema = readFileSync(new URL('../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8');
 const witness = 'c'.repeat(64);
@@ -127,4 +127,26 @@ void test('independent denial or noncurrent health generation never becomes an o
   recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
   await assert.rejects(commitOnlineSessionBatch(env,claims,input()));
   assert.deepEqual(snapshot(db),before);
+}));
+
+void test('online reader uses bounded pages pinned to the same authoritative revision',()=>withFixture(async db=>{
+  activateFixture(db);
+  const env=makeEnv(db);
+  const paths=['',...Array.from({length:7},(_,i)=>'history_months/2026-0'+(i+1))];
+  await commitOnlineSessionBatch(env,claims,input('online-page-0001',1,witness,paths));
+  await commitOnlineSessionBatch(env,claims,input('online-page-0002',2,witness,['nutrition_months/2026-12']));
+  const first=await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null});
+  assert.equal(first.revision,3);
+  assert.equal(first.documents.length,8);
+  assert.equal(first.complete,false);
+  assert.ok(first.documents.every(d=>d.revision===2));
+  const tail=await readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision});
+  assert.equal(tail.complete,true);
+  assert.equal(tail.documents[0].path,'nutrition_months/2026-12');
+  assert.equal(tail.documents[0].revision,3);
+  await commitOnlineSessionBatch(env,claims,input('online-page-0003',3));
+  await assert.rejects(readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision}),/revision-changed/);
+  const next=replaceSession(db);
+  await assert.rejects(readOnlineSessionPage(env,claims,{after:null,expectedRevision:null}));
+  assert.equal((await readOnlineSessionPage(env,next.claims,{after:null,expectedRevision:null})).revision,4);
 }));
