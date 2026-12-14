@@ -226,7 +226,7 @@ describe('Kinde account navigation', () => {
         expect(screen.queryByRole('region', { name: 'Condividi con altri atleti' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
         expect(screen.getByText('Gestione repliche').closest('.settings-detail-stack')).toHaveProperty('style.display', '');
-        fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Esci' }));
         expect(session.logout).toHaveBeenCalledOnce();
     });
 

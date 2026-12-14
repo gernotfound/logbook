@@ -30,7 +30,7 @@ async function signOutFromArchive(page: Page) {
     await expect(recovery).toBeVisible();
     await advanced.click();
     await expect(account.getByRole('region', { name: 'Zona pericolosa' })).toBeVisible();
-    await account.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
+    await account.getByRole('button', { name: 'Esci' }).click();
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 }
 

@@ -408,37 +408,48 @@ async function applyPWAUpdateAttempt(
         ? await waitForCancellation(registrationRequest, options.signal)
         : await boundedUpdateStep(registrationRequest, timeoutMs);
       if (registration) {
-        const initialWaiting = registration.waiting;
-        if (initialWaiting && await waitingMatches(initialWaiting)) {
-          verifiedWaiting = initialWaiting;
-        } else {
-          // A different release may already be active, or an older waiting
-          // worker may have survived a rollback or a second deployment.
-          verifiedWorker = await verifyActiveRelease();
-          if (!verifiedWorker) {
-            const check = async () => {
-              options.onPhase?.('downloading');
-              if (registration!.waiting) {
-                if (!registration!.installing) await waitForNativeProgress(
-                  registration!, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
-                );
-                const installing = registration!.installing;
-                if (installing) {
-                  options.onPhase?.('installing');
-                  await waitForWorkerStateChange(installing, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal, registration);
-                }
-              } else {
-                await checkForWaitingServiceWorker(
-                  registration!, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
-                  () => options.onPhase?.('installing'),
-                );
-              }
-            };
-            if (options.signal) await check();
-            else await boundedUpdateStep(check(), timeoutMs);
-            const waiting = registration.waiting;
-            if (waiting && await waitingMatches(waiting)) verifiedWaiting = waiting;
+        const currentRegistration = registration;
+        // An identity probe yields to the browser. Startup installation or
+        // another tab can publish a different waiting/active worker meanwhile.
+        // Reobserve the changed slots before starting a native update; using
+        // the new waiting worker as the baseline of update() can wait forever
+        // for yet another replacement even though the target is installed.
+        const findInstalledTarget = async (): Promise<boolean> => {
+          for (;;) {
+            throwIfCancelled(options.signal);
+            const waiting = currentRegistration.waiting;
+            const active = activeWorker();
+            if (waiting && await waitingMatches(waiting)) {
+              verifiedWaiting = waiting;
+              return true;
+            }
+            verifiedWorker = await verifyActiveRelease();
+            if (verifiedWorker) return true;
+            if (currentRegistration.waiting === waiting && activeWorker() === active) return false;
           }
+        };
+        if (!await findInstalledTarget()) {
+          const check = async () => {
+            options.onPhase?.('downloading');
+            if (currentRegistration.waiting) {
+              if (!currentRegistration.installing) await waitForNativeProgress(
+                currentRegistration, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
+              );
+              const installing = currentRegistration.installing;
+              if (installing) {
+                options.onPhase?.('installing');
+                await waitForWorkerStateChange(installing, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal, currentRegistration);
+              }
+            } else {
+              await checkForWaitingServiceWorker(
+                currentRegistration, options.signal ? Number.POSITIVE_INFINITY : timeoutMs, options.signal,
+                () => options.onPhase?.('installing'),
+              );
+            }
+          };
+          if (options.signal) await check();
+          else await boundedUpdateStep(check(), timeoutMs);
+          await findInstalledTarget();
         }
       }
     } finally {
