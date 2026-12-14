@@ -302,7 +302,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
         <div className="auth-entry">
           <h1 className="auth-entry-title">TheLogBook</h1>
           {kindeFitnessCandidate
-            ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary startupTab={startupTab} onStartupTabConsumed={onStartupTabConsumed} onLocalGuest={loginAsGuest} />
+            ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled candidateActivityEnabled autoOpenDiary startupTab={startupTab} onStartupTabConsumed={onStartupTabConsumed} onLocalGuest={loginAsGuest} />
             : <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />}
         </div>
       </div>

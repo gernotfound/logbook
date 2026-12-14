@@ -36,7 +36,7 @@ async function signOutFromArchive(page: Page) {
 
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject, holdNextForegroundAccess }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, activityMarkers, oauthStatuses, setSubject, holdNextForegroundAccess }) => {
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
         await expect(first.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
         expect(sessions()).toBe(0);
@@ -48,11 +48,20 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         expect(oauthStatuses).toEqual(exchange);
         expect(tokenExchanges()).toBe(1);
         expect(sessions()).toBe(1);
+        // Login/automatic readiness are not foreground activity. The first
+        // genuine interaction must reach the configured public writer.
+        expect(activityMarkers()).toBe(0);
+        await first.bringToFront();
 
         const confirm = first.getByRole('button', { name: 'Conferma consenso' });
         await expect(confirm).toBeDisabled();
         await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        const activity = first.waitForResponse(response => new URL(response.url()).pathname === '/v1/account/activity');
         await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        const observation = await activity;
+        expect(observation.status()).toBe(200);
+        expect(await observation.json()).toEqual({ outcome: 'recorded' });
+        expect(activityMarkers()).toBe(1);
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirm.click();
@@ -88,7 +97,12 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
+        const diaryActivity = second.waitForResponse(response => new URL(response.url()).pathname === '/v1/account/activity');
         await second.getByRole('tab', { name: 'Alimenti' }).click();
+        const diaryObservation = await diaryActivity;
+        expect(diaryObservation.status()).toBe(200);
+        expect(await diaryObservation.json()).toEqual({ outcome: 'observed' });
+        expect(activityMarkers()).toBe(1);
         // A genuine BFCache invalidation must still use the original blocking
         // loader while the fresh trusted proof is pending.
         const probe = holdNextForegroundAccess();

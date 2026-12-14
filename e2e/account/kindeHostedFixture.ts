@@ -69,6 +69,7 @@ export async function withKindeHostedPwa<T>(
         setSubject: (subject: string) => void;
         additionalDevice: () => Promise<Page>;
         activeReplicaCount: () => number;
+        activityMarkers: () => number;
         finishHealthErasure: () => Promise<void>;
         holdNextForegroundAccess: () => { observed: () => boolean; release: () => void };
     }) => Promise<T>,
@@ -92,6 +93,7 @@ export async function withKindeHostedPwa<T>(
         CONSENT_PRIVACY_VERSION: provider.env.CONSENT_PRIVACY_VERSION,
         CONSENT_TERMS_VERSION: provider.env.CONSENT_TERMS_VERSION,
         CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
+        CF06_FOREGROUND_ACTIVITY_ENABLED: 'enabled',
     };
     const contexts: BrowserContext[] = [];
     const oauthStatuses: OAuthStatus[] = [];
@@ -211,7 +213,7 @@ export async function withKindeHostedPwa<T>(
         };
         const first = await createDevice();
         const second = await createDevice();
-        const countRows = (table: 'auth_sessions' | 'sync_receipts') => {
+        const countRows = (table: 'auth_sessions' | 'sync_receipts' | 'kinde_account_activity') => {
             const count = provider.sqlite.prepare('SELECT COUNT(*) AS count FROM ' + table).get()?.count;
             if (typeof count !== 'number') throw new Error('D1 count unavailable for ' + table);
             return count;
@@ -240,6 +242,7 @@ export async function withKindeHostedPwa<T>(
             },
             sessions: () => countRows('auth_sessions'),
             receipts: () => countRows('sync_receipts'),
+            activityMarkers: () => countRows('kinde_account_activity'),
             setSubject: provider.setSubject,
             finishHealthErasure: async () => {
                 const jobs = provider.sqlite.prepare('SELECT uid FROM health_erasure_jobs').all();
