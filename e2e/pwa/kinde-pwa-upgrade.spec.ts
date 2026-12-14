@@ -23,7 +23,7 @@ async function openKindeWithDeadline(page: Page) {
   });
 }
 
-test('real two-build PWA update protects a Kinde encrypted offline journal and replays its exact D1 receipt once', async () => {
+test('real two-build PWA update protects an interrupted Kinde journal and confirms its exact D1 receipt once', async () => {
   test.setTimeout(120_000);
   if (!preview || !next || !oldBridge || !newBridge) {
     throw new Error('Both real PWA builds and their shared-graph Kinde entries are mandatory');
@@ -121,19 +121,16 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
       .toBe('user:k_' + 'T'.repeat(43));
     expect(await first.evaluate(() => window.kindePwaBridge!.verifyReload())).toBe(true);
     expect(firstCommitStatuses).toEqual([]);
-    allowFirstCommit();
-
-    // Persist the Kinde intent offline in the real browser IndexedDB, not in
-    // React memory or a mocked transport. A cloud ACK must not be manufactured.
-    await first.context().setOffline(true);
-    await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+    // Refuse the delivery after the real IndexedDB commit. No cloud ACK
+    // can be manufactured for this already durable online intent.
     expect(await first.evaluate(() => window.kindePwaBridge!.submit({
       type: 'profile.patch', patch: { height: '183' },
     }))).toMatchObject({ kind: 'local-pending', pendingCount: 1 });
     const pending = await readKindeSealedArchive(first);
     expect(pending).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
     expect(receipts()).toBe(0);
-    await first.context().setOffline(false);
+    expect(firstCommitStatuses).toEqual([429]);
+    allowFirstCommit();
 
     // Fetch and install an actual replacement Service Worker from a different
     // Vite build on this exact TLS origin; never fake waiting/skipWaiting.
@@ -196,7 +193,7 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
     await openKindeAccountArchive(first, 'data', 'Biometria');
     await expect(first.getByLabel(/^Altezza/)).toHaveValue('183');
-    expect(firstCommitStatuses).toEqual([200]);
+    expect(firstCommitStatuses).toEqual([429, 200]);
     expect(receipts()).toBe(1);
     await closeKindeAccountArchive(first);
     await expect(first.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
@@ -206,7 +203,7 @@ test('real two-build PWA update protects a Kinde encrypted offline journal and r
     await openKindeWithDeadline(first);
     expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.data.profile?.height)).toBe('183');
     expect(await readKindeSealedArchive(first)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
-    expect(firstCommitStatuses).toEqual([200]);
+    expect(firstCommitStatuses).toEqual([429, 200]);
     expect(receipts()).toBe(1);
 
     // A second trusted read is not another write.

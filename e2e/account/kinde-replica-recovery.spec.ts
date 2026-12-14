@@ -1,7 +1,7 @@
 import { expect, test } from '../fixtures';
 import { acceptKindeReplicaInitialConsent, loadKindeReplica, mountKindePlanning, readKindeSealedArchive, withdrawKindeReplicaHealthConsent, withKindeReplicaDevices } from './kindeReplicaFixture';
 
-test('verifies first Kinde consent, sealed offline journal, exact D1 receipt, a second profile and withdrawal', async ({ browser }) => {
+test('verifies first Kinde consent, interrupted encrypted journal, exact D1 receipt, a second profile and withdrawal', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
         first, second, receipts, replicaCount, firstCommitStatuses, allowFirstCommit,
@@ -35,13 +35,18 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt, a 
         expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height))
             .toBeUndefined();
 
-        allowFirstCommit();
-        await first.context().setOffline(true);
-        await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
         expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { height: '182' },
         }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
-        expect(firstCommitStatuses).toEqual([]);
+        expect(firstCommitStatuses).toEqual([429]);
+        const interrupted = await readKindeSealedArchive(first);
+        await first.context().setOffline(true);
+        await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+        await expect(first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '189' },
+        }))).rejects.toThrow();
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
+        expect(await readKindeSealedArchive(first)).toBe(interrupted);
         expect(receipts()).toBe(0);
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
             .toBeUndefined();
@@ -50,6 +55,7 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt, a 
         expect(raw).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
 
         await first.context().setOffline(false);
+        allowFirstCommit();
         await first.reload();
         expect(await first.evaluate(() => window.kindeReplicaFixture)).toBeUndefined();
         await loadKindeReplica(first);
@@ -57,7 +63,7 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt, a 
             .toBe('182');
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile?.height))
             .toBe('182');
-        expect(firstCommitStatuses).toEqual([200]);
+        expect(firstCommitStatuses).toEqual([429, 200]);
         expect(receipts()).toBe(1);
 
         await mountKindePlanning(second);
@@ -130,7 +136,7 @@ test('fences the old Kinde session while preserving and recovering its encrypted
     }, { initialConsent: false });
 });
 
-test('never replays an offline Kinde journal after trusted health withdrawal on the other device', async ({ browser }) => {
+test('never replays an interrupted Kinde journal after trusted health withdrawal on the other device', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
         first, second, receipts, firstCommitStatuses, allowFirstCommit,
@@ -141,13 +147,13 @@ test('never replays an offline Kinde journal after trusted health withdrawal on 
         });
         await loadKindeReplica(first);
         await loadKindeReplica(second);
-        allowFirstCommit();
-
-        await first.context().setOffline(true);
-        await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
         expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { height: '188' },
         }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
+        expect(firstCommitStatuses).toEqual([429]);
+        await first.context().setOffline(true);
+        await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+        allowFirstCommit();
         const sealed = await readKindeSealedArchive(first);
         expect(sealed).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         expect(receipts()).toBe(0);
@@ -169,7 +175,7 @@ test('never replays an offline Kinde journal after trusted health withdrawal on 
         expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
         expect(await readKindeSealedArchive(first)).toBe(sealed);
         expect(receipts()).toBe(0);
-        expect(firstCommitStatuses).toEqual([]);
+        expect(firstCommitStatuses).toEqual([429]);
 
         await first.reload();
         await expect(loadKindeReplica(first)).rejects.toThrow();

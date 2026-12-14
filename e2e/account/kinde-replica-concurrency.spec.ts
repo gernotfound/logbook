@@ -1,16 +1,19 @@
 import { expect, test } from '../fixtures';
 import { loadKindeReplica, withKindeReplicaDevices } from './kindeReplicaFixture';
 
-test('recovers a Kinde edit made offline after a competing browser save', async ({ browser }) => {
+test('recovers an interrupted online edit after a competing browser save and disconnect', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
-        allowFirstCommit();
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '184' },
+        }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
+        expect(firstCommitStatuses).toEqual([429]);
         await first.context().setOffline(true);
         await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
         await expect(first.evaluate(() => window.kindeReplicaFixture!.submit({
-            type: 'profile.patch', patch: { height: '184' },
-        }))).resolves.toEqual({ kind: 'local-pending', pendingCount: 1 });
-        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBe('184');
-        expect(firstCommitStatuses).toEqual([]);
+            type: 'profile.patch', patch: { height: '185' },
+        }))).rejects.toThrow();
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
+        expect(firstCommitStatuses).toEqual([429]);
         expect(receipts()).toBe(0);
 
         expect(await second.evaluate(() => window.kindeReplicaFixture!.submit({
@@ -20,22 +23,21 @@ test('recovers a Kinde edit made offline after a competing browser save', async 
         expect(receipts()).toBe(1);
 
         await first.context().setOffline(false);
+        allowFirstCommit();
         await first.reload();
         expect(await first.evaluate(() => window.kindeReplicaFixture)).toBeUndefined();
         await loadKindeReplica(first);
         const merged = { height: '184', neck: '37' };
         expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile)).toMatchObject(merged);
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile)).toMatchObject(merged);
-        expect(firstCommitStatuses).toEqual([200]);
+        expect(firstCommitStatuses).toEqual([429, 409, 200]);
         expect(receipts()).toBe(2);
     });
 });
 
-test('merges two offline Kinde tabs on one device before acknowledging their shared journal', async ({ browser }) => {
+test('suspends both Kinde tabs offline and requires fresh readiness before new writes', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
         allowFirstCommit();
-        // A second tab in the SAME browser profile shares IndexedDB, vault
-        // control, cookies and replica identity, unlike the remote device.
         const sibling = await first.context().newPage();
         await sibling.goto(first.url());
         await loadKindeReplica(sibling);
@@ -43,7 +45,7 @@ test('merges two offline Kinde tabs on one device before acknowledging their sha
         await first.context().setOffline(true);
         await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
         await expect.poll(() => sibling.evaluate(() => navigator.onLine)).toBe(false);
-        const outcomes = await Promise.all([
+        const outcomes = await Promise.allSettled([
             first.evaluate(() => window.kindeReplicaFixture!.submit({
                 type: 'profile.patch', patch: { height: '184' },
             })),
@@ -51,21 +53,30 @@ test('merges two offline Kinde tabs on one device before acknowledging their sha
                 type: 'profile.patch', patch: { neck: '37' },
             })),
         ]);
-        expect(outcomes.map(outcome => outcome.kind)).toEqual(['local-pending', 'local-pending']);
+        expect(outcomes.map(outcome => outcome.status)).toEqual(['rejected', 'rejected']);
         expect(firstCommitStatuses).toEqual([]);
         expect(receipts()).toBe(0);
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
+        expect(await sibling.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
 
         await first.context().setOffline(false);
-        await first.reload();
-        await loadKindeReplica(first);
+        await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(true);
+        await expect(first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '184' },
+        }))).rejects.toThrow();
+        await first.evaluate(() => window.kindeReplicaFixture!.refresh());
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '184' },
+        }))).toMatchObject({ kind: 'cloud-acknowledged' });
+        await sibling.evaluate(() => window.kindeReplicaFixture!.refresh());
+        expect(await sibling.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { neck: '37' },
+        }))).toMatchObject({ kind: 'cloud-acknowledged' });
         const merged = { height: '184', neck: '37' };
-        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile)).toMatchObject(merged);
-        expect(await sibling.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
-            .toMatchObject(merged);
-        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
-            .toMatchObject(merged);
-        expect(firstCommitStatuses).toEqual([200]);
-        expect(receipts()).toBe(1);
+        expect(await first.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile)).toMatchObject(merged);
+        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile)).toMatchObject(merged);
+        expect(firstCommitStatuses).toEqual([200, 200]);
+        expect(receipts()).toBe(2);
     });
 });
 
