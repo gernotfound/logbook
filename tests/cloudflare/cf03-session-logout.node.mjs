@@ -163,6 +163,31 @@ void test('a superseded session cannot log out the replacement or another owner'
   } finally { f.close(); }
 });
 
+void test('a login between the logout authorization and write cannot produce a logout ACK', async () => {
+  const f = await fixture();
+  try {
+    let replacement;
+    const env = { ...f.env, AUTH_GATE: {
+      async fetch(request) {
+        const authorized = await f.env.AUTH_GATE.fetch(request);
+        assert.equal(authorized.status, 200);
+        replacement = await issueVerifiedSession(f.db, 'owner-a');
+        return authorized;
+      },
+    } };
+    const result = await call(f, '/v1/auth/logout', { env });
+    assert.equal(result.response.status, 401);
+    assert.equal(result.response.headers.getSetCookie().length, 0);
+    assert.ok(replacement);
+    const cookie = replacement.setCookies.map(item => item.split(';')[0]).join('; ');
+    const csrf = replacement.setCookies[1].split(';')[0].split('=')[1];
+    assert.equal((await call(f, '/v1/consent/status', { cookie, csrf })).response.status, 200);
+    assert.equal(active(f.sqlite, 'owner-a'), 1);
+    assert.equal(active(f.sqlite, 'owner-b'), 1);
+    assert.equal((await call(f, '/v1/consent/status')).response.status, 401);
+  } finally { f.close(); }
+});
+
 void test('logout without first consent does not implicitly grant fitness', async () => {
   const f = await fixture();
   try {
