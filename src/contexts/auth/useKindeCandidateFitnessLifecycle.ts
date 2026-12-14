@@ -135,6 +135,7 @@ export function useKindeCandidateFitnessLifecycle({
             if (enabled && (realm.current || busy.current)) flushSync(() => discard(true));
         };
         const checkRetainedView = () => {
+            if (isOffline()) { onOffline(); return; }
             const active = realm.current;
             if (!busy.current && active && !active.isCurrent()
                 && !active.isOfflinePendingCurrent() && !active.isConfirmedRefreshCurrent()) suspend();
@@ -338,7 +339,7 @@ export function useKindeCandidateFitnessLifecycle({
         const view = state.view;
         return {
             owner: state.snapshot.owner,
-            isCurrent: () => latestView.current === view
+            isCurrent: () => !isOffline() && latestView.current === view
                 && realm.current === active && active.isCurrent(),
         };
     };
