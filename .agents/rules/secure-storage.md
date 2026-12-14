@@ -112,7 +112,7 @@ Corruzione, versione futura e divergenza di epoch/DEK sono fail-closed.
 Le fasi `migrating` → `active` vanno pubblicate nel mirror e poi nel controllo sincrono, con verifica e recovery a crash; durante il purge il mirror è eliminato solo dopo tutte le copie cifrate, prima della KEK.
 La seconda copia del wrapped control NON è backup indipendente da IndexedDB/KEK.
 
-**MUST:** una DEK per owner/device è wrappata con AES-GCM mediante `CryptoKey` non esportabile persistito in IndexedDB, dopo aver verificato l'owner e i gate pertinenti (generazione guest oppure Kinde/epoch/consenso). Il contenitore cifrato locale non deve essere associato a password, token o UID usati come chiavi. Alla ripresa offline, il runtime riapre automaticamente il vault *dello stesso browser/profilo*.
+**MUST:** una DEK per owner/device è wrappata con AES-GCM mediante `CryptoKey` non esportabile persistito in IndexedDB, dopo aver verificato l'owner e i gate pertinenti (generazione guest oppure Kinde/epoch/consenso). Il contenitore cifrato locale non deve essere associato a password, token o UID usati come chiavi. Il guest può riaprire offline il vault dello stesso browser/profilo. L'account richiede nuova readiness online per il diario; la disponibilità tecnica della DEK locale non concede fitness offline. I readback di durabilità protetti restano distinti.
 
 **MUST:** `localRepository` conserva la singola transazione `idb-keyval.update`, con cifratura e decifratura **sincrone**; `deviceStorage` conserva salvataggi sincroni e namespace `sealed:` separato dai vecchi writer. Ogni ciphertext usa AAD owner/key/version e nonce distinto.
 
@@ -184,7 +184,7 @@ custodia KEK provisionata né recovery remoto dimostrato.
 
 ## Integrazioni da preservare
 
-- Il journal offline usa esclusivamente la chiave device; un errore ADK non può trasformare un commit locale durevole in un ACK cloud.
+- Il journal locale di recupero usa esclusivamente la chiave device; un errore ADK non può trasformare un commit locale durevole in un ACK cloud. Preservare i journal già esistenti, senza nuovi writer offline account.
 - Ripresa dopo crash e fase persistita `migrating` riguardano l'attivazione del vault corrente, non una conversione di plaintext pre-lancio.
 - Bozze e testimoni seguono [Bozze e stato device](device-drafts.md); purge e chiavi seguono [Ciclo account](account-lifecycle.md).
 - Backup JSON/CSV volontari sono file in chiaro secondo [Portabilità](backup-and-portability.md); non confonderli con il ciphertext at-rest.
