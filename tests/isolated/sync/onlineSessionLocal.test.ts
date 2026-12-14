@@ -4,13 +4,13 @@ import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { clear, get, del } from 'idb-keyval';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
-import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { readLocal, initializeLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
-import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations } from '../../../src/lib/sync/onlineSessionLocal';
+import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive, convertOnlineLocalArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations } from '../../../src/lib/sync/onlineSessionLocal';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
 import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv } from '../../cloudflare/cf02-documents-fixture.mjs';
@@ -41,7 +41,7 @@ beforeEach(async () => {
     setToken(1); online = true; current = true;
     await createAndMigrateVault(owner);
     scope = await capture();
-    // Synthetic V6 only. Existing V5 conversion is deliberately not implemented.
+    // Synthetic V6 for ordinary save tests; explicit cutover is tested separately.
     await updateArchiveRecord(owner, () => ({
         version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner,
         sessionWitness: scope.sessionWitness, fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2,
@@ -430,5 +430,60 @@ describe('online account domain operations', () => {
         await expect(readOnlineFitnessSnapshot(replacement, legalConsent, catalog)).rejects.toThrow();
         expect(await get(storageKey)).toBe(bytes);
         expect(transport.commit).not.toHaveBeenCalled();
+    });
+});
+
+describe('explicit V5 local cutover', () => {
+    async function legacyArchive() {
+        await del(storageKey);
+        localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '1');
+        await initializeLocal(owner, UserDataSchema.parse({ profile: { height: '168' } }) as unknown as UserData);
+        return await getArchiveRecord<Record<string, unknown>>(owner);
+    }
+
+    it('preserves the original encrypted recovery record across refresh and new commits', async () => {
+        const original = await legacyArchive();
+        const inspect = vi.fn();
+        const page = vi.fn(async () => pageAt(7, '170'));
+        expect(await convertOnlineLocalArchive(scope, key, { inspect, page })).toBe('ready');
+        const ready = await readOnlineLocalArchive(scope);
+        expect(ready.legacyRecovery).toEqual(original);
+        expect(ready.documents[0].business).toEqual(root('170'));
+        expect(ready.pending).toBeUndefined();
+        expect(inspect).not.toHaveBeenCalled();
+        await refreshOnlineLocalArchive(scope, key, { inspect, page });
+        const intent = await stage();
+        await resumeOnlineLocalSave(scope, key, transport(intent));
+        expect((await readOnlineLocalArchive(scope)).legacyRecovery).toEqual(original);
+        await expect(readLocal(owner)).rejects.toThrow();
+        expect(await get(storageKey)).toMatch(/^tlb-sealed:v1:/);
+    });
+
+    it('leaves old ciphertext untouched if server scan fails or belongs to another account', async () => {
+        await legacyArchive();
+        const bytes = await get(storageKey);
+        await expect(convertOnlineLocalArchive(scope, key, {
+            inspect: vi.fn(), page: async () => ({ ...pageAt(7, '170'), uid: 'another-owner' }),
+        })).rejects.toThrow();
+        expect(await get(storageKey)).toBe(bytes);
+        await expect(convertOnlineLocalArchive(scope, key, {
+            inspect: vi.fn(), page: async () => { throw new Error('network'); },
+        })).rejects.toThrow();
+        expect(await get(storageKey)).toBe(bytes);
+    });
+
+    it('rejects concurrent legacy writes instead of replacing their newer state', async () => {
+        const original = await legacyArchive();
+        await expect(convertOnlineLocalArchive(scope, key, {
+            inspect: vi.fn(), page: async () => {
+                await updateArchiveRecord<Record<string, unknown>>(owner, current => ({
+                    ...current, revision: Number(current?.revision) + 1,
+                }));
+                return pageAt(7, '170');
+            },
+        })).rejects.toThrow();
+        const actual = await getArchiveRecord<Record<string, unknown>>(owner);
+        expect(actual?.version).toBe(5);
+        expect(actual?.revision).toBe(Number(original?.revision) + 1);
     });
 });

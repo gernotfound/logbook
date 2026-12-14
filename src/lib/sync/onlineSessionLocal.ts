@@ -14,6 +14,7 @@ import { applyDomainOperations, normalizeDomainOperationBatch, type DomainOperat
 import { UserDataSchema } from '../schema';
 import type { CachedGlobalCatalog, LegalConsent, UserData } from '../../types';
 import { findLossyNormalization } from './businessNormalizationIntegrity';
+import { validateLocalEnvelope } from './localEnvelopeValidation';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().regex(/^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/);
@@ -47,6 +48,7 @@ const archiveSchema = z.strictObject({
     owner: z.string(), sessionWitness: hash, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
     revision: int, serverRevision: int, documents: z.array(localDocument),
     pending: pendingSchema.optional(), recovery: z.array(pendingSchema).optional(),
+    legacyRecovery: z.record(z.string(), z.unknown()).optional(),
 });
 type Batch = z.infer<typeof batchSchema>;
 type Pending = z.infer<typeof pendingSchema>;
@@ -132,6 +134,10 @@ function parseArchive(raw: unknown, owner: string): Archive {
     // The local vault authenticates these business copies independently of the
     // ADK. Reject loss or malformed data rather than treating it as empty.
     for (const doc of archive.documents) validatedBusiness(doc.path, doc.business);
+    if (archive.legacyRecovery) {
+        const legacy = validateLocalEnvelope(archive.legacyRecovery, owner);
+        if (!legacy || legacy.consentRevision !== archive.consentRevision) fail();
+    }
     const pending = archive.pending;
     if (pending) {
         const { batch, changes } = pending;
@@ -419,10 +425,47 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 recoveryGeneration: scope.recoveryGeneration,
                 revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
                 documents: snapshot.documents, ...(recovery.length ? { recovery } : {}),
+                ...(before?.legacyRecovery ? { legacyRecovery: before.legacyRecovery } : {}),
             }, scope.owner);
         });
         checkCurrent(scope);
         return 'ready';
+    });
+}
+
+
+/**
+ * One-way local cutover, only after the authenticated server already serves
+ * Protocol 4. Preserve the entire original V5 record as encrypted recovery
+ * evidence; neither its journal nor its historical business state is replayed.
+ * A concurrent V5 writer, failed scan or changed consent leaves V5 unchanged.
+ */
+export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
+    return withOnlineSaveLock(scope, async () => {
+        checkAccountKey(accountKey);
+        const raw = await getArchiveRecord<unknown>(scope.owner);
+        checkCurrent(scope);
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail();
+        const original = raw as Record<string, unknown>;
+        if (original.version !== 5 || original.syncProtocolVersion !== 3) fail();
+        const legacy = validateLocalEnvelope(original, scope.owner);
+        if (!legacy || legacy.consentRevision !== scope.consentRevision
+            || legacy.revision >= Number.MAX_SAFE_INTEGER) fail();
+        const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
+        const converted = parseArchive({
+            version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner: scope.owner,
+            sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch,
+            consentRevision: scope.consentRevision, recoveryGeneration: scope.recoveryGeneration,
+            revision: legacy.revision + 1, serverRevision: snapshot.revision,
+            documents: snapshot.documents, legacyRecovery: original,
+        }, scope.owner);
+        await updateArchiveRecord<unknown>(scope.owner, current => {
+            checkCurrent(scope);
+            if (!equal(current, original)) fail();
+            return converted;
+        });
+        checkCurrent(scope);
+        return 'ready' as const;
     });
 }
 
@@ -461,7 +504,7 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
     if (!sameScope(archive, scope) || archive.pending) fail();
     const data = onlineBusiness(archive, legalConsent, catalog);
     checkOnline(scope);
-    return { data, revision: archive.serverRevision, recoveryCount: archive.recovery?.length ?? 0 };
+    return { data, revision: archive.serverRevision, recoveryCount: (archive.recovery?.length ?? 0) + (archive.legacyRecovery ? 1 : 0) };
 }
 
 /** Reuse the domain reducer and full root/month projection. No semantic
