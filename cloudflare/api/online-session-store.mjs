@@ -44,11 +44,12 @@ async function observe(env, claims, batch, hash) {
       || row.committed_revision > row.current_revision) {
       throw new OnlineCommitConflict('batch-id-conflict');
     }
-    return { outcome: 'committed', committedRevision: row.committed_revision,
-      currentRevision: row.current_revision, sameSession };
+    return { outcome: 'committed', batchId: batch.batchId, requestHash: row.request_hash,
+      committedRevision: row.committed_revision, currentRevision: row.current_revision, sameSession };
   }
   return { outcome: sameSession && row.current_revision === batch.expectedRevision
-    ? 'retryable' : 'recovery-only', currentRevision: row.current_revision, sameSession };
+    ? 'retryable' : 'recovery-only', batchId: batch.batchId, requestHash: hash,
+    currentRevision: row.current_revision, sameSession };
 }
 
 // A new session may inspect an exact historical receipt, but must never

@@ -55,7 +55,7 @@ void test('online candidate commits through one session and revision despite fiv
   const env=makeEnv(db), before=snapshot(db), batch=input();
   assert.equal((await inspectOnlineSessionBatch(env,claims,await receiptQuery(batch))).outcome,'retryable');
   assert.deepEqual(await commitOnlineSessionBatch(env,claims,batch),
-    {outcome:'committed',committedRevision:2,currentRevision:2,sameSession:true});
+    {outcome:'committed',batchId:batch.batchId,requestHash:await onlineBatchHash(batch),committedRevision:2,currentRevision:2,sameSession:true});
   const after=snapshot(db);
   assert.equal(after.revision,2);
   assert.equal(after.receipts.length,1);
@@ -80,7 +80,7 @@ void test('a replaced session cannot send a pending batch, but exact historical 
   await assert.rejects(commitOnlineSessionBatch(env,claims,pending));
   await assert.rejects(commitOnlineSessionBatch(env,next.claims,pending),/session-replaced/);
   assert.deepEqual(await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(committed)),
-    {outcome:'committed',committedRevision:2,currentRevision:2,sameSession:false});
+    {outcome:'committed',batchId:committed.batchId,requestHash:await onlineBatchHash(committed),committedRevision:2,currentRevision:2,sameSession:false});
   assert.equal((await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(pending))).outcome,'recovery-only');
   await assert.rejects(inspectOnlineSessionBatch(env,next.claims,{...await receiptQuery(pending),documents:pending.documents}));
   await assert.rejects(inspectOnlineSessionBatch(env,next.claims,{...await receiptQuery(committed),requestHash:'a'.repeat(64)}),/batch-id-conflict/);
