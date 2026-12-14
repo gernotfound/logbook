@@ -188,3 +188,101 @@ export function openCloudDocument(
         throw new CloudCiphertextError();
     }
 }
+
+
+// Candidate protocol 4. No production reader/writer selects this format yet.
+// Revision and consent are authenticated; no causal fields or replica identity
+// survive into a new document. Old ciphertext must be opened with v1 before
+// any separately verified conversion, never relabeled as v2.
+const ONLINE_CIPHER_VERSION = 2 as const;
+const ONLINE_PROTOCOL = 4 as const;
+type OnlineMetadata = {
+    protocolVersion: typeof ONLINE_PROTOCOL;
+    revision: number;
+    consentRevision: number;
+};
+export type SealedOnlineCloudDocument = {
+    _schemaVersion: typeof CURRENT_DATA_SCHEMA;
+    _sync: OnlineMetadata;
+    _sealed: {
+        format: typeof CLOUD_CIPHER_FORMAT;
+        version: typeof ONLINE_CIPHER_VERSION;
+        nonce: string;
+        ciphertext: string;
+    };
+};
+
+function onlineMetadata(revision: number, consentRevision: number): OnlineMetadata {
+    if (!Number.isSafeInteger(revision) || revision < 1
+        || !Number.isSafeInteger(consentRevision) || consentRevision < 1 || consentRevision % 2 !== 1) {
+        throw new CloudCiphertextError();
+    }
+    return { protocolVersion: ONLINE_PROTOCOL, revision, consentRevision };
+}
+
+function onlineAssociatedData(uid: string, path: string, metadata: OnlineMetadata): Uint8Array {
+    assertIdentity(uid, path);
+    return textEncoder.encode(canonical([
+        CLOUD_CIPHER_FORMAT, ONLINE_CIPHER_VERSION, uid, path, CURRENT_DATA_SCHEMA, metadata,
+    ]));
+}
+
+function assertOnlineBusiness(value: unknown): asserts value is DocumentData {
+    if (!record(value) || Object.hasOwn(value, '_sync') || Object.hasOwn(value, '_schemaVersion')
+        || Object.hasOwn(value, '_sealed')) throw new CloudCiphertextError();
+}
+
+/** The caller must pass the complete validated document, not a patch. */
+export function sealOnlineCloudDocument(
+    key: Uint8Array, uid: string, path: string, business: DocumentData,
+    revision: number, consentRevision: number,
+): SealedOnlineCloudDocument {
+    checkKey(key);
+    assertIdentity(uid, path);
+    assertOnlineBusiness(business);
+    const metadata = onlineMetadata(revision, consentRevision);
+    const payload = textEncoder.encode(canonical(business));
+    if (payload.length + AUTH_TAG_SIZE > MAX_CIPHERTEXT_SIZE) throw new CloudCiphertextError();
+    const nonce = crypto.getRandomValues(new Uint8Array(NONCE_SIZE));
+    const document: SealedOnlineCloudDocument = {
+        _schemaVersion: CURRENT_DATA_SCHEMA, _sync: metadata,
+        _sealed: {
+            format: CLOUD_CIPHER_FORMAT, version: ONLINE_CIPHER_VERSION,
+            nonce: base64url(nonce),
+            ciphertext: base64url(xchacha20poly1305(key, nonce, onlineAssociatedData(uid, path, metadata)).encrypt(payload)),
+        },
+    };
+    checkDocSize(document, path || 'User Profile');
+    return document;
+}
+
+/** expectedRevision is the document row revision, not the account head. */
+export function openOnlineCloudDocument(
+    key: Uint8Array, uid: string, path: string, raw: unknown,
+    expectedRevision: number, expectedConsentRevision: number,
+): DocumentData {
+    checkKey(key);
+    assertIdentity(uid, path);
+    const metadata = onlineMetadata(expectedRevision, expectedConsentRevision);
+    if (!record(raw) || Object.keys(raw).sort().join(',') !== '_schemaVersion,_sealed,_sync'
+        || raw._schemaVersion !== CURRENT_DATA_SCHEMA
+        || !record(raw._sync) || Object.keys(raw._sync).sort().join(',') !== 'consentRevision,protocolVersion,revision'
+        || raw._sync.protocolVersion !== metadata.protocolVersion || raw._sync.revision !== metadata.revision
+        || raw._sync.consentRevision !== metadata.consentRevision
+        || !record(raw._sealed) || Object.keys(raw._sealed).sort().join(',') !== 'ciphertext,format,nonce,version'
+        || raw._sealed.format !== CLOUD_CIPHER_FORMAT || raw._sealed.version !== ONLINE_CIPHER_VERSION) {
+        throw new CloudCiphertextError();
+    }
+    try {
+        checkDocSize(raw, path || 'User Profile');
+        const nonce = unbase64url(raw._sealed.nonce, NONCE_SIZE);
+        const ciphertext = unbase64url(raw._sealed.ciphertext, MAX_CIPHERTEXT_SIZE);
+        if (nonce.length !== NONCE_SIZE || ciphertext.length < AUTH_TAG_SIZE) throw new CloudCiphertextError();
+        const plaintext = xchacha20poly1305(key, nonce, onlineAssociatedData(uid, path, metadata)).decrypt(ciphertext);
+        const business: unknown = JSON.parse(textDecoder.decode(plaintext));
+        assertOnlineBusiness(business);
+        return business;
+    } catch {
+        throw new CloudCiphertextError();
+    }
+}

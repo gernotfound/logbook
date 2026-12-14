@@ -104,9 +104,11 @@ void test('old protocol and direct revision advance cannot mutate an upgraded ow
   assert.deepEqual(snapshot(db),before);
 }));
 
-void test('online candidate rejects wrong protocol, plaintext, owner, consent, missing key and SQL-time session replacement',()=>withFixture(async db=>{
+void test('online candidate rejects wrong protocol, plaintext, owner, consent, CSRF and SQL-time session replacement',()=>withFixture(async db=>{
   activateFixture(db);
   const env=makeEnv(db), batch=input(), before=snapshot(db);
+  const wrongProtocol=structuredClone(batch);wrongProtocol.documents[0].document._sync.protocolVersion=3;
+  await assert.rejects(commitOnlineSessionBatch(env,claims,wrongProtocol));
   const malformed=structuredClone(batch);malformed.documents[0].document.business={secret:'synthetic'};
   await assert.rejects(commitOnlineSessionBatch(env,claims,malformed));
   await assert.rejects(commitOnlineSessionBatch(env,{...claims,uid:'other-owner'},batch));
