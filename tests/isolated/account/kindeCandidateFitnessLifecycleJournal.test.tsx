@@ -66,7 +66,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
         fake.isOfflinePendingCurrent.mockReturnValue(false);
         act(() => { window.dispatchEvent(new Event('offline')); });
-        expect(result.current.state.phase).toBe('closed');
+        expect(result.current.state.phase).toBe('suspended');
         expect(fake.close).toHaveBeenCalledOnce();
     });
 
@@ -125,7 +125,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(authenticatedIdentitySource.hasReader()).toBe(false);
     });
 
-    it('keeps the ready offline view distinct from a fully reconciled journal', async () => {
+    it('does not expose an editable snapshot after an interrupted save', async () => {
         const fake = mockRealm();
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
         vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
@@ -136,7 +136,8 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await act(async () => {
             await result.current.submit({ type: 'profile.patch', patch: { height: '181' } });
         });
-        expect(result.current.state).toMatchObject({ phase: 'ready', hasPendingJournal: true });
+        expect(result.current.state.phase).toBe('recheck-required');
+        expect(result.current.captureEditWitness()).toBeNull();
     });
 
     it('closes a failed reconciliation and permits a fresh trusted realm opening', async () => {

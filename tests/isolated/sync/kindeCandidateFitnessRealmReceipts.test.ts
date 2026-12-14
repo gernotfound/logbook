@@ -159,17 +159,48 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             const client = browser(fixture);
             const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
             const before = await get('logbook:v2:' + owner);
-            const requests = client.paths.length;
-            online = false;
-            catalogSource.read.mockImplementationOnce(async () => {
-                vi.spyOn(Date, 'now').mockReturnValue(deadline + 1_000);
-                return catalog;
-            });
+            // The first two catalog reads belong to trusted hydration. The
+            // third is commitDomainOperations, immediately before IndexedDB.
+            let reachedCommit = false;
+            catalogSource.read.mockResolvedValueOnce(catalog).mockResolvedValueOnce(catalog)
+                .mockImplementationOnce(async () => {
+                    reachedCommit = true;
+                    vi.spyOn(Date, 'now').mockReturnValue(deadline + 1_000);
+                    return catalog;
+                });
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '181' } })).rejects.toThrow();
             expect(realm.snapshot()).toBeNull();
             expect(await get('logbook:v2:' + owner)).toBe(before);
-            expect(client.paths).toHaveLength(requests);
+            expect(reachedCommit).toBe(true);
+            expect(client.paths).not.toContain('/v1/sync/commit');
             expect(isVaultUnlocked(owner)).toBe(false);
+            realm.close();
+        } finally { fixture.close(); }
+    });
+
+    it('refuses a new local commit when connectivity disappears during the catalog await', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const before = await get('logbook:v2:' + owner);
+            let reachedCommit = false;
+            catalogSource.read.mockResolvedValueOnce(catalog).mockResolvedValueOnce(catalog)
+                .mockImplementationOnce(async () => {
+                    reachedCommit = true;
+                    online = false;
+                    return catalog;
+                });
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '181' } })).rejects.toThrow();
+            expect(reachedCommit).toBe(true);
+            expect(realm.snapshot()).toBeNull();
+            expect(await get('logbook:v2:' + owner)).toBe(before);
+            expect(client.paths).not.toContain('/v1/sync/commit');
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            online = true;
+            expect(realm.snapshot()).toBeNull();
+            expect((await realm.refresh()).data.profile?.height).toBeUndefined();
             realm.close();
         } finally { fixture.close(); }
     });
@@ -181,8 +212,9 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             const client = browser(fixture);
             const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
             online = connected;
-            expect(realm.isCurrent()).toBe(true);
-            expect(realm.snapshot()).toMatchObject({ owner });
+            expect(realm.isCurrent()).toBe(connected);
+            if (connected) expect(realm.snapshot()).toMatchObject({ owner });
+            else expect(realm.snapshot()).toBeNull();
             const sealed = await get('logbook:v2:' + owner);
             const requests = client.paths.length;
 
@@ -225,7 +257,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
         } finally { fixture.close(); }
     });
 
-    it('bounds offline access by the primary session clock even when the device clock has a fixed offset', async () => {
+    it('bounds online access by the primary session clock even when the device clock has a fixed offset', async () => {
         for (const offset of [-120_000, 120_000]) {
             const fixture = await createCloudKeyHttpFixture([uid]);
             const realNow = Date.now;
@@ -236,7 +268,6 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                 const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
                 const client = browser(fixture);
                 const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
-                online = false;
                 const sealed = await get('logbook:v2:' + owner);
                 const requests = client.paths.length;
                 expect(realm.snapshot()).toMatchObject({ owner });

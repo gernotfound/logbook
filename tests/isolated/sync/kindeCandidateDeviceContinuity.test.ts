@@ -60,9 +60,14 @@ function browser(
     const requests: string[] = [];
     const env = { ...fixture.env, APP_ORIGIN: ORIGIN };
     let quotaExhausted = false;
+    let interruptDelivery = false;
     const send: typeof fetch = async (input, init) => {
         const path = String(input);
         requests.push(path);
+        if (interruptDelivery && path === '/v1/sync/read') {
+            interruptDelivery = false;
+            throw new TypeError('synthetic interrupted delivery before staging');
+        }
         const headers = new Headers(init?.headers);
         headers.set('origin', ORIGIN);
         headers.set('sec-fetch-site', 'same-origin');
@@ -94,6 +99,7 @@ function browser(
             stillCurrent: () => browserStorage.profile === profile,
         }),
         setQuotaExhausted: (value: boolean) => { quotaExhausted = value; },
+        interruptNextDelivery: () => { interruptDelivery = true; },
         commits,
         requests,
     };
@@ -178,7 +184,7 @@ it('rebases a quota-blocked Kinde edit over a second device commit and acknowled
     }
 });
 
-it('recovers offline encrypted edits after a cold restart and a second-device commit without duplicate ACK', async () => {
+it('recovers an interrupted online edit after a cold restart and a second-device commit without duplicate ACK', async () => {
     const connectivity = { online: true };
     vi.stubGlobal('navigator', {
         get onLine() { return connectivity.online; },
@@ -196,20 +202,20 @@ it('recovers offline encrypted edits after a cold restart and a second-device co
         a.select();
         await a.reauthenticate();
         const realmA = await a.open();
+        a.interruptNextDelivery();
+        expect(await realmA.submit({ type: 'profile.patch', patch: { height: '184' } }))
+            .toEqual({ kind: 'local-pending', pendingCount: 1 });
         const networkBefore = a.requests.length;
         connectivity.online = false;
-        expect(await realmA.submit({ type: 'profile.patch', patch: { height: '183' } }))
-            .toEqual({ kind: 'local-pending', pendingCount: 1 });
-        expect(await realmA.submit({ type: 'profile.patch', patch: { height: '184' } }))
-            .toEqual({ kind: 'local-pending', pendingCount: 2 });
+        await expect(realmA.submit({ type: 'profile.patch', patch: { height: '185' } })).rejects.toThrow();
         expect(a.requests).toHaveLength(networkBefore);
         expect(a.commits).toHaveLength(0);
-        expect(realmA.snapshot()?.data.profile?.height).toBe('184');
+        expect(realmA.snapshot()).toBeNull();
         const encrypted = await get<string>('logbook:v2:' + owner);
         expect(encrypted).toMatch(/^tlb-sealed:v1:/);
         expect(encrypted).not.toContain('"height"');
         const pending = await readSealedArchive();
-        expect(pending?.pending).toHaveLength(2);
+        expect(pending?.pending).toHaveLength(1);
         expect(pending?.cloudflareDelivery).toBeUndefined();
         expect(fixture.count('sync_receipts', uid)).toBe(0);
 

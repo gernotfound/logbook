@@ -138,7 +138,8 @@ export function useKindeCandidateFitnessLifecycle({
                 && !active.isOfflinePendingCurrent() && !active.isConfirmedRefreshCurrent()) suspend();
         };
         const onFocus = () => {
-            if (managedForeground) checkRetainedView();
+            if (navigator.onLine === false) onSuspend();
+            else if (managedForeground) checkRetainedView();
             else onSuspend();
         };
         const onOffline = () => {

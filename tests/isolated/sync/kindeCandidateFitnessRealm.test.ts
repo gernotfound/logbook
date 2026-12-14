@@ -9,6 +9,7 @@ vi.mock('../../../src/lib/catalog/catalogService', () => ({
 }));
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { createKindeArchiveContinuity } from '../../../src/lib/sync/kindeArchiveContinuity';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
