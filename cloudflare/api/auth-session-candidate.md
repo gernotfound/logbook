@@ -44,9 +44,7 @@ stored in a `__Host-logbook_csrf` host-only Secure/Lax cookie readable by
 the same-origin PWA for `X-CSRF-Token`. D1 contains only SHA-256 token hashes.
 The companion cookie survives reload and works across same-origin tabs,
 without persisting the HttpOnly session token in JavaScript or IndexedDB.
-Logout and recovery must clear **both** cookies, preserve local
-pending journal, and verify server revocation/epoch. The returned `setCookies`
-are for the trusted Auth response only; never log, echo or cache them.
+Ordinary logout revokes the exact session on the primary and confirms identity denial; it must not emit Set-Cookie deletions of the shared names. A delayed response could otherwise erase a newer login. Revoked credentials are inert until normal expiry or replacement. Preserve local pending journal. The client can retain one domain-separated digest of the ended CSRF witness, solely for cross-tab invalidation and explicit local guest entry if identity cannot be observed; it is not an account grant or a server proof. Recovery and deletion retain their separate gates. The returned `setCookies` from issuance are for the trusted Auth response only; never log, echo or cache them.
 
 Issuance is possible before the first health consent, but the separate
 `AUTH_GATE` still blocks every sync operation until the trusted consent

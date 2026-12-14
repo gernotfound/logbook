@@ -1,4 +1,5 @@
 import { isActiveConsentRevision, isTerminalConsentRevision } from './kindeConsentRevision';
+import { rememberKindeEndedSession } from './kindeEndedSessionHint';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import type { LegalConsent } from '../../types';
 import { readRecoveryGenerationProof } from '../sync/recoveryGenerationProof';
@@ -409,12 +410,6 @@ function optionalSessionCsrf(cookies: string): string | null {
     return token;
 }
 
-function sessionCsrf(cookies: string): string {
-    const value = optionalSessionCsrf(cookies);
-    if (value === null) throw new KindeCandidateBoundaryError();
-    return value;
-}
-
 /**
  * Signed-out status can be checked without a CSRF cookie. Authenticated
  * status cannot: preserve the original browser incarnation throughout
@@ -511,35 +506,35 @@ export async function revokeKindeCandidateSession({
     expectedCsrfToken: string;
     browserCookies?: () => string;
 }): Promise<void> {
-    assertCurrent(stillCurrent);
-    let csrf: string;
-    try { csrf = sessionCsrf(browserCookies()); }
-    catch { throw new KindeCandidateBoundaryError(); }
-    if (csrf !== expectedCsrfToken) throw new KindeCandidateBoundaryError();
-    assertCurrent(stillCurrent);
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    if (fence.csrfToken !== expectedCsrfToken) throw new KindeCandidateBoundaryError();
+    const current = fence.stillCurrent;
+    assertCurrent(current);
 
     let response: Response;
     try {
         response = await send('/api/auth/logout', {
             method: 'POST', credentials: 'same-origin', mode: 'same-origin',
             cache: 'no-store', redirect: 'error',
-            headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+            headers: { Accept: 'application/json', 'X-CSRF-Token': fence.csrfToken },
             signal: AbortSignal.timeout(5000),
         });
     } catch { throw new KindeCandidateBoundaryError(); }
-    assertCurrent(stillCurrent);
+    assertCurrent(current);
     if (response.redirected || response.type === 'opaqueredirect' || response.type === 'opaque'
         || response.type === 'error' || response.status !== 200) {
         throw new KindeCandidateBoundaryError(response.status);
     }
     const revoked = await readKindeCandidateJson(response);
-    assertCurrent(stillCurrent);
+    assertCurrent(current);
     if (!record(revoked) || !exactKeys(revoked, ['status'])
         || revoked.status !== 'signed-out') throw new KindeCandidateBoundaryError();
 
-    const status = await post('/api/auth/session', send, stillCurrent);
+    const status = await post('/api/auth/session', send, current);
     if (!status.unauthorized) throw new KindeCandidateBoundaryError();
-    assertCurrent(stillCurrent);
+    assertCurrent(current);
+    await rememberKindeEndedSession(fence.csrfToken, current);
+    assertCurrent(current);
 }
 
 /**

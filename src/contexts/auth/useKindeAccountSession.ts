@@ -6,6 +6,7 @@ import {
     revokeKindeCandidateSession, submitKindeHostedSignIn,
 } from '../../lib/auth/kindeCandidateClient';
 import { createKindeCandidateActivityReporter } from '../../lib/auth/kindeCandidateActivityReporter';
+import { matchesKindeEndedSession } from '../../lib/auth/kindeEndedSessionHint';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
@@ -188,8 +189,15 @@ export function useKindeAccountSession({
         } catch (error) {
             if (current()) {
                 const observation = observed.current;
+                // A previously confirmed logout can leave inert cookies.
+                // The device hint permits only explicit guest entry when the
+                // server cannot be observed, never account authorization.
+                const ended = observation?.csrfToken && observation.stillCurrent()
+                    ? await matchesKindeEndedSession(observation.csrfToken, observation.stillCurrent) : false;
+                if (!current()) return;
                 publish({ phase: 'unavailable', generation: token,
-                    allowLocalGuest: observation?.csrfToken === null && observation.stillCurrent(),
+                    allowLocalGuest: observation?.stillCurrent() === true
+                        && (observation.csrfToken === null || ended === true),
                     rateLimited: error instanceof KindeCandidateBoundaryError && error.status === 429 });
             }
         } finally {

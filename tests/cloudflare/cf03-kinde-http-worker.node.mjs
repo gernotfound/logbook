@@ -415,8 +415,8 @@ void test('CSRF-bound logout only revokes this D1 session; no device erasure or 
     const result = await f.handler(f.post(LOGOUT, login.cookie, login.csrf), f.env);
     assert.equal(result.status, 200);
     assert.deepEqual(await result.json(), { status: 'signed-out' });
-    assert.equal(result.headers.getSetCookie().length, 2);
-    assert.ok(result.headers.getSetCookie().every(x => x.includes('Max-Age=0')));
+    // A late logout response cannot erase cookies from a newer login.
+    assert.equal(result.headers.getSetCookie().length, 0);
     assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
     assert.equal(f.calls(), 1);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NOT NULL').get().n, 1);

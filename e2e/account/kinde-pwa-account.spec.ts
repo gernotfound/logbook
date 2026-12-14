@@ -34,7 +34,7 @@ async function signOutFromArchive(page: Page) {
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 }
 
-test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
+test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser, browserName }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, activityMarkers, oauthStatuses, setSubject, holdNextForegroundAccess }) => {
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
@@ -56,12 +56,35 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         const confirm = first.getByRole('button', { name: 'Conferma consenso' });
         await expect(confirm).toBeDisabled();
         await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        // Programmatic focus/scroll and synthetic input do not attest a visit.
+        const adult = first.getByRole('checkbox', { name: /almeno 18 anni/ });
+        await adult.focus();
+        const syntheticCalls = await first.locator('#auth-kinde-entry').evaluate(entry => {
+            const original = window.fetch;
+            let calls = 0;
+            window.fetch = (...args) => {
+                if (args[0] === '/v1/account/activity') calls += 1;
+                return original(...args);
+            };
+            try {
+                entry.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+                entry.dispatchEvent(new WheelEvent('wheel', { deltaY: 20, bubbles: true }));
+                entry.dispatchEvent(new Event('touchmove', { bubbles: true }));
+                entry.dispatchEvent(new Event('scroll', { bubbles: true }));
+                return calls;
+            } finally { window.fetch = original; }
+        });
+        expect(syntheticCalls).toBe(0);
+        expect(activityMarkers()).toBe(0);
         const activity = first.waitForResponse(response => new URL(response.url()).pathname === '/v1/account/activity');
-        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        // Tab is genuine keyboard navigation and does not synthesize a click.
+        await first.keyboard.press('Tab');
         const observation = await activity;
         expect(observation.status()).toBe(200);
         expect(await observation.json()).toEqual({ outcome: 'recorded' });
         expect(activityMarkers()).toBe(1);
+        await adult.check();
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirm.click();
@@ -97,12 +120,15 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
+        if (browserName === 'chromium') await second.getByRole('tab', { name: 'Pasti' }).hover();
         const diaryActivity = second.waitForResponse(response => new URL(response.url()).pathname === '/v1/account/activity');
-        await second.getByRole('tab', { name: 'Alimenti' }).click();
+        if (browserName === 'chromium') await second.mouse.wheel(0, 100);
+        else await second.getByRole('tab', { name: 'Alimenti' }).click();
         const diaryObservation = await diaryActivity;
         expect(diaryObservation.status()).toBe(200);
         expect(await diaryObservation.json()).toEqual({ outcome: 'observed' });
         expect(activityMarkers()).toBe(1);
+        if (browserName === 'chromium') await second.getByRole('tab', { name: 'Alimenti' }).click();
         // A genuine BFCache invalidation must still use the original blocking
         // loader while the fresh trusted proof is pending.
         const probe = holdNextForegroundAccess();
@@ -186,6 +212,43 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         expect(receipts()).toBe(3);
         expect(tokenExchanges()).toBe(4);
     }, { authGateBudget: 60 });
+});
+
+test('a late successful logout response does not erase a replacement login in the same browser', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, holdNextLogoutReply, sessions }) => {
+        await signIn(first);
+        const original = (await first.context().cookies(first.url())).find(c => c.name === '__Host-logbook_session')?.value;
+        expect(original).toBeTruthy();
+        const probe = holdNextLogoutReply();
+        const logout = first.evaluate(async () => {
+            const csrf = document.cookie.split('; ').find(c => c.startsWith('__Host-logbook_csrf='))?.split('=')[1];
+            if (!csrf) throw new Error('Missing synthetic CSRF witness');
+            return (await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin',
+                headers: { 'X-CSRF-Token': csrf }, cache: 'no-store' })).status;
+        });
+        // Observe the response promise even if an earlier assertion fails.
+        void logout.catch(() => {});
+        try {
+            await expect.poll(probe.observed).toBe(true);
+            const replacement = await first.context().newPage();
+            await replacement.goto(new URL('/', first.url()).href);
+            await signIn(replacement);
+            expect(sessions()).toBe(2);
+            const before = (await replacement.context().cookies(replacement.url())).filter(c =>
+                c.name === '__Host-logbook_session' || c.name === '__Host-logbook_csrf');
+            expect(before).toHaveLength(2);
+            expect(before.find(c => c.name === '__Host-logbook_session')?.value).not.toBe(original);
+            probe.release();
+            expect(await logout).toBe(200);
+            const after = (await replacement.context().cookies(replacement.url())).filter(c =>
+                c.name === '__Host-logbook_session' || c.name === '__Host-logbook_csrf');
+            expect(after).toEqual(before);
+            expect(await replacement.evaluate(async () => (await fetch('/api/auth/session', {
+                method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            })).status)).toBe(200);
+        } finally { probe.release(); await logout.catch(() => {}); }
+    });
 });
 
 test('suspends public account editing on disconnect and recovers the interrupted intent only after same-owner login', async ({ browser }) => {

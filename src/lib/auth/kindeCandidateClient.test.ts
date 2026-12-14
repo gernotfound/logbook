@@ -526,6 +526,18 @@ describe('candidate first-party Kinde client boundary', () => {
         // The caller must preserve the vault until the server state is proven.
     });
 
+    it('does not accept a late logout reply after the browser obtains replacement cookies', async () => {
+        let csrf = 'A'.repeat(43);
+        const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+            csrf = 'B'.repeat(42) + 'A';
+            return reply({ status: 'signed-out' });
+        });
+        await expect(revokeKindeCandidateSession({ expectedCsrfToken: 'A'.repeat(43), send,
+            stillCurrent: () => true, browserCookies: () => '__Host-logbook_csrf=' + csrf,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(send).toHaveBeenCalledTimes(1);
+    });
+
     it('does not accept a stale UI generation after the remote logout response', async () => {
         let current = true;
         const send = vi.fn<typeof fetch>().mockImplementation(async () => {
