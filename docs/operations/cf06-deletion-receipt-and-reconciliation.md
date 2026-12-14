@@ -1,6 +1,6 @@
 # CF-06 — Ricevuta account Kinde, recupero e preflight
 
-**Baseline post-cutover:** schema e ledger attestati 27/6 il 14/12 dopo 0027, Recovery open/2 e rilascio fitness v2 autorizzato ([#1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7640496315)). Le migrazioni app 0021–0027 e Recovery 0006 sono già applicate; non rieseguire workflow o transizioni storiche, provisioning, unseal o pin. Rileggere provider, ledger e gate correnti prima di ogni intervento. Nessuna autorizzazione a DELETE Kinde o cancellazioni Production deriva dal ledger o dal cutover. [Fonte operativa](current-guide.md) · [checklist #1063](https://github.com/gernotfound/logbook/issues/1063).
+**Baseline post-cutover:** schema e ledger attestati 27/6 il 14/12 dopo 0027 ([migration](https://github.com/gernotfound/logbook/actions/runs/49317320848), [#1063](https://github.com/gernotfound/logbook/issues/1063)), Recovery open/2 e rilascio fitness v2 autorizzato. Le migrazioni app 0021–0027 e Recovery 0006 sono già applicate; non rieseguire workflow o transizioni storiche, provisioning, unseal o pin. Rileggere provider, ledger e gate correnti prima di ogni intervento. Nessuna autorizzazione a DELETE Kinde o cancellazioni Production deriva dal ledger o dal cutover. [Fonte operativa](current-guide.md) · [checklist #1063](https://github.com/gernotfound/logbook/issues/1063).
 
 ## Baseline operativa
 
