@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim } from './cf02-documents-fixture.mjs';
-import { commitOnlineSessionBatch, inspectOnlineSessionBatch } from '../../cloudflare/api/online-session/store.mjs';
+import { commitOnlineSessionBatch, inspectOnlineSessionBatch } from '../../cloudflare/api/online-session-store.mjs';
 
 const schema = readFileSync(new URL('../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8');
 const witness = 'c'.repeat(64);

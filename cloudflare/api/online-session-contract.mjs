@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_CANDIDATE_DOCUMENT_BYTES } from '../../api-route-policy.mjs';
+import { MAX_CANDIDATE_DOCUMENT_BYTES } from '../api-route-policy.mjs';
 
 const HASH = /^[a-f0-9]{64}$/;
 const PATH = /^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/;

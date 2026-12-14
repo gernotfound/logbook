@@ -1,6 +1,6 @@
-import { parseOnlineBatch, onlineBatchHash } from './contract.mjs';
-import { activeSessionPredicateSql, activeSessionArgs } from '../../auth/session-write-fence.mjs';
-import { requireCurrentIndependentSyncFence } from '../../recovery/runtime-sync-fence.mjs';
+import { parseOnlineBatch, onlineBatchHash } from './online-session-contract.mjs';
+import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
+import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
 
 export class OnlineCommitConflict extends Error {
   constructor(code) { super(code); this.name = 'OnlineCommitConflict'; this.code = code; }
