@@ -28,6 +28,10 @@ type ForegroundContinuity = { view: View; retain: () => boolean; verify: () => P
 // on a change or a foreground event, including browsers without CookieStore.
 const COOKIE_CHECK_MS = 1000;
 
+const isSessionDenial = (error: unknown) =>
+    (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
+    && error.status === 401;
+
 export function useKindeAccountSession({
     guestArchivePresent, identityOnly, candidatePreparationEnabled = false,
     candidateLifecycleEnabled = false, candidateActivityEnabled = false,
@@ -62,13 +66,15 @@ export function useKindeAccountSession({
         setView(next);
     }, []);
 
-    const refresh = useCallback(async (foreground = false) => {
+    const refresh = useCallback(async (foreground = false, verifiedDenial?: PresenceFence) => {
         // A foreground event during an unresolved read must not create another
         // pair of rate-limited session requests for the same cookie. A changed
         // cookie still invalidates the old read and starts a new generation.
         if (published.current.phase === 'checking' && observed.current?.stillCurrent()) return;
         const prior = published.current;
         const priorFence = observed.current;
+        const deniedCsrf = verifiedDenial && verifiedDenial === priorFence && verifiedDenial.stillCurrent()
+            ? verifiedDenial.csrfToken : null;
         const continuity = foreground && !identityOnly && candidatePreparationEnabled && candidateLifecycleEnabled
             && prior.phase === 'consent-confirmed' && priorFence?.csrfToken && priorFence.stillCurrent()
             && isKindeAccountLocalFitnessClear(userOwner(prior.principal.uid), prior.principal.healthConsentRevision)
@@ -85,6 +91,12 @@ export function useKindeAccountSession({
             const session = captureKindeCandidatePresenceFence({ stillCurrent: current });
             if (activity.current && activity.current.csrf !== session.csrfToken) activity.current = null;
             observed.current = session;
+            // Reuse a verified identity denial only for its original cookie.
+            // A new cookie needs the ordinary observer, not the old denial.
+            if (deniedCsrf !== null && session.csrfToken === deniedCsrf) {
+                publish({ phase: 'signed-out', generation: token, sessionEnded: true });
+                return;
+            }
             if (continuity && session.csrfToken === continuity.csrfToken) {
                 // Invalidate the previous React generation as before. The
                 // previous principal is a comparison key, never an old grant.
@@ -272,8 +284,7 @@ export function useKindeAccountSession({
                     reopen();
                 }, error => {
                     if (!current()) return;
-                    if (!fence.stillCurrent() || ((error instanceof KindeCandidateBoundaryError
-                        || error instanceof CloudReplicaTransportError) && error.status === 401)) { reopen(); return; }
+                    if (!fence.stillCurrent() || isSessionDenial(error)) { reopen(); return; }
                     const token = ++generation.current;
                     observed.current = null;
                     try {
@@ -395,7 +406,12 @@ export function useKindeAccountSession({
                 activity.current = { uid, epoch: fenceEpoch, csrf: session.csrfToken,
                     report: createKindeCandidateActivityReporter({ expectedCsrfToken: session.csrfToken }) };
             }
-            return await activity.current.report(() => viewIsCurrent() && session.stillCurrent());
+            const result = await activity.current.report(() => viewIsCurrent() && session.stillCurrent());
+            if (result === 'denied') {
+                await recheckSessionDenial();
+                return 'unavailable';
+            }
+            return result;
         } catch {
             // A missing/changed cookie cannot attest account activity.
             return 'unavailable';
@@ -410,7 +426,7 @@ export function useKindeAccountSession({
         try {
             const identity = await readKindeCandidateIdentity({ stillCurrent: current });
             if (identity.kind !== 'signed-out' || !current()) return false;
-            await refresh();
+            await refresh(false, session);
             return !viewIsCurrent();
         } catch { return false; }
     };
@@ -427,8 +443,7 @@ export function useKindeAccountSession({
             await action();
             return viewIsCurrent();
         } catch (error) {
-            if (!(error instanceof KindeCandidateBoundaryError && error.status === 401
-                && await recheckSessionDenial())) failAction();
+            if (!(isSessionDenial(error) && await recheckSessionDenial())) failAction();
             return false;
         } finally {
             busyRef.current = false;
@@ -497,7 +512,13 @@ export function useKindeAccountSession({
 
     const runCandidate = async <T,>(action: () => Promise<T>, options?: { publishBusy?: boolean }): Promise<T> => {
         try {
-            return await withKindeCandidateActionLock({ busyRef, mounted, setBusy }, action, options);
+            return await withKindeCandidateActionLock({ busyRef, mounted, setBusy }, async () => {
+                try { return await action(); }
+                catch (error) {
+                    if (isSessionDenial(error)) await recheckSessionDenial();
+                    throw error;
+                }
+            }, options);
         } finally {
             flushBrowserRecheck.current?.();
         }

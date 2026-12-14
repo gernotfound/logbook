@@ -88,10 +88,15 @@ export async function readKindeCandidateIdentity({
 }): Promise<KindeCandidateIdentity> {
     const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     const first = await readStatus(send, fence.stillCurrent);
+    if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
     if (first === null) return { kind: 'signed-out' };
     if (fence.csrfToken === null) throw new KindeCandidateBoundaryError();
     const last = await readStatus(send, fence.stillCurrent);
-    if (last === null || last.uid !== first.uid
+    if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
+    // The pinned credential may have been revoked between the two reads.
+    // A strict identity 401 is authoritative; a changed cookie is not.
+    if (last === null) return { kind: 'signed-out' };
+    if (last.uid !== first.uid
         || last.fenceEpoch !== first.fenceEpoch
         || last.healthConsentRevision !== first.healthConsentRevision
         || last.emailVerified !== first.emailVerified || !fence.stillCurrent()) {
