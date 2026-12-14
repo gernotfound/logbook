@@ -34,7 +34,7 @@ async function signOutFromArchive(page: Page) {
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 }
 
-test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
+test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser, browserName }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, activityMarkers, oauthStatuses, setSubject, holdNextForegroundAccess }) => {
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
@@ -59,11 +59,23 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         // Programmatic focus/scroll and synthetic input do not attest a visit.
         const adult = first.getByRole('checkbox', { name: /almeno 18 anni/ });
         await adult.focus();
-        await first.locator('#auth-kinde-entry').evaluate(entry => {
-            entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-            entry.dispatchEvent(new WheelEvent('wheel', { deltaY: 20, bubbles: true }));
-            entry.dispatchEvent(new Event('scroll', { bubbles: true }));
+        const syntheticCalls = await first.locator('#auth-kinde-entry').evaluate(entry => {
+            const original = window.fetch;
+            let calls = 0;
+            window.fetch = (...args) => {
+                if (args[0] === '/v1/account/activity') calls += 1;
+                return original(...args);
+            };
+            try {
+                entry.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+                entry.dispatchEvent(new WheelEvent('wheel', { deltaY: 20, bubbles: true }));
+                entry.dispatchEvent(new Event('touchmove', { bubbles: true }));
+                entry.dispatchEvent(new Event('scroll', { bubbles: true }));
+                return calls;
+            } finally { window.fetch = original; }
         });
+        expect(syntheticCalls).toBe(0);
         expect(activityMarkers()).toBe(0);
         const activity = first.waitForResponse(response => new URL(response.url()).pathname === '/v1/account/activity');
         // Tab is genuine keyboard navigation and does not synthesize a click.
@@ -108,12 +120,15 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
+        if (browserName === 'chromium') await second.getByRole('tab', { name: 'Pasti' }).hover();
         const diaryActivity = second.waitForResponse(response => new URL(response.url()).pathname === '/v1/account/activity');
-        await second.getByRole('tab', { name: 'Alimenti' }).click();
+        if (browserName === 'chromium') await second.mouse.wheel(0, 100);
+        else await second.getByRole('tab', { name: 'Alimenti' }).click();
         const diaryObservation = await diaryActivity;
         expect(diaryObservation.status()).toBe(200);
         expect(await diaryObservation.json()).toEqual({ outcome: 'observed' });
         expect(activityMarkers()).toBe(1);
+        if (browserName === 'chromium') await second.getByRole('tab', { name: 'Alimenti' }).click();
         // A genuine BFCache invalidation must still use the original blocking
         // loader while the fresh trusted proof is pending.
         const probe = holdNextForegroundAccess();

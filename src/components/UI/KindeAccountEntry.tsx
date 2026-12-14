@@ -282,11 +282,11 @@ function KindeAccountEntryView({
     };
     const managementPanels = <>{replicaRegistry()}{accountDeletion}{management.privacy}{restorePanel}</>;
 
+    // Only direct trusted input, never a scroll/focus event that the
+    // application itself can cause. No key, position or content is sent;
+    // the existing per-session reporter coalesces frequent input.
     return (
         <main id="auth-kinde-entry"
-            // Only direct trusted input, never a scroll/focus event that the
-            // application itself can cause. No key, position or content is sent;
-            // the existing per-session reporter coalesces frequent input.
             onClickCapture={candidateEnabled && candidateActivityEnabled ? event => {
                 if (event.isTrusted) void session.reportInteraction();
             } : undefined}
