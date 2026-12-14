@@ -165,16 +165,25 @@ export async function readRightsDocumentPage(db, uid, consentRevision, authEpoch
   };
 }
 
-export async function readReceipt(db, uid, consentRevision, fenceEpoch, batchId, sessionHash) {
-  return db.withSession('first-primary').prepare(`SELECT r.request_hash,
-    r.committed_revision, r.last_seq, r.consent_revision, r.slot, r.replica_id,
-    r.generation FROM sync_receipts r
-    JOIN sync_subjects a ON a.uid = r.uid
-    WHERE r.uid = ? AND r.batch_id = ? AND a.status = 'active'
-      AND a.consent_revision = ? AND a.fence_epoch = ?
-      AND r.consent_revision = a.consent_revision
-      AND r.fence_epoch = a.fence_epoch AND ${activeSessionPredicateSql}`)
-    .bind(uid, batchId, consentRevision, fenceEpoch, ...activeSessionArgs(sessionHash, uid, fenceEpoch)).first();
+// A single primary snapshot distinguishes denied access from an authorized
+// missing receipt. Keep the final independent Recovery proof at the caller.
+export async function readReceiptState(db, uid, consentRevision, fenceEpoch, batchId, sessionHash) {
+  const row = await db.withSession('first-primary').prepare(`SELECT s.revision AS current_revision,
+    r.request_hash, r.committed_revision, r.last_seq, r.consent_revision,
+    r.slot, r.replica_id, r.generation
+    FROM sync_subjects a JOIN sync_state s ON s.uid = a.uid
+    LEFT JOIN sync_receipts r ON r.uid = a.uid AND r.batch_id = ?
+      AND r.consent_revision = a.consent_revision AND r.fence_epoch = a.fence_epoch
+    WHERE a.uid = ? AND a.status = 'active'
+      AND a.consent_revision = ? AND a.fence_epoch = ? AND ${activeSessionPredicateSql}`)
+    .bind(batchId, uid, consentRevision, fenceEpoch, ...activeSessionArgs(sessionHash, uid, fenceEpoch)).first();
+  if (row === null) return null;
+  const { current_revision: revision, ...receipt } = row;
+  if (!Number.isSafeInteger(revision) || revision < 0
+    || (receipt.request_hash !== null && !/^[a-f0-9]{64}$/.test(receipt.request_hash ?? ''))) {
+    throw new Error('invalid-receipt-state');
+  }
+  return { revision, receipt: receipt.request_hash === null ? null : receipt };
 }
 
 /**

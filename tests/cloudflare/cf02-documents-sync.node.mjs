@@ -64,6 +64,49 @@ void test('commit status requires original epoch, session-bound CSRF and live tr
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_receipts').get().n, 0);
 }));
 
+void test('receipt lookup uses one primary snapshot and keeps both independent fences', () => withFixture(async (db, _other, recovery) => {
+  const batch = attempt('receipt-budget-000001');
+  const prepareApp = db.prepare.bind(db);
+  const prepareRecovery = recovery.prepare.bind(recovery);
+  let appReads = 0, recoveryReads = 0;
+  db.prepare = sql => { appReads += 1; return prepareApp(sql); };
+  recovery.prepare = sql => { recoveryReads += 1; return prepareRecovery(sql); };
+  const lookup = async () => {
+    appReads = 0; recoveryReads = 0;
+    const response = await call(db, 'receipt', { batchId: batch.batchId });
+    // Two application/independent fence pairs plus one receipt lookup.
+    // These are synthetic statement counts, not billed D1 rows or CPU.
+    assert.equal(appReads, 3);
+    assert.equal(recoveryReads, 2);
+    return response;
+  };
+  assert.deepEqual(await lookup(), { status: 200, body: { receipt: null } });
+  assert.equal((await call(db, 'commit', batch)).status, 200);
+  const stored = db.sqlite.prepare('SELECT request_hash FROM sync_receipts WHERE uid=? AND batch_id=?').get(owner, batch.batchId);
+  assert.deepEqual(await lookup(), { status: 200, body: { receipt: {
+    requestHash: stored.request_hash, revision: 1, lastSeq: 1, consentRevision: 1, replica,
+  } } });
+  let revoked = false;
+  db.prepare = sql => {
+    const statement = prepareApp(sql);
+    if (!sql.includes('LEFT JOIN sync_receipts r')) return statement;
+    return { bind(...args) {
+      const bound = statement.bind(...args);
+      return { first() {
+        const row = bound.first();
+        db.sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms = ? WHERE token_hash = ?')
+          .run(Date.now(), syntheticSessionHash);
+        revoked = true;
+        return row;
+      } };
+    } };
+  };
+  assert.deepEqual(await call(db, 'receipt', { batchId: batch.batchId }),
+    { status: 403, body: { error: 'access-revoked' } });
+  assert.equal(revoked, true);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_receipts').get().n, 1);
+}));
+
 void test('first encrypted root/month write, coherent read and durable receipt replay', () => withFixture(async db => {
   const before = await call(db, 'read', { paths: ['', 'history_months/2026-11'] });
   assert.equal(before.status, 200);

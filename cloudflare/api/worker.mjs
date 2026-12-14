@@ -10,7 +10,7 @@ import {
 import consentWorker from './consent-worker.mjs';
 import logoutWorker from './logout-worker.mjs';
 import cloudKeyWorker from './cloud-key-worker.mjs';
-import { commitEncryptedBatch, readAccessState, readCloudKeyPrecondition, readCommitOutcome, readDocumentPage, readReceipt, readReplicaControl, readRightsAccessState, readRightsDocumentPage, readSnapshot } from './d1-document-store.mjs';
+import { commitEncryptedBatch, readAccessState, readCloudKeyPrecondition, readCommitOutcome, readDocumentPage, readReceiptState, readReplicaControl, readRightsAccessState, readRightsDocumentPage, readSnapshot } from './d1-document-store.mjs';
 import { requireIndependentOwnerFence, readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
 import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
 import { recordKindeForegroundActivity } from '../auth/kinde-foreground-activity.mjs';
@@ -234,11 +234,9 @@ async function handler(request, env) {
     const body = await jsonBounded(request, maxBodyBytes);
     const batchId = z.strictObject({ batchId: id }).safeParse(body);
     if (!batchId.success) throw new BadInput('invalid-input', 400);
-    const state = await readAccessState(env.DB, uid, fenceEpoch, claims.sessionHash);
-    if (state?.status !== 'active' || state?.consent_revision !== consentRevision
-      || state?.fence_epoch !== fenceEpoch
-      || state?.revision === undefined) throw new BadInput('access-revoked', 403);
-    const receipt = await readReceipt(env.DB, uid, consentRevision, fenceEpoch, batchId.data.batchId, claims.sessionHash);
+    const state = await readReceiptState(env.DB, uid, consentRevision, fenceEpoch, batchId.data.batchId, claims.sessionHash);
+    if (!state) throw new BadInput('access-revoked', 403);
+    const { receipt } = state;
     return guardedReply({ receipt: receipt ? { requestHash: receipt.request_hash, revision: receipt.committed_revision,
       lastSeq: receipt.last_seq, consentRevision: receipt.consent_revision,
       replica: { slot: receipt.slot, replicaId: receipt.replica_id, generation: receipt.generation } } : null });
@@ -449,7 +447,9 @@ async function handler(request, env) {
   if (input.expectedFenceEpoch !== fenceEpoch) throw new BadInput('replica-fenced-or-conflict', 409);
   validateSealedBatch(input);
   const hash = await payloadHash(input);
-  const existing = await readReceipt(env.DB, uid, consentRevision, fenceEpoch, input.batchId, claims.sessionHash);
+  const initial = await readReceiptState(env.DB, uid, consentRevision, fenceEpoch, input.batchId, claims.sessionHash);
+  if (!initial) throw new BadInput('access-revoked', 403);
+  const existing = initial.receipt;
   if (existing) {
     if (existing.request_hash !== hash) throw new BadInput('batch-id-conflict', 409);
     return guardedReply({ batchId: input.batchId, revision: existing.committed_revision, lastSeq: existing.last_seq, replayed: true });
@@ -461,15 +461,12 @@ async function handler(request, env) {
   } catch (error) {
     if (error instanceof PilotAdmissionRateLimitedError) throw error;
     // Lost response is not evidence of no commit. Check the persisted receipt.
-    const receipt = await readReceipt(env.DB, uid, consentRevision, fenceEpoch, input.batchId, claims.sessionHash);
+    const state = await readReceiptState(env.DB, uid, consentRevision, fenceEpoch, input.batchId, claims.sessionHash);
+    if (!state) throw new BadInput('access-revoked', 403);
+    const { receipt } = state;
     if (receipt) {
       if (receipt.request_hash !== hash) throw new BadInput('batch-id-conflict', 409);
       return guardedReply({ batchId: input.batchId, revision: receipt.committed_revision, lastSeq: receipt.last_seq, replayed: true });
-    }
-    const state = await readAccessState(env.DB, uid, fenceEpoch, claims.sessionHash);
-    if (state?.status !== 'active' || state?.consent_revision !== consentRevision
-      || state?.fence_epoch !== fenceEpoch) {
-      throw new BadInput('access-revoked', 403);
     }
     if (state.revision !== input.expectedRevision || /sync-fenced|UNIQUE constraint/i.test(String(error?.message))) {
       throw new BadInput('replica-fenced-or-conflict', 409);
