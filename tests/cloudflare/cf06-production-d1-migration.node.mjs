@@ -203,7 +203,7 @@ void test('0027 D1 read-only preflight and postflight use a read credential dist
   }
   const credential = workflow.split(/\n\s+- name: /).find(item =>
     item.includes('Require dedicated migration write credential'));
-  assert.ok(credential, 'missing temporary write credential preflight');
+  assert.ok(credential, 'missing dedicated write credential preflight');
   assert.match(credential, /\[\[ -z "\$CLOUDFLARE_API_TOKEN" \]\]/);
   assert.match(credential, /exit 1/);
   assert.ok(workflow.indexOf('Require dedicated migration write credential') < workflow.indexOf('before-single-session'));
