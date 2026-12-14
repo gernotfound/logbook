@@ -2,7 +2,7 @@ import { createServer, request } from 'node:http';
 import { assertLoopbackE2eUrl } from '../scripts/e2e-environment.mjs';
 import { test as base, expect } from './fixtures';
 
-type UpgradeServer = { origin: string; useNextBuild(): void };
+type UpgradeServer = { origin: string; useNextBuild(): void; holdNextWorkerScript(): () => void };
 
 /**
  * Each test owns one browser origin and can atomically change the release it
@@ -15,7 +15,8 @@ export const test = base.extend<{ upgradeServer: UpgradeServer }>({
     const previous = assertLoopbackE2eUrl(process.env.LOGBOOK_TEST_URL || 'http://127.0.0.1:4173');
     const next = assertLoopbackE2eUrl(process.env.LOGBOOK_E2E_NEXT_URL || '');
     let target = previous;
-    const server = createServer((incoming, outgoing) => {
+    let workerScriptGate: { promise: Promise<void>; release: () => void } | undefined;
+    const server = createServer(async (incoming, outgoing) => {
       // Forward paths only to the two validated loopback previews. Neither an
       // absolute request URL nor a Host header can select an external target.
       if (incoming.url === '/api/auth/session' && incoming.method === 'POST') {
@@ -31,6 +32,12 @@ export const test = base.extend<{ upgradeServer: UpgradeServer }>({
         return;
       }
       const destination = new URL(target);
+      // Hold the real replacement script, not a synthetic lifecycle event.
+      // Network metadata can announce the release before its installation.
+      if (target === next && incoming.url.split('?')[0] === '/sw.js') {
+        await workerScriptGate?.promise;
+        if (outgoing.destroyed) return;
+      }
       const upstream = request(destination, {
         path: incoming.url,
         method: incoming.method,
@@ -59,8 +66,20 @@ export const test = base.extend<{ upgradeServer: UpgradeServer }>({
       await provide({
         origin: assertLoopbackE2eUrl(`http://127.0.0.1:${address.port}`),
         useNextBuild: () => { target = next; },
+        holdNextWorkerScript: () => {
+          if (workerScriptGate) throw new Error('Worker script already held');
+          let release!: () => void;
+          const promise = new Promise<void>(resolve => { release = resolve; });
+          const gate = { promise, release };
+          workerScriptGate = gate;
+          return () => {
+            if (workerScriptGate === gate) workerScriptGate = undefined;
+            gate.release();
+          };
+        },
       });
     } finally {
+      workerScriptGate?.release();
       await new Promise<void>((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve());
         server.closeAllConnections();

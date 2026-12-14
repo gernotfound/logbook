@@ -147,13 +147,24 @@ test('network release detects a stale signed-out tab even after another tab acti
   const nextVersion = process.env.LOGBOOK_E2E_NEXT_VERSION;
   expect(nextVersion).toBeTruthy();
 
-  upgradeServer.useNextBuild();
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await expect(page.getByText('Versione ' + nextVersion + ' pubblicata.', { exact: false })).toBeVisible();
-  const published = await page.evaluate(async () => (await fetch('/version.json', { cache: 'no-store' })).json());
-  expect(published).toMatchObject({ version: nextVersion });
-  const publishedMarker = published.version + ' ' + published.sha;
-  await page.getByRole('button', { name: 'Aggiorna applicazione' }).click();
+  const releaseWorkerScript = upgradeServer.holdNextWorkerScript();
+  let publishedMarker: string;
+  try {
+    upgradeServer.useNextBuild();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(page.getByText('Versione ' + nextVersion + ' pubblicata.', { exact: false })).toBeVisible();
+    const published = await page.evaluate(async () => (await fetch('/version.json', { cache: 'no-store' })).json());
+    expect(published).toMatchObject({ version: nextVersion });
+    publishedMarker = published.version + ' ' + published.sha;
+    // The real native download cannot finish yet. Click immediately and
+    // release the response only once the explicit attempt is observing it.
+    await page.getByRole('button', { name: 'Aggiorna applicazione' }).click();
+    await expect(page.getByRole('progressbar', { name: 'Avanzamento delle fasi di aggiornamento' }))
+      .toHaveAttribute('aria-valuenow', '50');
+    expect(await page.evaluate(async () =>
+      (await navigator.serviceWorker.getRegistration())?.waiting === null)).toBe(true);
+    await expect(page.locator('html')).toHaveAttribute('data-upgrade-realm', 'previous');
+  } finally { releaseWorkerScript(); }
   await expect.poll(async () => ({
     oldDocument: await page.locator('html').getAttribute('data-upgrade-realm'),
     updateErrors: await page.locator('.reload-prompt-toast p[role="alert"]').allTextContents(),
