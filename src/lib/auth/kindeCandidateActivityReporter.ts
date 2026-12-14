@@ -4,7 +4,7 @@ import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
 const SUCCESS_INTERVAL_MS = 10 * 60 * 1000;
 const FAILURE_INTERVAL_MS = 60 * 1000;
 
-type AttemptOutcome = 'recorded' | 'observed' | 'skipped' | 'unavailable';
+type AttemptOutcome = 'recorded' | 'observed' | 'skipped' | 'unavailable' | 'denied';
 
 /**
  * One reporter per observed browser session, retained across identity refreshes
@@ -41,7 +41,10 @@ export function createKindeCandidateActivityReporter({
             if (!current()) return 'unavailable';
             delay = SUCCESS_INTERVAL_MS;
             return outcome;
-        } catch {
+        } catch (error) {
+            // Only a current denial is a reason for the caller to check
+            // identity. This endpoint is not itself an identity proof.
+            if (current() && error instanceof KindeCandidateBoundaryError && error.status === 401) return 'denied';
             // A lost response may have written a marker. It is not a receipt;
             // no retry is scheduled and only a fresh foreground action can try.
             return 'unavailable';

@@ -59,6 +59,14 @@ describe('candidate activity reporter (explicit foreground only)', () => {
         expect(send).toHaveBeenCalledTimes(2);
     });
 
+    it('reports a current 401 to the identity observer without an automatic retry', async () => {
+        const send = vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, { status: 401 }));
+        const report = make(send);
+        await expect(report(() => true)).resolves.toBe('denied');
+        await expect(report(() => true)).resolves.toBe('skipped');
+        expect(send).toHaveBeenCalledOnce();
+    });
+
     it('does not consume cooldown when hidden, offline or called by a stale generation', async () => {
         const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
         const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);

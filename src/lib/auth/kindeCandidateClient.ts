@@ -312,6 +312,7 @@ export async function readKindeCandidateAccess({
     // D1 epochs are not proof that two HTTP responses share one session.
     const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
     const first = await post('/api/auth/session', send, fence.stillCurrent);
+    assertCurrent(fence.stillCurrent);
     if (first.unauthorized) return { kind: 'signed-out' };
     if (fence.csrfToken === null) throw new KindeCandidateBoundaryError();
     const owner = principal(first.body);
@@ -320,6 +321,9 @@ export async function readKindeCandidateAccess({
     const consent = await post('/v1/consent/status', send, fence.stillCurrent, fence.csrfToken);
     if (consent.unauthorized) throw new KindeCandidateBoundaryError(401);
     const last = await post('/api/auth/session', send, fence.stillCurrent);
+    assertCurrent(fence.stillCurrent);
+    // Once consent has been read, keep a typed denial for protected callers
+    // rather than silently collapsing it into a generic access mismatch.
     if (last.unauthorized) throw new KindeCandidateBoundaryError(401);
     const verified = principal(last.body);
     if (verified.uid !== owner.uid || verified.fenceEpoch !== owner.fenceEpoch

@@ -54,6 +54,21 @@ describe('Kinde identity-only session observer', () => {
         expect(send).toHaveBeenCalledTimes(2);
     });
 
+    it('returns signed-out if a pinned credential is revoked between identity reads', async () => {
+        const send = replies(reply(identity()), reply({ error: 'unauthorized' }, 401));
+        await expect(readKindeCandidateIdentity({ send, stillCurrent: () => true,
+            browserCookies: cookie })).resolves.toEqual({ kind: 'signed-out' });
+        expect(send).toHaveBeenCalledTimes(2);
+        let browser = cookie();
+        const changed = vi.fn<typeof fetch>().mockResolvedValueOnce(reply(identity()))
+            .mockImplementationOnce(async () => {
+                browser = '__Host-logbook_csrf=' + OTHER_CSRF;
+                return reply({ error: 'unauthorized' }, 401);
+            });
+        await expect(readKindeCandidateIdentity({ send: changed, stillCurrent: () => true,
+            browserCookies: () => browser })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+    });
+
     it('fails closed on a changed UID, epoch, revision or email proof', async () => {
         for (const changed of [
             identity(B), identity(A, 2), identity(A, 1, true, 1),
