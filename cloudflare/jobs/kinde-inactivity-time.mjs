@@ -14,6 +14,8 @@ function afterOneUtcYear(timestamp) {
 /**
  * A confirmed observation can be newer than the stored marker by up to the
  * write interval. Use the latest possible UTC anniversary of that interval.
+ * The same conservative margin applies to a verified creation reference when
+ * no marker exists, retaining the exact immutable receipt deadline contract.
  * The anniversary can jump backwards at February 29, so also consider the
  * final instant before midnight when the interval crosses a day boundary.
  * @param {number | null} lastRecordedAtMs

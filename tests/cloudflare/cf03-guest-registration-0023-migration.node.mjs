@@ -168,7 +168,7 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
 void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration state', () => {
   const manifest = verifySec3MigrationSource();
   assert.throws(() => verifySec3MigrationSource({
-    appNames: [...manifest.app, '0028_unreviewed.sql'], recoveryNames: manifest.recovery,
+    appNames: [...manifest.app, '0029_unreviewed.sql'], recoveryNames: manifest.recovery,
   }));
   function evidence(appCount, recoveryCount) {
     function database(target, names) {
@@ -227,11 +227,21 @@ void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration 
   const upgraded = evidence(27, 6);
   upgraded.app.counts[0].sync_subjects = 1;
   upgraded.recovery.control[0].generation = 3;
-  assert.equal(verifySec3MigrationSnapshot(upgraded, 'release').app.migrations, 27);
+  assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'release'));
   upgraded.app.duplicateOwners = [{ duplicateOwners: 0 }];
   assert.equal(verifySec3MigrationSnapshot(upgraded, 'after-single-session').app.migrations, 27);
+  assert.equal(verifySec3MigrationSnapshot(upgraded, 'before-inactivity-origin').app.migrations, 27);
+  const inactivity = evidence(28, 6);
+  inactivity.app.duplicateOwners = [{ duplicateOwners: 0 }];
+  inactivity.app.counts[0].sync_subjects = 1;
+  assert.equal(verifySec3MigrationSnapshot(inactivity, 'after-inactivity-origin').app.migrations, 28);
+  assert.equal(verifySec3MigrationSnapshot(inactivity, 'release').app.migrations, 28);
+  assert.throws(() => verifySec3MigrationSnapshot(inactivity, 'before-inactivity-origin'));
+  inactivity.app.schema.find(row => row.name === 'kinde_inactivity_intent_fence').sql += ' -- altered';
+  assert.throws(() => verifySec3MigrationSnapshot(inactivity, 'release'));
   upgraded.app.duplicateOwners = [{ duplicateOwners: 1 }];
   assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'after-single-session'), /one unrevoked/);
+  assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'before-inactivity-origin'), /one unrevoked/);
   assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'before-withdrawal'));
   upgraded.app.schema.find(row => row.name === 'health_erasure_queue_withdraw').sql += ' -- altered';
   assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'release'));

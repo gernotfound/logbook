@@ -14,15 +14,18 @@ const APP_NEW = [
   ['0025_renewed_cloud_key_issuance.sql', APP_0025_SHA256],
   ['0026_stage_health_withdrawal.sql', '60d0bc83a352c52e32f156038550bafc8fa826848264fda59ec570e501fab7a0'],
   ['0027_single_account_session.sql', '60f467b44972684bc8b0d7379ba462c55e4744f525fa00fcbd21060d8be9b9cd'],
+  ['0028_inactivity_verified_origin.sql', '9c42efd6ab59996d8db260da1fc0a4bbf4febfadbeebdff14a99e4d236ff9a18'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],
 ];
 const PHASES = Object.freeze({ before: [23, 5], recovery: [23, 6], app24: [24, 6],
-  after: [25, 6], 'before-withdrawal': [25, 6], 'before-single-session': [26, 6], 'after-single-session': [27, 6], release: [27, 6] });
+  after: [25, 6], 'before-withdrawal': [25, 6], 'before-single-session': [26, 6], 'after-single-session': [27, 6],
+  'before-inactivity-origin': [27, 6], 'after-inactivity-origin': [28, 6], release: [28, 6] });
 
 function isSec3Transition(phase) {
-  return !['release', 'before-withdrawal', 'before-single-session', 'after-single-session'].includes(phase);
+  return !['release', 'before-withdrawal', 'before-single-session', 'after-single-session',
+    'before-inactivity-origin', 'after-inactivity-origin'].includes(phase);
 }
 
 function list(target) {
@@ -111,7 +114,7 @@ export function verifySec3MigrationSnapshot(snapshot, phase) {
     assertEmpty(snapshot.app.counts, APP_EMPTY);
     assertEmpty(snapshot.recovery.counts, recoveryTables(phase));
   }
-  if (phase === 'after-single-session') {
+  if (['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin'].includes(phase)) {
     assert.deepEqual(snapshot.app.duplicateOwners, [{ duplicateOwners: 0 }],
       'more than one unrevoked application session per account');
   }
@@ -155,7 +158,7 @@ export async function inspectSec3Migration({ phase, account, token, request = fe
   const controlSql = 'SELECT mode, generation FROM recovery_control WHERE singleton = 1';
   const before = isSec3Transition(phase) ? await read(TARGETS.recovery, '/query', controlSql) : null;
   const app = await inventory(TARGETS.app, APP_EMPTY);
-  if (phase === 'after-single-session') {
+  if (['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin'].includes(phase)) {
     app.duplicateOwners = await read(TARGETS.app, '/query',
       'SELECT COUNT(*) AS duplicateOwners FROM (SELECT uid FROM auth_sessions WHERE revoked_at_ms IS NULL GROUP BY uid HAVING COUNT(*) > 1)');
   }

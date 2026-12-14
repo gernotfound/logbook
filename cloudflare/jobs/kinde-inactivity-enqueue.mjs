@@ -37,13 +37,15 @@ export async function recordKindeInactivityErasureIntent(db, recoveryDb, candida
   try {
     const result = await db.withSession('first-primary').prepare(`
       INSERT INTO kinde_account_erasure_intents (${INTENT_COLUMNS})
-      SELECT p.uid, p.auth_epoch, ?, NULL, ${D1_NOW_MS}, c.generation, a.last_recorded_at_ms, ?
-      FROM auth_principals p JOIN kinde_account_activity a ON a.uid = p.uid
+      SELECT p.uid, p.auth_epoch, ?, NULL, ${D1_NOW_MS}, c.generation,
+        COALESCE(a.last_recorded_at_ms, p.verified_at_ms), ?
+      FROM auth_principals p LEFT JOIN kinde_account_activity a ON a.uid = p.uid
       JOIN kinde_erasure_targets target ON target.uid = p.uid
       CROSS JOIN kinde_inactivity_control c
       WHERE p.uid = ? AND p.auth_epoch = ? AND p.status = 'active'
         AND c.singleton = 1 AND c.mode = 'enabled' AND c.generation = ?
-        AND a.last_recorded_at_ms = ? AND ? <= ${D1_NOW_MS}
+        AND typeof(COALESCE(a.last_recorded_at_ms, p.verified_at_ms)) = 'integer'
+        AND COALESCE(a.last_recorded_at_ms, p.verified_at_ms) = ? AND ? <= ${D1_NOW_MS}
         AND (? IS NULL OR EXISTS (SELECT 1 FROM kinde_inactivity_enqueue_checkpoint q
           WHERE q.singleton = 1 AND q.lease_epoch = ? AND q.lease_token = ?
             AND q.policy_generation = c.generation AND q.recovery_generation = ?
