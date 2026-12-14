@@ -20,6 +20,17 @@ const nextDirectory = await mkdtemp(join(tmpdir(), 'logbook-e2e-next-'));
 const servers = [];
 let historicalWorkspace;
 let historicalRoot;
+const checkoutRoot = process.cwd();
+const gitInFixture = (args, options = {}) => {
+  // Match verification.yml's exact-workspace trust in the Playwright
+  // container; never add a global safe.directory or trust arbitrary repos.
+  const trustedWorkspace = process.env.GITHUB_ACTIONS === 'true'
+    && process.env.GITHUB_WORKSPACE === checkoutRoot;
+  return execFileSync('git', [
+    ...(trustedWorkspace ? ['-c', 'safe.directory=' + checkoutRoot] : []),
+    ...args,
+  ], options);
+};
 const nextVersion = `${require('../package.json').version}-e2e-next`;
 const playwrightArgs = process.argv.slice(2);
 // Build only the real-SW journeys selected in this exact Playwright shard.
@@ -77,11 +88,12 @@ try {
   }
   let historicalAssets = {};
   if (needsHistoricalAccountBuild) {
-    execFileSync('git', ['merge-base', '--is-ancestor', historicalAccountSha, 'HEAD']);
+    gitInFixture(['merge-base', '--is-ancestor', historicalAccountSha, 'HEAD']);
     historicalWorkspace = await mkdtemp(join(tmpdir(), 'logbook-e2e-offline-release-'));
-    historicalRoot = join(historicalWorkspace, 'release');
-    execFileSync('git', ['worktree', 'add', '--detach', historicalRoot, historicalAccountSha], { stdio: 'inherit' });
-    const actualSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: historicalRoot, encoding: 'utf8' }).trim();
+    const releaseRoot = join(historicalWorkspace, 'release');
+    gitInFixture(['worktree', 'add', '--detach', releaseRoot, historicalAccountSha], { stdio: 'inherit' });
+    historicalRoot = releaseRoot;
+    const actualSha = gitInFixture(['rev-parse', 'HEAD'], { cwd: historicalRoot, encoding: 'utf8' }).trim();
     if (actualSha !== historicalAccountSha) throw new Error('Historical account fixture SHA mismatch');
     const historicalPackage = JSON.parse(await readFile(join(historicalRoot, 'package.json'), 'utf8'));
     const normalizedLock = async root => {
@@ -148,7 +160,7 @@ try {
       if (historicalRoot) {
         // Remove only this runner's disposable checkout. A linked node_modules
         // must never be traversed during removal of the temporary directory.
-        execFileSync('git', ['worktree', 'remove', '--force', historicalRoot], { stdio: 'inherit' });
+        gitInFixture(['worktree', 'remove', '--force', historicalRoot], { stdio: 'inherit' });
       }
     } finally {
       if (historicalWorkspace) await rm(historicalWorkspace, { recursive: true, force: true });
