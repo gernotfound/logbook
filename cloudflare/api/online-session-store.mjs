@@ -1,4 +1,4 @@
-import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument } from './online-session-contract.mjs';
+import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument, parseOnlineReceiptQuery } from './online-session-contract.mjs';
 import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
 
@@ -54,11 +54,11 @@ async function observe(env, claims, batch, hash) {
 // A new session may inspect an exact historical receipt, but must never
 // replay the old ciphertext or use that receipt to replace current state.
 export async function inspectOnlineSessionBatch(env, claims, input) {
-  const batch = parseOnlineBatch(input);
-  checkClaims(claims,batch);
-  const hash = await onlineBatchHash(batch);
+  // Receipt-only recovery never transmits the old pending ciphertext.
+  const query = parseOnlineReceiptQuery(input);
+  checkClaims(claims,query);
   const generation = await requireCurrentIndependentSyncFence(env,claims);
-  const result = await observe(env,claims,batch,hash);
+  const result = await observe(env,claims,query,query.requestHash);
   await requireCurrentIndependentSyncFence(env,claims,generation);
   return result;
 }

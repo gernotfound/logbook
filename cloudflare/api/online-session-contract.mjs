@@ -69,3 +69,12 @@ export function parseOnlineDocument(raw, revision, consentRevision) {
   }
   return value;
 }
+
+const receiptQuerySchema = inputSchema.omit({ documents:true }).extend({
+  requestHash:z.string().regex(HASH),
+});
+export function parseOnlineReceiptQuery(raw) {
+  const query=receiptQuerySchema.parse(raw);
+  if (query.consentRevision % 2 !== 1) throw new TypeError('invalid-online-receipt-query');
+  return query;
+}

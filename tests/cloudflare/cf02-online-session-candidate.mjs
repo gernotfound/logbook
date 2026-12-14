@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim } from './cf02-documents-fixture.mjs';
+import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../cloudflare/api/online-session-store.mjs';
 
 const schema = readFileSync(new URL('../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8');
@@ -15,6 +16,11 @@ function input(id='online-batch-0001', revision=1, sessionWitness=witness, paths
       _sync:{protocolVersion:4,revision:revision+1,consentRevision:1},
       _sealed:{format:'thelogbook-cloud-document',version:2,nonce:'A'.repeat(32),ciphertext:'B'.repeat(48)}
     }})) };
+}
+
+async function receiptQuery(batch) {
+  const { documents: _documents, ...scope }=batch;
+  return { ...scope,requestHash:await onlineBatchHash(batch) };
 }
 
 function activateFixture(db) {
@@ -47,7 +53,7 @@ void test('online candidate commits through one session and revision despite fiv
     (uid,slot,replica_id,generation,lease_until_ms,checkpoint_at_ms,checkpoint_clock_json,last_seq,status)
     VALUES (?,?,?,?,?,?,?,?,?)`).run(owner,'s0'+i,'old-device-'+i,1,now+86400000,now,'{}',0,'active');
   const env=makeEnv(db), before=snapshot(db), batch=input();
-  assert.equal((await inspectOnlineSessionBatch(env,claims,batch)).outcome,'retryable');
+  assert.equal((await inspectOnlineSessionBatch(env,claims,await receiptQuery(batch))).outcome,'retryable');
   assert.deepEqual(await commitOnlineSessionBatch(env,claims,batch),
     {outcome:'committed',committedRevision:2,currentRevision:2,sameSession:true});
   const after=snapshot(db);
@@ -73,13 +79,15 @@ void test('a replaced session cannot send a pending batch, but exact historical 
   const before=snapshot(db);
   await assert.rejects(commitOnlineSessionBatch(env,claims,pending));
   await assert.rejects(commitOnlineSessionBatch(env,next.claims,pending),/session-replaced/);
-  assert.deepEqual(await inspectOnlineSessionBatch(env,next.claims,committed),
+  assert.deepEqual(await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(committed)),
     {outcome:'committed',committedRevision:2,currentRevision:2,sameSession:false});
-  assert.equal((await inspectOnlineSessionBatch(env,next.claims,pending)).outcome,'recovery-only');
+  assert.equal((await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(pending))).outcome,'recovery-only');
+  await assert.rejects(inspectOnlineSessionBatch(env,next.claims,{...await receiptQuery(pending),documents:pending.documents}));
+  await assert.rejects(inspectOnlineSessionBatch(env,next.claims,{...await receiptQuery(committed),requestHash:'a'.repeat(64)}),/batch-id-conflict/);
   assert.deepEqual(snapshot(db),before);
   await commitOnlineSessionBatch(env,next.claims,input('online-current-01',2,next.newWitness));
   assert.equal(snapshot(db).revision,3);
-  assert.equal((await inspectOnlineSessionBatch(env,next.claims,committed)).currentRevision,3);
+  assert.equal((await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(committed))).currentRevision,3);
 }));
 
 void test('lost response is reconciled by exact receipt; a failed document rolls back the full transaction',()=>withFixture(async db=>{
