@@ -1,6 +1,8 @@
 # Bozze, workout e stato device — TheLogBook
 
 **Quando leggere:** workout/timer, editor storico, input bufferizzati, bozze datate, testimoni e background/reload.
+
+**Decisione PO 14/12:** per account, i testimoni di editing comprendono il permesso di connessione/readiness del [contratto storage](storage-and-sync.md#offline-e-riconnessione). Dopo una disconnessione osservata nessun nuovo valore, comando timer, autosave, tombstone di editor o flush business può usare il vecchio permesso. Conservare le bozze già cifrate; il tempo derivato da timestamp può trascorrere senza scrivere. Riapertura solo dopo nuova prova trusted e verifica della copia esatta, mai nuovo avvio o promozione automatica a seduta completata. I readback di recovery e la pulizia esatta conseguente a commit verificato restano distinti da nuovi intenti. Guest offline invariato.
 **Non inferire:** una copia condivisa o una doppia lettura non sono CAS atomico cross-tab; conservare le prove indipendenti.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
