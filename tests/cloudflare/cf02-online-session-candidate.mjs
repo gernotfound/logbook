@@ -179,3 +179,32 @@ void test('a Recovery generation change invalidates pending writes and pinned re
   assert.equal((await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:4})).recoveryGeneration,4);
   assert.deepEqual(snapshot(db),before);
 }));
+
+void test('online HTTP routes use bounded DTOs, CSRF, current session and exact receipt',()=>withFixture(async db=>{
+  const batch=input();
+  const page={after:null,expectedRevision:null,expectedRecoveryGeneration:2};
+  // The supported baseline has no candidate schema. A request cannot
+  // silently provision/activate it or fall back to Protocol 3.
+  assert.equal((await call(db,'online/page',page)).status,503);
+  activateFixture(db);
+  const initial=snapshot(db);
+  for(const [route,body] of [['online/page',page],['online/receipt',await receiptQuery(batch)],['online/commit',batch]]) {
+    assert.equal((await call(db,route,body,{env:makeEnv(db,{csrfVerified:false})})).status,403);
+    assert.equal((await call(db,route,{...body,extra:true})).status,400);
+    assert.equal((await call(db,route,body,{headers:{Origin:'https://other.invalid'}})).status,403);
+  }
+  assert.deepEqual(snapshot(db),initial);
+  const written=await call(db,'online/commit',batch);
+  assert.equal(written.status,200);
+  assert.equal(written.body.requestHash,await onlineBatchHash(batch));
+  assert.deepEqual((await call(db,'online/receipt',await receiptQuery(batch))).body,written.body);
+  const read=await call(db,'online/page',page);
+  assert.equal(read.status,200);
+  assert.equal(read.body.revision,2);
+  assert.deepEqual(read.body.documents[0].document,batch.documents[0].document);
+  const replacement=replaceSession(db);
+  assert.equal((await call(db,'online/commit',input('online-http-old01',2))).status,403);
+  assert.equal((await call(db,'online/commit',input('online-http-old02',2),{env:makeEnv(db,replacement.claims)})).status,403);
+  assert.equal((await call(db,'online/receipt',await receiptQuery(batch),{env:makeEnv(db,replacement.claims)})).body.sameSession,false);
+  assert.equal(snapshot(db).receipts.length,1);
+}));

@@ -54,7 +54,7 @@ type Scope = Readonly<{
     owner: string; uid: string; sessionWitness: string; fenceEpoch: number; consentRevision: number; recoveryGeneration: number;
     csrfToken: string; current: () => boolean; online: () => boolean;
 }>;
-type Transport = {
+export type OnlineSessionTransport = {
     inspect: (query: ReceiptQuery, csrfToken: string) => Promise<unknown>;
     commit: (batch: Batch, csrfToken: string) => Promise<unknown>;
 };
@@ -64,7 +64,7 @@ const pageSchema = z.strictObject({
     nextAfter: path.nullable(), complete: z.boolean(),
 });
 type PageQuery = { after: string | null; expectedRevision: number | null; expectedRecoveryGeneration: number };
-type RefreshTransport = Pick<Transport, 'inspect'> & {
+export type OnlineSessionRefreshTransport = Pick<OnlineSessionTransport, 'inspect'> & {
     page: (query: PageQuery, csrfToken: string) => Promise<unknown>;
 };
 const resultSchema = z.discriminatedUnion('outcome', [
@@ -276,12 +276,12 @@ async function verifyPending(pending: Pending, scope: Scope, accountKey: Uint8Ar
 /** Receipt first, then at most one exact retry. Old sessions can only inspect
  * historical receipts. A historical success requires fresh hydration, never
  * installation of the old snapshot. Missing/ambiguous proof keeps all bytes. */
-export function resumeOnlineLocalSave(scope: Scope, accountKey: Uint8Array, transport: Transport) {
+export function resumeOnlineLocalSave(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionTransport) {
     return withOnlineSaveLock(scope, () => resumeLocked(scope, accountKey, transport));
 }
 
 async function resumeLocked(
-    scope: Scope, accountKey: Uint8Array, transport: Transport,
+    scope: Scope, accountKey: Uint8Array, transport: OnlineSessionTransport,
 ): Promise<'idle' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
     checkOnline(scope);
     checkAccountKey(accountKey);
@@ -329,7 +329,7 @@ async function resumeLocked(
 
 /** Fetch and AEAD-open every page at one revision. No partial read, stale
  * snapshot or pre-V6 archive can be installed by this candidate boundary. */
-async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, transport: RefreshTransport) {
+async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
     let after: string | null = null;
     let revision: number | null = null;
     let byteCount = 0;
@@ -371,7 +371,7 @@ async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, 
  * An exact committed receipt permits removal only alongside a fresh full
  * snapshot; it never installs the old batch as today's authoritative state.
  */
-export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: RefreshTransport) {
+export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
     return withOnlineSaveLock(scope, async (): Promise<'ready' | 'pending'> => {
         checkAccountKey(accountKey);
         const raw = await getArchiveRecord<unknown>(scope.owner);

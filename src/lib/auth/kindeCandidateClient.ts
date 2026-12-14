@@ -76,11 +76,12 @@ function assertCurrent(stillCurrent: () => boolean): void {
 export async function readKindeCandidateJson(
     response: Response,
     signal: AbortSignal = AbortSignal.timeout(5000),
+    limits = { maxBytes: MAX_RESPONSE_BYTES, maxChunks: MAX_RESPONSE_CHUNKS },
 ): Promise<unknown> {
     const declared = response.headers.get('content-length');
     if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
         || !/\bno-store\b/i.test(response.headers.get('cache-control') ?? '')
-        || (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_RESPONSE_BYTES))
+        || (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > limits.maxBytes))
         || response.body === null) {
         throw new KindeCandidateBoundaryError();
     }
@@ -94,7 +95,7 @@ export async function readKindeCandidateJson(
     try {
         signal.throwIfAborted();
         // The extra read detects EOF after exactly 16 fragments; it cannot admit chunk 17.
-        for (let index = 0; index <= MAX_RESPONSE_CHUNKS; index += 1) {
+        for (let index = 0; index <= limits.maxChunks; index += 1) {
             const { value, done } = await Promise.race([reader.read(), aborted]);
             signal.throwIfAborted();
             if (done) {
@@ -106,14 +107,14 @@ export async function readKindeCandidateJson(
                 }
                 return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
             }
-            if (index === MAX_RESPONSE_CHUNKS) throw new KindeCandidateBoundaryError();
+            if (index === limits.maxChunks) throw new KindeCandidateBoundaryError();
             // Fetch may provide a byte view from another realm (e.g. a
             // worker or browser frame); instanceof is not a byte contract.
             if (!ArrayBuffer.isView(value) || value.BYTES_PER_ELEMENT !== 1) {
                 throw new KindeCandidateBoundaryError();
             }
             size += value.byteLength;
-            if (size > MAX_RESPONSE_BYTES) throw new KindeCandidateBoundaryError();
+            if (size > limits.maxBytes) throw new KindeCandidateBoundaryError();
             chunks.push(new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice());
         }
         throw new KindeCandidateBoundaryError();

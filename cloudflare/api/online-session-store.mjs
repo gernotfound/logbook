@@ -2,11 +2,11 @@ import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument
 import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
 
-class OnlineCommitConflict extends Error {
+export class OnlineCommitConflict extends Error {
   constructor(code) { super(code); this.name = 'OnlineCommitConflict'; this.code = code; }
 }
 
-// The candidate storage core is not an HTTP route. Its caller must acquire
+// The storage core is not itself an HTTP route. Its caller must acquire
 // genuine private AuthGate claims (including CSRF/rate proof) and a bounded
 // body. A client-supplied witness is only a comparison, never authorization.
 function checkClaims(claims, batch) {
@@ -54,21 +54,21 @@ async function observe(env, claims, batch, hash, generation) {
 
 // A new session may inspect an exact historical receipt, but must never
 // replay the old ciphertext or use that receipt to replace current state.
-export async function inspectOnlineSessionBatch(env, claims, input) {
+export async function inspectOnlineSessionBatch(env, claims, input, expectedGeneration = null) {
   // Receipt-only recovery never transmits the old pending ciphertext.
   const query = parseOnlineReceiptQuery(input);
   checkClaims(claims,query);
-  const generation = await requireCurrentIndependentSyncFence(env,claims);
+  const generation = await requireCurrentIndependentSyncFence(env,claims,expectedGeneration);
   const result = await observe(env,claims,query,query.requestHash,generation);
   await requireCurrentIndependentSyncFence(env,claims,generation);
   return result;
 }
 
-export async function commitOnlineSessionBatch(env, claims, input) {
+export async function commitOnlineSessionBatch(env, claims, input, expectedGeneration = null, beforeWrite = async () => {}) {
   const batch = parseOnlineBatch(input);
   checkClaims(claims,batch);
   const hash = await onlineBatchHash(batch);
-  const generation = await requireCurrentIndependentSyncFence(env,claims);
+  const generation = await requireCurrentIndependentSyncFence(env,claims,expectedGeneration);
   if (batch.expectedRecoveryGeneration !== generation) throw new OnlineCommitConflict('recovery-generation-changed');
   const before = await observe(env,claims,batch,hash,generation);
   if (!before.sameSession) throw new OnlineCommitConflict('session-replaced');
@@ -101,6 +101,7 @@ export async function commitOnlineSessionBatch(env, claims, input) {
     env.DB.prepare('UPDATE sync_state SET revision=? WHERE uid=? AND revision=? AND write_protocol=4')
       .bind(next,claims.uid,batch.expectedRevision),
   ];
+  await beforeWrite();
   await requireCurrentIndependentSyncFence(env,claims,generation);
   // A thrown write can have committed. Only the exact receipt readback
   // can distinguish that case; no synthetic ACK and no automatic rebase.
