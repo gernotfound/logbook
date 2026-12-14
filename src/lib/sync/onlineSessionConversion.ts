@@ -34,7 +34,7 @@ const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 function check(scope: OnlineSessionScope) {
     if (!scope.current() || !scope.online()) throw new Error('Conversione account sospesa: copia originale conservata.');
 }
-export async function observeOnlineWriteProtocol(scope: OnlineSessionScope, transport: OnlineConversionTransport) {
+async function observeOnlineWriteProtocol(scope: OnlineSessionScope, transport: OnlineConversionTransport) {
     check(scope);
     const status = statusSchema.parse(await transport.protocolStatus({
         expectedRecoveryGeneration: scope.recoveryGeneration,
