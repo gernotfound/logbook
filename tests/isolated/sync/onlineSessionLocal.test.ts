@@ -13,8 +13,9 @@ import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/t
 import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive, convertOnlineLocalArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations } from '../../../src/lib/sync/onlineSessionLocal';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
-import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv } from '../../cloudflare/cf02-documents-fixture.mjs';
+import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv, syntheticSessionHash } from '../../cloudflare/cf02-documents-fixture.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../../cloudflare/api/online-session-store.mjs';
+import { finishOnlineConversion } from '../../../cloudflare/api/online-conversion-store.mjs';
 import { releaseCloudAccountDataKey } from '../../../cloudflare/api/cloud-key-store.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 
@@ -291,7 +292,11 @@ it('pins every page and preserves the prior archive if a later page changes or f
 it('round trips the real owner vault through the actual SQLite commit, receipt and scan cores', async () => {
     await withFixture(async (db: InstanceType<typeof D1SqliteAdapter>) => {
         db.sqlite.exec(readFileSync(new URL('../../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8'));
-        db.sqlite.prepare('UPDATE sync_state SET write_protocol=4,revision=1 WHERE uid=?').run(uid);
+        await finishOnlineConversion(makeEnv(db), { uid, authenticated: true, emailVerified: true, csrfVerified: true,
+            rateGatePassed: true, sessionHash: syntheticSessionHash, fenceEpoch: 5, healthConsentRevision: 1 }, {
+            conversionId: 'fixture-empty-conversion', expectedRevision: 0, expectedFenceEpoch: 5,
+            consentRevision: 1, expectedRecoveryGeneration: 2, sessionWitness: 'c'.repeat(64), documentCount: 0,
+        });
         const env = { ...makeEnv(db), CLOUD_ACCOUNT_KEK_V1: Buffer.alloc(32, 41).toString('base64') };
         const newSession = async (csrf: string, sessionByte: number) => {
             const sessionHash = await hashSessionSecret(token(sessionByte));

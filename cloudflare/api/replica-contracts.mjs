@@ -112,4 +112,13 @@ function validateSealedBatch(input) {
   }
 }
 
+export function parseLegacyConversionDocument(raw, consentRevision) {
+  const sealed = document.parse(raw);
+  if (sealed._sync.writer.consentRevision !== consentRevision
+    || new TextEncoder().encode(JSON.stringify(sealed)).byteLength > MAX_DOCUMENT_BYTES) {
+    throw new TypeError('invalid-legacy-conversion-document');
+  }
+  return sealed;
+}
+
 export { BODY_LIMIT_BYTES, BadInput, id, claimInput, retireInput, readInput, pageInput, commitInput, commitStatusInput, authClaims, activityAuthClaims, uniquePaths, validateSealedBatch };

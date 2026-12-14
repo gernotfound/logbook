@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim } from './cf02-documents-fixture.mjs';
 import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../cloudflare/api/online-session-store.mjs';
+import { finishOnlineConversion, stageOnlineConversionDocument, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
 
 const schema = readFileSync(new URL('../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8');
 const witness = 'c'.repeat(64);
@@ -23,10 +24,14 @@ async function receiptQuery(batch) {
   return { ...scope,requestHash:await onlineBatchHash(batch) };
 }
 
-function activateFixture(db) {
+function conversionScope(revision=0, id='conversion-empty-0001', sessionWitness=witness) {
+  return { conversionId:id, expectedRevision:revision, sessionWitness, expectedFenceEpoch:5, consentRevision:1, expectedRecoveryGeneration:2 };
+}
+
+async function activateFixture(db) {
   db.sqlite.exec(schema);
-  // Synthetic empty archive only. This is not a conversion algorithm.
-  db.sqlite.prepare('UPDATE sync_state SET write_protocol=4,revision=1 WHERE uid=?').run(owner);
+  const result=await finishOnlineConversion(makeEnv(db),claims,{...conversionScope(),documentCount:0});
+  assert.equal(result.committedRevision,1);
 }
 
 function snapshot(db) {
@@ -47,7 +52,7 @@ function replaceSession(db) {
 }
 
 void test('online candidate commits through one session and revision despite five old memberships',()=>withFixture(async db=>{
-  activateFixture(db);
+  await activateFixture(db);
   const now=Date.now();
   for(let i=1;i<5;i++) db.sqlite.prepare(`INSERT INTO sync_replicas
     (uid,slot,replica_id,generation,lease_until_ms,checkpoint_at_ms,checkpoint_clock_json,last_seq,status)
@@ -71,7 +76,7 @@ void test('online candidate commits through one session and revision despite fiv
 }));
 
 void test('a replaced session cannot send a pending batch, but exact historical receipt remains inspectable',()=>withFixture(async db=>{
-  activateFixture(db);
+  await activateFixture(db);
   const env=makeEnv(db), committed=input();
   await commitOnlineSessionBatch(env,claims,committed);
   const pending=input('online-pending-01',2);
@@ -91,7 +96,7 @@ void test('a replaced session cannot send a pending batch, but exact historical 
 }));
 
 void test('lost response is reconciled by exact receipt; a failed document rolls back the full transaction',()=>withFixture(async db=>{
-  activateFixture(db);
+  await activateFixture(db);
   const env=makeEnv(db), realBatch=db.batch.bind(db);
   db.batch=async statements=>{await realBatch(statements);throw Error('synthetic lost response');};
   assert.equal((await commitOnlineSessionBatch(env,claims,input())).committedRevision,2);
@@ -103,7 +108,7 @@ void test('lost response is reconciled by exact receipt; a failed document rolls
 }));
 
 void test('old protocol and direct revision advance cannot mutate an upgraded owner',()=>withFixture(async db=>{
-  activateFixture(db);
+  await activateFixture(db);
   const before=snapshot(db);
   assert.notEqual((await call(db,'commit',attempt('old-protocol-0001',1,1))).status,200);
   assert.notEqual((await call(db,'replica/claim',claim('old-protocol-0002',1))).status,200);
@@ -113,7 +118,7 @@ void test('old protocol and direct revision advance cannot mutate an upgraded ow
 }));
 
 void test('online candidate rejects wrong protocol, plaintext, owner, consent, CSRF and SQL-time session replacement',()=>withFixture(async db=>{
-  activateFixture(db);
+  await activateFixture(db);
   const env=makeEnv(db), batch=input(), before=snapshot(db);
   const wrongProtocol=structuredClone(batch);wrongProtocol.documents[0].document._sync.protocolVersion=3;
   await assert.rejects(commitOnlineSessionBatch(env,claims,wrongProtocol));
@@ -130,7 +135,7 @@ void test('online candidate rejects wrong protocol, plaintext, owner, consent, C
 }));
 
 void test('independent denial or noncurrent health generation never becomes an online write grant',()=>withFixture(async (db,_second,recovery)=>{
-  activateFixture(db);
+  await activateFixture(db);
   const env=makeEnv(db), before=snapshot(db);
   recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
   await assert.rejects(commitOnlineSessionBatch(env,claims,input()));
@@ -138,7 +143,7 @@ void test('independent denial or noncurrent health generation never becomes an o
 }));
 
 void test('online reader uses bounded pages pinned to the same authoritative revision',()=>withFixture(async db=>{
-  activateFixture(db);
+  await activateFixture(db);
   const env=makeEnv(db);
   const paths=['',...Array.from({length:7},(_,i)=>'history_months/2026-0'+(i+1))];
   await commitOnlineSessionBatch(env,claims,input('online-page-0001',1,witness,paths));
@@ -160,7 +165,7 @@ void test('online reader uses bounded pages pinned to the same authoritative rev
 }));
 
 void test('a Recovery generation change invalidates pending writes and pinned reads without erasing receipts',()=>withFixture(async (db,_second,recovery)=>{
-  activateFixture(db);
+  await activateFixture(db);
   const env=makeEnv(db), batch=input();
   await commitOnlineSessionBatch(env,claims,batch);
   const pending=input('online-recovery-01',2);
@@ -186,7 +191,7 @@ void test('online HTTP routes use bounded DTOs, CSRF, current session and exact 
   // The supported baseline has no candidate schema. A request cannot
   // silently provision/activate it or fall back to Protocol 3.
   assert.equal((await call(db,'online/page',page)).status,503);
-  activateFixture(db);
+  await activateFixture(db);
   const initial=snapshot(db);
   for(const [route,body] of [['online/page',page],['online/receipt',await receiptQuery(batch)],['online/commit',batch]]) {
     assert.equal((await call(db,route,body,{env:makeEnv(db,{csrfVerified:false})})).status,403);
@@ -211,7 +216,7 @@ void test('online HTTP routes use bounded DTOs, CSRF, current session and exact 
 
 
 void test('legacy erasure cannot finalize an upgraded owner while online receipts survive',()=>withFixture(async db=>{
-  activateFixture(db);
+  await activateFixture(db);
   await commitOnlineSessionBatch(makeEnv(db),claims,input());
   db.sqlite.prepare('INSERT INTO health_erasure_jobs (uid,consent_revision,fence_epoch,requested_at_ms) VALUES (?,?,?,?)')
     .run(owner,1,5,Date.now());
@@ -227,4 +232,67 @@ void test('legacy erasure cannot finalize an upgraded owner while online receipt
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM online_sync_receipts WHERE uid=?').get(owner).n,1);
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM health_erasure_finalizations WHERE uid=?').get(owner).n,0);
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM cloud_account_keys WHERE uid=?').get(owner).n,1);
+}));
+
+
+void test('conversion stages all source documents and switches atomically, retaining exact legacy bytes',()=>withFixture(async db=>{
+  const paths=['',...Array.from({length:7},(_,i)=>'history_months/2026-0'+(i+1))];
+  assert.equal((await call(db,'commit',attempt('legacy-conversion01',1,0,paths))).status,200);
+  assert.equal((await call(db,'commit',attempt('legacy-conversion02',2,1,['nutrition_months/2026-12']))).status,200);
+  db.sqlite.exec(schema);
+  const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner);
+  assert.equal(source.length,9);
+  const env=makeEnv(db), scope=conversionScope(2,'convert-full-archive1');
+  const stage=(row)=>({...scope,path:row.path,sourceRevision:row.revision,sourceDocument:JSON.parse(row.envelope_json),
+    document:input('unused-00000000001',2,witness,[row.path]).documents[0].document});
+  assert.equal((await readOnlineProtocolState(env,claims,{expectedRecoveryGeneration:2})).writeProtocol,3);
+  assert.throws(()=>db.sqlite.prepare('UPDATE sync_state SET write_protocol=4,revision=3 WHERE uid=?').run(owner),/online-conversion-fenced/);
+  for(const row of source.slice(0,8)) await stageOnlineConversionDocument(env,claims,stage(row));
+  await assert.rejects(finishOnlineConversion(env,claims,{...scope,documentCount:9}),/commit-unconfirmed/);
+  assert.deepEqual(db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner),source);
+  await stageOnlineConversionDocument(env,claims,stage(source[0])); // exact retry
+  const changed=stage(source[0]); changed.document._sealed.ciphertext='C'.repeat(48);
+  await assert.rejects(stageOnlineConversionDocument(env,claims,changed),/batch-id-conflict/);
+  await stageOnlineConversionDocument(env,claims,stage(source[8]));
+  // Force rollback after some staged documents would have been replaced.
+  db.sqlite.exec("CREATE TRIGGER fail_conversion BEFORE UPDATE ON sync_documents WHEN NEW.path='nutrition_months/2026-12' BEGIN SELECT RAISE(ABORT,'synthetic'); END;");
+  await assert.rejects(finishOnlineConversion(env,claims,{...scope,documentCount:9}),/commit-unconfirmed/);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_conversion_receipts').get().n,0);
+  assert.deepEqual(db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner),source);
+  db.sqlite.exec('DROP TRIGGER fail_conversion');
+  const proof=await finishOnlineConversion(env,claims,{...scope,documentCount:9});
+  assert.equal(proof.committedRevision,3);
+  assert.deepEqual(await finishOnlineConversion(env,claims,{...scope,documentCount:9}),proof);
+  assert.deepEqual(db.sqlite.prepare('SELECT path,source_revision AS revision,legacy_envelope_json AS envelope_json FROM online_conversion_documents WHERE uid=? ORDER BY path').all(owner),source);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_conversion_documents WHERE converted_envelope_json IS NOT NULL').get().n,0);
+  const page=await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2});
+  assert.equal(page.revision,3); assert.equal(page.complete,false);
+  assert.equal(page.documents.length,8);
+  assert.ok(page.documents.every(d=>d.document._sync.protocolVersion===4&&d.revision===3));
+  assert.notEqual((await call(db,'commit',attempt('legacy-after-convert1',3,3))).status,200);
+  await assert.rejects(stageOnlineConversionDocument(env,claims,stage(source[0])),/revision-changed/);
+}));
+
+void test('conversion rejects a changed source, another session, and a new Recovery generation',()=>withFixture(async(db,_second,recovery)=>{
+  assert.equal((await call(db,'commit',attempt('legacy-conversion03',1))).status,200);
+  db.sqlite.exec(schema);
+  const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=?').get(owner);
+  const scope=conversionScope(1,'convert-source-change');
+  const entry={...scope,path:'',sourceRevision:1,sourceDocument:JSON.parse(source.envelope_json),
+    document:input('unused-00000000001',1).documents[0].document};
+  const wrong=structuredClone(entry);wrong.sourceDocument._sealed.ciphertext='C'.repeat(48);
+  await assert.rejects(stageOnlineConversionDocument(makeEnv(db),claims,wrong),/commit-unconfirmed/);
+  await stageOnlineConversionDocument(makeEnv(db),claims,entry);
+  assert.equal((await call(db,'commit',attempt('legacy-conversion04',2,1))).status,200);
+  await assert.rejects(finishOnlineConversion(makeEnv(db),claims,{...scope,documentCount:1}),/revision-changed/);
+  const next=replaceSession(db);
+  await assert.rejects(finishOnlineConversion(makeEnv(db),next.claims,{...scope,expectedRevision:2,documentCount:1}),/session-replaced/);
+  const newEntry={...entry,...conversionScope(2,'convert-source-restart',next.newWitness),sourceRevision:2,
+    sourceDocument:JSON.parse(db.sqlite.prepare('SELECT envelope_json FROM sync_documents WHERE uid=?').get(owner).envelope_json),
+    document:input('unused-00000000002',2,next.newWitness).documents[0].document};
+  await stageOnlineConversionDocument(makeEnv(db),next.claims,newEntry);
+  recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
+  await assert.rejects(finishOnlineConversion(makeEnv(db),next.claims,{...conversionScope(2,'convert-source-restart',next.newWitness),documentCount:1}));
+  assert.equal(db.sqlite.prepare('SELECT write_protocol FROM sync_state WHERE uid=?').get(owner).write_protocol,3);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_conversion_receipts').get().n,0);
 }));

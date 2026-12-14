@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CANDIDATE_DOCUMENT_BYTES } from '../api-route-policy.mjs';
+import { parseLegacyConversionDocument } from './replica-contracts.mjs';
 
 const HASH = /^[a-f0-9]{64}$/;
 const PATH = /^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/;
@@ -77,4 +78,34 @@ export function parseOnlineReceiptQuery(raw) {
   const query=receiptQuerySchema.parse(raw);
   if (query.consentRevision % 2 !== 1) throw new TypeError('invalid-online-receipt-query');
   return query;
+}
+
+
+const conversionScope = z.strictObject({
+  conversionId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+  sessionWitness: z.string().regex(HASH),
+  expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1),
+  expectedRecoveryGeneration: int.min(1), expectedFenceEpoch: int.min(1),
+  consentRevision: int.min(1),
+});
+const stageConversion = conversionScope.extend({
+  path: z.string().max(32).regex(PATH),
+  sourceRevision: int.min(1), sourceDocument: z.unknown(), document: envelope,
+});
+export function parseOnlineConversionStage(raw) {
+  const value = stageConversion.parse(raw);
+  if (value.consentRevision % 2 !== 1 || value.sourceRevision > value.expectedRevision) {
+    throw new TypeError('invalid-conversion-stage');
+  }
+  parseLegacyConversionDocument(value.sourceDocument, value.consentRevision);
+  parseOnlineDocument(value.document, value.expectedRevision + 1, value.consentRevision);
+  return value;
+}
+export function parseOnlineConversionFinish(raw) {
+  const value = conversionScope.extend({ documentCount: int.max(8192) }).parse(raw);
+  if (value.consentRevision % 2 !== 1) throw new TypeError('invalid-conversion-scope');
+  return value;
+}
+export function parseOnlineProtocolQuery(raw) {
+  return z.strictObject({ expectedRecoveryGeneration: int.min(1) }).parse(raw);
 }
