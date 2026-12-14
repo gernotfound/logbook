@@ -13,7 +13,7 @@ flowchart TD
   Kinde["Kinde: identità esterna"]
   Http["Worker Kinde privato"]
   Gate["Auth Gate privato"]
-  Api["Worker API privata: solo candidato"]
+  Api["Worker API privata"]
   Db["D1 applicativa Production"]
   Fence["D1 Recovery Production indipendente"]
   Browser -->|"HTTPS, origine e cookie"| Front
@@ -21,13 +21,13 @@ flowchart TD
   Http <-->|"OIDC server-side"| Kinde
   Http --> Gate
   Gate --> Db
-  Browser -. "Fitness non pubblicato" .-> Api
+  Front -->|"D1_API: policy + ammissione v2"| Api
   Api --> Gate
   Api --> Db
   Api --> Fence
 ```
 
-Il browser è una **zona non fidata**: l'UID, gli header, le revisioni, gli envelope e i presunti ACK sono input, non autorità. Il guest usa soltanto la copia locale del proprio profilo. Il flusso Kinde pubblico attuale è limitato a OAuth, sessione e logout. Al readback Cloudflare del 30/11 il frontend ha il binding privato `D1_API`, ma le route pubbliche `/v1/*` restano chiuse: il binding **non** è un grant fitness e non prova che consenso, ADK o sync siano autorizzati. Un futuro collegamento richiede un gate distinto.
+Il browser è una **zona non fidata**: l'UID, gli header, le revisioni, gli envelope e i presunti ACK sono input, non autorità. Il guest usa soltanto la copia locale del proprio profilo. Dal cutover 12/12 il frontend pubblico espone guest e account fitness v2; al readback del rilascio 2.1038.0 il binding privato `D1_API` è presente. Il gateway inoltra solo le route consentite con ammissione v2: il binding **non** è un grant fitness e non prova consenso, ADK, sync o lifecycle reali. Lo stato corrente e le prove restano in #1063. Account online-only, guest offline, una sessione applicativa per account non eliminano la concorrenza tra schede o gli intenti durevoli pregressi.
 
 Il Worker Kinde verifica la risposta OIDC e crea una sessione applicativa casuale in D1; il frontend non interpreta token Kinde per concedere fitness. Auth Gate rilegge la sessione, l'epoch e le autorizzazioni dal *primary* D1. Le API di salute ricontrollano anche consenso, generazione, chiave cloud e registro recovery indipendente. I documenti business arrivano sul server solo come **ciphertext e metadati di replica**: la chiave ADK è casuale e distinta dalla DEK del dispositivo, ma il backend trusted può recuperarla tramite la KEK. Non è E2EE/zero-knowledge.
 
