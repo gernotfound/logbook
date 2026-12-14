@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
-import { rememberKindeEndedSession } from '../../../src/lib/auth/kindeEndedSessionHint';
+import { KINDE_ENDED_SESSION_HINT, matchesKindeEndedSession, rememberKindeEndedSession } from '../../../src/lib/auth/kindeEndedSessionHint';
 import type { KindeSessionContext } from './kinde_session_runtime_boundary.test';
 
 export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
@@ -64,6 +64,32 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         expect(revokeKindeCandidateSession).not.toHaveBeenCalled();
         expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
+    it('remembers only a confirmed logout witness, not a credential or a replacement session', async () => {
+        vi.stubGlobal('crypto', webcrypto);
+        localStorage.removeItem(KINDE_ENDED_SESSION_HINT);
+        const csrf = 'A'.repeat(43);
+        const { revokeKindeCandidateSession: revoke, KindeCandidateBoundaryError } = await vi.importActual<typeof import('../../../src/lib/auth/kindeCandidateClient')>('../../../src/lib/auth/kindeCandidateClient');
+        const request = { expectedCsrfToken: csrf, stillCurrent: () => true, browserCookies: () => '__Host-logbook_csrf=' + csrf };
+        const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+        const responses = (first: Response, second: Response) => vi.fn<typeof fetch>().mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+        try {
+            const lost = responses(reply({ status: 'signed-out' }), reply({ error: 'unavailable' }, 503));
+            await expect(revoke({ ...request, send: lost })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(localStorage.getItem(KINDE_ENDED_SESSION_HINT)).toBeNull();
+            const ok = responses(reply({ status: 'signed-out' }), reply({ error: 'unauthorized' }, 401));
+            await expect(revoke({ ...request, send: ok })).resolves.toBeUndefined();
+            const hint = localStorage.getItem(KINDE_ENDED_SESSION_HINT);
+            expect(hint).toMatch(/^[a-f0-9]{64}$/);
+            expect(hint).not.toContain(csrf);
+            await expect(matchesKindeEndedSession(csrf, () => true)).resolves.toBe(true);
+            await expect(matchesKindeEndedSession('B'.repeat(42) + 'A', () => true)).resolves.toBe(false);
+            await expect(matchesKindeEndedSession(csrf, () => false)).resolves.toBe(false);
+        } finally {
+            localStorage.removeItem(KINDE_ENDED_SESSION_HINT);
+            vi.unstubAllGlobals();
+        }
+    });
+
      it('allows only local guest entry after an observed logout when the identity service is unreachable', async () => {
         vi.stubGlobal('crypto', webcrypto);
         try {
