@@ -98,3 +98,16 @@ BEGIN
       AND json_extract(NEW.envelope_json,'$._sealed.version')=2
   ) THEN RAISE(ABORT,'online-document-fenced') END;
 END;
+
+
+-- Candidate lifecycle fence: a legacy erasure runner must never attest key
+-- destruction while new receipt evidence survives. Full bounded cleanup and
+-- independent terminal proof remain required before migration activation.
+CREATE TRIGGER online_sync_erasure_data_fence BEFORE UPDATE OF phase ON health_erasure_jobs
+WHEN NEW.phase='awaiting-keys'
+  AND EXISTS (SELECT 1 FROM online_sync_receipts r WHERE r.uid=NEW.uid)
+BEGIN SELECT RAISE(ABORT,'online-receipts-not-erased'); END;
+
+CREATE TRIGGER online_sync_erasure_finalization_fence BEFORE INSERT ON health_erasure_finalizations
+WHEN EXISTS (SELECT 1 FROM online_sync_receipts r WHERE r.uid=NEW.uid)
+BEGIN SELECT RAISE(ABORT,'online-receipts-not-erased'); END;

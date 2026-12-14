@@ -208,3 +208,23 @@ void test('online HTTP routes use bounded DTOs, CSRF, current session and exact 
   assert.equal((await call(db,'online/receipt',await receiptQuery(batch),{env:makeEnv(db,replacement.claims)})).body.sameSession,false);
   assert.equal(snapshot(db).receipts.length,1);
 }));
+
+
+void test('legacy erasure cannot finalize an upgraded owner while online receipts survive',()=>withFixture(async db=>{
+  activateFixture(db);
+  await commitOnlineSessionBatch(makeEnv(db),claims,input());
+  db.sqlite.prepare('INSERT INTO health_erasure_jobs (uid,consent_revision,fence_epoch,requested_at_ms) VALUES (?,?,?,?)')
+    .run(owner,1,5,Date.now());
+  const lease='a'.repeat(64);
+  db.sqlite.prepare("UPDATE health_erasure_jobs SET status='processing',lease_epoch=1,lease_token=?,lease_until_ms=? WHERE uid=?")
+    .run(lease,Date.now()+30000,owner);
+  db.sqlite.prepare('DELETE FROM sync_documents WHERE uid=?').run(owner);
+  db.sqlite.prepare('DELETE FROM sync_replica_mutations WHERE uid=?').run(owner);
+  db.sqlite.prepare('DELETE FROM sync_receipts WHERE uid=?').run(owner);
+  db.sqlite.prepare('DELETE FROM sync_replicas WHERE uid=?').run(owner);
+  assert.throws(()=>db.sqlite.prepare("UPDATE health_erasure_jobs SET phase='awaiting-keys' WHERE uid=?").run(owner),/online-receipts-not-erased/);
+  assert.equal(db.sqlite.prepare('SELECT phase FROM health_erasure_jobs WHERE uid=?').get(owner).phase,'data');
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM online_sync_receipts WHERE uid=?').get(owner).n,1);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM health_erasure_finalizations WHERE uid=?').get(owner).n,0);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM cloud_account_keys WHERE uid=?').get(owner).n,1);
+}));
