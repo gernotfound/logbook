@@ -1,0 +1,50 @@
+import { z } from 'zod';
+import { MAX_CANDIDATE_DOCUMENT_BYTES } from '../../api-route-policy.mjs';
+
+const HASH = /^[a-f0-9]{64}$/;
+const PATH = /^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/;
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+const int = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const envelope = z.strictObject({
+  _schemaVersion: z.literal(1),
+  _sync: z.strictObject({
+    protocolVersion: z.literal(4), revision: int.min(1), consentRevision: int.min(1),
+  }),
+  _sealed: z.strictObject({
+    format: z.literal('thelogbook-cloud-document'), version: z.literal(2),
+    nonce: z.string().length(32).regex(BASE64URL),
+    ciphertext: z.string().min(22).max(MAX_CANDIDATE_DOCUMENT_BYTES).regex(BASE64URL),
+  }),
+});
+const inputSchema = z.strictObject({
+  batchId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+  sessionWitness: z.string().regex(HASH),
+  expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1),
+  expectedFenceEpoch: int.min(1), consentRevision: int.min(1),
+  documents: z.array(z.strictObject({ path: z.string().max(32).regex(PATH), document: envelope })).min(1).max(8),
+});
+
+export function parseOnlineBatch(raw) {
+  const batch = inputSchema.parse(raw);
+  if (batch.consentRevision % 2 !== 1 || new Set(batch.documents.map(d => d.path)).size !== batch.documents.length
+    || batch.documents.some(({ document }) =>
+      document._sync.revision !== batch.expectedRevision + 1
+      || document._sync.consentRevision !== batch.consentRevision
+      || new TextEncoder().encode(JSON.stringify(document)).byteLength > MAX_CANDIDATE_DOCUMENT_BYTES)) {
+    throw new TypeError('invalid-online-batch');
+  }
+  return batch;
+}
+
+function canonical(value) {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+export async function onlineBatchHash(batch) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(batch)));
+  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+}
