@@ -30,26 +30,45 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         } finally { vi.useRealTimers(); }
     });
 
-    it('checks the view permit immediately when the browser goes offline', async () => {
+    it('suspends the account realm immediately on disconnect and invalidates the old edit witness', async () => {
         const fake = mockRealm();
         vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
         expect(result.current.state.phase).toBe('ready');
-        act(() => { window.dispatchEvent(new Event('offline')); });
-        expect(result.current.state.phase).toBe('ready');
-        expect(fake.close).not.toHaveBeenCalled();
         const witness = result.current.captureEditWitness();
-        expect(witness?.isCurrent()).toBe(true);
-
-        fake.isCurrent.mockReturnValue(false);
         act(() => { window.dispatchEvent(new Event('offline')); });
-
-        expect(result.current.state.phase).toBe('closed');
+        expect(result.current.state.phase).toBe('suspended');
         expect(result.current.captureEditWitness()).toBeNull();
         expect(witness?.isCurrent()).toBe(false);
-        expect(fake.close).toHaveBeenCalledTimes(1);
+        expect(fake.close).toHaveBeenCalledOnce();
+    });
+
+    it('hides the realm during an interrupted editor opening and closes the late draft', async () => {
+        const fake = mockRealm();
+        const draft = { close: vi.fn() } as unknown as Awaited<ReturnType<KindeCandidateFitnessRealm['openWorkoutDraft']>>;
+        let finish!: () => void;
+        fake.openWorkoutDraft.mockImplementationOnce(async () => {
+            await new Promise<void>(resolve => { finish = resolve; });
+            return draft;
+        });
+        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        let pending!: Promise<typeof draft>;
+        act(() => { pending = result.current.openWorkoutDraft(); });
+        act(() => { window.dispatchEvent(new Event('offline')); });
+        expect(result.current.state.phase).toBe('suspended');
+        expect(result.current.captureEditWitness()).toBeNull();
+        expect(fake.close).toHaveBeenCalledOnce();
+        await act(async () => {
+            finish();
+            await expect(pending).rejects.toThrow();
+        });
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(fake.submit).not.toHaveBeenCalled();
     });
 
     it('ignores a presentation-only storage event but discards a realm on any unclassified change', async () => {
@@ -72,7 +91,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.close).toHaveBeenCalledOnce();
     });
 
-    it('retains only an already permitted offline realm on focus without a hidden transition', async () => {
+    it('does not retain an offline realm on focus even without an offline event', async () => {
         const fake = mockRealm();
         vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
@@ -81,11 +100,8 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
         try {
             act(() => { window.dispatchEvent(new Event('focus')); });
-            expect(result.current.state.phase).toBe('ready');
-            expect(fake.close).not.toHaveBeenCalled();
-            fake.isCurrent.mockReturnValue(false);
-            act(() => { window.dispatchEvent(new Event('focus')); });
-            expect(result.current.state.phase).toBe('closed');
+            expect(result.current.state.phase).toBe('suspended');
+            expect(result.current.captureEditWitness()).toBeNull();
             expect(fake.close).toHaveBeenCalledOnce();
         } finally { online.mockRestore(); }
     });

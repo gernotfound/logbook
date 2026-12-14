@@ -12,7 +12,7 @@ Ambito: soltanto la PWA TheLogBook (`gernotfound/logbook`). Il product owner dec
 - **VERIFY:** acquisire evidenze prima di affermare il fatto.
 - **NOTE:** contesto informativo o storico, non ordine esecutivo.
 
-Una regola descrive il comportamento richiesto, non prova che sia implementato o distribuito. Codice, test, commenti e documentazione possono divergere: indagare prima di riallinearli. Non modificare il codice alla cieca per soddisfare una regola obsoleta.
+Una regola non prova implementazione o rilascio. Verificare divergenze fra codice, test e documenti; non adeguare il codice a regole obsolete.
 
 ## Prima di ogni task
 
@@ -22,7 +22,7 @@ Una regola descrive il comportamento richiesto, non prova che sia implementato o
 4. **MUST:** se `main` avanza, esaminare il delta e valutarne l'impatto prima di proseguire o dichiarare valido il candidato. Non sovrascrivere lavori concorrenti né integrare automaticamente modifiche estranee.
 5. **MUST:** verificare direttamente i provider pertinenti quando il task riguarda configurazioni live o rilascio; se l'accesso manca, dichiarare precisamente quale prova manca.
 
-Versioni dipendenze/runtime, comandi, formati persistiti, token CSS e nomi delle variabili hanno fonte nei file eseguibili. Evitare copie di questi valori nel contesto quando basta un riferimento.
+Versioni, comandi, formati, token CSS e variabili: riferire i file eseguibili, non duplicarne i valori.
 
 ## Mappa dei contratti
 
@@ -65,7 +65,7 @@ Per il completamento funzionale leggere **prima il solo corpo della [#1063](http
 
 **Fresh start (decisione PO):** nessuna migrazione di utenti/dati pre-lancio; gli archivi post-cutover non sono sacrificabili per questo motivo. Migrare funzioni e contratti, **non** utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità con installazioni pre-lancio inesistenti. Import/export futuri del nuovo sistema sono distinti; le fixture SQL sintetiche locali/CI non richiedono una D1 remota di collaudo.
 
-- **MUST:** proteggere guest locale, account, consenso, cifratura, journal, offline, multitab/multi-device, crash recovery, import/export, revoca, cancellazione e update PWA della baseline realmente supportata.
+- **MUST:** preservare guest, account, consenso, cifratura, journal, recovery, multi-tab/device, portabilità, revoca, cancellazione e update PWA della baseline supportata.
 - **MUST:** dati corrotti, ciphertext orfani e versioni sconosciute non sono archivi vuoti; preservare la prova, fallire chiuso e non inventare owner, consenso o causalità.
 - **MUST:** purge solo sull'owner verificato e sui suoi marker; non adottare/eliminare chiavi business globali o IndexedDB pre-lancio.
 - **MUST:** proteggere formati effettivamente usati dalla nuova baseline e migrarli quando necessario; le dimensioni di `src/lib/schemaEvolution.ts` restano indipendenti dalla versione PWA.
@@ -110,7 +110,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 **Runtime:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde fitness in modalità versionata, con API/AuthGate privati e D1. Il binding `D1_API` da solo non abilita `/v1/*`: servono ammissione v2, policy della route e prove trusted. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
 
-**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Le vecchie istruzioni di migrazione sono conservate nella cronologia Git/PR, non sono runbook attivi né prove dello stato live.
+**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Istruzioni storiche in Git/PR: non sono runbook o prove live.
 
 **PO 06/12:** no rollback storico D1; [CF-08](.agents/rules/backup-and-portability.md).
 
@@ -123,7 +123,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 **Gate tecnico:** Auth/email/Google, consenso e ADK, Workers/D1 fitness, quote Free, PWA/Safari, backup/erasure, privacy e OAuth/posta richiedono prove distinte per l'accettazione completa e permessi specifici per le operazioni protette. `thelogbook.me` è autorizzato come origin di sviluppo Static Assets, non per billing, dati reali, nuovi servizi pubblici o dismissioni. `jurisdiction=eu` D1 non localizza Workers, log, email/OAuth né dimostra conformità GDPR.
 
 - **MUST:** il nome pubblico è TheLogBook; non rinominare namespace tecnici/persistiti storici per uniformarli al marchio senza un cambiamento di contratto esplicito.
-- **MUST:** offline operare solo dalla copia locale e dalla sessione/consenso già autorizzati. L'assenza del backend non autorizza downgrade plaintext, primo consenso implicito o ACK inventati.
+- **MUST (PO 14/12):** guest offline; account solo online con readiness trusted. Disconnessione sospende vista/editor e nuovi intenti, non il recovery dei dati cifrati già durevoli. Rientro con nuova prova, non dal solo segnale online. Sessione unica ≠ replica unica. Preservare formati, journal, ACK e chiavi. [Contratto](.agents/rules/storage-and-sync.md#offline-e-riconnessione); stato di rilascio nella #1063.
 - **MUST:** le normali mutazioni UI/hook attraversano Domain Operations. Business state e journal diventano durevoli nello stesso commit IndexedDB prima della replica; snapshot-save solo nei boundary bulk/recovery espliciti.
 - **MUST:** owner, epoch Auth, generazione guest e revisione consenso sono prove distinte. Ricontrollare i guard dopo le attese e **dentro** le callback transazionali critiche; lo stesso UID dopo A→B→A non prova continuità.
 - **MUST:** nessuna Promise critica fallisce silenziosamente. Rifiuto remoto, esito ambiguo e conferma locale/cloud restano distinguibili; lost ack è recuperabile solo con prova durevole dell'intero batch.
@@ -139,7 +139,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Esclusioni dal contesto ordinario
 
-**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non caricare in blocco tutte le regole, tutte le guide, i registri di compliance o lo storico delle issue: selezionare le fonti in base al task, ai chiamanti e ai rischi effettivi. La selettività non autorizza a saltare contratti o verifiche pertinenti. Non recuperare cronologie o istruzioni dei servizi precedenti per routine, né ripristinare endpoint, dipendenze o deployment ritirati. Soltanto per manutenzione dei controlli residui o dismissione esplicitamente in mandato, leggere il [contratto specialistico](.agents/rules/residual-provider-checks.md). I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
+**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non caricare in blocco tutte le regole, tutte le guide, i registri di compliance o lo storico delle issue: selezionare le fonti in base al task, ai chiamanti e ai rischi effettivi. Non saltare contratti/verifiche pertinenti né recuperare per routine istruzioni legacy o ripristinare servizi ritirati. Soltanto per manutenzione dei controlli residui o dismissione esplicitamente in mandato, leggere il [contratto specialistico](.agents/rules/residual-provider-checks.md). I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
 
 ## Branch, versione e PR
 

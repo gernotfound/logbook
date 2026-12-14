@@ -1,4 +1,5 @@
 import equal from 'fast-deep-equal';
+import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
 import { decodeImport, prepareImport } from '../backup';
 import type { UserData } from '../../types';
 import { UserDataSchema } from '../schema';
@@ -57,16 +58,17 @@ const includesOperation = (pending: readonly SemanticOperation[], operation: Sem
  * invokes this entrypoint only through the consented session action.
  */
 export function restoreKindeCandidateBackup(options: RestoreOptions): Promise<RestoreOutcome> {
-    return applyKindePortableFile(options, 'restore');
+    return withKindeOnlineEditConnection(connected => applyKindePortableFile(options, 'restore', connected));
 }
 
 export function importKindeCandidateBackup(options: RestoreOptions & { confirm: NonNullable<RestoreOptions['confirm']> }): Promise<RestoreOutcome> {
-    return applyKindePortableFile(options, 'merge');
+    return withKindeOnlineEditConnection(connected => applyKindePortableFile(options, 'merge', connected));
 }
 
 async function applyKindePortableFile({
     backup, expected, stillCurrent, send = fetch, browserCookies = () => document.cookie, confirm,
-}: RestoreOptions, mode: 'restore' | 'merge'): Promise<RestoreOutcome> {
+}: RestoreOptions, mode: 'restore' | 'merge', connected: () => boolean): Promise<RestoreOutcome> {
+    requireCurrent(connected);
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
     // Restore keeps its full same-owner coverage requirement. Incremental
@@ -142,6 +144,7 @@ async function applyKindePortableFile({
             const accepted = await confirm(summary);
             requireCurrent(scoped);
             if (!accepted) return { kind: 'cancelled' };
+            requireCurrent(connected);
             const latest = await readLocal(owner);
             requireCurrent(scoped);
             if (!latest || latest.revision !== before.revision || !sameBusiness(latest.data, before.data)) {
@@ -163,7 +166,7 @@ async function applyKindePortableFile({
         await assertDurableProjection(before.data, restored,
             before.actorId, before.actorSeq, before.clock);
         requireCurrent(scoped);
-        const operations = await commitLocal(owner, restored, before.data, scoped,
+        const operations = await commitLocal(owner, restored, before.data, () => connected() && scoped(),
             before.revision, { pendingConflicts: restored.pendingConflicts });
         requireCurrent(scoped);
         const committed = await readLocal(owner);

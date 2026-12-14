@@ -46,7 +46,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         const fake = mockRealm();
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
         const edited = { ...snapshot, data: { ...snapshot.data, profile: { height: '192' } } };
-        fake.snapshot.mockReturnValueOnce(snapshot).mockReturnValueOnce(null as never)
+        fake.snapshot.mockReturnValueOnce(snapshot)
             .mockReturnValueOnce(edited);
         vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
@@ -98,7 +98,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         const saved = { ...withWeight, data: { ...withWeight.data, nutritionPlanning: {
             ...createDefaultNutritionPlanning(), onDaysCount: 3, weight: 78, notes: 'Prova',
         } } };
-        fake.snapshot.mockReturnValueOnce(withWeight).mockReturnValueOnce(null as never).mockReturnValueOnce(saved);
+        fake.snapshot.mockReturnValueOnce(withWeight).mockReturnValueOnce(saved);
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
         vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         function Candidate({ session }: { session: ReturnType<typeof useKindeAccountSession> }) {

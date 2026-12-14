@@ -39,10 +39,15 @@ function browser(fixture: Fixture) {
     const session = fixture.sessions.get(uid);
     if (!session) throw Error('Synthetic account missing');
     let current = true;
+    let interruptDelivery = false;
     const paths: string[] = [];
     const send: typeof fetch = async (input, init) => {
         const path = String(input);
         paths.push(path);
+        if (interruptDelivery && path === '/v1/sync/read') {
+            interruptDelivery = false;
+            throw new TypeError('synthetic interrupted delivery');
+        }
         const headers = new Headers(init?.headers);
         headers.set('origin', ORIGIN);
         headers.set('sec-fetch-site', 'same-origin');
@@ -55,6 +60,7 @@ function browser(fixture: Fixture) {
     };
     return {
         paths, send,
+        interruptNextDelivery: () => { interruptDelivery = true; },
         browserCookies: () => '__Host-logbook_csrf=' + session.csrf,
         stillCurrent: () => current,
         stop: () => { current = false; },
@@ -170,7 +176,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         } finally { fixture.close(); }
     });
 
-    it('commits offline only to IndexedDB journal, with no invented cloud receipt', async () => {
+    it('preserves the IndexedDB journal on interrupted online delivery, with no invented receipt', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -178,7 +184,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
             const draft = await realm.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '82', chest: '100' });
-            online = false;
+            client.interruptNextDelivery();
             await expect(realm.saveMeasurementDraft(draft)).resolves.toMatchObject({
                 outcome: { kind: 'local-pending' }, draftCleared: true,
             });

@@ -86,6 +86,83 @@ afterEach(() => {
 });
 
 describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
+    it('refuses a new restore while disconnected without creating an archive or issuing HTTP', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const observe = vi.fn((_path: string, response: Response) => response);
+            vi.stubGlobal('navigator', { ...navigator, onLine: false });
+            await expect(restoreKindeCandidateBackup({
+                ...session(fixture, observe), expected: principal, backup: backup(),
+            })).rejects.toThrow();
+            expect(observe).not.toHaveBeenCalled();
+            expect(await get('logbook:v2:' + owner)).toBeUndefined();
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+        } finally { fixture.close(); }
+    });
+    it('does not commit a confirmed restore if connectivity is lost during confirmation', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const observe = vi.fn((_path: string, response: Response) => response);
+            const request = session(fixture, observe);
+            await prepareKindeCandidateOwner({
+                ...request, expected: principal, drainPendingJournal: true, retainDeviceVault: false,
+            });
+            await expect(restoreKindeCandidateBackup({
+                ...request, expected: principal, backup: backup(),
+                confirm: async () => {
+                    vi.stubGlobal('navigator', { ...navigator, onLine: false });
+                    return true;
+                },
+            })).rejects.toThrow();
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(fixture.count('sync_documents', uid)).toBe(0);
+            expect(observe.mock.calls.map(([path]) => path)).not.toContain('/v1/sync/commit');
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const local = await readLocal(owner);
+                expect(local?.data.profile?.height).not.toBe('188');
+                expect(local?.pending).toEqual([]);
+            } finally { grant.release(); }
+        } finally { fixture.close(); }
+    });
+
+    it('rejects a confirmed restore across a disconnect/reconnect even if the network is back before commit', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        const browserEvents = new EventTarget();
+        const removeListener = vi.spyOn(browserEvents, 'removeEventListener');
+        vi.stubGlobal('window', browserEvents);
+        vi.stubGlobal('navigator', { ...navigator, onLine: true });
+        try {
+            await fixture.consent(uid);
+            const observe = vi.fn((_path: string, response: Response) => response);
+            await expect(restoreKindeCandidateBackup({
+                ...session(fixture, observe), expected: principal, backup: backup(),
+                confirm: async () => {
+                    vi.stubGlobal('navigator', { ...navigator, onLine: false });
+                    browserEvents.dispatchEvent(new Event('offline'));
+                    vi.stubGlobal('navigator', { ...navigator, onLine: true });
+                    browserEvents.dispatchEvent(new Event('online'));
+                    return true;
+                },
+            })).rejects.toThrow();
+            expect(removeListener).toHaveBeenCalledWith('offline', expect.any(Function));
+            expect(observe.mock.calls.map(([path]) => path)).not.toContain('/v1/sync/commit');
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const local = await readLocal(owner);
+                expect(local?.data.profile?.height).not.toBe('188');
+                expect(local?.pending).toEqual([]);
+            } finally { grant.release(); }
+            await expect(restoreKindeCandidateBackup({
+                ...session(fixture), expected: principal, backup: backup(),
+            })).resolves.toEqual({ kind: 'cloud-acknowledged' });
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+        } finally { fixture.close(); }
+    });
+
     it('durably writes real business + journal before D1, accepts only a verified remote receipt and preserves current consent', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {

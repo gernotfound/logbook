@@ -669,10 +669,7 @@ percorso ordinario. Il solo cambio di preferenza estetica
 `logbook:appearance:v1` non è una invalidazione. Clear e chiavi sconosciute
 restano invalidazioni. La sospensione passiva non è una chiusura volontaria:
 nessun plaintext o editor rimane visibile, l'ingresso ordinario attende
-la nuova osservazione invece di richiedere un clic. Se offline, il focus
-senza hidden può conservare soltanto un realm già autorizzato entro il
-permesso offline esistente, non estendere il permesso o riaprire un realm
-chiuso; BFCache, storage rilevante e scadenza restano fail-closed.
+la nuova osservazione invece di richiedere un clic. In assenza di rete anche il focus ordinario sospende il realm: non può conservare o ripristinare il permesso di editing. BFCache, storage rilevante e scadenza restano fail-closed.
 Una risposta asincrona
 obsoleta non la può riaprire. Prima che la pagina venga congelata nella
 cache Indietro/Avanti, `pagehide` chiude il realm e rimuove subito la vista
@@ -707,24 +704,7 @@ isolate e l'ingresso preparation restano espliciti. Nessuna installazione
 Il vault è chiuso al termine di ogni scope, anche quando React continua
 a conservare temporaneamente uno snapshot consentito.
 
-**Salvataggio offline candidato:** lo stato consenso del Worker
-può riportare `X-Logbook-Session-Expires-At-Ms` dopo il readback
-primario e il controllo del registro indipendente, per una sessione
-verificata con CSRF e consenso attivo alle versioni legali correnti.
-Un realm già aperto online può usare questo limite per salvare nel
-journal cifrato quando il browser segnala assenza di rete. Il permesso
-vive nel documento, è vincolato a sessione, consenso, vault e replica,
-e scade al primo limite fra sessione e replica. Il journal riusa
-l'osservazione D1 e gli stessi campioni temporali del realm,
-con la scadenza della replica come ulteriore limite. La vista e il
-testimone di modifica condividono questo
-controllo offline. React lo verifica al passaggio offline e durante il
-controllo periodico, chiudendo la vista se il permesso non vale più.
-La transazione IndexedDB verifica di nuovo envelope,
-revoca, purge e scadenza. La scrittura resta locale fino alla rilettura
-trusted al rientro online, quando `refresh()` riconcilia il journal
-senza ripetere l'intento. Dopo un reload offline il realm candidato
-non può riaprire l'account senza nuova readiness online. Restano da attestare lifecycle UI/reload/multitab/logout, Safari fisico e prove non distruttive autorizzate su Production; il binding privato non concede fitness.
+**Account online, recovery locale (decisione PO 14/12/2026):** il realm richiede readiness online e non concede nuove operazioni offline. `X-Logbook-Session-Expires-At-Ms` e la deadline della replica restano limiti della prova di sessione anche online e della classificazione non-plaintext di un salvataggio già durevole. Evento offline o assenza di rete osservata invalida il permesso di editing; un ritorno online non ripristina il vecchio permesso, neppure con cookie invariato. Una readiness iniziata prima di una disconnessione non può pubblicare la vista dopo il cambio. Il writer unico verifica connessione e fence owner/sessione/consenso anche nella callback IndexedDB prima della nuova mutazione; dopo il commit conserva la prova locale e riconcilia la ricevuta esatta, senza far dipendere la durabilità dal segnale di rete. Una bozza scritta prima della disconnessione resta cifrata; l'editor non crea nuove modifiche offline. Il journal e i formati già supportati (anche operazioni precedentemente accodate offline) restano recuperabili online attraverso i gate correnti, senza nuovi writer o ripetizione dell'intento. Restano separati il guest offline, la revoca locale pending, il recovery delle repliche e il collaudo fisico Safari. Nessun cambio del protocollo 3 in questo intervento.
 
 ### CF-03/04 — Intento fitness Kinde con journal cifrato e ricevuta D1 (21/11/2026)
 
@@ -745,7 +725,7 @@ esattamente le operazioni committate. Una ricevuta di batch **non** garantisce
 che tutte le future modifiche siano state drenate. Nessun retry reinventa
 l'intento, l'UID non costituisce prova Auth e il vault viene rilasciato.
 
-Il percorso è integrato nel realm pubblico fitness; la disponibilità offline e multi-tab richiede i rispettivi witness e collaudo. Non usare una flag per aggirare i gate.
+Il percorso account online conserva i witness multi-tab e recovery delle interruzioni; la rimozione dell'operatività offline non sostituisce collaudo e gate. Non usare una flag per aggirare i gate.
 
 ### CF-05 — ambito di preparazione locale Kinde, senza grant globale (20/11/2026)
 

@@ -174,6 +174,81 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
     }, { authGateBudget: 60 });
 });
 
+test('suspends public account editing on disconnect and recovers the interrupted intent only after same-owner login', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts, tokenExchanges, holdNextForegroundAccess }) => {
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        await first.getByLabel(/^Altezza/).fill('184');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(1);
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
+
+        // A network event alone must not restore the previous edit permit.
+        await first.context().setOffline(true);
+        await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+        await expect(nav).toHaveCount(0);
+        await expect(first.getByLabel(/^Altezza/)).toHaveCount(0);
+        await expect(first.getByText('In attesa della connessione…')).toBeVisible();
+        const reconnect = holdNextForegroundAccess();
+        try {
+            await first.context().setOffline(false);
+            await expect.poll(reconnect.observed).toBe(true);
+            await expect(nav).toHaveCount(0);
+            await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toHaveCount(0);
+        } finally { reconnect.release(); }
+        await expect(nav).toBeVisible();
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
+        expect(tokenExchanges()).toBe(1);
+        expect(receipts()).toBe(1);
+
+        // A live browser network indicator does not prove that the backend
+        // is reachable. Interrupt only the commit, after the real journal.
+        await first.route('**/v1/sync/commit', route => route.abort('failed'));
+        await first.getByLabel(/^Altezza/).fill('185');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect(first.getByText('Modifiche salvate sul dispositivo. Conferma cloud in attesa.')).toBeVisible();
+        expect(await first.evaluate(() => navigator.onLine)).toBe(true);
+        expect(receipts()).toBe(1);
+        await expect(nav).toHaveCount(0);
+        const owner = await first.evaluate(() => {
+            const suffix = ':secure-vault-control';
+            const key = Object.keys(localStorage).find(key => key.startsWith('logbook:v2:user:k_') && key.endsWith(suffix));
+            return key?.slice('logbook:v2:'.length, -suffix.length);
+        });
+        if (!owner) throw new Error('Missing local vault owner');
+        const pending = await readKindeSealedArchive(first, owner);
+        expect(pending).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+        await first.context().setOffline(true);
+        await signIn(second);
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
+        expect(receipts()).toBe(1);
+        await first.unroute('**/v1/sync/commit');
+        await first.bringToFront();
+        await first.context().setOffline(false);
+        await expect(first.getByText('La sessione è terminata. Accedi nuovamente per continuare.')).toBeVisible();
+        await expect(nav).toHaveCount(0);
+        expect(await readKindeSealedArchive(first, owner)).toBe(pending);
+        expect(receipts()).toBe(1);
+
+        await signIn(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
+        await expect.poll(receipts).toBe(2);
+        expect(tokenExchanges()).toBe(3);
+        await first.reload();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
+        expect(receipts()).toBe(2);
+    });
+});
+
 test('starts and completes a workout from the styled account PWA', async ({ browser }) => {
     test.setTimeout(60_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {

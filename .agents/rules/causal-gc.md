@@ -88,6 +88,8 @@ Una tombstone terminale conta come `fields` persistito: un documento business vu
 
 ## Sync Protocol 3: stable frontier e replica retirement
 
+La decisione account online-only e sessione unica del 14/12 non cambia il significato della causalità o delle membership. Le regole seguenti restano obbligatorie anche per journal interrotti e client precedenti finché non è dimostrata un'evoluzione di protocollo conforme al [contratto storage](storage-and-sync.md#offline-e-riconnessione). Non dedurre stable frontier, retirement o GC dalla sessione unica.
+
 Protocol 3 chiude il limite storico di M4 con un registro per-account in `users/{uid}/sync_control/state`:
 
 - 16 coordinate actor `s00`…`s15`; nel candidato D1 SYNC-7 il cap di membership valide è 5, indipendente dalla dimensione del clock. I record scaduti/ritirati e le ricevute mantengono la storia; la sola scadenza usata per il cap non autorizza causal GC. La 0019 candidata consente il ritiro esplicito della precisa incarnazione con prova CAS e conferma di sequenza/checkpoint/lease; non autorizza ACK, purge o recupero implicito del journal del dispositivo ritirato;

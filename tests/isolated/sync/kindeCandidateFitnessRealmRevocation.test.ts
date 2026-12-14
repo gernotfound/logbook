@@ -27,10 +27,12 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             await fixture.consent(uid);
             const client = browser(fixture);
             const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
-            online = false;
+            client.interruptNextDelivery();
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '181' } }))
                 .resolves.toMatchObject({ kind: 'local-pending' });
             const sealed = await get('logbook:v2:' + owner);
+            online = false;
+            expect(realm.snapshot()).toBeNull();
             await fixture.withdraw(uid);
             online = true;
             await expect(realm.refresh()).rejects.toThrow();
@@ -267,11 +269,12 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
                 const ciphertext = await get<string>('logbook:v2:' + owner);
                 expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
 
-                // A later offline edit must already exist in the encrypted
-                // journal before the PWA is allowed to switch builds.
+                // An online intent whose delivery is interrupted must remain
+                // durable before the PWA is allowed to switch builds.
+                client.interruptNextDelivery();
+                const interrupted = await realm.submit({ type: 'profile.patch', patch: { height: '183' } });
+                expect(interrupted).toMatchObject({ kind: 'local-pending', pendingCount: 1 });
                 online = false;
-                const offline = await realm.submit({ type: 'profile.patch', patch: { height: '183' } });
-                expect(offline).toMatchObject({ kind: 'local-pending', pendingCount: 1 });
                 expect(fixture.count('sync_receipts', uid)).toBe(1);
                 const pendingCiphertext = await get<string>('logbook:v2:' + owner);
                 expect(pendingCiphertext).toMatch(/^tlb-sealed:v1:/);
