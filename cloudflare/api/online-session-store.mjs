@@ -2,7 +2,7 @@ import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument
 import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
 
-export class OnlineCommitConflict extends Error {
+class OnlineCommitConflict extends Error {
   constructor(code) { super(code); this.name = 'OnlineCommitConflict'; this.code = code; }
 }
 
