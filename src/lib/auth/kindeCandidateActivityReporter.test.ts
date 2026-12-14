@@ -59,10 +59,21 @@ describe('candidate activity reporter (explicit foreground only)', () => {
         expect(send).toHaveBeenCalledTimes(2);
     });
 
-    it('reports a current 401 to the identity observer without an automatic retry', async () => {
-        const send = vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, { status: 401 }));
+    it.each([401, 403])('reports a current %i to the identity observer without an automatic retry', async status => {
+        const send = vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, { status }));
         const report = make(send);
         await expect(report(() => true)).resolves.toBe('denied');
+        await expect(report(() => true)).resolves.toBe('skipped');
+        expect(send).toHaveBeenCalledOnce();
+    });
+
+    it.each([401, 403])('does not recheck a replacement session on late %i', async status => {
+        const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+            csrf = B;
+            return new Response(null, { status });
+        });
+        const report = make(send);
+        await expect(report(() => true)).resolves.toBe('unavailable');
         await expect(report(() => true)).resolves.toBe('skipped');
         expect(send).toHaveBeenCalledOnce();
     });

@@ -42,9 +42,10 @@ export function createKindeCandidateActivityReporter({
             delay = SUCCESS_INTERVAL_MS;
             return outcome;
         } catch (error) {
-            // Only a current denial is a reason for the caller to check
-            // identity. This endpoint is not itself an identity proof.
-            if (current() && error instanceof KindeCandidateBoundaryError && error.status === 401) return 'denied';
+            // The writer can return 403 if the session changed after AuthGate.
+            // Neither denial alone proves signed-out: the caller rechecks identity.
+            if (current() && error instanceof KindeCandidateBoundaryError
+                && (error.status === 401 || error.status === 403)) return 'denied';
             // A lost response may have written a marker. It is not a receipt;
             // no retry is scheduled and only a fresh foreground action can try.
             return 'unavailable';

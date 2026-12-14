@@ -56,12 +56,23 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         const confirm = first.getByRole('button', { name: 'Conferma consenso' });
         await expect(confirm).toBeDisabled();
         await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        // Programmatic focus/scroll and synthetic input do not attest a visit.
+        const adult = first.getByRole('checkbox', { name: /almeno 18 anni/ });
+        await adult.focus();
+        await first.locator('#auth-kinde-entry').evaluate(entry => {
+            entry.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+            entry.dispatchEvent(new WheelEvent('wheel', { deltaY: 20, bubbles: true }));
+            entry.dispatchEvent(new Event('scroll', { bubbles: true }));
+        });
+        expect(activityMarkers()).toBe(0);
         const activity = first.waitForResponse(response => new URL(response.url()).pathname === '/v1/account/activity');
-        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        // Tab is genuine keyboard navigation and does not synthesize a click.
+        await first.keyboard.press('Tab');
         const observation = await activity;
         expect(observation.status()).toBe(200);
         expect(await observation.json()).toEqual({ outcome: 'recorded' });
         expect(activityMarkers()).toBe(1);
+        await adult.check();
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirm.click();
