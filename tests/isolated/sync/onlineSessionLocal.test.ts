@@ -21,7 +21,7 @@ const uid = fixtureUid;
 const owner = 'user:' + uid;
 const storageKey = 'logbook:v2:' + owner;
 const key = new Uint8Array(32).fill(17);
-const principal = { uid, fenceEpoch: 5, healthConsentRevision: 1 };
+const principal = { uid, fenceEpoch: 5, healthConsentRevision: 1, recoveryGeneration: 2 };
 const token = (byte: number) => btoa(String.fromCharCode(...new Uint8Array(32).fill(byte)))
     .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 const root = (height: string) => rootDocument(UserDataSchema.parse({ profile: { height } }) as unknown as UserData);
@@ -43,7 +43,7 @@ beforeEach(async () => {
     // Synthetic V6 only. Existing V5 conversion is deliberately not implemented.
     await updateArchiveRecord(owner, () => ({
         version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner,
-        sessionWitness: scope.sessionWitness, fenceEpoch: 5, consentRevision: 1,
+        sessionWitness: scope.sessionWitness, fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2,
         revision: 0, serverRevision: 7, documents: [{ path: '', revision: 7, business: root('170') }],
     }));
 });
@@ -59,14 +59,14 @@ function transport(intent: Intent, sameSession = true) {
     let written = false;
     const proof = () => written
         ? { outcome: 'committed', batchId: intent.batch.batchId, requestHash: intent.requestHash,
-            currentRevision: 8, committedRevision: 8, sameSession }
+            currentRevision: 8, committedRevision: 8, sameSession, recoveryGeneration: 2 }
         : { outcome: sameSession ? 'retryable' : 'recovery-only', batchId: intent.batch.batchId,
-            requestHash: intent.requestHash, currentRevision: 7, sameSession };
+            requestHash: intent.requestHash, currentRevision: 7, sameSession, recoveryGeneration: 2 };
     return {
         inspect: vi.fn(async (query: unknown, csrf: string) => {
             expect(csrf).toBe(cookie.split('=')[1]);
             expect(query).toEqual({ batchId: intent.batch.batchId, requestHash: intent.requestHash,
-                sessionWitness: intent.batch.sessionWitness, expectedRevision: 7, expectedFenceEpoch: 5, consentRevision: 1 });
+                sessionWitness: intent.batch.sessionWitness, expectedRevision: 7, expectedFenceEpoch: 5, consentRevision: 1, expectedRecoveryGeneration: 2 });
             return proof();
         }),
         commit: vi.fn(async (batch: Intent['batch'], csrf: string) => {
@@ -138,13 +138,13 @@ describe('online account candidate durable local save', () => {
         const bytes = await get(storageKey);
         const t = transport(intent);
         t.inspect.mockResolvedValueOnce({ outcome: 'committed', batchId: 'other', requestHash: intent.requestHash,
-            currentRevision: 8, committedRevision: 8, sameSession: true });
+            currentRevision: 8, committedRevision: 8, sameSession: true, recoveryGeneration: 2 });
         await expect(resumeOnlineLocalSave(scope, key, t)).rejects.toThrow();
         expect(t.commit).not.toHaveBeenCalled();
         t.inspect.mockImplementationOnce(async () => {
             current = false;
             return { outcome: 'committed', batchId: intent.batch.batchId, requestHash: intent.requestHash,
-                currentRevision: 8, committedRevision: 8, sameSession: true };
+                currentRevision: 8, committedRevision: 8, sameSession: true, recoveryGeneration: 2 };
         });
         await expect(resumeOnlineLocalSave(scope, key, t)).rejects.toThrow();
         expect(await get(storageKey)).toBe(bytes);
@@ -176,7 +176,7 @@ describe('online account candidate durable local save', () => {
 });
 
 function pageAt(revision: number, height: string) {
-    return { uid, revision, fenceEpoch: 5, consentRevision: 1, complete: true, nextAfter: null,
+    return { uid, revision, fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2, complete: true, nextAfter: null,
         documents: [{ path: '', revision, document: sealOnlineCloudDocument(key, uid, '', root(height), revision, 1) }] };
 }
 
@@ -210,7 +210,7 @@ describe('online account candidate hydration and session replacement', () => {
         expect(page).not.toHaveBeenCalled();
         expect(await get(storageKey)).toBe(original);
         t.inspect.mockResolvedValueOnce({ outcome: 'recovery-only', batchId: intent.batch.batchId,
-            requestHash: intent.requestHash, currentRevision: 8, sameSession: true });
+            requestHash: intent.requestHash, currentRevision: 8, sameSession: true, recoveryGeneration: 2 });
         expect(await refreshOnlineLocalArchive(scope, key, { inspect: t.inspect,
             page: async () => pageAt(8, '173') })).toBe('ready');
         expect((await readOnlineLocalArchive(scope)).recovery).toEqual([intent]);
@@ -282,7 +282,7 @@ it('pins every page and preserves the prior archive if a later page changes or f
     page.mockReset().mockResolvedValueOnce(head).mockResolvedValueOnce(tail);
     expect(await refreshOnlineLocalArchive(scope, key, { inspect: vi.fn(), page })).toBe('ready');
     expect(page.mock.calls.map(call => call[0])).toEqual([
-        { after: null, expectedRevision: null }, { after: last, expectedRevision: 9 },
+        { after: null, expectedRevision: null, expectedRecoveryGeneration: 2 }, { after: last, expectedRevision: 9, expectedRecoveryGeneration: 2 },
     ]);
     expect((await readOnlineLocalArchive(scope)).documents).toHaveLength(9);
 });
@@ -343,4 +343,25 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
                 .not.toContain('height');
         } finally { adk.fill(0); }
     });
+});
+
+it('a renewed Recovery generation cannot replay the former intent or adopt an unpinned snapshot', async () => {
+    const intent = await stage();
+    const bytes = await get(storageKey);
+    const renewed = await captureOnlineLocalSession({ ...principal, recoveryGeneration: 4 },
+        () => current, () => cookie, () => online);
+    const t = transport(intent);
+    const observation = { outcome: 'recovery-only', batchId: intent.batch.batchId, requestHash: intent.requestHash,
+        currentRevision: 7, sameSession: true, recoveryGeneration: 4 };
+    t.inspect.mockResolvedValue(observation);
+    expect(await resumeOnlineLocalSave(renewed, key, t)).toBe('recovery-only');
+    expect(t.commit).not.toHaveBeenCalled();
+    await expect(refreshOnlineLocalArchive(renewed, key, { inspect: t.inspect, page: async () => pageAt(7, '170') })).rejects.toThrow();
+    expect(await get(storageKey)).toBe(bytes);
+    expect(await refreshOnlineLocalArchive(renewed, key, { inspect: t.inspect,
+        page: async () => ({ ...pageAt(7, '170'), recoveryGeneration: 4 }) })).toBe('ready');
+    const fresh = await readOnlineLocalArchive(renewed);
+    expect(fresh.recoveryGeneration).toBe(4);
+    expect(fresh.recovery).toEqual([intent]);
+    expect(fresh.pending).toBeUndefined();
 });

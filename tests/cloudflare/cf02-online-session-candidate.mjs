@@ -11,7 +11,7 @@ const claims = { uid: owner, authenticated: true, emailVerified: true, csrfVerif
   rateGatePassed: true, sessionHash: syntheticSessionHash, fenceEpoch: 5, healthConsentRevision: 1 };
 
 function input(id='online-batch-0001', revision=1, sessionWitness=witness, paths=['']) {
-  return { batchId:id, expectedRevision:revision, expectedFenceEpoch:5, consentRevision:1, sessionWitness,
+  return { batchId:id, expectedRevision:revision, expectedFenceEpoch:5, consentRevision:1, sessionWitness, expectedRecoveryGeneration:2,
     documents:paths.map(path=>({path,document:{_schemaVersion:1,
       _sync:{protocolVersion:4,revision:revision+1,consentRevision:1},
       _sealed:{format:'thelogbook-cloud-document',version:2,nonce:'A'.repeat(32),ciphertext:'B'.repeat(48)}
@@ -55,7 +55,7 @@ void test('online candidate commits through one session and revision despite fiv
   const env=makeEnv(db), before=snapshot(db), batch=input();
   assert.equal((await inspectOnlineSessionBatch(env,claims,await receiptQuery(batch))).outcome,'retryable');
   assert.deepEqual(await commitOnlineSessionBatch(env,claims,batch),
-    {outcome:'committed',batchId:batch.batchId,requestHash:await onlineBatchHash(batch),committedRevision:2,currentRevision:2,sameSession:true});
+    {outcome:'committed',batchId:batch.batchId,requestHash:await onlineBatchHash(batch),committedRevision:2,currentRevision:2,sameSession:true,recoveryGeneration:2});
   const after=snapshot(db);
   assert.equal(after.revision,2);
   assert.equal(after.receipts.length,1);
@@ -80,7 +80,7 @@ void test('a replaced session cannot send a pending batch, but exact historical 
   await assert.rejects(commitOnlineSessionBatch(env,claims,pending));
   await assert.rejects(commitOnlineSessionBatch(env,next.claims,pending),/session-replaced/);
   assert.deepEqual(await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(committed)),
-    {outcome:'committed',batchId:committed.batchId,requestHash:await onlineBatchHash(committed),committedRevision:2,currentRevision:2,sameSession:false});
+    {outcome:'committed',batchId:committed.batchId,requestHash:await onlineBatchHash(committed),committedRevision:2,currentRevision:2,sameSession:false,recoveryGeneration:2});
   assert.equal((await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(pending))).outcome,'recovery-only');
   await assert.rejects(inspectOnlineSessionBatch(env,next.claims,{...await receiptQuery(pending),documents:pending.documents}));
   await assert.rejects(inspectOnlineSessionBatch(env,next.claims,{...await receiptQuery(committed),requestHash:'a'.repeat(64)}),/batch-id-conflict/);
@@ -143,18 +143,39 @@ void test('online reader uses bounded pages pinned to the same authoritative rev
   const paths=['',...Array.from({length:7},(_,i)=>'history_months/2026-0'+(i+1))];
   await commitOnlineSessionBatch(env,claims,input('online-page-0001',1,witness,paths));
   await commitOnlineSessionBatch(env,claims,input('online-page-0002',2,witness,['nutrition_months/2026-12']));
-  const first=await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null});
+  const first=await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2});
   assert.equal(first.revision,3);
   assert.equal(first.documents.length,8);
   assert.equal(first.complete,false);
   assert.ok(first.documents.every(d=>d.revision===2));
-  const tail=await readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision});
+  const tail=await readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision,expectedRecoveryGeneration:2});
   assert.equal(tail.complete,true);
   assert.equal(tail.documents[0].path,'nutrition_months/2026-12');
   assert.equal(tail.documents[0].revision,3);
   await commitOnlineSessionBatch(env,claims,input('online-page-0003',3));
-  await assert.rejects(readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision}),/revision-changed/);
+  await assert.rejects(readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision,expectedRecoveryGeneration:2}),/revision-changed/);
   const next=replaceSession(db);
-  await assert.rejects(readOnlineSessionPage(env,claims,{after:null,expectedRevision:null}));
-  assert.equal((await readOnlineSessionPage(env,next.claims,{after:null,expectedRevision:null})).revision,4);
+  await assert.rejects(readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2}));
+  assert.equal((await readOnlineSessionPage(env,next.claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2})).revision,4);
+}));
+
+void test('a Recovery generation change invalidates pending writes and pinned reads without erasing receipts',()=>withFixture(async (db,_second,recovery)=>{
+  activateFixture(db);
+  const env=makeEnv(db), batch=input();
+  await commitOnlineSessionBatch(env,claims,batch);
+  const pending=input('online-recovery-01',2);
+  const before=snapshot(db);
+  recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
+  recovery.sqlite.prepare("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1").run();
+  await assert.rejects(commitOnlineSessionBatch(env,claims,pending),/recovery-generation-changed/);
+  await assert.rejects(readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2}));
+  const observed=await inspectOnlineSessionBatch(env,claims,await receiptQuery(pending));
+  assert.equal(observed.outcome,'recovery-only');
+  assert.equal(observed.sameSession,true);
+  assert.equal(observed.recoveryGeneration,4);
+  const receipt=await inspectOnlineSessionBatch(env,claims,await receiptQuery(batch));
+  assert.equal(receipt.outcome,'committed');
+  assert.equal(receipt.recoveryGeneration,4);
+  assert.equal((await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:4})).recoveryGeneration,4);
+  assert.deepEqual(snapshot(db),before);
 }));

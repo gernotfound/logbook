@@ -18,7 +18,7 @@ function checkClaims(claims, batch) {
   activeSessionArgs(claims.sessionHash, claims.uid, claims.fenceEpoch);
 }
 
-async function observe(env, claims, batch, hash) {
+async function observe(env, claims, batch, hash, generation) {
   const row = await env.DB.withSession('first-primary').prepare(`
     SELECT h.revision AS current_revision,t.csrf_hash AS current_witness,
       r.request_hash,r.session_witness,r.expected_revision,r.committed_revision
@@ -45,11 +45,11 @@ async function observe(env, claims, batch, hash) {
       throw new OnlineCommitConflict('batch-id-conflict');
     }
     return { outcome: 'committed', batchId: batch.batchId, requestHash: row.request_hash,
-      committedRevision: row.committed_revision, currentRevision: row.current_revision, sameSession };
+      committedRevision: row.committed_revision, currentRevision: row.current_revision, sameSession, recoveryGeneration: generation };
   }
-  return { outcome: sameSession && row.current_revision === batch.expectedRevision
+  return { outcome: sameSession && batch.expectedRecoveryGeneration === generation && row.current_revision === batch.expectedRevision
     ? 'retryable' : 'recovery-only', batchId: batch.batchId, requestHash: hash,
-    currentRevision: row.current_revision, sameSession };
+    currentRevision: row.current_revision, sameSession, recoveryGeneration: generation };
 }
 
 // A new session may inspect an exact historical receipt, but must never
@@ -59,7 +59,7 @@ export async function inspectOnlineSessionBatch(env, claims, input) {
   const query = parseOnlineReceiptQuery(input);
   checkClaims(claims,query);
   const generation = await requireCurrentIndependentSyncFence(env,claims);
-  const result = await observe(env,claims,query,query.requestHash);
+  const result = await observe(env,claims,query,query.requestHash,generation);
   await requireCurrentIndependentSyncFence(env,claims,generation);
   return result;
 }
@@ -69,7 +69,8 @@ export async function commitOnlineSessionBatch(env, claims, input) {
   checkClaims(claims,batch);
   const hash = await onlineBatchHash(batch);
   const generation = await requireCurrentIndependentSyncFence(env,claims);
-  const before = await observe(env,claims,batch,hash);
+  if (batch.expectedRecoveryGeneration !== generation) throw new OnlineCommitConflict('recovery-generation-changed');
+  const before = await observe(env,claims,batch,hash,generation);
   if (!before.sameSession) throw new OnlineCommitConflict('session-replaced');
   if (before.outcome === 'committed') {
     await requireCurrentIndependentSyncFence(env,claims,generation);
@@ -105,7 +106,7 @@ export async function commitOnlineSessionBatch(env, claims, input) {
   // can distinguish that case; no synthetic ACK and no automatic rebase.
   try { await env.DB.batch(statements); } catch { /* read back below */ }
   await requireCurrentIndependentSyncFence(env,claims,generation);
-  const result = await observe(env,claims,batch,hash);
+  const result = await observe(env,claims,batch,hash,generation);
   await requireCurrentIndependentSyncFence(env,claims,generation);
   if (!result.sameSession) throw new OnlineCommitConflict('session-replaced');
   if (result.outcome !== 'committed') {
@@ -121,7 +122,7 @@ export async function commitOnlineSessionBatch(env, claims, input) {
 export async function readOnlineSessionPage(env, claims, input) {
   const page = parseOnlinePage(input);
   checkClaims(claims,{ expectedFenceEpoch:claims?.fenceEpoch,consentRevision:claims?.healthConsentRevision });
-  const generation = await requireCurrentIndependentSyncFence(env,claims);
+  const generation = await requireCurrentIndependentSyncFence(env,claims,page.expectedRecoveryGeneration);
   const primary = env.DB.withSession('first-primary');
   const sql = page.after === null
     ? 'SELECT path,envelope_json,revision FROM sync_documents WHERE uid=? ORDER BY path LIMIT 9'
@@ -153,6 +154,6 @@ export async function readOnlineSessionPage(env, claims, input) {
   });
   const complete=list.results.length<=8;
   await requireCurrentIndependentSyncFence(env,claims,generation);
-  return {uid:claims.uid,revision:row.revision,fenceEpoch:row.fence_epoch,consentRevision:row.consent_revision,
+  return {uid:claims.uid,revision:row.revision,fenceEpoch:row.fence_epoch,consentRevision:row.consent_revision,recoveryGeneration:generation,
     documents,nextAfter:complete?null:documents.at(-1).path,complete};
 }

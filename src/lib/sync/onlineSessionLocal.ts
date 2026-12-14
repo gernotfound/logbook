@@ -31,7 +31,7 @@ const sealed = z.strictObject({
 });
 const batchSchema = z.strictObject({
     batchId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
-    sessionWitness: hash, expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1),
+    sessionWitness: hash, expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1), expectedRecoveryGeneration: positive,
     expectedFenceEpoch: positive, consentRevision: generation,
     documents: z.array(z.strictObject({ path, document: sealed })).min(1).max(8),
 });
@@ -40,7 +40,7 @@ const pendingSchema = z.strictObject({
 });
 const archiveSchema = z.strictObject({
     version: z.literal(6), dataSchemaVersion: z.literal(1), syncProtocolVersion: z.literal(4),
-    owner: z.string(), sessionWitness: hash, fenceEpoch: positive, consentRevision: generation,
+    owner: z.string(), sessionWitness: hash, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
     revision: int, serverRevision: int, documents: z.array(localDocument),
     pending: pendingSchema.optional(), recovery: z.array(pendingSchema).optional(),
 });
@@ -48,10 +48,10 @@ type Batch = z.infer<typeof batchSchema>;
 type Pending = z.infer<typeof pendingSchema>;
 type Archive = z.infer<typeof archiveSchema>;
 type Change = z.infer<typeof change>;
-type Principal = { uid: string; fenceEpoch: number; healthConsentRevision: number };
+type Principal = { uid: string; fenceEpoch: number; healthConsentRevision: number; recoveryGeneration: number };
 type ReceiptQuery = Omit<Batch, 'documents'> & { requestHash: string };
 type Scope = Readonly<{
-    owner: string; uid: string; sessionWitness: string; fenceEpoch: number; consentRevision: number;
+    owner: string; uid: string; sessionWitness: string; fenceEpoch: number; consentRevision: number; recoveryGeneration: number;
     csrfToken: string; current: () => boolean; online: () => boolean;
 }>;
 type Transport = {
@@ -59,19 +59,19 @@ type Transport = {
     commit: (batch: Batch, csrfToken: string) => Promise<unknown>;
 };
 const pageSchema = z.strictObject({
-    uid: z.string(), revision: int, fenceEpoch: positive, consentRevision: generation,
+    uid: z.string(), revision: int, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
     documents: z.array(z.strictObject({ path, revision: positive, document: sealed })).max(8),
     nextAfter: path.nullable(), complete: z.boolean(),
 });
-type PageQuery = { after: string | null; expectedRevision: number | null };
+type PageQuery = { after: string | null; expectedRevision: number | null; expectedRecoveryGeneration: number };
 type RefreshTransport = Pick<Transport, 'inspect'> & {
     page: (query: PageQuery, csrfToken: string) => Promise<unknown>;
 };
 const resultSchema = z.discriminatedUnion('outcome', [
     z.strictObject({ outcome: z.literal('committed'), batchId: z.string(), requestHash: hash,
-        currentRevision: int, committedRevision: positive, sameSession: z.boolean() }),
+        currentRevision: int, committedRevision: positive, sameSession: z.boolean(), recoveryGeneration: positive }),
     z.strictObject({ outcome: z.enum(['retryable', 'recovery-only']), batchId: z.string(), requestHash: hash,
-        currentRevision: int, sameSession: z.boolean() }),
+        currentRevision: int, sameSession: z.boolean(), recoveryGeneration: positive }),
 ]);
 
 function fail(): never {
@@ -89,7 +89,8 @@ function checkOnline(scope: Scope) {
 }
 function sameScope(archive: Archive, scope: Scope) {
     return archive.owner === scope.owner && archive.consentRevision === scope.consentRevision
-        && archive.fenceEpoch === scope.fenceEpoch && archive.sessionWitness === scope.sessionWitness;
+        && archive.fenceEpoch === scope.fenceEpoch && archive.sessionWitness === scope.sessionWitness
+        && archive.recoveryGeneration === scope.recoveryGeneration;
 }
 function uniquePaths(values: ReadonlyArray<{ path: string }>) {
     return new Set(values.map(value => value.path)).size === values.length;
@@ -132,6 +133,7 @@ function parseArchive(raw: unknown, owner: string): Archive {
         const { batch, changes } = pending;
         if (batch.expectedRevision !== archive.serverRevision
             || batch.expectedFenceEpoch !== archive.fenceEpoch
+            || batch.expectedRecoveryGeneration !== archive.recoveryGeneration
             || batch.sessionWitness !== archive.sessionWitness
             || (!archive.documents.some(doc => doc.path === '') && !changes.some(doc => doc.path === ''))) fail();
         validatePending(pending, archive.consentRevision);
@@ -139,7 +141,8 @@ function parseArchive(raw: unknown, owner: string): Archive {
     const ids = new Set(pending ? [pending.batch.batchId] : []);
     for (const recovery of archive.recovery ?? []) {
         validatePending(recovery, archive.consentRevision);
-        if (ids.has(recovery.batch.batchId) || recovery.batch.expectedRevision > archive.serverRevision) fail();
+        if (ids.has(recovery.batch.batchId) || recovery.batch.expectedRevision > archive.serverRevision
+            || recovery.batch.expectedRecoveryGeneration > archive.recoveryGeneration) fail();
         ids.add(recovery.batch.batchId);
     }
     return archive;
@@ -174,11 +177,12 @@ export async function captureOnlineLocalSession(
     browserCookies: () => string = () => document.cookie,
     online: () => boolean = () => navigator.onLine !== false,
 ): Promise<Scope> {
-    const { uid, fenceEpoch, healthConsentRevision: consentRevision } = { ...principal };
+    const { uid, fenceEpoch, healthConsentRevision: consentRevision, recoveryGeneration } = { ...principal };
     if (typeof uid !== 'string' || !uid || uid.length > 128 || uid.trim() !== uid) fail();
     const owner = userOwner(uid);
     positive.parse(fenceEpoch);
     generation.parse(consentRevision);
+    positive.parse(recoveryGeneration);
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const key = requireUnlockedLocalKey(owner);
     const current = () => {
@@ -190,7 +194,7 @@ export async function captureOnlineLocalSession(
     if (!online() || !current()) fail();
     const sessionWitness = await digest(fence.csrfToken);
     if (!current()) fail();
-    return Object.freeze({ owner, uid, sessionWitness, fenceEpoch, consentRevision,
+    return Object.freeze({ owner, uid, sessionWitness, fenceEpoch, consentRevision, recoveryGeneration,
         csrfToken: fence.csrfToken, current, online });
 }
 
@@ -223,6 +227,7 @@ export async function stageOnlineLocalSave(
     const batch = batchSchema.parse({
         batchId: Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join(''),
         sessionWitness: scope.sessionWitness, expectedRevision, expectedFenceEpoch: scope.fenceEpoch,
+        expectedRecoveryGeneration: scope.recoveryGeneration,
         consentRevision: scope.consentRevision, documents: changes.map(entry => ({
             path: entry.path, document: sealOnlineCloudDocument(accountKey, scope.uid, entry.path,
                 entry.business, expectedRevision + 1, scope.consentRevision),
@@ -248,11 +253,13 @@ function verifyResult(raw: unknown, pending: Pending, scope: Scope) {
     const batch = pending.batch;
     const sameSession = scope.sessionWitness === batch.sessionWitness;
     if (result.batchId !== batch.batchId || result.requestHash !== pending.requestHash
-        || result.sameSession !== sameSession || result.currentRevision < batch.expectedRevision) fail();
+        || result.sameSession !== sameSession || result.recoveryGeneration !== scope.recoveryGeneration
+        || result.currentRevision < batch.expectedRevision) fail();
     if (result.outcome === 'committed') {
         if (result.committedRevision !== batch.expectedRevision + 1
             || result.currentRevision < result.committedRevision) fail();
-    } else if ((result.outcome === 'retryable') !== (sameSession && result.currentRevision === batch.expectedRevision)) fail();
+    } else if ((result.outcome === 'retryable') !== (sameSession && scope.recoveryGeneration === batch.expectedRecoveryGeneration
+        && result.currentRevision === batch.expectedRevision)) fail();
     return result;
 }
 
@@ -330,10 +337,10 @@ async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, 
     const ciphertextByPath = new Map<string, z.infer<typeof sealed>>();
     for (let index = 0; index < 1024; index++) {
         checkOnline(scope);
-        const page = pageSchema.parse(await transport.page({ after, expectedRevision: revision }, scope.csrfToken));
+        const page = pageSchema.parse(await transport.page({ after, expectedRevision: revision, expectedRecoveryGeneration: scope.recoveryGeneration }, scope.csrfToken));
         checkCurrent(scope);
         if (page.uid !== scope.uid || page.consentRevision !== scope.consentRevision
-            || page.fenceEpoch !== scope.fenceEpoch || (revision !== null && page.revision !== revision)
+            || page.fenceEpoch !== scope.fenceEpoch || page.recoveryGeneration !== scope.recoveryGeneration || (revision !== null && page.revision !== revision)
             || (after !== null && page.documents.length === 0)
             || (page.complete ? page.nextAfter !== null
                 : page.documents.length !== 8 || page.nextAfter !== page.documents.at(-1)?.path)) fail();
@@ -371,7 +378,8 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         checkCurrent(scope);
         const before = raw === undefined ? undefined : parseArchive(raw, scope.owner);
         if (before && (before.consentRevision !== scope.consentRevision
-            || before.fenceEpoch > scope.fenceEpoch || before.revision >= Number.MAX_SAFE_INTEGER)) fail();
+            || before.fenceEpoch > scope.fenceEpoch || before.recoveryGeneration > scope.recoveryGeneration
+            || before.revision >= Number.MAX_SAFE_INTEGER)) fail();
         const pending = before?.pending;
         const recovery = [...(before?.recovery ?? [])];
         let proof: ReturnType<typeof verifyResult> | undefined;
@@ -402,6 +410,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             return parseArchive({
                 version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner: scope.owner,
                 sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch, consentRevision: scope.consentRevision,
+                recoveryGeneration: scope.recoveryGeneration,
                 revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
                 documents: snapshot.documents, ...(recovery.length ? { recovery } : {}),
             }, scope.owner);

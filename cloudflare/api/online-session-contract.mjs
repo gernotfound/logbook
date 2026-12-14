@@ -19,7 +19,7 @@ const envelope = z.strictObject({
 const inputSchema = z.strictObject({
   batchId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
   sessionWitness: z.string().regex(HASH),
-  expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1),
+  expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1), expectedRecoveryGeneration: int.min(1),
   expectedFenceEpoch: int.min(1), consentRevision: int.min(1),
   documents: z.array(z.strictObject({ path: z.string().max(32).regex(PATH), document: envelope })).min(1).max(8),
 });
@@ -51,7 +51,7 @@ export async function onlineBatchHash(batch) {
 
 const pageSchema = z.strictObject({
   after: z.string().max(32).regex(PATH).nullable(),
-  expectedRevision: int.nullable(),
+  expectedRevision: int.nullable(), expectedRecoveryGeneration: int.min(1),
 }).refine(value => (value.after === null) === (value.expectedRevision === null));
 
 export function parseOnlinePage(raw) {

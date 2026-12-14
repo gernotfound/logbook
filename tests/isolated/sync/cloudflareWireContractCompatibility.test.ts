@@ -94,7 +94,7 @@ describe('online session candidate browser codec and Worker DTO agree', () => {
     it('authenticates the same complete ciphertext and rejects mismatched revision or old writer metadata', () => {
         const business = { profile: { height: '177' } };
         const document = sealOnlineCloudDocument(accountKey, owner, '', business, 8, 1);
-        const batch = { batchId: 'online-wire-0001', sessionWitness: 'c'.repeat(64), expectedRevision: 7,
+        const batch = { batchId: 'online-wire-0001', sessionWitness: 'c'.repeat(64), expectedRevision: 7, expectedRecoveryGeneration: 2,
             expectedFenceEpoch: 5, consentRevision: 1, documents: [{ path: '', document }] };
         const parsed = parseOnlineBatch(batch);
         expect(JSON.stringify(parsed)).not.toContain('"height"');
