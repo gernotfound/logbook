@@ -69,6 +69,9 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
               Per gli account, i dati fitness supportati possono essere sincronizzati in forma cifrata,
               quando la connessione e le autorizzazioni lo consentono.
             </p>
+            <p>
+              La modalità ospite è utilizzabile anche senza connessione; le funzioni fitness con account richiedono invece una connessione e una sessione applicativa verificata. È consentita una sola sessione applicativa per account, utilizzabile in più schede dello stesso browser. Un nuovo accesso sostituisce la sessione precedente. Se perdi la connessione, l'accesso alle funzioni fitness dell'account e le nuove modifiche sono sospesi; le modifiche già salvate localmente in forma cifrata possono essere recuperate e sincronizzate dopo una nuova verifica, se ancora autorizzate.
+            </p>
           </Section>
 
           <Section title="4. Dati personali e consenso salute">
@@ -145,10 +148,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
           <Section title="9. Inattività e cancellazione dell'account">
             <p>
               Puoi richiedere la cancellazione dell'account separatamente dalla revoca del consenso
-              salute. Gli account cloud sono eliminati dopo <strong>12 mesi senza attività
-              autenticata rilevata online</strong>, senza email preventiva. L'uso esclusivamente
-              offline non aggiorna tale attività: anche in quel caso l'account cloud può scadere.
-              Puoi collegarti online o esportare i dati disponibili prima della scadenza.
+              salute. La cancellazione automatica dell'account può essere avviata dopo 12 mesi senza attività autenticata rilevata online, senza email preventiva. Se non è stata ancora registrata alcuna attività, il termine decorre dalla creazione verificata dell'account applicativo; altrimenti decorre dall'ultima attività registrata. Il solo accesso, la sincronizzazione automatica e l'uso in background non rinnovano il termine. Le interazioni effettive online possono aggiornare la data, con aggregazione temporale. Una sessione applicativa ancora valida impedisce l'avvio della cancellazione. Prima della scadenza puoi utilizzare le funzioni disponibili online o esportare i dati disponibili.
             </p>
             <p>
               Le copie già esportate e i dati su dispositivi che non si riconnettono non possono

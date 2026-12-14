@@ -82,3 +82,21 @@ void test('PWA navigation fallback excludes public documents and retired diagnos
   assert.ok(denylist.includes('RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST'), 'retired diagnostic must not fall through to the app shell');
   assert.match(sw, /createHandlerBoundToURL\('\/index\.html'\)/);
 });
+
+void test('public and in-app notices agree on account connectivity, sessions and inactivity', () => {
+  for (const document of [privacy, terms, appPrivacy, appTerms]) {
+    const normalized = document.replace(/\s+/g, ' ');
+    for (const phrase of ['La modalità ospite è utilizzabile anche senza connessione',
+      'le funzioni fitness con account richiedono invece una connessione e una sessione applicativa verificata',
+      'una sola sessione applicativa per account', 'Un nuovo accesso sostituisce la sessione precedente',
+      'creazione verificata dell\'account applicativo', 'ultima attività registrata',
+      'Il solo accesso, la sincronizzazione automatica e l\'uso in background non rinnovano il termine',
+      'Una sessione applicativa ancora valida impedisce l\'avvio della cancellazione']) {
+      assert.ok(normalized.includes(phrase), phrase);
+    }
+  }
+  for (const document of [privacy, appPrivacy]) {
+    assert.match(document, /Web Analytics è previsto solo per eventuali statistiche aggregate/);
+    assert.doesNotMatch(document, /Web Analytics (?:è utilizzato|fornisce)/);
+  }
+});

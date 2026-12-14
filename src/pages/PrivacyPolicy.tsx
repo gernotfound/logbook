@@ -50,6 +50,10 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               In modalità ospite, allenamenti, alimentazione, misurazioni, routine, bozze e preferenze sono conservati sul tuo dispositivo. Non sincronizziamo questi contenuti con un account cloud. Il caricamento dell'app può comunque comportare il trattamento di dati tecnici delle richieste di rete da parte del fornitore che ospita il sito, per erogazione e sicurezza.
             </p>
 
+            <p>
+              La modalità ospite è utilizzabile anche senza connessione; le funzioni fitness con account richiedono invece una connessione e una sessione applicativa verificata. È consentita una sola sessione applicativa per account, utilizzabile in più schede dello stesso browser. Un nuovo accesso sostituisce la sessione precedente. Se perdi la connessione, l'accesso alle funzioni fitness dell'account e le nuove modifiche sono sospesi; le modifiche già salvate localmente in forma cifrata possono essere recuperate e sincronizzate dopo una nuova verifica, se ancora autorizzate.
+            </p>
+
             <h3 style={h3Style}>Registrazione e accesso</h3>
             <p>
               Con un account trattiamo l'identificativo utente, l'indirizzo email, lo stato di verifica dell'email, i dati di sessione e i metadati necessari per autenticazione, protezione dagli abusi e gestione dell'account. Kinde gestisce credenziali, verifica dell'email e recupero dell'accesso.
@@ -68,7 +72,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
             <h3 style={h3Style}>Sicurezza e statistiche tecniche</h3>
             <p>
-              Cloudflare e Kinde possono trattare indirizzi IP, informazioni sulle richieste, eventi di autenticazione e registri tecnici per erogare e proteggere il servizio. Cloudflare Web Analytics è utilizzato per statistiche aggregate sul traffico e sulle prestazioni, senza profilazione individuale e senza inviare dati sanitari, contenuti dei diari o credenziali. Non utilizziamo Google Analytics 4. Non inviamo automaticamente a servizi esterni report degli errori dell'applicazione.
+              Cloudflare e Kinde possono trattare indirizzi IP, informazioni sulle richieste, eventi di autenticazione e registri tecnici per erogare e proteggere il servizio. Cloudflare Web Analytics è previsto solo per eventuali statistiche aggregate su traffico e prestazioni, ma non è attualmente attivato. Prima di attivarlo aggiorneremo le informazioni pertinenti; non vi invieremo dati sanitari, contenuti personali o credenziali. Non utilizziamo Google Analytics 4. Non inviamo automaticamente a servizi esterni report degli errori dell'applicazione.
             </p>
           </Section>
 
@@ -86,7 +90,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
           <Section title="Conservazione locale, cifratura ed esportazioni">
             <p>
-              TheLogBook utilizza IndexedDB e localStorage per funzionamento offline, dati e bozze locali, preferenze tecniche e continuità delle operazioni. I servizi di autenticazione utilizzano i dati di sessione e gli identificatori tecnici necessari a mantenere sicuro l'accesso. Le statistiche Web Analytics non richiedono cookie di tracciamento pubblicitario.
+              IndexedDB e localStorage sono utilizzati per il funzionamento offline della modalità ospite, per le bozze e le modifiche locali protette, le preferenze tecniche e la continuità delle operazioni. Per gli account, la presenza di copie locali non consente l'uso delle funzioni fitness senza connessione e verifica della sessione. I servizi di autenticazione utilizzano i dati di sessione e gli identificatori tecnici necessari a mantenere sicuro l'accesso.
             </p>
             <p>
               Gli archivi fitness locali e i contenuti sincronizzati sono protetti con cifratura. La protezione non costituisce cifratura end-to-end: componenti server autorizzati possono gestire le chiavi necessarie al funzionamento, al recupero e alla cancellazione. La cifratura non protegge da una compromissione del dispositivo o del profilo del browser. Le esportazioni JSON e CSV, se scaricate, sono file leggibili in chiaro e devono essere custodite dall'utente.
@@ -98,7 +102,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               I dati ospite restano sul dispositivo fino a quando li elimini tramite l'app o cancelli l'archivio del browser. Per gli account, i dati necessari all'accesso e i contenuti fitness autorizzati sono conservati finché il rapporto rimane attivo, salvo revoca, cancellazione o scadenza per inattività.
             </p>
             <p>
-              Gli account cloud sono eliminati dopo <strong style={{ color: 'var(--text-main)' }}>12 mesi senza attività autenticata rilevata online</strong>, senza un'email preventiva. L'utilizzo esclusivamente offline non aggiorna la data di attività sul server: in caso di prolungata assenza di connessione, l'account cloud può quindi essere cancellato anche se continui a usare l'app sul dispositivo. Prima della scadenza puoi accedere online o esportare i dati disponibili.
+              La cancellazione automatica dell'account può essere avviata dopo 12 mesi senza attività autenticata rilevata online, senza email preventiva. Se non è stata ancora registrata alcuna attività, il termine decorre dalla creazione verificata dell'account applicativo; altrimenti decorre dall'ultima attività registrata. Il solo accesso, la sincronizzazione automatica e l'uso in background non rinnovano il termine. Le interazioni effettive online possono aggiornare la data, con aggregazione temporale. Una sessione applicativa ancora valida impedisce l'avvio della cancellazione. Prima della scadenza puoi utilizzare le funzioni disponibili online o esportare i dati disponibili.
             </p>
             <p>
               Se revochi il consenso per i dati relativi alla salute, le funzioni fitness sono sospese immediatamente sul dispositivo. Per un account, la revoca comunicata al server avvia automaticamente la cancellazione dei dati fitness e delle relative chiavi cloud, senza richiedere un secondo consenso o una nuova domanda. L'identità di accesso rimane attiva, salvo richiesta di eliminazione dell'account o inattività. La cancellazione viene considerata completata solo dopo verifica del servizio.
@@ -117,7 +121,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           <Section title="Fornitori e trasferimenti internazionali">
             <p>Per il funzionamento di TheLogBook utilizziamo i seguenti fornitori:</p>
             <ul style={ulStyle}>
-              <li><strong style={{ color: 'var(--text-main)' }}>Cloudflare</strong> — distribuzione della PWA, API, protezione delle richieste, database D1 e statistiche Web Analytics. I database D1 sono vincolati all'Unione europea; questo non significa che l'intera rete Cloudflare o tutti i log siano trattati esclusivamente nell'UE.</li>
+              <li><strong style={{ color: 'var(--text-main)' }}>Cloudflare</strong> — distribuzione della PWA, API, protezione delle richieste, database D1 ed eventuale Web Analytics non attivo. I database D1 sono vincolati all'Unione europea; questo non significa che l'intera rete Cloudflare o tutti i log siano trattati esclusivamente nell'UE.</li>
               <li><strong style={{ color: 'var(--text-main)' }}>Kinde</strong> — registrazione, email/password, accesso con Google, sessioni, verifica dell'email e recupero dell'accesso. Kinde si avvale anche di <strong style={{ color: 'var(--text-main)' }}>Amazon Web Services (AWS)</strong>; per l'invio delle email di autenticazione il servizio Kinde può coinvolgere infrastrutture in Australia.</li>
               <li><strong style={{ color: 'var(--text-main)' }}>Google</strong> — accesso facoltativo con Google e servizio Gmail utilizzato per ricevere e gestire le comunicazioni indirizzate al contatto privacy. L'accesso con Google non comporta l'accesso alla casella Gmail dell'utente.</li>
             </ul>
