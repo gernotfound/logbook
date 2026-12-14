@@ -150,7 +150,7 @@
       "erasure-proof",
       "not-applicable",
       "retain-proof",
-      "Immutable manual or inactivity decision and receipt digest; an inactivity decision stores the effective inactivity reference (foreground marker or verified principal creation if no marker, candidate 0028), policy generation and calendar deadline without invented activity or reauthentication. The browser receipt cookie lasts up to 45 days from deletion start, but the server intent/hash is immutable without a matching 45-day pruning rule; legal purpose and retention remain open.",
+      "Immutable manual or inactivity decision and receipt digest; an inactivity decision stores the effective inactivity reference (foreground marker or verified principal creation if no marker, schema 0028), policy generation and calendar deadline without invented activity or reauthentication. The browser receipt cookie lasts up to 45 days from deletion start, but the server intent/hash is immutable without a matching 45-day pruning rule; legal purpose and retention remain open.",
       "Exact durable proof, independent deny and no fabricated reauth."
     ],
     "kinde_account_erasure_requests": [
