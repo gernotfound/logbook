@@ -30,7 +30,7 @@ import type { NutritionSubTab } from '../../types';
 import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
-export type KindeDiarySection = 'home' | 'training' | 'nutrition' | 'data';
+type KindeDiarySection = 'home' | 'training' | 'nutrition' | 'data';
 type Section = KindeDiarySection;
 const isSection = (value: unknown): value is Section =>
     value === 'home' || value === 'training' || value === 'nutrition' || value === 'data';
