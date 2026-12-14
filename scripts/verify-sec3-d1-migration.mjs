@@ -13,15 +13,16 @@ const APP_NEW = [
   ['0024_health_consent_generations.sql', '87c5d0dbe7d7fb8fff9f3c92c2d7ec93bc42c930c57a50dd9535d5fc1629c2a5'],
   ['0025_renewed_cloud_key_issuance.sql', APP_0025_SHA256],
   ['0026_stage_health_withdrawal.sql', '60d0bc83a352c52e32f156038550bafc8fa826848264fda59ec570e501fab7a0'],
+  ['0027_single_account_session.sql', '60f467b44972684bc8b0d7379ba462c55e4744f525fa00fcbd21060d8be9b9cd'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],
 ];
 const PHASES = Object.freeze({ before: [23, 5], recovery: [23, 6], app24: [24, 6],
-  after: [25, 6], 'before-withdrawal': [25, 6], release: [26, 6] });
+  after: [25, 6], 'before-withdrawal': [25, 6], 'before-single-session': [26, 6], release: [27, 6] });
 
 function isSec3Transition(phase) {
-  return phase !== 'release' && phase !== 'before-withdrawal';
+  return !['release', 'before-withdrawal', 'before-single-session'].includes(phase);
 }
 
 function list(target) {

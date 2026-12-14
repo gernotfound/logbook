@@ -73,6 +73,9 @@ void test('issuer creates 32-byte random session and host-only CSRF cookies afte
     const expectedSessionHash = await hashSessionSecret(a.session);
     assert.ok(rows.some(row => row.token_hash === expectedSessionHash));
     assert.equal(rows[0].auth_epoch, 1);
+    const active = rows.filter(row => row.revoked_at_ms === null);
+    assert.deepEqual(active.map(row => row.token_hash), [await hashSessionSecret(b.session)]);
+    assert.equal(rows.find(row => row.token_hash === expectedSessionHash).superseded_by_login, 1);
   } finally { sqlite.close(); }
 });
 
@@ -155,5 +158,39 @@ void test('newly issued cookie is valid only under current consent and epoch; CS
     assert.deepEqual((await active.json()).uid, 'verified-a');
     sqlite.exec("UPDATE auth_principals SET auth_epoch=2 WHERE uid='verified-a'");
     assert.equal((await call()).status, 401);
+  } finally { sqlite.close(); }
+});
+
+void test('concurrent verified logins leave one authorized session, without changing owner epoch', async () => {
+  const { db, sqlite } = fixture();
+  try {
+    sqlite.prepare('INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,?,?,?)')
+      .run('verified-b', 'active', Date.now() - 10000, 1);
+    const other = await issueVerifiedSession(db, 'verified-b');
+    const issued = await Promise.all(Array.from({ length: 5 }, () => issueVerifiedSession(db, 'verified-a')));
+    const env = {
+      DB: db, API_ORIGIN: ORIGIN,
+      API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    };
+    const status = async session => {
+      const t = tokens(session);
+      return (await gate.fetch(new Request('https://auth-gate.internal/__internal/authorize', {
+        method: 'POST', headers: {
+          origin: ORIGIN, 'x-original-route': '/v1/consent/status', 'x-original-method': 'POST',
+          cookie: '__Host-logbook_session=' + t.session,
+          'x-csrf-token': t.csrf,
+        },
+      }), env)).status;
+    };
+    const outcomes = await Promise.all(issued.map(status));
+    assert.deepEqual(outcomes.sort(), [200, 401, 401, 401, 401]);
+    assert.equal(await status(other), 200);
+    assert.deepEqual(sqlite.prepare('SELECT uid, COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NULL GROUP BY uid ORDER BY uid').all()
+      .map(row => [row.uid, row.n]), [['verified-a', 1], ['verified-b', 1]]);
+    assert.equal(sqlite.prepare('SELECT auth_epoch FROM auth_principals WHERE uid=?').get('verified-a').auth_epoch, 1);
+    const incumbent = sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE uid=? AND revoked_at_ms IS NULL').get('verified-a').token_hash;
+    const broken = { prepare: () => ({ bind: () => ({ first: async () => { throw Error('before insert'); } }) }) };
+    await assert.rejects(issueVerifiedSession(broken, 'verified-a'), SessionIssuanceError);
+    assert.equal(sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE uid=? AND revoked_at_ms IS NULL').get('verified-a').token_hash, incumbent);
   } finally { sqlite.close(); }
 });
