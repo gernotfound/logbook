@@ -215,3 +215,79 @@ test('real two-build PWA update protects an interrupted Kinde journal and confir
     await browser.close();
   }
 });
+
+// Deliberate compatibility boundary: the previous public writer produces the
+// sealed record with no network. Only the new public diary may drain it.
+test('recovers a journal written offline by the previous released account PWA after online-only upgrade', async () => {
+  test.setTimeout(120_000);
+  const previous = process.env.LOGBOOK_E2E_OFFLINE_RELEASE_URL;
+  const previousBridge = process.env.LOGBOOK_E2E_OFFLINE_RELEASE_BRIDGE;
+  const previousVersion = process.env.LOGBOOK_E2E_OFFLINE_RELEASE_VERSION;
+  if (!previous || !previousBridge || previousVersion !== '2.1035.0' || !next || !newBridge) {
+    throw new Error('The exact previous release and current build are mandatory');
+  }
+  const browser = await chromium.launch({ args: ['--ignore-certificate-errors'] });
+  try {
+    await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
+      await first.bringToFront();
+      const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+      await expect(nav).toBeVisible();
+      await expect.poll(() => first.evaluate(async () =>
+        (await navigator.serviceWorker.getRegistration())?.active?.state)).toBe('activated');
+      await first.reload();
+      await first.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+      await expect(nav).toBeVisible();
+      await closeKindeAccountArchive(first);
+      await first.addScriptTag({ type: 'module', url: new URL(previousBridge, first.url()).href });
+      await first.waitForFunction(() => Boolean(window.kindePwaBridge));
+      await openKindeWithDeadline(first);
+      expect(await first.evaluate(() => window.kindePwaBridge!.version)).toBe(previousVersion);
+      await first.context().setOffline(true);
+      await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+      expect(await first.evaluate(() => window.kindePwaBridge!.submit({
+        type: 'profile.patch', patch: { height: '187' },
+      }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
+      const pending = await readKindeSealedArchive(first);
+      expect(pending).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+      expect(firstCommitStatuses).toEqual([]);
+      expect(receipts()).toBe(0);
+      expect(await first.evaluate(() => window.kindePwaBridge!.verifyReload())).toBe(true);
+      switchPwaBuild();
+      await first.context().setOffline(false);
+      await first.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (!registration) throw new Error('Previous release worker missing');
+        await registration.update();
+      });
+      await expect.poll(() => first.evaluate(async () =>
+        (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
+      await expect(first.getByRole('button', { name: 'Aggiorna applicazione', exact: true })).toBeVisible();
+      expect(await readKindeSealedArchive(first)).toBe(pending);
+      expect(receipts()).toBe(0);
+      allowFirstCommit();
+      await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
+      await expect.poll(() => first.evaluate(() => window.kindePwaBridge === undefined)).toBe(true);
+      await expect(nav).toBeVisible();
+      await openKindeAccountArchive(first, 'data', 'Biometria');
+      await expect(first.getByLabel(/^Altezza/)).toHaveValue('187');
+      expect(firstCommitStatuses).toEqual([200]);
+      expect(receipts()).toBe(1);
+      await closeKindeAccountArchive(first);
+      await first.addScriptTag({ type: 'module', url: new URL(newBridge, first.url()).href });
+      await first.waitForFunction(() => Boolean(window.kindePwaBridge));
+      await openKindeWithDeadline(first);
+      expect(await first.evaluate(() => window.kindePwaBridge!.version)).toBe(process.env.LOGBOOK_E2E_NEXT_VERSION);
+      expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.data.profile?.height)).toBe('187');
+      const recovered = await readKindeSealedArchive(first);
+      await first.context().setOffline(true);
+      await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
+      await expect(first.evaluate(() => window.kindePwaBridge!.submit({
+        type: 'profile.patch', patch: { height: '199' },
+      }))).rejects.toThrow();
+      expect(await readKindeSealedArchive(first)).toBe(recovered);
+      expect(receipts()).toBe(1);
+      await first.evaluate(() => window.kindePwaBridge!.close());
+      await first.context().setOffline(false);
+    }, { pwaBuilds: { previous, next }, initialConsent: true });
+  } finally { await browser.close(); }
+});
