@@ -1,6 +1,9 @@
 import { earliestKindeInactivityErasureAt } from './kinde-inactivity-time.mjs';
 
-/** @typedef {{generation: number, lastRecordedAtMs: number, eligibleAtMs: number}} InactivityEvidence */
+/** The historical lastRecordedAtMs field is the effective reference: latest
+ * activity, or verified creation when no marker exists. Receipt v2 and its
+ * conservative UTC deadline are unchanged for existing decisions.
+ * @typedef {{generation: number, lastRecordedAtMs: number, eligibleAtMs: number}} InactivityEvidence */
 /** @typedef {{uid: string, authEpoch: number, receiptHash: string, authenticatedAtMs: number | null, confirmedAtMs: number, inactivity?: InactivityEvidence}} ErasureIntent */
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
