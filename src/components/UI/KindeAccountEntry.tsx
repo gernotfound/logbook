@@ -282,12 +282,26 @@ function KindeAccountEntryView({
     };
     const managementPanels = <>{replicaRegistry()}{accountDeletion}{management.privacy}{restorePanel}</>;
 
+    // Only direct trusted input, never a scroll/focus event that the
+    // application itself can cause. No key, position or content is sent;
+    // the existing per-session reporter coalesces frequent input.
     return (
         <main id="auth-kinde-entry"
             onClickCapture={candidateEnabled && candidateActivityEnabled ? event => {
-                // Keyboard activation also produces a click. Never inspect the
-                // clicked content or treat focus/network availability as use.
                 if (event.isTrusted) void session.reportInteraction();
+            } : undefined}
+            onKeyDownCapture={candidateEnabled && candidateActivityEnabled ? event => {
+                if (event.isTrusted && !event.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
+                    void session.reportInteraction();
+                }
+            } : undefined}
+            onWheelCapture={candidateEnabled && candidateActivityEnabled ? event => {
+                if (event.isTrusted && (event.deltaX !== 0 || event.deltaY !== 0 || event.deltaZ !== 0)) {
+                    void session.reportInteraction();
+                }
+            } : undefined}
+            onTouchMoveCapture={candidateEnabled && candidateActivityEnabled ? event => {
+                if (event.isTrusted && event.touches.length > 0) void session.reportInteraction();
             } : undefined}
             className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}

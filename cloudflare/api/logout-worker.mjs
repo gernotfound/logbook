@@ -6,7 +6,7 @@ import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 const INTERNAL = 'https://auth-gate.internal/__internal/authorize';
 const HASH = /^[a-f0-9]{64}$/;
 
-function json(body, status, clear = false) {
+function json(body, status) {
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -14,10 +14,6 @@ function json(body, status, clear = false) {
     'Referrer-Policy': 'no-referrer',
     'X-Robots-Tag': 'noindex, nofollow',
   });
-  if (clear) {
-    headers.append('Set-Cookie', '__Host-logbook_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
-    headers.append('Set-Cookie', '__Host-logbook_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0');
-  }
   return new Response(JSON.stringify(body), { status, headers });
 }
 
@@ -108,7 +104,10 @@ export default {
         revoked = observed === 'revoked';
       }
       if (!revoked) return json({ error: 'unavailable-or-conflict' }, 503);
-      return json({ status: 'signed-out' }, 200, true);
+      // A late HTTP response must not erase a replacement login's cookies.
+      // Revocation above is authoritative; the inert cookies expire normally
+      // or are replaced by the next verified login.
+      return json({ status: 'signed-out' }, 200);
     } catch {
       return json({ error: 'unavailable' }, 503);
     }

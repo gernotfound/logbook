@@ -72,6 +72,7 @@ export async function withKindeHostedPwa<T>(
         activityMarkers: () => number;
         finishHealthErasure: () => Promise<void>;
         holdNextForegroundAccess: () => { observed: () => boolean; release: () => void };
+        holdNextLogoutReply: () => { observed: () => boolean; release: () => void };
     }) => Promise<T>,
     { guestTransfer = false, authGateBudget }: { guestTransfer?: boolean; authGateBudget?: number } = {},
 ): Promise<T> {
@@ -98,6 +99,7 @@ export async function withKindeHostedPwa<T>(
     const contexts: BrowserContext[] = [];
     const oauthStatuses: OAuthStatus[] = [];
     let foregroundAccess: { entered: boolean; wait: Promise<void>; release: () => void } | undefined;
+    let logoutReply: typeof foregroundAccess;
     type TlsFixture = Awaited<ReturnType<typeof startHttpsFixture>>;
     let server: TlsFixture | undefined;
     let issuerServer: TlsFixture | undefined;
@@ -168,6 +170,13 @@ export async function withKindeHostedPwa<T>(
                 KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
                 D1_API: { fetch: (request: Request) => api.fetch(request, apiEnv) },
             });
+            // Hold the real response after D1 revoked the old session, but
+            // before the browser can apply its headers.
+            if (url.pathname === '/api/auth/logout' && logoutReply && !logoutReply.entered) {
+                const probe = logoutReply;
+                probe.entered = true;
+                await probe.wait;
+            }
             const route = url.pathname === START ? 'start'
                 : url.pathname === CALLBACK ? 'callback' : url.pathname === registerPath ? 'register' : null;
             if (route) oauthStatuses.push({ route, status: response.status });
@@ -235,6 +244,17 @@ export async function withKindeHostedPwa<T>(
                 foregroundAccess = probe;
                 return { observed: () => probe.entered, release: probe.release };
             },
+            holdNextLogoutReply: () => {
+                if (logoutReply) throw new Error('A logout reply is already held');
+                let resume!: () => void;
+                const wait = new Promise<void>(resolve => { resume = resolve; });
+                const probe = { entered: false, wait, release: () => {
+                    if (logoutReply === probe) logoutReply = undefined;
+                    resume();
+                } };
+                logoutReply = probe;
+                return { observed: () => probe.entered, release: probe.release };
+            },
             activeReplicaCount: () => {
                 const row = provider.sqlite.prepare("SELECT COUNT(*) AS count FROM sync_replicas WHERE status='active'").get();
                 if (typeof row?.count !== 'number') throw new Error('D1 active replica count unavailable');
@@ -270,6 +290,7 @@ export async function withKindeHostedPwa<T>(
         });
     } finally {
         foregroundAccess?.release();
+        logoutReply?.release();
         try { await proxy?.close(); }
         finally {
             try { await Promise.all(contexts.map(context => context.close())); }
