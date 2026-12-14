@@ -54,6 +54,7 @@ function browser(
     session: { cookies: string; csrf: string },
     fixture: Awaited<ReturnType<typeof createCloudKeyHttpFixture>>,
 ) {
+    let credential = session;
     const storage = createLocalStorage();
     const commits: { body: unknown; status: number }[] = [];
     const requests: string[] = [];
@@ -65,7 +66,7 @@ function browser(
         const headers = new Headers(init?.headers);
         headers.set('origin', ORIGIN);
         headers.set('sec-fetch-site', 'same-origin');
-        headers.set('cookie', session.cookies);
+        headers.set('cookie', credential.cookies);
         const commit = path === '/v1/sync/commit';
         const response = commit && quotaExhausted
             ? Response.json({ error: 'unavailable' }, { status: 429 })
@@ -83,8 +84,13 @@ function browser(
             browserStorage.profile = profile;
             vi.stubGlobal('localStorage', storage);
         },
+        async reauthenticate() {
+            const [cookie, csrf] = (await issueVerifiedSession(fixture.db, uid)).setCookies
+                .map((value: string) => value.split(';')[0]);
+            credential = { cookies: cookie + '; ' + csrf, csrf: csrf.split('=')[1] };
+        },
         open: () => openKindeCandidateFitnessRealm({
-            expected, send, browserCookies: () => '__Host-logbook_csrf=' + session.csrf,
+            expected, send, browserCookies: () => '__Host-logbook_csrf=' + credential.csrf,
             stillCurrent: () => browserStorage.profile === profile,
         }),
         setQuotaExhausted: (value: boolean) => { quotaExhausted = value; },
@@ -111,12 +117,11 @@ it('rebases a quota-blocked Kinde edit over a second device commit and acknowled
     const fixture = await createCloudKeyHttpFixture([uid]);
     try {
         await fixture.consent(uid);
-        const [sessionCookie, csrfCookie] = (await issueVerifiedSession(fixture.db, uid)).setCookies
-            .map((value: string) => value.split(';')[0]);
-        const a = browser('a', fixture.sessions.get(uid), fixture);
-        const b = browser('b', { cookies: `${sessionCookie}; ${csrfCookie}`, csrf: csrfCookie.split('=')[1] }, fixture);
-        // Switch between surviving local profiles only at settled use-case
-        // boundaries. Both independent sessions and replicas use the same SQL.
+        const session = fixture.sessions.get(uid);
+        const a = browser('a', session, fixture);
+        const b = browser('b', session, fixture);
+        // Independent local replica histories under one valid credential isolate
+        // the journal protocol; hosted OAuth tests cover session replacement.
         b.select();
         const realmB = await b.open();
         a.select();
@@ -182,16 +187,14 @@ it('recovers offline encrypted edits after a cold restart and a second-device co
     const fixture = await createCloudKeyHttpFixture([uid]);
     try {
         await fixture.consent(uid);
-        const [sessionCookie, csrfCookie] = (await issueVerifiedSession(fixture.db, uid)).setCookies
-            .map((value: string) => value.split(';')[0]);
-        const a = browser('offline-a', fixture.sessions.get(uid), fixture);
-        const b = browser('online-b', {
-            cookies: sessionCookie + '; ' + csrfCookie, csrf: csrfCookie.split('=')[1],
-        }, fixture);
+        const session = fixture.sessions.get(uid);
+        const a = browser('offline-a', session, fixture);
+        const b = browser('online-b', session, fixture);
 
         b.select();
-        const realmB = await b.open();
+        let realmB = await b.open();
         a.select();
+        await a.reauthenticate();
         const realmA = await a.open();
         const networkBefore = a.requests.length;
         connectivity.online = false;
@@ -222,11 +225,18 @@ it('recovers offline encrypted edits after a cold restart and a second-device co
 
         connectivity.online = true;
         b.select();
+        realmB.close();
+        await b.reauthenticate();
+        realmB = await b.open();
         expect(await realmB.submit({ type: 'profile.patch', patch: { neck: '37' } }))
             .toEqual({ kind: 'cloud-acknowledged', operations: 1 });
         expect(fixture.count('sync_receipts', uid)).toBe(1);
 
         a.select();
+        await expect(a.open()).rejects.toThrow();
+        expect(await get<string>('logbook:v2:' + owner)).toBe(sealedBeforeRestart);
+        expect(a.commits).toHaveLength(0);
+        await a.reauthenticate();
         const recoveredRealmA = await a.open();
         expect(recoveredRealmA.snapshot()?.data.profile).toMatchObject({ height: '184', neck: '37' });
         expect((await readSealedArchive())?.pending).toEqual([]);
@@ -238,6 +248,9 @@ it('recovers offline encrypted edits after a cold restart and a second-device co
         expect((await recoveredRealmA.refresh()).data.profile).toMatchObject({ height: '184', neck: '37' });
         expect(a.commits).toHaveLength(1);
         b.select();
+        realmB.close();
+        await b.reauthenticate();
+        realmB = await b.open();
         expect((await realmB.refresh()).data.profile).toMatchObject({ height: '184', neck: '37' });
         expect(fixture.count('sync_receipts', uid)).toBe(2);
     } finally {

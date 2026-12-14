@@ -15,6 +15,7 @@ export const snapshot: KindeCandidateFitnessSnapshot = {
 };
 export const confirmed = (generation = 1) => ({
     view: { phase: 'consent-confirmed', generation, principal },
+    recheckSessionDenial: vi.fn(async () => false),
 }) as unknown as ReturnType<typeof useKindeAccountSession>;
 export const signedOut = () => ({
     view: { phase: 'signed-out', generation: 2 },

@@ -248,7 +248,7 @@ void test('A→B→A logins preserve owner identity but never reuse B consent, C
     assert.equal((await f.handler(f.post(LOGOUT, b.cookie, a2.csrf), f.env)).status, 403);
     assert.equal((await f.handler(f.post(LOGOUT, b.cookie, b.csrf), f.env)).status, 200);
     assert.equal((await f.handler(f.post(SESSION, b.cookie), f.env)).status, 401);
-    assert.equal((await f.handler(f.post(SESSION, a1.cookie), f.env)).status, 200);
+    assert.equal((await f.handler(f.post(SESSION, a1.cookie), f.env)).status, 401);
     assert.equal((await f.handler(f.post(SESSION, a2.cookie), f.env)).status, 200);
 
     // An epoch change invalidates every old cookie for A, not B's principal.
@@ -260,17 +260,11 @@ void test('A→B→A logins preserve owner identity but never reuse B consent, C
   } finally { f.close(); }
 });
 
-void test('two OAuth-issued sessions share owner-scoped D1 data with independent replicas across logout', async () => {
+void test('successive OAuth sessions share owner-scoped D1 data while fencing the superseded session', async () => {
   const f = await fixture();
   try {
     const first = await f.login();
-    const second = await f.login();
     const firstSession = await (await f.handler(f.post(SESSION, first.cookie), f.env)).json();
-    const secondSession = await (await f.handler(f.post(SESSION, second.cookie), f.env)).json();
-    assert.equal(firstSession.uid, secondSession.uid);
-    assert.notEqual(first.cookie, second.cookie);
-    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 1);
-    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 2);
 
     const gateway = {
       APP_ORIGIN: ORIGIN,
@@ -288,17 +282,12 @@ void test('two OAuth-issued sessions share owner-scoped D1 data with independent
       }), gateway);
       return { status: response.status, body: await response.json() };
     };
-    assert.equal((await send(second, '/v1/sync/control', {})).status, 401);
+    assert.equal((await send(first, '/v1/sync/control', {})).status, 401);
     assert.equal((await send(first, '/v1/consent/initial', acceptance)).status, 200);
-    assert.equal((await send(second, '/v1/sync/control', {})).status, 200);
 
-    // The two independently issued sessions recover the same owner ADK;
-    // neither client supplies a UID or receives permission before consent.
+    // The replacement session must recover the same owner ADK.
     const keyA = await send(first, '/v1/cloud-key/sync');
-    const keyB = await send(second, '/v1/cloud-key/sync');
     assert.equal(keyA.status, 200);
-    assert.equal(keyB.status, 200);
-    assert.equal(keyA.body.key, keyB.body.key);
 
     const replica = { slot: 's00', replicaId: 'oauth-owner-device-a-0001', generation: 1 };
     const claimA = {
@@ -328,6 +317,17 @@ void test('two OAuth-issued sessions share owner-scoped D1 data with independent
     assert.equal(committed.body.revision, 2);
     assert.equal(committed.body.replayed, false);
 
+    assert.equal((await send(first, '/v1/sync/commit', commit)).body.replayed, true);
+    const second = await f.login();
+    const secondSession = await (await f.handler(f.post(SESSION, second.cookie), f.env)).json();
+    assert.equal(firstSession.uid, secondSession.uid);
+    assert.notEqual(first.cookie, second.cookie);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NULL').get().n, 1);
+    assert.equal((await f.handler(f.post(SESSION, first.cookie), f.env)).status, 401);
+    const keyB = await send(second, '/v1/cloud-key/sync');
+    assert.equal(keyB.status, 200);
+    assert.equal(keyA.body.key, keyB.body.key);
     const observed = await send(second, '/v1/sync/read', { paths: [''] });
     assert.deepEqual(observed, { status: 200, body: {
       revision: 2, fenceEpoch: 1, consentRevision: 1,
@@ -341,12 +341,12 @@ void test('two OAuth-issued sessions share owner-scoped D1 data with independent
     });
     assert.equal(claimB.status, 200);
     assert.equal(claimB.body.replica.slot, 's01');
-    assert.equal((await send(first, '/v1/sync/commit', commit)).body.replayed, true);
+    assert.equal((await send(first, '/v1/sync/commit', commit)).status, 401);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_receipts').get().n, 1);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_documents').get().n, 1);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replicas').get().n, 2);
 
-    assert.equal((await f.handler(f.post(LOGOUT, first.cookie, first.csrf), f.env)).status, 200);
+    assert.equal((await f.handler(f.post(LOGOUT, first.cookie, first.csrf), f.env)).status, 401);
     assert.equal((await send(first, '/v1/sync/read', { paths: [''] })).status, 401);
     const secondDocument = {
       ...document,
@@ -563,7 +563,7 @@ void test('OAuth guest witness status verifies original intent, current session 
     assert.equal((await ask('malformed')).status, 400);
     const next = await f.login();
     assert.equal((await ask(id, next.cookie, next.csrf)).status, 409);
-    assert.equal((await ask(id)).status, 200);
+    assert.equal((await ask(id)).status, 401);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_documents').get().n, 0);
   } finally { f.close(); }
 });

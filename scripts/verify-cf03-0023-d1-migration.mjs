@@ -84,7 +84,7 @@ export function verifyGuestRegistrationRecoverySnapshot(snapshot, phase, histori
     providerWrites: 0 };
 }
 
-export async function inspectGuestRegistrationRecoveryProduction({ phase, account, token, request = fetch }) {
+async function inspectGuestRegistrationRecoveryProduction({ phase, account, token, request = fetch }) {
   verifyGuestRegistrationRecoverySource();
   const snapshot = await readCf06Inventory({ account, token, request });
   return verifyGuestRegistrationRecoverySnapshot(snapshot, phase);

@@ -232,6 +232,7 @@ export async function withKindeReplicaDevices<T>(
         firstCommitStatuses: number[]; allowFirstCommit: () => void;
         beforeFirstDocumentRead: (action: () => Promise<void>) => void;
         renewFirstSession: () => Promise<void>;
+        renewSecondSession: () => Promise<void>;
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
         switchPwaBuild: () => void;
@@ -299,11 +300,11 @@ export async function withKindeReplicaDevices<T>(
 
     try {
         if (initialConsent) await fixture.consent(uid);
-        const firstCookies: string[] = (await issueVerifiedSession(fixture.db, uid)).setCookies;
-        const secondCookies: string[] = (await issueVerifiedSession(fixture.db, uid)).setCookies;
-        const firstSession = firstCookies[0].split(';')[0];
-        const firstSessions = new Set([firstSession]);
-        const sessions = new Map([['first', firstCookies], ['second', secondCookies]]);
+        // Protocol tests exercise independent local replicas using a shared valid
+        // credential. Separate OAuth logins and their revocation are tested by
+        // the hosted PWA fixture; the real authorization gate is never bypassed.
+        let sharedCookies: string[] = (await issueVerifiedSession(fixture.db, uid)).setCookies;
+        const sessions = new Map([['first', sharedCookies], ['second', sharedCookies]]);
         // Use Set-Cookie over actual loopback TLS so WebKit and Chromium apply
         // their own host-only Secure/HttpOnly rules. The synthetic sign-in is
         // invoked once per profile and never runs during archive recovery.
@@ -355,8 +356,8 @@ export async function withKindeReplicaDevices<T>(
             let body = '';
             incoming.setEncoding('utf8');
             for await (const chunk of incoming) body += chunk;
-            const browserCookies = (headers.get('cookie') ?? '').split('; ');
-            const isFirst = browserCookies.some(cookie => firstSessions.has(cookie));
+            const isFirst = headers.get('x-logbook-fixture-profile') === 'first';
+            headers.delete('x-logbook-fixture-profile');
             if (isFirst && url.pathname === '/v1/sync/read') {
                 // Interleave only the first profile's reads. The callback can
                 // complete a real commit from the second profile meanwhile.
@@ -377,7 +378,8 @@ export async function withKindeReplicaDevices<T>(
             outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(bytes);
         });
         async function createDevice(device: string) {
-            const context = await browser.newContext({ serviceWorkers: pwaBuilds ? 'allow' : 'block', ignoreHTTPSErrors: true });
+            const context = await browser.newContext({ serviceWorkers: pwaBuilds ? 'allow' : 'block', ignoreHTTPSErrors: true,
+                extraHTTPHeaders: { 'x-logbook-fixture-profile': device === 'first' ? 'first' : 'other' } });
             contexts.push(context);
             await context.route('**/*', route => new URL(route.request().url()).origin === listening.origin
                 ? route.continue() : route.abort('blockedbyclient'));
@@ -394,6 +396,17 @@ export async function withKindeReplicaDevices<T>(
             await loadKindeReplica(second);
             if (!planningUi) await loadKindeReplica(first, { loseCommitAndReceiptReadback });
         }
+        async function renewSession(page: Page) {
+            const label = `renewed-${sessions.size}`;
+            sharedCookies = (await issueVerifiedSession(fixture.db, uid)).setCookies;
+            sessions.set(label, sharedCookies);
+            const before = await page.evaluate(() => document.cookie);
+            await page.evaluate(async path => {
+                await fetch(path, { credentials: 'same-origin', redirect: 'manual' });
+            }, `/session/${label}`);
+            const after = await page.evaluate(() => document.cookie);
+            if (before === after) throw new Error('The browser did not adopt the new Kinde session cookie');
+        }
         return await run({
             first, second, receipts, firstCommitStatuses,
             switchPwaBuild: () => {
@@ -402,22 +415,11 @@ export async function withKindeReplicaDevices<T>(
             },
             allowFirstCommit: () => { refuseFirstCommit = false; },
             beforeFirstDocumentRead: action => { beforeFirstReads.push(action); },
-            renewFirstSession: async () => {
-                const label = `renewed-first-${sessions.size}`;
-                const cookies = (await issueVerifiedSession(fixture.db, uid)).setCookies;
-                sessions.set(label, cookies);
-                firstSessions.add(cookies[0].split(';')[0]);
-                const before = await first.evaluate(() => document.cookie);
-                await first.evaluate(async path => {
-                    await fetch(path, { credentials: 'same-origin', redirect: 'manual' });
-                }, `/session/${label}`);
-                const after = await first.evaluate(() => document.cookie);
-                if (before === after) throw new Error('The browser did not adopt the new Kinde session cookie');
-            },
+            renewFirstSession: () => renewSession(first),
+            renewSecondSession: () => renewSession(second),
             additionalDevice: async () => {
                 const label = `additional-${sessions.size}`;
-                const cookies = (await issueVerifiedSession(fixture.db, uid)).setCookies;
-                sessions.set(label, cookies);
+                sessions.set(label, sharedCookies);
                 return createDevice(label);
             },
             replicaCount: () => countRows('sync_replicas'),

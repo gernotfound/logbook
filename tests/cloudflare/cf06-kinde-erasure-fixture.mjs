@@ -55,7 +55,9 @@ export async function deletionAttemptFixture(t) {
   const sessionHash = 'b'.repeat(64);
   const alternateSession = 'a'.repeat(64);
   const createSession = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
-  for (const hash of [sessionHash, alternateSession]) {
+  // Retain the old credential for negative proof and bounded erasure tests.
+  // The attempt must be bound to the last-issued, still-authorized session.
+  for (const hash of [alternateSession, sessionHash]) {
     createSession.run(hash, identity.uid, 'c'.repeat(64), issuedAt, issuedAt + 30_000, issuedAt + 60_000);
   }
   const attempt = {

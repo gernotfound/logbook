@@ -13,15 +13,16 @@ const APP_NEW = [
   ['0024_health_consent_generations.sql', '87c5d0dbe7d7fb8fff9f3c92c2d7ec93bc42c930c57a50dd9535d5fc1629c2a5'],
   ['0025_renewed_cloud_key_issuance.sql', APP_0025_SHA256],
   ['0026_stage_health_withdrawal.sql', '60d0bc83a352c52e32f156038550bafc8fa826848264fda59ec570e501fab7a0'],
+  ['0027_single_account_session.sql', '60f467b44972684bc8b0d7379ba462c55e4744f525fa00fcbd21060d8be9b9cd'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],
 ];
 const PHASES = Object.freeze({ before: [23, 5], recovery: [23, 6], app24: [24, 6],
-  after: [25, 6], 'before-withdrawal': [25, 6], release: [26, 6] });
+  after: [25, 6], 'before-withdrawal': [25, 6], 'before-single-session': [26, 6], 'after-single-session': [27, 6], release: [27, 6] });
 
 function isSec3Transition(phase) {
-  return phase !== 'release' && phase !== 'before-withdrawal';
+  return !['release', 'before-withdrawal', 'before-single-session', 'after-single-session'].includes(phase);
 }
 
 function list(target) {
@@ -110,6 +111,10 @@ export function verifySec3MigrationSnapshot(snapshot, phase) {
     assertEmpty(snapshot.app.counts, APP_EMPTY);
     assertEmpty(snapshot.recovery.counts, recoveryTables(phase));
   }
+  if (phase === 'after-single-session') {
+    assert.deepEqual(snapshot.app.duplicateOwners, [{ duplicateOwners: 0 }],
+      'more than one unrevoked application session per account');
+  }
   // The later withdrawal preflight and release do not assume empty data.
   // The separate signed Recovery gate attests live generation and bindings.
   return { phase, app, recovery, providerWrites: 0 };
@@ -150,6 +155,10 @@ export async function inspectSec3Migration({ phase, account, token, request = fe
   const controlSql = 'SELECT mode, generation FROM recovery_control WHERE singleton = 1';
   const before = isSec3Transition(phase) ? await read(TARGETS.recovery, '/query', controlSql) : null;
   const app = await inventory(TARGETS.app, APP_EMPTY);
+  if (phase === 'after-single-session') {
+    app.duplicateOwners = await read(TARGETS.app, '/query',
+      'SELECT COUNT(*) AS duplicateOwners FROM (SELECT uid FROM auth_sessions WHERE revoked_at_ms IS NULL GROUP BY uid HAVING COUNT(*) > 1)');
+  }
   const recovery = await inventory(TARGETS.recovery, recoveryTables(phase));
   recovery.control = isSec3Transition(phase) ? await read(TARGETS.recovery, '/query', controlSql) : null;
   assert.deepEqual(recovery.control, before, 'Recovery control changed during readback');

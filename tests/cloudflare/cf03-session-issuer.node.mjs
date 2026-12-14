@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
 import { test } from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { issueVerifiedSession, SessionIssuanceError } from '../../cloudflare/auth/session-issuer.mjs';
 import gate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
@@ -73,6 +74,9 @@ void test('issuer creates 32-byte random session and host-only CSRF cookies afte
     const expectedSessionHash = await hashSessionSecret(a.session);
     assert.ok(rows.some(row => row.token_hash === expectedSessionHash));
     assert.equal(rows[0].auth_epoch, 1);
+    const active = rows.filter(row => row.revoked_at_ms === null);
+    assert.deepEqual(active.map(row => row.token_hash), [await hashSessionSecret(b.session)]);
+    assert.equal(rows.find(row => row.token_hash === expectedSessionHash).superseded_by_login, 1);
   } finally { sqlite.close(); }
 });
 
@@ -155,5 +159,106 @@ void test('newly issued cookie is valid only under current consent and epoch; CS
     assert.deepEqual((await active.json()).uid, 'verified-a');
     sqlite.exec("UPDATE auth_principals SET auth_epoch=2 WHERE uid='verified-a'");
     assert.equal((await call()).status, 401);
+  } finally { sqlite.close(); }
+});
+
+void test('concurrent verified logins leave one authorized session, without changing owner epoch', async () => {
+  const { db, sqlite } = fixture();
+  try {
+    sqlite.prepare('INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,?,?,?)')
+      .run('verified-b', 'active', Date.now() - 10000, 1);
+    const other = await issueVerifiedSession(db, 'verified-b');
+    const issued = await Promise.all(Array.from({ length: 5 }, () => issueVerifiedSession(db, 'verified-a')));
+    const env = {
+      DB: db, API_ORIGIN: ORIGIN,
+      API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    };
+    const status = async session => {
+      const t = tokens(session);
+      return (await gate.fetch(new Request('https://auth-gate.internal/__internal/authorize', {
+        method: 'POST', headers: {
+          origin: ORIGIN, 'x-original-route': '/v1/consent/status', 'x-original-method': 'POST',
+          cookie: '__Host-logbook_session=' + t.session,
+          'x-csrf-token': t.csrf,
+        },
+      }), env)).status;
+    };
+    const outcomes = await Promise.all(issued.map(status));
+    assert.deepEqual(outcomes.sort(), [200, 401, 401, 401, 401]);
+    assert.equal(await status(other), 200);
+    assert.deepEqual(sqlite.prepare('SELECT uid, COUNT(*) AS n FROM auth_sessions WHERE revoked_at_ms IS NULL GROUP BY uid ORDER BY uid').all()
+      .map(row => [row.uid, row.n]), [['verified-a', 1], ['verified-b', 1]]);
+    assert.equal(sqlite.prepare('SELECT auth_epoch FROM auth_principals WHERE uid=?').get('verified-a').auth_epoch, 1);
+    const incumbent = sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE uid=? AND revoked_at_ms IS NULL').get('verified-a').token_hash;
+    const broken = { prepare: () => ({ bind: () => ({ first: async () => { throw Error('before insert'); } }) }) };
+    await assert.rejects(issueVerifiedSession(broken, 'verified-a'), SessionIssuanceError);
+    assert.equal(sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE uid=? AND revoked_at_ms IS NULL').get('verified-a').token_hash, incumbent);
+  } finally { sqlite.close(); }
+});
+
+void test('0027 keeps the newest valid session deterministically without deleting history', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys=ON');
+  try {
+    const directory = new URL('../../cloudflare/api/migrations/', import.meta.url);
+    const names = readdirSync(directory).filter(name => /^\d{4}_.+\.sql$/.test(name)).sort();
+    const migration = '0027_single_account_session.sql';
+    for (const name of names.filter(name => name < migration)) {
+      sqlite.exec(readFileSync(new URL(name, directory), 'utf8'));
+    }
+    const now = Date.now();
+    for (const uid of ['owner-a', 'owner-b']) {
+      sqlite.prepare('INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?, ?, ?, 1)')
+        .run(uid, 'active', now - 100000);
+    }
+    const insert = sqlite.prepare(`INSERT INTO auth_sessions
+      (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms)
+      VALUES (?,?,1,?,?,?,?,?)`);
+    const add = (letter, uid, issued, expiry, revoked = null) =>
+      insert.run(letter.repeat(64), uid, letter.repeat(64), issued, expiry, expiry + 10000, revoked);
+    add('a', 'owner-a', now - 5000, now + 600000);
+    add('b', 'owner-a', now - 1000, now + 600000);
+    add('c', 'owner-a', now - 1000, now + 600000);
+    add('d', 'owner-a', now - 800, now - 500);
+    add('e', 'owner-a', now - 700, now + 600000, now - 600);
+    add('f', 'owner-b', now - 5000, now + 600000);
+    sqlite.exec(readFileSync(new URL(migration, directory), 'utf8'));
+    const rows = sqlite.prepare('SELECT * FROM auth_sessions ORDER BY token_hash').all();
+    assert.equal(rows.length, 6);
+    assert.deepEqual(rows.filter(row => row.revoked_at_ms === null).map(row => row.token_hash),
+      ['c'.repeat(64), 'f'.repeat(64)]);
+    assert.deepEqual(rows.map(row => row.superseded_by_login), [1, 1, 0, 0, 0, 0]);
+    assert.equal(rows[4].revoked_at_ms, now - 600);
+    assert.deepEqual(sqlite.prepare('SELECT auth_epoch FROM auth_principals ORDER BY uid').all().map(row => row.auth_epoch), [1, 1]);
+  } finally { sqlite.close(); }
+});
+
+void test('lost issuance acknowledgement leaves old credentials revoked and permits a fresh verified login', async () => {
+  const { db, sqlite } = fixture();
+  try {
+    const first = await issueVerifiedSession(db, 'verified-a');
+    const oldHash = await hashSessionSecret(tokens(first).session);
+    const lostAck = {
+      prepare(sql) {
+        return {
+          bind(...params) {
+            return {
+              async first() {
+                assert.ok(await db.prepare(sql).bind(...params).first());
+                throw Error('synthetic acknowledgement lost after commit');
+              },
+            };
+          },
+        };
+      },
+    };
+    await assert.rejects(issueVerifiedSession(lostAck, 'verified-a'), SessionIssuanceError);
+    const rows = sqlite.prepare('SELECT token_hash, revoked_at_ms FROM auth_sessions WHERE uid = ?').all('verified-a');
+    assert.equal(rows.length, 2);
+    assert.ok(rows.find(row => row.token_hash === oldHash).revoked_at_ms !== null);
+    assert.equal(rows.filter(row => row.revoked_at_ms === null).length, 1);
+    const fresh = await issueVerifiedSession(db, 'verified-a');
+    const active = sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE uid = ? AND revoked_at_ms IS NULL').all('verified-a');
+    assert.deepEqual(active.map(row => row.token_hash), [await hashSessionSecret(tokens(fresh).session)]);
   } finally { sqlite.close(); }
 });

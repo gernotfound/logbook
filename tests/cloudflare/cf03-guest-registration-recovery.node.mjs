@@ -135,7 +135,9 @@ void test('guest cookie recovery rejects a session that changed owner or authent
         const otherUid = 'k_' + 'y'.repeat(43);
         f.sqlite.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)")
           .run(otherUid, Date.now());
-        f.sqlite.prepare('UPDATE auth_sessions SET uid = ?').run(otherUid);
+        assert.throws(() => f.sqlite.prepare('UPDATE auth_sessions SET uid = ?').run(otherUid), /auth-session-replacement-fence/);
+        // Insert an incompatible epoch instead: ownership is now immutable at SQL boundary.
+        f.sqlite.exec('UPDATE auth_sessions SET auth_epoch = 2');
       } else {
         f.sqlite.exec('UPDATE auth_sessions SET auth_epoch = 2');
       }
@@ -245,4 +247,29 @@ void test('disabled or epoch-rotated principal cannot resume its original guest 
   assert.equal(denied.status, 503);
   assert.equal(denied.headers.has('Set-Cookie'), false);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 0);
+});
+
+void test('superseded guest registration can recover only through fresh proof of its original intent', async t => {
+  const f = await createKindeOAuthFixture();
+  t.after(() => f.close());
+  const intent = '3'.repeat(32);
+  const started = await beginGuest(f, intent);
+  assert.equal((await f.oauth.complete(f.db, f.callback(started, 'guest-original'))).status, 303);
+  const original = f.sqlite.prepare('SELECT token_hash FROM auth_sessions').get().token_hash;
+  const ordinary = await f.start();
+  assert.equal((await f.oauth.complete(f.db, f.callback(ordinary, 'ordinary-replacement'))).status, 303);
+  const current = f.sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE revoked_at_ms IS NULL').get().token_hash;
+  assert.notEqual(current, original);
+  assert.equal(f.sqlite.prepare('SELECT superseded_by_login FROM auth_sessions WHERE token_hash=?').get(original).superseded_by_login, 1);
+  assert.throws(() => f.sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms=NULL,superseded_by_login=0 WHERE token_hash=?').run(original),
+    /auth-session-replacement-fence/);
+  const retry = await beginGuest(f, intent);
+  const result = await f.oauth.complete(f.db, f.callback(retry, 'guest-fresh-proof'));
+  assert.equal(result.status, 303);
+  const live = f.sqlite.prepare('SELECT token_hash,guest_transfer_hash FROM auth_sessions WHERE revoked_at_ms IS NULL').all();
+  assert.equal(live.length, 1);
+  assert.notEqual(live[0].token_hash, original);
+  assert.notEqual(live[0].token_hash, current);
+  assert.ok(live[0].guest_transfer_hash);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 1);
 });

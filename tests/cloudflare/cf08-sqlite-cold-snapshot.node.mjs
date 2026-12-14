@@ -19,7 +19,7 @@ void test('REST-4: cold SQLite copy checks full schema, data integrity and exter
       recovery.sqlite.exec("UPDATE recovery_control SET mode='sealed', generation=3");
       const appMigrations = addRealD1ProviderMetadata(app.sqlite, '../../cloudflare/api/migrations/');
       const recoveryMigrations = addRealD1ProviderMetadata(recovery.sqlite, '../../cloudflare/recovery/migrations/');
-      assert.equal(appMigrations, 26);
+      assert.equal(appMigrations, 27);
       assert.equal(recoveryMigrations, 6);
       app.sqlite.prepare('VACUUM INTO ?').run(applicationPath);
       recovery.sqlite.prepare('VACUUM INTO ?').run(recoveryPath);

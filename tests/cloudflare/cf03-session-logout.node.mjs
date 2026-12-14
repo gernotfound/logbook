@@ -53,8 +53,8 @@ async function fixture() {
     sqlite.prepare('INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?, ?, ?, 1)')
       .run(uid, 'active', Date.now() - 60000);
   }
-  const a = await issueVerifiedSession(db, 'owner-a');
   const another = await issueVerifiedSession(db, 'owner-a');
+  const a = await issueVerifiedSession(db, 'owner-a');
   const b = await issueVerifiedSession(db, 'owner-b');
   const cookie = a.setCookies.map(item => item.split(';')[0]).join('; ');
   const csrf = a.setCookies[1].split(';')[0].split('=')[1];
@@ -109,7 +109,7 @@ void test('the same API entry serves consent, encrypted sync and session-only lo
     assert.equal(result.response.status, 200);
     assert.deepEqual(result.body, { status: 'signed-out' });
     clearCookies(result.response);
-    assert.equal(active(f.sqlite, 'owner-a'), 1);
+    assert.equal(active(f.sqlite, 'owner-a'), 0);
     assert.equal(active(f.sqlite, 'owner-b'), 1);
     assert.equal((await call(f, '/v1/consent/status')).response.status, 401);
     assert.equal((await call(f, '/v1/sync/control', { body: {} })).response.status, 401);
@@ -135,36 +135,30 @@ void test('zero-byte browser logout stream is allowed but forged empty body cann
       return { status: response.status, body: await response.json() };
     };
     assert.deepEqual(await streamed([[32]]), { status: 400, body: { error: 'invalid-body' } });
-    assert.equal(active(f.sqlite, 'owner-a'), 2);
-    assert.deepEqual(await streamed([[], []]), { status: 200, body: { status: 'signed-out' } });
     assert.equal(active(f.sqlite, 'owner-a'), 1);
+    assert.deepEqual(await streamed([[], []]), { status: 200, body: { status: 'signed-out' } });
+    assert.equal(active(f.sqlite, 'owner-a'), 0);
     assert.equal(active(f.sqlite, 'owner-b'), 1);
   } finally { f.close(); }
 });
 
-void test('logging out of one Kinde session does not revoke a second device or a different owner', async () => {
+void test('a superseded session cannot log out the replacement or another owner', async () => {
   const f = await fixture();
   try {
-    const secondCookie = f.another.setCookies.map(item => item.split(';')[0]).join('; ');
-    const secondCsrf = f.another.setCookies[1].split(';')[0].split('=')[1];
+    const oldCookie = f.another.setCookies.map(item => item.split(';')[0]).join('; ');
+    const oldCsrf = f.another.setCookies[1].split(';')[0].split('=')[1];
     const otherOwnerCookie = f.b.setCookies.map(item => item.split(';')[0]).join('; ');
     const otherOwnerCsrf = f.b.setCookies[1].split(';')[0].split('=')[1];
-
-    const signedOut = await call(f);
-    assert.equal(signedOut.response.status, 200);
-    assert.equal((await call(f, '/v1/consent/status')).response.status, 401);
-
-    const otherDevice = await call(f, '/v1/consent/status', {
-      cookie: secondCookie, csrf: secondCsrf,
-    });
-    const anotherOwner = await call(f, '/v1/consent/status', {
-      cookie: otherOwnerCookie, csrf: otherOwnerCsrf,
-    });
-    assert.equal(otherDevice.response.status, 200);
-    assert.equal(otherDevice.body.status, 'unregistered');
-    assert.equal(anotherOwner.response.status, 200);
-    assert.equal(anotherOwner.body.status, 'unregistered');
+    const denied = await call(f, '/v1/auth/logout', { cookie: oldCookie, csrf: oldCsrf });
+    assert.equal(denied.response.status, 401);
+    assert.equal(denied.response.headers.getSetCookie().length, 0);
+    assert.equal((await call(f, '/v1/consent/status')).response.status, 200);
     assert.equal(active(f.sqlite, 'owner-a'), 1);
+    assert.equal((await call(f)).response.status, 200);
+    assert.equal(active(f.sqlite, 'owner-a'), 0);
+    assert.equal((await call(f, '/v1/consent/status', {
+      cookie: otherOwnerCookie, csrf: otherOwnerCsrf,
+    })).response.status, 200);
     assert.equal(active(f.sqlite, 'owner-b'), 1);
   } finally { f.close(); }
 });
@@ -209,7 +203,7 @@ void test('origin, CSRF, method, body, query and owner identity are required', a
       assert.notEqual(result.response.status, 200);
       assert.equal(result.response.headers.getSetCookie().length, 0);
     }
-    assert.equal(active(f.sqlite, 'owner-a'), 2);
+    assert.equal(active(f.sqlite, 'owner-a'), 1);
     assert.equal(active(f.sqlite, 'owner-b'), 1);
     assert.equal((await call(f, '/v1/auth/unknown')).response.status, 404);
   } finally { f.close(); }
@@ -230,7 +224,7 @@ void test('a lost D1 write response is reconciled only from primary proof', asyn
     const result = await call(f, '/v1/auth/logout', { env: { ...f.env, DB: db } });
     assert.equal(result.response.status, 200);
     clearCookies(result.response);
-    assert.equal(active(f.sqlite, 'owner-a'), 1);
+    assert.equal(active(f.sqlite, 'owner-a'), 0);
   } finally { f.close(); }
 });
 void test('failed D1 write, stale epoch or unreadable proof never clear a cookie', async () => {
@@ -256,7 +250,7 @@ void test('failed D1 write, stale epoch or unreadable proof never clear a cookie
       const result = await call(f, '/v1/auth/logout', { env: { ...f.env, DB: db } });
       assert.equal(result.response.status, 503, fault);
       assert.equal(result.response.headers.getSetCookie().length, 0);
-      assert.equal(active(f.sqlite, 'owner-a'), 2);
+      assert.equal(active(f.sqlite, 'owner-a'), 1);
     } finally { f.close(); }
   }
 });
@@ -274,6 +268,6 @@ void test('rate-limited or malformed internal claims cannot revoke any session',
       }) },
     } });
     assert.equal(malformed.response.status, 503);
-    assert.equal(active(f.sqlite, 'owner-a'), 2);
+    assert.equal(active(f.sqlite, 'owner-a'), 1);
   } finally { f.close(); }
 });

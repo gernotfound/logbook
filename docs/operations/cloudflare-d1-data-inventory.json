@@ -22,7 +22,7 @@
       "credential-hash",
       "retain-active-account",
       "account-chunk",
-      "Session and CSRF digests; the currently implemented idle expiry is fixed at issuance plus 7 days (not renewed by foreground activity), with a 30-day absolute expiry. Revoked or expired sessions are denied. Physical removal is owner-scoped during account erasure; no periodic expired-session cleanup was found in the reviewed Kinde/CF-06 worker paths. Retention and separate pruning remain open. Optional hashed guest transfer ID binds the original OAuth callback to its newly issued session; it grants no transfer or health access.",
+      "Session and CSRF digests; the currently implemented idle expiry is fixed at issuance plus 7 days (not renewed by foreground activity), with a 30-day absolute expiry. Revoked or expired sessions are denied. Migration 0027 records whether revocation was caused by a replacement login; only an unexpired original guest intent can use a fresh verified callback to rotate its credentials. Physical removal is owner-scoped during account erasure; no periodic expired-session cleanup was found in the reviewed Kinde/CF-06 worker paths. Retention and separate pruning remain open. Optional hashed guest transfer ID binds the original OAuth callback to its newly issued session; it grants no transfer or health access.",
       "Invalidate every restored session before reopening; require a fresh verified login, current principal, epoch, expiry and independent deny."
     ],
     "auth_oauth_attempts": [
@@ -300,6 +300,7 @@
         "idle_expires_at_ms",
         "issued_at_ms",
         "revoked_at_ms",
+        "superseded_by_login",
         "token_hash",
         "uid"
       ],

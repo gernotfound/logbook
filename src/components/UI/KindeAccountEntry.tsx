@@ -301,6 +301,9 @@ function KindeAccountEntryView({
             )}
             {phase === 'signed-out' && (
                 <>
+                    {view.phase === 'signed-out' && view.sessionEnded && (
+                        <p role="status">La sessione è terminata. Accedi nuovamente per continuare.</p>
+                    )}
                     <p className="auth-entry-intro">Allenamenti, alimentazione e progressi, in un unico posto.</p>
                     <div className="auth-mode-switch" role="group" aria-label="Tipo di accesso">
                         <button type="button" aria-pressed={authMode === 'login'} disabled={busy}

@@ -50,15 +50,23 @@ export async function issueVerifiedSession(db, authenticatedUid, guestTransferHa
         csrf_hash = excluded.csrf_hash,
         issued_at_ms = excluded.issued_at_ms,
         idle_expires_at_ms = excluded.idle_expires_at_ms,
-        absolute_expires_at_ms = excluded.absolute_expires_at_ms
+        absolute_expires_at_ms = excluded.absolute_expires_at_ms,
+        revoked_at_ms = NULL,
+        superseded_by_login = 0
       WHERE auth_sessions.uid = excluded.uid
         AND auth_sessions.auth_epoch = excluded.auth_epoch
-        AND auth_sessions.revoked_at_ms IS NULL
+        AND (auth_sessions.revoked_at_ms IS NULL OR (
+          auth_sessions.superseded_by_login = 1
+          AND auth_sessions.revoked_at_ms <= excluded.issued_at_ms
+        ))
         AND auth_sessions.idle_expires_at_ms > excluded.issued_at_ms
         AND auth_sessions.absolute_expires_at_ms > excluded.issued_at_ms`;
     // A single conditional INSERT is atomic with a concurrent principal
     // revocation: a stale epoch either cannot be inserted or is rejected by
     // the read-side session gate. No unverified or disabled principal can mint.
+    // Migration 0027 supersedes other sessions within this successful SQL
+    // statement, including recovery of the original guest intent. No epoch
+    // bump, replica retirement or separate best-effort revocation is needed.
     // Use the same clock as the subsequent D1 authorization predicates.
     // SQLite resolves 'now' once per statement, including both TTL boundaries.
     const result = await db.prepare(`
@@ -105,8 +113,8 @@ export async function issueVerifiedSession(db, authenticatedUid, guestTransferHa
     // The caller must not return an auth success or cookie after an
     // ambiguous write. For a guest-bound retry, only a new verified Kinde
     // callback with the original immutable intent can rotate its still-live
-    // session; this invalidates the previously issued cookie atomically.
-    // Revoked/expired sessions, changed owners or auth epochs fail closed.
+    // or superseded-but-unexpired session. Old credentials stay invalid;
+    // explicit logout, expiry, changed owners and auth epochs fail closed.
     throw new SessionIssuanceError();
   }
 }
