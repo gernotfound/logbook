@@ -75,7 +75,7 @@
     "verify:cloudflare:identity-recovery": "node scripts/check-cloudflare-recovery-phase-d1.mjs"
   },
   "dependencies": {
-    "@noble/ciphers": "2.4.0",
+    "@noble/ciphers": "2.5.0",
     "chart.js": "^4.6.2",
     "date-fns": "^4.4.0",
     "fast-deep-equal": "^3.1.3",
