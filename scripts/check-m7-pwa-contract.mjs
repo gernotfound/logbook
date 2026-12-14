@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { inspectRetiredDeploymentSources } from './retired-deployment-boundary.mjs';
+import { inspectPublicAssetInventory } from './public-asset-inventory.mjs';
 import { assertCloudflareHtmlOrigin, assertCloudflareSeo, assertCloudflareLegalPageCanonical } from './cloudflare-seo.mjs';
 
 const failures = [];
@@ -161,6 +162,13 @@ if (firestoreVerifier.includes("searchParams.set('pageSize'")) {
 
 for (const output of ['dist/sw.js', 'dist/manifest.webmanifest', 'dist/version.json', 'dist/index.html', 'dist/icon.svg', 'dist/favicon.ico', 'dist/social-share.png', 'dist/loading-wait.svg']) {
   if (!existsSync(output)) failures.push(`PWA build artifact missing after verify:m6 build: ${output}`);
+}
+
+if (existsSync('dist')) {
+  const inventory = inspectPublicAssetInventory('dist');
+  failures.push(...inventory.failures);
+  console.log('Public build inventory (' + inventory.files.length + ' files): ' +
+    inventory.files.filter(name => !name.startsWith('assets/')).join(', '));
 }
 
 if (existsSync('dist/version.json') && existsSync('dist/index.html')) {
