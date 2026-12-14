@@ -86,6 +86,20 @@ afterEach(() => {
 });
 
 describe('CF-05 Kinde Schema 3 restore to encrypted IndexedDB and D1', () => {
+    it('refuses a new restore while disconnected without creating an archive or issuing HTTP', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const observe = vi.fn((_path: string, response: Response) => response);
+            vi.stubGlobal('navigator', { ...navigator, onLine: false });
+            await expect(restoreKindeCandidateBackup({
+                ...session(fixture, observe), expected: principal, backup: backup(),
+            })).rejects.toThrow();
+            expect(observe).not.toHaveBeenCalled();
+            expect(await get('logbook:v2:' + owner)).toBeUndefined();
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
+        } finally { fixture.close(); }
+    });
     it('durably writes real business + journal before D1, accepts only a verified remote receipt and preserves current consent', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {

@@ -39,7 +39,12 @@ function browser(fixture: Fixture) {
     const session = fixture.sessions.get(uid);
     if (!session) throw Error('Synthetic Kinde session missing');
     let current = true;
+    let interruptDelivery = false;
     const send: typeof fetch = async (input, init) => {
+        if (interruptDelivery && String(input) === '/v1/sync/read') {
+            interruptDelivery = false;
+            throw new TypeError('synthetic interrupted delivery');
+        }
         const headers = new Headers(init?.headers);
         headers.set('origin', ORIGIN);
         headers.set('sec-fetch-site', 'same-origin');
@@ -53,6 +58,7 @@ function browser(fixture: Fixture) {
         });
     };
     return {
+        interruptNextDelivery: () => { interruptDelivery = true; },
         send, browserCookies: () => '__Host-logbook_csrf=' + session.csrf,
         stillCurrent: () => current,
         stop: () => { current = false; },

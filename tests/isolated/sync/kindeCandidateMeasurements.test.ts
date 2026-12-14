@@ -39,10 +39,15 @@ function browser(fixture: Fixture) {
     const session = fixture.sessions.get(uid);
     if (!session) throw Error('Synthetic account missing');
     let current = true;
+    let interruptDelivery = false;
     const paths: string[] = [];
     const send: typeof fetch = async (input, init) => {
         const path = String(input);
         paths.push(path);
+        if (interruptDelivery && path === '/v1/sync/read') {
+            interruptDelivery = false;
+            throw new TypeError('synthetic interrupted delivery');
+        }
         const headers = new Headers(init?.headers);
         headers.set('origin', ORIGIN);
         headers.set('sec-fetch-site', 'same-origin');
@@ -55,6 +60,7 @@ function browser(fixture: Fixture) {
     };
     return {
         paths, send,
+        interruptNextDelivery: () => { interruptDelivery = true; },
         browserCookies: () => '__Host-logbook_csrf=' + session.csrf,
         stillCurrent: () => current,
         stop: () => { current = false; },

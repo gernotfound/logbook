@@ -50,6 +50,7 @@ export function useKindeCandidateFitnessLifecycle({
     const mounted = useRef(false);
     const generation = useRef(0);
     const busy = useRef(false);
+    const saving = useRef(false);
     const realm = useRef<KindeCandidateFitnessRealm | null>(null);
 
     const discard = useCallback((passive: boolean) => {
@@ -147,8 +148,9 @@ export function useKindeCandidateFitnessLifecycle({
             const active = realm.current;
             // An in-flight save owns the durability proof until it settles.
             // It already hides editors, and its commit checks connectivity.
-            if (!busy.current && active && !active.isOfflinePendingCurrent()
-                && !active.isConfirmedRefreshCurrent()) discard(true);
+            if (saving.current) return;
+            if (active && (active.isOfflinePendingCurrent() || active.isConfirmedRefreshCurrent())) return;
+            if (active || busy.current) discard(true);
         };
         const onStorage = (event: StorageEvent) => {
             if (requiresKindeStorageRecheck(event)) onSuspend();
@@ -274,6 +276,7 @@ export function useKindeCandidateFitnessLifecycle({
         const view = state.view;
         busy.current = true;
         setState({ phase: 'opening', view });
+        saving.current = true;
         try {
             const result = await run(active);
             if (realm.current !== active || latestView.current !== view) throw new KindeCandidateBoundaryError();
@@ -307,6 +310,7 @@ export function useKindeCandidateFitnessLifecycle({
             }
             throw error;
         } finally {
+            saving.current = false;
             busy.current = false;
         }
     };
