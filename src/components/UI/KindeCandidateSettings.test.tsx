@@ -19,10 +19,10 @@ describe('Kinde owner Settings', () => {
         const onLogout = vi.fn().mockResolvedValue(undefined);
         render(<KindeCandidateSettings management={{ account: <div>Gestione dati e consenso Kinde</div>, privacy: null, data: null }}
             onBack={onBack} onCloseArchive={vi.fn()} onLogout={onLogout} busy={false} />);
-        expect(screen.queryByRole('button', { name: 'Termina sessione TheLogBook' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Esci' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
         expect(screen.getByText('Gestione dati e consenso Kinde').closest('.settings-detail-stack')).toHaveProperty('style.display', '');
-        fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Esci' }));
         expect(onLogout).toHaveBeenCalledOnce();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
         fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/ }));

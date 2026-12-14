@@ -94,7 +94,7 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
                             <Lock size={18} aria-hidden="true" /> Chiudi archivio account
                         </button>}
                         <button type="button" className="btn" disabled={busy} onClick={() => { void onLogout(); }}>
-                            <LogOut size={18} aria-hidden="true" /> Termina sessione TheLogBook
+                            <LogOut size={18} aria-hidden="true" /> Esci
                         </button>
                     </div>
                 </section>
