@@ -84,7 +84,7 @@ test('verifies first Kinde consent, sealed offline journal, exact D1 receipt, a 
 test('fences the old Kinde session while preserving and recovering its encrypted pending edit after same-owner reauthentication', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
-        first, second, receipts, firstCommitStatuses, allowFirstCommit, renewFirstSession,
+        first, second, receipts, firstCommitStatuses, allowFirstCommit, renewFirstSession, renewSecondSession,
     }) => {
         await expect(loadKindeReplica(first)).rejects.toThrow();
         expect(await acceptKindeReplicaInitialConsent(first)).toMatchObject({
@@ -118,7 +118,10 @@ test('fences the old Kinde session while preserving and recovering its encrypted
         await loadKindeReplica(first);
         expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile))
             .toMatchObject({ height: '187' });
-        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
+        await expect(second.evaluate(async () => window.kindeReplicaFixture!.refresh())).rejects.toThrow();
+        await renewSecondSession();
+        await loadKindeReplica(second);
+        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile))
             .toMatchObject({ height: '187' });
         expect(firstCommitStatuses).toEqual([429, 200]);
         expect(receipts()).toBe(1);

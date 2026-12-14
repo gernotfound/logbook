@@ -27,6 +27,8 @@ Only the trusted Kinde flow may mint/revoke sessions and synchronize `auth_epoch
 
 ## CF-03 trusted session issuance (private helper)
 
+Candidate migration `0027_single_account_session.sql` enforces one unrevoked application session per account in the same SQL statement that issues a credential. An unsuccessful insert or guest rotation must not revoke the incumbent. Existing multiple sessions are consolidated deterministically to the latest valid issuance, without touching replica membership, consent, keys or owner epoch. Explicit logout and expiry are not recoverable by guest rotation; a superseded guest intent requires fresh verified OIDC proof of the same immutable binding. Production migration requires separate authorization and readback; 26/6 is the previous attested baseline, 27/6 is the candidate release gate.
+
 `cloudflare/auth/session-issuer.mjs` is a private helper used by the trusted Kinde flow **after** verified identity proof. It does not authenticate the supplied UID and therefore **MUST
 NEVER** be exposed as a public route or invoked from a user-provided UID.
 A single conditional D1 `INSERT ... SELECT` requires an active,

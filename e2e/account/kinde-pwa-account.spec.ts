@@ -300,6 +300,9 @@ test('finishes terminal health erasure through the PWA on only the device that c
         expect(retainedArchive).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         expect(secondArchive).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
 
+        await first.reload();
+        await signIn(first);
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
         await first.getByRole('navigation', { name: 'Navigazione principale' })
             .getByRole('button', { name: 'Home', exact: true }).click();
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
@@ -322,6 +325,7 @@ test('finishes terminal health erasure through the PWA on only the device that c
             await page.setViewportSize(viewport);
             await page.emulateMedia({ colorScheme: theme });
             await page.reload();
+            if (page === second) await signIn(second);
             await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
             await expect(cleanup(page)).toBeVisible();
             await cleanup(page).scrollIntoViewIfNeeded();
