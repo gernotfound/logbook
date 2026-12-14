@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { clear, get } from 'idb-keyval';
+import { clear, get, del } from 'idb-keyval';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
@@ -8,7 +8,8 @@ import { readLocal, initializeLocal } from '../../../src/lib/sync/localArchiveBo
 import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument } from '../../../src/lib/sync/documentProjection';
 import type { UserData } from '../../../src/types';
-import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave } from '../../../src/lib/sync/onlineSessionLocal';
+import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive } from '../../../src/lib/sync/onlineSessionLocal';
+import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
 
 const uid = 'online-synthetic-owner';
@@ -105,7 +106,7 @@ describe('online account candidate durable local save', () => {
         expect((await readOnlineLocalArchive(scope)).serverRevision).toBe(8);
     });
 
-    it('preserves pending bytes on offline, new session or later revision; never resends', async () => {
+    it('preserves pending bytes on offline or new session; never resends', async () => {
         const intent = await stage();
         const bytes = await get(storageKey);
         online = false;
@@ -166,5 +167,93 @@ describe('online account candidate durable local save', () => {
         await expect(stage()).rejects.toThrow();
         vi.restoreAllMocks();
         expect(await get(storageKey)).toBe(bytes);
+    });
+});
+
+function pageAt(revision: number, height: string) {
+    return { uid, revision, fenceEpoch: 5, consentRevision: 1, complete: true, nextAfter: null,
+        documents: [{ path: '', revision, document: sealOnlineCloudDocument(key, uid, '', root(height), revision, 1) }] };
+}
+
+describe('online account candidate hydration and session replacement', () => {
+    it('opens the current server archive and quarantines uncommitted old-session changes, without sending them', async () => {
+        const intent = await stage();
+        setToken(2);
+        const replacement = await capture();
+        const old = transport(intent, false);
+        const page = vi.fn(async () => pageAt(9, '175'));
+        expect(await refreshOnlineLocalArchive(replacement, key, { inspect: old.inspect, page })).toBe('ready');
+        const ready = await readOnlineLocalArchive(replacement);
+        expect(ready.serverRevision).toBe(9);
+        expect(ready.documents[0].business).toEqual(root('175'));
+        expect(ready.pending).toBeUndefined();
+        expect(ready.recovery).toEqual([intent]);
+        expect(old.commit).not.toHaveBeenCalled();
+        expect(page).toHaveBeenCalledTimes(1);
+        await stageOnlineLocalSave(replacement, 9, [{ path: '', business: root('176') }], key);
+        const next = await readOnlineLocalArchive(replacement);
+        expect(next.recovery).toEqual([intent]);
+        expect(next.pending?.batch.sessionWitness).toBe(replacement.sessionWitness);
+    });
+
+    it('retains a same-session retryable save rather than overwriting it with hydration', async () => {
+        const intent = await stage();
+        const original = await get(storageKey);
+        const t = transport(intent);
+        const page = vi.fn(async () => pageAt(7, '170'));
+        expect(await refreshOnlineLocalArchive(scope, key, { inspect: t.inspect, page })).toBe('pending');
+        expect(page).not.toHaveBeenCalled();
+        expect(await get(storageKey)).toBe(original);
+        t.inspect.mockResolvedValueOnce({ outcome: 'recovery-only', batchId: intent.batch.batchId,
+            requestHash: intent.requestHash, currentRevision: 8, sameSession: true });
+        expect(await refreshOnlineLocalArchive(scope, key, { inspect: t.inspect,
+            page: async () => pageAt(8, '173') })).toBe('ready');
+        expect((await readOnlineLocalArchive(scope)).recovery).toEqual([intent]);
+        expect(t.commit).not.toHaveBeenCalled();
+    });
+
+    it('never applies a historical committed snapshot over a newer server revision', async () => {
+        const intent = await stage();
+        setToken(2);
+        const replacement = await capture();
+        const t = transport(intent, false);
+        t.markWritten();
+        const bytes = await get(storageKey);
+        await expect(refreshOnlineLocalArchive(replacement, key, { inspect: t.inspect,
+            page: async () => pageAt(8, '173') })).rejects.toThrow();
+        expect(await get(storageKey)).toBe(bytes);
+        expect(await refreshOnlineLocalArchive(replacement, key, { inspect: t.inspect,
+            page: async () => pageAt(9, '174') })).toBe('ready');
+        const ready = await readOnlineLocalArchive(replacement);
+        expect(ready.documents[0].business).toEqual(root('174'));
+        expect(ready.pending).toBeUndefined();
+        expect(ready.recovery).toBeUndefined();
+        expect(t.commit).not.toHaveBeenCalled();
+    });
+
+    it('installs only a complete authenticated scan and never treats corrupt or old-format bytes as empty', async () => {
+        const bytes = await get(storageKey);
+        const inspect = vi.fn();
+        const tampered = pageAt(9, '180');
+        tampered.documents[0].document._sealed.ciphertext = 'B'.repeat(48);
+        await expect(refreshOnlineLocalArchive(scope, key, { inspect, page: async () => tampered })).rejects.toThrow();
+        await expect(refreshOnlineLocalArchive(scope, key, { inspect, page: async () => pageAt(6, '180') })).rejects.toThrow();
+        await expect(refreshOnlineLocalArchive(scope, key, { inspect, page: async () => ({ ...pageAt(9, '180'), uid: 'other' }) })).rejects.toThrow();
+        expect(await get(storageKey)).toBe(bytes);
+        await del(storageKey);
+        await initializeLocal(owner, UserDataSchema.parse({}) as unknown as UserData);
+        const legacy = await get(storageKey);
+        const page = vi.fn(async () => pageAt(9, '180'));
+        await expect(refreshOnlineLocalArchive(scope, key, { inspect, page })).rejects.toThrow();
+        expect(page).not.toHaveBeenCalled();
+        expect(await get(storageKey)).toBe(legacy);
+    });
+
+    it('opens a new local archive only after a fully verified server scan', async () => {
+        await del(storageKey);
+        const inspect = vi.fn();
+        expect(await refreshOnlineLocalArchive(scope, key, { inspect, page: async () => pageAt(9, '179') })).toBe('ready');
+        expect((await readOnlineLocalArchive(scope)).serverRevision).toBe(9);
+        expect(inspect).not.toHaveBeenCalled();
     });
 });

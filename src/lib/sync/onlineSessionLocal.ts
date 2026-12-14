@@ -16,7 +16,8 @@ const path = z.string().regex(/^(?:(?:history_months|nutrition_months)\/[0-9]{4}
 const int = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const positive = int.min(1);
 const generation = positive.refine(value => value % 2 === 1);
-const business = z.record(z.string(), z.unknown());
+const business = z.custom<DocumentData>(value => value !== null && typeof value === 'object'
+    && Object.getPrototypeOf(value) === Object.prototype);
 const change = z.strictObject({ path, business });
 const localDocument = change.extend({ revision: positive });
 const sealed = z.strictObject({
@@ -41,7 +42,7 @@ const archiveSchema = z.strictObject({
     version: z.literal(6), dataSchemaVersion: z.literal(1), syncProtocolVersion: z.literal(4),
     owner: z.string(), sessionWitness: hash, fenceEpoch: positive, consentRevision: generation,
     revision: int, serverRevision: int, documents: z.array(localDocument),
-    pending: pendingSchema.optional(),
+    pending: pendingSchema.optional(), recovery: z.array(pendingSchema).optional(),
 });
 type Batch = z.infer<typeof batchSchema>;
 type Pending = z.infer<typeof pendingSchema>;
@@ -56,6 +57,15 @@ type Scope = Readonly<{
 type Transport = {
     inspect: (query: ReceiptQuery, csrfToken: string) => Promise<unknown>;
     commit: (batch: Batch, csrfToken: string) => Promise<unknown>;
+};
+const pageSchema = z.strictObject({
+    uid: z.string(), revision: int, fenceEpoch: positive, consentRevision: generation,
+    documents: z.array(z.strictObject({ path, revision: positive, document: sealed })).max(8),
+    nextAfter: path.nullable(), complete: z.boolean(),
+});
+type PageQuery = { after: string | null; expectedRevision: number | null };
+type RefreshTransport = Pick<Transport, 'inspect'> & {
+    page: (query: PageQuery, csrfToken: string) => Promise<unknown>;
 };
 const resultSchema = z.discriminatedUnion('outcome', [
     z.strictObject({ outcome: z.literal('committed'), batchId: z.string(), requestHash: hash,
@@ -118,19 +128,39 @@ function parseArchive(raw: unknown, owner: string): Archive {
     if (pending) {
         const { batch, changes } = pending;
         if (batch.expectedRevision !== archive.serverRevision
-            || batch.expectedFenceEpoch !== archive.fenceEpoch || batch.consentRevision !== archive.consentRevision
-            || batch.sessionWitness !== archive.sessionWitness || !uniquePaths(batch.documents)
-            || !uniquePaths(changes) || changes.length !== batch.documents.length
+            || batch.expectedFenceEpoch !== archive.fenceEpoch
+            || batch.sessionWitness !== archive.sessionWitness
             || (!archive.documents.some(doc => doc.path === '') && !changes.some(doc => doc.path === ''))) fail();
-        for (const entry of batch.documents) {
-            if (!changes.some(doc => doc.path === entry.path)
-                || entry.document._sync.revision !== batch.expectedRevision + 1
-                || entry.document._sync.consentRevision !== batch.consentRevision) fail();
-            checkDocSize(entry.document, entry.path || 'User Profile');
-        }
-        for (const doc of changes) validatedBusiness(doc.path, doc.business);
+        validatePending(pending, archive.consentRevision);
+    }
+    const ids = new Set(pending ? [pending.batch.batchId] : []);
+    for (const recovery of archive.recovery ?? []) {
+        validatePending(recovery, archive.consentRevision);
+        if (ids.has(recovery.batch.batchId) || recovery.batch.expectedRevision > archive.serverRevision) fail();
+        ids.add(recovery.batch.batchId);
     }
     return archive;
+}
+
+function validatePending(pending: Pending, consentRevision: number) {
+    const { batch, changes } = pending;
+    if (batch.consentRevision !== consentRevision || !uniquePaths(batch.documents)
+        || !uniquePaths(changes) || changes.length !== batch.documents.length) fail();
+    for (const entry of batch.documents) {
+        if (!changes.some(doc => doc.path === entry.path)
+            || entry.document._sync.revision !== batch.expectedRevision + 1
+            || entry.document._sync.consentRevision !== batch.consentRevision) fail();
+        checkDocSize(entry.document, entry.path || 'User Profile');
+    }
+    for (const doc of changes) validatedBusiness(doc.path, doc.business);
+}
+
+function withOnlineSaveLock<T>(scope: Scope, operation: () => Promise<T>): Promise<T> {
+    if (!navigator.locks?.request) fail();
+    return navigator.locks.request('thelogbook:online-save:' + scope.owner, { mode: 'exclusive' }, () => {
+        checkOnline(scope);
+        return operation();
+    });
 }
 
 /** The caller must supply a freshly verified principal/realm guard, not a UID
@@ -177,10 +207,11 @@ export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
 ): Promise<Pending> {
     checkOnline(scope);
+    const captured = structuredClone(replacements);
     const before = await readOnlineLocalArchive(scope);
     if (!sameScope(before, scope) || before.pending || before.serverRevision !== expectedRevision
         || before.revision >= Number.MAX_SAFE_INTEGER || expectedRevision >= Number.MAX_SAFE_INTEGER) fail();
-    const changes = z.array(change).min(1).max(8).parse(structuredClone(replacements))
+    const changes = z.array(change).min(1).max(8).parse(captured)
         .map(entry => ({ path: entry.path, business: validatedBusiness(entry.path, entry.business) }));
     if (!uniquePaths(changes)) fail();
     const batch = batchSchema.parse({
@@ -232,7 +263,11 @@ async function verifyPending(pending: Pending, scope: Scope, accountKey: Uint8Ar
 /** Receipt first, then at most one exact retry. Old sessions can only inspect
  * historical receipts. A historical success requires fresh hydration, never
  * installation of the old snapshot. Missing/ambiguous proof keeps all bytes. */
-export async function resumeOnlineLocalSave(
+export function resumeOnlineLocalSave(scope: Scope, accountKey: Uint8Array, transport: Transport) {
+    return withOnlineSaveLock(scope, () => resumeLocked(scope, accountKey, transport));
+}
+
+async function resumeLocked(
     scope: Scope, accountKey: Uint8Array, transport: Transport,
 ): Promise<'idle' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
     checkOnline(scope);
@@ -260,8 +295,7 @@ export async function resumeOnlineLocalSave(
             result = await inspect();
         }
     }
-    if (result.outcome === 'retryable') return 'pending';
-    if (result.outcome === 'recovery-only') return 'recovery-only';
+    if (result.outcome !== 'committed') return result.outcome === 'retryable' ? 'pending' : 'recovery-only';
     if (!sameScope(before, scope) || result.currentRevision !== result.committedRevision) return 'refresh-required';
     const committedRevision = result.committedRevision;
     await updateArchiveRecord<unknown>(scope.owner, raw => {
@@ -276,4 +310,95 @@ export async function resumeOnlineLocalSave(
     });
     checkCurrent(scope);
     return 'acknowledged';
+}
+
+
+/** Fetch and AEAD-open every page at one revision. No partial read, stale
+ * snapshot or pre-V6 archive can be installed by this candidate boundary. */
+async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, transport: RefreshTransport) {
+    let after: string | null = null;
+    let revision: number | null = null;
+    let byteCount = 0;
+    const documents: Array<z.infer<typeof localDocument>> = [];
+    const ciphertextByPath = new Map<string, z.infer<typeof sealed>>();
+    for (let index = 0; index < 1024; index++) {
+        checkOnline(scope);
+        const page = pageSchema.parse(await transport.page({ after, expectedRevision: revision }, scope.csrfToken));
+        checkCurrent(scope);
+        if (page.uid !== scope.uid || page.consentRevision !== scope.consentRevision
+            || page.fenceEpoch !== scope.fenceEpoch || (revision !== null && page.revision !== revision)
+            || (after !== null && page.documents.length === 0)
+            || (page.complete ? page.nextAfter !== null
+                : page.documents.length !== 8 || page.nextAfter !== page.documents.at(-1)?.path)) fail();
+        revision = page.revision;
+        for (const item of page.documents) {
+            if ((after !== null && item.path <= after) || item.revision > revision
+                || ciphertextByPath.has(item.path)) fail();
+            byteCount += new TextEncoder().encode(JSON.stringify(item.document)).byteLength;
+            if (byteCount > 64 * 1024 * 1024) fail();
+            const decoded = openOnlineCloudDocument(accountKey, scope.uid, item.path, item.document,
+                item.revision, scope.consentRevision);
+            validatedBusiness(item.path, decoded);
+            documents.push({ path: item.path, revision: item.revision, business: decoded });
+            ciphertextByPath.set(item.path, item.document);
+            after = item.path;
+        }
+        if (page.complete) {
+            if (documents.length && documents[0].path !== '') fail();
+            return { revision, documents, ciphertextByPath };
+        }
+    }
+    return fail();
+}
+
+/**
+ * Refresh from the server, not from stale local business. A pending old
+ * session is quarantined in the same encrypted owner record (never restaged).
+ * An exact committed receipt permits removal only alongside a fresh full
+ * snapshot; it never installs the old batch as today's authoritative state.
+ */
+export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: RefreshTransport) {
+    return withOnlineSaveLock(scope, async (): Promise<'ready' | 'pending'> => {
+        const raw = await getArchiveRecord<unknown>(scope.owner);
+        checkCurrent(scope);
+        const before = raw === undefined ? undefined : parseArchive(raw, scope.owner);
+        if (before && (before.consentRevision !== scope.consentRevision
+            || before.fenceEpoch > scope.fenceEpoch || before.revision >= Number.MAX_SAFE_INTEGER)) fail();
+        const pending = before?.pending;
+        const recovery = [...(before?.recovery ?? [])];
+        let proof: ReturnType<typeof verifyResult> | undefined;
+        if (pending) {
+            await verifyPending(pending, scope, accountKey);
+            if (pending.batch.expectedFenceEpoch === scope.fenceEpoch) {
+                checkOnline(scope);
+                proof = verifyResult(await transport.inspect(receiptQuery(pending), scope.csrfToken), pending, scope);
+                checkCurrent(scope);
+                if (proof.outcome === 'retryable') return 'pending';
+            }
+            if (proof?.outcome !== 'committed') recovery.push(pending);
+        }
+        const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
+        if (snapshot.revision < (before?.serverRevision ?? 0)
+            || snapshot.revision < (proof?.currentRevision ?? 0)) fail();
+        if (pending && proof?.outcome === 'committed') {
+            for (const { path, document } of pending.batch.documents) {
+                const actual = snapshot.ciphertextByPath.get(path);
+                if (!actual || actual._sync.revision < proof.committedRevision
+                    || (actual._sync.revision === proof.committedRevision && !equal(actual, document))) fail();
+            }
+        }
+        await updateArchiveRecord<unknown>(scope.owner, currentRaw => {
+            checkCurrent(scope);
+            const current = currentRaw === undefined ? undefined : parseArchive(currentRaw, scope.owner);
+            if (!equal(current, before)) fail();
+            return parseArchive({
+                version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner: scope.owner,
+                sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch, consentRevision: scope.consentRevision,
+                revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
+                documents: snapshot.documents, ...(recovery.length ? { recovery } : {}),
+            }, scope.owner);
+        });
+        checkCurrent(scope);
+        return 'ready';
+    });
 }
