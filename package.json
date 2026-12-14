@@ -127,7 +127,7 @@
     "fake-indexeddb": "6.2.8",
     "firebase": "^13.4.0",
     "firebase-admin": "^14.5.1",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.2.0",
     "knip": "^6.51.0",
     "oxlint": "^1.95.0",
     "oxlint-tsgolint": "^7.0.2007",
