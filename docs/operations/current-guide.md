@@ -73,7 +73,7 @@ Per le verifiche di dettaglio usare [account guest](../../.agents/rules/account-
 
 ## Completamento della migrazione dopo il cutover
 
-Seguire la tabella vigente della #1063: parità grafico-funzionale GO-1; Auth/trasferimento; sync/offline e dispositivi; diritti/lifecycle; Recovery e Free essenziali; accettazione tecnica e rilascio. C0–C5 sono categorie di prove residue, non un nuovo gate per ripetere il cutover. GO-5b separato, E dopo priorità funzionale. Nessuna spunta da solo merge/deploy.
+Seguire la tabella vigente della #1063: parità grafico-funzionale GO-1; Auth/trasferimento; sync, guest offline, account online con recovery delle interruzioni e dispositivi; diritti/lifecycle; Recovery e Free essenziali; accettazione tecnica e rilascio. C0–C5 sono categorie di prove residue, non un nuovo gate per ripetere il cutover. GO-5b separato, E dopo priorità funzionale. Nessuna spunta da solo merge/deploy.
 
 ## Entrare nel collaudo
 

@@ -45,9 +45,9 @@ L'architettura distingue quattro livelli di storage con ruoli diversi:
 | **Persistenza sincrona** | `localStorage` | Dati che richiedono salvataggio sincrono, preferenze e code boundary-specific | Namespace owner-scoped `logbook:v2:${owner}:*`, flag auth/guest, workout/timer e bozze |
 | **Replica remota** | Workers/D1 (candidato) | Sincronizzazione cloud e condivisione cross-device | Root e shard mensili cifrati |
 
-**MUST:** offline, l'app deve avviarsi e operare dai dati locali (IndexedDB + storage sincrono pertinente).
+**MUST:** il guest si avvia e opera offline da IndexedDB e dai record device pertinenti. L'account apre e modifica il diario solo online dopo readiness trusted; la disconnessione invalida l'accesso e i testimoni di modifica, non la durabilità dei dati già sigillati.
 
-**MUST:** la durabilità offline dei dati utente appartiene all'envelope IndexedDB owner-scoped. Non introdurre seconde copie persistenti non gestite dal lifecycle di logout/cancellazione.
+**MUST:** la durabilità dei dati utente durante un'interruzione appartiene all'envelope IndexedDB owner-scoped. Non introdurre seconde copie persistenti non gestite dal lifecycle di logout/cancellazione.
 
 ## Browser storage boundary
 
@@ -310,7 +310,7 @@ Esistono due coperture distinte e non intercambiabili:
 
 **MUST (CRITICAL):** se una lettura cloud fallisce e non esiste un envelope locale owner-scoped, l'assenza della copia sul dispositivo NON prova che l'account remoto sia vuoto. Il bootstrap autenticato non deve costruire e salvare uno snapshot business predefinito come fallback, né generare un journal causale su una base remota non verificata; espone un errore recuperabile e riprova dopo una lettura cloud riuscita. In presenza di envelope valido, resta accessibile la copia locale senza attribuire un ACK remoto.
 
-**MUST:** la hydration usa snapshot trusted, non cache come prova di assenza o freschezza. Verificare coerenza di owner, epoch, consenso e revisione del controllo prima e dopo la lettura di root e shard, incluse tutte le pagine dello scope. Un cambio impone restart bounded o errore fail-closed secondo il contratto D1; timeout/offline non autorizzano snapshot parziali. La riapertura e le mutazioni locali già autorizzate restano fondate sul vault IndexedDB.
+**MUST:** la hydration usa snapshot trusted, non cache come prova di assenza o freschezza. Verificare coerenza di owner, epoch, consenso e revisione del controllo prima e dopo la lettura di root e shard, incluse tutte le pagine dello scope. Un cambio impone restart bounded o errore fail-closed secondo il contratto D1; timeout/offline non autorizzano snapshot parziali. Le mutazioni account richiedono anche connessione e nuova prova trusted dopo una disconnessione; il vault IndexedDB conserva il journal e non concede da solo nuove operazioni.
 
 **MUST (CRITICAL, baseline pre-lancio ritirata):** durante hydration nessun metadato già presente in `syncMetaByDocument` può essere scartato perché privo di `_sync.writer`, `clock` o `FieldStamp`. Il percorso di autoriparazione di placeholder prodotti da release pre-lancio non è supportato. Per la versione corrente ogni voce della mappa rappresenta un documento confermato dal server, anche se causalmente vuoto. Se il documento manca nello scope autorevole, installare il fence di integrità e conservare dati, baseline e journal senza cancellazione automatica.
 
@@ -324,7 +324,7 @@ La classificazione seguente appartiene al contratto comune e alle sue suite isol
 |---|---|
 | `synced` | Tentativo concluso senza pending da consegnare; per un batch account consegnato include conferma remota e ACK locale |
 | `rejected` | `permission-denied`: write rifiutata (autorizzazione, sessione, policy del backend); il client registra il rigetto |
-| `local-pending` | Offline o esito ambiguo con batch completo provato durevole nel journal; oppure blocco preliminare del consenso, senza attestazione implicita di pending |
+| `local-pending` | Salvataggio online interrotto o esito ambiguo con operazione completa provata durevole nel journal; oppure blocco preliminare del consenso, senza attestazione implicita di pending. Non concede nuove scritture offline. |
 | `failed` | Errore critico/non sicuro o stato locale incompatibile con un retry affidabile |
 
 La classificazione ispeziona solo proprietà proprie degli errori e una catena `cause` limitata. Se restano cause non ispezionate, un codice di rete esterno non basta a classificare l'esito come `local-pending`: serve la prova indipendente del batch ancora durevole, altrimenti l'esito è `failed`. Un `permission-denied` già osservato resta `rejected`, salvo il recupero di un ACK perso con prova indipendente; un rigetto diretto resta sempre `rejected`.
@@ -398,7 +398,7 @@ La policy business di `mergeUserData()` conserva l'unione deduplicata degli arra
 
 ## Offline e riconnessione
 
-L'app opera localmente dall'envelope e dai record device della sessione autorizzata. Online/foreground, prima del cloud, riconciliare il consenso trusted e la revisione, acquisire ADK e base cloud/checkpoint validi, poi riprodurre il journal. Una rete disponibile non prova autorizzazione, freschezza o ACK.
+Il guest opera localmente dall'envelope e dai record device della sessione autorizzata. Per l'account, perdita di connessione sospende vista, editor e nuovi intenti; il journal durevole e le bozze non vengono cancellati. Il rientro richiede nuova readiness trusted, riconciliazione del consenso, ADK e base cloud/checkpoint validi, recupero dei soli intenti già durevoli e ricevute originali. Il segnale `navigator.onLine` falso blocca il commit locale anche dentro la callback IndexedDB; vero non prova autorizzazione, freschezza o ACK. Preservare recovery, formati correnti e registro repliche finché non esiste un sostituto verificato.
 
 ## Gate di regressione
 

@@ -181,7 +181,8 @@ export function useKindeCandidateFitnessLifecycle({
 
     const open = async (): Promise<void> => {
         const view = session.view;
-        if (!enabled || !mounted.current || busy.current || realm.current || navigator.onLine === false
+        if (navigator.onLine === false) throw new KindeCandidateFitnessInterruptedError();
+        if (!enabled || !mounted.current || busy.current || realm.current
             || view.phase !== 'consent-confirmed' || view.principal.emailVerified !== true
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
         const token = generation.current;
@@ -247,6 +248,10 @@ export function useKindeCandidateFitnessLifecycle({
             }
             active.close();
             realm.current = null;
+            if (navigator.onLine === false) {
+                setState({ phase: 'suspended', view });
+                throw new KindeCandidateFitnessInterruptedError();
+            }
             if (await observeDeniedSession(error) || latestView.current !== view) {
                 throw new KindeCandidateFitnessInterruptedError();
             }

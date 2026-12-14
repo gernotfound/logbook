@@ -31,7 +31,7 @@ La matrice descrive invarianti di prodotto; per stati esatti, guard e ricevute K
 | Stato | Fitness locale | Cloud e diritti |
 |---|---|---|
 | Primo consenso account non confermato dal backend trusted | Bloccato | Nessuna replica; informativa e diritti applicabili disponibili |
-| Consenso attivo già attestato, vault e sessione coerenti | Disponibile anche offline per la generazione verificata | Replica solo con guard sessione/consenso correnti |
+| Consenso account attivo, vault e sessione coerenti | Disponibile solo online dopo readiness trusted; sospesa durante disconnessione | Replica e recupero dei journal già durevoli solo con guard sessione/consenso correnti |
 | Revoca locale pendente | Sospeso | Nessuna nuova scrittura fitness; la revoca cloud e il job si riconciliano al ritorno online |
 | Revoca confermata | Sospeso | Job di cancellazione accodato atomicamente; esportazione completa non garantita durante il job |
 | Cancellazione sanitaria in corso | Bloccato | Nessun export dichiarato completo e nessuna riaccettazione che bypassi il job |
@@ -41,7 +41,7 @@ La tabella non autorizza prime attivazioni offline né replay automatici di jour
 
 ## Primo consenso e prove server
 
-**MUST:** nessun primo consenso implicito o offline. Il backend trusted valida owner, sessione, email verificata, decisione esplicita, maggiore età, revisioni e versioni legali; il client verifica la prova autorevole prima di accedere ai dati o eseguire I/O cloud. La riapertura offline vale soltanto per una generazione già verificata, riaperta dal vault sicuro; il flusso guest→account preserva l'intento e i dati fino ai gate del cutover.
+**MUST:** nessun primo consenso implicito o offline. Il backend trusted valida owner, sessione, email verificata, decisione esplicita, maggiore età, revisioni e versioni legali; il client verifica la prova autorevole prima di accedere ai dati o eseguire I/O cloud. Il guest può riaprire la generazione locale verificata dal vault sicuro; l'account richiede nuova verifica online dopo disconnessione. Il flusso guest→account preserva l'intento e i dati fino ai gate del cutover.
 
 L'email non verificata non concede fitness; non deve però escludere i diritti, la consultazione e revoca consentite a una sessione valida secondo CF-05/06. Il percorso rights-only usa owner derivato dalla sessione, scope separato e copertura esplicita, senza creare nuove chiavi o concedere fitness.
 
@@ -51,7 +51,7 @@ Applicare le invarianti locali; per stati, revisioni, ricevute e retry server fa
 
 **MUST (revoca con cancellazione):** il dispositivo registra il marker di revoca prima di qualsiasi I/O e interrompe subito mutazioni e sync. Una revoca locale pending non autorizza cancellazione cloud né una riaccettazione offline di dati da eliminare. Il backend registra revoca ed erasure job **nella stessa transazione**; GET/retry/cron gestiscono la ripresa. `isHealthConsentCloudWritable` deve restare falso durante la cancellazione, anche dopo ritorno online. La PWA non propone riaccettazione dei dati precedenti: nuovo consenso solo dopo prova trusted `complete` e cancellazione/assenza locale verificata. Dopo la retention del job, il GET trusted può ricostruire tale prova soltanto dal consenso server ancora `withdrawn`, con `revision = erasedBeforeRevision + 1`, UID coerente e chiave cloud assente; non basta un marker del client.
 
-Gli utenti al primo consenso, nuove identità, account non verificati, revisioni non attendibili e consenso legale scaduto non possono ottenere riattivazione offline. Una revoca più recente da un altro dispositivo sospende l'accesso; un'accettazione più recente richiede una scelta esplicita. Per le scelte esplicite `KEEP`, `WITHDRAW` e `REACCEPT`, l'UID invariato non dimostra continuità della sessione: una transizione Auth A→B→A durante GET o adozione IndexedDB deve invalidare la scelta precedente prima di modificare il journal o inviare il POST.
+Nessun account ottiene riattivazione fitness offline, neppure con consenso già attestato; primo consenso, nuova identità, revisione o versioni legali non attendibili non concedono accesso. Una revoca più recente da un altro dispositivo sospende l'accesso; un'accettazione più recente richiede una scelta esplicita. Per le scelte esplicite `KEEP`, `WITHDRAW` e `REACCEPT`, l'UID invariato non dimostra continuità della sessione: una transizione Auth A→B→A durante GET o adozione IndexedDB deve invalidare la scelta precedente prima di modificare il journal o inviare il POST.
 
 Durante una revoca locale pending, journal e ciphertext restano protetti dai fence fino alla prova trusted del completamento; non possono essere ripubblicati. Dopo il completamento della cancellazione sono eliminati con un purge owner-scoped verificato, compresi device-critical e altri archivi riconosciuti. Non esiste recupero di dati fitness della generazione cancellata. I dati account senza origine verificabile non sono caricati automaticamente.
 
