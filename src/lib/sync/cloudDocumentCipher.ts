@@ -295,7 +295,7 @@ export function openOnlineCloudDocument(
  * retain the source and verify the full pinned archive atomically.
  */
 export function prepareOnlineCloudConversion(
-    key: Uint8Array, uid: string, path: string, original: SealedCloudDocument,
+    key: Uint8Array, uid: string, path: string, original: unknown,
     revision: number, consentRevision: number,
 ): { legacy: SealedCloudDocument; document: SealedOnlineCloudDocument } {
     const source = structuredClone(original);
@@ -304,5 +304,5 @@ export function prepareOnlineCloudConversion(
     const document = sealOnlineCloudDocument(key, uid, path, decoded.business, revision, consentRevision);
     const reopened = openOnlineCloudDocument(key, uid, path, document, revision, consentRevision);
     if (canonical(reopened) !== canonical(decoded.business)) throw new CloudCiphertextError();
-    return { legacy: source, document };
+    return { legacy: source as SealedCloudDocument, document };
 }

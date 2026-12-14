@@ -56,10 +56,11 @@ type Archive = z.infer<typeof archiveSchema>;
 type Change = z.infer<typeof change>;
 type Principal = { uid: string; fenceEpoch: number; healthConsentRevision: number; recoveryGeneration: number };
 type ReceiptQuery = Omit<Batch, 'documents'> & { requestHash: string };
-type Scope = Readonly<{
+export type OnlineSessionScope = Readonly<{
     owner: string; uid: string; sessionWitness: string; fenceEpoch: number; consentRevision: number; recoveryGeneration: number;
     csrfToken: string; current: () => boolean; online: () => boolean;
 }>;
+type Scope = OnlineSessionScope;
 export type OnlineSessionTransport = {
     inspect: (query: ReceiptQuery, csrfToken: string) => Promise<unknown>;
     commit: (batch: Batch, csrfToken: string) => Promise<unknown>;
@@ -171,7 +172,7 @@ function validatePending(pending: Pending, consentRevision: number) {
     for (const doc of changes) validatedBusiness(doc.path, doc.business);
 }
 
-function withOnlineSaveLock<T>(scope: Scope, operation: () => Promise<T>): Promise<T> {
+export function withOnlineSaveLock<T>(scope: Scope, operation: () => Promise<T>): Promise<T> {
     if (!navigator.locks?.request) fail();
     return navigator.locks.request('thelogbook:online-save:' + scope.owner, { mode: 'exclusive' }, () => {
         checkOnline(scope);
@@ -341,7 +342,7 @@ async function resumeLocked(
 
 /** Fetch and AEAD-open every page at one revision. No partial read, stale
  * snapshot or pre-V6 archive can be installed by this candidate boundary. */
-async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
+export async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
     let after: string | null = null;
     let revision: number | null = null;
     let byteCount = 0;
