@@ -64,6 +64,7 @@ void test('private replica handlers obey the reviewed route inventory and indepe
     '/v1/rights/scan', '/v1/sync/receipt', '/v1/sync/replica/claim',
     '/v1/sync/replica/retire', '/v1/sync/replica/status', '/v1/sync/replica/cancel',
     '/v1/sync/commit', '/v1/sync/commit/status',
+    '/v1/sync/online/page', '/v1/sync/online/receipt', '/v1/sync/online/commit',
   ];
   assert.deepEqual([...BODY_LIMIT_BYTES.keys()].sort(), handlerRoutes.sort());
   const before = db.sqlite.prepare('SELECT revision FROM sync_state').get().revision;
@@ -110,6 +111,8 @@ void test('each sync route rejects oversized JSON before D1 work without shrinki
     ['control', {}, 128],
     ['read', { paths: [''] }, 512],
     ['scan', { after: null, expectedRevision: null }, 256],
+    ['online/page', { after: null, expectedRevision: null, expectedRecoveryGeneration: 2 }, 256],
+    ['online/receipt', {}, 512],
     ['receipt', { batchId: 'batch000000000001' }, 256],
     ['commit/status', { batchId: 'batch000000000001', expectedRevision: 0, expectedFenceEpoch: 5,
       consentRevision: 1, requestHash: 'a'.repeat(64) }, 512],
