@@ -8,7 +8,7 @@ import { commitSyntheticBatch, prepareFixture, readReceipt, readSyntheticState }
 import worker, { PasswordProbe } from '../../cloudflare/cf00/probe-worker.mjs';
 import { calculateCapacity, formatCapacityTable, FREE_LIMITS_2026_12_01, estimateMonthlyAccountFlows, estimateFullScanSensitivity } from '../../scripts/cf00-capacity-model.mjs';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
-import { readDocumentPage, readReplicaControl, readReceipt as readProductionReceipt } from '../../cloudflare/api/d1-document-store.mjs';
+import { readDocumentPage, readReplicaControl, readReceiptState } from '../../cloudflare/api/d1-document-store.mjs';
 import { readReplicaMutationReceipt, readPublicCheckpointClock } from '../../cloudflare/api/replica-maintenance.mjs';
 
 class LocalD1Statement {
@@ -271,7 +271,7 @@ void test('CF-00 production SQL query plans use owner-scoped indexes under the c
   await readDocumentPage(capture, uid, 1, 1, null, null, session);
   await readDocumentPage(capture, uid, 1, 1, 'history_months/2026-01', 0, session);
   await readReplicaControl(capture, uid, 1, 1, session);
-  await readProductionReceipt(capture, uid, 1, 1, 'cf00batch000000001', session);
+  await readReceiptState(capture, uid, 1, 1, 'cf00batch000000001', session);
   await readReplicaMutationReceipt(capture, uid, 1, 1, 'cf00mutation000000001', session);
   await assert.rejects(readPublicCheckpointClock(capture, uid, 1, session), /invalid-cloud-clock/);
   const sqlite = new DatabaseSync(':memory:');
@@ -287,13 +287,15 @@ void test('CF-00 production SQL query plans use owner-scoped indexes under the c
       ['FROM sync_documents WHERE uid = ? ORDER BY path LIMIT 9', 'sync_documents'],
       ['FROM sync_documents WHERE uid = ? AND path > ? ORDER BY path LIMIT 9', 'sync_documents'],
       ['FROM sync_replicas WHERE uid = ? ORDER BY slot LIMIT 17', 'sync_replicas'],
-      ['FROM sync_receipts r', 'sync_receipts'],
       ['FROM sync_replica_mutations e', 'sync_replica_mutations'],
     ]) {
       const plan = planFor(fragment);
       assert.match(plan, new RegExp('SEARCH (?:\\w+ )?(?:' + table + '|[a-z]) USING (?:COVERING )?INDEX', 'i'),
         fragment + ': ' + plan);
     }
+    const receipt = planFor('LEFT JOIN sync_receipts r');
+    assert.match(receipt, /SEARCH r USING (?:COVERING )?INDEX/i);
+    assert.doesNotMatch(receipt, /SCAN r(?:\s|$)/i);
     const clock = planFor("json_each(d.envelope_json, '$._sync.clock')");
     assert.match(clock, /VIRTUAL TABLE/i);
     assert.match(clock, /SEARCH d USING (?:COVERING )?INDEX/i);
