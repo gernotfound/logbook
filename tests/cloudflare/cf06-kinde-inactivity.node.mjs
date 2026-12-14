@@ -22,7 +22,7 @@ const claims = {
   uid: UID, fenceEpoch: 1, sessionHash: HASH, authenticated: true, rateGatePassed: true, csrfVerified: true,
 };
 
-function fixture(t, rejectAfterWrite = false, hooks = {}, { emailVerified = true } = {}) {
+function fixture(t, rejectAfterWrite = false, hooks = {}, { emailVerified = true, otherVerifiedAt = null } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const clock = new DatabaseSync(':memory:');
   t.after(() => { sqlite.close(); clock.close(); });
@@ -33,10 +33,10 @@ function fixture(t, rejectAfterWrite = false, hooks = {}, { emailVerified = true
   sqlite.function('strftime', (format, date) =>
     formatTime.get(format, date === 'now' ? new Date(observedAt).toISOString() : date).value);
   const addPrincipal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
-  addPrincipal.run(UID, emailVerified ? VISIT - 1000 : null);
-  addPrincipal.run(OTHER_UID, VISIT - 1000);
+  addPrincipal.run(UID, emailVerified ? VISIT : null);
+  addPrincipal.run(OTHER_UID, otherVerifiedAt);
   sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
-    .run(HASH, UID, 'd'.repeat(64), VISIT - 1000, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
+    .run(HASH, UID, 'd'.repeat(64), VISIT, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
   const db = { withSession(mode) {
     assert.equal(mode, 'first-primary');
     return { prepare(sql) { return { bind(...args) { return {
@@ -48,7 +48,7 @@ function fixture(t, rejectAfterWrite = false, hooks = {}, { emailVerified = true
       },
       async all() {
         const results = sqlite.prepare(sql).all(...args);
-        hooks.afterAll?.(sql);
+        hooks.afterAll?.(sql, args);
         return { success: true, results };
       },
       async run() {
@@ -113,7 +113,7 @@ void test('twelve calendar months preserve throttled observations across UTC lea
   }
 });
 
-void test('the dry run finds only observed owners at their exact due time and only when enabled', async (t) => {
+void test('the dry run finds recorded owners at their exact due time and only when enabled', async (t) => {
   const { db, sqlite, advance } = fixture(t);
   await recordKindeForegroundActivity(db, claims);
   const dueAt = earliestKindeInactivityErasureAt(VISIT);
@@ -131,6 +131,65 @@ void test('the dry run finds only observed owners at their exact due time and on
   assert.equal(await isKindeInactivityCandidateCurrent(db, { ...valid[0], eligibleAtMs: dueAt - 1 }), false);
   assert.throws(() => sqlite.exec("INSERT OR REPLACE INTO kinde_inactivity_control VALUES (1,'enabled',1)"),
     /kinde-inactivity-control-immutable/);
+});
+
+void test('verified creation is a reference only until the first foreground marker, without inventing activity', async (t) => {
+  const { db, sqlite, advance } = fixture(t);
+  sqlite.exec("UPDATE kinde_inactivity_control SET mode='enabled', generation=2");
+  const due = Date.parse('2027-11-24T16:48:00.000Z');
+  advance(due - VISIT - 1);
+  assert.deepEqual((await readKindeInactivityCandidates(db)).candidates, []);
+  advance(1);
+  const { candidates, nextCursor } = await readKindeInactivityCandidates(db);
+  assert.deepEqual(candidates, [{ uid: UID, authEpoch: 1, generation: 2,
+    lastRecordedAtMs: VISIT, eligibleAtMs: due }]);
+  assert.equal(nextCursor, null);
+  assert.equal(await isKindeInactivityCandidateCurrent(db, candidates[0]), true);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM kinde_account_activity').get().n, 0);
+  const hash = 'f'.repeat(64);
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+    .run(hash, UID, 'd'.repeat(64), due, due + IDLE_TTL, due + IDLE_TTL);
+  assert.deepEqual(await recordKindeForegroundActivity(db, { ...claims, sessionHash: hash }), { outcome: 'recorded' });
+  assert.equal(await isKindeInactivityCandidateCurrent(db, candidates[0]), false);
+  assert.deepEqual((await readKindeInactivityCandidates(db)).candidates, []);
+  assert.equal(sqlite.prepare('SELECT verified_at_ms FROM auth_principals WHERE uid=?').get(UID).verified_at_ms, VISIT);
+});
+
+void test('bounded indexed creation scan advances through already observed owners without skipping a never-used owner', async (t) => {
+  const plans = [];
+  const hooks = { afterAll(sql, args) {
+    plans.push(sqlite.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(row => row.detail));
+  } };
+  const { db, sqlite, advance } = fixture(t, false, hooks, { emailVerified: false });
+  const created = VISIT - 24 * 60 * 60 * 1000;
+  const principal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
+  const session = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
+  const uids = [];
+  for (let i = 0; i < 20; i++) {
+    const uid = 'k_' + i.toString(16).padStart(43, '0');
+    const hash = i.toString(16).padStart(64, '0');
+    principal.run(uid, created);
+    session.run(hash, uid, 'd'.repeat(64), VISIT, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
+    assert.deepEqual(await recordKindeForegroundActivity(db, { ...claims, uid, sessionHash: hash }), { outcome: 'recorded' });
+    uids.push(uid);
+  }
+  const neverUsed = 'k_' + 'z'.repeat(43);
+  principal.run(neverUsed, created);
+  const due = Date.parse('2027-11-23T16:48:00.000Z');
+  advance(due - VISIT);
+  sqlite.exec("UPDATE kinde_inactivity_control SET mode='enabled', generation=2");
+  const first = await readKindeInactivityCandidates(db);
+  assert.deepEqual(first, { candidates: [], nextCursor: { uid: uids[15], lastRecordedAtMs: created } });
+  assert.deepEqual(await readKindeInactivityCandidates(db, first.nextCursor), {
+    candidates: [{ uid: neverUsed, authEpoch: 1, generation: 2, lastRecordedAtMs: created, eligibleAtMs: due }],
+    nextCursor: null,
+  });
+  for (const plan of plans) {
+    assert.ok(plan.some(detail => detail.includes('SEARCH') && detail.includes('auth_principals_inactivity_by_verified')));
+    assert.ok(plan.some(detail => detail.includes('SEARCH') && detail.includes('kinde_account_activity_by_last_seen')));
+  }
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM kinde_account_activity').get().n, 20);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM auth_principals WHERE status!='active'").get().n, 0);
 });
 
 void test('a fresh online observation or a pause invalidates an already selected inactivity candidate', async (t) => {
@@ -155,7 +214,7 @@ void test('a fresh online observation or a pause invalidates an already selected
 });
 
 void test('a due page reads at most sixteen recorded owners without changing their activity state', async (t) => {
-  const { db, sqlite, advance } = fixture(t);
+  const { db, sqlite, advance } = fixture(t, false, {}, { emailVerified: false });
   const principal = sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)");
   const session = sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)');
   const uids = [];
@@ -163,8 +222,8 @@ void test('a due page reads at most sixteen recorded owners without changing the
     const suffix = i.toString(16);
     const uid = 'k_' + suffix.padStart(43, '0');
     const sessionHash = suffix.padStart(64, '0');
-    principal.run(uid, VISIT - 1000);
-    session.run(sessionHash, uid, 'd'.repeat(64), VISIT - 1000, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
+    principal.run(uid, VISIT);
+    session.run(sessionHash, uid, 'd'.repeat(64), VISIT, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
     assert.deepEqual(await recordKindeForegroundActivity(db, { ...claims, uid, sessionHash }), { outcome: 'recorded' });
     uids.push(uid);
   }
@@ -181,7 +240,7 @@ void test('a due page reads at most sixteen recorded owners without changing the
 });
 
 void test('an empty eligible page still advances past a leap-day anniversary inversion', async (t) => {
-  const { db, sqlite, advance } = fixture(t);
+  const { db, sqlite, advance } = fixture(t, false, {}, { emailVerified: false });
   const older = Date.parse('2028-02-28T23:55:00.000Z');
   const newer = Date.parse('2028-02-29T00:00:00.000Z');
   const now = Date.parse('2029-02-28T12:00:00.000Z');
@@ -192,8 +251,8 @@ void test('an empty eligible page still advances past a leap-day anniversary inv
   for (let i = 0; i < 16; i += 1) {
     const uid = 'k_' + i.toString(16).padStart(43, '0');
     const sessionHash = i.toString(16).padStart(64, '0');
-    principal.run(uid, older - 1000);
-    session.run(sessionHash, uid, 'd'.repeat(64), older - 1000, older + IDLE_TTL, older + IDLE_TTL);
+    principal.run(uid, older);
+    session.run(sessionHash, uid, 'd'.repeat(64), older, older + IDLE_TTL, older + IDLE_TTL);
     assert.deepEqual(await recordKindeForegroundActivity(db, { ...claims, uid, sessionHash }), { outcome: 'recorded' });
     uids.push(uid);
   }
@@ -228,8 +287,8 @@ void test('raw activity pages stay bounded when disabled principals precede an a
   for (let i = 0; i < 20; i += 1) {
     const uid = 'k_' + i.toString(16).padStart(43, '0');
     const sessionHash = i.toString(16).padStart(64, '0');
-    principal.run(uid, VISIT - 1000);
-    session.run(sessionHash, uid, 'd'.repeat(64), VISIT - 1000, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
+    principal.run(uid, VISIT);
+    session.run(sessionHash, uid, 'd'.repeat(64), VISIT, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
     assert.deepEqual(await recordKindeForegroundActivity(db, { ...claims, uid, sessionHash }), { outcome: 'recorded' });
     disable.run(uid);
     disabled.push(uid);
@@ -267,8 +326,8 @@ void test('persistent dry run checkpoints empty pages, retries ambiguous writes 
   for (let i = 0; i < 16; i += 1) {
     const uid = 'k_' + i.toString(16).padStart(43, '0');
     const sessionHash = i.toString(16).padStart(64, '0');
-    principal.run(uid, VISIT - 1000);
-    session.run(sessionHash, uid, 'd'.repeat(64), VISIT - 1000, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
+    principal.run(uid, VISIT);
+    session.run(sessionHash, uid, 'd'.repeat(64), VISIT, VISIT + IDLE_TTL, VISIT + IDLE_TTL);
     assert.deepEqual(await recordKindeForegroundActivity(db, { ...claims, uid, sessionHash }), { outcome: 'recorded' });
     sqlite.prepare("UPDATE auth_principals SET status='disabled' WHERE uid=?").run(uid);
     disabled.push(uid);

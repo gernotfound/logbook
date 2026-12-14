@@ -14,7 +14,7 @@ const APP_NEW = [
   ['0025_renewed_cloud_key_issuance.sql', APP_0025_SHA256],
   ['0026_stage_health_withdrawal.sql', '60d0bc83a352c52e32f156038550bafc8fa826848264fda59ec570e501fab7a0'],
   ['0027_single_account_session.sql', '60f467b44972684bc8b0d7379ba462c55e4744f525fa00fcbd21060d8be9b9cd'],
-  ['0028_inactivity_verified_origin.sql', '9c42efd6ab59996d8db260da1fc0a4bbf4febfadbeebdff14a99e4d236ff9a18'],
+  ['0028_inactivity_verified_origin.sql', 'f8bdce40f92908a931f5093d102b79f1770d0a0f170066efa553271cccbe7476'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],

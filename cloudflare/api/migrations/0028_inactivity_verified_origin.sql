@@ -1,7 +1,7 @@
 -- Use the existing verified application-account creation time only when no
 -- foreground activity exists. Do not invent an activity marker or change data.
 CREATE INDEX auth_principals_inactivity_by_verified ON auth_principals (verified_at_ms, uid)
-WHERE status = 'active' AND typeof(verified_at_ms) = 'integer' AND verified_at_ms > 0;
+WHERE status = 'active' AND typeof(verified_at_ms) = 'integer';
 
 DROP TRIGGER kinde_inactivity_intent_fence;
 CREATE TRIGGER kinde_inactivity_intent_fence

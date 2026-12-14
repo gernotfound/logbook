@@ -30,7 +30,7 @@ export async function readKindeInactivityCandidates(db, after = null, expectedGe
     throw new TypeError('invalid-kinde-inactivity-cursor');
   }
   const cursorPredicate = after === null ? '' : 'AND (a.last_recorded_at_ms, a.uid) > (?, ?)';
-  const creationCursorPredicate = after === null ? '' : 'AND (p.verified_at_ms, p.uid) > (?, ?)';
+  const creationCursorPredicate = after === null ? 'AND p.verified_at_ms > 0' : 'AND (p.verified_at_ms, p.uid) > (?, ?)';
   const cursorBindings = after === null ? [] : [after.lastRecordedAtMs, after.uid];
   const rangeBindings = [expectedGeneration, expectedGeneration, DAYS_365_MS, ...cursorBindings];
   // Bound both raw ranges before excluding owners that already have a marker.
@@ -52,7 +52,7 @@ export async function readKindeInactivityCandidates(db, after = null, expectedGe
       CROSS JOIN auth_principals p INDEXED BY auth_principals_inactivity_by_verified
       WHERE control.singleton = 1 AND control.mode = 'enabled'
         AND (? IS NULL OR control.generation = ?)
-        AND p.status = 'active' AND typeof(p.verified_at_ms) = 'integer' AND p.verified_at_ms > 0
+        AND p.status = 'active' AND typeof(p.verified_at_ms) = 'integer'
         AND p.verified_at_ms <= ${D1_NOW_MS} - ?
       ${creationCursorPredicate}
       ORDER BY p.verified_at_ms, p.uid LIMIT ${MAX_PAGE}

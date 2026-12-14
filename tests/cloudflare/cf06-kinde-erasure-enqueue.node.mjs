@@ -83,6 +83,73 @@ void test('inactivity enqueue fences fresh activity and live sessions, survives 
   assert.equal((await runKindeAccountErasureAppStep(db, recovery.db, intent)).outcome, 'application-complete');
 });
 
+void test('a never-used verified account can be frozen only after its due time, without a fake activity row', async (t) => {
+  const { db, sqlite, identity, write } = await deletionAttemptFixture(t);
+  const recovery = openRecoveryFixture(t);
+  const clock = new DatabaseSync(':memory:');
+  t.after(() => clock.close());
+  const fmt = clock.prepare('SELECT strftime(?, ?) AS value');
+  const created = sqlite.prepare('SELECT verified_at_ms FROM auth_principals WHERE uid=?').get(identity.uid).verified_at_ms;
+  let now = Date.now();
+  sqlite.function('strftime', (format, date) => fmt.get(format, date === 'now' ? new Date(now).toISOString() : date).value);
+  await write(db, identity);
+  sqlite.exec("UPDATE kinde_inactivity_control SET mode='enabled', generation=2");
+  const due = earliestKindeInactivityErasureAt(created);
+  now = due - 1;
+  assert.deepEqual((await readKindeInactivityCandidates(db)).candidates, []);
+  now = due;
+  const { candidates: [candidate] } = await readKindeInactivityCandidates(db);
+  assert.deepEqual(candidate, { uid: identity.uid, authEpoch: 1, generation: 2,
+    lastRecordedAtMs: created, eligibleAtMs: due });
+  const hash = 'e'.repeat(64);
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+    .run(hash, identity.uid, 'c'.repeat(64), now, now + 60000, now + 60000);
+  assert.equal(await recordKindeInactivityErasureIntent(db, recovery.db, candidate, 2), null);
+  now += 60001;
+  const lost = d1For(sqlite, { afterWrite(sql) {
+    if (sql.includes('INSERT INTO kinde_account_erasure_intents')) throw Error('lost synthetic reply');
+  } });
+  const recorded = await recordKindeInactivityErasureIntent(lost, recovery.db, candidate, 2);
+  assert.equal(recorded.inactivity.lastRecordedAtMs, created);
+  assert.equal(recorded.inactivity.eligibleAtMs, due);
+  assert.equal(sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(identity.uid).status, 'disabled');
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM kinde_account_activity').get().n, 0);
+  assert.deepEqual(await recordKindeInactivityErasureIntent(db, recovery.db, candidate, 2), recorded);
+  assert.equal(recovery.sqlite.prepare('SELECT count(*) AS n FROM recovery_account_erasure_denials').get().n, 0);
+  assert.equal(await acceptKindeAccountErasure(db, recovery.db, recorded), true);
+  assert.equal((await runKindeAccountErasureAppStep(db, recovery.db, recorded)).outcome, 'progress');
+});
+
+void test('a first foreground marker or a newer login fences a creation-based decision before commit', async (t) => {
+  const { db, sqlite, identity, write } = await deletionAttemptFixture(t);
+  const recovery = openRecoveryFixture(t);
+  const clock = new DatabaseSync(':memory:');
+  t.after(() => clock.close());
+  const fmt = clock.prepare('SELECT strftime(?, ?) AS value');
+  let now = Date.now();
+  sqlite.function('strftime', (format, date) => fmt.get(format, date === 'now' ? new Date(now).toISOString() : date).value);
+  await write(db, identity);
+  const created = sqlite.prepare('SELECT verified_at_ms FROM auth_principals WHERE uid=?').get(identity.uid).verified_at_ms;
+  now = earliestKindeInactivityErasureAt(created);
+  sqlite.exec("UPDATE kinde_inactivity_control SET mode='enabled', generation=2");
+  const { candidates: [candidate] } = await readKindeInactivityCandidates(db);
+  const hash = 'f'.repeat(64);
+  sqlite.prepare('INSERT INTO auth_sessions (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms) VALUES (?, ?, 1, ?, ?, ?, ?, NULL)')
+    .run(hash, identity.uid, 'c'.repeat(64), now, now + 60000, now + 60000);
+  assert.equal(await recordKindeInactivityErasureIntent(db, recovery.db, candidate, 2), null);
+  assert.deepEqual(await recordKindeForegroundActivity(db, { uid: identity.uid, fenceEpoch: 1, sessionHash: hash,
+    authenticated: true, csrfVerified: true, rateGatePassed: true }), { outcome: 'recorded' });
+  now += 60001;
+  assert.equal(await recordKindeInactivityErasureIntent(db, recovery.db, candidate, 2), null);
+  // Even an INSERT bypassing the selector is fenced by the SQL trigger.
+  assert.throws(() => sqlite.prepare(`INSERT INTO kinde_account_erasure_intents
+    (uid,auth_epoch,receipt_hash,reauthenticated_at_ms,confirmed_at_ms,inactivity_generation,inactivity_recorded_at_ms,inactivity_eligible_at_ms)
+    VALUES (?,1,?,NULL,?,2,?,?)`).run(identity.uid, '8'.repeat(64), now, created, candidate.eligibleAtMs),
+  /kinde-inactivity-intent-fenced/);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM kinde_account_erasure_intents').get().n, 0);
+  assert.equal(sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(identity.uid).status, 'active');
+});
+
 void test('a reported intent insertion with a missing primary row is ambiguous and can recover', async t => {
   for (const origin of ['manual', 'inactivity']) {
     await t.test(origin, async t => {
@@ -219,7 +286,9 @@ void test('the enqueue scanner processes one owner per step and keeps the unproc
 });
 
 void test('durable inactivity enqueue crosses full pages of ineligible owners without skipping or duplicating decisions', async (t) => {
-  const { db, sqlite, write } = await deletionAttemptFixture(t);
+  const { db, sqlite, write, identity } = await deletionAttemptFixture(t);
+  // The fixture's seed is not part of this synthetic population.
+  sqlite.prepare("UPDATE auth_principals SET status='disabled' WHERE uid=?").run(identity.uid);
   const recovery = openRecoveryFixture(t);
   const clock = new DatabaseSync(':memory:');
   t.after(() => clock.close());
@@ -235,8 +304,8 @@ void test('durable inactivity enqueue crosses full pages of ineligible owners wi
     const subject = `kp_synthetic-scanner-page-${index}`;
     const uid = await deriveKindeOwnerId(issuer, subject);
     const sessionHash = createHash('sha256').update(subject).digest('hex');
-    insertPrincipal.run(uid, now - 1000);
-    insertSession.run(sessionHash, uid, 'c'.repeat(64), now - 1000, now + 30_000, now + 60_000);
+    insertPrincipal.run(uid, now);
+    insertSession.run(sessionHash, uid, 'c'.repeat(64), now, now + 30_000, now + 60_000);
     await write(db, { uid, subject, authEpoch: 1 });
     assert.deepEqual(await recordKindeForegroundActivity(db, {
       uid, sessionHash, fenceEpoch: 1, authenticated: true, csrfVerified: true, rateGatePassed: true,
