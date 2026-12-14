@@ -76,6 +76,11 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         expect(oauthStatuses).toEqual([...exchange, ...exchange]);
         expect(tokenExchanges()).toBe(2);
         expect(sessions()).toBe(2);
+        await first.bringToFront();
+        await first.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(first.getByText('La sessione è terminata. Accedi nuovamente per continuare.')).toBeVisible();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toHaveCount(0);
+        await second.bringToFront();
         await expect(second.getByRole('button', { name: 'Conferma consenso' })).toHaveCount(0);
         // Exercise the real public App shortcut, not the isolated panel fixture.
         await second.goto(new URL('/?tab=nutrition', second.url()).href);
@@ -242,9 +247,11 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
         await expect.poll(receipts).toBe(2);
 
-        // Open Settings with an active realm again to exercise the restore's suspension.
-        await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
-        await first.getByRole('button', { name: 'Torna alla Home' }).click();
+        // A separate browser login has superseded the first credential.
+        // Restore only after a new OAuth login, with the original backup file.
+        await first.reload();
+        await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+        await signIn(first);
         await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
         await openKindeAccountArchive(first, 'home');
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
@@ -264,6 +271,8 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await expect.poll(receipts).toBe(3);
 
         await second.reload();
+        await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+        await signIn(second);
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
         expect(receipts()).toBe(3);

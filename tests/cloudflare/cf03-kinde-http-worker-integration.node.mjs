@@ -563,7 +563,7 @@ void test('OAuth guest witness status verifies original intent, current session 
     assert.equal((await ask('malformed')).status, 400);
     const next = await f.login();
     assert.equal((await ask(id, next.cookie, next.csrf)).status, 409);
-    assert.equal((await ask(id)).status, 200);
+    assert.equal((await ask(id)).status, 401);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_documents').get().n, 0);
   } finally { f.close(); }
 });

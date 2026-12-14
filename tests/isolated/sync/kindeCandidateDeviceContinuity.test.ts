@@ -26,7 +26,6 @@ vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw Error('Kinde mu
 
 import api from '../../../cloudflare/api/worker.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
-import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
@@ -111,12 +110,11 @@ it('rebases a quota-blocked Kinde edit over a second device commit and acknowled
     const fixture = await createCloudKeyHttpFixture([uid]);
     try {
         await fixture.consent(uid);
-        const [sessionCookie, csrfCookie] = (await issueVerifiedSession(fixture.db, uid)).setCookies
-            .map((value: string) => value.split(';')[0]);
-        const a = browser('a', fixture.sessions.get(uid), fixture);
-        const b = browser('b', { cookies: `${sessionCookie}; ${csrfCookie}`, csrf: csrfCookie.split('=')[1] }, fixture);
-        // Switch between surviving local profiles only at settled use-case
-        // boundaries. Both independent sessions and replicas use the same SQL.
+        const session = fixture.sessions.get(uid);
+        const a = browser('a', session, fixture);
+        const b = browser('b', session, fixture);
+        // Independent local replica histories under one valid credential isolate
+        // the journal protocol; hosted OAuth tests cover session replacement.
         b.select();
         const realmB = await b.open();
         a.select();
@@ -182,12 +180,9 @@ it('recovers offline encrypted edits after a cold restart and a second-device co
     const fixture = await createCloudKeyHttpFixture([uid]);
     try {
         await fixture.consent(uid);
-        const [sessionCookie, csrfCookie] = (await issueVerifiedSession(fixture.db, uid)).setCookies
-            .map((value: string) => value.split(';')[0]);
-        const a = browser('offline-a', fixture.sessions.get(uid), fixture);
-        const b = browser('online-b', {
-            cookies: sessionCookie + '; ' + csrfCookie, csrf: csrfCookie.split('=')[1],
-        }, fixture);
+        const session = fixture.sessions.get(uid);
+        const a = browser('offline-a', session, fixture);
+        const b = browser('online-b', session, fixture);
 
         b.select();
         const realmB = await b.open();
