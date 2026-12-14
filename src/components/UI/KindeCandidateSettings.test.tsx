@@ -74,6 +74,19 @@ describe('Kinde owner Settings', () => {
         expect(screen.getByText('Backup personale')).toBeDefined();
     });
 
+    it('moves focus into each selected section and returns it to the originating menu row', () => {
+        render(<KindeCandidateSettings management={{ account: null, privacy: null, data: null }} onBack={vi.fn()}
+            onCloseArchive={vi.fn()} onLogout={vi.fn()} busy={false} />);
+        for (const title of ['Account e accesso', 'Privacy', 'Dati e backup', 'Aspetto e applicazione']) {
+            const row = screen.getByRole('button', { name: new RegExp(title) });
+            row.focus();
+            fireEvent.click(row);
+            expect(document.activeElement).toBe(screen.getByRole('heading', { name: title, level: 1 }));
+            fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
+            expect(document.activeElement).toBe(screen.getByRole('button', { name: new RegExp(title) }));
+        }
+    });
+
     it('shows legal documents only after the owner opens them', async () => {
         render(<KindeCandidateSettings management={{ account: null, privacy: null, data: null }} onBack={vi.fn()}
             onCloseArchive={vi.fn()} onLogout={vi.fn()} busy={false} />);

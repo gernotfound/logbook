@@ -614,3 +614,75 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
         } finally { await writer.close(); }
     });
 });
+
+
+test('account Settings preserve theme, focus and diary navigation across narrow and desktop viewports', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'home');
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        const settings = first.locator('#view-settings');
+        const noOverflow = async () => {
+            expect(await first.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        };
+        for (const [viewport, theme, preference] of [
+            [{ width: 320, height: 568 }, 'dark', 'Scuro'],
+            [{ width: 1280, height: 900 }, 'light', 'Chiaro'],
+        ] as const) {
+            await first.setViewportSize(viewport);
+            await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+            const appearance = settings.getByRole('button', { name: /Aspetto e applicazione/ });
+            await appearance.click();
+            await expect(settings.getByRole('heading', { name: 'Aspetto e applicazione', level: 1 })).toBeFocused();
+            await settings.getByRole('radio', { name: preference }).check();
+            await expect(first.locator('html')).toHaveAttribute('data-theme', theme);
+            await noOverflow();
+            await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+            await expect(appearance).toBeFocused();
+
+            const privacy = settings.getByRole('button', { name: /^Privacy/ });
+            await privacy.click();
+            await expect(settings.getByRole('heading', { name: 'Privacy', level: 1 })).toBeFocused();
+            for (const [label, close] of [
+                ['Informativa sulla privacy', 'Chiudi informativa'],
+                ['Termini e condizioni', 'Chiudi termini'],
+            ] as const) {
+                const trigger = settings.getByRole('button', { name: label, exact: true });
+                await trigger.focus();
+                await trigger.click();
+                const dialog = first.getByRole('dialog', { name: label });
+                await expect(dialog).toBeVisible();
+                await expect(dialog.getByRole('button', { name: close })).toBeFocused();
+                await noOverflow();
+                await first.keyboard.press('Escape');
+                await expect(dialog).toHaveCount(0);
+                await expect(trigger).toBeFocused();
+            }
+            await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+            await expect(privacy).toBeFocused();
+            const account = settings.getByRole('button', { name: /Account e accesso/ });
+            await account.click();
+            await expect(settings.getByRole('region', { name: 'Zona pericolosa' })).toBeVisible();
+            await noOverflow();
+            await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+            await expect(account).toBeFocused();
+            const data = settings.getByRole('button', { name: /Dati e backup/ });
+            await data.click();
+            await expect(settings.getByRole('region', { name: 'Backup personale', exact: true })).toBeVisible();
+            await noOverflow();
+            await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+            await expect(data).toBeFocused();
+            await settings.getByRole('button', { name: 'Torna alla Home' }).click();
+            await expect(settings).toHaveCount(0);
+            await expect(nav.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+            await expect(first.locator('html')).toHaveAttribute('data-theme', theme);
+            await noOverflow();
+        }
+        expect(receipts()).toBe(0);
+    });
+});

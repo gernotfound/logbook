@@ -52,6 +52,11 @@ test(`representative guest surfaces have no serious automated accessibility viol
   await page.goto('/?tab=settings');
   await expect(page.getByRole('heading', { name: 'Impostazioni', exact: true })).toBeVisible();
   blocking.push(...await collectBlockingAccessibilityViolations(page, 'settings'));
+  const appearance = page.getByRole('button', { name: /Aspetto e applicazione/ });
+  await appearance.click();
+  await expect(page.getByRole('heading', { name: 'Aspetto e applicazione', level: 1 })).toBeFocused();
+  await page.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+  await expect(appearance).toBeFocused();
 
   expect(blocking, 'axe found critical/serious WCAG violations').toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
