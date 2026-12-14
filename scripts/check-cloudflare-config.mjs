@@ -169,7 +169,8 @@ if (!privilegedStaticDeploymentUsesSupportedNode(productionWorkflow)) {
 const mismatchDiagnostics = readFileSync('scripts/cloudflare-asset-mismatch-diagnostics.sh', 'utf8');
 const verifiedAsset = readFileSync('scripts/verify-cloudflare-served-asset.mjs', 'utf8');
 const verifiedChunk = readFileSync('scripts/verify-cloudflare-served-chunk.sh', 'utf8');
-if (!assetBuild.includes("if (existsSync('dist/' + file)) throw new Error('Retired diagnostic in public artifact: ' + file);") ||
+if (!assetBuild.includes("const inventory = inspectPublicAssetInventory('dist');") ||
+    !assetBuild.includes("if (inventory.failures.length) throw new Error(") ||
     productionWorkflow.includes('dist/verifica-accesso.html') || productionWorkflow.includes('dist/verifica-accesso.js')) {
   failures.push('Retired diagnostic must not be published; all former URLs must be tested as missing');
 }
