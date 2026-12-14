@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { rememberKindeEndedSession } from '../../../src/lib/auth/kindeEndedSessionHint';
 import type { KindeSessionContext } from './kinde_session_runtime_boundary.test';
 
 export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
@@ -61,6 +63,23 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
             .toBe('signed-out|fitness-blocked|not-guest');
         expect(revokeKindeCandidateSession).not.toHaveBeenCalled();
         expect(authenticatedIdentitySource.readUid()).toBeNull();
+    });
+     it('allows only local guest entry after an observed logout when the identity service is unreachable', async () => {
+        vi.stubGlobal('crypto', webcrypto);
+        try {
+            await rememberKindeEndedSession('A'.repeat(43), () => true);
+            vi.mocked(readKindeCandidateIdentity).mockRejectedValue(new Error('offline'));
+            const { unmount } = render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn(async () => {})} />, { wrapper: host });
+            await screen.findByRole('button', { name: /Continua senza account/ });
+            expect(authenticatedIdentitySource.readUid()).toBeNull();
+            expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+            unmount();
+            ctx.setCsrf('B'.repeat(42) + 'A');
+            render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn(async () => {})} />, { wrapper: host });
+            await screen.findByRole('button', { name: 'Riprova la verifica' });
+            expect(screen.queryByRole('button', { name: /Continua senza account/ })).toBeNull();
+            expect(authenticatedIdentitySource.readUid()).toBeNull();
+        } finally { vi.unstubAllGlobals(); }
     });
      it('keeps the guest archive local and performs no Kinde request while the guest is active', async () => {
         localStorage.setItem('logbook_is_guest', 'true');

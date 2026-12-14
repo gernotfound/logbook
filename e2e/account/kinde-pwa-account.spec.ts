@@ -214,6 +214,43 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
     }, { authGateBudget: 60 });
 });
 
+test('a late successful logout response does not erase a replacement login in the same browser', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, holdNextLogoutReply, sessions }) => {
+        await signIn(first);
+        const original = (await first.context().cookies(first.url())).find(c => c.name === '__Host-logbook_session')?.value;
+        expect(original).toBeTruthy();
+        const probe = holdNextLogoutReply();
+        const logout = first.evaluate(async () => {
+            const csrf = document.cookie.split('; ').find(c => c.startsWith('__Host-logbook_csrf='))?.split('=')[1];
+            if (!csrf) throw new Error('Missing synthetic CSRF witness');
+            return (await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin',
+                headers: { 'X-CSRF-Token': csrf }, cache: 'no-store' })).status;
+        });
+        // Observe the response promise even if an earlier assertion fails.
+        void logout.catch(() => {});
+        try {
+            await expect.poll(probe.observed).toBe(true);
+            const replacement = await first.context().newPage();
+            await replacement.goto(new URL('/', first.url()).href);
+            await signIn(replacement);
+            expect(sessions()).toBe(2);
+            const before = (await replacement.context().cookies(replacement.url())).filter(c =>
+                c.name === '__Host-logbook_session' || c.name === '__Host-logbook_csrf');
+            expect(before).toHaveLength(2);
+            expect(before.find(c => c.name === '__Host-logbook_session')?.value).not.toBe(original);
+            probe.release();
+            expect(await logout).toBe(200);
+            const after = (await replacement.context().cookies(replacement.url())).filter(c =>
+                c.name === '__Host-logbook_session' || c.name === '__Host-logbook_csrf');
+            expect(after).toEqual(before);
+            expect(await replacement.evaluate(async () => (await fetch('/api/auth/session', {
+                method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            })).status)).toBe(200);
+        } finally { probe.release(); await logout.catch(() => {}); }
+    });
+});
+
 test('suspends public account editing on disconnect and recovers the interrupted intent only after same-owner login', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts, tokenExchanges, holdNextForegroundAccess }) => {
