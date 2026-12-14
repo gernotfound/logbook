@@ -67,6 +67,7 @@ export function importKindeCandidateBackup(options: RestoreOptions & { confirm: 
 async function applyKindePortableFile({
     backup, expected, stillCurrent, send = fetch, browserCookies = () => document.cookie, confirm,
 }: RestoreOptions, mode: 'restore' | 'merge'): Promise<RestoreOutcome> {
+    if (navigator.onLine === false) throw new KindeCandidateBoundaryError();
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
     // Restore keeps its full same-owner coverage requirement. Incremental
@@ -163,7 +164,7 @@ async function applyKindePortableFile({
         await assertDurableProjection(before.data, restored,
             before.actorId, before.actorSeq, before.clock);
         requireCurrent(scoped);
-        const operations = await commitLocal(owner, restored, before.data, scoped,
+        const operations = await commitLocal(owner, restored, before.data, () => navigator.onLine !== false && scoped(),
             before.revision, { pendingConflicts: restored.pendingConflicts });
         requireCurrent(scoped);
         const committed = await readLocal(owner);

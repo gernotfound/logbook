@@ -348,6 +348,7 @@ export async function stageKindeGuestAccountBusinessImport({
     send?: typeof fetch;
     browserCookies?: () => string;
 }): Promise<'staged-locally' | 'already-staged'> {
+    if (navigator.onLine === false) throw new KindeCandidateBoundaryError();
     const owner = userOwner(expected.uid);
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const current = () => fence.stillCurrent()
@@ -421,7 +422,7 @@ export async function stageKindeGuestAccountBusinessImport({
             },
             data: escrow.data,
         };
-        const importCurrent = () => scoped() && isGuestKindeTransferHealthConsentClear();
+        const importCurrent = () => navigator.onLine !== false && scoped() && isGuestKindeTransferHealthConsentClear();
         const assertDestination = (account: LocalEnvelope) => {
             if (!importCurrent() || !equal(account.baseline, baseline)
                 || inspectKindeGuestTransferCollision({

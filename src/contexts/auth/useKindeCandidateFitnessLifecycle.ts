@@ -28,6 +28,7 @@ type State =
     | { phase: 'opening' | 'unavailable' | 'suspended' | 'recheck-required' | 'offline-pending' | 'refresh-required'; view: ObserverView }
     | { phase: 'ready'; view: ObserverView; snapshot: KindeCandidateFitnessSnapshot; hasPendingJournal: boolean };
 
+const isOffline = () => navigator.onLine === false;
 const CLOSED: State = { phase: 'closed' };
 
 /** A discarded observation is not a failure of the replacement session. */
@@ -138,7 +139,7 @@ export function useKindeCandidateFitnessLifecycle({
                 && !active.isOfflinePendingCurrent() && !active.isConfirmedRefreshCurrent()) suspend();
         };
         const onFocus = () => {
-            if (navigator.onLine === false) onSuspend();
+            if (isOffline()) onSuspend();
             else if (managedForeground) checkRetainedView();
             else onSuspend();
         };
@@ -181,7 +182,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     const open = async (): Promise<void> => {
         const view = session.view;
-        if (navigator.onLine === false) throw new KindeCandidateFitnessInterruptedError();
+        if (isOffline()) throw new KindeCandidateFitnessInterruptedError();
         if (!enabled || !mounted.current || busy.current || realm.current
             || view.phase !== 'consent-confirmed' || view.principal.emailVerified !== true
             || view.principal.healthConsentRevision < 1) throw new KindeCandidateBoundaryError();
@@ -212,7 +213,7 @@ export function useKindeCandidateFitnessLifecycle({
             realm.current = opened;
             setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
         } catch (error) {
-            if (current() && navigator.onLine === false) discard(true);
+            if (current() && isOffline()) discard(true);
             if (!current() || await observeDeniedSession(error) || !current()) {
                 throw new KindeCandidateFitnessInterruptedError();
             }
@@ -225,7 +226,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     const recheck = async (): Promise<void> => {
         const active = realm.current;
-        if (!enabled || busy.current || navigator.onLine === false || !active?.isCurrent()
+        if (!enabled || busy.current || isOffline() || !active?.isCurrent()
             || state.phase !== 'recheck-required' || state.view !== session.view) {
             throw new KindeCandidateBoundaryError();
         }
@@ -248,7 +249,7 @@ export function useKindeCandidateFitnessLifecycle({
             }
             active.close();
             realm.current = null;
-            if (navigator.onLine === false) {
+            if (isOffline()) {
                 setState({ phase: 'suspended', view });
                 throw new KindeCandidateFitnessInterruptedError();
             }
@@ -266,7 +267,7 @@ export function useKindeCandidateFitnessLifecycle({
         run: (active: KindeCandidateFitnessRealm) => Promise<T>,
     ): Promise<T> => {
         const active = realm.current;
-        if (!enabled || busy.current || navigator.onLine === false || !active?.isCurrent()
+        if (!enabled || busy.current || isOffline() || !active?.isCurrent()
             || state.phase !== 'ready' || state.view !== session.view) {
             throw new KindeCandidateBoundaryError();
         }
@@ -298,7 +299,7 @@ export function useKindeCandidateFitnessLifecycle({
                 // identity/consent bootstrap can be explicitly requested.
                 active.close();
                 realm.current = null;
-                if (navigator.onLine === false) setState({ phase: 'suspended', view });
+                if (isOffline()) setState({ phase: 'suspended', view });
                 else {
                     setState({ phase: 'unavailable', view });
                     await observeDeniedSession(error);
@@ -328,7 +329,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     const captureEditWitness = () => {
         const active = realm.current;
-        if (!enabled || navigator.onLine === false || state.phase !== 'ready' || state.view !== session.view
+        if (!enabled || isOffline() || state.phase !== 'ready' || state.view !== session.view
             || !active?.isCurrent()) return null;
         const view = state.view;
         return {
