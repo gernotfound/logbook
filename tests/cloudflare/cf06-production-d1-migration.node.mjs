@@ -201,6 +201,12 @@ void test('0027 D1 read-only preflight and postflight use a read credential dist
     assert.match(step, /CLOUDFLARE_D1_READ_TOKEN: \$\{\{ secrets\.CLOUDFLARE_D1_READ_TOKEN \}\}/);
     assert.doesNotMatch(step, /secrets\.CLOUDFLARE_D1_API_TOKEN/);
   }
+  const credential = workflow.split(/\n\s+- name: /).find(item =>
+    item.includes('Require temporary migration write credential'));
+  assert.ok(credential, 'missing temporary write credential preflight');
+  assert.match(credential, /\[\[ -z "\$CLOUDFLARE_API_TOKEN" \]\]/);
+  assert.match(credential, /exit 1/);
+  assert.ok(workflow.indexOf('Require temporary migration write credential') < workflow.indexOf('before-single-session'));
   const apply = workflow.split(/\n\s+- name: /).find(item =>
     item.includes('npx --yes wrangler@4.159.0 d1 migrations apply'));
   assert.ok(apply, 'missing reviewed Wrangler migration step');

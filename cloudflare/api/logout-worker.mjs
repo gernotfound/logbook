@@ -47,17 +47,19 @@ async function trustedClaims(request, env) {
   return claims;
 }
 
-async function wasRevokedOnPrimary(db, claims) {
+async function readRevocationOnPrimary(db, claims) {
   // A lost write ACK can be accepted only if primary D1 proves this exact
-  // formerly authenticated session has been revoked.
+  // formerly authenticated session has been revoked by a terminal action.
+  // Replacement by a different login is not an ACK of this logout.
   const row = await db.withSession('first-primary').prepare(`
-    SELECT uid, auth_epoch, issued_at_ms, revoked_at_ms
+    SELECT uid, auth_epoch, issued_at_ms, revoked_at_ms, superseded_by_login
     FROM auth_sessions WHERE token_hash = ?
   `).bind(claims.sessionHash).first();
-  return !!row && row.uid === claims.uid && row.auth_epoch === claims.fenceEpoch
-    && Number.isSafeInteger(row.issued_at_ms)
-    && Number.isSafeInteger(row.revoked_at_ms)
-    && row.revoked_at_ms >= row.issued_at_ms;
+  if (!row || row.uid !== claims.uid || row.auth_epoch !== claims.fenceEpoch
+    || !Number.isSafeInteger(row.issued_at_ms) || !Number.isSafeInteger(row.revoked_at_ms)
+    || row.revoked_at_ms < row.issued_at_ms) return 'unproved';
+  if (row.superseded_by_login === 1) return 'superseded';
+  return row.superseded_by_login === 0 ? 'revoked' : 'unproved';
 }
 
 export default {
@@ -98,7 +100,13 @@ export default {
       } catch {
         // The database may have committed before the response disappeared.
       }
-      if (!revoked) revoked = await wasRevokedOnPrimary(env.DB, claims);
+      if (!revoked) {
+        const observed = await readRevocationOnPrimary(env.DB, claims);
+        // A newer login won before the conditional write. Never clear browser
+        // cookies or claim a completed logout on this replacement-only proof.
+        if (observed === 'superseded') return json({ error: 'unauthorized-or-unavailable' }, 401);
+        revoked = observed === 'revoked';
+      }
       if (!revoked) return json({ error: 'unavailable-or-conflict' }, 503);
       return json({ status: 'signed-out' }, 200, true);
     } catch {
