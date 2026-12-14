@@ -92,12 +92,8 @@ async function call(f, route = '/v1/auth/logout', options = {}) {
 function active(sqlite, uid) {
   return sqlite.prepare('SELECT count(*) AS n FROM auth_sessions WHERE uid=? AND revoked_at_ms IS NULL').get(uid).n;
 }
-function clearCookies(response) {
-  const cookies = response.headers.getSetCookie();
-  assert.equal(cookies.length, 2);
-  assert.ok(cookies.some(x => x.startsWith('__Host-logbook_session=;') && x.includes('HttpOnly') && x.includes('Max-Age=0')));
-  assert.ok(cookies.some(x => x.startsWith('__Host-logbook_csrf=;') && !x.includes('HttpOnly') && x.includes('Max-Age=0')));
-  assert.ok(cookies.every(x => x.includes('Secure') && x.includes('SameSite=Lax') && x.includes('Path=/')));
+function leavesCookiesUntouched(response) {
+  assert.equal(response.headers.getSetCookie().length, 0);
 }
 void test('the same API entry serves consent, encrypted sync and session-only logout', async () => {
   const f = await fixture();
@@ -108,7 +104,7 @@ void test('the same API entry serves consent, encrypted sync and session-only lo
     const result = await call(f);
     assert.equal(result.response.status, 200);
     assert.deepEqual(result.body, { status: 'signed-out' });
-    clearCookies(result.response);
+    leavesCookiesUntouched(result.response);
     assert.equal(active(f.sqlite, 'owner-a'), 0);
     assert.equal(active(f.sqlite, 'owner-b'), 1);
     assert.equal((await call(f, '/v1/consent/status')).response.status, 401);
@@ -188,6 +184,25 @@ void test('a login between the logout authorization and write cannot produce a l
   } finally { f.close(); }
 });
 
+void test('a completed logout reply delivered after a new login cannot clear its cookies', async () => {
+  const f = await fixture();
+  try {
+    const delayed = await call(f);
+    assert.equal(delayed.response.status, 200);
+    assert.deepEqual(delayed.body, { status: 'signed-out' });
+    assert.equal(active(f.sqlite, 'owner-a'), 0);
+    const replacement = await issueVerifiedSession(f.db, 'owner-a');
+    const cookie = replacement.setCookies.map(item => item.split(';')[0]).join('; ');
+    const csrf = replacement.setCookies[1].split(';')[0].split('=')[1];
+    // The old response is delivered only after the new cookies were issued.
+    leavesCookiesUntouched(delayed.response);
+    assert.equal((await call(f, '/v1/consent/status', { cookie, csrf })).response.status, 200);
+    assert.equal((await call(f, '/v1/consent/status')).response.status, 401);
+    assert.equal(active(f.sqlite, 'owner-a'), 1);
+    assert.equal(active(f.sqlite, 'owner-b'), 1);
+  } finally { f.close(); }
+});
+
 void test('logout without first consent does not implicitly grant fitness', async () => {
   const f = await fixture();
   try {
@@ -211,7 +226,7 @@ void test('unverified session can leave without gaining consent or sync', async 
     });
     assert.equal(result.response.status, 200);
     assert.equal(active(f.sqlite, 'pending-owner'), 0);
-    clearCookies(result.response);
+    leavesCookiesUntouched(result.response);
   } finally { f.close(); }
 });
 void test('origin, CSRF, method, body, query and owner identity are required', async () => {
@@ -248,7 +263,7 @@ void test('a lost D1 write response is reconciled only from primary proof', asyn
     };
     const result = await call(f, '/v1/auth/logout', { env: { ...f.env, DB: db } });
     assert.equal(result.response.status, 200);
-    clearCookies(result.response);
+    leavesCookiesUntouched(result.response);
     assert.equal(active(f.sqlite, 'owner-a'), 0);
   } finally { f.close(); }
 });

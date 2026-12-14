@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { KINDE_ENDED_SESSION_HINT, matchesKindeEndedSession } from './kindeEndedSessionHint';
 import { KindeCandidateBoundaryError, inspectKindeCandidateReplicaControl, observePinnedKindeFitnessAccess, readKindeCandidateAccess, readPinnedKindeFitnessAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from './kindeCandidateClient';
 import { A, B, session, status, reply, responses, cookie, read, registerKindeCandidateClientTestCleanup } from './kindeCandidateClientFixture';
 
@@ -524,6 +526,41 @@ describe('candidate first-party Kinde client boundary', () => {
             expectedCsrfToken: 'A'.repeat(43), send: lostAck, stillCurrent: () => true, browserCookies: cookies,
         })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         // The caller must preserve the vault until the server state is proven.
+    });
+
+    it('does not accept a late logout reply after the browser obtains replacement cookies', async () => {
+        let csrf = 'A'.repeat(43);
+        const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+            csrf = 'B'.repeat(42) + 'A';
+            return reply({ status: 'signed-out' });
+        });
+        await expect(revokeKindeCandidateSession({ expectedCsrfToken: 'A'.repeat(43), send,
+            stillCurrent: () => true, browserCookies: () => '__Host-logbook_csrf=' + csrf,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('remembers only a confirmed logout witness, not a credential or a replacement session', async () => {
+        vi.stubGlobal('crypto', webcrypto);
+        localStorage.removeItem(KINDE_ENDED_SESSION_HINT);
+        const csrf = 'A'.repeat(43);
+        const request = { expectedCsrfToken: csrf, stillCurrent: () => true, browserCookies: cookie };
+        try {
+            const lost = responses(reply({ status: 'signed-out' }), reply({ error: 'unavailable' }, 503));
+            await expect(revokeKindeCandidateSession({ ...request, send: lost })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(localStorage.getItem(KINDE_ENDED_SESSION_HINT)).toBeNull();
+            const ok = responses(reply({ status: 'signed-out' }), reply({ error: 'unauthorized' }, 401));
+            await expect(revokeKindeCandidateSession({ ...request, send: ok })).resolves.toBeUndefined();
+            const hint = localStorage.getItem(KINDE_ENDED_SESSION_HINT);
+            expect(hint).toMatch(/^[a-f0-9]{64}$/);
+            expect(hint).not.toContain(csrf);
+            await expect(matchesKindeEndedSession(csrf, () => true)).resolves.toBe(true);
+            await expect(matchesKindeEndedSession('B'.repeat(42) + 'A', () => true)).resolves.toBe(false);
+            await expect(matchesKindeEndedSession(csrf, () => false)).resolves.toBe(false);
+        } finally {
+            localStorage.removeItem(KINDE_ENDED_SESSION_HINT);
+            vi.unstubAllGlobals();
+        }
     });
 
     it('does not accept a stale UI generation after the remote logout response', async () => {
