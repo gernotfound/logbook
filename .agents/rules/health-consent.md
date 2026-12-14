@@ -6,7 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** i percorsi fitness account Cloudflare sono candidati. Il rilascio e le prove recenti sono nella [guida operativa](../../docs/operations/current-guide.md), non nei checkpoint storici.
+**Stato:** fitness pubblico aperto dal cutover del 12/12; accettazione tecnica e legale ancora da completare. La decisione account online-only del 14/12 è un nuovo contratto di prodotto, non prova di distribuzione. Stato nella [guida operativa](../../docs/operations/current-guide.md) e #1063.
 
 I percorsi consenso, revoca ed erasure Kinde/D1 hanno ingressi distinti e gate separati; nessuna attivazione dello scheduler o GO implicito.
 
@@ -16,7 +16,7 @@ I confini CF-05/06 per consenso Kinde, revoca, rights-only, erasure D1 e recover
 
 ## Decisione di prodotto e boundary
 
-**Decisione trasversale:** la revoca sospende il fitness, il consenso guest non si trasferisce all'account e i dati si eliminano soltanto con prove di completamento pertinenti. Il contratto server è [CF-05/06](health-cloudflare-candidate.md), senza GO pubblico.
+**Decisione trasversale:** la revoca sospende il fitness, il consenso guest non si trasferisce all'account e i dati si eliminano soltanto con prove di completamento pertinenti. Il contratto server è [CF-05/06](health-cloudflare-candidate.md); non attribuisce da solo GO, prova di release o autorizzazione a scritture protette.
 
 La revoca sospende tutte le funzioni fitness; prima della conferma l'utente può esportare facoltativamente i dati. La revoca account confermata accoda il job trusted di cancellazione dei dati applicativi e della chiave cloud, separato dall'eliminazione dell'identità. La revoca guest termina la sessione e purga i dati locali, senza server. Un consenso locale sospeso o corrotto nega l'export ordinario prima dell'I/O: una risposta `active` server su un altro dispositivo non riattiva da sola la copia locale. La verifica della revisione e le scelte esplicite restano nel percorso consenso, distinto dal backup. Nuova accettazione account solo dopo completamento trusted e archivio locale ripulito. Nessuna modalità fitness ridotta.
 
@@ -45,7 +45,7 @@ La tabella non autorizza prime attivazioni offline né replay automatici di jour
 
 L'email non verificata non concede fitness; non deve però escludere i diritti, la consultazione e revoca consentite a una sessione valida secondo CF-05/06. Il percorso rights-only usa owner derivato dalla sessione, scope separato e copertura esplicita, senza creare nuove chiavi o concedere fitness.
 
-## Ripresa offline e riconciliazione delle revisioni
+## Riconciliazione delle revisioni e revoca durante disconnessione
 
 Applicare le invarianti locali; per stati, revisioni, ricevute e retry server fanno fede i contratti correnti CF-05/06, non i DTO delle fixture isolate.
 
@@ -55,7 +55,7 @@ Nessun account ottiene riattivazione fitness offline, neppure con consenso già 
 
 Durante una revoca locale pending, journal e ciphertext restano protetti dai fence fino alla prova trusted del completamento; non possono essere ripubblicati. Dopo il completamento della cancellazione sono eliminati con un purge owner-scoped verificato, compresi device-critical e altri archivi riconosciuti. Non esiste recupero di dati fitness della generazione cancellata. I dati account senza origine verificabile non sono caricati automaticamente.
 
-Anche una copia IndexedDB senza pending può contenere dati cancellati dal server: se il limite trusted `erasedBeforeRevision` include la revisione dell'envelope esistente, la transizione alla nuova revisione rimane bloccata **dentro la transazione locale**, conservando l'originale senza autorizzare accesso fitness o replica. Questo stato è distinto dal recupero delle modifiche offline: i dati cancellati non possono essere reimportati automaticamente. La cancellazione locale richiede la prova server protetta e non può essere sostituita da un logout ordinario che conservi copie vecchie.
+Anche una copia IndexedDB senza pending può contenere dati cancellati dal server: se il limite trusted `erasedBeforeRevision` include la revisione dell'envelope esistente, la transizione alla nuova revisione rimane bloccata **dentro la transazione locale**, conservando l'originale senza autorizzare accesso fitness o replica. Questo stato è distinto dal recupero dei journal già durevoli: i dati cancellati non possono essere reimportati automaticamente. La cancellazione locale richiede la prova server protetta e non può essere sostituita da un logout ordinario che conservi copie vecchie.
 
 Il recupero esplicito di un vecchio journal richiede una seconda verifica trusted della revisione e del limite server `erasedBeforeRevision` dopo la scansione cloud, prima del commit IndexedDB; se la revisione cambia o la cancellazione ha raggiunto il journal originale, nessuna nuova operazione viene creata. Un errore di rete o verifica trusted non equivale a consenso cloud confermato.
 

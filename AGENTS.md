@@ -12,7 +12,7 @@ Ambito: soltanto la PWA TheLogBook (`gernotfound/logbook`). Il product owner dec
 - **VERIFY:** acquisire evidenze prima di affermare il fatto.
 - **NOTE:** contesto informativo o storico, non ordine esecutivo.
 
-Una regola descrive il comportamento richiesto, non prova che sia implementato o distribuito. Codice, test, commenti e documentazione possono divergere: indagare prima di riallinearli. Non modificare il codice alla cieca per soddisfare una regola obsoleta.
+Una regola non prova implementazione o rilascio. Verificare divergenze fra codice, test e documenti; non adeguare il codice a regole obsolete.
 
 ## Prima di ogni task
 
@@ -22,7 +22,7 @@ Una regola descrive il comportamento richiesto, non prova che sia implementato o
 4. **MUST:** se `main` avanza, esaminare il delta e valutarne l'impatto prima di proseguire o dichiarare valido il candidato. Non sovrascrivere lavori concorrenti né integrare automaticamente modifiche estranee.
 5. **MUST:** verificare direttamente i provider pertinenti quando il task riguarda configurazioni live o rilascio; se l'accesso manca, dichiarare precisamente quale prova manca.
 
-Versioni dipendenze/runtime, comandi, formati persistiti, token CSS e nomi delle variabili hanno fonte nei file eseguibili. Evitare copie di questi valori nel contesto quando basta un riferimento.
+Versioni, comandi, formati, token CSS e variabili: riferire i file eseguibili, non duplicarne i valori.
 
 ## Mappa dei contratti
 
@@ -110,7 +110,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 **Runtime:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde fitness in modalità versionata, con API/AuthGate privati e D1. Il binding `D1_API` da solo non abilita `/v1/*`: servono ammissione v2, policy della route e prove trusted. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
 
-**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Le vecchie istruzioni di migrazione sono conservate nella cronologia Git/PR, non sono runbook attivi né prove dello stato live.
+**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Istruzioni storiche in Git/PR: non sono runbook o prove live.
 
 **PO 06/12:** no rollback storico D1; [CF-08](.agents/rules/backup-and-portability.md).
 
@@ -139,7 +139,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Esclusioni dal contesto ordinario
 
-**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non caricare in blocco tutte le regole, tutte le guide, i registri di compliance o lo storico delle issue: selezionare le fonti in base al task, ai chiamanti e ai rischi effettivi. La selettività non autorizza a saltare contratti o verifiche pertinenti. Non recuperare cronologie o istruzioni dei servizi precedenti per routine, né ripristinare endpoint, dipendenze o deployment ritirati. Soltanto per manutenzione dei controlli residui o dismissione esplicitamente in mandato, leggere il [contratto specialistico](.agents/rules/residual-provider-checks.md). I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
+**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non caricare in blocco tutte le regole, tutte le guide, i registri di compliance o lo storico delle issue: selezionare le fonti in base al task, ai chiamanti e ai rischi effettivi. Non saltare contratti/verifiche pertinenti né recuperare per routine istruzioni legacy o ripristinare servizi ritirati. Soltanto per manutenzione dei controlli residui o dismissione esplicitamente in mandato, leggere il [contratto specialistico](.agents/rules/residual-provider-checks.md). I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
 
 ## Branch, versione e PR
 
