@@ -30,6 +30,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 
 | Area del task | Contratto da leggere | Integrare quando pertinente |
 |---|---|---|
+| Account online-first, redesign sync | [Contratto obiettivo](.agents/rules/account-online-sync.md) | Storage/Protocol 3 solo per baseline e recupero; evoluzione formati, Auth, consenso |
 | Storage, journal, hydration, replica, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
 | Vault device, chiavi cloud, ciphertext e provisioning | [Archivio e cifratura](.agents/rules/secure-storage.md) | Storage, account, consenso |
 | Workout/timer, editor, bozze e testimoni fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
@@ -123,7 +124,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 **Gate tecnico:** Auth/email/Google, consenso e ADK, Workers/D1 fitness, quote Free, PWA/Safari, backup/erasure, privacy e OAuth/posta richiedono prove distinte per l'accettazione completa e permessi specifici per le operazioni protette. `thelogbook.me` è autorizzato come origin di sviluppo Static Assets, non per billing, dati reali, nuovi servizi pubblici o dismissioni. `jurisdiction=eu` D1 non localizza Workers, log, email/OAuth né dimostra conformità GDPR.
 
 - **MUST:** il nome pubblico è TheLogBook; non rinominare namespace tecnici/persistiti storici per uniformarli al marchio senza un cambiamento di contratto esplicito.
-- **MUST (PO 14/12):** guest offline; account solo online con readiness trusted. Disconnessione sospende vista/editor e nuovi intenti, non il recovery dei dati cifrati già durevoli. Rientro con nuova prova, non dal solo segnale online. Sessione unica ≠ replica unica. Preservare formati, journal, ACK e chiavi. [Contratto](.agents/rules/storage-and-sync.md#offline-e-riconnessione); stato di rilascio nella #1063.
+- **MUST (PO 14/12, redesign):** [account online-first](.agents/rules/account-online-sync.md): sessione unica, server autorevole, protezione locale dei salvataggi interrotti, nessun replay/merge automatico fra sessioni; guest offline. Protocol 3 resta baseline fino al cutover verificato, non obiettivo. Stato nella #1063.
 - **MUST:** le normali mutazioni UI/hook attraversano Domain Operations. Business state e journal diventano durevoli nello stesso commit IndexedDB prima della replica; snapshot-save solo nei boundary bulk/recovery espliciti.
 - **MUST:** owner, epoch Auth, generazione guest e revisione consenso sono prove distinte. Ricontrollare i guard dopo le attese e **dentro** le callback transazionali critiche; lo stesso UID dopo A→B→A non prova continuità.
 - **MUST:** nessuna Promise critica fallisce silenziosamente. Rifiuto remoto, esito ambiguo e conferma locale/cloud restano distinguibili; lost ack è recuperabile solo con prova durevole dell'intero batch.

@@ -73,7 +73,7 @@ Per le verifiche di dettaglio usare [account guest](../../.agents/rules/account-
 
 ## Completamento della migrazione dopo il cutover
 
-**Decisione PO 14/12 — account online-only, guest offline:** applicare il [contratto storage](../../.agents/rules/storage-and-sync.md#offline-e-riconnessione). Non ripristinare il writer offline account; non confondere recovery dei journal con editing offline né sessione unica con replica unica. Sessione unica e online-only distribuite in 2.1038.0; completare il collaudo fisico prima di misurare e studiare una semplificazione del Protocol 3 con equivalenza dimostrata. Stato e prove in #1063; riallineare i testi pubblici con revisione separata, senza cambiare versioni legali automaticamente.
+**Priorità PO 14/12 — redesign account online-first:** [contratto obiettivo](../../.agents/rules/account-online-sync.md). Blocco reale a cinque registrazioni, sessione unica e attività server attestate. Sostituire Protocol 3 senza perdere dati; guest offline invariato, account server-autorevole, salvataggi interrotti protetti e niente replay automatico tra sessioni. Stato/roadmap #1063. Informative #1843 dopo stabilizzazione; non pubblicare o cambiare versioni legali ora.
 
 Seguire la tabella vigente della #1063: parità grafico-funzionale GO-1; Auth/trasferimento; sync, guest offline, account online con recovery delle interruzioni e dispositivi; diritti/lifecycle; Recovery e Free essenziali; accettazione tecnica e rilascio. C0–C5 sono categorie di prove residue, non un nuovo gate per ripetere il cutover. GO-5b separato, E dopo priorità funzionale. Nessuna spunta da solo merge/deploy.
 
