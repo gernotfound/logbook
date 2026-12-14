@@ -142,15 +142,22 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
                 expect(resumed.initial.workout).toMatchObject({
                     id: workoutId, exercises: [{ sessionNote: 'Nota sintetica della serie', sets: [{ kg: '50', reps: '8' }] }],
                 });
+                const beforeDisconnect = localStorage.getItem(slot);
                 online = false;
-                await expect(reopened.saveWorkoutDraft(resumed)).resolves.toMatchObject({
-                    outcome: { kind: 'local-pending' }, draftCleared: false,
-                });
-                expect(reopened.snapshot()?.data.activeWorkout?.id).toBe(workoutId);
+                await expect(reopened.saveWorkoutDraft(resumed)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(reopened.snapshot()).toBeNull();
+                expect(localStorage.getItem(slot)).toBe(beforeDisconnect);
                 expect(fixture.count('sync_receipts', uid)).toBe(0);
                 expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
                 online = true;
-                expect((await reopened.refresh()).data.activeWorkout?.id).toBe(workoutId);
+                expect(reopened.snapshot()).toBeNull();
+                await reopened.refresh();
+                const restored = await reopened.openWorkoutDraft();
+                expect(restored.initial.workout.id).toBe(workoutId);
+                await expect(reopened.saveWorkoutDraft(restored)).resolves.toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' },
+                });
+                expect(reopened.snapshot()?.data.activeWorkout?.id).toBe(workoutId);
                 expect(fixture.count('sync_receipts', uid)).toBe(1);
                 const continued = await reopened.openWorkoutDraft();
                 expect(continued.initial).toMatchObject({ stale: false, submitted: false, workout: { id: workoutId } });
@@ -172,7 +179,7 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
         } finally { fixture.close(); }
     });
 
-    it('renews an unchanged foreground proof and preserves an already-open editor across offline commit', async () => {
+    it('renews an unchanged foreground proof, then suspends the editor without losing its draft', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -189,8 +196,18 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/glo
                 expect(await realm.revalidateForeground()).toBe(true);
                 expect(realm.isCurrent()).toBe(true);
                 expect(client.paths).not.toContain('/v1/sync/scan');
+                const slot = protectedDeviceKey('draft:active-workout', owner);
+                const sealed = localStorage.getItem(slot);
                 online = false;
-                await expect(realm.saveWorkoutDraft(draft)).resolves.toMatchObject({ outcome: { kind: 'local-pending' } });
+                await expect(realm.saveWorkoutDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(() => draft.write(draft.initial)).toThrow();
+                expect(localStorage.getItem(slot)).toBe(sealed);
+                expect(realm.snapshot()).toBeNull();
+                online = true;
+                expect(realm.snapshot()).toBeNull();
+                await realm.refresh();
+                const resumed = await realm.openWorkoutDraft();
+                expect(resumed.initial.workout.id).toBe(draft.initial.workout.id);
                 expect(fixture.count('sync_receipts', uid)).toBe(0);
             } finally { realm.close(); }
         } finally { fixture.close(); }

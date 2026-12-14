@@ -152,7 +152,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         } finally { fixture.close(); }
     });
 
-    it('keeps a durable encrypted journal while offline without claiming a cloud ACK', async () => {
+    it('keeps a durable encrypted journal when online delivery is interrupted without claiming a cloud ACK', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -160,7 +160,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
             const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
             const draft = await realm.openSleepDraft(date);
             draft.write({ ...draft.initial.values, sleepHours: '08:05', sleepAwake: '00:10' });
-            online = false;
+            client.interruptNextDelivery();
             await expect(realm.saveSleepDraft(draft)).resolves.toMatchObject({
                 outcome: { kind: 'local-pending' }, draftCleared: true,
             });

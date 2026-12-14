@@ -142,7 +142,7 @@ describe('Kinde fitness realm: durable drafts for exercise and routine editors',
         } finally { fixture.close(); }
     });
 
-    it('detects a replaced draft inside the offline transaction and preserves the observed ciphertext and journal', async () => {
+    it('detects a replaced draft during online readiness and preserves the newer ciphertext and journal', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -154,7 +154,6 @@ describe('Kinde fitness realm: durable drafts for exercise and routine editors',
             const replacement = localStorage.getItem(slot)!;
             draft.write({ name: 'Seconda versione', exercises: [] });
             const envelope = await get('logbook:v2:' + owner);
-            online = false;
             catalogSource.read.mockImplementationOnce(async () => {
                 localStorage.setItem(slot, replacement);
                 return catalog;

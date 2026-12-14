@@ -49,39 +49,39 @@ describe('Kinde fitness realm: nutrition planning and offline replica handoff', 
         } finally { fixture.close(); }
     });
 
-    it('journals two edits offline with no HTTP, then reconciles exactly once on reconnect', async () => {
+    it('refuses new offline operations and needs fresh readiness even when connectivity returns', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
             const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
             const before = client.paths.length;
+            const sealed = await get('logbook:v2:' + owner);
             online = false;
-            for (const [index, height] of ['181', '184'].entries()) {
+            for (const height of ['181', '184']) {
                 await expect(realm.submit({ type: 'profile.patch', patch: { height } }))
-                    .resolves.toEqual({ kind: 'local-pending', pendingCount: index + 1 });
-                expect(realm.snapshot()?.data.profile?.height).toBe(height);
+                    .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(realm.snapshot()).toBeNull();
                 expect(isVaultUnlocked(owner)).toBe(false);
             }
-            expect(client.paths).toHaveLength(before);
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
-            const sealed = await get('logbook:v2:' + owner);
-            expect(sealed).toMatch(/^tlb-sealed:v1:/);
             await expect(openKindeCandidateFitnessRealm({ ...client, expected }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(await get('logbook:v2:' + owner)).toBe(sealed);
             expect(client.paths).toHaveLength(before);
+            expect(fixture.count('sync_receipts', uid)).toBe(0);
 
             online = true;
             expect(realm.snapshot()).toBeNull();
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '190' } }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(client.paths).toHaveLength(before);
-            await expect(realm.refresh()).resolves.toMatchObject({ data: { profile: { height: '184' } } });
-            const receipts = fixture.count('sync_receipts', uid);
-            expect(receipts).toBe(1);
             await realm.refresh();
-            expect(fixture.count('sync_receipts', uid)).toBe(receipts);
+            expect(realm.snapshot()?.data.profile?.height).toBeUndefined();
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '184' } }))
+                .resolves.toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            await realm.refresh();
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
             expect(isVaultUnlocked(owner)).toBe(false);
             realm.close();
         } finally { fixture.close(); }
@@ -96,11 +96,10 @@ describe('Kinde fitness realm: nutrition planning and offline replica handoff', 
             const realm = await openKindeCandidateFitnessRealm(request);
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '180' } }))
                 .resolves.toEqual({ kind: 'cloud-acknowledged', operations: 1 });
-            online = false;
+            client.interruptNextDelivery();
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '183' } }))
                 .resolves.toEqual({ kind: 'local-pending', pendingCount: 1 });
             realm.close();
-            online = true;
 
             const transport = createCloudflareReplicaTransport(client.send);
             const csrf = fixture.sessions.get(uid)!.csrf;

@@ -170,7 +170,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         } finally { fixture.close(); }
     });
 
-    it('commits offline only to IndexedDB journal, with no invented cloud receipt', async () => {
+    it('preserves the IndexedDB journal on interrupted online delivery, with no invented receipt', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -178,7 +178,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
             const draft = await realm.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '82', chest: '100' });
-            online = false;
+            client.interruptNextDelivery();
             await expect(realm.saveMeasurementDraft(draft)).resolves.toMatchObject({
                 outcome: { kind: 'local-pending' }, draftCleared: true,
             });

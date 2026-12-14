@@ -31,9 +31,16 @@ export function browser(fixture: Fixture, account = uid) {
     let csrf = '__Host-logbook_csrf=' + session.csrf;
     let current = true;
     const paths: string[] = [];
+    let interruptDelivery = false;
     const send: typeof fetch = async (input, init) => {
         const path = String(input);
         paths.push(path);
+        // Hydration uses scan; this read belongs to journal delivery, after
+        // the semantic operation is durable and before a batch is staged.
+        if (interruptDelivery && path === '/v1/sync/read') {
+            interruptDelivery = false;
+            throw new TypeError('synthetic interrupted delivery before staging');
+        }
         const headers = new Headers(init?.headers);
         headers.set('origin', ORIGIN);
         headers.set('sec-fetch-site', 'same-origin');
@@ -47,6 +54,7 @@ export function browser(fixture: Fixture, account = uid) {
     };
     return {
         send, paths,
+        interruptNextDelivery: () => { interruptDelivery = true; },
         browserCookies: () => csrf,
         stillCurrent: () => current,
         rotate: () => { csrf = '__Host-logbook_csrf=' + 'Z'.repeat(43); },
