@@ -106,6 +106,32 @@ describe('guest→Kinde escrow: local owner journal import (candidate only)', ()
         expect(f.commit).not.toHaveBeenCalled();
     });
 
+    it('preserves both archives when the network bounces inside the initial import transaction', async () => {
+        const f = await preparedGuestD1Batch({ skipBusinessImport: true });
+        const escrowBytes = await get(ESCROW_KEY);
+        const update = archiveRepository.updateArchiveRecord;
+        let injected = false;
+        vi.spyOn(archiveRepository, 'updateArchiveRecord').mockImplementation(
+            (owner, transform, options) => update(owner, raw => {
+                if (owner === OWNER && !injected) {
+                    injected = true;
+                    window.dispatchEvent(new Event('offline'));
+                    window.dispatchEvent(new Event('online'));
+                }
+                return transform(raw);
+            }, options),
+        );
+        await expect(stageKindeGuestAccountBusinessImport({
+            expected: principal, stillCurrent: () => true,
+            browserCookies: cookie, send: mockedAccess(false, 2),
+        })).rejects.toThrow();
+        expect(injected).toBe(true);
+        expect(await get('logbook:v2:' + OWNER)).toBe(f.ciphertext);
+        expect(await get(guestKey)).toBe(f.guestCopy);
+        expect(await get(ESCROW_KEY)).toBe(escrowBytes);
+        expect(f.commit).not.toHaveBeenCalled();
+    });
+
     it('rejects a previously staged journal when guest consent changes during final trusted access', async () => {
         const f = await preparedGuestD1Batch({ skipBatchStage: true });
         const escrowBytes = await get(ESCROW_KEY);

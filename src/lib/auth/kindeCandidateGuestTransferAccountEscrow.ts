@@ -1,4 +1,5 @@
 import equal from 'fast-deep-equal';
+import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
 import { del, get } from 'idb-keyval';
 import type { UserData } from '../../types';
 import { UserDataSchema } from '../schema';
@@ -340,15 +341,19 @@ export async function retireKindeGuestAccountEscrowExplicitly({
  * a recoverable LOCAL import of the immutable escrow snapshot, never a
  * complete guest->account cutover.
  */
-export async function stageKindeGuestAccountBusinessImport({
-    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
-}: {
+export function stageKindeGuestAccountBusinessImport(options: {
     expected: Readonly<Principal>;
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
 }): Promise<'staged-locally' | 'already-staged'> {
-    if (navigator.onLine === false) throw new KindeCandidateBoundaryError();
+    return withKindeOnlineEditConnection(connected => stageAccountBusinessImport(options, connected));
+}
+
+async function stageAccountBusinessImport({
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: Parameters<typeof stageKindeGuestAccountBusinessImport>[0], connected: () => boolean): Promise<'staged-locally' | 'already-staged'> {
+    if (!connected()) throw new KindeCandidateBoundaryError();
     const owner = userOwner(expected.uid);
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const current = () => fence.stillCurrent()
@@ -422,7 +427,7 @@ export async function stageKindeGuestAccountBusinessImport({
             },
             data: escrow.data,
         };
-        const importCurrent = () => navigator.onLine !== false && scoped() && isGuestKindeTransferHealthConsentClear();
+        const importCurrent = () => connected() && scoped() && isGuestKindeTransferHealthConsentClear();
         const assertDestination = (account: LocalEnvelope) => {
             if (!importCurrent() || !equal(account.baseline, baseline)
                 || inspectKindeGuestTransferCollision({

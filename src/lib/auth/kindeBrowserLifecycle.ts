@@ -5,3 +5,19 @@
 export function requiresKindeStorageRecheck(event: StorageEvent): boolean {
     return event.key !== 'logbook:appearance:v1';
 }
+
+/** A bulk intent must not inherit readiness across an observed disconnect.
+ * Use only for new commits, never to invalidate an already durable receipt.
+ */
+export async function withKindeOnlineEditConnection<T>(run: (connected: () => boolean) => Promise<T>): Promise<T> {
+    let interrupted = navigator.onLine === false;
+    const invalidate = () => { interrupted = true; };
+    const connected = () => {
+        if (navigator.onLine === false) invalidate();
+        return !interrupted;
+    };
+    const events = typeof window !== 'undefined' ? window : null;
+    events?.addEventListener('offline', invalidate);
+    try { return await run(connected); }
+    finally { events?.removeEventListener('offline', invalidate); }
+}
