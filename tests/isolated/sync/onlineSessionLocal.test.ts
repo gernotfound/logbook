@@ -6,10 +6,11 @@ import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigrat
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { readLocal, initializeLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
-import { rootDocument } from '../../../src/lib/sync/documentProjection';
-import type { UserData } from '../../../src/types';
-import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive } from '../../../src/lib/sync/onlineSessionLocal';
+import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
+import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
+import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations } from '../../../src/lib/sync/onlineSessionLocal';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
 import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv } from '../../cloudflare/cf02-documents-fixture.mjs';
@@ -364,4 +365,70 @@ it('a renewed Recovery generation cannot replay the former intent or adopt an un
     expect(fresh.recoveryGeneration).toBe(4);
     expect(fresh.recovery).toEqual([intent]);
     expect(fresh.pending).toBeUndefined();
+});
+
+describe('online account domain operations', () => {
+    const legalConsent: LegalConsent = {
+        hasAcceptedTerms: true, hasAcceptedHealthData: true, acceptedAt: '2026-12-14T10:00:00.000Z',
+        privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
+    };
+    const catalog: CachedGlobalCatalog = {
+        manifest: { version: 'online-fixture', updatedAt: '2026-12-14T00:00:00.000Z', schemaVersion: 1,
+            docRefs: { exercises: 'fixture/exercises', foods: 'fixture/foods' }, itemCounts: { exercises: 0, foods: 0 } },
+        exercises: [], foods: [], cachedAt: 0,
+    };
+    async function seedDomain() {
+        const data = UserDataSchema.parse({ profile: { height: '170' }, legalConsent }) as unknown as UserData;
+        const documents = [...projectDocuments(data, catalog)].map(([path, business]) => ({
+            path, revision: 7, document: sealOnlineCloudDocument(key, uid, path, business, 7, 1),
+        }));
+        await del(storageKey);
+        expect(await refreshOnlineLocalArchive(scope, key, { inspect: vi.fn(),
+            page: async () => ({ uid, revision: 7, fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2,
+                complete: true, nextAfter: null, documents }) })).toBe('ready');
+    }
+    it('uses the same reducer for profile and nutrition and a single immutable server commit', async () => {
+        await seedDomain();
+        const snapshot = await readOnlineFitnessSnapshot(scope, legalConsent, catalog);
+        expect(snapshot.data.profile?.height).toBe('170');
+        const seen = new Map<string, Intent>();
+        const transport = {
+            inspect: vi.fn(async (query: Omit<Intent['batch'], 'documents'> & {requestHash: string}) => ({
+                outcome: 'retryable', batchId: query.batchId, requestHash: query.requestHash,
+                currentRevision: query.expectedRevision, sameSession: true, recoveryGeneration: 2,
+            })),
+            commit: vi.fn(async (batch: Intent['batch']) => {
+                const pending = (await readOnlineLocalArchive(scope)).pending!;
+                expect(batch).toEqual(pending.batch);
+                seen.set(batch.batchId, pending);
+                return { outcome: 'committed', batchId: batch.batchId, requestHash: pending.requestHash,
+                    currentRevision: batch.expectedRevision + 1, committedRevision: batch.expectedRevision + 1,
+                    sameSession: true, recoveryGeneration: 2 };
+            }),
+        };
+        expect(await submitOnlineDomainOperations(scope, 7, [
+            { type: 'profile.patch', patch: { height: '171' } },
+            { type: 'activity-steps.set', date: '2026-12-14', steps: 1234 },
+        ], legalConsent, catalog, key, transport)).toBe('acknowledged');
+        expect(transport.commit).toHaveBeenCalledTimes(1);
+        expect([...seen.values()][0].batch.documents.map(doc => doc.path).sort()).toEqual(['', 'nutrition_months/2026-12']);
+        const after = await readOnlineFitnessSnapshot(scope, legalConsent, catalog);
+        expect(after.data.profile?.height).toBe('171');
+        expect(after.data.nutrition?.['2026-12-14'].steps).toBe(1234);
+        await expect(submitOnlineDomainOperations(scope, 7, { type: 'profile.patch', patch: { height: '172' } },
+            legalConsent, catalog, key, transport)).rejects.toThrow();
+        expect(transport.commit).toHaveBeenCalledTimes(1);
+    });
+    it('never applies a former session or lets an ordinary operation rewrite consent', async () => {
+        await seedDomain();
+        const bytes = await get(storageKey);
+        const transport = { inspect: vi.fn(), commit: vi.fn() };
+        await expect(submitOnlineDomainOperations(scope, 7, { type: 'legal-consent.set', consent: legalConsent },
+            legalConsent, catalog, key, transport)).rejects.toThrow();
+        setToken(2);
+        const replacement = await capture();
+        await expect(readOnlineFitnessSnapshot(replacement, legalConsent, catalog)).rejects.toThrow();
+        expect(await get(storageKey)).toBe(bytes);
+        expect(transport.commit).not.toHaveBeenCalled();
+    });
 });

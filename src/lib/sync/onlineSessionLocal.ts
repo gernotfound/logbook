@@ -9,7 +9,11 @@ import { sealOnlineCloudDocument, openOnlineCloudDocument } from './cloudDocumen
 import { normalizeRemote } from './cloudMergeEngine';
 import { assertCloudBusinessPreserved } from './cloudBusinessIntegrity';
 import { checkDocSize } from '../checkDocSize';
-import type { DocumentData } from './documentProjection';
+import { applyRemoteDocuments, projectDocuments, type DocumentData } from './documentProjection';
+import { applyDomainOperations, normalizeDomainOperationBatch, type DomainOperationBatch } from './domainOperations';
+import { UserDataSchema } from '../schema';
+import type { CachedGlobalCatalog, LegalConsent, UserData } from '../../types';
+import { findLossyNormalization } from './businessNormalizationIntegrity';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().regex(/^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/);
@@ -214,6 +218,7 @@ export async function readOnlineLocalArchive(scope: Scope): Promise<Archive> {
  * or a rebase. New edits wait until the one pending save is resolved. */
 export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
+    beforeCommit?: (archive: Readonly<Archive>) => boolean,
 ): Promise<Pending> {
     checkOnline(scope);
     checkAccountKey(accountKey);
@@ -237,7 +242,8 @@ export async function stageOnlineLocalSave(
     await updateArchiveRecord<unknown>(scope.owner, raw => {
         checkCurrent(scope);
         const current = parseArchive(raw, scope.owner);
-        if (!equal(current, before)) fail();
+        if (!equal(current, before) || (beforeCommit && !beforeCommit(current))) fail();
+        checkCurrent(scope);
         return parseArchive({ ...current, pending, revision: current.revision + 1 }, scope.owner);
     });
     checkCurrent(scope);
@@ -418,4 +424,85 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         checkCurrent(scope);
         return 'ready';
     });
+}
+
+
+/** Reconstruct only from a complete, current archive; neither the recovery
+ * copies nor the unconfirmed save can become a new session's editable base. */
+function onlineBusiness(archive: Archive, legalConsent: LegalConsent, catalog: CachedGlobalCatalog): UserData {
+    const documents = new Map(archive.documents.map(doc => [doc.path, doc.business]));
+    const root = documents.get('');
+    if (root && !equal(root.legalConsent, legalConsent)) fail();
+    // Reject duplicate workout IDs across distinct month shards before Zod
+    // can silently keep only the first entry.
+    const historyIds = new Set<string>();
+    for (const [path, doc] of documents) {
+        if (!path.startsWith('history_months/')) continue;
+        for (const id of Object.keys(doc)) {
+            if (historyIds.has(id)) fail();
+            historyIds.add(id);
+        }
+    }
+    const empty = UserDataSchema.parse({ legalConsent }) as unknown as UserData;
+    const data = applyRemoteDocuments(empty, documents, catalog);
+    if (!equal(data.legalConsent, legalConsent)) fail();
+    const projected = projectDocuments(data, catalog);
+    for (const [path, doc] of documents) {
+        // Catalog projection is allowed to recompute its effective view, but
+        // persisted personal data must not disappear during reconstruction.
+        if (findLossyNormalization(doc, projected.get(path) ?? {})) fail();
+    }
+    return data;
+}
+
+export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog) {
+    checkOnline(scope);
+    const archive = await readOnlineLocalArchive(scope);
+    if (!sameScope(archive, scope) || archive.pending) fail();
+    const data = onlineBusiness(archive, legalConsent, catalog);
+    checkOnline(scope);
+    return { data, revision: archive.serverRevision, recoveryCount: archive.recovery?.length ?? 0 };
+}
+
+/** Reuse the domain reducer and full root/month projection. No semantic
+ * clocks, actor slots or auto-rebase: one CAS covers all affected documents,
+ * including an empty shard when its last entry is removed or moved. */
+export async function submitOnlineDomainOperations(
+    scope: Scope, expectedRevision: number, operation: DomainOperationBatch,
+    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
+    transport: OnlineSessionTransport,
+): Promise<'unchanged' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
+    checkOnline(scope);
+    const operations = normalizeDomainOperationBatch(structuredClone(operation));
+    if (operations.some(op => op.type === 'legal-consent.set')) fail();
+    const archive = await readOnlineLocalArchive(scope);
+    if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision) fail();
+    const current = onlineBusiness(archive, legalConsent, catalog);
+    const desired = applyDomainOperations(current, operations);
+    if (!equal(desired.legalConsent, legalConsent)) fail();
+    const before = projectDocuments(current, catalog);
+    const after = projectDocuments(desired, catalog);
+    const replacements: Change[] = [];
+    for (const path of new Set([...before.keys(), ...after.keys()])) {
+        const previous = before.get(path) ?? {};
+        const next = after.get(path) ?? {};
+        if (!equal(previous, next)) replacements.push({ path, business: next });
+    }
+    if (!replacements.length) {
+        if (!equal(current, desired)) fail();
+        return 'unchanged';
+    }
+    // A genuinely empty account needs its root/consent alongside the first
+    // monthly change. Never split one domain action across cloud commits.
+    if (!archive.documents.length && !replacements.some(doc => doc.path === '')) {
+        const root = after.get('');
+        if (!root) fail();
+        replacements.unshift({ path: '', business: root });
+    }
+    if (replacements.length > 8) fail();
+    await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
+        record => equal(record, archive));
+    const result = await resumeOnlineLocalSave(scope, accountKey, transport);
+    if (result === 'idle') fail();
+    return result;
 }
