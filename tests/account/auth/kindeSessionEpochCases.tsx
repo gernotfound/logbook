@@ -26,6 +26,31 @@ export function registerKindeSessionEpochCases(ctx: KindeSessionContext): void {
         expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
 
+    it('checks a denied account action once without replaying it or treating 429 as logout', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            kind: 'email-verified', principal: readyPrincipal,
+        });
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: true, candidatePreparationEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('identity-verified'));
+        const reads = vi.mocked(readKindeCandidateIdentity).mock.calls.length;
+        vi.mocked(prepareKindeCandidateOwner).mockRejectedValueOnce(new KindeCandidateBoundaryError(429));
+        await act(async () => {
+            await expect(result.current.prepareCandidateArchive()).rejects.toMatchObject({ status: 429 });
+        });
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(reads);
+        expect(result.current.view.phase).toBe('identity-verified');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        vi.mocked(prepareKindeCandidateOwner).mockRejectedValueOnce(new KindeCandidateBoundaryError(401));
+        await act(async () => {
+            await expect(result.current.prepareCandidateArchive()).rejects.toMatchObject({ status: 401 });
+        });
+        expect(prepareKindeCandidateOwner).toHaveBeenCalledTimes(2);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(reads + 1);
+        expect(result.current.view).toMatchObject({ phase: 'signed-out', sessionEnded: true });
+    });
+
     it('does not publish an identity denial from an obsolete cookie', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             kind: 'email-verified', principal: readyPrincipal,

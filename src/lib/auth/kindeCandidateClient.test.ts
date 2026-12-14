@@ -167,7 +167,7 @@ describe('candidate first-party Kinde client boundary', () => {
         await expect(read(responses(reply(session(A, 1, 1)), reply(status('withdrawn', 1)),
             reply(session(A, 1, 1))))).resolves.toMatchObject({ kind: 'consent-suspended', status: 'withdrawn' });
         await expect(read(responses(reply(session(A, 1, 1)), reply(status('active', 1)),
-            reply({ error: 'unauthorized' }, 401)))).resolves.toEqual({ kind: 'signed-out' });
+            reply({ error: 'unauthorized' }, 401)))).rejects.toMatchObject({ status: 401 });
         await expect(read(responses(reply(session(A, 1, 1)),
             reply({ error: 'unauthorized' }, 401)))).rejects.toMatchObject({ status: 401 });
     });

@@ -322,7 +322,9 @@ export async function readKindeCandidateAccess({
     if (consent.unauthorized) throw new KindeCandidateBoundaryError(401);
     const last = await post('/api/auth/session', send, fence.stillCurrent);
     assertCurrent(fence.stillCurrent);
-    if (last.unauthorized) return { kind: 'signed-out' };
+    // Once consent has been read, keep a typed denial for protected callers
+    // rather than silently collapsing it into a generic access mismatch.
+    if (last.unauthorized) throw new KindeCandidateBoundaryError(401);
     const verified = principal(last.body);
     if (verified.uid !== owner.uid || verified.fenceEpoch !== owner.fenceEpoch
         || verified.healthConsentRevision !== owner.healthConsentRevision) {
