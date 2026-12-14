@@ -188,18 +188,18 @@ void test('exact-main gate denies stale, unverified or non-manual migration', as
     verifyGate: async () => { throw new Error('CodeQL failed'); } }), /CodeQL failed/);
 });
 
-void test('0023 D1 read-only preflight and postflight consume the same token env supplied by the workflow', () => {
+void test('0027 D1 read-only preflight and postflight use a read credential distinct from migration writes', () => {
   const workflow = readFileSync('.github/workflows/cloudflare-d1-production-migrations.yml', 'utf8');
-  const verifier = readFileSync('scripts/verify-cf03-0023-d1-migration.mjs', 'utf8');
-  assert.match(verifier, /token: process\.env\.CLOUDFLARE_API_TOKEN,/);
-  assert.doesNotMatch(verifier, /token: process\.env\.CLOUDFLARE_D1_API_TOKEN,/);
-  for (const phase of ['before', 'after']) {
+  const verifier = readFileSync('scripts/verify-sec3-d1-migration.mjs', 'utf8');
+  assert.match(verifier, /token: process\.env\.CLOUDFLARE_D1_READ_TOKEN/);
+  assert.doesNotMatch(verifier, /token: process\.env\.CLOUDFLARE_D1_API_TOKEN/);
+  for (const phase of ['before-single-session', 'after-single-session']) {
     const step = workflow.split(/\n\s+- name: /).find(item =>
-      item.includes('run: node scripts/verify-cf03-0023-d1-migration.mjs ' + phase));
+      item.includes('run: node scripts/verify-sec3-d1-migration.mjs ' + phase));
     assert.ok(step, 'missing migration ' + phase + ' readback step');
     assert.match(step, /CLOUDFLARE_ACCOUNT_ID: \$\{\{ vars\.CLOUDFLARE_ACCOUNT_ID \}\}/);
-    assert.match(step, /CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_D1_API_TOKEN \}\}/);
-    assert.doesNotMatch(step, /CLOUDFLARE_D1_API_TOKEN: \$\{\{/);
+    assert.match(step, /CLOUDFLARE_D1_READ_TOKEN: \$\{\{ secrets\.CLOUDFLARE_D1_READ_TOKEN \}\}/);
+    assert.doesNotMatch(step, /secrets\.CLOUDFLARE_D1_API_TOKEN/);
   }
   const apply = workflow.split(/\n\s+- name: /).find(item =>
     item.includes('npx --yes wrangler@4.159.0 d1 migrations apply'));
@@ -216,11 +216,12 @@ void test('one-off reviewed migration workflow cannot run on branch or without e
   assert.doesNotMatch(file, /CLOUDFLARE_D1_MIGRATION_TOKEN/);
   assert.doesNotMatch(file, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(file, /verify-cf06-d1-release-gate\.mjs/g);
-  assert.match(file, /verify-cf03-0023-d1-migration\.mjs before/);
-  assert.match(file, /verify-cf03-0023-d1-migration\.mjs after/);
-  assert.match(file, /migrate-cf03-0023/);
-  assert.doesNotMatch(file, /migrate-cf03-0022|migrate-cf06-0021/);
-  assert.match(file, /verify-cf03-0023-d1-migration\.mjs source/);
+  assert.match(file, /verify-sec3-d1-migration\.mjs before-single-session/);
+  assert.match(file, /verify-sec3-d1-migration\.mjs after-single-session/);
+  assert.match(file, /migrate-cf03-0027/);
+  assert.doesNotMatch(file, /migrate-cf03-0023|migrate-cf03-0022|migrate-cf06-0021/);
+  assert.ok(file.indexOf('before-single-session') < file.indexOf('d1 migrations apply'));
+  assert.ok(file.indexOf('d1 migrations apply') < file.indexOf('after-single-session'));
   assert.match(file, /thelogbook-prod-app-eu-fresh-20261129 --remote/);
   assert.doesNotMatch(file, /thelogbook-prod-recovery-eu-fresh-20261129 --remote/);
 });

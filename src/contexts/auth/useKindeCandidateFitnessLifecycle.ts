@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
+import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import {
     openKindeCandidateFitnessRealm,
     type KindeCandidateFitnessRealm,
@@ -168,6 +169,10 @@ export function useKindeCandidateFitnessLifecycle({
         };
     }, [suspend, discard, enabled, continuity, registerForegroundContinuity]);
 
+    const observeDeniedSession = (error: unknown) =>
+        (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
+            && error.status === 401 ? session.recheckSessionDenial() : Promise.resolve(false);
+
     const open = async (): Promise<void> => {
         const view = session.view;
         if (!enabled || !mounted.current || busy.current || realm.current
@@ -200,7 +205,9 @@ export function useKindeCandidateFitnessLifecycle({
             realm.current = opened;
             setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
         } catch (error) {
-            if (!current()) throw new KindeCandidateFitnessInterruptedError();
+            if (!current() || await observeDeniedSession(error) || !current()) {
+                throw new KindeCandidateFitnessInterruptedError();
+            }
             setState({ phase: 'unavailable', view });
             throw error;
         } finally {
@@ -233,6 +240,9 @@ export function useKindeCandidateFitnessLifecycle({
             }
             active.close();
             realm.current = null;
+            if (await observeDeniedSession(error) || latestView.current !== view) {
+                throw new KindeCandidateFitnessInterruptedError();
+            }
             setState({ phase: 'unavailable', view });
             throw error;
         } finally {
@@ -277,6 +287,7 @@ export function useKindeCandidateFitnessLifecycle({
                 active.close();
                 realm.current = null;
                 setState({ phase: 'unavailable', view });
+                await observeDeniedSession(error);
             }
             throw error;
         } finally {

@@ -228,6 +228,10 @@ void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration 
   upgraded.app.counts[0].sync_subjects = 1;
   upgraded.recovery.control[0].generation = 3;
   assert.equal(verifySec3MigrationSnapshot(upgraded, 'release').app.migrations, 27);
+  upgraded.app.duplicateOwners = [{ duplicateOwners: 0 }];
+  assert.equal(verifySec3MigrationSnapshot(upgraded, 'after-single-session').app.migrations, 27);
+  upgraded.app.duplicateOwners = [{ duplicateOwners: 1 }];
+  assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'after-single-session'), /one unrevoked/);
   assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'before-withdrawal'));
   upgraded.app.schema.find(row => row.name === 'health_erasure_queue_withdraw').sql += ' -- altered';
   assert.throws(() => verifySec3MigrationSnapshot(upgraded, 'release'));

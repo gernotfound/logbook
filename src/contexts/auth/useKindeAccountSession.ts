@@ -401,6 +401,19 @@ export function useKindeAccountSession({
             return 'unavailable';
         }
     };
+    // A data-route 401 may instead be a consent transition. Only an identity
+    // denial under the same cookie may trigger the ordinary sign-in observer.
+    const recheckSessionDenial = async () => {
+        const session = observed.current;
+        if (!('principal' in view) || !viewIsCurrent() || !session?.csrfToken || !session.stillCurrent()) return false;
+        const current = () => viewIsCurrent() && session.stillCurrent();
+        try {
+            const identity = await readKindeCandidateIdentity({ stillCurrent: current });
+            if (identity.kind !== 'signed-out' || !current()) return false;
+            await refresh();
+            return !viewIsCurrent();
+        } catch { return false; }
+    };
     const canAct = () => viewIsCurrent() && !busyRef.current;
     const failAction = () => {
         if (viewIsCurrent()) publish({ phase: 'unavailable', generation: view.generation, allowLocalGuest: false });
@@ -413,8 +426,9 @@ export function useKindeAccountSession({
         try {
             await action();
             return viewIsCurrent();
-        } catch {
-            failAction();
+        } catch (error) {
+            if (!(error instanceof KindeCandidateBoundaryError && error.status === 401
+                && await recheckSessionDenial())) failAction();
             return false;
         } finally {
             busyRef.current = false;
@@ -523,7 +537,7 @@ export function useKindeAccountSession({
     };
 
     return {
-        view, busy, registerForegroundContinuity, reportInteraction, signIn, enterGuest, acceptConsent, logout, prepareRenewedDevice,
+        view, busy, registerForegroundContinuity, reportInteraction, signIn, enterGuest, acceptConsent, logout, prepareRenewedDevice, recheckSessionDenial,
         ...replicaActions, ...portableActions, ...lifecycleActions,
         retry: async () => { if (canAct()) await refresh(); },
     };

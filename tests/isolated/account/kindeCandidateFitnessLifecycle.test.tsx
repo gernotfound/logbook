@@ -34,6 +34,23 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
 
+    it('rechecks identity once after a diary authorization denial, without retrying the operation', async () => {
+        const fake = mockRealm();
+        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        fake.submit.mockRejectedValueOnce(new KindeCandidateBoundaryError(401));
+        await act(async () => {
+            await expect(result.current.submit({ type: 'profile.patch', patch: { height: '181' } }))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        });
+        expect(session.recheckSessionDenial).toHaveBeenCalledOnce();
+        expect(fake.submit).toHaveBeenCalledOnce();
+        expect(fake.close).toHaveBeenCalledOnce();
+        expect(result.current.state.phase).toBe('unavailable');
+    });
+
     it('keeps public identity-only callers disabled even with a verified identity', async () => {
         const fake = mockRealm();
         vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
