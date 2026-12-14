@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { clear, get, del } from 'idb-keyval';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
@@ -11,8 +12,12 @@ import type { UserData } from '../../../src/types';
 import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive } from '../../../src/lib/sync/onlineSessionLocal';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
+import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv } from '../../cloudflare/cf02-documents-fixture.mjs';
+import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../../cloudflare/api/online-session-store.mjs';
+import { releaseCloudAccountDataKey } from '../../../cloudflare/api/cloud-key-store.mjs';
+import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 
-const uid = 'online-synthetic-owner';
+const uid = fixtureUid;
 const owner = 'user:' + uid;
 const storageKey = 'logbook:v2:' + owner;
 const key = new Uint8Array(32).fill(17);
@@ -255,5 +260,87 @@ describe('online account candidate hydration and session replacement', () => {
         expect(await refreshOnlineLocalArchive(scope, key, { inspect, page: async () => pageAt(9, '179') })).toBe('ready');
         expect((await readOnlineLocalArchive(scope)).serverRevision).toBe(9);
         expect(inspect).not.toHaveBeenCalled();
+    });
+});
+
+it('pins every page and preserves the prior archive if a later page changes or fails', async () => {
+    const bytes = await get(storageKey);
+    const first = pageAt(9, '175');
+    for (let month = 1; month <= 7; month++) {
+        const path = 'nutrition_months/2026-0' + month;
+        first.documents.push({ path, revision: 9, document: sealOnlineCloudDocument(key, uid, path, {}, 9, 1) });
+    }
+    const last = 'nutrition_months/2026-07';
+    const head = { ...first, complete: false, nextAfter: last };
+    const tailPath = 'nutrition_months/2026-08';
+    const tail = { ...first, documents: [{ path: tailPath, revision: 9,
+        document: sealOnlineCloudDocument(key, uid, tailPath, {}, 9, 1) }] };
+    const page = vi.fn(async (_query: unknown) => head as unknown)
+        .mockResolvedValueOnce(head).mockResolvedValueOnce({ ...tail, revision: 10 });
+    await expect(refreshOnlineLocalArchive(scope, key, { inspect: vi.fn(), page })).rejects.toThrow();
+    expect(await get(storageKey)).toBe(bytes);
+    page.mockReset().mockResolvedValueOnce(head).mockResolvedValueOnce(tail);
+    expect(await refreshOnlineLocalArchive(scope, key, { inspect: vi.fn(), page })).toBe('ready');
+    expect(page.mock.calls.map(call => call[0])).toEqual([
+        { after: null, expectedRevision: null }, { after: last, expectedRevision: 9 },
+    ]);
+    expect((await readOnlineLocalArchive(scope)).documents).toHaveLength(9);
+});
+
+it('round trips the real owner vault through the actual SQLite commit, receipt and scan cores', async () => {
+    await withFixture(async (db: InstanceType<typeof D1SqliteAdapter>) => {
+        db.sqlite.exec(readFileSync(new URL('../../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8'));
+        db.sqlite.prepare('UPDATE sync_state SET write_protocol=4,revision=1 WHERE uid=?').run(uid);
+        const env = { ...makeEnv(db), CLOUD_ACCOUNT_KEK_V1: Buffer.alloc(32, 41).toString('base64') };
+        const newSession = async (csrf: string, sessionByte: number) => {
+            const sessionHash = await hashSessionSecret(token(sessionByte));
+            const now = Date.now();
+            db.sqlite.prepare(`INSERT INTO auth_sessions
+              (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms)
+              VALUES (?,?,?,?,?,?,?)`).run(sessionHash, uid, 5, await hashSessionSecret(csrf),
+                now, now + 86400000, now + 2592000000);
+            return { uid, authenticated: true, emailVerified: true, csrfVerified: true,
+                rateGatePassed: true, sessionHash, fenceEpoch: 5, healthConsentRevision: 1 };
+        };
+        const firstClaims = await newSession(token(1), 9);
+        const adk = await releaseCloudAccountDataKey(db, env, firstClaims);
+        try {
+            await del(storageKey);
+            const firstTransport = {
+                inspect: (query: Parameters<typeof inspectOnlineSessionBatch>[2]) => inspectOnlineSessionBatch(env, firstClaims, query),
+                page: (query: Parameters<typeof readOnlineSessionPage>[2]) => readOnlineSessionPage(env, firstClaims, query),
+                commit: vi.fn(async (batch: Parameters<typeof commitOnlineSessionBatch>[2]) => {
+                    await commitOnlineSessionBatch(env, firstClaims, batch);
+                    throw new Error('synthetic response lost after SQL commit');
+                }),
+            };
+            expect(await refreshOnlineLocalArchive(scope, adk, firstTransport)).toBe('ready');
+            const original = await stageOnlineLocalSave(scope, 1, [{ path: '', business: root('171') }], adk);
+            expect(await resumeOnlineLocalSave(scope, adk, firstTransport)).toBe('acknowledged');
+            expect(firstTransport.commit).toHaveBeenCalledTimes(1);
+            expect((await readOnlineLocalArchive(scope)).serverRevision).toBe(2);
+            const pending = await stageOnlineLocalSave(scope, 2, [{ path: '', business: root('172') }], adk);
+            setToken(2);
+            const nextClaims = await newSession(token(2), 10);
+            const replacement = await capture();
+            const nextTransport = {
+                inspect: (query: Parameters<typeof inspectOnlineSessionBatch>[2]) => inspectOnlineSessionBatch(env, nextClaims, query),
+                page: (query: Parameters<typeof readOnlineSessionPage>[2]) => readOnlineSessionPage(env, nextClaims, query),
+                commit: vi.fn((batch: Parameters<typeof commitOnlineSessionBatch>[2]) => commitOnlineSessionBatch(env, nextClaims, batch)),
+            };
+            expect(await refreshOnlineLocalArchive(replacement, adk, nextTransport)).toBe('ready');
+            const refreshed = await readOnlineLocalArchive(replacement);
+            expect(refreshed.documents[0].business).toEqual(root('171'));
+            expect(refreshed.recovery).toEqual([pending]);
+            expect(nextTransport.commit).not.toHaveBeenCalled();
+            await stageOnlineLocalSave(replacement, 2, [{ path: '', business: root('173') }], adk);
+            expect(await resumeOnlineLocalSave(replacement, adk, nextTransport)).toBe('acknowledged');
+            expect((await readOnlineLocalArchive(replacement)).serverRevision).toBe(3);
+            expect(db.sqlite.prepare('SELECT count(*) AS n FROM online_sync_receipts').get()?.n).toBe(2);
+            expect(db.sqlite.prepare('SELECT request_hash FROM online_sync_receipts WHERE batch_id=?').get(original.batch.batchId)?.request_hash)
+                .toBe(original.requestHash);
+            expect(db.sqlite.prepare('SELECT envelope_json FROM sync_documents WHERE uid=? AND path=\'\'').get(uid)?.envelope_json)
+                .not.toContain('height');
+        } finally { adk.fill(0); }
     });
 });

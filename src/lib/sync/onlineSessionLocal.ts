@@ -77,6 +77,9 @@ const resultSchema = z.discriminatedUnion('outcome', [
 function fail(): never {
     throw new Error('Salvataggio account non verificato: copia locale preservata.');
 }
+function checkAccountKey(key: Uint8Array) {
+    if (!(key instanceof Uint8Array) || key.length !== 32) fail();
+}
 function checkCurrent(scope: Scope) {
     if (!scope.current()) fail();
 }
@@ -172,6 +175,7 @@ export async function captureOnlineLocalSession(
     online: () => boolean = () => navigator.onLine !== false,
 ): Promise<Scope> {
     const { uid, fenceEpoch, healthConsentRevision: consentRevision } = { ...principal };
+    if (typeof uid !== 'string' || !uid || uid.length > 128 || uid.trim() !== uid) fail();
     const owner = userOwner(uid);
     positive.parse(fenceEpoch);
     generation.parse(consentRevision);
@@ -190,8 +194,9 @@ export async function captureOnlineLocalSession(
         csrfToken: fence.csrfToken, current, online });
 }
 
-// Candidate V6 uses the existing owner archive key. V5/guest readers reject
-// V6; conversion and rights/purge routing are separate mandatory cutover work.
+// Internal recovery read, not UI readiness. Candidate V6 uses the existing
+// owner archive key; V5 readers reject it. A replaced session must refresh
+// before business display or staging; conversion/rights remain cutover work.
 export async function readOnlineLocalArchive(scope: Scope): Promise<Archive> {
     checkCurrent(scope);
     const raw = await getArchiveRecord<unknown>(scope.owner);
@@ -207,6 +212,7 @@ export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
 ): Promise<Pending> {
     checkOnline(scope);
+    checkAccountKey(accountKey);
     const captured = structuredClone(replacements);
     const before = await readOnlineLocalArchive(scope);
     if (!sameScope(before, scope) || before.pending || before.serverRevision !== expectedRevision
@@ -271,6 +277,7 @@ async function resumeLocked(
     scope: Scope, accountKey: Uint8Array, transport: Transport,
 ): Promise<'idle' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
     checkOnline(scope);
+    checkAccountKey(accountKey);
     const before = await readOnlineLocalArchive(scope);
     const pending = before.pending;
     if (!pending) return 'idle';
@@ -359,6 +366,7 @@ async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, 
  */
 export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: RefreshTransport) {
     return withOnlineSaveLock(scope, async (): Promise<'ready' | 'pending'> => {
+        checkAccountKey(accountKey);
         const raw = await getArchiveRecord<unknown>(scope.owner);
         checkCurrent(scope);
         const before = raw === undefined ? undefined : parseArchive(raw, scope.owner);
