@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const approvedInstallScripts = Object.freeze({
   'node_modules/@firebase/util': '1.15.4',
   'node_modules/fsevents': '2.3.3',
-  'node_modules/protobufjs': '7.6.5',
+  'node_modules/protobufjs': '7.6.6',
 });
 
 export function checkInstallScripts(lockfile, manifest = {}) {

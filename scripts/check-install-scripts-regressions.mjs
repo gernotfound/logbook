@@ -17,7 +17,7 @@ void test('accepts only approved lifecycle scripts at approved versions', () => 
 
 void test('rejects changes to previously approved script versions', () => {
   const lockfile = expectedLockfile();
-  lockfile.packages['node_modules/protobufjs'].version = '7.6.6';
+  lockfile.packages['node_modules/protobufjs'].version = '7.6.5';
   assert.match(checkInstallScripts(lockfile).join('\n'), /version changed/);
 });
 
