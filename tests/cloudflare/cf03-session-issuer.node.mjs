@@ -232,3 +232,33 @@ void test('0027 keeps the newest valid session deterministically without deletin
     assert.deepEqual(sqlite.prepare('SELECT auth_epoch FROM auth_principals ORDER BY uid').all().map(row => row.auth_epoch), [1, 1]);
   } finally { sqlite.close(); }
 });
+
+void test('lost issuance acknowledgement leaves old credentials revoked and permits a fresh verified login', async () => {
+  const { db, sqlite } = fixture();
+  try {
+    const first = await issueVerifiedSession(db, 'verified-a');
+    const oldHash = await hashSessionSecret(tokens(first).session);
+    const lostAck = {
+      prepare(sql) {
+        return {
+          bind(...params) {
+            return {
+              async first() {
+                assert.ok(await db.prepare(sql).bind(...params).first());
+                throw Error('synthetic acknowledgement lost after commit');
+              },
+            };
+          },
+        };
+      },
+    };
+    await assert.rejects(issueVerifiedSession(lostAck, 'verified-a'), SessionIssuanceError);
+    const rows = sqlite.prepare('SELECT token_hash, revoked_at_ms FROM auth_sessions WHERE uid = ?').all('verified-a');
+    assert.equal(rows.length, 2);
+    assert.ok(rows.find(row => row.token_hash === oldHash).revoked_at_ms !== null);
+    assert.equal(rows.filter(row => row.revoked_at_ms === null).length, 1);
+    const fresh = await issueVerifiedSession(db, 'verified-a');
+    const active = sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE uid = ? AND revoked_at_ms IS NULL').all('verified-a');
+    assert.deepEqual(active.map(row => row.token_hash), [await hashSessionSecret(tokens(fresh).session)]);
+  } finally { sqlite.close(); }
+});
