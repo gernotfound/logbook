@@ -114,7 +114,7 @@ export function useKindeAccountSession({
             if (!current()) return;
             if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
             if (identity.kind === 'signed-out') {
-                publish({ phase: 'signed-out', generation: token });
+                publish({ phase: 'signed-out', generation: token, sessionEnded: session.csrfToken !== null });
                 return;
             }
             if (session.csrfToken === null) throw new KindeCandidateBoundaryError();
@@ -133,6 +133,18 @@ export function useKindeAccountSession({
             try {
                 access = await readKindeCandidateAccess({ stillCurrent: session.stillCurrent });
             } catch (error) {
+                if (error instanceof KindeCandidateBoundaryError && error.status === 401) {
+                    // A consent-route denial alone cannot distinguish revocation
+                    // from a rights transition. Confirm identity once, under the
+                    // same browser witness; never retry the denied operation.
+                    const confirmed = await readKindeCandidateIdentity({ stillCurrent: session.stillCurrent });
+                    if (!current()) return;
+                    if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
+                    if (confirmed.kind === 'signed-out') {
+                        publish({ phase: 'signed-out', generation: token, sessionEnded: true });
+                        return;
+                    }
+                }
                 if (!candidatePreparationEnabled || !candidateLifecycleEnabled
                     || !isActiveConsentRevision(principal.healthConsentRevision)
                     || (error instanceof KindeCandidateBoundaryError && error.status === 429)) throw error;
@@ -145,8 +157,12 @@ export function useKindeAccountSession({
                 return;
             }
             if (!current()) return;
-            if (!session.stillCurrent() || access.kind === 'signed-out'
-                || access.principal.uid !== principal.uid
+            if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
+            if (access.kind === 'signed-out') {
+                publish({ phase: 'signed-out', generation: token, sessionEnded: true });
+                return;
+            }
+            if (access.principal.uid !== principal.uid
                 || access.principal.fenceEpoch !== principal.fenceEpoch
                 || access.principal.healthConsentRevision !== principal.healthConsentRevision) {
                 throw new KindeCandidateBoundaryError();
@@ -256,7 +272,8 @@ export function useKindeAccountSession({
                     reopen();
                 }, error => {
                     if (!current()) return;
-                    if (!fence.stillCurrent()) { reopen(); return; }
+                    if (!fence.stillCurrent() || ((error instanceof KindeCandidateBoundaryError
+                        || error instanceof CloudReplicaTransportError) && error.status === 401)) { reopen(); return; }
                     const token = ++generation.current;
                     observed.current = null;
                     try {

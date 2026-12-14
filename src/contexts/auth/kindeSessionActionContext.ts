@@ -1,12 +1,13 @@
 import type { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { KindeCandidateBoundaryError, type captureKindeCandidatePresenceFence } from '../../lib/auth/kindeCandidateClient';
 
-type Status = 'checking' | 'signed-out' | 'guest-blocked';
+type Status = 'checking' | 'guest-blocked';
 type AccountStatus = 'email-unverified' | 'identity-verified' | 'consent-required'
     | 'consent-confirmed' | 'legal-update-required' | 'consent-suspended' | 'withdrawal-pending';
 type Principal = Exclude<Awaited<ReturnType<typeof readKindeCandidateIdentity>>,
     { kind: 'signed-out' }>['principal'];
 export type KindeSessionView = { phase: Status; generation: number }
+    | { phase: 'signed-out'; generation: number; sessionEnded?: boolean }
     | { phase: 'unavailable'; generation: number; allowLocalGuest: boolean; rateLimited?: boolean }
     | { phase: AccountStatus; generation: number; principal: Principal };
 

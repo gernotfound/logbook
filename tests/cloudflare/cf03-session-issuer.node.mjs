@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
 import { test } from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { issueVerifiedSession, SessionIssuanceError } from '../../cloudflare/auth/session-issuer.mjs';
 import gate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
@@ -192,5 +193,42 @@ void test('concurrent verified logins leave one authorized session, without chan
     const broken = { prepare: () => ({ bind: () => ({ first: async () => { throw Error('before insert'); } }) }) };
     await assert.rejects(issueVerifiedSession(broken, 'verified-a'), SessionIssuanceError);
     assert.equal(sqlite.prepare('SELECT token_hash FROM auth_sessions WHERE uid=? AND revoked_at_ms IS NULL').get('verified-a').token_hash, incumbent);
+  } finally { sqlite.close(); }
+});
+
+void test('0027 keeps the newest valid session deterministically without deleting history', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys=ON');
+  try {
+    const directory = new URL('../../cloudflare/api/migrations/', import.meta.url);
+    const names = readdirSync(directory).filter(name => /^\d{4}_.+\.sql$/.test(name)).sort();
+    const migration = '0027_single_account_session.sql';
+    for (const name of names.filter(name => name < migration)) {
+      sqlite.exec(readFileSync(new URL(name, directory), 'utf8'));
+    }
+    const now = Date.now();
+    for (const uid of ['owner-a', 'owner-b']) {
+      sqlite.prepare('INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?, ?, ?, 1)')
+        .run(uid, 'active', now - 100000);
+    }
+    const insert = sqlite.prepare(`INSERT INTO auth_sessions
+      (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms,revoked_at_ms)
+      VALUES (?,?,1,?,?,?,?,?)`);
+    const add = (letter, uid, issued, expiry, revoked = null) =>
+      insert.run(letter.repeat(64), uid, letter.repeat(64), issued, expiry, expiry + 10000, revoked);
+    add('a', 'owner-a', now - 5000, now + 600000);
+    add('b', 'owner-a', now - 1000, now + 600000);
+    add('c', 'owner-a', now - 1000, now + 600000);
+    add('d', 'owner-a', now - 800, now - 500);
+    add('e', 'owner-a', now - 700, now + 600000, now - 600);
+    add('f', 'owner-b', now - 5000, now + 600000);
+    sqlite.exec(readFileSync(new URL(migration, directory), 'utf8'));
+    const rows = sqlite.prepare('SELECT * FROM auth_sessions ORDER BY token_hash').all();
+    assert.equal(rows.length, 6);
+    assert.deepEqual(rows.filter(row => row.revoked_at_ms === null).map(row => row.token_hash),
+      ['c'.repeat(64), 'f'.repeat(64)]);
+    assert.deepEqual(rows.map(row => row.superseded_by_login), [1, 1, 0, 0, 0, 0]);
+    assert.equal(rows[4].revoked_at_ms, now - 600);
+    assert.deepEqual(sqlite.prepare('SELECT auth_epoch FROM auth_principals ORDER BY uid').all().map(row => row.auth_epoch), [1, 1]);
   } finally { sqlite.close(); }
 });

@@ -397,16 +397,15 @@ export async function withKindeReplicaDevices<T>(
             if (!planningUi) await loadKindeReplica(first, { loseCommitAndReceiptReadback });
         }
         async function renewSession(page: Page) {
-                const label = `renewed-${sessions.size}`;
-                sharedCookies = (await issueVerifiedSession(fixture.db, uid)).setCookies;
-                sessions.set(label, sharedCookies);
-                const before = await page.evaluate(() => document.cookie);
-                await page.evaluate(async path => {
-                    await fetch(path, { credentials: 'same-origin', redirect: 'manual' });
-                }, `/session/${label}`);
-                const after = await page.evaluate(() => document.cookie);
-                if (before === after) throw new Error('The browser did not adopt the new Kinde session cookie');
-
+            const label = `renewed-${sessions.size}`;
+            sharedCookies = (await issueVerifiedSession(fixture.db, uid)).setCookies;
+            sessions.set(label, sharedCookies);
+            const before = await page.evaluate(() => document.cookie);
+            await page.evaluate(async path => {
+                await fetch(path, { credentials: 'same-origin', redirect: 'manual' });
+            }, `/session/${label}`);
+            const after = await page.evaluate(() => document.cookie);
+            if (before === after) throw new Error('The browser did not adopt the new Kinde session cookie');
         }
         return await run({
             first, second, receipts, firstCommitStatuses,

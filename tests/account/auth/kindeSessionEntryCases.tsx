@@ -50,6 +50,18 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
+     it('returns to sign-in when the server rejects an unchanged local cookie', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified)
+            .mockResolvedValue({ kind: 'signed-out' });
+        render(<><Observer /><KindeAccountEntry identityOnly /></>, { wrapper: host });
+        await screen.findByText(/Sessione Kinde verificata/);
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await screen.findByText('La sessione è terminata. Accedi nuovamente per continuare.');
+        expect(screen.getByTestId('kinde-presence').textContent)
+            .toBe('signed-out|fitness-blocked|not-guest');
+        expect(revokeKindeCandidateSession).not.toHaveBeenCalled();
+        expect(authenticatedIdentitySource.readUid()).toBeNull();
+    });
      it('keeps the guest archive local and performs no Kinde request while the guest is active', async () => {
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem(GUEST_SESSION_KEY, 'guest-runtime-session');
