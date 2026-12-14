@@ -2,7 +2,7 @@
 import { clientsClaim } from '@vite-pwa/workbox-swkit/core';
 import { createHandlerBoundToURL, matchPrecache, precacheAndRoute } from '@vite-pwa/workbox-swkit/precaching';
 import { NavigationRoute, registerRoute } from '@vite-pwa/workbox-swkit/routing';
-import { AUTH_HTTP_NAVIGATION_DENYLIST } from './lib/pwaHttpNavigationBoundary';
+import { AUTH_HTTP_NAVIGATION_DENYLIST, RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST } from './lib/pwaHttpNavigationBoundary';
 import { readReleaseFromShell } from './lib/pwaReleaseIdentity';
 
 declare let self: ServiceWorkerGlobalScope;
@@ -40,10 +40,10 @@ precacheAndRoute(self.__WB_MANIFEST, { ignoreURLParametersMatching: [/^v$/] });
 // Treat same-origin document navigations as SPA app-shell requests so manifest
 // shortcuts such as /?tab=training keep working offline. The reserved /__/
 // namespace must never receive an app shell (including retired provider helpers). Public legal pages are standalone static documents:
-// never return an authenticated app shell for standalone public or diagnostic pages.
+// never return the app shell for standalone public pages or the retired diagnostic.
 // OAuth callbacks and API navigations must bypass the offline shell too.
 registerRoute(new NavigationRoute(
     createHandlerBoundToURL('/index.html'),
-    { denylist: [/^\/__\//, /^\/(?:about|privacy|terms|verifica-accesso)(?:\/|\.html|$)/, /^\/version\.json(?:\?|$)/, AUTH_HTTP_NAVIGATION_DENYLIST] },
+    { denylist: [/^\/__\//, /^\/(?:about|privacy|terms)(?:\/|\.html|\?|$)/, RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST, /^\/version\.json(?:\?|$)/, AUTH_HTTP_NAVIGATION_DENYLIST] },
 ));
 

@@ -106,7 +106,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             reject(new Error('late refusal'));
             await expect(pending).rejects.toBeInstanceOf(KindeCandidateFitnessInterruptedError);
         });
-        expect(result.current.state.phase).toBe('closed');
+        expect(result.current.state.phase).toBe('suspended');
     });
 
     it('closes a late successful owner scope after React unmount instead of publishing plaintext', async () => {

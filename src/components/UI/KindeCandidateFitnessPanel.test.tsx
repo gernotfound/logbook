@@ -84,20 +84,22 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
     });
 
-    it('remembers only a verified main section, never a destination from an unopened archive', async () => {
+    it('remembers only verified fixed navigation, never a destination from an unopened archive', async () => {
         const remember = vi.fn();
         setRealmState({ phase: 'closed' });
         const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true,
-            startupTab: 'nutrition', onSectionChange: remember };
+            startupTab: 'nutrition', onNavigationChange: remember };
         const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
         await waitFor(() => expect(open).toHaveBeenCalledOnce());
         expect(remember).not.toHaveBeenCalled();
         expect(screen.queryByRole('navigation')).toBeNull();
         setRealmState(ready);
         rerender(<KindeCandidateFitnessPanel {...props} />);
-        expect(remember).toHaveBeenCalledWith('nutrition');
+        expect(remember).toHaveBeenCalledWith(expect.objectContaining({ section: 'nutrition', nutritionTab: 'meals' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Alimenti' }));
+        expect(remember).toHaveBeenLastCalledWith(expect.objectContaining({ section: 'nutrition', nutritionTab: 'archive', lastDiaryTab: 'archive' }));
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
-        expect(remember).toHaveBeenLastCalledWith('training');
+        expect(remember).toHaveBeenLastCalledWith(expect.objectContaining({ section: 'training', trainingTab: 'session' }));
     });
 
     it('restores section and Settings scroll positions and resets a reselected section', () => {
@@ -417,9 +419,14 @@ describe('Kinde account navigation', () => {
         setRealmState({ phase: 'closed' });
         open.mockRejectedValueOnce(new KindeCandidateFitnessInterruptedError());
         const pause = vi.fn();
-        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }}
-            autoOpenDiary onPauseAutoOpen={pause} />);
-        await screen.findByText(/Impossibile verificare l’archivio/);
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        setRealmState({ phase: 'suspended', view: trustedView } as typeof ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeDefined();
+        expect(screen.queryByText(/Impossibile verificare l’archivio/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riapri il diario' })).toBeNull();
         expect(pause).not.toHaveBeenCalled();
         expect(open).toHaveBeenCalledOnce();
     });

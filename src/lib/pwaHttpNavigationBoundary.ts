@@ -2,3 +2,7 @@
 // offline app shell. Otherwise a controlled PWA could swallow a signed code
 // callback or turn a backend failure into a false successful page load.
 export const AUTH_HTTP_NAVIGATION_DENYLIST = /^\/(?:api\/auth|v1)(?:\/|$)/;
+
+// Retired diagnostic URLs must never turn into the app shell, even when an
+// installed PWA intercepts a bookmark or a navigation with a query string.
+export const RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST = /^\/verifica-accesso(?:\/|\?|\.html|\.js|$)/;

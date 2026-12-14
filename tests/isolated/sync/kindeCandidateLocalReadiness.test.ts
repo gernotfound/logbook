@@ -26,6 +26,7 @@ import { isVaultUnlocked, lockAllVaults, readVaultControl, unlockVaultForOwner }
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../../../src/lib/sync/localEnvelopeValidation';
 import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import { createKindeArchiveContinuity } from '../../../src/lib/sync/kindeArchiveContinuity';
 
 const uid = 'k_' + 'R'.repeat(43);
 const otherUid = 'k_' + 'S'.repeat(43);
@@ -111,6 +112,122 @@ describe('CF-05 Kinde candidate local readiness is only a short-lived scope', ()
         } finally {
             fixture.close();
         }
+    });
+
+    it('reopens an unchanged authenticated archive without a scan, but reconciles a later durable edit', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const continuity = createKindeArchiveContinuity();
+            const open = () => withKindeCandidateLocalReadiness({ ...client, expected, continuity },
+                async ready => structuredClone(ready.local));
+            const initial = await open(); // first claim must establish its own new frontier
+            expect(fixture.count('sync_replicas', uid)).toBe(1);
+            expect(continuity.peek()).not.toBeNull();
+            expect(isVaultUnlocked(owner)).toBe(false);
+            const before = await get('logbook:v2:' + owner);
+            client.paths.length = 0;
+            expect(await open()).toEqual(initial);
+            expect(client.paths).toEqual([
+                '/v1/consent/status', '/v1/sync/control', '/v1/cloud-key/sync', '/v1/consent/status',
+            ]);
+            expect(await get('logbook:v2:' + owner)).toBe(before);
+            expect(isVaultUnlocked(owner)).toBe(false);
+
+            // A real membership mutation advances the primary control without
+            // changing this browser's archive or consent.
+            const claim = await fixture.call(uid, '/v1/sync/replica/claim', { body: {
+                mutationId: 'second-replica-test-0001', expectedRevision: continuity.peek()!.checkpointRevision,
+                expectedFenceEpoch: expected.fenceEpoch, consentRevision: expected.healthConsentRevision,
+                candidateReplicaId: 'second-synthetic-device', currentReplica: null, checkpointClock: {},
+            } });
+            expect(claim.response.status).toBe(200);
+            client.paths.length = 0;
+            await open();
+            expect(client.paths).toContain('/v1/sync/scan');
+            expect(fixture.count('sync_replicas', uid)).toBe(2);
+
+            // Exercise a sealed/reopened *disposable* Recovery registry. The
+            // application revision and the browser cookie remain unchanged.
+            const revision = continuity.peek()!.checkpointRevision;
+            fixture.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+            fixture.registry.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+            client.paths.length = 0;
+            await open();
+            expect(client.paths).toContain('/v1/sync/scan');
+            expect(continuity.peek()).toMatchObject({ recoveryGeneration: 4, checkpointRevision: revision });
+
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '191' } }, initial.data);
+            } finally { grant.release(); }
+            client.paths.length = 0;
+            const updated = await open();
+            expect(updated.data.profile?.height).toBe('191');
+            expect(updated.pending).toEqual([]);
+            expect(client.paths).toContain('/v1/sync/scan');
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(continuity.peek()).not.toBeNull();
+            client.paths.length = 0;
+            expect(await open()).toEqual(updated);
+            expect(client.paths).toEqual([
+                '/v1/consent/status', '/v1/sync/control', '/v1/cloud-key/sync', '/v1/consent/status',
+            ]);
+            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(isVaultUnlocked(owner)).toBe(false);
+        } finally { fixture.close(); }
+    });
+
+    it('does not fall back on a failed trusted continuity check', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const continuity = createKindeArchiveContinuity();
+            const open = () => withKindeCandidateLocalReadiness({ ...client, expected, continuity },
+                async ready => ready.local.revision);
+            await open();
+            await open();
+            expect(continuity.peek()).not.toBeNull();
+            const paths: string[] = [];
+            const send: typeof fetch = async (input, init) => {
+                paths.push(String(input));
+                if (String(input) === '/v1/sync/control') return Response.json({ error: 'rate-limited' }, { status: 429 });
+                return client.send(input, init);
+            };
+            const visit = vi.fn();
+            await expect(withKindeCandidateLocalReadiness({ ...client, expected, continuity, send }, visit))
+                .rejects.toMatchObject({ status: 429 });
+            expect(paths).toEqual(['/v1/consent/status', '/v1/sync/control']);
+            expect(visit).not.toHaveBeenCalled();
+            expect(continuity.peek()).toBeNull();
+            expect(isVaultUnlocked(owner)).toBe(false);
+
+            await open();
+            expect(continuity.peek()).not.toBeNull();
+            const before = await get('logbook:v2:' + owner);
+            const wrongKey: typeof fetch = async (input, init) => {
+                const response = await client.send(input, init);
+                if (String(input) !== '/v1/cloud-key/sync') return response;
+                const body = await response.json();
+                // Preserve the actual padded base64 contract and change one bit.
+                // A malformed encoding would fail before the continuity digest check.
+                const key = Uint8Array.from(atob(body.key), char => char.charCodeAt(0));
+                key[0] ^= 1;
+                const wrong = btoa(String.fromCharCode(...key));
+                key.fill(0);
+                return Response.json({ ...body, key: wrong }, { headers: { 'Cache-Control': 'no-store' } });
+            };
+            client.paths.length = 0;
+            await expect(withKindeCandidateLocalReadiness({ ...client, expected, continuity, send: wrongKey }, visit))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(client.paths).not.toContain('/v1/sync/scan');
+            expect(visit).not.toHaveBeenCalled();
+            expect(await get('logbook:v2:' + owner)).toBe(before);
+            expect(continuity.peek()).toBeNull();
+            expect(isVaultUnlocked(owner)).toBe(false);
+        } finally { fixture.close(); }
     });
 
     it('does not publish readiness if another writer appends a journal during the final trusted access', async () => {

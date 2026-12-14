@@ -15,7 +15,7 @@ export type KindeCatalogDraftController<Handle> = {
 };
 
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
-    owner, key, revision, permitted, parse, initialize,
+    owner, key, revision, permitted, parse, initialize, expectedRaw,
 }: {
     owner: string;
     key: 'draft_routine' | 'draft_exercise' | 'draft_measurement' | 'draft_sleep'
@@ -24,6 +24,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
     permitted: () => boolean;
     parse: (value: unknown) => T;
     initialize: () => T;
+    expectedRaw?: string;
 }) {
     if (!owner.startsWith('user:') || !Number.isSafeInteger(revision) || revision < 1) {
         throw new Error('Consenso della bozza non verificabile.');
@@ -31,6 +32,9 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
     const device = await openScopedDeviceRecord(owner, key, permitted);
     try {
         const initial = device.read();
+        if (expectedRaw !== undefined && (initial.raw !== expectedRaw || initial.plaintext === null)) {
+            throw new Error('La bozza è cambiata. Riprendila esplicitamente.');
+        }
         let raw = initial.raw;
         let draft: T;
         if (initial.plaintext === null) draft = initialize();
@@ -54,6 +58,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         };
         return {
             current, discard, close: device.close,
+            captureRaw: () => { current(); return raw; },
             editable: () => {
                 const value = current();
                 if (value.submitted) throw new Error('Salvataggio già tentato. Verifica l’archivio.');

@@ -1,4 +1,5 @@
 import equal from 'fast-deep-equal';
+import type { KindeArchiveProof } from './kindeArchiveContinuity';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readPinnedKindeFitnessAccess, type KindeCandidateAccess,
@@ -40,7 +41,7 @@ function verifyAccess(access: KindeCandidateAccess, expected: Principal, legal?:
  */
 export async function prepareKindeCandidateOwner({
     expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
-    drainPendingJournal = false, retainDeviceVault = true,
+    drainPendingJournal = false, retainDeviceVault = true, onContinuityProof,
 }: {
     expected: Readonly<Principal>;
     stillCurrent: () => boolean;
@@ -48,6 +49,7 @@ export async function prepareKindeCandidateOwner({
     browserCookies?: () => string;
     drainPendingJournal?: boolean;
     retainDeviceVault?: boolean;
+    onContinuityProof?: (proof: KindeArchiveProof) => void;
 }): Promise<BootstrapResult> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -74,7 +76,7 @@ export async function prepareKindeCandidateOwner({
         verifyAccess(afterProvision, principal, first.legalConsent);
 
         const hydrate = () => hydrateKindeCandidateArchive({
-            expected: principal, stillCurrent: scoped, send, browserCookies,
+            expected: principal, stillCurrent: scoped, send, browserCookies, onContinuityProof,
         });
         const previous = await readLocal(owner);
         if (!scoped()) throw new KindeCandidateBoundaryError();
@@ -118,7 +120,11 @@ export async function prepareKindeCandidateOwner({
             expected: principal, stillCurrent: scoped, send, browserCookies,
         });
         if (!scoped()) throw new KindeCandidateBoundaryError();
-        if ((recovering || transferring) && (replicaOutcome === 'adopted' || replicaOutcome === 'already-active')) {
+        if (((recovering || transferring) && (replicaOutcome === 'adopted' || replicaOutcome === 'already-active'))
+            || (onContinuityProof && replicaOutcome === 'adopted')) {
+            // A claim changes both the primary revision and local ciphertext.
+            // Only a new authenticated hydration of the adopted replica can
+            // establish continuity; never relabel the pre-claim scan.
             hydrated = await hydrate();
         }
         const final = await readPinnedKindeFitnessAccess(pinnedRequest);
@@ -172,9 +178,22 @@ export async function prepareKindeCandidateOwner({
                     throw new KindeCandidateBoundaryError();
                 }
                 if (!afterDelivery.cloudflareDelivery && afterDelivery.pending.length === 0) {
+                    let finalCheckpointRevision = checkpointRevision;
+                    if (onContinuityProof) {
+                        // The receipt advanced the frontier; capture evidence
+                        // from the canonical post-ACK checkpoint, not from the
+                        // earlier scan or the receipt alone.
+                        const refreshed = await hydrate();
+                        if (!scoped()) throw new KindeCandidateBoundaryError();
+                        finalCheckpointRevision = refreshed.checkpointRevision;
+                        if (refreshed.envelope.pending.length || refreshed.envelope.cloudflareDelivery) {
+                            return { kind: 'journal-pending', checkpointRevision: finalCheckpointRevision, replicaOutcome,
+                                journalOutcome, pendingCount: refreshed.envelope.pending.length };
+                        }
+                    }
                     ready = true;
                     return {
-                        kind: 'candidate-observed', checkpointRevision, replicaOutcome,
+                        kind: 'candidate-observed', checkpointRevision: finalCheckpointRevision, replicaOutcome,
                         journalOutcome, journalDrained: true,
                     };
                 }

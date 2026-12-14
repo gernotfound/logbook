@@ -18,6 +18,13 @@ l’account dell’archivio prima di sigillare un claim o una consegna, adottare
 una replica o sostituire un intento dopo un conflitto. Due account possono
 avere le stesse revisioni, lo stesso epoch e registri di replica equivalenti.
 
+La risposta guarded di control/scan e quella di consenso attivo con deadline
+espongono `X-Logbook-Recovery-Generation` dal pin indipendente della stessa
+richiesta. Le pagine scan devono concordare sulla generazione; metadata
+malformati o misti sono rifiutati. Un header assente non costituisce prova
+per evitare una nuova hydration. Il valore non è un grant o un input di
+accesso al Worker.
+
 ## Contratti CF-03/04 per replica e recupero
 
 ### CF-04 — Proiezione delle scelte su snapshot autenticato (candidato 28/11/2026)

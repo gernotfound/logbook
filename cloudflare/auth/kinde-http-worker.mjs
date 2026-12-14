@@ -6,6 +6,7 @@ import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion 
 import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';
 import { acceptKindeDeletionWebhook, KINDE_DELETION_WEBHOOK_PATH } from './kinde-deletion-webhook.mjs';
 import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
+import { readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 import { fetchPrivateAuthGate } from './private-auth-gate-response.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
@@ -189,7 +190,7 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
     }
     const callback = url.pathname === '/api/auth/kinde/callback' || url.pathname === DELETION_CALLBACK_PATH;
     const receiptStatus = url.pathname === DELETION_STATUS_PATH;
-    if (!webhook && !callback && (url.search !== ''
+    if (!webhook && !callback && (readKindeEntryShortcut(url, request.headers.has('x-logbook-guest-transfer-intent')) === undefined
       || (request.headers.has('content-length')
         && request.headers.get('content-length') !== '0')
       || (receiptStatus

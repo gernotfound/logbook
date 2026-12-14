@@ -4,6 +4,7 @@ import { LocalCiphertextError, openLocalJson, sealLocalJson, SEALED_LOCAL_PREFIX
 import { readVaultControl, requireUnlockedLocalKey, LocalVaultLockedError } from './secureArchiveSession';
 import { assertNoLocalPurge } from './localPurgeFence';
 import { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence';
+import { archiveProofDigest } from './archiveProofDigest';
 export { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence';
 
 /**
@@ -11,7 +12,7 @@ export { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence
  * Ordinary reads and writes require the active, unlocked owner vault.
  * The bootstrap provisions or resumes that vault before accessing this gateway.
  */
-export async function getArchiveRecord<T>(owner: string): Promise<T | undefined> {
+async function readArchiveBytes(owner: string) {
     const storageKey = 'logbook:v2:' + owner;
     assertNoLocalPurge(owner);
     const control = readVaultControl(owner);
@@ -22,7 +23,27 @@ export async function getArchiveRecord<T>(owner: string): Promise<T | undefined>
     if (requireUnlockedLocalKey(owner) !== sessionKey) throw new LocalVaultLockedError();
     if (stored === undefined) return undefined;
     if (typeof stored !== 'string' || !stored.startsWith(SEALED_LOCAL_PREFIX)) throw new LocalCiphertextError();
-    return openLocalJson(sessionKey, owner, storageKey, stored) as T;
+    return { storageKey, control, sessionKey, stored };
+}
+
+export async function getArchiveRecord<T>(owner: string): Promise<T | undefined> {
+    const read = await readArchiveBytes(owner);
+    if (!read) return undefined;
+    if (requireUnlockedLocalKey(owner) !== read.sessionKey) throw new LocalVaultLockedError();
+    return openLocalJson(read.sessionKey, owner, read.storageKey, read.stored) as T;
+}
+
+/** Digest the same authenticated ciphertext that supplied the envelope. */
+export async function observeArchiveRecord(owner: string) {
+    const read = await readArchiveBytes(owner);
+    if (!read) return undefined;
+    if (requireUnlockedLocalKey(owner) !== read.sessionKey) throw new LocalVaultLockedError();
+    const value = openLocalJson(read.sessionKey, owner, read.storageKey, read.stored);
+    const ciphertextDigest = await archiveProofDigest(new TextEncoder().encode(read.stored));
+    if (await get<unknown>(read.storageKey) !== read.stored
+        || requireUnlockedLocalKey(owner) !== read.sessionKey
+        || !equal(readVaultControl(owner), read.control)) throw new LocalVaultLockedError();
+    return { value, ciphertextDigest, vault: read.control };
 }
 
 /**

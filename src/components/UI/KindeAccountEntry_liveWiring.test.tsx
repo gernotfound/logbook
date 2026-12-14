@@ -5,10 +5,10 @@ import { AuthContext, defaultAuthContext } from '../../contexts/AuthContextDef';
 import { KindeAccountSessionProvider } from '../../contexts/auth/KindeAccountSessionProvider';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
-import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
+import { KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { verified, required, confirmed, B, browserWitness, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
-import type { KindeDiaryEntryFailure, KindeDiarySection } from './KindeCandidateFitnessPanel';
+import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandidateFitnessPanel';
 import { KindeAccountEntry } from './KindeAccountEntry';
 
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
@@ -17,6 +17,7 @@ vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
 vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => ({
     ...await importOriginal(),
     readKindeCandidateAccess: vi.fn(),
+    observePinnedKindeFitnessAccess: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
     acceptKindeCandidateInitialConsent: vi.fn(),
@@ -32,15 +33,18 @@ vi.mock(import('../../lib/auth/kindeCandidateAccountDeletion'), async importOrig
 }));
 const managementFixture = vi.hoisted(() => ({ visible: false }));
 vi.mock('./KindeCandidateFitnessPanel', () => ({
-    KindeCandidateFitnessPanel: ({ management, autoOpenDiary, initialEntryFailure, startupTab, onSectionChange, onPauseAutoOpen }: {
+    KindeCandidateFitnessPanel: ({ management, autoOpenDiary, initialEntryFailure, startupTab, initialNavigation, onNavigationChange, onPauseAutoOpen }: {
         management: { account: ReactNode; privacy: ReactNode; data: ReactNode };
         autoOpenDiary?: boolean; initialEntryFailure?: KindeDiaryEntryFailure; startupTab?: string | null;
-        onSectionChange?: (section: KindeDiarySection) => void;
+        initialNavigation?: KindeDiaryNavigation;
+        onNavigationChange?: (navigation: KindeDiaryNavigation) => void;
         onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
     }) => (
         <div data-testid="verified-fitness-realm-entry" data-auto-open={String(autoOpenDiary)}
-            data-entry-failure={initialEntryFailure ?? ''} data-startup-tab={startupTab ?? ''}>
-            <button type="button" onClick={() => onSectionChange?.('nutrition')}>Seleziona nutrizione</button>
+            data-entry-failure={initialEntryFailure ?? ''} data-startup-tab={initialNavigation?.section ?? startupTab ?? ''}
+            data-nutrition-tab={initialNavigation?.nutritionTab ?? ''}>
+            <button type="button" onClick={() => onNavigationChange?.({ section: 'nutrition',
+                nutritionTab: 'archive', lastDiaryTab: 'archive', trainingTab: 'session', dataTab: 'measurements' })}>Seleziona nutrizione</button>
             <button type="button" onClick={() => onPauseAutoOpen?.('capacity')}>Simula capienza raggiunta</button>
             {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
@@ -186,16 +190,24 @@ describe('shared Kinde session → candidate account entry', () => {
         const first = await screen.findByTestId('verified-fitness-realm-entry');
         fireEvent.click(screen.getByRole('button', { name: 'Seleziona nutrizione' }));
 
-        let finish!: (identity: typeof firstIdentity) => void;
-        vi.mocked(readKindeCandidateIdentity).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const continuity = { ...confirmed, sessionDeadline: {
+            observedAtMs: Date.now(), expiresAtMs: Date.now() + 60_000,
+            requestWallMs: Date.now(), requestMonotonicMs: performance.now(),
+        } };
+        let finish!: (access: typeof continuity) => void;
+        vi.mocked(observePinnedKindeFitnessAccess).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeDefined();
         expect(screen.queryByText('Verifica della sessione…')).toBeNull();
         expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
-        await act(async () => { finish(firstIdentity); });
+        await act(async () => { finish(continuity); });
         const refreshed = await screen.findByTestId('verified-fitness-realm-entry');
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
         expect(refreshed).not.toBe(first);
         expect(refreshed.getAttribute('data-startup-tab')).toBe('nutrition');
+        expect(refreshed.getAttribute('data-nutrition-tab')).toBe('archive');
 
         browserWitness.csrf = REPLACEMENT_CSRF;
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
@@ -205,7 +217,148 @@ describe('shared Kinde session → candidate account entry', () => {
             ...confirmed, principal: { ...confirmed.principal, uid: B },
         });
         await act(async () => { window.dispatchEvent(new Event('focus')); });
-        expect((await screen.findByTestId('verified-fitness-realm-entry')).getAttribute('data-startup-tab')).toBe('');
+        const replacement = await screen.findByTestId('verified-fitness-realm-entry');
+        expect(replacement.getAttribute('data-startup-tab')).toBe('');
+        expect(replacement.getAttribute('data-nutrition-tab')).toBe('');
+    });
+
+    it('ignores appearance storage changes and follows a relevant change with a trusted session observation', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
+        const first = await screen.findByTestId('verified-fitness-realm-entry');
+        await act(async () => {
+            window.dispatchEvent(new StorageEvent('storage', { key: 'logbook:appearance:v1', newValue: 'dark' }));
+        });
+        expect(screen.getByTestId('verified-fitness-realm-entry')).toBe(first);
+        expect(observePinnedKindeFitnessAccess).not.toHaveBeenCalled();
+        vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValueOnce({ kind: 'signed-out' });
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        await act(async () => {
+            window.dispatchEvent(new StorageEvent('storage', { key: 'logbook_is_guest', newValue: 'true' }));
+        });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledOnce();
+    });
+
+    it('coalesces overlapping foreground events, but rechecks storage changes occurring during the read', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: false, candidatePreparationEnabled: true, candidateLifecycleEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+        const access = { ...confirmed, sessionDeadline: {
+            observedAtMs: Date.now(), expiresAtMs: Date.now() + 60_000,
+            requestWallMs: Date.now(), requestMonotonicMs: performance.now(),
+        } };
+        let finish!: (value: typeof access) => void;
+        vi.mocked(observePinnedKindeFitnessAccess)
+            .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+            .mockResolvedValue(access);
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect(result.current.view.phase).toBe('checking');
+        await act(async () => {
+            document.dispatchEvent(new Event('visibilitychange'));
+            window.dispatchEvent(new Event('focus'));
+            window.dispatchEvent(new StorageEvent('storage', { key: 'logbook:appearance:v1' }));
+        });
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            window.dispatchEvent(new StorageEvent('storage', { key: null }));
+            window.dispatchEvent(new Event('focus'));
+            finish(access);
+        });
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(2);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledOnce();
+    });
+
+    it('queues a distinct background return during a quiet proof without duplicating notifications', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: false, candidatePreparationEnabled: true, candidateLifecycleEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+        const original = result.current.view;
+        let finish!: (retained: boolean) => void;
+        const verify = vi.fn<() => Promise<boolean>>()
+            .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+            .mockResolvedValue(true);
+        const unregister = result.current.registerForegroundContinuity({
+            view: original, retain: () => true, verify,
+        });
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        try {
+            await act(async () => { window.dispatchEvent(new Event('focus')); });
+            expect(verify).toHaveBeenCalledTimes(1);
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            expect(verify).toHaveBeenCalledTimes(1);
+            visibility.mockReturnValue('hidden');
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            visibility.mockReturnValue('visible');
+            await act(async () => {
+                document.dispatchEvent(new Event('visibilitychange'));
+                window.dispatchEvent(new Event('focus'));
+            });
+            expect(verify).toHaveBeenCalledTimes(1);
+            await act(async () => { finish(true); });
+            await waitFor(() => expect(verify).toHaveBeenCalledTimes(2));
+            expect(result.current.view).toBe(original);
+            expect(readKindeCandidateIdentity).toHaveBeenCalledOnce();
+        } finally { visibility.mockRestore(); unregister(); }
+    });
+
+    it('does not revalidate a same-cookie offline focus until connectivity returns', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const { result } = renderHook(() => useKindeAccountSession({
+            guestArchivePresent: false, identityOnly: false, candidatePreparationEnabled: true, candidateLifecycleEnabled: true,
+        }));
+        await waitFor(() => expect(result.current.view.phase).toBe('consent-confirmed'));
+        const original = result.current.view;
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        try {
+            await act(async () => { window.dispatchEvent(new Event('focus')); });
+            expect(result.current.view).toBe(original);
+            expect(observePinnedKindeFitnessAccess).not.toHaveBeenCalled();
+            online.mockReturnValue(true);
+            vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValue({ ...confirmed, sessionDeadline: {
+                observedAtMs: Date.now(), expiresAtMs: Date.now() + 60_000,
+                requestWallMs: Date.now(), requestMonotonicMs: performance.now(),
+            } });
+            await act(async () => { window.dispatchEvent(new Event('online')); });
+            expect(observePinnedKindeFitnessAccess).toHaveBeenCalledOnce();
+            expect(result.current.view.phase).toBe('consent-confirmed');
+            expect(result.current.view).not.toBe(original);
+        } finally { online.mockRestore(); }
+    });
+
+    it('stops on a rate-limited foreground proof without issuing a second identity or consent read', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
+        await screen.findByTestId('verified-fitness-realm-entry');
+        vi.mocked(observePinnedKindeFitnessAccess).mockRejectedValueOnce(new KindeCandidateBoundaryError(429));
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await screen.findByText(/Troppe verifiche della sessione/);
+        expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+        expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
     });
 
     it('does not retain an editor when foreground revalidation loses the session', async () => {
@@ -215,6 +368,7 @@ describe('shared Kinde session → candidate account entry', () => {
         vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
         render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
         await screen.findByTestId('verified-fitness-realm-entry');
+        vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValueOnce({ kind: 'signed-out' });
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         await screen.findByRole('button', { name: 'Accedi al tuo account' });

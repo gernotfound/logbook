@@ -1,6 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import BrandLoadingScreen from './BrandLoadingScreen';
+import KindeDiaryLoading from './KindeDiaryLoading';
 
 afterEach(() => {
   cleanup();
@@ -37,5 +38,31 @@ describe('BrandLoadingScreen', () => {
     expect(container.querySelectorAll('.brand-loading-screen__spinner')).toHaveLength(1);
     expect(container.querySelector('.brand-loading-screen__mascot')).not.toBeNull();
     expect(container.querySelector('.brand-loading-screen__wordmark')).not.toBeNull();
+  });
+});
+
+describe('Kinde diary blocking readiness', () => {
+  it('uses the canonical mascot online and distinguishes waiting for connectivity from loading', () => {
+    const connectivity = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    try {
+      const { container } = render(<KindeDiaryLoading />);
+      const online = screen.getByRole('status', { name: 'Caricamento del diario' });
+      expect(online.className).toBe('brand-loading-screen');
+      expect(online.querySelector('.brand-loading-screen__mascot')).not.toBeNull();
+      expect(online.querySelector('.brand-loading-screen__spinner')).not.toBeNull();
+      expect(online.textContent).toBe('CARICAMENT');
+
+      connectivity.mockReturnValue(false);
+      act(() => { window.dispatchEvent(new Event('offline')); });
+      expect(screen.getByRole('status', { name: 'In attesa della connessione' })).toBeTruthy();
+      expect(container.querySelector('.brand-loading-screen')).toBeNull();
+
+      connectivity.mockReturnValue(true);
+      act(() => { window.dispatchEvent(new Event('online')); });
+      expect(screen.getByRole('status', { name: 'Caricamento del diario' }).className).toBe('brand-loading-screen');
+      expect(screen.queryByRole('status', { name: 'In attesa della connessione' })).toBeNull();
+    } finally {
+      connectivity.mockRestore();
+    }
   });
 });

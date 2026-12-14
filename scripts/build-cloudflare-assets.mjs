@@ -2,6 +2,7 @@ import { readFileSync, copyFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { assertCloudflareSeo, assertCloudflareHtmlOrigin, assertCloudflareLegalPageCanonical } from './cloudflare-seo.mjs';
 import { withoutLegacyBackend } from './public-frontend-environment.mjs';
+import { inspectPublicAssetInventory } from './public-asset-inventory.mjs';
 
 const value = process.env.CLOUDFLARE_APP_ORIGIN;
 if (!value) throw new Error('CLOUDFLARE_APP_ORIGIN is required');
@@ -20,9 +21,12 @@ for (const file of ['robots.txt', 'sitemap.xml']) {
 }
 copyFileSync('cloudflare/_headers', 'dist/_headers');
 copyFileSync('cloudflare/.assetsignore', 'dist/.assetsignore');
-for (const file of ['index.html', 'about.html', 'privacy.html', 'terms.html', 'verifica-accesso.html', 'verifica-accesso.js', 'legal-pages.css', 'sw.js', 'manifest.webmanifest', 'robots.txt', 'sitemap.xml', '_headers']) {
+for (const file of ['index.html', 'about.html', 'privacy.html', 'terms.html', 'legal-pages.css', 'sw.js', 'manifest.webmanifest', 'robots.txt', 'sitemap.xml', '_headers']) {
   if (!existsSync('dist/' + file)) throw new Error('Cloudflare artifact missing ' + file);
 }
+const inventory = inspectPublicAssetInventory('dist');
+if (inventory.failures.length) throw new Error(inventory.failures.join('\n'));
+console.log('Validated Cloudflare artifact inventory: ' + inventory.files.length + ' files');
 assertCloudflareHtmlOrigin(readFileSync('dist/index.html', 'utf8'), value);
 for (const file of ['about.html', 'privacy.html', 'terms.html']) {
   assertCloudflareLegalPageCanonical(file, readFileSync('dist/' + file, 'utf8'), value);

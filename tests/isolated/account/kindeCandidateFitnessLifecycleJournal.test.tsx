@@ -31,7 +31,9 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(result.current.state.phase).toBe('recheck-required');
         act(() => { window.dispatchEvent(new Event('focus')); });
         expect(fake.close).toHaveBeenCalledTimes(1);
-        expect(result.current.state.phase).toBe('closed');
+        expect(result.current.state.phase).toBe('suspended');
+        expect(result.current.captureEditWitness()).toBeNull();
+        expect(fake.submit).toHaveBeenCalledOnce();
     });
 
     it('reports the verified local save after losing the offline view and hides it on invalidation', async () => {

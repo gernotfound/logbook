@@ -1,3 +1,5 @@
+import equal from 'fast-deep-equal';
+import { cleanContinuityEnvelope, type KindeArchiveProof } from './kindeArchiveContinuity';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError } from '../auth/kindeCandidateClient';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { UserDataSchema } from '../schema';
@@ -5,7 +7,7 @@ import type { UserData } from '../../types';
 import { isKindeAccountLocalFitnessClear } from './kindeOwnerLocalFitnessFence';
 import { applyRemoteDocuments, type DocumentData } from './documentProjection';
 import { inspectKindeCandidateCloudCheckpoint, type KindeCandidateCheckpointObservation } from './kindeCandidateCheckpointBridge';
-import { readLocal } from './localArchiveBootstrap';
+import { readLocal, observeLocalArchive } from './localArchiveBootstrap';
 import { hydrateLocal } from './localCloudHydration';
 import { userOwner } from './owner';
 import { requireUnlockedLocalKey } from './secureArchiveSession';
@@ -16,12 +18,13 @@ import { requireUnlockedLocalKey } from './secureArchiveSession';
  * or an ACK. Compare the local revision again inside the IndexedDB update.
  */
 export async function hydrateKindeCandidateArchive({
-    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie, onContinuityProof,
 }: {
     expected: Readonly<KindeCandidateCheckpointObservation['principal']>;
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
+    onContinuityProof?: (proof: KindeArchiveProof) => void;
 }) {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -39,8 +42,9 @@ export async function hydrateKindeCandidateArchive({
     if (!current() || (local?.guestKindeImport && !local.guestKindeCompletion)) {
         throw new KindeCandidateBoundaryError();
     }
-    const { checkpoint, legalConsent } = await inspectKindeCandidateCloudCheckpoint({
+    const { checkpoint, legalConsent, continuityKeyDigest } = await inspectKindeCandidateCloudCheckpoint({
         pinnedFitnessOwner: principal, stillCurrent: current, send, browserCookies,
+        captureContinuity: !!onContinuityProof,
     });
     const catalog = await getCachedCatalog();
     if (!current()) throw new KindeCandidateBoundaryError();
@@ -63,5 +67,17 @@ export async function hydrateKindeCandidateArchive({
         consentRevision: checkpoint.consentRevision, localRevision: local?.revision ?? null,
     });
     if (!current()) throw new KindeCandidateBoundaryError();
+    if (onContinuityProof && continuityKeyDigest && checkpoint.recoveryGeneration !== undefined
+        && cleanContinuityEnvelope(envelope)) {
+        const observed = await observeLocalArchive(owner);
+        const latestCatalog = await getCachedCatalog();
+        if (!current()) throw new KindeCandidateBoundaryError();
+        if (observed && equal(observed.local, envelope) && latestCatalog === catalog) {
+            onContinuityProof({ principal, sessionWitness: fence.csrfToken,
+                recoveryGeneration: checkpoint.recoveryGeneration, checkpointRevision: checkpoint.revision,
+                keyDigest: continuityKeyDigest, ciphertextDigest: observed.ciphertextDigest,
+                vault: observed.vault, catalog });
+        }
+    }
     return { envelope, checkpointRevision: checkpoint.revision };
 }

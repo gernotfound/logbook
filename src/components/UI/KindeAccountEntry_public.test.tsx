@@ -197,6 +197,36 @@ describe('public Kinde identity-only entry boundary', () => {
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
     });
 
+    it('pairs separated focus and visibility notifications of one hidden return, but observes a later window focus', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        render(<KindeAccountEntry identityOnly />);
+        await screen.findByText(/Sessione Kinde verificata/);
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        try {
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            visibility.mockReturnValue('visible');
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2));
+            await screen.findByText(/Sessione Kinde verificata/);
+            await act(async () => { window.dispatchEvent(new Event('focus')); });
+            expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
+            await act(async () => {
+                window.dispatchEvent(new Event('blur'));
+                window.dispatchEvent(new Event('focus'));
+            });
+            await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(3));
+            await screen.findByText(/Sessione Kinde verificata/);
+            visibility.mockReturnValue('hidden');
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            visibility.mockReturnValue('visible');
+            await act(async () => { window.dispatchEvent(new Event('focus')); });
+            await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(4));
+            await screen.findByText(/Sessione Kinde verificata/);
+            await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+            expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(4);
+        } finally { visibility.mockRestore(); }
+    });
+
     it('coalesces focus and visibility events, and never probes a blocked guest archive', async () => {
         const view = render(<KindeAccountEntry identityOnly />);
         await screen.findByRole('button', { name: 'Accedi al tuo account' });

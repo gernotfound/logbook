@@ -1,166 +1,57 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { probeKindeSession, revokeKindeDiagnosticSession } from '../../public/verifica-accesso.js';
+import { existsSync, readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { inspectPublicAssetInventory } from '../../scripts/public-asset-inventory.mjs';
 
-const page = readFileSync('public/verifica-accesso.html', 'utf8');
-const script = readFileSync('public/verifica-accesso.js', 'utf8');
+const build = readFileSync('scripts/build-cloudflare-assets.mjs', 'utf8');
+const workflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
+const shell = readFileSync('index.html', 'utf8');
 const sw = readFileSync('src/sw.ts', 'utf8');
-const headers = readFileSync('cloudflare/_headers', 'utf8');
-const WHO = 'k_' + 'A'.repeat(43);
-const expected = Object.freeze({
-  authenticated: true,
-  emailVerified: true,
-  fenceEpoch: 1,
-  healthConsentRevision: 0,
-  uid: WHO,
+
+void test('the retired migration diagnostic is absent from the source public assets and cannot be republished', () => {
+  for (const file of ['verifica-accesso.html', 'verifica-accesso.js']) {
+    assert.equal(existsSync('public/' + file), false);
+    assert.match(build, /inspectPublicAssetInventory\('dist'\)/);
+    assert.doesNotMatch(shell, new RegExp(file.replace('.', '\\.')));
+    assert.equal(workflow.includes('dist/' + file), false);
+  }
+  assert.match(build, /if \(inventory.failures.length\) throw/);
 });
 
-function json(status, body, overrides = {}) {
-  return new Response(JSON.stringify(body), {
-    status, headers: { 'Content-Type': 'application/json', ...overrides },
-  });
-}
-
-void test('first-party diagnostic is an inert, noindex, password-free OAuth launcher', () => {
-  assert.match(page, /<html lang="it">/);
-  assert.match(page, /<meta name="robots" content="noindex, nofollow">/);
-  // A native form POST under no-referrer sends Origin: null and is correctly denied by the CSRF gate.
-  assert.match(page, /<meta name="referrer" content="same-origin">/);
-  assert.match(page, /<form method="post" action="\/api\/auth\/kinde\/start" autocomplete="off">/);
-  assert.match(page, /<form method="post" action="\/api\/auth\/kinde\/register" autocomplete="off">/);
-  assert.match(page, /<script type="module" src="\/verifica-accesso\.js"><\/script>/);
-  assert.match(page, /id="check-session"/);
-  assert.match(page, /id="end-session" hidden/);
-  assert.doesNotMatch(page, /collaudo-kinde|check-d1|d1-result|start-test/);
-  assert.doesNotMatch(script, /\/v1\/|probeD1TestConnection|trialLink|d1Check/);
-  assert.match(script, /logout.addEventListener/);
-  assert.match(script, /document.cookie/);
-  assert.match(page, /id="session-result" role="status" aria-live="polite"/);
-  assert.match(page, /Dopo l'accesso tornerai alla PWA/);
-  assert.match(page, /consenso, cifratura e sincronizzazione richiedono controlli separati/);
-  assert.doesNotMatch(page, /La normale PWA utilizza ancora Firebase/);
-  assert.doesNotMatch(script, /La PWA e i dati salute rimangono disabilitati/);
-  assert.match(script, /Nessuna sessione applicativa TheLogBook attiva/);
-  assert.match(script, /check\.addEventListener\('click', \(\) => \{ void verify\(\); \}\);/);
-  assert.match(script, /void verify\(\);/);
-  assert.doesNotMatch(script, /identitytoolkit|firebase\/auth|window\.location\s*=/);
-  assert.doesNotMatch(page, /https?:\/\/(?!thelogbook\.me)|<iframe\b|<script(?! type="module")/i);
-  assert.doesNotMatch(script, /localStorage|sessionStorage|\.innerHTML|eval\s*\(/i);
-  assert.doesNotMatch(page, /<input\b|name="password"|name="email"|autocomplete="current-password"/i);
-  assert.match(sw, /verifica-accesso/);
+void test('release smoke demands genuine 404s for every retired diagnostic URL and the SW excludes them', () => {
+  const missingPaths = workflow.match(/for missing_path in ([^\n;]+); do/)?.[1]?.split(' ') ?? [];
   for (const path of ['/verifica-accesso', '/verifica-accesso.html', '/verifica-accesso.js']) {
-    assert.ok(headers.includes(path + '\n  Cache-Control: no-cache, no-store, must-revalidate'));
+    assert.ok(missingPaths.includes(path), path);
   }
+  assert.ok(workflow.includes('test "${miss_status}" = 404'));
+  assert.match(sw, /RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST/);
 });
 
-void test('session diagnostic never requests health endpoints or forwards account credentials', async () => {
-  let call;
-  const state = await probeKindeSession(async (path, options) => {
-    call = { path, options };
-    return json(200, expected);
-  });
-  assert.equal(state, 'verified');
-  assert.equal(call.path, '/api/auth/session');
-  assert.equal(call.options.method, 'POST');
-  assert.equal(call.options.credentials, 'same-origin');
-  assert.equal(call.options.mode, 'same-origin');
-  assert.equal(call.options.cache, 'no-store');
-  assert.equal(call.options.redirect, 'error');
-  assert.equal(call.options.headers.Accept, 'application/json');
-  assert.ok(call.options.signal);
-  assert.equal(Object.keys(call.options.headers).length, 1);
-});
 
-void test('unauthenticated means canonical 401, never any non-200 failure', async () => {
-  assert.equal(await probeKindeSession(async () => json(401, { error: 'unauthorized' })), 'signed-out');
-  for (const response of [
-    json(401, { error: 'expired' }),
-    json(403, { error: 'unauthorized' }),
-    json(429, { error: 'rate-limited' }),
-    json(503, { error: 'unavailable' }),
-    new Response('ok', { status: 200, headers: { 'Content-Type': 'text/html' } }),
-    new Response(null, { status: 302, headers: { Location: '/auth' } }),
-  ]) {
-    assert.equal(await probeKindeSession(async () => response), 'unavailable');
-  }
-});
-
-void test('diagnostic fails closed for false email verification, malformed owner, extra claims or oversized reply', async () => {
-  for (const bad of [
-    { ...expected, emailVerified: false },
-    { ...expected, uid: 'other_account' },
-    { ...expected, fenceEpoch: 0 },
-    { ...expected, healthConsentRevision: -1 },
-    { ...expected, roles: ['admin'] },
-    { ...expected, authenticated: 'true' },
-  ]) {
-    assert.equal(await probeKindeSession(async () => json(200, bad)), 'unavailable');
-  }
-  assert.equal(await probeKindeSession(async () => json(200, expected, {
-    'Content-Length': '999999',
-  })), 'unavailable');
-  assert.equal(await probeKindeSession(async () => json(200, {
-    ...expected, padding: 'x'.repeat(1000),
-  })), 'unavailable');
-  assert.equal(await probeKindeSession(async () => { throw Error('network offline'); }), 'unavailable');
-});
-
-void test('diagnostic logout proves server revocation with a separate canonical 401', async () => {
-  const csrf = 'A'.repeat(43);
-  const calls = [];
-  const result = await revokeKindeDiagnosticSession(async (path, options) => {
-    calls.push({ path, options });
-    return path === '/api/auth/logout' ? json(200, { status: 'signed-out' })
-      : json(401, { error: 'unauthorized' });
-  }, () => '__Host-logbook_csrf=' + csrf);
-  assert.equal(result, 'signed-out');
-  assert.deepEqual(calls.map(call => call.path), ['/api/auth/logout', '/api/auth/session']);
-  assert.equal(calls[0].options.method, 'POST');
-  assert.equal(calls[0].options.credentials, 'same-origin');
-  assert.equal(calls[0].options.mode, 'same-origin');
-  assert.equal(calls[0].options.headers['X-CSRF-Token'], csrf);
-  assert.deepEqual(Object.keys(calls[0].options.headers).sort(), ['Accept', 'X-CSRF-Token']);
-  assert.equal(calls[1].options.headers['X-CSRF-Token'], undefined);
-});
-
-void test('diagnostic logout rejects missing, duplicate and malformed CSRF without sending requests', async () => {
-  let calls = 0;
-  const send = async () => { calls += 1; return json(200, { status: 'signed-out' }); };
-  const cases = [
-    '', '__Host-logbook_session=' + 'A'.repeat(43),
-    '__Host-logbook_csrf=invalid',
-    '__Host-logbook_csrf=' + 'A'.repeat(43) + '; __Host-logbook_csrf=' + 'B'.repeat(43),
-    'X'.repeat(4097),
-  ];
-  for (const cookie of cases) {
-    assert.equal(await revokeKindeDiagnosticSession(send, () => cookie), 'unavailable');
-  }
-  assert.equal(await revokeKindeDiagnosticSession(send, () => { throw Error('cookie unavailable'); }), 'unavailable');
-  assert.equal(calls, 0);
-});
-
-void test('logout 200 cannot hide a replacement session or an ambiguous response', async () => {
-  const cookies = () => '__Host-logbook_csrf=' + 'A'.repeat(43);
-  const failureResponses = [
-    json(403, { error: 'unauthorized' }), json(503, { error: 'unavailable' }),
-    json(200, { status: 'signed-out', extra: true }),
-    json(200, { status: 'still-active' }),
-    new Response('ok', { status: 200, headers: { 'content-type': 'text/html' } }),
-  ];
-  for (const response of failureResponses) {
-    let calls = 0;
-    const state = await revokeKindeDiagnosticSession(async () => {
-      calls += 1; return response;
-    }, cookies);
-    assert.equal(state, 'unavailable');
-    assert.equal(calls, 1);
-  }
-  for (const after of [json(200, expected), json(403, { error: 'unauthorized' })]) {
-    let calls = 0;
-    assert.equal(await revokeKindeDiagnosticSession(async () =>
-      ++calls === 1 ? json(200, { status: 'signed-out' }) : after, cookies), 'unavailable');
-    assert.equal(calls, 2);
-  }
-  assert.equal(await revokeKindeDiagnosticSession(async () => { throw Error('offline'); }, cookies), 'unavailable');
+void test('the built inventory rejects independent public pages, debug scripts, maps and non-regular files', () => {
+  const root = mkdtempSync(join(tmpdir(), 'logbook-public-artifact-'));
+  try {
+    const required = ['index.html', 'about.html', 'privacy.html', 'terms.html',
+      'appearance.css', 'appearance.js', 'legal-pages.css', 'loading-wait.svg', 'robots.txt', 'sitemap.xml',
+      'googledf0490eff14159b5.html', 'icon.svg', 'favicon.png', 'favicon.ico', 'apple-touch-icon.png',
+      'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'social-share.png',
+      'sw.js', 'manifest.webmanifest', 'version.json', '_headers', '.assetsignore'];
+    for (const name of required) writeFileSync(join(root, name), 'fixture');
+    mkdirSync(join(root, 'assets'));
+    writeFileSync(join(root, 'assets', 'index-Abcd1234.js'), 'fixture');
+    assert.deepEqual(inspectPublicAssetInventory(root).failures, []);
+    for (const name of ['verifica-accesso.html', 'verifica-accesso.js', 'bundle-stats.html', 'debug.js',
+      'assets/debug.html', 'assets/index-Abcd1234.js.map', 'assets/source.ts']) {
+      writeFileSync(join(root, name), 'unexpected');
+      assert.deepEqual(inspectPublicAssetInventory(root).failures, ['Unexpected public artifact: ' + name]);
+      rmSync(join(root, name));
+    }
+    symlinkSync('missing', join(root, 'workbox-deadbeef.js'));
+    assert.deepEqual(inspectPublicAssetInventory(root).failures, ['Unexpected public artifact: workbox-deadbeef.js']);
+    rmSync(join(root, 'workbox-deadbeef.js'));
+    rmSync(join(root, 'privacy.html'));
+    assert.deepEqual(inspectPublicAssetInventory(root).failures, ['Missing public artifact: privacy.html']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

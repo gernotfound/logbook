@@ -638,14 +638,71 @@ trasporto è incerto, la vista precedente è invalidata; un esito
 `useKindeCandidateFitnessLifecycle()` orchestra la stessa risorsa in
 React soltanto con **abilitazione esplicita** e fase `consent-confirmed`
 (email verificata, epoch e revisione positivi). Un cambio generazione
-React, sessione/cookie, marker revoca, cambio scheda, foreground o
-unmount invalida il tentativo e nasconde la vista; una risposta asincrona
+React, sessione/cookie, marker revoca, ritorno online, freeze, BFCache,
+storage non classificato o unmount invalida il tentativo e nasconde la vista.
+Un focus o cambio di visibilità ordinario nello stesso documento può conservare
+il realm già aperto soltanto con prova volatile di archivio pulito, stesso
+principal/sessione/vault, nessuna mutazione in corso, connessione online e
+permesso ancora corrente entro entrambe le deadline di sessione e replica.
+Per tutta la vita del realm, anche online, valgono i fence locali di purge e
+vault e il minimo delle deadline di sessione e replica. Un'invalidazione
+osservata ritira il permesso anche se i metadati vengono ripristinati; una nuova
+readiness trusted è necessaria. Durante la verifica restano vincolanti i
+fence locali e la vecchia deadline;
+le nuove operazioni business attendono il confronto trusted completo, mentre
+le bozze device restano limitate al loro editor già autorizzato. Il confronto
+richiede nuova prova primaria, control, ADK, ciphertext e prova finale;
+solo l'identità integrale dell'archivio rinnova il permesso nella stessa
+generazione senza rimontare la UI. Differenza, prova non valida o scadenza
+chiude il realm; il percorso bloccante non conserva editor né grant. L'osservatore sessione accoda la riverifica anche per storage
+cross-tab, senza interrompere un'azione account già protetta dal lock;
+eventi durante una lettura sono accorpati, salvo storage successivo
+all'inizio della lettura. Focus e visibilitychange della stessa transizione
+hidden osservata sono accoppiati anche se arrivano dopo il completamento della
+prima verifica; un nuovo blur o hidden permette un nuovo rientro.
+Se il nuovo rientro avviene durante una verifica quiet, resta accodato e viene
+verificato dopo il suo completamento. Il claim appena adottato e il journal
+appena drenato richiedono un checkpoint autenticato successivo per produrre
+una prova di continuità: la ricevuta o la scansione precedente non bastano. Nessun timer
+arbitrario estende l'autorizzazione; gli eventi hard non sono accorpati con il
+percorso ordinario. Il solo cambio di preferenza estetica
+`logbook:appearance:v1` non è una invalidazione. Clear e chiavi sconosciute
+restano invalidazioni. La sospensione passiva non è una chiusura volontaria:
+nessun plaintext o editor rimane visibile, l'ingresso ordinario attende
+la nuova osservazione invece di richiedere un clic. Se offline, il focus
+senza hidden può conservare soltanto un realm già autorizzato entro il
+permesso offline esistente, non estendere il permesso o riaprire un realm
+chiuso; BFCache, storage rilevante e scadenza restano fail-closed.
+Una risposta asincrona
 obsoleta non la può riaprire. Prima che la pagina venga congelata nella
 cache Indietro/Avanti, `pagehide` chiude il realm e rimuove subito la vista
 fitness. Al ritorno dalla cache, `pageshow` richiede una nuova verifica della
-sessione attraverso lo stesso controllo di foreground. L'apertura
-dell'archivio resta esplicita. Nessun mount pubblico, nessuna chiamata
-automatica di bootstrap, nessuna installazione
+sessione attraverso lo stesso controllo di foreground. Per un principal fitness
+già osservato e la stessa incarnazione CSRF, la nuova prova primaria
+`/v1/consent/status` (email verificata, consenso corrente e deadline valida)
+classifica la continuità con una sola richiesta. Un diverso stato valido
+richiede l'osservatore completo di identità/diritti; errori di trasporto,
+risposte malformate e 429 non concedono accesso né provocano retry automatici.
+La nuova generazione, quando necessaria, invalida comunque realm, editor e permessi precedenti.
+La sola seduta effettivamente iniziata e già presente nell'archivio verificato
+può riprendere automaticamente dopo sospensione involontaria del documento.
+Un hint RAM monouso contiene soltanto il ciphertext esatto della bozza device,
+UID/epoch/revisione e confronto dell'incarnazione CSRF, senza editor o grant.
+Dopo nuova readiness, il nuovo editor acquisisce il lock esclusivo e autentica
+la bozza, confronta il ciphertext e la base cloud esatta; non scrive, non ripete
+l'avvio e non adotta una bozza cambiata. Chiusura volontaria, commit ambiguo,
+revoca, cambio sessione e incompatibilità eliminano l'hint o impediscono la
+ripresa. Reload del documento, bozza preparatoria o conflitti richiedono
+recupero esplicito; preservare tutte le copie.
+Una singola evidenza volatile di hydration può attraversare la generazione UI,
+non i dati in chiaro o le chiavi. La riapertura richiede nuovo consenso con
+deadline, vault riaperto e mirror verificato, identico ciphertext autenticato,
+journal pulito, stesso control/revisione/replica valida, ADK nuovamente ottenuta
+e fingerprint coincidente, stessa generazione Recovery e readback finale.
+Un confronto diverso usa il bootstrap canonico; un errore trusted non è un
+cache miss. Nessun formato persistito, writer o ACK alternativo. L'apertura
+automatica del percorso fitness pubblico usa la stessa readiness; le fixture
+isolate e l'ingresso preparation restano espliciti. Nessuna installazione
 `authenticatedIdentitySource` o `AuthContext.currentUser`.
 Il vault è chiuso al termine di ogni scope, anche quando React continua
 a conservare temporaneamente uno snapshot consentito.
@@ -827,7 +884,7 @@ perché il Worker rimuove il cookie della sessione appena terminata.
 
 ### Riconciliazione sessione Kinde foreground (17/11/2026)
 
-La schermata React Kinde `identityOnly` rilegge lo stato trusted al ritorno dal background o della rete, invalidando risultati precedenti e accorpando gli eventi simultanei. Errori o sessioni non verificate non concedono owner, consenso, vault o fitness; il guest attivo non effettua queste letture. La diagnostica HTML è indipendente; attribuire eventuali anomalie al boundary effettivamente osservato.
+La schermata React Kinde `identityOnly` rilegge lo stato trusted al ritorno dal background o della rete, invalidando risultati precedenti e accorpando gli eventi simultanei. Errori o sessioni non verificate non concedono owner, consenso, vault o fitness; il guest attivo non effettua queste letture. Attribuire eventuali anomalie al boundary effettivamente osservato.
 
 ### Confine identità per l'avvio guest (17/11/2026)
 
@@ -835,11 +892,11 @@ La schermata React Kinde `identityOnly` rilegge lo stato trusted al ritorno dal 
 
 ### Riavvio OAuth senza sessione attestata (17/11/2026)
 
-Nell'ingresso React `identityOnly`, un errore di lettura dell'identità non deve bloccare un nuovo accesso esplicito tramite Kinde: il POST same-origin di avvio ha gate propri CSRF/state/rate-limit. Non trasformare l'errore in login autenticato, consenso o permesso cloud. `/verifica-accesso` è una diagnostica separata con form HTML nativo.
+Nell'ingresso React `identityOnly`, un errore di lettura dell'identità non deve bloccare un nuovo accesso esplicito tramite Kinde: il POST same-origin di avvio ha gate propri CSRF/state/rate-limit. Non trasformare l'errore in login autenticato, consenso o permesso cloud. La prova del POST HTML nativo attraversa il pulsante di accesso ordinario della PWA nei test browser; nessuna pagina diagnostica separata viene pubblicata.
 
-### Sessione Kinde reale e logout applicativo diagnostico (17/11/2026)
+### Sessione e logout applicativo
 
-Il proprietario ha registrato un account email/password di prova su Kinde e ha confermato il login con due letture `/api/auth/session` dal browser, email verificata, epoca 1 e consenso sanitario a revisione 0. Non è un'abilitazione dell'archivio locale o delle API fitness. La pagina `/verifica-accesso` può ora verificare la revoca della **sola sessione applicativa** tramite CSRF host-only e successivo status 401; non è logout SSO Kinde né purge e resta da collaudare in browser reale.
+La verifica della sessione e del logout applicativo attraversa il client ordinario e il Worker. Il logout richiede CSRF host-only e un successivo status 401 canonico; non dimostra logout SSO Kinde, purge o recuperabilità dell'archivio. I test del client e l'E2E del percorso ordinario sostituiscono le verifiche della diagnostica ritirata.
 
 ### Osservatore email e primo ingresso UI Kinde (candidato CF-03, 16/11/2026)
 
@@ -847,13 +904,13 @@ Il proprietario ha registrato un account email/password di prova su Kinde e ha c
 
 ### Destinazione dopo il callback Kinde
 
-Dopo l'emissione della sessione D1, il Worker risponde con un redirect 303 a `/` sullo stesso origin. La destinazione è fissa, senza parametri OAuth o dell'utente. All'arrivo la schermata account React verifica la sessione tramite `POST /api/auth/session`; il redirect da solo non concede accesso al vault o ai dati. La pagina `/verifica-accesso` resta consultabile direttamente per la diagnostica.
+Dopo l'emissione della sessione D1, il Worker risponde con un redirect 303 a `/` sullo stesso origin. La destinazione è fissa, senza parametri OAuth o dell'utente. All'arrivo la schermata account React verifica la sessione tramite `POST /api/auth/session`; il redirect da solo non concede accesso al vault o ai dati. Il percorso ordinario è l'unico ingresso pubblico di accesso; gli URL della diagnostica ritirata devono restituire 404, senza fallback alla shell.
 
 ## CF-03 — confine browser Kinde: identità e accesso fitness distinti
 
 Il candidato `src/lib/auth/kindeCandidateClient.ts` fornisce un lettore **solo consultivo** di sessione e consenso Workers/D1, senza modificare storage o abilitare la sincronizzazione. La lettura segue `POST /api/auth/session` → `POST /v1/consent/status` → nuovo controllo `POST /api/auth/session`, sempre con cookie host-only e policy HTTP same-origin/no-store; dati, revisioni ed epoch incongruenti sono errore, **non** logout/guest implicito. Il chiamante deve fornire un guard per la generazione corrente e non può usare un risultato `consent-confirmed` come prova di disponibilità ADK, vault, sync o ACK. Il consenso guest non si eredita dall'account.
 
-Authorization Code + PKCE usa la navigazione HTML nativa `POST /api/auth/kinde/start` (login) o `/api/auth/kinde/register` (registrazione), senza campi, segreti o parametri client. Il Worker accetta solo body effettivamente vuoto, anche se rappresentato da stream, e rifiuta campi aggiunti o Content-Length ingannevole. Il redirect 303 cross-origin **non** va recuperato via fetch. `submitKindeHostedSignIn` è usato nel percorso di ingresso Kinde; la pubblicazione HTTP delle route e il comportamento reale richiedono prove distinte. Nessun grant fitness deriva dall'avvio OAuth. Vedere [guida Kinde](../../docs/operations/kinde-auth-setup.md) e [guida operativa](../../docs/operations/current-guide.md).
+Authorization Code + PKCE usa la navigazione HTML nativa `POST /api/auth/kinde/start` (login) o `/api/auth/kinde/register` (registrazione), senza campi o segreti. Le sole query ammesse sono `?tab=training` e `?tab=nutrition` su login/registrazione ordinari, mai su trasferimento guest o cancellazione. La destinazione è vincolata al digest dell'intero state monouso, al browser e alla generazione Recovery; dopo il consumo verificato il callback può restituire solo `/` o una di queste due destinazioni interne. Il Worker accetta solo body effettivamente vuoto, anche se rappresentato da stream, e rifiuta campi aggiunti o Content-Length ingannevole. Il redirect 303 cross-origin **non** va recuperato via fetch. `submitKindeHostedSignIn` è usato nel percorso di ingresso Kinde; la pubblicazione HTTP delle route e il comportamento reale richiedono prove distinte. Nessun grant fitness deriva dall'avvio OAuth. Vedere [guida Kinde](../../docs/operations/kinde-auth-setup.md) e [guida operativa](../../docs/operations/current-guide.md).
 
 ### Dipendenza di sicurezza temporanea del candidato Kinde (18/11/2026)
 

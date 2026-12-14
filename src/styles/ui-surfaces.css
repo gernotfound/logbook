@@ -1,7 +1,4 @@
 /* Theme-aware presentation for shared interface components. */
-.ui-account-card-1 { color: var(--warning-color); }
-.ui-account-card-2 { font-size: var(--font-size-secondary); }
-.ui-account-card-5 { background: var(--surface-light); }
 .ui-consent-overlay-1 { background-color: var(--surface-color); backdrop-filter: none; }
 .ui-consent-overlay-2 { background-color: var(--surface-color); border: 1px solid var(--glass-border); border-radius: 1rem; }
 .ui-consent-overlay-3 { color: var(--text-main); }
@@ -214,18 +211,6 @@
     color: var(--text-muted);
     font-size: var(--font-size-secondary);
     text-align: center;
-}
-.kinde-diary-loading__spinner {
-    width: 1.75rem;
-    height: 1.75rem;
-    border: 2px solid var(--glass-border);
-    border-top-color: var(--primary-color);
-    border-radius: 50%;
-    animation: kinde-diary-loading-spin .8s linear infinite;
-}
-@keyframes kinde-diary-loading-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-    .kinde-diary-loading__spinner { animation: none; }
 }
 .auth-mode-switch {
     display: grid;

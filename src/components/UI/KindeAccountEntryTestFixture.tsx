@@ -2,7 +2,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import {
-    readKindeCandidateAccess, revokeKindeCandidateSession,
+    readKindeCandidateAccess, observePinnedKindeFitnessAccess, revokeKindeCandidateSession,
 } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBootstrap';
@@ -29,6 +29,7 @@ vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
 vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => ({
     ...await importOriginal(),
     readKindeCandidateAccess: vi.fn(),
+    observePinnedKindeFitnessAccess: vi.fn(),
     revokeKindeCandidateSession: vi.fn(),
     submitKindeHostedSignIn: vi.fn(),
 }));
@@ -87,6 +88,7 @@ beforeEach(() => {
     vi.spyOn(document, 'cookie', 'get').mockImplementation(() => '__Host-logbook_csrf=' + browserWitness.csrf);
     vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
     vi.mocked(readKindeCandidateAccess).mockResolvedValue(required);
+    vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValue({ kind: 'changed' });
     vi.mocked(acceptKindeCandidateInitialConsent).mockResolvedValue(confirmed);
     vi.mocked(revokeKindeCandidateSession).mockResolvedValue();
     vi.mocked(prepareKindeCandidateOwner).mockResolvedValue({

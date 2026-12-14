@@ -33,6 +33,23 @@ describe('Kinde owner Settings', () => {
         expect(onBack).toHaveBeenCalledOnce();
     });
 
+    it('separates ordinary account controls from synchronization and deletion without exposing unsupported credentials', () => {
+        const onCloseArchive = vi.fn();
+        const onLogout = vi.fn().mockResolvedValue(undefined);
+        const accountDeletion = <button type="button">Verifica ricevuta</button>;
+        const management = { account: <p>Registro verificabile</p>, accountDeletion, privacy: null, data: null };
+        render(<KindeCandidateSettings management={management} onBack={vi.fn()} onCloseArchive={onCloseArchive}
+            onLogout={onLogout} busy={false} />);
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
+        expect(screen.getByRole('heading', { name: 'Il tuo account' })).toBeDefined();
+        expect(screen.getByText('Registro verificabile').closest('.settings-detail-card')).toBeTruthy();
+        expect(screen.getByRole('region', { name: 'Zona pericolosa' }).contains(screen.getByRole('button', { name: 'Verifica ricevuta' }))).toBe(true);
+        expect(screen.queryByRole('button', { name: /Cambia password|Modifica email|Collega Google/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Chiudi archivio account' }));
+        expect(onCloseArchive).toHaveBeenCalledOnce();
+        expect(onLogout).not.toHaveBeenCalled();
+    });
+
     it('mounts only the selected management section and releases its temporary state on exit', () => {
         const dispose = vi.fn();
         function RecoveryPreview() {
@@ -55,6 +72,19 @@ describe('Kinde owner Settings', () => {
         expect(dispose).toHaveBeenCalledOnce();
         fireEvent.click(screen.getByRole('button', { name: /Dati e backup/ }));
         expect(screen.getByText('Backup personale')).toBeDefined();
+    });
+
+    it('moves focus into each selected section and returns it to the originating menu row', () => {
+        render(<KindeCandidateSettings management={{ account: null, privacy: null, data: null }} onBack={vi.fn()}
+            onCloseArchive={vi.fn()} onLogout={vi.fn()} busy={false} />);
+        for (const title of ['Account e accesso', 'Privacy', 'Dati e backup', 'Aspetto e applicazione']) {
+            const row = screen.getByRole('button', { name: new RegExp(title) });
+            row.focus();
+            fireEvent.click(row);
+            expect(document.activeElement).toBe(screen.getByRole('heading', { name: title, level: 1 }));
+            fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
+            expect(document.activeElement).toBe(screen.getByRole('button', { name: new RegExp(title) }));
+        }
     });
 
     it('shows legal documents only after the owner opens them', async () => {

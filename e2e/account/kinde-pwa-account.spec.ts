@@ -21,16 +21,26 @@ async function signOutFromArchive(page: Page) {
         .getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
     await page.getByRole('button', { name: /Account e accesso/ }).click();
-    await page.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
+    const account = page.getByRole('region', { name: 'Account e accesso', exact: true });
+    const registry = account.getByRole('region', { name: 'Registro repliche account' });
+    const recovery = registry.getByRole('button', { name: 'Controlla modifiche offline su questo dispositivo' });
+    const advanced = registry.locator('summary').filter({ hasText: 'Altre opzioni di recupero' });
+    await expect(recovery).not.toBeVisible();
+    await advanced.click();
+    await expect(recovery).toBeVisible();
+    await advanced.click();
+    await expect(account.getByRole('region', { name: 'Zona pericolosa' })).toBeVisible();
+    await account.getByRole('button', { name: 'Termina sessione TheLogBook' }).click();
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 }
 
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject, holdNextSessionProbe }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, tokenExchanges, receipts, oauthStatuses, setSubject, holdNextForegroundAccess }) => {
         await expect(first.getByRole('heading', { name: 'TheLogBook', level: 1 })).toBeVisible();
         await expect(first.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
         expect(sessions()).toBe(0);
+        await first.goto(new URL('/?tab=training', first.url()).href);
         await signIn(first);
         // Observe the responses at the gateway. WebKit's navigation
         // instrumentation can omit the initial 303 while following it.
@@ -46,8 +56,10 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirm.click();
-        // The public PWA must enter the verified diary without a second click.
-        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
+        // The original shortcut survives hosted login and consent, but grants no access itself.
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Allenamento' })).toHaveAttribute('aria-current', 'page');
+        await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
+        await expect.poll(() => new URL(first.url()).searchParams.has('tab')).toBe(false);
         await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await first.getByLabel(/^Altezza/).fill('184');
@@ -71,20 +83,56 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
         await expect.poll(() => new URL(second.url()).searchParams.has('tab')).toBe(false);
-        // Hold the real session probe briefly, not its response or the
-        // authorization result. The public UI must expose only neutral loading.
-        const probe = holdNextSessionProbe();
+        await second.getByRole('tab', { name: 'Alimenti' }).click();
+        // A genuine BFCache invalidation must still use the original blocking
+        // loader while the fresh trusted proof is pending.
+        const probe = holdNextForegroundAccess();
         try {
-            await second.evaluate(() => window.dispatchEvent(new Event('focus')));
+            await second.evaluate(() => {
+                window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+                window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+            });
             await expect.poll(probe.observed).toBe(true);
-            await expect(second.getByRole('status', { name: 'Caricamento del diario' })).toBeVisible();
+            const loading = second.getByRole('status', { name: 'Caricamento del diario' });
+            await expect(loading).toBeVisible();
+            const mascot = loading.locator('img.brand-loading-screen__mascot');
+            await expect(mascot).toBeVisible();
+            await expect.poll(() => mascot.evaluate(image =>
+                (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0,
+            )).toBe(true);
+            await expect(loading.locator('.brand-loading-screen__spinner')).toBeVisible();
+            await expect(loading).toHaveCSS('position', 'fixed');
             await expect(second.locator('#auth-overlay')).toHaveCSS('position', 'static');
             await expect(second.getByRole('heading', { name: 'Il tuo account' })).not.toBeVisible();
             await expect(nav).toHaveCount(0);
         } finally { probe.release(); }
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
-        await expect(second.getByRole('tab', { name: 'Pasti', selected: true })).toBeVisible();
+        await expect(second.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         expect(tokenExchanges()).toBe(2);
+        // The second foreground pass must use the already authenticated,
+        // unchanged replica frontier rather than rescan every document.
+        const reentryPaths: string[] = [];
+        const record = (request: import('@playwright/test').Request) => reentryPaths.push(new URL(request.url()).pathname);
+        second.on('request', record);
+        const reentry = holdNextForegroundAccess();
+        const retainedNavigation = await nav.elementHandle();
+        let proofs = 0;
+        const completed = second.waitForResponse(response =>
+            new URL(response.url()).pathname === '/v1/consent/status' && ++proofs === 3);
+        try {
+            await second.evaluate(() => window.dispatchEvent(new Event('focus')));
+            await expect.poll(reentry.observed).toBe(true);
+            await expect(nav).toBeVisible();
+            await expect(second.getByRole('status', { name: 'Caricamento del diario' })).toHaveCount(0);
+            await expect(second.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
+        } finally { reentry.release(); }
+        expect((await completed).status()).toBe(200);
+        expect(await retainedNavigation!.evaluate(element => element.isConnected)).toBe(true);
+        await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
+        second.off('request', record);
+        expect(reentryPaths).toContain('/v1/sync/control');
+        expect(reentryPaths).toContain('/v1/cloud-key/sync');
+        expect(reentryPaths).not.toContain('/v1/sync/scan');
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('185');
         expect(receipts()).toBe(2);
@@ -100,6 +148,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await second.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await second.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await otherConsent.click();
+        await expect(second.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).not.toHaveValue('185');
         expect(receipts()).toBe(2);
@@ -327,7 +376,7 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await first.getByRole('button', { name: 'Home', exact: true }).click();
             await first.getByRole('button', { name: 'Apri impostazioni' }).click();
             await first.locator('.settings-menu').getByRole('button', { name: /Account e accesso/ }).click();
-            await first.getByRole('button', { name: 'Passa a un account Kinde' }).click();
+            await first.getByRole('button', { name: 'Passa a un account' }).click();
             await transition.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
             await transition.getByRole('button', { name: 'Crea un account', exact: true }).click();
             await expect.poll(() => oauthStatuses.find(event => event.route === 'register')?.status,
@@ -450,5 +499,190 @@ test('the public login handles a full owner registry, confirms retirement, and o
         await openKindeAccountArchive(sixth, 'data', 'Biometria');
         await expect(sixth.getByLabel(/^Altezza/)).toHaveValue('184');
         expect(receipts()).toBe(1);
+    });
+});
+
+// Exercise the real App across owner-keyed remounts, with only synthetic local data.
+test('a guest launch shortcut is consumed before exiting guest and starting ordinary account login', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, sessions }) => {
+        await first.goto(new URL('/?tab=nutrition', first.url()).href);
+        await first.getByRole('button', { name: 'Continua senza account' }).click();
+        await expect(first.getByText('Aggiornamento Termini e Privacy')).toBeVisible();
+        for (const box of await first.locator('input[type="checkbox"]').all()) await box.check();
+        await first.getByRole('button', { name: 'Accetta e Continua' }).click();
+        const guest = first.locator('.guest-banner');
+        await expect(guest).toBeVisible();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })
+            .getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
+        await guest.getByRole('button', { name: 'Esci', exact: true }).click();
+        await first.getByRole('button', { name: 'Conferma', exact: true }).click();
+        await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+        expect(sessions()).toBe(0);
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })
+            .getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+        expect(sessions()).toBe(1);
+    }, { guestTransfer: true });
+});
+
+// A real storage event from a second same-origin page, not dispatchEvent
+// on the account tab. The writer has no application controller or vault.
+test('cross-tab appearance keeps the diary; trusted re-entry restores navigation and durable workout', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, holdNextForegroundAccess, receipts }) => {
+        const writer = await first.context().newPage();
+        try {
+            await writer.goto(new URL('/appearance.css', first.url()).href);
+            await first.bringToFront();
+            await signIn(first);
+            await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+            await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+            await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+            await first.getByRole('button', { name: 'Conferma consenso' }).click();
+            const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+            await nav.getByRole('button', { name: 'Nutrizione' }).click();
+            await first.getByRole('tab', { name: 'Alimenti' }).click();
+            const initial = await nav.elementHandle();
+            const changed = await first.evaluate(() => document.documentElement.dataset.themePreference === 'dark' ? 'light' : 'dark');
+            const paths: string[] = [];
+            const record = (request: import('@playwright/test').Request) => paths.push(new URL(request.url()).pathname);
+            first.on('request', record);
+            await writer.evaluate(theme => localStorage.setItem('logbook:appearance:v1', theme), changed);
+            await expect(first.locator('html')).toHaveAttribute('data-theme-preference', changed);
+            expect(await initial!.evaluate(element => element.isConnected)).toBe(true);
+            await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
+            expect(paths).not.toContain('/v1/consent/status');
+            first.off('request', record);
+            const probe = holdNextForegroundAccess();
+            try {
+                await writer.evaluate(() => localStorage.setItem('logbook:synthetic-lifecycle-test', 'changed'));
+                await expect.poll(probe.observed).toBe(true);
+                await expect(first.getByRole('status', { name: 'Caricamento del diario' })).toBeVisible();
+                await expect(nav).toHaveCount(0);
+            } finally { probe.release(); }
+            await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
+            expect(receipts()).toBe(0);
+
+            // The foreground boundary must recover the durable workout/timer,
+            // not keep an old editor or replay the start operation.
+            await nav.getByRole('button', { name: 'Allenamento', exact: true }).click();
+            const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
+            await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+            await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
+            await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+            await expect.poll(receipts).toBe(1);
+            await workout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
+            await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+            const elapsed = async () => {
+                const value = await workout.getByLabel('Tempo di recupero', { exact: true }).textContent();
+                return value?.trim().split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0) ?? -1;
+            };
+            await expect.poll(elapsed).toBeGreaterThan(0);
+            const before = await elapsed();
+            const reenter = async () => {
+                const held = holdNextForegroundAccess();
+                try {
+                    await first.evaluate(() => {
+                        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+                        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+                    });
+                    await expect.poll(held.observed).toBe(true);
+                    await expect(nav).toHaveCount(0);
+                } finally { held.release(); }
+                await expect(nav.getByRole('button', { name: 'Allenamento', exact: true })).toHaveAttribute('aria-current', 'page');
+                await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
+            };
+            await reenter();
+            await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+            await expect.poll(elapsed).toBeGreaterThanOrEqual(before);
+            await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+            await workout.getByLabel('Acqua bevuta (litri)').fill('1.5');
+            await reenter();
+            await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
+            await workout.getByRole('button', { name: 'Chiudi e conserva seduta' }).click();
+            await reenter();
+            await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toBeVisible();
+            await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveCount(0);
+            await workout.getByRole('button', { name: 'Riprendi allenamento' }).click();
+            await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
+            expect(receipts()).toBe(1);
+        } finally { await writer.close(); }
+    });
+});
+
+
+test('account Settings preserve theme, focus and diary navigation across narrow and desktop viewports', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'home');
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        const settings = first.locator('#view-settings');
+        const noOverflow = async () => {
+            expect(await first.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        };
+        for (const [viewport, theme, preference] of [
+            [{ width: 320, height: 568 }, 'dark', 'Scuro'],
+            [{ width: 1280, height: 900 }, 'light', 'Chiaro'],
+        ] as const) {
+            await first.setViewportSize(viewport);
+            await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+            const appearance = settings.getByRole('button', { name: /Aspetto e applicazione/ });
+            await appearance.click();
+            await expect(settings.getByRole('heading', { name: 'Aspetto e applicazione', level: 1 })).toBeFocused();
+            await settings.getByRole('radio', { name: preference }).check();
+            await expect(first.locator('html')).toHaveAttribute('data-theme', theme);
+            await noOverflow();
+            await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+            await expect(appearance).toBeFocused();
+
+            const privacy = settings.getByRole('button', { name: /^Privacy/ });
+            await privacy.click();
+            await expect(settings.getByRole('heading', { name: 'Privacy', level: 1 })).toBeFocused();
+            for (const [label, close] of [
+                ['Informativa sulla privacy', 'Chiudi informativa'],
+                ['Termini e condizioni', 'Chiudi termini'],
+            ] as const) {
+                const trigger = settings.getByRole('button', { name: label, exact: true });
+                await trigger.focus();
+                await trigger.click();
+                const dialog = first.getByRole('dialog', { name: label });
+                await expect(dialog).toBeVisible();
+                await expect(dialog.getByRole('button', { name: close })).toBeFocused();
+                await noOverflow();
+                await first.keyboard.press('Escape');
+                await expect(dialog).toHaveCount(0);
+                await expect(trigger).toBeFocused();
+            }
+            await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+            await expect(privacy).toBeFocused();
+            const account = settings.getByRole('button', { name: /Account e accesso/ });
+            await account.click();
+            await expect(settings.getByRole('region', { name: 'Zona pericolosa' })).toBeVisible();
+            await noOverflow();
+            await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+            await expect(account).toBeFocused();
+            const data = settings.getByRole('button', { name: /Dati e backup/ });
+            await data.click();
+            await expect(settings.getByRole('region', { name: 'Backup personale', exact: true })).toBeVisible();
+            await noOverflow();
+            await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+            await expect(data).toBeFocused();
+            await settings.getByRole('button', { name: 'Torna alla Home' }).click();
+            await expect(settings).toHaveCount(0);
+            await expect(nav.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+            await expect(first.locator('html')).toHaveAttribute('data-theme', theme);
+            await noOverflow();
+        }
+        expect(receipts()).toBe(0);
     });
 });

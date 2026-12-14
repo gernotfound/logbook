@@ -56,30 +56,38 @@ test('public documents retain a visible return link without browser navigation c
   }
 });
 
-test('native Kinde form POST keeps the real same-origin Origin in Chromium and WebKit', async ({ page }) => {
-  await page.goto('/verifica-accesso.html');
-  const origin = new URL(page.url()).origin;
-
-  await page.route('**/api/auth/kinde/start', async route => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/plain',
+test('ordinary login and registration use native same-origin Kinde POST navigation', async ({ page }) => {
+  await page.route('**/api/auth/session', route => route.fulfill({
+    status: 401, contentType: 'application/json',
+    headers: { 'Cache-Control': 'no-store' },
+    body: JSON.stringify({ error: 'unauthorized' }),
+  }));
+  for (const mode of ['login', 'register'] as const) {
+    await page.goto('/');
+    const origin = new URL(page.url()).origin;
+    const path = mode === 'login' ? '/api/auth/kinde/start' : '/api/auth/kinde/register';
+    await page.route('**' + path, route => route.fulfill({
+      status: 200, contentType: 'text/plain',
       headers: { 'Cache-Control': 'no-store' },
       body: 'Synthetic form target: no provider request',
-    });
-  });
-
-  const post = page.waitForRequest(request =>
-    new URL(request.url()).pathname === '/api/auth/kinde/start' && request.method() === 'POST',
-  );
-  await Promise.all([
-    page.waitForURL('**/api/auth/kinde/start'),
-    page.getByRole('button', { name: 'Avvia accesso con Kinde' }).click(),
-  ]);
-  const request = await post;
-  expect(request.isNavigationRequest()).toBe(true);
-  const headers = await request.allHeaders();
-  expect(headers.origin).toBe(origin);
-  const fetchSite = headers['sec-fetch-site'];
-  if (fetchSite !== undefined) expect(fetchSite).toBe('same-origin');
+    }));
+    if (mode === 'register') {
+      await page.getByRole('button', { name: 'Registrati', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Crea account' })).toBeDisabled();
+      await page.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+    }
+    const post = page.waitForRequest(request =>
+      new URL(request.url()).pathname === path && request.method() === 'POST',
+    );
+    await Promise.all([
+      page.waitForURL('**' + path),
+      page.getByRole('button', { name: mode === 'login' ? 'Accedi al tuo account' : 'Crea account' }).click(),
+    ]);
+    const request = await post;
+    expect(request.isNavigationRequest()).toBe(true);
+    expect(request.postData() ?? '').toBe('');
+    const headers = await request.allHeaders();
+    expect(headers.origin).toBe(origin);
+    if (headers['sec-fetch-site'] !== undefined) expect(headers['sec-fetch-site']).toBe('same-origin');
+  }
 });

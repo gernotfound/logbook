@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTH_HTTP_NAVIGATION_DENYLIST } from '../../src/lib/pwaHttpNavigationBoundary';
+import { AUTH_HTTP_NAVIGATION_DENYLIST, RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST } from '../../src/lib/pwaHttpNavigationBoundary';
 
 describe('PWA trusted HTTP navigation boundary', () => {
   it('does not swallow an OAuth callback or API request under a controlled service worker', () => {
@@ -31,4 +31,16 @@ describe('PWA trusted HTTP navigation boundary', () => {
   });
 
 
+});
+
+describe('retired public diagnostic navigation', () => {
+    it('never sends former diagnostic bookmarks or module URLs to the app shell', () => {
+        for (const path of ['/verifica-accesso', '/verifica-accesso/', '/verifica-accesso.html',
+            '/verifica-accesso.js', '/verifica-accesso?debug=1', '/verifica-accesso.html?v=1']) {
+            expect(RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST.test(path)).toBe(true);
+        }
+        for (const path of ['/', '/?tab=training', '/?tab=nutrition', '/privacy']) {
+            expect(RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST.test(path)).toBe(false);
+        }
+    });
 });

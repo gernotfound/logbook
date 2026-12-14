@@ -116,7 +116,7 @@ for (const [key, value] of requiredSecurityHeaders) {
     failures.push('Cloudflare headers must preserve reviewed security header: ' + key);
   }
 }
-for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/version.json', '/appearance.js', '/appearance.css', '/workbox-*.js', '/privacy', '/terms', '/verifica-accesso', '/verifica-accesso.html', '/verifica-accesso.js']) {
+for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/version.json', '/appearance.js', '/appearance.css', '/workbox-*.js', '/privacy', '/terms']) {
   if (!headers.includes(path + '\n  Cache-Control: no-cache, no-store, must-revalidate')) {
     failures.push('No-store policy missing for ' + path);
   }
@@ -148,7 +148,7 @@ if (!productionWorkflow.includes('"${CLOUDFLARE_APP_ORIGIN}/?tab=training"') ||
     !productionWorkflow.includes('/ dist/index.html /tmp/cloudflare-tab-shortcut; then') ||
     !productionWorkflow.includes('if [ "${shortcut_verified}" != true ]; then') ||
     !productionWorkflow.includes('dist/index.html /tmp/cloudflare-tab-shortcut /tmp/cloudflare-tab-headers') ||
-    !productionWorkflow.includes('for missing_path in /assets/missing-synthetic.js /assets/missing-synthetic.css /training; do') ||
+    !productionWorkflow.includes('for missing_path in /assets/missing-synthetic.js /assets/missing-synthetic.css /training /verifica-accesso /verifica-accesso.html /verifica-accesso.js; do') ||
     !productionWorkflow.includes('test "${miss_status}" = 404')) {
   failures.push('Cloudflare smoke must cover the real PWA shortcut and strict 404 for absent JS, CSS and pathnames');
 }
@@ -169,15 +169,13 @@ if (!privilegedStaticDeploymentUsesSupportedNode(productionWorkflow)) {
 const mismatchDiagnostics = readFileSync('scripts/cloudflare-asset-mismatch-diagnostics.sh', 'utf8');
 const verifiedAsset = readFileSync('scripts/verify-cloudflare-served-asset.mjs', 'utf8');
 const verifiedChunk = readFileSync('scripts/verify-cloudflare-served-chunk.sh', 'utf8');
-if (!productionWorkflow.includes('dist/verifica-accesso.html dist/verifica-accesso.js') ||
-    !productionWorkflow.includes('/verifica-accesso /verifica-accesso.js "${workbox_paths[@]}"; do') ||
-    !productionWorkflow.includes('local_file="dist' + '${path}.html"') ||
-    !productionWorkflow.includes('/verifica-accesso:200\\ text/html*') ||
-    !productionWorkflow.includes('/verifica-accesso.js:200\\ text/javascript*')) {
-  failures.push('Kinde diagnostic HTML/JS must be checked byte-exact with explicit MIME and no OAuth state creation');
+if (!assetBuild.includes("const inventory = inspectPublicAssetInventory('dist');") ||
+    !assetBuild.includes("if (inventory.failures.length) throw new Error(") ||
+    productionWorkflow.includes('dist/verifica-accesso.html') || productionWorkflow.includes('dist/verifica-accesso.js')) {
+  failures.push('Retired diagnostic must not be published; all former URLs must be tested as missing');
 }
 if (!productionWorkflow.includes('for path in / /index.html /about /privacy /terms /legal-pages.css') ||
-    !productionWorkflow.includes('dist/about.html dist/privacy.html dist/terms.html dist/verifica-accesso.html dist/verifica-accesso.js dist/legal-pages.css') ||
+    !productionWorkflow.includes('dist/about.html dist/privacy.html dist/terms.html dist/legal-pages.css') ||
     !productionWorkflow.includes('/index.html:200\\ text/html*') ||
     !productionWorkflow.includes('redirect_options=(--location --max-redirs 1)') ||
     !productionWorkflow.includes('%{url_effective}') ||
@@ -198,7 +196,7 @@ if (!productionWorkflow.includes('dist/appearance.js dist/appearance.css dist/lo
     !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-tab-headers') ||
     !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-headers') ||
     !productionWorkflow.includes('Missing no-store on verified public asset') ||
-    !productionWorkflow.includes('/about|/privacy|/terms|/legal-pages.css|/verifica-accesso|/verifica-accesso.js|/sw.js') ||
+    !productionWorkflow.includes('/about|/privacy|/terms|/legal-pages.css|/sw.js') ||
     !productionWorkflow.includes('Missing no-store on verified PWA shortcut')) {
   failures.push('Cloudflare release must validate bootstrap script/style/mascot bytes, MIME and mutable no-store headers');
 }

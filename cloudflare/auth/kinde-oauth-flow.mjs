@@ -4,6 +4,7 @@ import { issueVerifiedSession } from './session-issuer.mjs';
 import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
 import { CALLBACK_FAILURE_PHASE_HEADER, isCallbackFailurePhase } from './kinde-callback-failure.mjs';
+import { isKindeEntryShortcut, readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 
 const START_PATH = '/api/auth/kinde/start';
 const REGISTER_PATH = '/api/auth/kinde/register';
@@ -125,7 +126,7 @@ function allowedReturnedScope(value) {
     && scopes.every(scope => REQUESTED_SCOPES.includes(scope));
 }
 
-function callbackParameters(url) {
+function callbackParameters(url, allowEntryShortcut = false) {
   const allowed = new Set(['state', 'code', 'scope', 'error', 'error_description']);
   for (const [key] of url.searchParams) {
     if (!allowed.has(key) || url.searchParams.getAll(key).length !== 1) return null;
@@ -133,14 +134,17 @@ function callbackParameters(url) {
   const state = url.searchParams.get('state');
   const code = url.searchParams.get('code');
   const error = url.searchParams.get('error');
-  if (!canonicalToken(state) || !allowedReturnedScope(url.searchParams.get('scope'))
+  const [secret, shortcut, ...extra] = (state ?? '').split('.');
+  if (!canonicalToken(secret) || extra.length !== 0
+    || (shortcut !== undefined && (!allowEntryShortcut || !isKindeEntryShortcut(shortcut)))
+    || !allowedReturnedScope(url.searchParams.get('scope'))
     || (!!code === !!error) ||
     (code !== null && !CODE.test(code)) ||
     (error !== null && (!/^[a-z_]{1,64}$/.test(error)
       || (url.searchParams.get('error_description') ?? '').length > 512))) {
     return null;
   }
-  return { state, code, error };
+  return { state, code, error, shortcut: shortcut ?? null };
 }
 
 export async function boundedProviderJson(response, signal) {
@@ -307,7 +311,8 @@ export function createKindeOAuthFlow(configuration, {
   async function start(db, request) {
     const url = requestUrl(request, config.appOrigin, START_PATH, 'POST')
       ?? requestUrl(request, config.appOrigin, REGISTER_PATH, 'POST');
-    if (!url || url.search || request.headers.get('origin') !== config.appOrigin
+    const shortcut = url ? readKindeEntryShortcut(url, request.headers.has('x-logbook-guest-transfer-intent')) : undefined;
+    if (!url || shortcut === undefined || request.headers.get('origin') !== config.appOrigin
       || (request.headers.has('sec-fetch-site')
         && request.headers.get('sec-fetch-site') !== 'same-origin')) return denied(403);
     if (!db || typeof db.withSession !== 'function') return denied(503);
@@ -324,7 +329,9 @@ export function createKindeOAuthFlow(configuration, {
       if (!Number.isSafeInteger(now) || now < 1 || now > Number.MAX_SAFE_INTEGER - STATE_LIFETIME_MS) {
         throw new KindeOAuthError();
       }
-      const state = randomSecret();
+      // The digest covers the entire state, including the optional destination.
+      // Each attempt retains its full random secret and independent browser binding.
+      const state = randomSecret() + (shortcut === null ? '' : '.' + shortcut);
       const nonce = randomSecret();
       const verifier = randomSecret();
       // Reusing this host-only cookie allows concurrent tabs to finish separate
@@ -372,7 +379,7 @@ export function createKindeOAuthFlow(configuration, {
   async function complete(db, request) {
     const url = requestUrl(request, config.appOrigin, CALLBACK_PATH, 'GET');
     if (!url || !db || typeof db.withSession !== 'function') return denied(403);
-    const input = callbackParameters(url);
+    const input = callbackParameters(url, true);
     const browser = browserCookie(request.headers.get('cookie'));
     if (!input || !browser) return denied(400);
     let phase = null;
@@ -391,7 +398,7 @@ export function createKindeOAuthFlow(configuration, {
       ).bind(stateHash, browserHash, Date.now()).first();
       if (!saved || !canonicalToken(saved.code_verifier) || !canonicalToken(saved.nonce)
         || (saved.guest_transfer_hash !== null
-          && !GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash))) {
+          && (!GUEST_TRANSFER_HASH.test(saved.guest_transfer_hash) || input.shortcut !== null))) {
         return denied(400);
       }
       if (input.error !== null) return denied(401);
@@ -438,9 +445,9 @@ export function createKindeOAuthFlow(configuration, {
       }
       if (requireAccountAccess !== null) await requireAccountAccess(principal.uid);
       const headers = noStoreHeaders();
-      // The app reads back the session through its identity gate. Keep the
-      // return URL independent of all callback parameters and credentials.
-      headers.set('Location', config.appOrigin + '/');
+      // Only a fixed destination bound to the consumed state can affect navigation.
+      // The app must still read back identity, consent and archive readiness.
+      headers.set('Location', config.appOrigin + (input.shortcut === null ? '/' : '/?tab=' + input.shortcut));
       for (const cookie of issued.setCookies) headers.append('Set-Cookie', cookie);
       return new Response(null, { status: 303, headers });
     } catch {

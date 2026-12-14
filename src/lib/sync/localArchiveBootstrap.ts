@@ -1,4 +1,4 @@
-import { getArchiveRecord, updateArchiveRecord } from './secureArchiveRepository';
+import { getArchiveRecord, observeArchiveRecord, updateArchiveRecord } from './secureArchiveRepository';
 import { getStorageMarker } from '../storageIntegrity';
 import { ownerConsentRevision } from './localConsentReconciliation';
 import { UserDataSchema } from '../schema';
@@ -19,6 +19,14 @@ const currentEnvelopeVersions = () => ({
 export async function readLocal(owner: string): Promise<LocalEnvelope | undefined> {
     owner = normalizeStorageOwner(owner);
     return validateLocalEnvelope(await getArchiveRecord<any>(owner), owner);
+}
+
+export async function observeLocalArchive(owner: string) {
+    owner = normalizeStorageOwner(owner);
+    const observed = await observeArchiveRecord(owner);
+    if (!observed) return undefined;
+    const local = validateLocalEnvelope(observed.value, owner);
+    return local ? { local, ciphertextDigest: observed.ciphertextDigest, vault: observed.vault } : undefined;
 }
 
 export async function initializeLocal(owner: string, data: UserData, completeMonths?: string[], guard?: () => boolean): Promise<void> {

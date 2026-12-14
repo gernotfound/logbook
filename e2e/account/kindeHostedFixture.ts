@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { createServer, type OutgoingHttpHeaders } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import { createConnection, type Socket } from 'node:net';
 import api from '../../cloudflare/api/worker.mjs';
 import healthErasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
@@ -69,11 +70,20 @@ export async function withKindeHostedPwa<T>(
         additionalDevice: () => Promise<Page>;
         activeReplicaCount: () => number;
         finishHealthErasure: () => Promise<void>;
-        holdNextSessionProbe: () => { observed: () => boolean; release: () => void };
+        holdNextForegroundAccess: () => { observed: () => boolean; release: () => void };
     }) => Promise<T>,
     { guestTransfer = false, authGateBudget }: { guestTransfer?: boolean; authGateBudget?: number } = {},
 ): Promise<T> {
     const client = await buildClient('account-app');
+    // These are the same first-paint assets loaded by index.html in production.
+    // The isolated app bundle alone does not include them.
+    const appearanceAssets = new Map(await Promise.all([
+        ['/appearance.css', 'text/css; charset=utf-8'],
+        ['/appearance.js', 'text/javascript; charset=utf-8'],
+        ['/loading-wait.svg', 'image/svg+xml'],
+    ].map(async ([path, contentType]) => [path, {
+        contentType, content: await readFile(new URL('../../public' + path, import.meta.url)),
+    }] as const)));
     const provider = await createKindeHttpFixture({ publicFitness: true, authGateBudget });
     const frontend = createPublicAuthProxy({ fitnessEnabled: true });
     const apiEnv = {
@@ -85,7 +95,7 @@ export async function withKindeHostedPwa<T>(
     };
     const contexts: BrowserContext[] = [];
     const oauthStatuses: OAuthStatus[] = [];
-    let sessionProbe: { entered: boolean; wait: Promise<void>; release: () => void } | undefined;
+    let foregroundAccess: { entered: boolean; wait: Promise<void>; release: () => void } | undefined;
     type TlsFixture = Awaited<ReturnType<typeof startHttpsFixture>>;
     let server: TlsFixture | undefined;
     let issuerServer: TlsFixture | undefined;
@@ -110,11 +120,16 @@ export async function withKindeHostedPwa<T>(
             const url = new URL(incoming.url ?? '/', origin);
             if (url.origin !== origin) { outgoing.writeHead(400).end(); return; }
             if (incoming.method === 'GET') {
+                const appearance = appearanceAssets.get(url.pathname);
+                if (appearance) {
+                    outgoing.writeHead(200, { 'Content-Type': appearance.contentType }).end(appearance.content);
+                    return;
+                }
                 if (url.pathname === '/') {
                     outgoing.writeHead(200, {
                         'Content-Type': 'text/html; charset=utf-8',
                         'Referrer-Policy': 'same-origin',
-                    }).end(`<!doctype html><html lang="it"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TheLogBook</title><link rel="stylesheet" href="${stylesheet}"><div id="root"></div><script type="module" src="${entry}"></script></html>`);
+                    }).end(`<!doctype html><html lang="it"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TheLogBook</title><script src="/appearance.js"></script><link rel="stylesheet" href="/appearance.css"><link rel="stylesheet" href="${stylesheet}"><div id="root"></div><script type="module" src="${entry}"></script></html>`);
                     return;
                 }
                 if (url.pathname === entry) {
@@ -129,8 +144,8 @@ export async function withKindeHostedPwa<T>(
 
             // Delay transport in the local fixture, not authorization or
             // Playwright routing: the real Worker still evaluates the request.
-            if (url.pathname === '/api/auth/session' && sessionProbe && !sessionProbe.entered) {
-                const probe = sessionProbe;
+            if (url.pathname === '/v1/consent/status' && foregroundAccess && !foregroundAccess.entered) {
+                const probe = foregroundAccess;
                 probe.entered = true;
                 await probe.wait;
             }
@@ -204,18 +219,18 @@ export async function withKindeHostedPwa<T>(
         return await run({
             first, second, tokenExchanges: provider.calls, oauthStatuses,
             additionalDevice: createDevice,
-            holdNextSessionProbe: () => {
-                if (sessionProbe) throw new Error('A session probe is already held');
+            holdNextForegroundAccess: () => {
+                if (foregroundAccess) throw new Error('A foreground access check is already held');
                 let resume!: () => void;
                 const wait = new Promise<void>(resolve => { resume = resolve; });
                 const probe = {
                     entered: false, wait,
                     release: () => {
-                        if (sessionProbe === probe) sessionProbe = undefined;
+                        if (foregroundAccess === probe) foregroundAccess = undefined;
                         resume();
                     },
                 };
-                sessionProbe = probe;
+                foregroundAccess = probe;
                 return { observed: () => probe.entered, release: probe.release };
             },
             activeReplicaCount: () => {
@@ -251,7 +266,7 @@ export async function withKindeHostedPwa<T>(
             },
         });
     } finally {
-        sessionProbe?.release();
+        foregroundAccess?.release();
         try { await proxy?.close(); }
         finally {
             try { await Promise.all(contexts.map(context => context.close())); }

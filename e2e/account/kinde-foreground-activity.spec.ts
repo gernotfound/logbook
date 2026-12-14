@@ -32,10 +32,14 @@ test('records a trusted candidate interaction once per session across identity r
             return receipt.json();
         };
         expect(await observe()).toEqual({ outcome: 'recorded' });
-        // A failed identity probe hides the candidate. Recovery of the same
-        // session must preserve its cooldown even after the unavailable view.
-        await first.route('**/api/auth/session', route => route.abort(), { times: 1 });
+        // A failed foreground consent proof hides the candidate. Recovery of
+        // the same session must preserve its cooldown after the unavailable view.
+        const failedProbe = first.waitForEvent('requestfailed', {
+            predicate: request => new URL(request.url()).pathname === '/v1/consent/status',
+        });
+        await first.route('**/v1/consent/status', route => route.abort(), { times: 1 });
         await first.evaluate(() => window.dispatchEvent(new Event('online')));
+        expect((await failedProbe).method()).toBe('POST');
         await expect(first.getByRole('button', { name: 'Riprova la verifica' })).toBeVisible();
         await refresh();
         await heading.click();

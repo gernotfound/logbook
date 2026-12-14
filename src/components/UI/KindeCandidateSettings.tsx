@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { SettingsNavigation, type SettingsSection } from '../Settings/SettingsNavigation';
 import { ApplicationSettingsTab } from '../Settings/ApplicationSettingsTab';
 import { PrivacySettingsTab } from '../Settings/PrivacySettingsTab';
-import { LogOut, Lock } from 'lucide-react';
+import { CircleUserRound, LogOut, Lock, Trash2 } from 'lucide-react';
 import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { checkForAvailablePWAUpdate } from '../../lib/pwaUpdate';
@@ -13,6 +13,7 @@ import '../SettingsView.css';
 
 export interface KindeAccountManagementSections {
     account: ReactNode;
+    accountDeletion?: ReactNode;
     privacy: ReactNode;
     data: ReactNode;
 }
@@ -84,9 +85,10 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
                     isOffline={isOffline} isGuest={false}
                     checkingForUpdate={updating} onCheckUpdate={checkUpdate} />
             </div>}
-            {activeSection === 'account' && <div className="settings-detail-stack">
+            {activeSection === 'account' && <section className="settings-detail-stack" aria-label="Account e accesso">
                 <section className="settings-detail-card" aria-label="Sessione account">
-                    <h2>Sessione</h2>
+                    <h2><CircleUserRound size={20} aria-hidden="true" /> Il tuo account</h2>
+                    <p className="settings-help">Hai effettuato l’accesso a TheLogBook. Le credenziali sono gestite nella pagina di autenticazione.</p>
                     <div className="settings-actions">
                         {onCloseArchive && <button type="button" className="btn" disabled={busy} onClick={onCloseArchive}>
                             <Lock size={18} aria-hidden="true" /> Chiudi archivio account
@@ -96,8 +98,13 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
                         </button>
                     </div>
                 </section>
-                {management.account}
-            </div>}
+                {management.account && <div className="settings-detail-card">{management.account}</div>}
+                {management.accountDeletion && <section className="settings-detail-card settings-danger-card" aria-label="Zona pericolosa">
+                    <h2><Trash2 size={20} aria-hidden="true" /> Zona pericolosa</h2>
+                    <p className="settings-help">Gestisci la cancellazione permanente dell’account e dei dati associati, oppure controlla una richiesta già inviata.</p>
+                    {management.accountDeletion}
+                </section>}
+            </section>}
             {activeSection === 'privacy' && <div className="settings-detail-stack">
                 <PrivacySettingsTab isGuest={false} onOpenPrivacy={() => setShowPrivacy(true)}
                     onOpenTerms={() => setShowTerms(true)} />

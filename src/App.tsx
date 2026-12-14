@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useSyncExternalStore, Suspense, lazy } from 'react';
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore, Suspense, lazy } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useSharedKindeAccountSession } from './contexts/auth/kindeAccountSessionContext';
 import { useAppStore } from './store/useAppStore';
@@ -73,12 +73,21 @@ function persistGuestLoginOverlayState(visible: boolean): void {
 function App() {
   const { currentUser, isGuest } = useAuth();
   // Capture the PWA shortcut once, before the URL is consumed by the child.
-  const [startupTab] = useState(readStartupTabShortcut);
+  const [startupTab, setStartupTab] = useState(readStartupTabShortcut);
+  const consumeStartupTab = useCallback(() => setStartupTab(null), []);
   const owner = currentUser ? `user:${currentUser.uid}` : isGuest ? 'guest' : 'unbound';
-  return <OwnerBoundApp key={owner} startupTab={startupTab} />;
+  useEffect(() => {
+    // The owner-keyed navigation has initialized from the shortcut. Its
+    // later remounts must not inherit that launch intent from App.
+    if (owner === 'unbound' || startupTab === null) return;
+    let active = true;
+    queueMicrotask(() => { if (active) consumeStartupTab(); });
+    return () => { active = false; };
+  }, [owner, startupTab, consumeStartupTab]);
+  return <OwnerBoundApp key={owner} startupTab={startupTab} onStartupTabConsumed={consumeStartupTab} />;
 }
 
-function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
+function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: string | null; onStartupTabConsumed: () => void }) {
   const { currentUser, loading, isGuest, guestMigrationStatus, retryGuestMigration, legacyGuestMigrationRecovery, emailVerificationRequired, loginAsGuest } = useAuth();
   const kindeSession = useSharedKindeAccountSession();
   const kindeFitnessCandidate = kindeSession?.mode === 'fitness';
@@ -293,7 +302,7 @@ function OwnerBoundApp({ startupTab }: { startupTab: string | null }) {
         <div className="auth-entry">
           <h1 className="auth-entry-title">TheLogBook</h1>
           {kindeFitnessCandidate
-            ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary startupTab={startupTab} onLocalGuest={loginAsGuest} />
+            ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary startupTab={startupTab} onStartupTabConsumed={onStartupTabConsumed} onLocalGuest={loginAsGuest} />
             : <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />}
         </div>
       </div>

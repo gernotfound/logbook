@@ -86,9 +86,12 @@ void test('active consent exposes the earlier D1 session expiry only for a curre
       assert.equal(active.status, 200);
       assert.equal(active.headers.get('Cache-Control'), 'no-store');
       assert.equal(active.headers.get(header), String(shorter));
+      assert.match(active.headers.get('X-Logbook-Recovery-Generation'), /^[1-9]\d*$/);
       assert.equal('sessionExpiresAtMs' in await active.json(), false);
     }
-    assert.equal((await status('')).headers.get(header), null);
+    const withoutCsrf = await status('');
+    assert.equal(withoutCsrf.headers.get(header), null);
+    assert.equal(withoutCsrf.headers.get('X-Logbook-Recovery-Generation'), null);
     const expired = Date.now() - 1000;
     f.sqlite.prepare('UPDATE auth_sessions SET issued_at_ms=? WHERE uid=?').run(expired - 1000, f.uid);
     setExpiry.run(expired, longer, f.uid);

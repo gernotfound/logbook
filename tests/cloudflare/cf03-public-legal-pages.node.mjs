@@ -75,9 +75,10 @@ void test('public pages bypass Workers API and unknown paths remain 404', () => 
   assert.equal(config.preview_urls, false);
 });
 
-void test('PWA navigation fallback excludes public documents and the Kinde diagnostic', () => {
+void test('PWA navigation fallback excludes public documents and retired diagnostic URLs', () => {
   const denylist = sw.match(/denylist:\s*\[([^\]]*)\]/)?.[1] ?? '';
   assert.ok(denylist.includes("/^\\/__\\//"), 'Firebase Auth helper exclusion must remain');
-  assert.ok(denylist.includes("/^\\/(?:about|privacy|terms|verifica-accesso)(?:\\/|\\.html|$)/"), 'public legal page exclusion must remain');
+  assert.ok(denylist.includes("/^\\/(?:about|privacy|terms)(?:\\/|\\.html|\\?|$)/"), 'public legal page exclusion must remain');
+  assert.ok(denylist.includes('RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST'), 'retired diagnostic must not fall through to the app shell');
   assert.match(sw, /createHandlerBoundToURL\('\/index\.html'\)/);
 });
