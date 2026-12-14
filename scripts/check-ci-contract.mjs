@@ -279,8 +279,8 @@ requirePattern('matrix command execution', workflow, /^          \$\{\{ matrix\.
 requirePattern('CodeQL job', workflow, /^  codeql:\s*$/m);
 requirePattern('CodeQL JavaScript-TypeScript language', workflow, /^          languages: javascript-typescript\s*$/m);
 requirePattern('CodeQL extended security queries', workflow, /^          queries: security-extended\s*$/m);
-requirePattern('CodeQL init action pin', workflow, /^        uses: github\/codeql-action\/init@915412ff23e8b7659517e607487dbeae018f2934 # v4\s*$/m);
-requirePattern('CodeQL analyze action pin', workflow, /^        uses: github\/codeql-action\/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4\s*$/m);
+requirePattern('CodeQL init action pin', workflow, /^        uses: github\/codeql-action\/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4\s*$/m);
+requirePattern('CodeQL analyze action pin', workflow, /^        uses: github\/codeql-action\/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4\s*$/m);
 
 const allowedIfLines = new Set([
   "if: github.event_name == 'pull_request'",

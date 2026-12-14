@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // These packages currently execute install-time code under npm ci. Review every
 // lockfile upgrade before changing this explicit versioned approval list.
 export const approvedInstallScripts = Object.freeze({
-  'node_modules/@firebase/util': '1.15.3',
+  'node_modules/@firebase/util': '1.15.4',
   'node_modules/fsevents': '2.3.3',
   'node_modules/protobufjs': '7.6.5',
 });
