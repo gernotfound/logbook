@@ -11,7 +11,8 @@ import consentWorker from './consent-worker.mjs';
 import logoutWorker from './logout-worker.mjs';
 import cloudKeyWorker from './cloud-key-worker.mjs';
 import { OnlineCommitConflict, commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from './online-session-store.mjs';
-import { parseOnlineBatch, parseOnlinePage, parseOnlineReceiptQuery } from './online-session-contract.mjs';
+import { parseOnlineBatch, parseOnlinePage, parseOnlineReceiptQuery, parseOnlineProtocolQuery, parseOnlineConversionStage, parseOnlineConversionFinish } from './online-session-contract.mjs';
+import { readOnlineProtocolState, stageOnlineConversionDocument, finishOnlineConversion } from './online-conversion-store.mjs';
 import { commitEncryptedBatch, readAccessState, readCloudKeyPrecondition, readCommitOutcome, readDocumentPage, readReceiptState, readReplicaControl, readRightsAccessState, readRightsDocumentPage, readSnapshot } from './d1-document-store.mjs';
 import { requireIndependentOwnerFence, readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
 import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
@@ -244,6 +245,19 @@ async function handler(request, env) {
       replica: { slot: receipt.slot, replicaId: receipt.replica_id, generation: receipt.generation } } : null });
   }
   const raw = await jsonBounded(request, maxBodyBytes);
+  if (route === '/v1/sync/online/status' || route === '/v1/sync/online/convert/stage'
+    || route === '/v1/sync/online/convert/finish') {
+    let input;
+    try {
+      input = route === '/v1/sync/online/status' ? parseOnlineProtocolQuery(raw)
+        : route === '/v1/sync/online/convert/stage' ? parseOnlineConversionStage(raw) : parseOnlineConversionFinish(raw);
+    } catch { throw new BadInput('invalid-input', 400); }
+    if (input.expectedRecoveryGeneration !== recoveryGeneration) throw new BadInput('revision-changed', 409);
+    const result = route === '/v1/sync/online/status' ? await readOnlineProtocolState(env, claims, input)
+      : route === '/v1/sync/online/convert/stage' ? await stageOnlineConversionDocument(env, claims, input, recheckMutation)
+        : await finishOnlineConversion(env, claims, input, recheckMutation);
+    return guardedReply(result);
+  }
   if (route === '/v1/sync/online/page' || route === '/v1/sync/online/receipt' || route === '/v1/sync/online/commit') {
     // All three operations pass the existing bounded body, authenticated
     // session, CSRF, admission and independent Recovery boundary. The

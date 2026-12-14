@@ -296,3 +296,21 @@ void test('conversion rejects a changed source, another session, and a new Recov
   assert.equal(db.sqlite.prepare('SELECT write_protocol FROM sync_state WHERE uid=?').get(owner).write_protocol,3);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_conversion_receipts').get().n,0);
 }));
+
+
+void test('conversion HTTP routes enforce the current session, strict scope, and Recovery generation',()=>withFixture(async db=>{
+  db.sqlite.exec(schema);
+  const scope=conversionScope();
+  const status=await call(db,'online/status',{expectedRecoveryGeneration:2});
+  assert.equal(status.status,200);assert.equal(status.body.writeProtocol,3);
+  assert.equal((await call(db,'online/status',{expectedRecoveryGeneration:4})).status,409);
+  assert.equal((await call(db,'online/status',{expectedRecoveryGeneration:2,extra:true})).status,400);
+  const finish={...scope,documentCount:0};
+  assert.equal((await call(db,'online/convert/finish',finish,{env:makeEnv(db,{csrfVerified:false})})).status,403);
+  const result=await call(db,'online/convert/finish',finish);
+  assert.equal(result.status,200);assert.equal(result.body.committedRevision,1);
+  assert.deepEqual((await call(db,'online/convert/finish',finish)).body,result.body);
+  assert.equal((await call(db,'online/status',{expectedRecoveryGeneration:2})).body.writeProtocol,4);
+  const next=replaceSession(db);
+  assert.equal((await call(db,'online/convert/finish',finish,{env:makeEnv(db,next.claims)})).status,403);
+}));

@@ -10,7 +10,7 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const KINDE_UID = /^k_[A-Za-z0-9_-]{43}$/;
 const PILOT_UID_CONTEXT = 'thelogbook:pilot-owner:v1:';
-const FITNESS_SNAPSHOT_ROUTES = new Set(['/v1/sync/control', '/v1/sync/read', '/v1/sync/scan', '/v1/sync/online/page']);
+const FITNESS_SNAPSHOT_ROUTES = new Set(['/v1/sync/control', '/v1/sync/read', '/v1/sync/scan', '/v1/sync/online/page', '/v1/sync/online/status']);
 
 function json(payload, status) {
   return new Response(JSON.stringify(payload), {
