@@ -82,6 +82,34 @@ describe('authenticated online readiness, before runtime integration', () => {
         } finally { f.close(); }
     });
 
+    it('preserves the previous local ciphertext if individually authenticated documents have the wrong business consent', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { height: '181' } } })).toEqual({ kind: 'acknowledged' });
+            const bytes = await get('logbook:v2:' + owner);
+            const keyResponse = await f.call(uid, '/v1/cloud-key/recovery-inspect');
+            expect(keyResponse.response.status).toBe(200);
+            const adk = decodeCloudAccountKey(keyResponse.body.key);
+            try {
+                const session = f.sessions.get(uid);
+                const result = await f.call(uid, '/v1/sync/online/commit', { body: {
+                    batchId: 'invalid-business-consent-01', sessionWitness: await hashSessionSecret(session.csrf),
+                    expectedRevision: 2, expectedRecoveryGeneration: 2, expectedFenceEpoch: 1, consentRevision: 1,
+                    documents: [{ path: '', document: sealOnlineCloudDocument(adk, uid, '', { profile: { height: '190' } }, 3, 1) }],
+                } });
+                expect(result.response.status).toBe(200);
+                expect(result.body.outcome).toBe('committed');
+                const visit = vi.fn();
+                await expect(withKindeOnlineFitnessReadiness(options, visit)).rejects.toThrow();
+                expect(visit).not.toHaveBeenCalled();
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
+            } finally { adk.fill(0); }
+        } finally { f.close(); }
+    });
+
     it('does not publish the snapshot if the session changes during the final proof', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

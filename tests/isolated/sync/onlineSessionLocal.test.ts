@@ -497,6 +497,48 @@ describe('online account domain operations', () => {
             legalConsent, catalog, key, transport)).rejects.toThrow();
         expect(transport.commit).toHaveBeenCalledTimes(1);
     });
+    it('holds the owner lock from the transaction guard through its own receipt, even with a competing resume', async () => {
+        await seedDomain();
+        let held = false;
+        let queue: Promise<unknown> = Promise.resolve();
+        const lock = vi.fn((_name: string, _options: unknown, run: () => Promise<unknown>) => {
+            const next = queue.then(async () => {
+                expect(held).toBe(false);
+                held = true;
+                try { return await run(); }
+                finally { held = false; }
+            });
+            queue = next.catch(() => {});
+            return next;
+        });
+        vi.stubGlobal('navigator', { locks: { request: lock } });
+        let competing: ReturnType<typeof resumeOnlineLocalSave> | undefined;
+        const t = {
+            inspect: vi.fn(async (query: Omit<Intent['batch'], 'documents'> & {requestHash: string}) => ({
+                outcome: 'retryable', batchId: query.batchId, requestHash: query.requestHash,
+                currentRevision: query.expectedRevision, sameSession: true, recoveryGeneration: 2,
+            })),
+            commit: vi.fn(async (batch: Intent['batch']) => {
+                expect(held).toBe(true);
+                const pending = (await readOnlineLocalArchive(scope)).pending!;
+                expect(batch).toEqual(pending.batch);
+                return { outcome: 'committed', batchId: batch.batchId, requestHash: pending.requestHash,
+                    currentRevision: batch.expectedRevision + 1, committedRevision: batch.expectedRevision + 1,
+                    sameSession: true, recoveryGeneration: 2 };
+            }),
+        };
+        expect(await submitOnlineDomainOperations(scope, 7, { type: 'profile.patch', patch: { height: '171' } },
+            legalConsent, catalog, key, t, () => {
+                expect(held).toBe(true);
+                competing = resumeOnlineLocalSave(scope, key, t);
+                return true;
+            })).toBe('acknowledged');
+        expect(await competing).toBe('idle');
+        expect(t.commit).toHaveBeenCalledTimes(1);
+        expect(t.inspect).toHaveBeenCalledTimes(1);
+        expect((await readOnlineFitnessSnapshot(scope, legalConsent, catalog)).data.profile?.height).toBe('171');
+    });
+
     it('never applies a former session or lets an ordinary operation rewrite consent', async () => {
         await seedDomain();
         const bytes = await get(storageKey);
